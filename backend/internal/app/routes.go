@@ -11,6 +11,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 )
 
 // googleCallback is registered here and given to Google as the redirect URI (PPPP_PUBLIC_URL + it).
@@ -29,6 +30,7 @@ type handlers struct {
 	play   fleet.Handlers
 	fleet  fleet.AdminHandlers
 	feed   feed.Handlers
+	turf   turf.Handlers
 	system system
 }
 
@@ -62,6 +64,12 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/run", h.runs.Start)         // {"side": "magma", "game": "emerald"}
 	signedIn("POST /api/v1/run/switch", h.runs.Switch) // {"game": "sapphire", "side": ""}: side only for Emerald
 	signedIn("GET /api/v1/progress", h.feed.Mine)
+
+	// Turf war
+	signedIn("GET /api/v1/turf", h.turf.Map)
+	signedIn("GET /api/v1/turf/today", h.turf.Today) // {"used": 41.0, "cap": 60}
+	signedIn("GET /api/v1/turf/zones/{id}", h.turf.Zone)
+	signedIn("GET /api/v1/team", h.turf.Team)
 
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)

@@ -26,6 +26,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 	"github.com/tomassirio/PPPPv3/backend/migrations"
 )
 
@@ -51,10 +52,16 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 	runsSvc := runs.New(db, cartsSvc, pibsSvc)
+	turfSvc := turf.New(db, runsSvc, pibsSvc)
+	runsSvc.Strength = turfSvc.Strength
+	if err := turfSvc.Refresh(ctx); err != nil {
+		return fmt.Errorf("turf: %w", err)
+	}
+	go turfSvc.Loop(ctx)
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	feedSvc := feed.New(db)
-	consoles.OnProgress = recorder(ctx, feedSvc)
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify)
 	secret, local := cfg.WorkerSecret, make(chan error, 1)
 	if secret == "" { // local dev: one worker in this process, over the same link
 		secret = rand.Text()
@@ -91,6 +98,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			r, err := runsSvc.Current(ctx, pibOf(ctx))
 			return r.ID, err == nil
 		}},
+		turf: turf.Handlers{S: turfSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			return cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
 		}, Secret: secret},
@@ -133,13 +141,15 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	return nil
 }
 
-// recorder stores progress off the consoles' path: a game never waits on Postgres. A full queue
-// drops the update (the next one, at most 30 s later, carries the snapshot; its events are lost).
-func recorder(ctx context.Context, s *feed.Service) func(int64, gen3.Snapshot, []gen3.Event, bool) {
+// recorder stores progress and pays turf points off the consoles' path: a game never waits on
+// Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
+// its events are lost). Earnings are toasted to the Pib's play sockets.
+func recorder(ctx context.Context, f *feed.Service, t *turf.Service, notify func(pib int64, text string)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		run    int64
 		snap   gen3.Snapshot
 		events []gen3.Event
+		active bool
 	}
 	q := make(chan update, 256)
 	go func() {
@@ -149,16 +159,23 @@ func recorder(ctx context.Context, s *feed.Service) func(int64, gen3.Snapshot, [
 				return
 			case u := <-q:
 				wctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				if err := s.Record(wctx, u.run, u.snap, u.events); err != nil {
+				if err := f.Record(wctx, u.run, u.snap, u.events); err != nil {
 					slog.Error("progress not recorded", "run", u.run, "events", len(u.events), "err", err)
+				}
+				earned, err := t.Earn(wctx, u.run, u.snap, u.events, u.active)
+				if err != nil {
+					slog.Error("turf points not recorded", "run", u.run, "events", len(u.events), "err", err)
+				}
+				for _, e := range earned {
+					notify(e.Pib, fmt.Sprintf("+%.1f %s", e.Points, e.ZoneName))
 				}
 				cancel()
 			}
 		}
 	}()
-	return func(run int64, snap gen3.Snapshot, events []gen3.Event, _ bool) {
+	return func(run int64, snap gen3.Snapshot, events []gen3.Event, active bool) {
 		select {
-		case q <- update{run, snap, events}:
+		case q <- update{run, snap, events, active}:
 		default:
 			slog.Error("progress queue full: update dropped", "run", run, "events", len(events))
 		}

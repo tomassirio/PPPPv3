@@ -1,0 +1,149 @@
+package turf
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+)
+
+// tally is one zone's points per side and its holder.
+type tally struct {
+	magma, aqua float64
+	holder      runs.Side
+}
+
+func (t *tally) add(side runs.Side, points float64) {
+	if side == runs.Magma {
+		t.magma += points
+	} else {
+		t.aqua += points
+	}
+}
+
+// RunDue runs every daily tick that is due, oldest first (the first ever is the latest 20:00), then
+// refreshes the handicap.
+func (s *Service) RunDue(ctx context.Context) error {
+	now, ran := s.Now(), false
+	for {
+		var last *time.Time
+		if err := s.db.QueryRow(ctx, "SELECT max(at) FROM ticks").Scan(&last); err != nil {
+			return fmt.Errorf("tick: %w", err)
+		}
+		next := LastTick(now)
+		if last != nil {
+			next = NextTick(*last)
+		}
+		if next.After(now) {
+			break
+		}
+		if err := s.tick(ctx, next); err != nil {
+			return fmt.Errorf("tick %s: %w", next, err)
+		}
+		ran = true
+	}
+	if ran {
+		return s.Refresh(ctx)
+	}
+	return nil
+}
+
+// tick decays every zone, adds the ledger rows no tick has counted yet, decides holders and, on
+// Sunday, the week. All in one transaction with its ticks row, so it runs once.
+func (s *Service) tick(ctx context.Context, at time.Time) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "INSERT INTO ticks (at) VALUES ($1) ON CONFLICT DO NOTHING", at)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err // already ran
+		}
+		z := map[string]*tally{}
+		for _, zone := range gen3.Zones {
+			z[zone.ID] = &tally{}
+		}
+		var id string
+		var m, a, p float64
+		var h, side runs.Side
+		rows, err := tx.Query(ctx, `SELECT zone, magma, aqua, coalesce(holder, '') FROM zone_days
+			WHERE tick = (SELECT max(at) FROM ticks WHERE at < $1)`, at)
+		if err != nil {
+			return err
+		}
+		if _, err := pgx.ForEachRow(rows, []any{&id, &m, &a, &h}, func() error {
+			if t := z[id]; t != nil {
+				*t = tally{m * decay, a * decay, h}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		rows, err = tx.Query(ctx, "UPDATE turf_points SET tick = $1 WHERE tick IS NULL AND at < $1 RETURNING zone, side, points", at)
+		if err != nil {
+			return err
+		}
+		if _, err := pgx.ForEachRow(rows, []any{&id, &side, &p}, func() error {
+			if t := z[id]; t != nil {
+				t.add(side, p)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		held := map[runs.Side]int{}
+		for id, t := range z {
+			t.holder = holder(t.magma, t.aqua, t.holder)
+			if t.magma+t.aqua == 0 {
+				t.holder = "" // holder(0, 0, prev) keeps prev: an empty zone is nobody's
+			}
+			if t.holder != "" {
+				held[t.holder]++
+			}
+			if _, err := tx.Exec(ctx, "INSERT INTO zone_days (zone, tick, magma, aqua, holder) VALUES ($1, $2, $3, $4, $5)",
+				id, at, t.magma, t.aqua, sideOrNil(t.holder)); err != nil {
+				return err
+			}
+		}
+		if at.In(amsterdam).Weekday() != time.Sunday {
+			return nil
+		}
+		var winner runs.Side
+		switch {
+		case held[runs.Magma] > held[runs.Aqua]:
+			winner = runs.Magma
+		case held[runs.Aqua] > held[runs.Magma]:
+			winner = runs.Aqua
+		}
+		_, err = tx.Exec(ctx, "INSERT INTO weeks (tick, magma, aqua, winner) VALUES ($1, $2, $3, $4)",
+			at, held[runs.Magma], held[runs.Aqua], sideOrNil(winner))
+		return err
+	})
+}
+
+// sideOrNil is a side as JSON/SQL: null for nobody.
+func sideOrNil(s runs.Side) *string {
+	if s == "" {
+		return nil
+	}
+	v := string(s)
+	return &v
+}
+
+// Loop runs due ticks now and then every minute until ctx ends.
+func (s *Service) Loop(ctx context.Context) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		if err := s.RunDue(ctx); err != nil {
+			slog.Error("turf tick", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}

@@ -1,0 +1,39 @@
+# One chart, one release (`ppppv3`): every object is named <release>-<part>.
+# The deploy workflow sets image tags; everything else defaults here.
+
+brain:
+  image:
+    repository: ghcr.io/tomassirio/ppppv3-backend
+    tag: latest
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+
+frontend:
+  image:
+    repository: ghcr.io/tomassirio/ppppv3-frontend
+    tag: latest
+  # The cluster DNS, for nginx to find the brain per request (k3s: 10.43.0.10).
+  resolver: 10.43.0.10
+  resources:
+    requests: { cpu: 20m, memory: 16Mi }
+    limits: { cpu: 200m, memory: 64Mi }
+
+# Durable game state. On turing-03's SSD through hostPath, like postgres-arr: Postgres on NFS risks
+# corruption. The password is generated on first install and kept (templates/postgres.yaml).
+postgres:
+  image: postgres:17-alpine
+  hostPath: /mnt/ssd/ppppv3-postgres
+  nodeSelector:
+    kubernetes.io/hostname: turing-03
+  # turing-03 runs near its CPU requests limit: keep the request small.
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+# Only what can be lost (sessions, presence, pub/sub): no volume on purpose.
+redis:
+  image: redis:7-alpine
+  resources:
+    requests: { cpu: 20m, memory: 16Mi }
+    limits: { cpu: 200m, memory: 128Mi }

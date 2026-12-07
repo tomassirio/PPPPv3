@@ -1,0 +1,45 @@
+{{- $name := printf "%s-brain" .Release.Name }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: { app: {{ $name }} }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }  # one brain at a time: it will own console placement
+  selector:
+    matchLabels: { app: {{ $name }} }
+  template:
+    metadata:
+      labels: { app: {{ $name }} }
+    spec:
+      securityContext: { runAsNonRoot: true }
+      containers:
+        - name: brain
+          image: "{{ .Values.brain.image.repository }}:{{ .Values.brain.image.tag }}"
+          args: [brain]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Release.Name }}-postgres, key: password } }
+            - name: PPPP_DATABASE_URL
+              value: postgres://pppp3:$(POSTGRES_PASSWORD)@{{ .Release.Name }}-postgres:5432/pppp3?sslmode=disable
+            - name: PPPP_REDIS_ADDR
+              value: {{ .Release.Name }}-redis:6379
+          ports: [{ containerPort: 8080, name: http }]
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.brain.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: { app: {{ $name }} }
+spec:
+  selector: { app: {{ $name }} }
+  ports: [{ port: 8080, targetPort: http, name: http }]

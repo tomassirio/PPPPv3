@@ -160,6 +160,7 @@ func TestPresence(t *testing.T) {
 		t.Fatalf("today = %v %v", used, err)
 	}
 }
+
 func TestTrainerDedupe(t *testing.T) {
 	ctx := context.Background()
 	s, db := setup(t)
@@ -172,7 +173,7 @@ func TestTrainerDedupe(t *testing.T) {
 			t.Fatalf("report %d = %+v %v", i, got, err)
 		}
 	}
-	// twice in one report pays once; a second run of the same pib would be its own game
+	// twice in one report pays once
 	two := append(ev, gen3.Event{Kind: "trainer", Data: map[string]any{"trainer": float64(8)}}, gen3.Event{Kind: "trainer", Data: map[string]any{"trainer": float64(8)}})
 	if got, err := s.Earn(ctx, run, gen3.Snapshot{}, two, false); err != nil || len(got) != 1 {
 		t.Fatalf("one report = %+v %v", got, err)

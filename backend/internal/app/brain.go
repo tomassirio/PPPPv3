@@ -4,10 +4,13 @@ package app
 
 import (
 	"context"
+	"crypto/sha1"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
@@ -43,6 +47,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err != nil {
 		return err
 	}
+	runsSvc := runs.New(db, cartsSvc)
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	consoles := fleet.New(cfg.DataDir, self)
 	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))
 	var google *auth.Google
 	if cfg.GoogleClientID != "" {
@@ -62,9 +72,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin},
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
 		carts:  carts.Handlers{S: cartsSvc},
-		runs: runs.Handlers{S: runs.New(db, cartsSvc), PibOf: func(ctx context.Context) int64 {
-			p, _ := auth.Current(ctx) // behind auth.Required: always there
-			return p.ID
+		runs:   runs.Handlers{S: runsSvc, PibOf: pibOf},
+		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
+			return cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
 		}},
 		system: system{version: version, db: db, rdb: rdb},
 	})
@@ -79,8 +89,35 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		_ = srv.Shutdown(shutdown)
 	}()
 	slog.Info("brain listening", "addr", cfg.Addr, "version", version)
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	err = srv.ListenAndServe()
+	stop, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	consoles.Stop(stop) // a state for every console before the pod goes
+	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
+}
+
+// pibOf is the signed-in Pib's id; only used behind auth.Required, where there always is one.
+func pibOf(ctx context.Context) int64 {
+	p, _ := auth.Current(ctx)
+	return p.ID
+}
+
+// cartOf is what the Pib's console boots: their run's cartridge, patched.
+func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64) (fleet.Cart, error) {
+	run, err := rs.Current(ctx, pib)
+	if errors.Is(err, runs.ErrNoRun) {
+		return fleet.Cart{}, fleet.ErrNoCart
+	}
+	if err != nil {
+		return fleet.Cart{}, err
+	}
+	rom, err := cs.Load(ctx, run.CartridgeID)
+	if err != nil {
+		return fleet.Cart{}, err
+	}
+	sum := sha1.Sum(rom)
+	return fleet.Cart{RunID: run.ID, PibID: pib, ROM: rom, SHA1: hex.EncodeToString(sum[:])}, nil
 }

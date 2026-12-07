@@ -3,6 +3,7 @@ module github.com/tomassirio/PPPPv3/backend
 go 1.26.0
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/prometheus/client_golang v1.25.0

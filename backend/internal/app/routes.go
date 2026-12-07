@@ -7,6 +7,7 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
@@ -21,6 +22,7 @@ type handlers struct {
 	pibs   pibs.AdminHandlers
 	carts  carts.Handlers
 	runs   runs.Handlers
+	play   fleet.Handlers
 	system system
 }
 
@@ -52,6 +54,9 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/games", h.carts.Games)
 	signedIn("GET /api/v1/run", h.runs.Current)
 	signedIn("POST /api/v1/run", h.runs.Start) // {"side": "magma", "game": "emerald"}
+
+	// Playing: the Pib's own console (video, audio, input) over a WebSocket
+	signedIn("GET /ws/play", h.play.Play)
 
 	// Admin
 	admin("GET /api/v1/admin/access-requests", h.pibs.ListRequests)

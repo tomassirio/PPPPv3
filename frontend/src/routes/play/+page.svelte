@@ -39,7 +39,12 @@
 		ws.binaryType = 'arraybuffer';
 		ws.onmessage = (e) => {
 			if (typeof e.data === 'string') {
-				const m = JSON.parse(e.data);
+				let m;
+				try {
+					m = JSON.parse(e.data) ?? {};
+				} catch {
+					return; // not ours: ignore, never break the socket
+				}
 				if (m.status === 'restarting') status = 'restarting';
 				if (m.toast) toast(m.toast);
 				return;
@@ -113,8 +118,8 @@
 		<div class="toasts" aria-live="polite">
 			{#each toasts as t (t.id)}<p>{t.text}</p>{/each}
 		</div>
+		{#if today}<p class="today">{Math.round(today.used)} of {today.cap} today</p>{/if}
 	</div>
-	{#if today}<p class="today muted">{Math.round(today.used)} of {today.cap} today</p>{/if}
 
 	<div class="pad" aria-label="Game Boy buttons">
 		<div class="shoulders">
@@ -192,8 +197,17 @@
 		font-family: var(--font-display);
 	}
 	.today {
+		/* over the screen's corner: takes no height, so the screen-size budgets stay right */
+		position: absolute;
+		top: 0.25rem;
+		right: 0.25rem;
 		margin: 0;
-		font-size: 0.85rem;
+		padding: 0.1rem 0.4rem;
+		font-size: 0.75rem;
+		color: #fff;
+		background: rgb(0 0 0 / 0.5);
+		border-radius: 4px;
+		pointer-events: none;
 	}
 	.pad {
 		display: none;

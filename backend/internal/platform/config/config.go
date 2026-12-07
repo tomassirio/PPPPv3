@@ -17,7 +17,9 @@ type Config struct {
 	GoogleClientSecret string   // PPPP_GOOGLE_CLIENT_SECRET
 	Admins             []string // PPPP_ADMINS, comma-separated emails made admins at start
 	DevLogin           bool     // PPPP_DEV_LOGIN=true: /api/v1/auth/dev signs in as anyone. Never in production.
-	DataDir            string   // PPPP_DATA_DIR, where ROMs (and later saves) live
+	DataDir            string   // PPPP_DATA_DIR: ROMs (brain), saves and states (worker)
+	WorkerSecret       string   // PPPP_WORKER_SECRET, the workers' key to the brain; empty: the brain runs its own
+	BrainURL           string   // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
 }
 
 func FromEnv() (Config, error) {
@@ -31,6 +33,8 @@ func FromEnv() (Config, error) {
 		Admins:             strings.Split(os.Getenv("PPPP_ADMINS"), ","),
 		DevLogin:           os.Getenv("PPPP_DEV_LOGIN") == "true",
 		DataDir:            env("PPPP_DATA_DIR", "data"),
+		WorkerSecret:       os.Getenv("PPPP_WORKER_SECRET"),
+		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
 	}
 	if c.DatabaseURL == "" || c.RedisAddr == "" {
 		return c, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty")

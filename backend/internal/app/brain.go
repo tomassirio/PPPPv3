@@ -4,13 +4,13 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -51,14 +51,18 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 	runsSvc := runs.New(db, cartsSvc)
-	self, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	consoles := fleet.New(cfg.DataDir, self)
+	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	feedSvc := feed.New(db)
 	consoles.OnProgress = recorder(ctx, feedSvc)
+	secret, local := cfg.WorkerSecret, make(chan error, 1)
+	if secret == "" { // local dev: one worker in this process, over the same link
+		secret = rand.Text()
+		slog.Warn("PPPP_WORKER_SECRET is empty: consoles run in the brain's process")
+		go func() { local <- work(ctx, cfg, secret) }()
+	} else {
+		local <- nil
+	}
 	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))
 	var google *auth.Google
 	if cfg.GoogleClientID != "" {
@@ -85,7 +89,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		}},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			return cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
-		}},
+		}, Secret: secret},
 		system: system{version: version, db: db, rdb: rdb},
 	})
 
@@ -102,7 +106,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	err = srv.ListenAndServe()
 	stop, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	consoles.Stop(stop) // a state for every console before the pod goes
+	consoles.Stop(stop) // workers park their consoles
+	if werr := <-local; werr != nil {
+		slog.Error("in-process worker", "err", werr)
+	}
 	if !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

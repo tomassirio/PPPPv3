@@ -16,6 +16,9 @@ import (
 // googleCallback is registered here and given to Google as the redirect URI (PPPP_PUBLIC_URL + it).
 const googleCallback = "/api/v1/auth/google/callback"
 
+// workerLink is where workers connect (PPPP_BRAIN_URL + it).
+const workerLink = "/internal/worker"
+
 // handlers is everything the route table points at.
 type handlers struct {
 	auth   *auth.Auth
@@ -61,6 +64,9 @@ func routes(h handlers) *http.ServeMux {
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)
 
+	// Workers: in-cluster only (not proxied), behind PPPP_WORKER_SECRET
+	open("GET "+workerLink, h.play.Worker)
+
 	// Admin
 	admin("GET /api/v1/admin/access-requests", h.pibs.ListRequests)
 	admin("POST /api/v1/admin/access-requests/{email}/approve", h.pibs.Approve)
@@ -68,5 +74,13 @@ func routes(h handlers) *http.ServeMux {
 	admin("GET /api/v1/admin/cartridges", h.carts.List)
 	admin("POST /api/v1/admin/cartridges", h.carts.Upload) // the ROM as the raw body
 
+	return mux
+}
+
+// workerRoutes is what a worker serves: probes and metrics, in-cluster.
+func workerRoutes() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", system{}.Health)
+	mux.Handle("GET /metrics", promhttp.Handler())
 	return mux
 }

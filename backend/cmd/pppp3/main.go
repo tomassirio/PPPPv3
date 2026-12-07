@@ -1,7 +1,8 @@
 // pppp3 is the one binary of PPPPv3. The first argument picks the role:
 //
 //	pppp3 brain     web, API, game rules (one pod)
-//	pppp3 console   one GBA, spoken to over fd 3 (started by the brain's fleet, never by hand)
+//	pppp3 worker    runs consoles for the brain (one pod per node)
+//	pppp3 console   one GBA, spoken to over fd 3 (started by a worker, never by hand)
 //	pppp3 version   print the version
 package main
 
@@ -23,7 +24,7 @@ var version = "dev"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: pppp3 brain|console|version")
+		fmt.Fprintln(os.Stderr, "usage: pppp3 brain|worker|console|version")
 		os.Exit(2)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -35,6 +36,11 @@ func main() {
 		var cfg config.Config
 		if cfg, err = config.FromEnv(); err == nil {
 			err = app.RunBrain(ctx, cfg, version)
+		}
+	case "worker":
+		var cfg config.Config
+		if cfg, err = config.FromEnv(); err == nil {
+			err = app.RunWorker(ctx, cfg)
 		}
 	case "console":
 		err = emu.Run(os.NewFile(3, "wire"))

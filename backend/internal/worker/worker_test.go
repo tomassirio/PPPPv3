@@ -1,4 +1,4 @@
-package fleet
+package worker
 
 import (
 	"context"
@@ -59,7 +59,7 @@ func TestCrashRestartAndStates(t *testing.T) {
 	c.mu.Lock()
 	_ = c.proc.Kill()
 	c.mu.Unlock()
-	waitFor(t, v, Restarting)
+	waitFor(t, v, wire.Restarting)
 	waitFor(t, v, wire.Video)
 
 	f.Stop(context.Background())

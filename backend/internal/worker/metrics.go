@@ -1,4 +1,4 @@
-package fleet
+package worker
 
 import (
 	"github.com/prometheus/client_golang/prometheus"
@@ -17,7 +17,7 @@ var (
 	}, []string{"kind"})
 )
 
-// Collectors are the gauges that read this fleet: consoles by state, and viewers. Register once.
+// Collectors are the gauges that read this fleet: consoles by state (viewers: the brain's fleet). Register once.
 func (f *Fleet) Collectors() []prometheus.Collector {
 	count := func(pick func(c *console) int) func() float64 {
 		return func() float64 {
@@ -45,7 +45,5 @@ func (f *Fleet) Collectors() []prometheus.Collector {
 			count(func(c *console) int { return b(c.conn != nil && c.paused) })),
 		prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "pppp_consoles", Help: "Consoles by state.", ConstLabels: prometheus.Labels{"state": "starting"}},
 			count(func(c *console) int { return b(c.conn == nil) })),
-		prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "pppp_viewers", Help: "Open play sockets."},
-			count(func(c *console) int { return len(c.viewers) })),
 	}
 }

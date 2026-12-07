@@ -2,6 +2,8 @@ package fleet
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,50 +12,188 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 )
 
-func TestPlay(t *testing.T) {
-	f, cart := setup(t)
-	defer f.Stop(context.Background())
-	srv := httptest.NewServer(http.HandlerFunc(Handlers{F: f, CartOf: func(context.Context) (Cart, error) { return cart, nil }}.Play))
-	defer srv.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+// setup serves /play and /worker for a fleet; workers are fakes driven by the test, no console runs.
+func setup(t *testing.T) (*Fleet, string, Cart) {
+	f := New()
+	cart := Cart{RunID: 7, PibID: 3, Game: gen3.Emerald, ROM: []byte("rom"), SHA1: "sha"}
+	h := Handlers{F: f, Secret: "s3cret", CartOf: func(context.Context) (Cart, error) { return cart, nil }}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/play", h.Play)
+	mux.HandleFunc("/worker", h.Worker)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return f, "ws" + strings.TrimPrefix(srv.URL, "http"), cart
+}
+
+func ctx(t *testing.T) context.Context {
+	c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	return c
+}
+
+// linkWorker connects a fake worker and waits until the fleet has n.
+func linkWorker(t *testing.T, f *Fleet, url string, n int) *websocket.Conn {
+	ws, _, err := websocket.Dial(ctx(t), url+"/worker", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer s3cret"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ws.CloseNow()
-	ws.SetReadLimit(1 << 20)
-	for kinds := map[byte]bool{}; !kinds['V'] || !kinds['A']; {
-		typ, data, err := ws.Read(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if typ == websocket.MessageBinary {
-			kinds[data[0]] = true
-		}
-	}
-	if err := ws.Write(ctx, websocket.MessageText, []byte(`{"b":"start","d":true}`)); err != nil {
-		t.Fatal(err)
-	}
-	c := f.consoles[cart.PibID]
+	t.Cleanup(func() { ws.CloseNow() })
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		c.mu.Lock()
-		keys := c.keys
-		c.mu.Unlock()
-		if keys == wire.Buttons["start"] {
-			break
+		f.mu.Lock()
+		got := len(f.links)
+		f.mu.Unlock()
+		if got == n {
+			return ws
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("keys = %b", keys)
+			t.Fatalf("%d links, want %d", got, n)
 		}
 	}
 }
 
+func expect(t *testing.T, ws *websocket.Conn, k wire.Kind) (int64, []byte) {
+	t.Helper()
+	_, b, err := ws.Read(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, pib, p, err := wire.Unpack(b)
+	if err != nil || got != k {
+		t.Fatalf("got %c (%v), want %c", got, err, k)
+	}
+	return pib, p
+}
+
+func send(t *testing.T, ws *websocket.Conn, k wire.Kind, pib int64, p []byte) {
+	if err := ws.Write(ctx(t), websocket.MessageBinary, wire.Pack(k, pib, p)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkerSecret(t *testing.T) {
+	_, url, _ := setup(t)
+	_, resp, err := websocket.Dial(ctx(t), url+"/worker", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer nope"}}})
+	if err == nil || resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong secret: %v", err)
+	}
+}
+
+func TestPlay(t *testing.T) {
+	f, url, cart := setup(t)
+	progress := make(chan int64, 1)
+	f.OnProgress = func(run int64, _ gen3.Snapshot, _ []gen3.Event) { progress <- run }
+	w := linkWorker(t, f, url, 1)
+	w.SetReadLimit(1 << 20)
+
+	p, _, err := websocket.Dial(ctx(t), url+"/play", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.CloseNow()
+	pib, payload := expect(t, w, wire.Watch)
+	var got Cart
+	if err := json.Unmarshal(payload, &got); err != nil || pib != cart.PibID || string(got.ROM) != "rom" || got.Game != gen3.Emerald {
+		t.Fatalf("watch %d %+v %v", pib, got, err)
+	}
+
+	send(t, w, wire.Video, cart.PibID, []byte("frame"))
+	if _, b, err := p.Read(ctx(t)); err != nil || string(b) != "Vframe" {
+		t.Fatalf("player got %q %v", b, err)
+	}
+	send(t, w, wire.Restarting, cart.PibID, nil)
+	if _, b, err := p.Read(ctx(t)); err != nil || string(b) != `{"status":"restarting"}` {
+		t.Fatalf("player got %q %v", b, err)
+	}
+	if err := p.Write(ctx(t), websocket.MessageText, []byte(`{"b":"start","d":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, b := expect(t, w, wire.Press); string(b) != "\x01start" {
+		t.Fatalf("press %q", b)
+	}
+
+	v, err := f.Watch(cart) // a second viewer: a key frame, no second boot
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, w, wire.KeyFrame)
+	v.Close()
+	p.Close(websocket.StatusNormalClosure, "")
+	expect(t, w, wire.Unwatch) // the last one left
+
+	pr, _ := json.Marshal(map[string]any{"Run": 7})
+	send(t, w, wire.Progress, 0, pr)
+	select {
+	case run := <-progress:
+		if run != 7 {
+			t.Fatalf("progress for run %d", run)
+		}
+	case <-ctx(t).Done():
+		t.Fatal("no progress")
+	}
+	v, _ = f.Watch(cart)
+	expect(t, w, wire.Watch)
+
+	send(t, w, wire.Dropped, cart.PibID, nil)
+	if _, ok := <-v.C; ok {
+		t.Fatal("viewer kept after Dropped")
+	}
+	expect(t, w, wire.Unwatch) // a no-op for the worker, kept simple
+	v, _ = f.Watch(cart)
+	expect(t, w, wire.Watch) // the next viewer boots or rejoins it
+	w.CloseNow()             // worker lost
+	if _, ok := <-v.C; ok {
+		t.Fatal("viewer kept after its worker went")
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := f.Watch(cart); errors.Is(err, ErrNoWorker) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("placed with no worker")
+		}
+	}
+}
+
+func TestPlacement(t *testing.T) {
+	f, url, cart := setup(t)
+	a := linkWorker(t, f, url, 1)
+	b := linkWorker(t, f, url, 2)
+	for pib := range int64(4) {
+		cart.PibID = pib
+		if _, err := f.Watch(cart); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := map[int64]bool{}
+	for range 2 {
+		for _, w := range []*websocket.Conn{a, b} {
+			pib, _ := expect(t, w, wire.Watch)
+			got[pib] = true
+		}
+	}
+	if len(got) != 4 {
+		t.Fatalf("placed %v: want 2 a worker", got)
+	}
+}
+
+func TestPlayWithoutWorker(t *testing.T) {
+	_, url, _ := setup(t)
+	p, _, err := websocket.Dial(ctx(t), url+"/play", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.CloseNow()
+	if _, _, err := p.Read(ctx(t)); websocket.CloseStatus(err) != websocket.StatusTryAgainLater {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestPlayWithoutRun(t *testing.T) {
-	h := Handlers{F: New(t.TempDir(), "unused"), CartOf: func(context.Context) (Cart, error) { return Cart{}, ErrNoCart }}
+	h := Handlers{F: New(), CartOf: func(context.Context) (Cart, error) { return Cart{}, ErrNoCart }}
 	w := httptest.NewRecorder()
 	h.Play(w, httptest.NewRequest("GET", "/", nil))
 	if w.Code != 404 {

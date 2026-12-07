@@ -78,3 +78,21 @@ func TestStrangerGetsAccessRequest(t *testing.T) {
 		t.Fatalf("requests = %+v", reqs)
 	}
 }
+
+func TestDevLoginAsAdmin(t *testing.T) {
+	h := setup(t, true)
+	cookies := do(h, "GET", "/api/v1/auth/dev?email=boss@x.io&admin=true", nil).Result().Cookies()
+	var me pibs.Pib
+	_ = json.NewDecoder(do(h, "GET", "/api/v1/me", cookies).Body).Decode(&me)
+	if me.Role != pibs.RoleAdmin {
+		t.Fatalf("role = %q, want admin", me.Role)
+	}
+}
+
+func TestOptions(t *testing.T) {
+	var o struct{ Google, Dev bool }
+	_ = json.NewDecoder(do(setup(t, true), "GET", "/api/v1/auth/options", nil).Body).Decode(&o)
+	if o.Google || !o.Dev {
+		t.Fatalf("options = %+v", o)
+	}
+}

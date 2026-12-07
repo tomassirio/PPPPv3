@@ -33,9 +33,9 @@ kubectl --context docker-desktop -n ppppv3 rollout restart deploy/ppppv3-brain d
 kubectl --context docker-desktop -n ppppv3 port-forward svc/ppppv3-frontend 8083:80                      # http://127.0.0.1:8083
 ```
 
-A port-forward dies with the pod it points at: start it again after a rollout. Sign in locally with
-`http://127.0.0.1:8083/api/v1/auth/dev?email=you@example.com` (dev login is on in `values-local.yaml`;
-add `--set-string brain.admins=you@example.com` to the helm command to be an admin).
+A port-forward dies with the pod it points at: start it again after a rollout. Locally there is no
+Google: the home page shows a dev sign-in form (any email, tick Admin to be one), because
+`values-local.yaml` turns on `devLogin` and no Google secret exists in Docker Desktop.
 
 ## Test
 

@@ -28,6 +28,7 @@ func (rt Routes) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/auth/google", rt.google)
 	mux.HandleFunc("GET /api/v1/auth/google/callback", rt.callback)
 	mux.HandleFunc("GET /api/v1/auth/dev", rt.dev)
+	mux.HandleFunc("GET /api/v1/auth/options", rt.options)
 	mux.HandleFunc("POST /api/v1/auth/logout", rt.logout)
 	mux.Handle("GET /api/v1/me", rt.Auth.Required(http.HandlerFunc(rt.me)))
 }
@@ -90,7 +91,13 @@ func (rt Routes) signInEmail(w http.ResponseWriter, r *http.Request, email, name
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
-// dev signs in as any email, creating the Pib. Only with PPPP_DEV_LOGIN=true; never on a reachable host.
+// options tells the sign-in page which ways in exist here.
+func (rt Routes) options(w http.ResponseWriter, _ *http.Request) {
+	web.JSON(w, http.StatusOK, map[string]bool{"google": rt.Google != nil, "dev": rt.DevLogin})
+}
+
+// dev signs in as any email, creating the Pib; admin=true makes it an admin. Only with
+// PPPP_DEV_LOGIN=true, which already lets anyone be anyone: never on a reachable host.
 func (rt Routes) dev(w http.ResponseWriter, r *http.Request) {
 	if !rt.DevLogin {
 		http.NotFound(w, r)
@@ -103,6 +110,9 @@ func (rt Routes) dev(w http.ResponseWriter, r *http.Request) {
 	}
 	name, _, _ := strings.Cut(email, "@")
 	p, err := rt.Pibs.Ensure(r.Context(), email, name)
+	if err == nil && r.URL.Query().Get("admin") == "true" {
+		err = rt.Pibs.SeedAdmins(r.Context(), []string{email})
+	}
 	if err == nil {
 		err = rt.Auth.SignIn(w, r, p.ID)
 	}

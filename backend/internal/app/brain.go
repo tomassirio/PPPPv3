@@ -83,7 +83,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
 		carts:  carts.Handlers{S: cartsSvc},
 		runs: runs.Handlers{S: runsSvc, PibOf: pibOf, OnSwitch: func(pib int64) {
-			if err := consoles.End(pib); err != nil { // the next Play boots the new cartridge anyway once it parks
+			if err := consoles.End(pib); err != nil { // if it fails, the next Play ends the old run's console itself
 				slog.Warn("console not ended after a switch", "pib", pib, "err", err)
 			}
 		}},

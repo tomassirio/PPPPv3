@@ -232,3 +232,19 @@ func TestEnd(t *testing.T) {
 		t.Fatalf("list = %+v", l)
 	}
 }
+
+func TestWatchOtherRun(t *testing.T) {
+	f, cart := setup(t)
+	defer f.Stop(context.Background())
+	a := f.Watch(cart)
+	waitFor(t, a, wire.Video)
+	other := cart
+	other.RunID = 8 // a switch whose End failed: Watch must not reuse run 7's console
+	b := f.Watch(other)
+	waitFor(t, b, wire.Video)
+	for range a.C { // dropped
+	}
+	if l := f.List(); len(l) != 1 || l[0].RunID != 8 {
+		t.Fatalf("list = %+v", l)
+	}
+}

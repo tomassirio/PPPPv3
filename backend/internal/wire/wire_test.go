@@ -19,3 +19,13 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal("huge length accepted")
 	}
 }
+
+func TestPack(t *testing.T) {
+	k, pib, p, err := Unpack(Pack(Video, 42, []byte("frame")))
+	if err != nil || k != Video || pib != 42 || string(p) != "frame" {
+		t.Fatalf("= %c %d %q %v", k, pib, p, err)
+	}
+	if _, _, _, err := Unpack([]byte{'V', 1}); err == nil {
+		t.Fatal("short message accepted")
+	}
+}

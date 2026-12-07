@@ -1,5 +1,6 @@
-// Package wire is the language between the brain and a console process: kind-tagged,
-// length-prefixed messages over one socket.
+// Package wire is the language between the brain, its workers and their console processes:
+// kind-tagged, length-prefixed messages over a console's socket, and the same kinds wrapped with a
+// Pib (Pack) on a worker's link to the brain, one WebSocket message each.
 package wire
 
 import (
@@ -24,6 +25,14 @@ const (
 	Ready     Kind = 'R' // console → brain: booted, frames follow
 	Video     Kind = 'V' // console → brain: an encoded frame
 	Audio     Kind = 'A' // console → brain: s16le mono samples
+
+	// Link only (brain ⇄ worker), next to KeyFrame, Video and Audio:
+	Watch      Kind = 'W' // brain → worker: the cart (JSON, ROM included); the brain has a viewer
+	Press      Kind = 'b' // brain → worker: [down 0/1][button name]
+	Unwatch    Kind = 'w' // brain → worker: the brain's last viewer left
+	Restarting Kind = '!' // worker → brain: the console crashed and comes back
+	Dropped    Kind = 'D' // worker → brain: the worker stopped watching (fell behind, gave up)
+	Progress   Kind = 'g' // worker → brain: {run, snapshot, events} JSON, pib 0
 )
 
 // Buttons are the GBA key bits Keys carries, by the names browsers send.
@@ -65,4 +74,17 @@ func Read(r io.Reader) (Kind, []byte, error) {
 	p := make([]byte, n)
 	_, err := io.ReadFull(r, p)
 	return Kind(head[0]), p, err
+}
+
+// Pack wraps a message for the link: kind, Pib (8 bytes little-endian), payload.
+func Pack(k Kind, pib int64, payload []byte) []byte {
+	return append(binary.LittleEndian.AppendUint64([]byte{byte(k)}, uint64(pib)), payload...)
+}
+
+// Unpack is Pack's inverse; the payload shares b.
+func Unpack(b []byte) (Kind, int64, []byte, error) {
+	if len(b) < 9 {
+		return 0, 0, nil, fmt.Errorf("wire: link message of %d bytes", len(b))
+	}
+	return Kind(b[0]), int64(binary.LittleEndian.Uint64(b[1:9])), b[9:], nil
 }

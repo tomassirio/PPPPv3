@@ -15,10 +15,14 @@ This file is a guide, not a changelog: git history is the changelog, decisions g
 
 ## Run locally (macOS)
 
+Open it as `http://127.0.0.1:5173`, not `localhost`: Google's redirect URI and the cookie are for
+that host.
+
 ```
+cp .env.example .env                      # once: Google client, your email in PPPP_ADMINS
 docker compose up -d                      # Postgres :5432, Redis :6380
-PPPP_DEV_LOGIN=true PPPP_ADMINS=you@example.com go run ./cmd/pppp3 brain   # in backend/, :8080
-cd frontend && npm run dev                # :5173, proxies /api and /ws to :8080
+cd backend && set -a && . ../.env && set +a && go run ./cmd/pppp3 brain   # :8080
+cd frontend && npm run dev -- --host 127.0.0.1 --port 5173                # proxies /api and /ws to :8080
 ```
 
 ## Deploy locally (Docker Desktop Kubernetes)

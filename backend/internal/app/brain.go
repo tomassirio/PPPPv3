@@ -6,28 +6,58 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
+
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/auth"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
+	"github.com/tomassirio/PPPPv3/backend/migrations"
 )
 
 // RunBrain serves the web side until ctx ends.
 func RunBrain(ctx context.Context, cfg config.Config, version string) error {
-	db, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	db, err := postgres.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
-		return err
+		return fmt.Errorf("postgres: %w", err)
 	}
 	defer db.Close()
+	if err := postgres.Migrate(ctx, db, migrations.FS); err != nil {
+		return err
+	}
 	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
 	defer rdb.Close()
 
+	pibsSvc := pibs.New(db)
+	if err := pibsSvc.SeedAdmins(ctx, cfg.Admins); err != nil {
+		return fmt.Errorf("seed admins: %w", err)
+	}
+	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))
+	var google *auth.Google
+	if cfg.GoogleClientID != "" {
+		if google, err = auth.NewGoogle(ctx, cfg.GoogleClientID, cfg.GoogleClientSecret,
+			cfg.PublicURL+"/api/v1/auth/google/callback"); err != nil {
+			return fmt.Errorf("google: %w", err)
+		}
+	} else {
+		slog.Warn("PPPP_GOOGLE_CLIENT_ID is empty: Google sign-in is off")
+	}
+	if cfg.DevLogin {
+		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
+	}
+
 	mux := http.NewServeMux()
+	auth.Routes{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin}.Register(mux)
+	mux.Handle("/api/v1/admin/", a.Admin(pibs.AdminRoutes(pibsSvc)))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if s := check(r.Context(), version, db, rdb); !s.ok() {
@@ -41,7 +71,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	})
 	mux.Handle("GET /metrics", promhttp.Handler()) // scraped in-cluster; nginx does not expose it
 
-	srv := &http.Server{Addr: cfg.Addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	// Cross-site requests that change things are refused (Sec-Fetch-Site / Origin): the CSRF guard.
+	handler := http.NewCrossOriginProtection().Handler(a.Middleware(mux))
+	srv := &http.Server{Addr: cfg.Addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)

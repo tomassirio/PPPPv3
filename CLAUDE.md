@@ -17,7 +17,7 @@ This file is a guide, not a changelog: git history is the changelog, decisions g
 
 ```
 docker compose up -d                      # Postgres :5432, Redis :6380
-cd backend && go run ./cmd/pppp3 brain    # :8080
+PPPP_DEV_LOGIN=true PPPP_ADMINS=you@example.com go run ./cmd/pppp3 brain   # in backend/, :8080
 cd frontend && npm run dev                # :5173, proxies /api and /ws to :8080
 ```
 
@@ -33,7 +33,13 @@ kubectl --context docker-desktop -n ppppv3 rollout restart deploy/ppppv3-brain d
 kubectl --context docker-desktop -n ppppv3 port-forward svc/ppppv3-frontend 8083:80                      # http://127.0.0.1:8083
 ```
 
+A port-forward dies with the pod it points at: start it again after a rollout. Sign in locally with
+`http://127.0.0.1:8083/api/v1/auth/dev?email=you@example.com` (dev login is on in `values-local.yaml`;
+add `--set-string brain.admins=you@example.com` to the helm command to be an admin).
+
 ## Test
+
+Backend tests start Postgres and Redis containers (testcontainers): Docker must be running.
 
 ```
 cd backend && gofmt -l . && go vet ./... && go test -count=1 ./...

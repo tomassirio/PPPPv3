@@ -5,19 +5,30 @@ package config
 import (
 	"errors"
 	"os"
+	"strings"
 )
 
 type Config struct {
-	Addr        string // PPPP_ADDR, where the HTTP server listens
-	DatabaseURL string // PPPP_DATABASE_URL, a postgres:// URL
-	RedisAddr   string // PPPP_REDIS_ADDR, host:port
+	Addr               string   // PPPP_ADDR, where the HTTP server listens
+	DatabaseURL        string   // PPPP_DATABASE_URL, a postgres:// URL
+	RedisAddr          string   // PPPP_REDIS_ADDR, host:port
+	PublicURL          string   // PPPP_PUBLIC_URL, how browsers reach the site (OAuth redirect, Secure cookies)
+	GoogleClientID     string   // PPPP_GOOGLE_CLIENT_ID; empty turns Google sign-in off
+	GoogleClientSecret string   // PPPP_GOOGLE_CLIENT_SECRET
+	Admins             []string // PPPP_ADMINS, comma-separated emails made admins at start
+	DevLogin           bool     // PPPP_DEV_LOGIN=true: /api/v1/auth/dev signs in as anyone. Never in production.
 }
 
 func FromEnv() (Config, error) {
 	c := Config{
-		Addr:        env("PPPP_ADDR", ":8080"),
-		DatabaseURL: env("PPPP_DATABASE_URL", "postgres://pppp3:pppp3@localhost:5432/pppp3?sslmode=disable"),
-		RedisAddr:   env("PPPP_REDIS_ADDR", "localhost:6380"),
+		Addr:               env("PPPP_ADDR", ":8080"),
+		DatabaseURL:        env("PPPP_DATABASE_URL", "postgres://pppp3:pppp3@localhost:5432/pppp3?sslmode=disable"),
+		RedisAddr:          env("PPPP_REDIS_ADDR", "localhost:6380"),
+		PublicURL:          strings.TrimRight(env("PPPP_PUBLIC_URL", "http://127.0.0.1:5173"), "/"),
+		GoogleClientID:     os.Getenv("PPPP_GOOGLE_CLIENT_ID"),
+		GoogleClientSecret: os.Getenv("PPPP_GOOGLE_CLIENT_SECRET"),
+		Admins:             strings.Split(os.Getenv("PPPP_ADMINS"), ","),
+		DevLogin:           os.Getenv("PPPP_DEV_LOGIN") == "true",
 	}
 	if c.DatabaseURL == "" || c.RedisAddr == "" {
 		return c, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty")

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/coder/websocket"
@@ -84,5 +85,89 @@ func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	}
+}
+
+// AdminHandlers serve the console list. Their URLs and guards are in app/routes.go. RunOf gives a
+// Pib's current run (ErrNoCart without one); NameOf a Pib's name for the list.
+type AdminHandlers struct {
+	F      *Fleet
+	RunOf  func(ctx context.Context, pib int64) (int64, error)
+	NameOf func(ctx context.Context, pib int64) string
+}
+
+type consoleRow struct {
+	ConsoleInfo
+	Name string `json:"name"`
+}
+
+func (h AdminHandlers) Consoles(w http.ResponseWriter, r *http.Request) {
+	list := h.F.List()
+	out := make([]consoleRow, len(list))
+	for i, c := range list {
+		out[i] = consoleRow{c, h.NameOf(r.Context(), c.PibID)}
+	}
+	web.JSON(w, http.StatusOK, out)
+}
+
+// Restart takes the Pib from the path value "pib".
+func (h AdminHandlers) Restart(w http.ResponseWriter, r *http.Request) {
+	pib, ok := intPath(w, r, "pib")
+	if !ok {
+		return
+	}
+	adminFail(w, h.F.Restart(pib))
+}
+
+func (h AdminHandlers) Snapshots(w http.ResponseWriter, r *http.Request) {
+	pib, ok := intPath(w, r, "pib")
+	if !ok {
+		return
+	}
+	run, err := h.RunOf(r.Context(), pib)
+	if err != nil {
+		adminFail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, h.F.Snapshots(pib, run))
+}
+
+// Restore takes the Pib and the state's stamp from the path values "pib" and "stamp".
+func (h AdminHandlers) Restore(w http.ResponseWriter, r *http.Request) {
+	pib, ok := intPath(w, r, "pib")
+	if !ok {
+		return
+	}
+	stamp, ok := intPath(w, r, "stamp")
+	if !ok {
+		return
+	}
+	run, err := h.RunOf(r.Context(), pib)
+	if err == nil {
+		err = h.F.Restore(pib, run, stamp)
+	}
+	adminFail(w, err)
+}
+
+func intPath(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
+	n, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	if err != nil {
+		web.Error(w, http.StatusBadRequest, "bad "+name)
+	}
+	return n, err == nil
+}
+
+// adminFail answers 204 for nil, else the error's status.
+func adminFail(w http.ResponseWriter, err error) {
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, ErrNotRunning), errors.Is(err, ErrNoSnapshot):
+		web.Error(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, ErrNoCart):
+		web.Error(w, http.StatusNotFound, "no run yet")
+	default:
+		slog.Error("console admin", "err", err)
+		web.Error(w, http.StatusInternalServerError, "something went wrong")
 	}
 }

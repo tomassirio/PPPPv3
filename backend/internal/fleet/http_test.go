@@ -60,3 +60,27 @@ func TestPlayWithoutRun(t *testing.T) {
 		t.Fatalf("code = %d", w.Code)
 	}
 }
+
+func TestAdminErrors(t *testing.T) {
+	h := AdminHandlers{F: New(t.TempDir(), "unused"), RunOf: func(context.Context, int64) (int64, error) { return 0, ErrNoCart }}
+	for _, tc := range []struct {
+		pib, stamp string
+		f          http.HandlerFunc
+		code       int
+	}{
+		{"x", "", h.Restart, 400},
+		{"3", "", h.Restart, 404},
+		{"3", "", h.Snapshots, 404},
+		{"3", "nope", h.Restore, 400},
+		{"3", "5", h.Restore, 404},
+	} {
+		r := httptest.NewRequest("POST", "/", nil)
+		r.SetPathValue("pib", tc.pib)
+		r.SetPathValue("stamp", tc.stamp)
+		w := httptest.NewRecorder()
+		tc.f(w, r)
+		if w.Code != tc.code {
+			t.Errorf("%+v: code = %d", tc, w.Code)
+		}
+	}
+}

@@ -1,0 +1,198 @@
+// Package turf owns the war over Hoenn: points earned in each zone (a ledger), the daily tick that
+// decays them and decides who holds what, and each side's strength and the handicap it sets.
+package turf
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"math/bits"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+)
+
+// Earning is points a Pib earned for their own side, for a toast.
+type Earning struct {
+	Pib      int64
+	Zone     string
+	ZoneName string
+	Points   float64
+}
+
+type Service struct {
+	db   *pgxpool.Pool
+	runs *runs.Service
+	pibs *pibs.Service
+
+	Now    func() time.Time                                  // tests set a fixed clock
+	ZoneOf func(g gen3.Game, group, num int8) (string, bool) // tests set a fixed zone
+
+	mu       sync.Mutex
+	handicap map[runs.Side]float64
+	presence map[int64]*presence // by run
+	unknown  sync.Map            // maps with no zone, already logged
+}
+
+// presence is a run's active time not paid yet. ponytail: in memory, a restart loses under 5 minutes.
+type presence struct {
+	last time.Time
+	secs float64
+}
+
+func New(db *pgxpool.Pool, r *runs.Service, p *pibs.Service) *Service {
+	return &Service{db: db, runs: r, pibs: p, Now: time.Now, ZoneOf: gen3.ZoneOf,
+		handicap: map[runs.Side]float64{runs.Magma: 1, runs.Aqua: 1}, presence: map[int64]*presence{}}
+}
+
+type pay struct {
+	source, zone string
+	base         float64
+	side         runs.Side
+	ref          *int64 // trainer id
+}
+
+// Earn pays a run's report: its events, and presence for its active time. Points past the day's
+// cap are dropped. It returns what the Pib earned for their own side. Reports of one run must not
+// be earned concurrently (the brain's recorder is one goroutine).
+func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, events []gen3.Event, active bool) ([]Earning, error) {
+	r, err := s.runs.ByID(ctx, runID)
+	if err != nil {
+		return nil, fmt.Errorf("earn: %w", err)
+	}
+	now := s.Now()
+	if _, err := s.db.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level) VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (pib_id) DO UPDATE SET run_id = EXCLUDED.run_id, side = EXCLUDED.side, game = EXCLUDED.game,
+			badges = EXCLUDED.badges, top_level = EXCLUDED.top_level, updated_at = now()
+		WHERE (turf_pibs.run_id, turf_pibs.side, turf_pibs.badges, turf_pibs.top_level) IS DISTINCT FROM
+			(EXCLUDED.run_id, EXCLUDED.side, EXCLUDED.badges, EXCLUDED.top_level)`,
+		r.PibID, r.ID, r.Side, string(r.Game), bits.OnesCount8(snap.Badges), int(snap.TopLevel)); err != nil {
+		return nil, fmt.Errorf("earn: %w", err)
+	}
+
+	game := gen3.Game(r.Game)
+	here, known := s.ZoneOf(game, snap.MapGroup, snap.MapNum)
+	if !known {
+		if _, logged := s.unknown.LoadOrStore(fmt.Sprint(game, snap.MapGroup, snap.MapNum), true); !logged {
+			slog.Warn("map has no zone", "game", game, "group", snap.MapGroup, "num", snap.MapNum)
+		}
+	}
+	// ponytail: a real report holds a few trainers and catches; more is a torn memory read. Drop it whole.
+	const tornAt = 10
+	trainers := 0
+	for _, e := range events {
+		if e.Kind == "trainer" {
+			trainers++
+		}
+		if trainers > tornAt || (e.Kind == "catch_any" && num(e.Data["n"]) > tornAt) {
+			slog.Warn("report dropped as a torn read", "run", runID, "events", len(events))
+			return nil, nil
+		}
+	}
+	var pays []pay
+	for _, e := range events {
+		source, base, toOther, ok := worth(e)
+		if !ok {
+			continue
+		}
+		zone := here
+		if e.Kind == "badge" {
+			zone = gen3.BadgeTown(int(num(e.Data["badge"])))
+		} else if !known {
+			continue
+		}
+		side := r.Side
+		if toOther {
+			side = other(side)
+		}
+		p := pay{source: source, zone: zone, base: base, side: side}
+		if e.Kind == "trainer" {
+			id := int64(num(e.Data["trainer"]))
+			p.ref = &id
+		}
+		pays = append(pays, p)
+	}
+	if s.present(runID, now, active) && known {
+		pays = append(pays, pay{source: "presence", zone: here, base: 0.5 * float64(snap.TopLevel) / 25, side: r.Side})
+	}
+	if len(pays) == 0 {
+		return nil, nil
+	}
+
+	var out []Earning
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		out = nil
+		var used, usedPresence float64
+		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(base), 0), coalesce(sum(base) FILTER (WHERE source = 'presence'), 0)
+			FROM turf_points WHERE pib_id = $1 AND at >= $2`, r.PibID, LastTick(now)).Scan(&used, &usedPresence); err != nil {
+			return err
+		}
+		for _, p := range pays {
+			b := min(p.base, Cap-used)
+			if p.source == "presence" {
+				b = min(b, presenceCap-usedPresence)
+			}
+			if b <= 0 {
+				continue
+			}
+			z := zones[p.zone]
+			mult := home(p.side, z.Sea) * s.handicapOf(p.side)
+			pts := round1(b * mult)
+			tag, err := tx.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at, ref)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`, r.PibID, r.ID, p.side, p.zone, p.source, b, mult, pts, now, p.ref)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 { // a trainer paid already
+				continue
+			}
+			used += b
+			if p.source == "presence" {
+				usedPresence += b
+			}
+			if p.side == r.Side {
+				out = append(out, Earning{Pib: r.PibID, Zone: p.zone, ZoneName: z.Name, Points: pts})
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("earn: %w", err)
+	}
+	return out, nil
+}
+
+// present adds a report's active time to its run and says whether that completed 5 active minutes.
+// One report adds at most a minute, so a console that was away does not pay for the gap.
+func (s *Service) present(run int64, now time.Time, active bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.presence[run]
+	if p == nil {
+		p = &presence{}
+		s.presence[run] = p
+	}
+	if active && !p.last.IsZero() {
+		p.secs += max(min(now.Sub(p.last), presenceGap), 0).Seconds()
+	}
+	p.last = now
+	if p.secs < presenceEvery.Seconds() {
+		return false
+	}
+	p.secs -= presenceEvery.Seconds()
+	return true
+}
+
+// Today is the base points the Pib used of the day's cap.
+func (s *Service) Today(ctx context.Context, pib int64) (float64, error) {
+	var used float64
+	err := s.db.QueryRow(ctx, "SELECT coalesce(sum(base), 0) FROM turf_points WHERE pib_id = $1 AND at >= $2",
+		pib, LastTick(s.Now())).Scan(&used)
+	return round1(used), err
+}

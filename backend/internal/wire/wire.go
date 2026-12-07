@@ -31,6 +31,7 @@ const (
 	Press      Kind = 'b' // brain → worker: [down 0/1][button name]
 	Unwatch    Kind = 'w' // brain → worker: the brain's last viewer left
 	Restarting Kind = '!' // worker → brain: the console crashed and comes back
+	Toast      Kind = 't' // brain → play socket: {"toast":...} JSON for the player; never on a link
 	Dropped    Kind = 'D' // worker → brain: the worker stopped watching; payload: why, for the player (may be empty)
 	Progress   Kind = 'g' // worker → brain: {run, snapshot, events} JSON, pib 0
 	Admin      Kind = 'Z' // brain → worker: {op, run, stamp} JSON (op: list, restart, snapshots, restore)

@@ -60,16 +60,30 @@ func game(g Game) (memory, []byte, []byte) {
 	for _, f := range []int{first, first + 2} {
 		b1[flags+f/8] |= 1 << (f % 8)
 	}
-	binary.LittleEndian.PutUint32(b1[0x234:], 2)
-	copy(b1[0x238:], encode(0x12345678, 0xCAFEBABE, 277, 5, 20, false))
-	copy(b1[0x238+100:], encode(0x0000000B, 0x1, 280, 7, 0, true))
+	stats, key := 0x1540, uint32(0)
+	if g == Emerald {
+		stats, key = 0x159C, 0xDEADBEEF
+		binary.LittleEndian.PutUint32(b2[0xAC:], key)
+	}
+	binary.LittleEndian.PutUint32(b1[stats+4*11:], 3^key) // 3 captures
+	b1[flags+0x500/8] |= 1 << 5                           // trainer 5 beaten
+	// The live party: gPlayerPartyCount, then gPlayerParty. SaveBlock1's copy is left empty, as
+	// it is until the player saves.
+	at, skip := uint32(rsParty), rsPartySkip
+	if g == Emerald {
+		at, skip = eParty, ePartySkip
+	}
+	live := make([]byte, skip+600)
+	live[0] = 2
+	copy(live[skip:], encode(0x12345678, 0xCAFEBABE, 277, 5, 20, false))
+	copy(live[skip+100:], encode(0x0000000B, 0x1, 280, 7, 0, true))
 	if g == Emerald {
 		ptrs := make([]byte, 8)
 		binary.LittleEndian.PutUint32(ptrs, 0x02010000)
 		binary.LittleEndian.PutUint32(ptrs[4:], 0x02020000)
-		return memory{eSave1: ptrs, 0x02010000: b1, 0x02020000: b2}, b1, b2
+		return memory{eSave1: ptrs, 0x02010000: b1, 0x02020000: b2, at: live}, b1, b2
 	}
-	return memory{rsSave1: b1, rsSave2: b2}, b1, b2
+	return memory{rsSave1: b1, rsSave2: b2, at: live}, b1, b2
 }
 
 func TestRead(t *testing.T) {
@@ -86,6 +100,13 @@ func TestRead(t *testing.T) {
 		if len(s.Party) != 2 || s.Party[0].Species != 277 || s.Party[0].Level != 5 || s.Party[0].HP != 20 || !s.Party[1].Egg {
 			t.Fatalf("%s party: %+v", g, s.Party)
 		}
+		trainers := 87 // R/S: 693 trainer flags
+		if g == Emerald {
+			trainers = 108 // 864
+		}
+		if s.Captures != 3 || s.TopLevel != 5 || len(s.Trainers) != trainers || s.Trainers[0] != 1<<5 {
+			t.Fatalf("%s: captures %d, top level %d, trainers %x", g, s.Captures, s.TopLevel, s.Trainers)
+		}
 	}
 }
 
@@ -98,8 +119,8 @@ func TestEveryOrderDecodes(t *testing.T) {
 }
 
 func TestBadMonSkipped(t *testing.T) {
-	m, b1, _ := game(Ruby)
-	b1[0x238+0x30] ^= 0xFF // corrupt the first mon's encrypted data
+	m, _, _ := game(Ruby)
+	m[rsParty][rsPartySkip+0x30] ^= 0xFF // corrupt the first mon's encrypted data
 	s, ok := Read(Ruby, m.read)
 	if !ok || len(s.Party) != 1 || s.Party[0].Species != 280 {
 		t.Fatalf("party = %+v", s.Party)
@@ -110,8 +131,8 @@ func TestNotAGame(t *testing.T) {
 	if _, ok := Read(Emerald, memory{}.read); ok {
 		t.Fatal("zero pointers read as a game")
 	}
-	m, b1, _ := game(Sapphire)
-	binary.LittleEndian.PutUint32(b1[0x234:], 7)
+	m, _, _ := game(Sapphire)
+	m[rsParty][0] = 7
 	if _, ok := Read(Sapphire, m.read); ok {
 		t.Fatal("party of 7 read as a game")
 	}
@@ -134,10 +155,57 @@ func TestDiff(t *testing.T) {
 	for _, e := range Diff(prev, cur) {
 		got[e.Kind] = e.Data
 	}
-	if len(got) != 5 || got["badge"].(map[string]any)["badge"] != 2 || got["catch"].(map[string]any)["dex"] != 3 {
+	if len(got) != 6 || got["badge"].(map[string]any)["badge"] != 2 || got["catch"].(map[string]any)["dex"] != 3 {
 		t.Fatalf("events = %v", got)
+	}
+	if _, ok := got["blackout"]; !ok {
+		t.Fatalf("no blackout in %v", got)
 	}
 	if ev := Diff(prev, prev); len(ev) != 0 {
 		t.Fatalf("no change gave %v", ev)
+	}
+}
+
+func TestDiffTurf(t *testing.T) {
+	m, _, _ := game(Ruby)
+	prev, _ := Read(Ruby, m.read)
+	cur := prev
+	cur.Captures = prev.Captures + 2
+	cur.Trainers = append([]byte{}, prev.Trainers...)
+	cur.Trainers[1] |= 1 << 2 // trainer 10
+	cur.Trainers[2] |= 1      // trainer 16
+	var trainers []int
+	n := uint32(0)
+	for _, e := range Diff(prev, cur) {
+		switch e.Kind {
+		case "catch_any":
+			n = e.Data["n"].(uint32)
+		case "trainer":
+			trainers = append(trainers, e.Data["trainer"].(int))
+		case "blackout":
+			t.Fatal("blackout with a healthy party")
+		}
+	}
+	if n != 2 || len(trainers) != 2 || trainers[0] != 10 || trainers[1] != 16 {
+		t.Fatalf("catches %d, trainers %v", n, trainers)
+	}
+
+	// Two able mons, one faints: no blackout. The last one faints: a blackout, once.
+	two := prev
+	two.Party = []Mon{{Personality: 1, Species: 1, Level: 5, HP: 10}, {Personality: 2, Species: 2, Level: 5, HP: 10}}
+	one := two
+	one.Party = []Mon{two.Party[0], {Personality: 2, Species: 2, Level: 5, HP: 0}}
+	none := one
+	none.Party = []Mon{{Personality: 1, Species: 1, Level: 5, HP: 0}, one.Party[1]}
+	count := func(a, b Snapshot) (k int) {
+		for _, e := range Diff(a, b) {
+			if e.Kind == "blackout" {
+				k++
+			}
+		}
+		return
+	}
+	if count(two, one) != 0 || count(one, none) != 1 || count(none, none) != 0 {
+		t.Fatal("blackout detection")
 	}
 }

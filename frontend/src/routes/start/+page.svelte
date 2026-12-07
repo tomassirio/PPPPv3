@@ -3,9 +3,10 @@
 	import * as brain from '#lib/api.ts';
 	import type { Game, Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
-	import { fullText, gameOpen, sideOf } from '#lib/sides.ts';
+	import { fullText, gameOpen, sideAllowed, sideOf } from '#lib/sides.ts';
 
-	const choices = Promise.all([brain.sides(), brain.games(), brain.run()]);
+	const load = () => Promise.all([brain.sides(), brain.games(), brain.run()]);
+	let choices = $state(load());
 	let game = $state<Game>();
 	let chosen = $state<Side>();
 	let error = $state('');
@@ -18,6 +19,11 @@
 			await goto('/');
 		} catch (e) {
 			error = (e as Error).message;
+			if (e instanceof brain.ApiError && e.status === 409) {
+				// a side closed since the page loaded: reload the picker, drop the stale pick
+				game = chosen = undefined;
+				choices = load();
+			}
 		}
 	}
 </script>
@@ -40,7 +46,7 @@
 			<div class="row">
 				{#each games as g (g)}
 					{@const s = sideOf(g)}
-					{@const open = !!run || gameOpen(g, sides)}
+					{@const open = gameOpen(g, sides, run?.side)}
 					<button class={s} class:picked={game === g} disabled={!open} onclick={() => (game = g)}>
 						{gameName[g]}
 						<small>{s ? (open ? sideName[s] : fullText(s)) : 'Pick your side'}</small>
@@ -53,7 +59,7 @@
 			<h2>Side</h2>
 			<div class="row">
 				{#each ['magma', 'aqua'] as const as s (s)}
-					{@const open = !!run || sides[s].open}
+					{@const open = sideAllowed(s, sides, run?.side)}
 					<button class={s} class:picked={chosen === s} disabled={!open} onclick={() => (chosen = s)}>
 						{sideName[s]}
 						<small>{open ? `Strength ${Math.round(sides[s].strength)}` : 'Full for now'}</small>

@@ -30,6 +30,15 @@ export type Console = {
 export type Snapshot = { stamp: number; time: string; size: number };
 export type Cartridge = { id: number; game: Game; revision: string; sha1: string; uploadedAt: string };
 
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		readonly status: number
+	) {
+		super(message);
+	}
+}
+
 /** Calls the brain; throws the server's {"error"} message on a non-2xx answer, or gives null for
  * the statuses in nullOn. A Blob body is sent as is, anything else as JSON. */
 async function api<T>(method: string, path: string, body?: unknown, nullOn: number[] = []): Promise<T> {
@@ -41,7 +50,7 @@ async function api<T>(method: string, path: string, body?: unknown, nullOn: numb
 	}
 	const r = await fetch(path, init);
 	if (nullOn.includes(r.status)) return null as T;
-	if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`);
+	if (!r.ok) throw new ApiError((await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`, r.status);
 	return r.status === 204 ? (undefined as T) : r.json();
 }
 

@@ -74,7 +74,10 @@ func (f *Fleet) Restart(pib int64) error {
 	if c.conn == nil { // starting: no process of its own yet
 		return ErrNotRunning
 	}
-	return c.proc.Kill()
+	c.restarting = true
+	err := c.proc.Kill()
+	c.restarting = err == nil
+	return err
 }
 
 // Snapshot is one state file of a run.
@@ -130,6 +133,7 @@ func (f *Fleet) Restore(pib, run, stamp int64) error {
 		}
 		c.mu.Lock()
 		for v := range c.viewers {
+			v.reason = "Restored to an earlier save by an admin"
 			c.drop(v)
 		}
 		c.mu.Unlock()

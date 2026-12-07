@@ -72,9 +72,10 @@ func New(dataDir, self string) *Fleet {
 // Viewer gets a console's Video and Audio (and Restarting) on C. C closes when the viewer is
 // dropped: it fell too far behind, or the console gave up.
 type Viewer struct {
-	C  <-chan wire.Msg
-	ch chan wire.Msg
-	c  *console
+	C      <-chan wire.Msg
+	ch     chan wire.Msg
+	c      *console
+	reason string // why C closed, for the player; set before it closes
 }
 
 // Watch starts the Pib's console if it is not running and adds a viewer to it.
@@ -164,15 +165,16 @@ type console struct {
 	stop     chan struct{}
 	stopOnce sync.Once
 
-	mu      sync.Mutex
-	viewers map[*Viewer]bool
-	alone   time.Time // since when it has had no viewer
-	paused  bool
-	keys    uint16
-	conn    net.Conn // nil while (re)starting
-	proc    *os.Process
-	up      time.Time   // when conn came up
-	crashes []time.Time // the supervisor's, in the last minute when written
+	mu         sync.Mutex
+	viewers    map[*Viewer]bool
+	alone      time.Time // since when it has had no viewer
+	paused     bool
+	keys       uint16
+	conn       net.Conn // nil while (re)starting
+	proc       *os.Process
+	up         time.Time   // when conn came up
+	crashes    []time.Time // the supervisor's, in the last minute when written
+	restarting bool        // an admin killed the process: not a crash
 
 	wmu    sync.Mutex // one writer at a time on conn
 	states chan []byte
@@ -258,6 +260,15 @@ func (c *console) supervise() {
 		err := c.run()
 		if c.stopping() {
 			return
+		}
+		c.mu.Lock()
+		byAdmin := c.restarting
+		c.restarting = false
+		c.mu.Unlock()
+		if byAdmin {
+			log.Info("console restarted by an admin")
+			c.broadcast(wire.Msg{Kind: Restarting})
+			continue
 		}
 		now := time.Now()
 		crashes = append(slices.DeleteFunc(crashes, func(t time.Time) bool { return now.Sub(t) > time.Minute }), now)

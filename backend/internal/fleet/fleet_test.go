@@ -167,7 +167,7 @@ func TestAdmin(t *testing.T) {
 	}
 	waitFor(t, v, Restarting)
 	waitFor(t, v, wire.Video)
-	if l := f.List(); l[0].Crashes != 1 {
+	if l := f.List(); l[0].Crashes != 0 { // an admin's restart is not a crash
 		t.Fatalf("crashes = %d", l[0].Crashes)
 	}
 
@@ -186,6 +186,9 @@ func TestAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range v.C { // dropped
+	}
+	if v.reason == "" {
+		t.Fatal("dropped without a reason for the player")
 	}
 	if len(f.List()) != 0 {
 		t.Fatal("console still listed after restore")

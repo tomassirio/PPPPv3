@@ -71,7 +71,11 @@ func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 			return
 		case m, ok := <-v.C:
 			if !ok {
-				ws.Close(websocket.StatusTryAgainLater, "fell behind")
+				reason := "fell behind"
+				if v.reason != "" {
+					reason = v.reason
+				}
+				ws.Close(websocket.StatusTryAgainLater, reason)
 				return
 			}
 			wctx, done := context.WithTimeout(ctx, 5*time.Second)

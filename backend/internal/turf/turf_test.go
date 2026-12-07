@@ -356,10 +356,10 @@ func TestHandlers(t *testing.T) {
 	}{
 		{"map", h.Map, "", 200, []string{
 			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false}`,
-			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-08T20:00:00+01:00"`}},
+			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-08T19:00:00Z"`}},
 		{"zone", h.Zone, "route-101", 200, []string{
 			fmt.Sprintf(`"top":[{"pib":%d,"name":"cami","side":"magma","points":12}]`, pib),
-			`"days":[{"tick":"2026-12-07T20:00:00+01:00","share":1,"holder":"magma"}]`, `"source":"test"`}},
+			`"days":[{"tick":"2026-12-07T19:00:00Z","share":1,"holder":"magma"}]`, `"source":"test"`}},
 		{"no zone", h.Zone, "nowhere", 404, []string{`"error"`}},
 		{"team", h.Team, "", 200, []string{`"side":"magma"`,
 			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","game":"emerald","strength":5,"active":false,"defector":false}]`, pib),

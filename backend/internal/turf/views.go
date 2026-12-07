@@ -149,7 +149,7 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 	if err != nil {
 		return Map{}, fmt.Errorf("turf map: %w", err)
 	}
-	out := Map{Held: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, NextTick: NextTick(LastTick(s.Now()))}
+	out := Map{Held: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, NextTick: NextTick(LastTick(s.Now())).UTC()}
 	for _, zone := range gen3.Zones {
 		t := z[zone.ID]
 		out.Zones = append(out.Zones, view(zone, t))
@@ -201,7 +201,7 @@ func (s *Service) Zone(ctx context.Context, id string) (ZonePage, error) {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)
 	}
 	if _, err := pgx.ForEachRow(rows, []any{&tick, &m, &a, &h}, func() error {
-		p.Days = append(p.Days, Day{Tick: tick, Share: share(m, a), Holder: sideOrNil(h)})
+		p.Days = append(p.Days, Day{Tick: tick.UTC(), Share: share(m, a), Holder: sideOrNil(h)})
 		return nil
 	}); err != nil {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)
@@ -227,7 +227,7 @@ func (s *Service) Zone(ctx context.Context, id string) (ZonePage, error) {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)
 	}
 	if _, err := pgx.ForEachRow(rows, []any{&pib, &side, &source, &pts, &at}, func() error {
-		p.Feed = append(p.Feed, Entry{Pib: pib, Name: names(pib), Side: side, Source: source, Points: pts, At: at})
+		p.Feed = append(p.Feed, Entry{Pib: pib, Name: names(pib), Side: side, Source: source, Points: pts, At: at.UTC()})
 		return nil
 	}); err != nil {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)

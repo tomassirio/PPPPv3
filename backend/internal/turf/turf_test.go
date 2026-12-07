@@ -2,6 +2,10 @@ package turf_test
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -317,5 +321,59 @@ func TestTick(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT magma, aqua, coalesce(winner, '') FROM weeks WHERE tick = $1", sun).Scan(&magma, &aqua, &winner); err != nil ||
 		magma != 0 || aqua != 1 || winner != "aqua" {
 		t.Fatalf("week = %d %d %q %v", magma, aqua, winner, err)
+	}
+}
+func TestHandlers(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pib, run := player(t, db, "cami", runs.Magma)
+	now := ams(2026, 12, 7, 21, 0) // a Monday, after the tick
+	s.Now = func() time.Time { return now }
+	s.ZoneOf = func(gen3.Game, int8, int8) (string, bool) { return "", false }
+	add(t, db, pib, run, runs.Magma, "route-101", 10, ams(2026, 12, 7, 19, 0))
+	if err := s.RunDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	add(t, db, pib, run, runs.Magma, "route-101", 2, now)                               // since the tick
+	if _, err := s.Earn(ctx, run, gen3.Snapshot{TopLevel: 5}, nil, false); err != nil { // puts Cami on the roster
+		t.Fatal(err)
+	}
+
+	h := turf.Handlers{S: s, PibOf: func(context.Context) int64 { return pib }}
+	get := func(f http.HandlerFunc, id string) (int, string) {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.SetPathValue("id", id)
+		w := httptest.NewRecorder()
+		f(w, r)
+		return w.Code, w.Body.String()
+	}
+	for _, c := range []struct {
+		name string
+		f    http.HandlerFunc
+		id   string
+		code int
+		want []string
+	}{
+		{"map", h.Map, "", 200, []string{
+			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false}`,
+			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-08T20:00:00+01:00"`}},
+		{"zone", h.Zone, "route-101", 200, []string{
+			fmt.Sprintf(`"top":[{"pib":%d,"name":"cami","side":"magma","points":12}]`, pib),
+			`"days":[{"tick":"2026-12-07T20:00:00+01:00","share":1,"holder":"magma"}]`, `"source":"test"`}},
+		{"no zone", h.Zone, "nowhere", 404, []string{`"error"`}},
+		{"team", h.Team, "", 200, []string{`"side":"magma"`,
+			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","game":"emerald","strength":5,"active":false,"defector":false}]`, pib),
+			`"closed":{"aqua":false,"magma":false}`, `"needYou":[]`}},
+		{"today", h.Today, "", 200, []string{`{"cap":60,"used":2}`}},
+	} {
+		code, body := get(c.f, c.id)
+		if code != c.code {
+			t.Errorf("%s = %d %s", c.name, code, body)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: %s lacks %s", c.name, body, w)
+			}
+		}
 	}
 }

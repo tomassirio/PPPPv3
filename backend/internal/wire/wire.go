@@ -11,9 +11,9 @@ import (
 type Kind byte
 
 const (
-	Boot      Kind = 'B' // brain → console: the patched ROM
+	Boot      Kind = 'B' // brain → console: the patched ROM; then Path, then State (empty: start fresh)
 	Path      Kind = 'P' // brain → console: where the .sav lives (mGBA writes it as the game saves)
-	State     Kind = 'S' // brain → console: load this state (before Ready); console → brain: the asked state
+	State     Kind = 'S' // brain → console: the state to boot from; console → brain: the asked state
 	SaveState Kind = 's' // brain → console: answer with a State
 	Keys      Kind = 'K' // brain → console: the held buttons, 2 bytes little-endian (GBA key bits)
 	KeyFrame  Kind = 'k' // brain → console: encode the next frame against black
@@ -21,6 +21,12 @@ const (
 	Video     Kind = 'V' // console → brain: an encoded frame
 	Audio     Kind = 'A' // console → brain: s16le mono samples
 )
+
+// Msg is one message, for code that passes them around.
+type Msg struct {
+	Kind    Kind
+	Payload []byte
+}
 
 // maxLen is far above any message (a ROM is 32 MB at most): a bigger length means a broken stream.
 const maxLen = 64 << 20

@@ -60,6 +60,13 @@ func game(g Game) (memory, []byte, []byte) {
 	for _, f := range []int{first, first + 2} {
 		b1[flags+f/8] |= 1 << (f % 8)
 	}
+	stats, key := 0x1540, uint32(0)
+	if g == Emerald {
+		stats, key = 0x159C, 0xDEADBEEF
+		binary.LittleEndian.PutUint32(b2[0xAC:], key)
+	}
+	binary.LittleEndian.PutUint32(b1[stats+4*11:], 3^key) // 3 captures
+	b1[flags+0x500/8] |= 1 << 5                           // trainer 5 beaten
 	binary.LittleEndian.PutUint32(b1[0x234:], 2)
 	copy(b1[0x238:], encode(0x12345678, 0xCAFEBABE, 277, 5, 20, false))
 	copy(b1[0x238+100:], encode(0x0000000B, 0x1, 280, 7, 0, true))
@@ -85,6 +92,9 @@ func TestRead(t *testing.T) {
 		}
 		if len(s.Party) != 2 || s.Party[0].Species != 277 || s.Party[0].Level != 5 || s.Party[0].HP != 20 || !s.Party[1].Egg {
 			t.Fatalf("%s party: %+v", g, s.Party)
+		}
+		if s.Captures != 3 || s.TopLevel != 5 || len(s.Trainers) == 0 || s.Trainers[0] != 1<<5 {
+			t.Fatalf("%s: captures %d, top level %d, trainers %x", g, s.Captures, s.TopLevel, s.Trainers)
 		}
 	}
 }

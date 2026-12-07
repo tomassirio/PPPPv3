@@ -4,6 +4,7 @@
 package gen3
 
 import (
+	"bytes"
 	"encoding/binary"
 	"math/bits"
 	"strings"
@@ -39,6 +40,9 @@ type Snapshot struct {
 	PlayMinutes uint8
 	PlaySeconds uint8
 	Party       []Mon
+	Captures    uint32 // the game's own counter: every catch, not only new species
+	TopLevel    uint8  // highest level in the party, eggs excluded
+	Trainers    []byte // bit n = trainer n beaten (flag 0x500+n)
 }
 
 const (
@@ -49,22 +53,26 @@ const (
 	ewram    = 0x02000000
 	ewramEnd = 0x02040000
 
-	save1Len = 0x1380 // through the badge flags of either game (Emerald: 0x1270 + 0x86E/8)
-	save2Len = 0x90
+	save1Len = 0x16A0 // through Emerald's game stats (0x159C + 64×4); R/S end earlier
+	save2Len = 0xB0   // through Emerald's encryption key (0xAC)
+
+	rsStats, eStats = 0x1540, 0x159C // u32 gameStats[]; Emerald XORs each with SaveBlock2's key
+	statCaptures    = 11             // GAME_STAT_POKEMON_CAPTURES
+	trainerFlags    = 0x500          // TRAINER_FLAGS_START: trainer n is flag 0x500+n
 )
 
 // Read takes a snapshot through read(addr, n). ok is false when memory does not hold a game in
 // progress (boot, title screen, intro), so callers never diff garbage.
 func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	a1, a2 := uint32(rsSave1), uint32(rsSave2)
-	flags, firstBadge := 0x1220, 0x807
+	flags, firstBadge, stats, trainers := 0x1220, 0x807, rsStats, 87 // R/S: 693 trainers
 	if g == Emerald {
 		p := read(eSave1, 8)
 		if len(p) != 8 {
 			return s, false
 		}
 		a1, a2 = binary.LittleEndian.Uint32(p), binary.LittleEndian.Uint32(p[4:])
-		flags, firstBadge = 0x1270, 0x867
+		flags, firstBadge, stats, trainers = 0x1270, 0x867, eStats, 108 // MAX_TRAINERS_COUNT 864
 		if !inEWRAM(a1, save1Len) || !inEWRAM(a2, save2Len) {
 			return s, false
 		}
@@ -88,6 +96,13 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 			s.Badges |= 1 << i
 		}
 	}
+	var key uint32
+	if g == Emerald {
+		key = binary.LittleEndian.Uint32(b2[0xAC:])
+	}
+	s.Captures = binary.LittleEndian.Uint32(b1[stats+4*statCaptures:]) ^ key
+	t := flags + trainerFlags/8
+	s.Trainers = bytes.Clone(b1[t : t+trainers]) // read may hand back memory it reuses
 	n := binary.LittleEndian.Uint32(b1[0x234:])
 	if n > 6 || s.Name == "" || s.PlayMinutes > 59 || s.PlaySeconds > 59 {
 		return Snapshot{}, false
@@ -95,6 +110,9 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	for i := range int(n) {
 		if m, ok := mon(b1[0x238+100*i : 0x238+100*(i+1)]); ok {
 			s.Party = append(s.Party, m)
+			if !m.Egg && m.Level > s.TopLevel {
+				s.TopLevel = m.Level
+			}
 		}
 	}
 	return s, true

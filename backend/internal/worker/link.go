@@ -1,0 +1,200 @@
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/wire"
+)
+
+// Progress is what a Progress message carries: the payload of Fleet.OnProgress.
+type Progress struct {
+	Run      int64
+	Snapshot gen3.Snapshot
+	Events   []gen3.Event
+}
+
+// AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
+type AdminAsk struct {
+	Op         string // list, restart, snapshots, restore
+	Run, Stamp int64
+}
+type AdminAnswer struct {
+	Err  string
+	Data json.RawMessage
+}
+
+func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
+	var data any
+	var err error
+	switch a.Op {
+	case "list":
+		data = f.List()
+	case "restart":
+		err = f.Restart(pib)
+	case "snapshots":
+		data = f.Snapshots(pib, a.Run)
+	case "restore":
+		err = f.Restore(pib, a.Run, a.Stamp)
+	default:
+		err = fmt.Errorf("unknown admin op %q", a.Op)
+	}
+	var ans AdminAnswer
+	if err != nil {
+		ans.Err = err.Error()
+	}
+	ans.Data, _ = json.Marshal(data)
+	return ans
+}
+
+// Link connects to the brain's worker socket at url and serves it until ctx ends; it sets
+// OnProgress, so call it before the first Watch. When the link goes, every console is parked (a
+// state each) before it connects again: the brain places those Pibs anew, so none runs twice.
+func (f *Fleet) Link(ctx context.Context, url, secret string) {
+	var cur atomic.Pointer[websocket.Conn]
+	f.OnProgress = func(run int64, s gen3.Snapshot, ev []gen3.Event) {
+		ws := cur.Load()
+		if ws == nil {
+			return // between links: the next snapshot comes within progressEvery
+		}
+		p, _ := json.Marshal(Progress{run, s, ev})
+		wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.Progress, 0, p))
+	}
+	for {
+		err := f.serve(ctx, url, secret, &cur)
+		stop, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		f.Stop(stop)
+		cancel()
+		if ctx.Err() != nil {
+			return
+		}
+		slog.Warn("brain link lost: consoles parked", "err", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// serve is one link: the brain's interest in a Pib is one local Viewer (Watch makes it, Unwatch
+// closes it), whose messages go up as they are.
+func (f *Fleet) serve(ctx context.Context, url, secret string, cur *atomic.Pointer[websocket.Conn]) error {
+	ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + secret}}})
+	if err != nil {
+		return err
+	}
+	defer ws.CloseNow()
+	ws.SetReadLimit(64 << 20) // a Watch carries the ROM
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cur.Store(ws)
+	defer cur.Store(nil)
+	slog.Info("brain link up", "url", url)
+
+	var mu sync.Mutex
+	watching := map[int64]*Viewer{} // by Pib
+	defer func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for pib, v := range watching {
+			delete(watching, pib)
+			v.Close()
+		}
+	}()
+	go func() { // a dead brain is noticed within 15 s, not at a TCP timeout
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(10 * time.Second):
+			}
+			pctx, done := context.WithTimeout(ctx, 5*time.Second)
+			err := ws.Ping(pctx)
+			done()
+			if err != nil {
+				cancel()
+				return
+			}
+		}
+	}()
+	pump := func(pib int64, v *Viewer) {
+		for m := range v.C {
+			if ws.Write(ctx, websocket.MessageBinary, wire.Pack(m.Kind, pib, m.Payload)) != nil {
+				cancel()
+			}
+		}
+		mu.Lock()
+		ours := watching[pib] == v // closed by the fleet, not by Unwatch or the link's end
+		if ours {
+			delete(watching, pib)
+		}
+		mu.Unlock()
+		if ours {
+			_ = ws.Write(ctx, websocket.MessageBinary, wire.Pack(wire.Dropped, pib, []byte(v.reason)))
+		}
+	}
+
+	for {
+		_, b, err := ws.Read(ctx)
+		if err != nil {
+			return err
+		}
+		k, pib, p, err := wire.Unpack(b)
+		if err != nil {
+			return err
+		}
+		mu.Lock()
+		v := watching[pib]
+		switch k {
+		case wire.Watch:
+			var cart Cart
+			if err := json.Unmarshal(p, &cart); err != nil {
+				mu.Unlock()
+				return fmt.Errorf("watch: %w", err)
+			}
+			if v != nil {
+				delete(watching, pib)
+				v.Close()
+			}
+			v = f.Watch(cart)
+			watching[pib] = v
+			go pump(pib, v)
+		case wire.KeyFrame:
+			if v != nil {
+				v.KeyFrame()
+			}
+		case wire.Press:
+			if v != nil && len(p) > 0 {
+				v.Press(string(p[1:]), p[0] == 1)
+			}
+		case wire.Admin:
+			var a AdminAsk
+			if err := json.Unmarshal(p, &a); err != nil {
+				mu.Unlock()
+				return fmt.Errorf("admin: %w", err)
+			}
+			go func() { // a Restore writes states: the link keeps going meanwhile
+				b, _ := json.Marshal(f.admin(pib, a))
+				_ = ws.Write(ctx, websocket.MessageBinary, wire.Pack(wire.Answer, pib, b))
+			}()
+		case wire.Unwatch:
+			if v != nil {
+				delete(watching, pib)
+				v.Close()
+			}
+		}
+		mu.Unlock()
+	}
+}

@@ -1,9 +1,7 @@
-// Package fleet runs the consoles: one `pppp3 console` process per Pib, its viewers, its input,
-// its states, and a new process from the newest state when one crashes.
-//
-// ponytail: consoles are children of the brain, so one pod (one Pi) carries them all. Worker pods,
-// placement and a stream proxy (spec "Brain ⇄ worker") come when that Pi runs out of CPU.
-package fleet
+// Package worker runs a node's consoles: one `pppp3 console` process per Pib, its viewers, its
+// input, its states, and a new process from the newest state when one crashes. Link connects it to
+// the brain, whose fleet places Pibs on workers and relays their streams.
+package worker
 
 import (
 	"bytes"
@@ -27,10 +25,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 )
 
-// Restarting is sent to viewers (never on the wire) while a crashed console comes back.
-const Restarting wire.Kind = '!'
-
-// Lifecycle timings (vars so tests can shorten them).
+// Lifecycle timings (vars so tests can shorten them before New, which copies them).
 var (
 	pauseAfter = 2 * time.Minute // with no viewer: no CPU for nobody
 	parkAfter  = time.Hour       // with no viewer: state written, process ended
@@ -62,11 +57,14 @@ type Fleet struct {
 	mu            sync.Mutex
 	consoles      map[int64]*console // by Pib
 	wg            sync.WaitGroup
+
+	pauseAfter, parkAfter, lifeEvery time.Duration
 }
 
 // New runs consoles as `self console` (self: this binary), with files under dataDir.
 func New(dataDir, self string) *Fleet {
-	return &Fleet{dataDir: dataDir, self: self, consoles: map[int64]*console{}}
+	return &Fleet{dataDir: dataDir, self: self, consoles: map[int64]*console{},
+		pauseAfter: pauseAfter, parkAfter: parkAfter, lifeEvery: lifeEvery}
 }
 
 // Viewer gets a console's Video and Audio (and Restarting) on C. C closes when the viewer is
@@ -121,6 +119,9 @@ func (v *Viewer) Press(button string, down bool) {
 	c.send(wire.Keys, binary.LittleEndian.AppendUint16(nil, keys))
 }
 
+// KeyFrame makes the next frame a whole one, for a viewer that joins downstream.
+func (v *Viewer) KeyFrame() { v.c.send(wire.KeyFrame, nil) }
+
 // Close leaves the console running; with no viewer left it is paused, then parked (lifecycle).
 func (v *Viewer) Close() {
 	v.c.mu.Lock()
@@ -139,13 +140,14 @@ func (c *console) drop(v *Viewer) {
 	}
 }
 
-// Stop writes a state for every console and ends them.
+// Stop writes a state for every console and ends them; the next Watch boots a new one.
 func (f *Fleet) Stop(ctx context.Context) {
 	f.mu.Lock()
 	cs := make([]*console, 0, len(f.consoles))
 	for _, c := range f.consoles {
 		cs = append(cs, c)
 	}
+	clear(f.consoles)
 	f.mu.Unlock()
 	for _, c := range cs {
 		c.snapshot()
@@ -267,7 +269,7 @@ func (c *console) supervise() {
 		c.mu.Unlock()
 		if byAdmin {
 			log.Info("console restarted by an admin")
-			c.broadcast(wire.Msg{Kind: Restarting})
+			c.broadcast(wire.Msg{Kind: wire.Restarting})
 			continue
 		}
 		now := time.Now()
@@ -279,9 +281,7 @@ func (c *console) supervise() {
 		log.Error("console crashed", "err", err, "inLastMinute", len(crashes))
 		if len(crashes) >= 5 {
 			log.Error("console gave up after 5 crashes in a minute")
-			c.f.mu.Lock()
-			delete(c.f.consoles, c.cart.PibID)
-			c.f.mu.Unlock()
+			c.f.forget(c)
 			c.mu.Lock()
 			for v := range c.viewers {
 				c.drop(v)
@@ -289,7 +289,7 @@ func (c *console) supervise() {
 			c.mu.Unlock()
 			return
 		}
-		c.broadcast(wire.Msg{Kind: Restarting})
+		c.broadcast(wire.Msg{Kind: wire.Restarting})
 		select {
 		case <-c.stop:
 			return
@@ -387,7 +387,7 @@ func (c *console) run() error {
 
 // lifecycle pauses a console nobody watches and parks one nobody has watched for parkAfter.
 func (c *console) lifecycle() {
-	tick := time.NewTicker(lifeEvery)
+	tick := time.NewTicker(c.f.lifeEvery)
 	defer tick.Stop()
 	for {
 		select {
@@ -400,7 +400,7 @@ func (c *console) lifecycle() {
 		if len(c.viewers) == 0 {
 			alone = time.Since(c.alone)
 		}
-		pause := alone >= pauseAfter && !c.paused && c.conn != nil
+		pause := alone >= c.f.pauseAfter && !c.paused && c.conn != nil
 		if pause {
 			c.paused = true
 		}
@@ -408,10 +408,19 @@ func (c *console) lifecycle() {
 		if pause {
 			c.send(wire.Pause, nil)
 		}
-		if alone >= parkAfter {
+		if alone >= c.f.parkAfter {
 			c.park()
 			return
 		}
+	}
+}
+
+// forget removes c from the fleet, unless Stop already did and a newer console took its place.
+func (f *Fleet) forget(c *console) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.consoles[c.cart.PibID] == c {
+		delete(f.consoles, c.cart.PibID)
 	}
 }
 
@@ -423,7 +432,7 @@ func (c *console) park() {
 	c.mu.Lock()
 	watched := len(c.viewers) > 0 // someone came back while the state was written
 	c.mu.Unlock()
-	if !watched {
+	if !watched && f.consoles[c.cart.PibID] == c { // Stop may have put a newer one there
 		delete(f.consoles, c.cart.PibID)
 	}
 	f.mu.Unlock()

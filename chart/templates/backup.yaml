@@ -1,8 +1,8 @@
 {{- /*
-Nightly pg_dump to the NAS (backups/ on the brain's claim), as in postgres-arr. Off without a claim.
+Nightly pg_dump to the NAS (backups/ on the data claim), as in postgres-arr. Off without a claim.
 Restore: kubectl -n ppppv3 exec -i ppppv3-postgres-0 -- pg_restore -U pppp3 -d pppp3 --clean --if-exists < pppp3-YYYYMMDD-HHMM.dump
 */}}
-{{- if .Values.brain.data.existingClaim }}
+{{- if .Values.data.existingClaim }}
 {{- $pg := printf "%s-postgres" .Release.Name }}
 apiVersion: batch/v1
 kind: CronJob
@@ -42,5 +42,5 @@ spec:
               volumeMounts: [{ name: backup, mountPath: /backup, subPath: backups }]
           volumes:
             - name: backup
-              persistentVolumeClaim: { claimName: {{ .Values.brain.data.existingClaim }} }
+              persistentVolumeClaim: { claimName: {{ .Values.data.existingClaim }} }
 {{- end }}

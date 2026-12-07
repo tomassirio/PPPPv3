@@ -9,14 +9,22 @@ brain:
   admins: ""        # comma-separated emails made admins at start (CI: repo variable PPPP_ADMINS)
   devLogin: false   # /api/v1/auth/dev signs in as anyone: local only
   secretName: ppppv3-backend-env
-  # ROMs (later saves and states): the NAS share from turing-pi-server, mounted at /data. The brain
-  # refuses to start if it cannot write there. Empty = emptyDir (lost with the pod).
-  data:
-    existingClaim: ppppv3-data-pvc
-  # Every console is a child process of the brain (F3; worker pods later): ~0.3 CPU and ~40 MB each.
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
+# Consoles: one worker pod per node (anti-affinity), with the brain's image. Each console is a child
+# process of its worker: ~0.3 CPU and ~40 MB.
+worker:
+  replicas: 3
   resources:
     requests: { cpu: 500m, memory: 256Mi }
     limits: { cpu: "3", memory: 1Gi }
+
+# The NAS share from turing-pi-server, mounted at /data by the brain (ROMs; it refuses to start if it
+# cannot write there) and every worker (saves, states). Empty = an emptyDir per pod (lost with it).
+data:
+  existingClaim: ppppv3-data-pvc
 
 frontend:
   image:
@@ -40,7 +48,7 @@ postgres:
     requests: { cpu: 50m, memory: 128Mi }
     limits: { cpu: "1", memory: 512Mi }
 
-# Nightly pg_dump -Fc into backups/ on brain.data.existingClaim (templates/backup.yaml has the
+# Nightly pg_dump -Fc into backups/ on data.existingClaim (templates/backup.yaml has the
 # restore line). No claim, no backup.
 backup:
   schedule: "30 3 * * *"

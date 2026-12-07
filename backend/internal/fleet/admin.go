@@ -2,66 +2,57 @@ package fleet
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
+	"log/slog"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
-	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/wire"
+	"github.com/tomassirio/PPPPv3/backend/internal/worker"
+)
+
+// The admin's view of the consoles: each call goes over the link to the worker that runs them.
+type (
+	ConsoleInfo = worker.ConsoleInfo
+	Snapshot    = worker.Snapshot
 )
 
 var (
-	ErrNotRunning = errors.New("console not running")
-	ErrNoSnapshot = errors.New("no such snapshot")
+	ErrNotRunning = worker.ErrNotRunning
+	ErrNoSnapshot = worker.ErrNoSnapshot
 )
 
-// ConsoleInfo is one running console, for the admin.
-type ConsoleInfo struct {
-	PibID   int64     `json:"pibId"`
-	RunID   int64     `json:"runId"`
-	Game    gen3.Game `json:"game"`
-	State   string    `json:"state"` // running, paused or starting
-	Viewers int       `json:"viewers"`
-	Since   time.Time `json:"since"`   // when the current process came up; zero while starting
-	Crashes int       `json:"crashes"` // in the last minute
-}
-
-// List is every console the fleet holds, by Pib.
+// List is every console on every worker, by Pib, with the brain's viewers.
 func (f *Fleet) List() []ConsoleInfo {
 	f.mu.Lock()
-	cs := make([]*console, 0, len(f.consoles))
-	for _, c := range f.consoles {
-		cs = append(cs, c)
+	links := make([]*link, 0, len(f.links))
+	for l := range f.links {
+		links = append(links, l)
 	}
 	f.mu.Unlock()
-	out := make([]ConsoleInfo, 0, len(cs))
-	for _, c := range cs {
-		c.mu.Lock()
-		i := ConsoleInfo{PibID: c.cart.PibID, RunID: c.cart.RunID, Game: c.cart.Game, State: "running", Viewers: len(c.viewers), Since: c.up}
-		switch {
-		case c.conn == nil:
-			i.State, i.Since = "starting", time.Time{}
-		case c.paused:
-			i.State = "paused"
+	out := []ConsoleInfo{}
+	for _, l := range links {
+		var part []ConsoleInfo
+		if err := l.ask(0, worker.AdminAsk{Op: "list"}, &part); err != nil {
+			slog.Warn("console list: a worker did not answer", "err", err)
+			continue
 		}
-		for _, t := range c.crashes {
-			if time.Since(t) <= time.Minute {
-				i.Crashes++
-			}
-		}
-		c.mu.Unlock()
-		out = append(out, i)
+		out = append(out, part...)
 	}
+	f.mu.Lock()
+	for i := range out {
+		out[i].Viewers = 0
+		if c := f.consoles[out[i].PibID]; c != nil {
+			out[i].Viewers = len(c.viewers)
+		}
+	}
+	f.mu.Unlock()
 	slices.SortFunc(out, func(a, b ConsoleInfo) int { return cmp.Compare(a.PibID, b.PibID) })
 	return out
 }
 
-// Restart kills the Pib's console process; its supervisor boots a new one from the newest state.
-// It counts as a crash.
+// Restart kills the Pib's console process; its worker boots a new one from the newest state.
 func (f *Fleet) Restart(pib int64) error {
 	f.mu.Lock()
 	c := f.consoles[pib]
@@ -69,94 +60,74 @@ func (f *Fleet) Restart(pib int64) error {
 	if c == nil {
 		return ErrNotRunning
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.conn == nil { // starting: no process of its own yet
-		return ErrNotRunning
-	}
-	c.restarting = true
-	err := c.proc.Kill()
-	c.restarting = err == nil
-	return err
+	return c.l.ask(pib, worker.AdminAsk{Op: "restart"}, nil)
 }
 
-// Snapshot is one state file of a run.
-type Snapshot struct {
-	Stamp int64     `json:"stamp"` // unix ms, its name
-	Time  time.Time `json:"time"`
-	Size  int64     `json:"size"`
-}
-
-// Snapshots lists a run's states, newest first (the newest is what boots).
-func (f *Fleet) Snapshots(pib, run int64) []Snapshot {
-	c := &console{f: f, cart: Cart{PibID: pib, RunID: run}}
-	out := []Snapshot{}
-	for _, p := range c.stateFiles() {
-		fi, err := os.Stat(p)
-		stamp, perr := strconv.ParseInt(strings.TrimSuffix(filepath.Base(p), ".state"), 10, 64)
-		if err != nil || perr != nil {
-			continue
-		}
-		out = append(out, Snapshot{Stamp: stamp, Time: time.UnixMilli(stamp), Size: fi.Size()})
-	}
-	return out
-}
-
-// Restore makes the state stamp the run's newest, so the next Watch boots from it. A running
-// console writes a state first and is ended (its viewers dropped): nothing is lost, the state it
-// was in stays listed as the undo.
-func (f *Fleet) Restore(pib, run, stamp int64) error {
-	dir := (&console{f: f, cart: Cart{PibID: pib, RunID: run}}).stateDir()
-	b, err := os.ReadFile(filepath.Join(dir, strconv.FormatInt(stamp, 10)+".state"))
-	if errors.Is(err, os.ErrNotExist) {
-		return ErrNoSnapshot
-	}
+// Snapshots lists a run's states, newest first, as the Pib's worker sees them (it is placed for this).
+func (f *Fleet) Snapshots(pib, run int64) ([]Snapshot, error) {
+	l, err := f.linkOf(pib)
 	if err != nil {
-		return fmt.Errorf("restore: %w", err)
+		return nil, err
 	}
+	var out []Snapshot
+	err = l.ask(pib, worker.AdminAsk{Op: "snapshots", Run: run}, &out)
+	return out, err
+}
 
-	f.mu.Lock()
-	c := f.consoles[pib]
-	f.mu.Unlock()
-	if c != nil {
-		c.snapshot()
-		c.halt()
-		c.smu.Lock() // a state being written finishes; no other starts
-		c.smu.Unlock()
+// Restore makes the state stamp the run's newest on the Pib's worker, which parks a running console
+// first; the Pib's viewers are dropped with the reason (see worker.Fleet.Restore).
+func (f *Fleet) Restore(pib, run, stamp int64) error {
+	l, err := f.linkOf(pib)
+	if err != nil {
+		return err
 	}
-	// Under f.mu: a Watch now boots after the copy, so from it.
+	return l.ask(pib, worker.AdminAsk{Op: "restore", Run: run, Stamp: stamp}, nil)
+}
+
+// linkOf places the Pib if it is not, so the next Watch goes to the worker an admin acted on.
+func (f *Fleet) linkOf(pib int64) (*link, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if c != nil {
-		if f.consoles[pib] == c {
-			delete(f.consoles, pib)
-		}
-		c.mu.Lock()
-		for v := range c.viewers {
-			v.reason = "Restored to an earlier save by an admin"
-			c.drop(v)
-		}
-		c.mu.Unlock()
+	c := f.place(pib)
+	if c == nil {
+		return nil, ErrNoWorker
 	}
-	// Named after the newest, so it sorts first even if a clock went back.
-	next := time.Now().UnixMilli()
-	if s := f.Snapshots(pib, run); len(s) > 0 && s[0].Stamp >= next {
-		next = s[0].Stamp + 1
+	return c.l, nil
+}
+
+// ask sends an Admin and waits for its Answer, decoded into out (nil: none expected).
+func (l *link) ask(pib int64, a worker.AdminAsk, out any) error {
+	l.amu.Lock()
+	defer l.amu.Unlock()
+	select { // a late answer to an earlier ask is stale
+	case <-l.answers:
+	default:
 	}
-	tmp, err := os.CreateTemp(dir, ".state-*")
-	if err != nil {
-		return fmt.Errorf("restore: %w", err)
+	b, _ := json.Marshal(a)
+	l.send(wire.Admin, pib, b)
+	var p []byte
+	select {
+	case p = <-l.answers:
+	case <-l.done:
+		return ErrNoWorker
+	case <-time.After(30 * time.Second):
+		return errors.New("the worker did not answer")
 	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(b) // sha1 header and all
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
+	var ans worker.AdminAnswer
+	if err := json.Unmarshal(p, &ans); err != nil {
+		return err
 	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), filepath.Join(dir, strconv.FormatInt(next, 10)+".state"))
+	switch ans.Err {
+	case "":
+	case ErrNotRunning.Error():
+		return ErrNotRunning
+	case ErrNoSnapshot.Error():
+		return ErrNoSnapshot
+	default:
+		return errors.New(ans.Err)
 	}
-	if err != nil {
-		return fmt.Errorf("restore: %w", err)
+	if out == nil {
+		return nil
 	}
-	return nil
+	return json.Unmarshal(ans.Data, out)
 }

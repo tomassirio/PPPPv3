@@ -20,7 +20,8 @@ var rules = []struct {
 	{"internal/gen3", nil},
 	{"internal/emu", []string{"internal/wire"}},
 	{"internal/wire", nil},
-	{"internal/fleet", []string{"internal/platform/", "internal/wire", "internal/gen3"}},
+	{"internal/worker", []string{"internal/platform/", "internal/wire", "internal/gen3"}},
+	{"internal/fleet", []string{"internal/platform/", "internal/wire", "internal/gen3", "internal/worker"}},
 	{"internal/feed", []string{"internal/platform/", "internal/gen3"}},
 }
 

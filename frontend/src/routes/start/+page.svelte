@@ -11,6 +11,9 @@
 	let chosen = $state<Side>();
 	let error = $state('');
 	const side = $derived(game ? sideOf(game, chosen) : undefined);
+	// the Pib's own run: choosing it again changes nothing
+	const same = (run: brain.Run | null | undefined, g: Game, s?: Side) =>
+		!!run && run.game === g && (g !== 'emerald' || run.side === s);
 
 	async function go(switching: boolean) {
 		if (!game || !side) return;
@@ -21,8 +24,8 @@
 		} catch (e) {
 			error = (e as Error).message;
 			if (e instanceof brain.ApiError && e.status === 409) {
-				// a side closed since the page loaded: reload the picker, drop the stale pick
-				game = chosen = undefined;
+				// reload the picker; drop the pick only if a side closed since the page loaded
+				if (error === fullText('magma') || error === fullText('aqua')) game = chosen = undefined;
 				choices = load();
 			}
 		}
@@ -48,7 +51,7 @@
 				{#each games as g (g)}
 					{@const s = sideOf(g)}
 					{@const open = gameOpen(g, sides, run?.side)}
-					<button class={s} class:picked={game === g} disabled={!open} onclick={() => (game = g)}>
+					<button class={s} class:picked={game === g} disabled={!open || (g !== 'emerald' && same(run, g, s))} onclick={() => (game = g)}>
 						{gameName[g]}
 						<small>{s ? (open ? sideName[s] : fullText(s)) : 'Pick your side'}</small>
 					</button>
@@ -61,7 +64,7 @@
 			<div class="row">
 				{#each ['magma', 'aqua'] as const as s (s)}
 					{@const open = sideAllowed(s, sides, run?.side)}
-					<button class={s} class:picked={chosen === s} disabled={!open} onclick={() => (chosen = s)}>
+					<button class={s} class:picked={chosen === s} disabled={!open || same(run, 'emerald', s)} onclick={() => (chosen = s)}>
 						{sideName[s]}
 						<small>{open ? `Strength ${Math.round(sides[s].strength)}` : 'Full for now'}</small>
 					</button>
@@ -69,7 +72,7 @@
 			</div>
 		{/if}
 
-		<p><button disabled={!side} onclick={() => go(!!run)}>{run ? 'Switch' : 'Start'}</button></p>
+		<p><button disabled={!side || same(run, game!, side)} onclick={() => go(!!run)}>{run ? 'Switch' : 'Start'}</button></p>
 	{:catch e}
 		<p class="down">{e.message}</p>
 	{/await}

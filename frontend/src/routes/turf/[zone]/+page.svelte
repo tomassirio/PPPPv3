@@ -9,17 +9,25 @@
 	$effect(() => {
 		const id = page.params.zone ?? '';
 		detail = null;
+		error = '';
+		let live = true; // a reply for the zone we just left is ignored
 		const load = () =>
 			brain.zone(id).then(
 				(d) => {
+					if (!live) return;
 					detail = d;
 					error = '';
 				},
-				(e) => (error = e.message)
+				(e) => {
+					if (live) error = e.message;
+				}
 			);
 		load();
 		const t = setInterval(load, 30_000);
-		return () => clearInterval(t);
+		return () => {
+			live = false;
+			clearInterval(t);
+		};
 	});
 	const pct = (share: number) => `${Math.round(share * 100)}%`;
 	const time = (at: string) => new Date(at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });

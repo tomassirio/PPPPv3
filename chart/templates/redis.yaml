@@ -1,11 +1,12 @@
 {{- $name := printf "%s-redis" .Release.Name }}
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: {{ $name }}
   labels: { app: {{ $name }} }
 spec:
   replicas: 1
+  serviceName: {{ $name }}
   selector:
     matchLabels: { app: {{ $name }} }
   template:

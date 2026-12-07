@@ -15,10 +15,14 @@ This file is a guide, not a changelog: git history is the changelog, decisions g
 
 ## Run locally (macOS)
 
+Open it as `http://127.0.0.1:5173`, not `localhost`: Google's redirect URI and the cookie are for
+that host.
+
 ```
+cp .env.example .env                      # once: Google client, your email in PPPP_ADMINS
 docker compose up -d                      # Postgres :5432, Redis :6380
-PPPP_DEV_LOGIN=true PPPP_ADMINS=you@example.com go run ./cmd/pppp3 brain   # in backend/, :8080
-cd frontend && npm run dev                # :5173, proxies /api and /ws to :8080
+cd backend && set -a && . ../.env && set +a && go run ./cmd/pppp3 brain   # :8080
+cd frontend && npm run dev -- --host 127.0.0.1 --port 5173                # proxies /api and /ws to :8080
 ```
 
 ## Deploy locally (Docker Desktop Kubernetes)
@@ -29,13 +33,13 @@ The real chart on the Mac. Always name the context: the default one may be the P
 docker build -t ppppv3-backend:local --build-arg PPPP_VERSION=local backend
 docker build -t ppppv3-frontend:local frontend
 helm --kube-context docker-desktop upgrade --install ppppv3 ./chart -n ppppv3 --create-namespace -f chart/values-local.yaml --wait
-kubectl --context docker-desktop -n ppppv3 rollout restart deploy/ppppv3-brain deploy/ppppv3-frontend   # after rebuilding `local`
+kubectl --context docker-desktop -n ppppv3 rollout restart sts/ppppv3-brain sts/ppppv3-frontend   # after rebuilding `local`
 kubectl --context docker-desktop -n ppppv3 port-forward svc/ppppv3-frontend 8083:80                      # http://127.0.0.1:8083
 ```
 
-A port-forward dies with the pod it points at: start it again after a rollout. Sign in locally with
-`http://127.0.0.1:8083/api/v1/auth/dev?email=you@example.com` (dev login is on in `values-local.yaml`;
-add `--set-string brain.admins=you@example.com` to the helm command to be an admin).
+A port-forward dies with the pod it points at: start it again after a rollout. Locally there is no
+Google: the home page shows a dev sign-in form (any email, tick Admin to be one), because
+`values-local.yaml` turns on `devLogin` and no Google secret exists in Docker Desktop.
 
 ## Test
 
@@ -55,6 +59,7 @@ helm lint chart
   varies. Deliberate shortcuts carry a `ponytail:` comment naming the ceiling.
 - Storage: lose it and it hurts → Postgres. Rebuildable → Redis. Saves, states, ROMs → files.
 - Never commit ROMs, saves or secrets. Secrets live in turing-pi-server (sops).
+- Chart workloads are StatefulSets, never Deployments.
 - Phones: page height from `100dvh`/`100svh` in CSS, never measured in JS.
 
 ## Deploy

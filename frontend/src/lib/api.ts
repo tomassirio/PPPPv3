@@ -1,14 +1,48 @@
-export type Pib = { id: number; email: string; name: string; role: 'pib' | 'admin' };
+// Every call to the brain, by name. No URL is written anywhere else in the frontend (the brain's
+// own table is backend/internal/app/routes.go).
 
-/** Calls the brain; throws the server's {"error"} message on a non-2xx answer. */
-export async function api<T>(method: string, path: string): Promise<T> {
-	const r = await fetch(path, { method });
+export type Pib = { id: number; email: string; name: string; role: 'pib' | 'admin' };
+export type Status = { version: string; postgres: string; redis: string };
+export type AccessRequest = { email: string; name: string; createdAt: string };
+export type Game = 'ruby' | 'sapphire' | 'emerald';
+export type Side = 'magma' | 'aqua';
+export type Run = { id: number; game: Game; side: Side; startedAt: string };
+export type SideState = { pibs: number; open: boolean };
+export type Cartridge = { id: number; game: Game; revision: string; sha1: string; uploadedAt: string };
+
+/** Calls the brain; throws the server's {"error"} message on a non-2xx answer, or gives null for
+ * the statuses in nullOn. A Blob body is sent as is, anything else as JSON. */
+async function api<T>(method: string, path: string, body?: unknown, nullOn: number[] = []): Promise<T> {
+	const init: RequestInit = { method };
+	if (body instanceof Blob) init.body = body;
+	else if (body !== undefined) {
+		init.body = JSON.stringify(body);
+		init.headers = { 'Content-Type': 'application/json' };
+	}
+	const r = await fetch(path, init);
+	if (nullOn.includes(r.status)) return null as T;
 	if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`);
 	return r.status === 204 ? (undefined as T) : r.json();
 }
 
+// Signing in: the browser goes to these itself (redirects and the cookie).
+export const googleSignIn = '/api/v1/auth/google';
+export const devSignIn = '/api/v1/auth/dev'; // GET ?email=&admin=true; 404 unless PPPP_DEV_LOGIN
+
+export const status = () => api<Status>('GET', '/api/v1/status');
+export const signInOptions = () => api<{ google: boolean; dev: boolean }>('GET', '/api/v1/auth/options');
+export const signOut = () => api<void>('POST', '/api/v1/auth/logout');
 /** The signed-in Pib, or null. */
-export async function me(): Promise<Pib | null> {
-	const r = await fetch('/api/v1/me');
-	return r.ok ? r.json() : null;
-}
+export const me = () => api<Pib | null>('GET', '/api/v1/me', undefined, [401]);
+
+export const sides = () => api<Record<Side, SideState>>('GET', '/api/v1/sides');
+export const games = () => api<Game[]>('GET', '/api/v1/games');
+/** The Pib's run, or null before they pick a side. */
+export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 404]);
+export const startRun = (side: Side, game: Game) => api<Run>('POST', '/api/v1/run', { side, game });
+
+export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
+export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>
+	api<void>('POST', `/api/v1/admin/access-requests/${encodeURIComponent(email)}/${verdict}`);
+export const cartridges = () => api<Cartridge[]>('GET', '/api/v1/admin/cartridges');
+export const uploadCartridge = (rom: File) => api<Cartridge>('POST', '/api/v1/admin/cartridges', rom);

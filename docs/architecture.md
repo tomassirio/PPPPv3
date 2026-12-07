@@ -19,7 +19,7 @@ the map below is where things go, not a list of empty folders to create.
 
 | Package | Owns | May import (from this module) |
 | --- | --- | --- |
-| `app` | Composition root: builds each role from config and modules | everything |
+| `app` | Composition root: builds each role, and `routes.go`, the table of every URL | everything |
 | `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics | `platform/...` |
 | `auth` | Google OIDC, sessions, CSRF, the current Pib | `platform`, `pibs` |
 | `pibs` | Pibs, allowlist, access requests | `platform` |
@@ -39,8 +39,11 @@ the map below is where things go, not a list of empty folders to create.
 
 - **A module's surface** is its exported functions and types. Other modules call those; they never
   query its tables. A module that needs another's data asks for it in Go.
-- **Files in a module**: `<module>.go` (the exported API), `http.go` (its routes, mounted by `app`),
-  `store.go` + `queries.sql` (its SQL), `*_test.go` next to what they test.
+- **URLs live in one place.** `backend/internal/app/routes.go` is the table of every route the brain
+  serves, with its guard (open, signed in, admin). Modules export plain `http.HandlerFunc`s and never
+  write a URL. In the frontend, every call to the brain is a named function in `src/lib/api.ts`.
+- **Files in a module**: `<module>.go` (the exported API), `http.go` (its handlers),
+  `*_test.go` next to what they test.
 - **No interfaces with one implementation.** An interface appears where a second implementation
   does, usually a fake in a test, and is declared by the package that uses it.
 - **Migrations** live in `backend/migrations/NNNN_<module>_<what>.sql`, embedded and run by the brain

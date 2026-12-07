@@ -116,6 +116,11 @@ func TestPlay(t *testing.T) {
 	if _, b, err := p.Read(ctx(t)); err != nil || string(b) != `{"status":"restarting"}` {
 		t.Fatalf("player got %q %v", b, err)
 	}
+	f.Notify(cart.PibID, "+2.3 Route 110")
+	if _, b, err := p.Read(ctx(t)); err != nil || string(b) != `{"toast":"+2.3 Route 110"}` {
+		t.Fatalf("player got %q %v", b, err)
+	}
+	f.Notify(99, "nobody") // no console: nothing, no panic
 	if err := p.Write(ctx(t), websocket.MessageText, []byte(`{"b":"start","d":true}`)); err != nil {
 		t.Fatal(err)
 	}

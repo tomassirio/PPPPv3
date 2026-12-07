@@ -264,3 +264,21 @@ func (f *Fleet) broadcast(l *link, pib int64, m wire.Msg) {
 		}
 	}
 }
+
+// Notify shows text to the Pib on every play socket they have open. A viewer too far behind just
+// misses it: a toast is not worth dropping a stream for.
+func (f *Fleet) Notify(pib int64, text string) {
+	p, _ := json.Marshal(map[string]string{"toast": text})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.consoles[pib]
+	if c == nil {
+		return
+	}
+	for v := range c.viewers {
+		select {
+		case v.ch <- wire.Msg{Kind: wire.Toast, Payload: p}:
+		default:
+		}
+	}
+}

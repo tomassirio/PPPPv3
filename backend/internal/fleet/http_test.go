@@ -6,6 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +17,7 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/wire"
+	"github.com/tomassirio/PPPPv3/backend/internal/worker"
 )
 
 // setup serves /play and /worker for a fleet; workers are fakes driven by the test, no console runs.
@@ -199,4 +203,46 @@ func TestPlayWithoutRun(t *testing.T) {
 	if w.Code != 404 {
 		t.Fatalf("code = %d", w.Code)
 	}
+}
+
+// The whole chain: brain → worker → console process and back. Skips without a ROM.
+func TestEndToEnd(t *testing.T) {
+	paths, _ := filepath.Glob(filepath.Join(os.Getenv("PPPP_TEST_ROMS"), "*.gba"))
+	if os.Getenv("PPPP_TEST_ROMS") == "" || len(paths) == 0 {
+		t.Skip("PPPP_TEST_ROMS has no .gba files")
+	}
+	rom, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "pppp3")
+	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/pppp3").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	f, url, _ := setup(t)
+	w := worker.New(t.TempDir(), bin)
+	wctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { w.Link(wctx, url+"/worker", "s3cret"); close(done) }()
+	defer func() { stop(); <-done }()
+
+	cart := Cart{RunID: 7, PibID: 3, ROM: rom, SHA1: "sha"}
+	var v *Viewer
+	for deadline := time.Now().Add(10 * time.Second); v == nil; time.Sleep(50 * time.Millisecond) {
+		if v, err = f.Watch(cart); err != nil && time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+	}
+	for kinds := map[wire.Kind]bool{}; !kinds[wire.Video] || !kinds[wire.Audio]; {
+		select {
+		case m, ok := <-v.C:
+			if !ok {
+				t.Fatal("viewer dropped")
+			}
+			kinds[m.Kind] = true
+		case <-time.After(20 * time.Second):
+			t.Fatal("no video and audio")
+		}
+	}
+	v.Close()
 }

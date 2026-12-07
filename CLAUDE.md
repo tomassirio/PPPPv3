@@ -33,7 +33,7 @@ The real chart on the Mac. Always name the context: the default one may be the P
 docker build -t ppppv3-backend:local --build-arg PPPP_VERSION=local backend
 docker build -t ppppv3-frontend:local frontend
 helm --kube-context docker-desktop upgrade --install ppppv3 ./chart -n ppppv3 --create-namespace -f chart/values-local.yaml --wait
-kubectl --context docker-desktop -n ppppv3 rollout restart deploy/ppppv3-brain deploy/ppppv3-frontend   # after rebuilding `local`
+kubectl --context docker-desktop -n ppppv3 rollout restart sts/ppppv3-brain sts/ppppv3-frontend   # after rebuilding `local`
 kubectl --context docker-desktop -n ppppv3 port-forward svc/ppppv3-frontend 8083:80                      # http://127.0.0.1:8083
 ```
 
@@ -59,6 +59,7 @@ helm lint chart
   varies. Deliberate shortcuts carry a `ponytail:` comment naming the ceiling.
 - Storage: lose it and it hurts → Postgres. Rebuildable → Redis. Saves, states, ROMs → files.
 - Never commit ROMs, saves or secrets. Secrets live in turing-pi-server (sops).
+- Chart workloads are StatefulSets, never Deployments.
 - Phones: page height from `100dvh`/`100svh` in CSS, never measured in JS.
 
 ## Deploy

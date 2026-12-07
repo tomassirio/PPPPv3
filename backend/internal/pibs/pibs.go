@@ -3,7 +3,11 @@ package pibs
 
 import (
 	"context"
+	"encoding/csv"
 	"errors"
+	"fmt"
+	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,10 +23,11 @@ const (
 )
 
 type Pib struct {
-	ID    int64  `json:"id"`
-	Email string `json:"email"`
-	Name  string `json:"name"`
-	Role  Role   `json:"role"`
+	ID         int64      `json:"id"`
+	Email      string     `json:"email"`
+	Name       string     `json:"name"`
+	Role       Role       `json:"role"`
+	DefectedAt *time.Time `json:"defectedAt,omitempty"` // last side switch: the Defector tag
 }
 
 type AccessRequest struct {
@@ -40,11 +45,11 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-const cols = "id, email, name, role"
+const cols = "id, email, name, role, defected_at"
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Role)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Role, &p.DefectedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -130,4 +135,59 @@ func (s *Service) Deny(ctx context.Context, email string) error {
 func (s *Service) Seen(ctx context.Context, id int64) error {
 	_, err := s.db.Exec(ctx, "UPDATE pibs SET last_seen_at = now() WHERE id = $1", id)
 	return err
+}
+
+// MarkDefected stamps the Pib as having switched sides now, inside the caller's transaction
+// (runs.Switch), so the switch and the stamp land together.
+func MarkDefected(ctx context.Context, tx pgx.Tx, id int64) error {
+	_, err := tx.Exec(ctx, "UPDATE pibs SET defected_at = now() WHERE id = $1", id)
+	return err
+}
+
+// V2Scores gives each Pib's PPPPv2 Trainer Score, for those who had one.
+func (s *Service) V2Scores(ctx context.Context) (map[int64]int, error) {
+	rows, err := s.db.Query(ctx, "SELECT id, v2_trainer_score FROM pibs WHERE v2_trainer_score IS NOT NULL")
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]int{}
+	var id int64
+	var score int
+	_, err = pgx.ForEachRow(rows, []any{&id, &score}, func() error { out[id] = score; return nil })
+	return out, err
+}
+
+// ImportV2 reads "email,trainer_score" lines (PPPPv2's Trainer Scores) into the Pibs with those
+// emails. A line that is not that (a header, say) or names no Pib is skipped; importing again
+// overwrites.
+func (s *Service) ImportV2(ctx context.Context, r io.Reader) (matched, skipped int, err error) {
+	cr := csv.NewReader(r)
+	cr.FieldsPerRecord = -1
+	for {
+		rec, rerr := cr.Read()
+		if rerr == io.EOF {
+			return matched, skipped, nil
+		}
+		if rerr != nil {
+			return matched, skipped, fmt.Errorf("import v2: %w", rerr)
+		}
+		if len(rec) != 2 {
+			skipped++
+			continue
+		}
+		score, aerr := strconv.Atoi(strings.TrimSpace(rec[1]))
+		if aerr != nil {
+			skipped++
+			continue
+		}
+		tag, xerr := s.db.Exec(ctx, "UPDATE pibs SET v2_trainer_score = $2 WHERE email = $1", norm(rec[0]), score)
+		if xerr != nil {
+			return matched, skipped, fmt.Errorf("import v2: %w", xerr)
+		}
+		if tag.RowsAffected() == 1 {
+			matched++
+		} else {
+			skipped++
+		}
+	}
 }

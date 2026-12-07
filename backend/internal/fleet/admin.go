@@ -131,3 +131,15 @@ func (l *link) ask(pib int64, a worker.AdminAsk, out any) error {
 	}
 	return json.Unmarshal(ans.Data, out)
 }
+
+// End ends the Pib's console on its worker (a state is written first), so the next Watch boots the
+// cartridge CartOf gives then. Not placed: nothing to do.
+func (f *Fleet) End(pib int64) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return nil
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "end"}, nil)
+}

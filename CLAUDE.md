@@ -70,3 +70,6 @@ Push to main → version tag → arm64 images `ghcr.io/tomassirio/ppppv3-{backen
 the `prod` environment → `helm upgrade --install ppppv3 ./chart -n ppppv3`. turing-pi-server owns the
 namespace and the CI secrets (`config/github/PPPPv3.yaml`). Public URL: Cloudflare Tunnel route to
 `ppppv3-frontend.ppppv3:80`.
+
+v2 Trainer Scores (team strength), once: export `email,score` from v2's Redis (`pibs:trainer:<email>`
+hashes, field `score`) and pipe it in: `kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-v2 - < scores.csv`.

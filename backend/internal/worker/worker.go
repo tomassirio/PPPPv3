@@ -78,11 +78,18 @@ type Viewer struct {
 	reason string // why C closed, for the player; set before it closes
 }
 
-// Watch starts the Pib's console if it is not running and adds a viewer to it.
+// Watch starts the Pib's console if it is not running and adds a viewer to it. A console running
+// another run (End after a switch failed) is ended first, its viewers dropped.
 func (f *Fleet) Watch(cart Cart) *Viewer {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c := f.consoles[cart.PibID]
+	if c != nil && c.cart.RunID != cart.RunID {
+		// ponytail: quiesce under f.mu (a state write) stalls other Pibs' Watch; only after a failed End.
+		c.quiesce()
+		f.detach(cart.PibID, c, "You switched cartridge")
+		c = nil
+	}
 	if c == nil {
 		c = &console{f: f, cart: cart, alone: time.Now(), viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), peeked: make(chan []byte, 1), stop: make(chan struct{})}
 		f.consoles[cart.PibID] = c

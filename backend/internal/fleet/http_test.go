@@ -348,3 +348,29 @@ func TestAdminErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestEnd(t *testing.T) {
+	f, url, cart := setup(t)
+	if err := f.End(3); err != nil {
+		t.Fatalf("end of nothing: %v", err)
+	}
+	w := linkWorker(t, f, url, 1)
+	v, _ := f.Watch(cart)
+	expect(t, w, wire.Watch)
+	got := make(chan error, 1)
+	go func() { got <- f.End(3) }()
+	_, p := expect(t, w, wire.Admin)
+	if !strings.Contains(string(p), `"Op":"end"`) {
+		t.Fatalf("admin = %s", p)
+	}
+	send(t, w, wire.Answer, 0, []byte(`{}`))
+	if err := <-got; err != nil {
+		t.Fatal(err)
+	}
+	send(t, w, wire.Dropped, 3, []byte("You switched cartridge"))
+	for range v.C {
+	}
+	if v.reason != "You switched cartridge" {
+		t.Fatalf("reason = %q", v.reason)
+	}
+}

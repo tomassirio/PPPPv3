@@ -19,7 +19,7 @@ func TestRecordAndProgress(t *testing.T) {
 	var run int64
 	err := db.QueryRow(ctx, `WITH p AS (INSERT INTO pibs (email, name) VALUES ('a@x.io', 'a') RETURNING id),
 		c AS (INSERT INTO cartridges (game, revision, sha1) VALUES ('emerald', '1.0', 'x') RETURNING id)
-		INSERT INTO runs (pib_id, cartridge_id, side) SELECT p.id, c.id, 'aqua' FROM p, c RETURNING id`).Scan(&run)
+		INSERT INTO runs (pib_id, cartridge_id, game, side) SELECT p.id, c.id, 'emerald', 'aqua' FROM p, c RETURNING id`).Scan(&run)
 	if err != nil {
 		t.Fatal(err)
 	}

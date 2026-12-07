@@ -48,6 +48,19 @@ func TestConsole(t *testing.T) {
 	if video == 0 {
 		t.Fatal("no video")
 	}
+	_ = wire.Write(brain, wire.Peek, []byte{0xA0, 0, 0, 0x08, 12, 0, 0, 0})
+	for {
+		k, p, err := wire.Read(brain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if k == wire.Peeked {
+			if string(p) != string(rom[0xA0:0xAC]) {
+				t.Fatalf("peeked %q", p)
+			}
+			break
+		}
+	}
 	_ = wire.Write(brain, wire.SaveState, nil)
 	for {
 		k, p, err := wire.Read(brain)

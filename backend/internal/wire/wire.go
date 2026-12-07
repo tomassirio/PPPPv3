@@ -17,6 +17,8 @@ const (
 	SaveState Kind = 's' // brain → console: answer with a State
 	Keys      Kind = 'K' // brain → console: the held buttons, 2 bytes little-endian (GBA key bits)
 	KeyFrame  Kind = 'k' // brain → console: encode the next frame against black
+	Peek      Kind = 'Q' // brain → console: copy memory: address, length (two u32 LE)
+	Peeked    Kind = 'q' // console → brain: the bytes asked by the last Peek
 	Ready     Kind = 'R' // console → brain: booted, frames follow
 	Video     Kind = 'V' // console → brain: an encoded frame
 	Audio     Kind = 'A' // console → brain: s16le mono samples

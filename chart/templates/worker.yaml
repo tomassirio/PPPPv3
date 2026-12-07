@@ -1,0 +1,75 @@
+{{- $name := printf "%s-worker" .Release.Name }}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $name }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  # The workers' key to the brain (PPPP_WORKER_SECRET). Generated once; every upgrade reads it back.
+  secret: {{ if $existing }}{{ index $existing.data "secret" }}{{ else }}{{ randAlphaNum 32 | b64enc }}{{ end }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: { app: {{ $name }} }
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  serviceName: {{ $name }}
+  podManagementPolicy: Parallel # workers are interchangeable: no need to start them in order
+  selector:
+    matchLabels: { app: {{ $name }} }
+  template:
+    metadata:
+      labels: { app: {{ $name }} }
+    spec:
+      securityContext: { runAsNonRoot: true }
+      terminationGracePeriodSeconds: 60 # each console writes a state before the worker exits
+      affinity:
+        podAntiAffinity: # one per node: a node's CPU is its consoles'
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: { matchLabels: { app: {{ $name }} } }
+              topologyKey: kubernetes.io/hostname
+      containers:
+        - name: worker
+          image: "{{ .Values.brain.image.repository }}:{{ .Values.brain.image.tag }}" # one image, every role
+          args: [worker]
+          env:
+            - name: PPPP_BRAIN_URL
+              value: ws://{{ .Release.Name }}-brain:8080
+            - name: PPPP_WORKER_SECRET
+              valueFrom: { secretKeyRef: { name: {{ $name }}, key: secret } }
+            - name: PPPP_DATA_DIR
+              value: /data
+          ports: [{ containerPort: 8080, name: http }]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              {{- if .Values.data.existingClaim }}
+              subPath: data
+              {{- end }}
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+      volumes:
+        - name: data
+          {{- if .Values.data.existingClaim }}
+          persistentVolumeClaim: { claimName: {{ .Values.data.existingClaim }} }
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: { app: {{ $name }} }
+spec:
+  clusterIP: None # one address per pod, for metrics
+  selector: { app: {{ $name }} }
+  ports: [{ port: 8080, targetPort: http, name: http }]

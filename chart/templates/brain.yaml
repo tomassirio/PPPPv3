@@ -5,7 +5,7 @@ metadata:
   name: {{ $name }}
   labels: { app: {{ $name }} }
 spec:
-  replicas: 1  # one brain at a time: it will own console placement
+  replicas: 1  # one brain at a time: it owns console placement
   serviceName: {{ $name }}
   selector:
     matchLabels: { app: {{ $name }} }
@@ -14,7 +14,6 @@ spec:
       labels: { app: {{ $name }} }
     spec:
       securityContext: { runAsNonRoot: true }
-      terminationGracePeriodSeconds: 30 # each console writes a state before the brain exits
       containers:
         - name: brain
           image: "{{ .Values.brain.image.repository }}:{{ .Values.brain.image.tag }}"
@@ -34,13 +33,15 @@ spec:
               value: {{ .Values.brain.devLogin | quote }}
             - name: PPPP_DATA_DIR
               value: /data
+            - name: PPPP_WORKER_SECRET
+              valueFrom: { secretKeyRef: { name: {{ .Release.Name }}-worker, key: secret } }
           envFrom:  # PPPP_GOOGLE_CLIENT_ID/SECRET, from turing-pi-server (sops); absent = Google sign-in off
             - secretRef: { name: {{ .Values.brain.secretName }}, optional: true }
           ports: [{ containerPort: 8080, name: http }]
           volumeMounts:
             - name: data
               mountPath: /data
-              {{- if .Values.brain.data.existingClaim }}
+              {{- if .Values.data.existingClaim }}
               subPath: data
               {{- end }}
           livenessProbe:
@@ -53,8 +54,8 @@ spec:
             {{- toYaml .Values.brain.resources | nindent 12 }}
       volumes:
         - name: data
-          {{- if .Values.brain.data.existingClaim }}
-          persistentVolumeClaim: { claimName: {{ .Values.brain.data.existingClaim }} }
+          {{- if .Values.data.existingClaim }}
+          persistentVolumeClaim: { claimName: {{ .Values.data.existingClaim }} }
           {{- else }}
           emptyDir: {}
           {{- end }}

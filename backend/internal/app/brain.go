@@ -82,7 +82,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin},
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
 		carts:  carts.Handlers{S: cartsSvc},
-		runs:   runs.Handlers{S: runsSvc, PibOf: pibOf},
+		runs: runs.Handlers{S: runsSvc, PibOf: pibOf, OnSwitch: func(pib int64) {
+			if err := consoles.End(pib); err != nil { // the next Play boots the new cartridge anyway once it parks
+				slog.Warn("console not ended after a switch", "pib", pib, "err", err)
+			}
+		}},
 		feed: feed.Handlers{S: feedSvc, RunOf: func(ctx context.Context) (int64, bool) {
 			r, err := runsSvc.Current(ctx, pibOf(ctx))
 			return r.ID, err == nil

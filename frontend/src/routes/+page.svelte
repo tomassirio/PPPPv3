@@ -37,7 +37,7 @@
 							· {played(progress.playSeconds)} played
 						</p>
 					{/if}
-					<p><a class="button" href="/play">Play</a></p>
+					<p><a class="button" href="/play">Play</a> <a href="/turf">Turf map</a> · <a href="/team">Team</a></p>
 					<p><a href="/start">Switch game or side</a></p>
 				{:else}
 					<p><a class="button" href="/start">Pick your side</a></p>

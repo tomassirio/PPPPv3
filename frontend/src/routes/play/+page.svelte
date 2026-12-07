@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { playSocket } from '#lib/api.ts';
+	import { playSocket, today as fetchToday, type Today } from '#lib/api.ts';
 	import { Frames, W, H } from '#lib/screen.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
@@ -10,6 +10,18 @@
 	let error = $state('');
 	let ws: WebSocket | undefined;
 	const speaker = new Speaker();
+
+	let toasts = $state<{ id: number; text: string }[]>([]);
+	let today = $state<Today | null>(null);
+	let toastId = 0;
+
+	const loadToday = () => fetchToday().then((t) => (today = t), () => {});
+	function toast(text: string) {
+		const id = ++toastId;
+		toasts.push({ id, text });
+		setTimeout(() => (toasts = toasts.filter((t) => t.id !== id)), 4000);
+		loadToday();
+	}
 
 	function press(b: Button, down: boolean) {
 		speaker.start(); // sound may start only from a gesture
@@ -27,7 +39,14 @@
 		ws.binaryType = 'arraybuffer';
 		ws.onmessage = (e) => {
 			if (typeof e.data === 'string') {
-				if (JSON.parse(e.data).status === 'restarting') status = 'restarting';
+				let m;
+				try {
+					m = JSON.parse(e.data) ?? {};
+				} catch {
+					return; // not ours: ignore, never break the socket
+				}
+				if (m.status === 'restarting') status = 'restarting';
+				if (m.toast) toast(m.toast);
 				return;
 			}
 			const msg = new Uint8Array(e.data);
@@ -51,6 +70,7 @@
 
 	onMount(() => {
 		connect();
+		loadToday();
 		const offKeys = listenKeyboard(press);
 		const offPads = listenGamepads(press);
 		return () => {
@@ -95,6 +115,10 @@
 				{/if}
 			</div>
 		{/if}
+		<div class="toasts" aria-live="polite">
+			{#each toasts as t (t.id)}<p>{t.text}</p>{/each}
+		</div>
+		{#if today}<p class="today">{Math.round(today.used)} of {today.cap} today</p>{/if}
 	</div>
 
 	<div class="pad" aria-label="Game Boy buttons">
@@ -154,6 +178,36 @@
 		gap: 0.5rem;
 		background: rgb(0 0 0 / 0.6);
 		font-family: var(--font-display);
+	}
+	.toasts {
+		position: absolute;
+		top: 1.75rem; /* under the today counter */
+		right: 0.5rem;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.25rem;
+		pointer-events: none;
+	}
+	.toasts p {
+		margin: 0;
+		padding: 0.25rem 0.6rem;
+		background: rgb(0 0 0 / 0.75);
+		border-radius: 4px;
+		font-family: var(--font-display);
+	}
+	.today {
+		/* over the screen's corner: takes no height, so the screen-size budgets stay right */
+		position: absolute;
+		top: 0.25rem;
+		right: 0.25rem;
+		margin: 0;
+		padding: 0.1rem 0.4rem;
+		font-size: 0.75rem;
+		color: #fff;
+		background: rgb(0 0 0 / 0.5);
+		border-radius: 4px;
+		pointer-events: none;
 	}
 	.pad {
 		display: none;

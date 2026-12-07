@@ -32,8 +32,9 @@ takeover, war report, awards (3, 4, 8); styling (8).
 
 ## Zones
 
-One zone per town (16) and per route (101–134, 34): 50 zones. Each is `land` or `sea`; sea routes
-are those that are mostly water (Routes 105–109, 122, 124–134). Indoor maps, gyms and caves belong to
+One zone per town (16) and per route (101–134, 34): 50 zones. Each is `land` or `sea`; sea zones
+are the mostly-water routes (105–109, 122, 124–134) and the three water towns (Pacifidlog,
+Sootopolis, Mossdeep): 20 sea, 30 land, the 60/40 the canvas tuned ×1.3 against ×1.15 for. Indoor maps, gyms and caves belong to
 the town or route they are entered from (Granite Cave → Dewford Town, Meteor Falls → Route 114, Mt.
 Chimney → Route 112 ...). The table from game map (group, number) to zone is static data in `gen3`,
 one per game family (Ruby/Sapphire, Emerald), built from the decompilation projects' map lists. A

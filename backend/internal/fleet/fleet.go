@@ -72,9 +72,10 @@ func New(dataDir, self string) *Fleet {
 // Viewer gets a console's Video and Audio (and Restarting) on C. C closes when the viewer is
 // dropped: it fell too far behind, or the console gave up.
 type Viewer struct {
-	C  <-chan wire.Msg
-	ch chan wire.Msg
-	c  *console
+	C      <-chan wire.Msg
+	ch     chan wire.Msg
+	c      *console
+	reason string // why C closed, for the player; set before it closes
 }
 
 // Watch starts the Pib's console if it is not running and adds a viewer to it.
@@ -164,18 +165,22 @@ type console struct {
 	stop     chan struct{}
 	stopOnce sync.Once
 
-	mu      sync.Mutex
-	viewers map[*Viewer]bool
-	alone   time.Time // since when it has had no viewer
-	paused  bool
-	keys    uint16
-	conn    net.Conn // nil while (re)starting
-	proc    *os.Process
+	mu         sync.Mutex
+	viewers    map[*Viewer]bool
+	alone      time.Time // since when it has had no viewer
+	paused     bool
+	keys       uint16
+	conn       net.Conn // nil while (re)starting
+	proc       *os.Process
+	up         time.Time   // when conn came up
+	crashes    []time.Time // the supervisor's, in the last minute when written
+	restarting bool        // an admin killed the process: not a crash
 
 	wmu    sync.Mutex // one writer at a time on conn
 	states chan []byte
 	pmu    sync.Mutex // one Peek at a time
 	peeked chan []byte
+	smu    sync.Mutex // held while a state is written: none is written once halted
 }
 
 func (c *console) dir(kind string) string {
@@ -256,9 +261,21 @@ func (c *console) supervise() {
 		if c.stopping() {
 			return
 		}
+		c.mu.Lock()
+		byAdmin := c.restarting
+		c.restarting = false
+		c.mu.Unlock()
+		if byAdmin {
+			log.Info("console restarted by an admin")
+			c.broadcast(wire.Msg{Kind: Restarting})
+			continue
+		}
 		now := time.Now()
 		crashes = append(slices.DeleteFunc(crashes, func(t time.Time) bool { return now.Sub(t) > time.Minute }), now)
 		crashesTotal.Inc()
+		c.mu.Lock()
+		c.crashes = slices.Clone(crashes)
+		c.mu.Unlock()
 		log.Error("console crashed", "err", err, "inLastMinute", len(crashes))
 		if len(crashes) >= 5 {
 			log.Error("console gave up after 5 crashes in a minute")
@@ -334,7 +351,7 @@ func (c *console) run() error {
 	}
 	_ = conn.SetDeadline(time.Time{})
 	c.mu.Lock()
-	c.conn, c.proc = conn, cmd.Process
+	c.conn, c.proc, c.up = conn, cmd.Process, time.Now()
 	keys, paused := c.keys, c.paused
 	c.mu.Unlock()
 	if c.stopping() { // Stop came while it booted
@@ -485,6 +502,11 @@ func (c *console) snapshot() {
 	case st = <-c.states:
 	case <-time.After(5 * time.Second):
 		return // not up: nothing new to keep
+	}
+	c.smu.Lock()
+	defer c.smu.Unlock()
+	if c.stopping() { // halted meanwhile: a state now could land after a Restore
+		return
 	}
 	if err := c.writeState(st); err != nil {
 		writeFailures.Inc()

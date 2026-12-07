@@ -1,12 +1,15 @@
 package fleet
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -145,5 +148,60 @@ func TestPauseAndPark(t *testing.T) {
 		t.Fatal("parked without a state")
 	}
 	v = f.Watch(cart) // boots again, from the parked state
+	waitFor(t, v, wire.Video)
+}
+
+func TestAdmin(t *testing.T) {
+	f, cart := setup(t)
+	defer f.Stop(context.Background())
+	if err := f.Restart(cart.PibID); !errors.Is(err, ErrNotRunning) {
+		t.Fatalf("restart of nothing: %v", err)
+	}
+	v := f.Watch(cart)
+	waitFor(t, v, wire.Video)
+	if l := f.List(); len(l) != 1 || l[0].State != "running" || l[0].Viewers != 1 || l[0].RunID != cart.RunID || l[0].Since.IsZero() {
+		t.Fatalf("list = %+v", l)
+	}
+	if err := f.Restart(cart.PibID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, v, Restarting)
+	waitFor(t, v, wire.Video)
+	if l := f.List(); l[0].Crashes != 0 { // an admin's restart is not a crash
+		t.Fatalf("crashes = %d", l[0].Crashes)
+	}
+
+	c := f.consoles[cart.PibID]
+	c.snapshot()
+	time.Sleep(2 * time.Millisecond)
+	c.snapshot()
+	snaps := f.Snapshots(cart.PibID, cart.RunID)
+	if len(snaps) != 2 || snaps[0].Stamp <= snaps[1].Stamp || snaps[1].Size <= 40 {
+		t.Fatalf("snapshots = %+v", snaps)
+	}
+	if err := f.Restore(cart.PibID, cart.RunID, 1); !errors.Is(err, ErrNoSnapshot) {
+		t.Fatalf("restore of nothing: %v", err)
+	}
+	if err := f.Restore(cart.PibID, cart.RunID, snaps[1].Stamp); err != nil {
+		t.Fatal(err)
+	}
+	for range v.C { // dropped
+	}
+	if v.reason == "" {
+		t.Fatal("dropped without a reason for the player")
+	}
+	if len(f.List()) != 0 {
+		t.Fatal("console still listed after restore")
+	}
+	after := f.Snapshots(cart.PibID, cart.RunID)
+	if len(after) != 4 { // + the state it was in, + the copy
+		t.Fatalf("snapshots after = %+v", after)
+	}
+	want, _ := os.ReadFile(filepath.Join(c.stateDir(), strconv.FormatInt(snaps[1].Stamp, 10)+".state"))
+	got, _ := os.ReadFile(c.stateFiles()[0])
+	if !bytes.Equal(got, want) {
+		t.Fatal("newest state is not the restored one")
+	}
+	v = f.Watch(cart) // boots from it
 	waitFor(t, v, wire.Video)
 }

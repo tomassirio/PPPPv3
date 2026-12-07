@@ -1,0 +1,162 @@
+package fleet
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+)
+
+var (
+	ErrNotRunning = errors.New("console not running")
+	ErrNoSnapshot = errors.New("no such snapshot")
+)
+
+// ConsoleInfo is one running console, for the admin.
+type ConsoleInfo struct {
+	PibID   int64     `json:"pibId"`
+	RunID   int64     `json:"runId"`
+	Game    gen3.Game `json:"game"`
+	State   string    `json:"state"` // running, paused or starting
+	Viewers int       `json:"viewers"`
+	Since   time.Time `json:"since"`   // when the current process came up; zero while starting
+	Crashes int       `json:"crashes"` // in the last minute
+}
+
+// List is every console the fleet holds, by Pib.
+func (f *Fleet) List() []ConsoleInfo {
+	f.mu.Lock()
+	cs := make([]*console, 0, len(f.consoles))
+	for _, c := range f.consoles {
+		cs = append(cs, c)
+	}
+	f.mu.Unlock()
+	out := make([]ConsoleInfo, 0, len(cs))
+	for _, c := range cs {
+		c.mu.Lock()
+		i := ConsoleInfo{PibID: c.cart.PibID, RunID: c.cart.RunID, Game: c.cart.Game, State: "running", Viewers: len(c.viewers), Since: c.up}
+		switch {
+		case c.conn == nil:
+			i.State, i.Since = "starting", time.Time{}
+		case c.paused:
+			i.State = "paused"
+		}
+		for _, t := range c.crashes {
+			if time.Since(t) <= time.Minute {
+				i.Crashes++
+			}
+		}
+		c.mu.Unlock()
+		out = append(out, i)
+	}
+	slices.SortFunc(out, func(a, b ConsoleInfo) int { return cmp.Compare(a.PibID, b.PibID) })
+	return out
+}
+
+// Restart kills the Pib's console process; its supervisor boots a new one from the newest state.
+// It counts as a crash.
+func (f *Fleet) Restart(pib int64) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn == nil { // starting: no process of its own yet
+		return ErrNotRunning
+	}
+	c.restarting = true
+	err := c.proc.Kill()
+	c.restarting = err == nil
+	return err
+}
+
+// Snapshot is one state file of a run.
+type Snapshot struct {
+	Stamp int64     `json:"stamp"` // unix ms, its name
+	Time  time.Time `json:"time"`
+	Size  int64     `json:"size"`
+}
+
+// Snapshots lists a run's states, newest first (the newest is what boots).
+func (f *Fleet) Snapshots(pib, run int64) []Snapshot {
+	c := &console{f: f, cart: Cart{PibID: pib, RunID: run}}
+	out := []Snapshot{}
+	for _, p := range c.stateFiles() {
+		fi, err := os.Stat(p)
+		stamp, perr := strconv.ParseInt(strings.TrimSuffix(filepath.Base(p), ".state"), 10, 64)
+		if err != nil || perr != nil {
+			continue
+		}
+		out = append(out, Snapshot{Stamp: stamp, Time: time.UnixMilli(stamp), Size: fi.Size()})
+	}
+	return out
+}
+
+// Restore makes the state stamp the run's newest, so the next Watch boots from it. A running
+// console writes a state first and is ended (its viewers dropped): nothing is lost, the state it
+// was in stays listed as the undo.
+func (f *Fleet) Restore(pib, run, stamp int64) error {
+	dir := (&console{f: f, cart: Cart{PibID: pib, RunID: run}}).stateDir()
+	b, err := os.ReadFile(filepath.Join(dir, strconv.FormatInt(stamp, 10)+".state"))
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrNoSnapshot
+	}
+	if err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c != nil {
+		c.snapshot()
+		c.halt()
+		c.smu.Lock() // a state being written finishes; no other starts
+		c.smu.Unlock()
+	}
+	// Under f.mu: a Watch now boots after the copy, so from it.
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c != nil {
+		if f.consoles[pib] == c {
+			delete(f.consoles, pib)
+		}
+		c.mu.Lock()
+		for v := range c.viewers {
+			v.reason = "Restored to an earlier save by an admin"
+			c.drop(v)
+		}
+		c.mu.Unlock()
+	}
+	// Named after the newest, so it sorts first even if a clock went back.
+	next := time.Now().UnixMilli()
+	if s := f.Snapshots(pib, run); len(s) > 0 && s[0].Stamp >= next {
+		next = s[0].Stamp + 1
+	}
+	tmp, err := os.CreateTemp(dir, ".state-*")
+	if err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(b) // sha1 header and all
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), filepath.Join(dir, strconv.FormatInt(next, 10)+".state"))
+	}
+	if err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	return nil
+}

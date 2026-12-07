@@ -3,7 +3,10 @@ package pibs_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
@@ -59,5 +62,42 @@ func TestAccessRequestApproveAndDeny(t *testing.T) {
 	}
 	if _, err := s.Approve(ctx, "ghost@x.io"); !errors.Is(err, pibs.ErrNotFound) {
 		t.Fatalf("approve unknown: %v", err)
+	}
+}
+
+func TestImportV2(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	a, _ := s.Ensure(ctx, "a@x.io", "a")
+	b, _ := s.Ensure(ctx, "b@x.io", "b")
+	matched, skipped, err := s.ImportV2(ctx, strings.NewReader(
+		"email,trainer_score\n A@x.io ,120\nb@x.io,80\nnobody@x.io,5\nbad\n"))
+	if err != nil || matched != 2 || skipped != 3 { // the header, nobody, bad
+		t.Fatalf("import = %d matched, %d skipped, %v", matched, skipped, err)
+	}
+	if got, _ := s.V2Scores(ctx); len(got) != 2 || got[a.ID] != 120 || got[b.ID] != 80 {
+		t.Fatalf("scores = %v", got)
+	}
+	if _, _, err := s.ImportV2(ctx, strings.NewReader("a@x.io,130\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.V2Scores(ctx); got[a.ID] != 130 {
+		t.Fatalf("again = %v", got)
+	}
+}
+
+func TestMarkDefected(t *testing.T) {
+	ctx := context.Background()
+	db := testkit.Postgres(t)
+	s := pibs.New(db)
+	a, _ := s.Ensure(ctx, "a@x.io", "a")
+	if a.DefectedAt != nil {
+		t.Fatal("new Pib is a defector")
+	}
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return pibs.MarkDefected(ctx, tx, a.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.ByID(ctx, a.ID); p.DefectedAt == nil {
+		t.Fatal("not marked")
 	}
 }

@@ -1,0 +1,46 @@
+{{- /*
+Nightly pg_dump to the NAS (backups/ on the brain's claim), as in postgres-arr. Off without a claim.
+Restore: kubectl -n ppppv3 exec -i ppppv3-postgres-0 -- pg_restore -U pppp3 -d pppp3 --clean --if-exists < pppp3-YYYYMMDD-HHMM.dump
+*/}}
+{{- if .Values.brain.data.existingClaim }}
+{{- $pg := printf "%s-postgres" .Release.Name }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          # postgres alpine's own user. ponytail: the NAS folder must let uid 70 write.
+          securityContext: { runAsNonRoot: true, runAsUser: 70, runAsGroup: 70 }
+          containers:
+            - name: pg-dump
+              image: {{ .Values.postgres.image }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  f=/backup/pppp3-$(date +%Y%m%d-%H%M).dump
+                  pg_dump -Fc -h {{ $pg }} -U pppp3 -d pppp3 -f "$f.tmp"
+                  mv "$f.tmp" "$f"
+                  ls -1t /backup/pppp3-*.dump | tail -n +{{ add1 .Values.backup.keep }} | xargs -r rm -f
+                  ls -lh "$f"
+              env:
+                - name: PGPASSWORD
+                  valueFrom: { secretKeyRef: { name: {{ $pg }}, key: password } }
+              resources:
+                requests: { cpu: 10m, memory: 64Mi }
+                limits: { cpu: 500m, memory: 256Mi }
+              volumeMounts: [{ name: backup, mountPath: /backup, subPath: backups }]
+          volumes:
+            - name: backup
+              persistentVolumeClaim: { claimName: {{ .Values.brain.data.existingClaim }} }
+{{- end }}

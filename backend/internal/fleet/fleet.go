@@ -1,0 +1,391 @@
+// Package fleet runs the consoles: one `pppp3 console` process per Pib, its viewers, its input,
+// its states, and a new process from the newest state when one crashes.
+//
+// ponytail: consoles are children of the brain, so one pod (one Pi) carries them all. Worker pods,
+// placement and a stream proxy (spec "Brain ⇄ worker") come when that Pi runs out of CPU.
+package fleet
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/binary"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/wire"
+)
+
+// Restarting is sent to viewers (never on the wire) while a crashed console comes back.
+const Restarting wire.Kind = '!'
+
+const (
+	snapshotEvery = 5 * time.Minute
+	keepStates    = 36 // 3 hours
+	viewerBuffer  = 256
+)
+
+// Cart is what a console boots: the run's patched ROM.
+type Cart struct {
+	RunID, PibID int64
+	ROM          []byte
+	SHA1         string // of ROM, after patches: a state made from another ROM is never loaded
+}
+
+type Fleet struct {
+	dataDir, self string
+	mu            sync.Mutex
+	consoles      map[int64]*console // by Pib
+	wg            sync.WaitGroup
+}
+
+// New runs consoles as `self console` (self: this binary), with files under dataDir.
+func New(dataDir, self string) *Fleet {
+	return &Fleet{dataDir: dataDir, self: self, consoles: map[int64]*console{}}
+}
+
+// Viewer gets a console's Video and Audio (and Restarting) on C. C closes when the viewer is
+// dropped: it fell too far behind, or the console gave up.
+type Viewer struct {
+	C  <-chan wire.Msg
+	ch chan wire.Msg
+	c  *console
+}
+
+// Watch starts the Pib's console if it is not running and adds a viewer to it.
+func (f *Fleet) Watch(cart Cart) *Viewer {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.consoles[cart.PibID]
+	if c == nil {
+		c = &console{f: f, cart: cart, viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), stop: make(chan struct{})}
+		f.consoles[cart.PibID] = c
+		f.wg.Add(1)
+		go c.supervise()
+	}
+	ch := make(chan wire.Msg, viewerBuffer)
+	v := &Viewer{C: ch, ch: ch, c: c}
+	c.mu.Lock()
+	c.viewers[v] = true
+	c.mu.Unlock()
+	c.send(wire.KeyFrame, nil) // the new viewer starts from a whole frame
+	return v
+}
+
+// Press holds or releases a button ("a", "start", ...; see wire.Buttons).
+func (v *Viewer) Press(button string, down bool) {
+	bit, ok := wire.Buttons[button]
+	if !ok {
+		return
+	}
+	c := v.c
+	c.mu.Lock()
+	if down {
+		c.keys |= bit
+	} else {
+		c.keys &^= bit
+	}
+	keys := c.keys
+	c.mu.Unlock()
+	c.send(wire.Keys, binary.LittleEndian.AppendUint16(nil, keys))
+}
+
+// Close leaves the console running (the lifecycle that parks it is F5's).
+func (v *Viewer) Close() {
+	v.c.mu.Lock()
+	defer v.c.mu.Unlock()
+	if v.c.viewers[v] {
+		delete(v.c.viewers, v)
+		close(v.ch)
+	}
+}
+
+// Stop writes a state for every console and ends them.
+func (f *Fleet) Stop(ctx context.Context) {
+	f.mu.Lock()
+	cs := make([]*console, 0, len(f.consoles))
+	for _, c := range f.consoles {
+		cs = append(cs, c)
+	}
+	f.mu.Unlock()
+	for _, c := range cs {
+		c.snapshot()
+		close(c.stop)
+		c.send(0, nil) // nudge: closes the socket below
+	}
+	done := make(chan struct{})
+	go func() { f.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
+
+type console struct {
+	f    *Fleet
+	cart Cart
+	stop chan struct{}
+
+	mu      sync.Mutex
+	viewers map[*Viewer]bool
+	keys    uint16
+	conn    net.Conn // nil while (re)starting
+	proc    *os.Process
+
+	wmu    sync.Mutex // one writer at a time on conn
+	states chan []byte
+}
+
+func (c *console) dir(kind string) string {
+	return filepath.Join(c.f.dataDir, kind, strconv.FormatInt(c.cart.PibID, 10))
+}
+func (c *console) savePath() string {
+	return filepath.Join(c.dir("saves"), strconv.FormatInt(c.cart.RunID, 10)+".sav")
+}
+func (c *console) stateDir() string {
+	return filepath.Join(c.dir("states"), strconv.FormatInt(c.cart.RunID, 10))
+}
+
+func (c *console) stopping() bool {
+	select {
+	case <-c.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// send writes to the console if it is up; kind 0 closes the socket instead (Stop).
+func (c *console) send(k wire.Kind, p []byte) {
+	c.mu.Lock()
+	conn := c.conn
+	c.mu.Unlock()
+	if conn == nil {
+		return
+	}
+	if k == 0 {
+		conn.Close()
+		return
+	}
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	_ = wire.Write(conn, k, p)
+}
+
+func (c *console) broadcast(m wire.Msg) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for v := range c.viewers {
+		select {
+		case v.ch <- m:
+		default: // too far behind: a skipped delta would garble the screen, so drop it
+			delete(c.viewers, v)
+			close(v.ch)
+		}
+	}
+}
+
+// supervise runs the console and runs it again after a crash, until Stop or too many crashes.
+func (c *console) supervise() {
+	defer c.f.wg.Done()
+	log := slog.With("pib", c.cart.PibID, "run", c.cart.RunID)
+	var crashes []time.Time
+	tick := time.NewTicker(snapshotEvery)
+	defer tick.Stop()
+	go func() {
+		for {
+			select {
+			case <-c.stop:
+				return
+			case <-tick.C:
+				c.snapshot()
+			}
+		}
+	}()
+	for {
+		err := c.run()
+		if c.stopping() {
+			return
+		}
+		now := time.Now()
+		crashes = append(slices.DeleteFunc(crashes, func(t time.Time) bool { return now.Sub(t) > time.Minute }), now)
+		log.Error("console crashed", "err", err, "inLastMinute", len(crashes))
+		if len(crashes) >= 5 {
+			log.Error("console gave up after 5 crashes in a minute")
+			c.f.mu.Lock()
+			delete(c.f.consoles, c.cart.PibID)
+			c.f.mu.Unlock()
+			c.mu.Lock()
+			for v := range c.viewers {
+				delete(c.viewers, v)
+				close(v.ch)
+			}
+			c.mu.Unlock()
+			return
+		}
+		c.broadcast(wire.Msg{Kind: Restarting})
+		select {
+		case <-c.stop:
+			return
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// run boots one console process and pumps its messages until it ends.
+func (c *console) run() error {
+	if err := os.MkdirAll(c.dir("saves"), 0o755); err != nil {
+		return err
+	}
+	// Close-on-exec, under ForkLock: a console that inherits a socket's other end never sees it close.
+	syscall.ForkLock.RLock()
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err == nil {
+		syscall.CloseOnExec(fds[0])
+		syscall.CloseOnExec(fds[1])
+	}
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		return err
+	}
+	ours, theirs := os.NewFile(uintptr(fds[0]), "brain"), os.NewFile(uintptr(fds[1]), "console")
+	cmd := exec.Command(c.f.self, "console")
+	cmd.ExtraFiles = []*os.File{theirs} // fd 3
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	err = cmd.Start()
+	theirs.Close()
+	if err != nil {
+		ours.Close()
+		return err
+	}
+	conn, err := net.FileConn(ours)
+	ours.Close()
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return err
+	}
+	defer func() {
+		c.mu.Lock()
+		c.conn = nil
+		c.mu.Unlock()
+		conn.Close()
+		_ = cmd.Wait()
+	}()
+
+	state := c.newestState()
+	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+	for _, m := range []wire.Msg{{Kind: wire.Boot, Payload: c.cart.ROM}, {Kind: wire.Path, Payload: []byte(c.savePath())}, {Kind: wire.State, Payload: state}} {
+		if err := wire.Write(conn, m.Kind, m.Payload); err != nil {
+			return err
+		}
+	}
+	if k, _, err := wire.Read(conn); err != nil || k != wire.Ready {
+		return fmt.Errorf("console did not boot: %c %v", k, err)
+	}
+	_ = conn.SetDeadline(time.Time{})
+	c.mu.Lock()
+	c.conn, c.proc = conn, cmd.Process
+	keys := c.keys
+	c.mu.Unlock()
+	if c.stopping() { // Stop came while it booted
+		return nil
+	}
+	c.send(wire.Keys, binary.LittleEndian.AppendUint16(nil, keys))
+
+	for {
+		k, p, err := wire.Read(conn)
+		if err != nil {
+			return err
+		}
+		switch k {
+		case wire.Video, wire.Audio:
+			c.broadcast(wire.Msg{Kind: k, Payload: p})
+		case wire.State:
+			select {
+			case c.states <- p:
+			default:
+			}
+		}
+	}
+}
+
+// snapshot asks the console for a state and writes it as <unix-ts>.state, sha1 first.
+func (c *console) snapshot() {
+	select { // a late answer to an earlier ask is stale
+	case <-c.states:
+	default:
+	}
+	c.send(wire.SaveState, nil)
+	var st []byte
+	select {
+	case st = <-c.states:
+	case <-time.After(5 * time.Second):
+		return // not up: nothing new to keep
+	}
+	if err := c.writeState(st); err != nil {
+		slog.Error("state write failed", "pib", c.cart.PibID, "err", err)
+	}
+}
+
+func (c *console) writeState(st []byte) error {
+	dir := c.stateDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".state-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(append([]byte(c.cart.SHA1), st...))
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	name := filepath.Join(dir, strconv.FormatInt(time.Now().UnixMilli(), 10)+".state")
+	if err := os.Rename(tmp.Name(), name); err != nil {
+		return err
+	}
+	old := c.stateFiles()
+	for _, p := range old[min(len(old), keepStates):] {
+		_ = os.Remove(p)
+	}
+	return nil
+}
+
+// stateFiles lists this run's state files, newest first.
+func (c *console) stateFiles() []string {
+	paths, _ := filepath.Glob(filepath.Join(c.stateDir(), "*.state"))
+	stamp := func(p string) int64 {
+		n, _ := strconv.ParseInt(strings.TrimSuffix(filepath.Base(p), ".state"), 10, 64)
+		return n
+	}
+	slices.SortFunc(paths, func(a, b string) int { return cmp.Compare(stamp(b), stamp(a)) })
+	return paths
+}
+
+// newestState is the newest state made from this cartridge, without its header; nil = start fresh.
+func (c *console) newestState() []byte {
+	head := []byte(c.cart.SHA1)
+	for _, p := range c.stateFiles() {
+		b, err := os.ReadFile(p)
+		if err == nil && bytes.HasPrefix(b, head) && len(b) > len(head) {
+			return b[len(head):]
+		}
+		slog.Warn("state skipped: unreadable or from another cartridge", "path", p, "err", err)
+	}
+	return nil
+}

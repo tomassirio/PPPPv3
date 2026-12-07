@@ -22,6 +22,12 @@ const (
 	Audio     Kind = 'A' // console → brain: s16le mono samples
 )
 
+// Buttons are the GBA key bits Keys carries, by the names browsers send.
+var Buttons = map[string]uint16{
+	"a": 1 << 0, "b": 1 << 1, "select": 1 << 2, "start": 1 << 3,
+	"right": 1 << 4, "left": 1 << 5, "up": 1 << 6, "down": 1 << 7, "r": 1 << 8, "l": 1 << 9,
+}
+
 // Msg is one message, for code that passes them around.
 type Msg struct {
 	Kind    Kind

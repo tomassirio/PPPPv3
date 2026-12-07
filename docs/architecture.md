@@ -1,0 +1,53 @@
+# Architecture
+
+One Go binary (`backend/cmd/pppp3`) with a role per process, a SvelteKit SPA (`frontend/`) and one
+Helm chart (`chart/`). Design decisions: `docs/superpowers/specs/`.
+
+## Roles
+
+| Role | Runs | Where |
+| --- | --- | --- |
+| `pppp3 brain` | web, API, websockets, game rules, events, placement | 1 pod |
+| `pppp3 worker` | supervises console processes, links to the brain | 1 pod per node (later) |
+| `pppp3 console` | one mGBA, one Pib, over a unix socket | child process of a worker (later) |
+
+## Modules
+
+Packages live under `backend/internal/`. A module is one package that owns one part of the game end
+to end: its HTTP handlers, its SQL, its rules and its tests. Packages appear when their code does;
+the map below is where things go, not a list of empty folders to create.
+
+| Package | Owns | May import (from this module) |
+| --- | --- | --- |
+| `app` | Composition root: builds each role from config and modules | everything |
+| `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics | `platform/...` |
+| `auth` | Google OIDC, sessions, CSRF, the current Pib | `platform`, `pibs` |
+| `pibs` | Pibs, allowlist, access requests | `platform` |
+| `runs` | A Pib's run: game, side and the side guard | `platform`, `pibs`, `carts` |
+| `carts` | ROM store, supported revisions, patch pipeline | `platform` |
+| `fleet` | Brain side of consoles: worker registry, placement, stream proxy | `platform`, `runs`, `wire` |
+| `worker` | Worker side: console supervisor, brain link, event detection | `platform`, `wire`, `gen3` |
+| `feed` | `game_events` store and live fan-out | `platform` |
+| `emu` | cgo libmgba wrapper and the console process loop | `wire` |
+| `wire` | Messages between console, worker and brain | nothing |
+| `gen3` | Pure Gen 3 RAM and save reader | nothing |
+
+`backend/internal/arch_test.go` enforces the "may import" column for `platform`, `emu`, `wire` and
+`gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.
+
+## Conventions
+
+- **A module's surface** is its exported functions and types. Other modules call those; they never
+  query its tables. A module that needs another's data asks for it in Go.
+- **Files in a module**: `<module>.go` (the exported API), `http.go` (its routes, mounted by `app`),
+  `store.go` + `queries.sql` (its SQL), `*_test.go` next to what they test.
+- **No interfaces with one implementation.** An interface appears where a second implementation
+  does, usually a fake in a test, and is declared by the package that uses it.
+- **Migrations** live in `backend/migrations/NNNN_<module>_<what>.sql`, embedded and run by the brain
+  on start.
+- **Errors** are wrapped with context (`fmt.Errorf("pick side: %w", err)`) and turned into HTTP
+  status codes in one place per module's `http.go`.
+- **Config** is flat `PPPP_*` environment variables read once in `platform/config`; the chart sets
+  them. No feature flag before a feature needs one.
+- **Storage rule**: if losing it would hurt, it is in Postgres. Redis holds only what can be rebuilt
+  (sessions, presence, pub/sub, locks). Saves and states are files on the NAS.

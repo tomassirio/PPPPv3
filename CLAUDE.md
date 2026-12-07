@@ -1,0 +1,47 @@
+# PPPPv3
+
+Magma vs Aqua: every Pib plays a private Ruby, Sapphire or Emerald on a server-side mGBA, and the two
+sides fight a turf war over Hoenn. Design canvas: https://claude.ai/artifact/Cc3PR8sQZWcbLYVzpLdGFN
+
+This file is a guide, not a changelog: git history is the changelog, decisions go in
+`docs/superpowers/specs/`. Keep it short.
+
+## Layout
+
+- `backend/` Go: one binary `pppp3`, a role per process. Module map and rules: `docs/architecture.md`.
+- `frontend/` SvelteKit 3 SPA (Svelte 5 runes, TS), static on nginx.
+- `chart/` one Helm chart: brain, frontend, Postgres, Redis.
+- `.github/workflows/ci.yml` tests PRs; main releases and deploys to k3s namespace `ppppv3`.
+
+## Run locally (macOS)
+
+```
+docker compose up -d                      # Postgres :5432, Redis :6380
+cd backend && go run ./cmd/pppp3 brain    # :8080
+cd frontend && npm run dev                # :5173, proxies /api and /ws to :8080
+```
+
+## Test
+
+```
+cd backend && gofmt -l . && go vet ./... && go test -count=1 ./...
+cd frontend && npm run check
+helm lint chart
+```
+
+## Rules
+
+- `main` is protected: every change goes through a PR with the `test` check green.
+- Follow the module rules in `docs/architecture.md`; `backend/internal/arch_test.go` enforces them.
+- Lazy first: stdlib before a dependency, no interface with one implementation, no config before it
+  varies. Deliberate shortcuts carry a `ponytail:` comment naming the ceiling.
+- Storage: lose it and it hurts → Postgres. Rebuildable → Redis. Saves, states, ROMs → files.
+- Never commit ROMs, saves or secrets. Secrets live in turing-pi-server (sops).
+- Phones: page height from `100dvh`/`100svh` in CSS, never measured in JS.
+
+## Deploy
+
+Push to main → version tag → arm64 images `ghcr.io/tomassirio/ppppv3-{backend,frontend}` → approve
+the `prod` environment → `helm upgrade --install ppppv3 ./chart -n ppppv3`. turing-pi-server owns the
+namespace and the CI secrets (`config/github/PPPPv3.yaml`). Public URL: Cloudflare Tunnel route to
+`ppppv3-frontend.ppppv3:80`.

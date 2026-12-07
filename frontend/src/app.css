@@ -1,0 +1,24 @@
+/* Design tokens from the canvas (page "11 · Icons & type"). The full look arrives with the screens. */
+:root {
+	--ink: #0d0e17;
+	--paper: #f3f1ea;
+	--muted: #9ea3bf;
+	--rule: #23263d;
+	--ok: #5be38a;
+	--down: #ff7a85;
+	--magma: #e2463a;
+	--aqua: #2f7fe0;
+	--font-display: 'Bungee', sans-serif;
+	--font-body: 'Inter', sans-serif;
+}
+
+/* The one viewport rule (v1 needed ten fixes): height from CSS units only, never measured in JS. */
+html,
+body {
+	margin: 0;
+	min-height: 100svh;
+	min-height: 100dvh;
+	background: var(--ink);
+	color: var(--paper);
+	font-family: var(--font-body);
+}

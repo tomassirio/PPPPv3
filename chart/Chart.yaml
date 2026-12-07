@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ppppv3
+description: PPPPv3 (Magma vs Aqua) - brain, frontend, Postgres and Redis
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

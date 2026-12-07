@@ -1,27 +1,42 @@
 <script lang="ts">
-	// The husk's only page: proves browser → nginx → brain → Postgres/Redis end to end.
+	import { api, me } from '#lib/api.ts';
+
 	type Status = { version: string; postgres: string; redis: string };
 
-	const status: Promise<Status> = fetch('/api/v1/status').then((r) => {
-		if (!r.ok) throw new Error(`brain answered ${r.status}`);
-		return r.json();
-	});
+	const pib = me();
+	const status: Promise<Status> = api('GET', '/api/v1/status');
+
+	async function signOut() {
+		await api('POST', '/api/v1/auth/logout');
+		location.reload();
+	}
 </script>
 
 <main>
 	<h1>PPPPv3</h1>
 	<p class="sides"><span class="magma">Magma</span> vs <span class="aqua">Aqua</span></p>
-	{#await status}
-		<p class="muted">Asking the brain…</p>
-	{:then s}
-		<dl>
-			<dt>Brain</dt><dd class="ok">{s.version}</dd>
-			<dt>Postgres</dt><dd class={s.postgres}>{s.postgres}</dd>
-			<dt>Redis</dt><dd class={s.redis}>{s.redis}</dd>
-		</dl>
-	{:catch e}
-		<p class="down">{e.message}</p>
+
+	{#await pib then p}
+		{#if p}
+			<p>Signed in as <b>{p.name}</b></p>
+			<nav>
+				{#if p.role === 'admin'}<a href="/admin">Admin</a>{/if}
+				<button onclick={signOut}>Sign out</button>
+			</nav>
+		{:else}
+			<a class="button" href="/api/v1/auth/google">Sign in with Google</a>
+		{/if}
 	{/await}
+
+	<footer>
+		{#await status then s}
+			<span>v{s.version}</span>
+			<span class={s.postgres}>Postgres {s.postgres}</span>
+			<span class={s.redis}>Redis {s.redis}</span>
+		{:catch e}
+			<span class="down">{e.message}</span>
+		{/await}
+	</footer>
 </main>
 
 <style>
@@ -46,19 +61,33 @@
 	.aqua {
 		color: var(--aqua);
 	}
-	dl {
-		display: grid;
-		grid-template-columns: max-content 1fr;
-		gap: 0.5rem 1.5rem;
-		margin: 0;
+	nav {
+		display: flex;
+		gap: 1rem;
+		align-items: center;
 	}
-	dt {
-		color: var(--muted);
+	a,
+	button {
+		color: var(--paper);
+		font: inherit;
 	}
-	dd {
-		margin: 0;
+	.button,
+	button {
+		display: inline-block;
+		min-height: 44px;
+		padding: 0.6rem 1rem;
+		border: 1px solid var(--rule);
+		border-radius: 6px;
+		background: none;
+		cursor: pointer;
+		text-decoration: none;
+		box-sizing: border-box;
 	}
-	.muted {
+	footer {
+		display: flex;
+		gap: 1rem;
+		margin-top: 4rem;
+		font-size: 0.8rem;
 		color: var(--muted);
 	}
 	.ok {

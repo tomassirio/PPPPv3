@@ -1,0 +1,143 @@
+package gen3
+
+import (
+	"encoding/binary"
+	"testing"
+)
+
+// memory is a fake GBA bus: a few byte slices at addresses.
+type memory map[uint32][]byte
+
+func (m memory) read(addr, n uint32) []byte {
+	for base, b := range m {
+		if addr >= base && addr+n <= base+uint32(len(b)) {
+			return b[addr-base : addr-base+n]
+		}
+	}
+	return make([]byte, n) // unmapped: zeros
+}
+
+// encode builds a party entry the way the games store it.
+func encode(pid, otid uint32, species uint16, level uint8, hp uint16, egg bool) []byte {
+	le := binary.LittleEndian
+	b := make([]byte, 100)
+	le.PutUint32(b, pid)
+	le.PutUint32(b[4:], otid)
+	var data [48]byte
+	o := orders[pid%24]
+	le.PutUint16(data[12*o[0]:], species)
+	if egg {
+		le.PutUint32(data[12*o[3]+4:], 1<<30)
+	}
+	sum := uint16(0)
+	for i := 0; i < 48; i += 2 {
+		sum += le.Uint16(data[i:])
+	}
+	le.PutUint16(b[0x1C:], sum)
+	for i := 0; i < 48; i += 4 {
+		le.PutUint32(b[0x20+i:], le.Uint32(data[i:])^pid^otid)
+	}
+	b[0x54] = level
+	le.PutUint16(b[0x56:], hp)
+	le.PutUint16(b[0x58:], 20)
+	return b
+}
+
+// game lays out save blocks for g with a trainer "MAY", badges 1 and 3, a 2-mon party.
+func game(g Game) (memory, []byte, []byte) {
+	b1, b2 := make([]byte, save1Len), make([]byte, save2Len)
+	copy(b2, []byte{0xC7, 0xBB, 0xD3, 0xFF}) // "MAY"
+	binary.LittleEndian.PutUint16(b2[0x0E:], 4)
+	b2[0x10], b2[0x11] = 21, 7
+	b2[0x28] = 0b1       // owned #1
+	b2[0x28+31] = 0b1000 // owned #252
+	b2[0x5C] = 0b111
+	b1[4], b1[5] = 0, 9
+	flags, first := 0x1220, 0x807
+	if g == Emerald {
+		flags, first = 0x1270, 0x867
+	}
+	for _, f := range []int{first, first + 2} {
+		b1[flags+f/8] |= 1 << (f % 8)
+	}
+	binary.LittleEndian.PutUint32(b1[0x234:], 2)
+	copy(b1[0x238:], encode(0x12345678, 0xCAFEBABE, 277, 5, 20, false))
+	copy(b1[0x238+100:], encode(0x0000000B, 0x1, 280, 7, 0, true))
+	if g == Emerald {
+		ptrs := make([]byte, 8)
+		binary.LittleEndian.PutUint32(ptrs, 0x02010000)
+		binary.LittleEndian.PutUint32(ptrs[4:], 0x02020000)
+		return memory{eSave1: ptrs, 0x02010000: b1, 0x02020000: b2}, b1, b2
+	}
+	return memory{rsSave1: b1, rsSave2: b2}, b1, b2
+}
+
+func TestRead(t *testing.T) {
+	for _, g := range []Game{Ruby, Sapphire, Emerald} {
+		m, _, _ := game(g)
+		s, ok := Read(g, m.read)
+		if !ok {
+			t.Fatalf("%s: not ok", g)
+		}
+		if s.Name != "MAY" || s.Badges != 0b101 || s.DexOwned != 2 || s.DexSeen != 3 || s.MapNum != 9 ||
+			s.PlayHours != 4 || s.PlayMinutes != 21 || s.PlaySeconds != 7 {
+			t.Fatalf("%s: %+v", g, s)
+		}
+		if len(s.Party) != 2 || s.Party[0].Species != 277 || s.Party[0].Level != 5 || s.Party[0].HP != 20 || !s.Party[1].Egg {
+			t.Fatalf("%s party: %+v", g, s.Party)
+		}
+	}
+}
+
+func TestEveryOrderDecodes(t *testing.T) {
+	for pid := uint32(0); pid < 24; pid++ {
+		if m, ok := mon(encode(pid, 77, 300+uint16(pid), 9, 1, false)); !ok || m.Species != 300+uint16(pid) {
+			t.Fatalf("order %d: %+v %v", pid, m, ok)
+		}
+	}
+}
+
+func TestBadMonSkipped(t *testing.T) {
+	m, b1, _ := game(Ruby)
+	b1[0x238+0x30] ^= 0xFF // corrupt the first mon's encrypted data
+	s, ok := Read(Ruby, m.read)
+	if !ok || len(s.Party) != 1 || s.Party[0].Species != 280 {
+		t.Fatalf("party = %+v", s.Party)
+	}
+}
+
+func TestNotAGame(t *testing.T) {
+	if _, ok := Read(Emerald, memory{}.read); ok {
+		t.Fatal("zero pointers read as a game")
+	}
+	m, b1, _ := game(Sapphire)
+	binary.LittleEndian.PutUint32(b1[0x234:], 7)
+	if _, ok := Read(Sapphire, m.read); ok {
+		t.Fatal("party of 7 read as a game")
+	}
+	if _, ok := Read(Ruby, memory{}.read); ok {
+		t.Fatal("empty RAM read as a game")
+	}
+}
+
+func TestDiff(t *testing.T) {
+	m, _, _ := game(Emerald)
+	prev, _ := Read(Emerald, m.read)
+	cur := prev
+	cur.Party = []Mon{prev.Party[0], prev.Party[1]}
+	cur.Badges |= 0b10
+	cur.Owned[0] |= 0b100 // #3
+	cur.Party[0].Level = 6
+	cur.Party[0].HP = 0
+	cur.MapNum = 10
+	got := map[string]any{}
+	for _, e := range Diff(prev, cur) {
+		got[e.Kind] = e.Data
+	}
+	if len(got) != 5 || got["badge"].(map[string]any)["badge"] != 2 || got["catch"].(map[string]any)["dex"] != 3 {
+		t.Fatalf("events = %v", got)
+	}
+	if ev := Diff(prev, prev); len(ev) != 0 {
+		t.Fatalf("no change gave %v", ev)
+	}
+}

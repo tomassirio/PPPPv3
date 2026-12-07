@@ -4,6 +4,14 @@
 
 	const pib = brain.me();
 	const run = brain.run();
+	let progress = $state<brain.Progress | null>(null);
+	$effect(() => {
+		const load = () => brain.progress().then((p) => (progress = p), () => {});
+		load();
+		const t = setInterval(load, 30_000);
+		return () => clearInterval(t);
+	});
+	const played = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 	const status = brain.status();
 	const options = brain.signInOptions();
 
@@ -23,6 +31,12 @@
 			{#await run then r}
 				{#if r}
 					<p class="run"><b class={r.side}>{sideName[r.side]}</b> · {gameName[r.game]}</p>
+					{#if progress}
+						<p class="muted">
+							{progress.trainer} · Badges {progress.badges} · Pokédex {progress.dexSeen} seen / {progress.dexOwned} caught
+							· {played(progress.playSeconds)} played
+						</p>
+					{/if}
 					<p><a class="button" href="/play">Play</a></p>
 				{:else}
 					<p><a class="button" href="/start">Pick your side</a></p>

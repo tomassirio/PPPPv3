@@ -77,6 +77,16 @@ func Run(conn io.ReadWriteCloser) error {
 				}
 			case wire.KeyFrame:
 				key = true
+			case wire.Peek:
+				if len(m.Payload) == 8 {
+					addr, n := binary.LittleEndian.Uint32(m.Payload), binary.LittleEndian.Uint32(m.Payload[4:])
+					if err := wire.Write(w, wire.Peeked, core.Peek(addr, min(n, 1<<20))); err != nil {
+						return err
+					}
+					if err := w.Flush(); err != nil {
+						return err
+					}
+				}
 			case wire.SaveState:
 				if err := wire.Write(w, wire.State, core.State()); err != nil {
 					return err

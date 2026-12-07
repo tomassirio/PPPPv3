@@ -44,6 +44,9 @@ static size_t pppp_state_size(struct mCore* c) { return c->stateSize(c); }
 static bool pppp_save_state(struct mCore* c, void* s) { return c->saveState(c, s); }
 static bool pppp_load_state(struct mCore* c, const void* s) { return c->loadState(c, s); }
 static void pppp_free(struct mCore* c) { c->deinit(c); }
+static void pppp_peek(struct mCore* c, uint32_t addr, uint32_t n, uint8_t* out) {
+	for (uint32_t i = 0; i < n; i++) out[i] = c->busRead8(c, addr + i);
+}
 */
 import "C"
 
@@ -131,6 +134,15 @@ func (k *Core) LoadState(b []byte) error {
 		return errors.New("emu: mGBA refused the state")
 	}
 	return nil
+}
+
+// Peek copies n bytes of the GBA's memory map from addr, as the CPU sees it. Meant for RAM and ROM.
+func (k *Core) Peek(addr, n uint32) []byte {
+	b := make([]byte, n)
+	if n > 0 {
+		C.pppp_peek(k.c, C.uint32_t(addr), C.uint32_t(n), (*C.uint8_t)(unsafe.Pointer(&b[0])))
+	}
+	return b
 }
 
 func (k *Core) Close() {

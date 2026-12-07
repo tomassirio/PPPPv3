@@ -64,6 +64,9 @@ func TestBootEveryROM(t *testing.T) {
 			if err := k.LoadState(st[:100]); err == nil {
 				t.Fatal("truncated state loaded")
 			}
+			if got := k.Peek(0x080000A0, 12); string(got) != string(rom[0xA0:0xAC]) {
+				t.Fatalf("peek ROM title = %q, want %q", got, rom[0xA0:0xAC])
+			}
 		})
 	}
 }

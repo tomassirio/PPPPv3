@@ -168,6 +168,7 @@ func (s *Service) Start(ctx context.Context, pibID int64, side Side, game carts.
 	r, err := scan(s.db.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side)
 		SELECT $1, $2, $3, $4 WHERE NOT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1)
 		RETURNING `+cols, pibID, c.ID, game, side))
+	// ErrNoRun: the INSERT ... WHERE NOT EXISTS inserted nothing, so the Pib already had a run.
 	if pgErr := (*pgconn.PgError)(nil); errors.Is(err, ErrNoRun) || errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return Run{}, ErrHasRun
 	}
@@ -224,5 +225,8 @@ func (s *Service) Switch(ctx context.Context, pibID int64, game carts.Game, side
 		}
 		return pibs.MarkDefected(ctx, tx, pibID)
 	})
+	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return Run{}, ErrSameRun // a concurrent double-click got there first
+	}
 	return r, err
 }

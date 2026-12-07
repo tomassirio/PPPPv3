@@ -33,7 +33,7 @@ const (
 	Restarting Kind = '!' // worker → brain: the console crashed and comes back
 	Dropped    Kind = 'D' // worker → brain: the worker stopped watching; payload: why, for the player (may be empty)
 	Progress   Kind = 'g' // worker → brain: {run, snapshot, events} JSON, pib 0
-	Admin      Kind = 'Z' // brain → worker: {op, run, stamp} JSON (op: list, restart, snapshots, restore)
+	Admin      Kind = 'Z' // brain → worker: {op, run, stamp} JSON (op: list, restart, snapshots, restore, end)
 	Answer     Kind = 'z' // worker → brain: {err, data} JSON, to the last Admin
 )
 

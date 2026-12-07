@@ -4,17 +4,13 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
-	"strings"
-
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
@@ -45,7 +41,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	var google *auth.Google
 	if cfg.GoogleClientID != "" {
 		if google, err = auth.NewGoogle(ctx, cfg.GoogleClientID, cfg.GoogleClientSecret,
-			cfg.PublicURL+"/api/v1/auth/google/callback"); err != nil {
+			cfg.PublicURL+googleCallback); err != nil {
 			return fmt.Errorf("google: %w", err)
 		}
 	} else {
@@ -55,21 +51,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
 	}
 
-	mux := http.NewServeMux()
-	auth.Routes{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin}.Register(mux)
-	mux.Handle("/api/v1/admin/", a.Admin(pibs.AdminRoutes(pibsSvc)))
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		if s := check(r.Context(), version, db, rdb); !s.ok() {
-			writeJSON(w, http.StatusServiceUnavailable, s)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+	mux := routes(handlers{
+		auth:   a,
+		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin},
+		pibs:   pibs.AdminHandlers{S: pibsSvc},
+		system: system{version: version, db: db, rdb: rdb},
 	})
-	mux.HandleFunc("GET /api/v1/status", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, check(r.Context(), version, db, rdb))
-	})
-	mux.Handle("GET /metrics", promhttp.Handler()) // scraped in-cluster; nginx does not expose it
 
 	// Cross-site requests that change things are refused (Sec-Fetch-Site / Origin): the CSRF guard.
 	handler := http.NewCrossOriginProtection().Handler(a.Middleware(mux))
@@ -85,33 +72,4 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 	return nil
-}
-
-type status struct {
-	Version  string `json:"version"`
-	Postgres string `json:"postgres"`
-	Redis    string `json:"redis"`
-}
-
-func (s status) ok() bool { return s.Postgres == "ok" && s.Redis == "ok" }
-
-func check(ctx context.Context, version string, db *pgxpool.Pool, rdb *redis.Client) status {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	return status{Version: version, Postgres: up("postgres", db.Ping(ctx)), Redis: up("redis", rdb.Ping(ctx).Err())}
-}
-
-// up is "ok" or "down"; the error itself (hosts, ports) stays in the log, not the public status.
-func up(name string, err error) string {
-	if err != nil {
-		slog.Warn("dependency down", "dep", name, "err", err)
-		return "down"
-	}
-	return "ok"
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
 }

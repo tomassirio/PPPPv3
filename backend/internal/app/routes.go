@@ -1,0 +1,52 @@
+package app
+
+import (
+	"net/http"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/auth"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+)
+
+// googleCallback is registered here and given to Google as the redirect URI (PPPP_PUBLIC_URL + it).
+const googleCallback = "/api/v1/auth/google/callback"
+
+// handlers is everything the route table points at.
+type handlers struct {
+	auth   *auth.Auth
+	signIn auth.Handlers
+	pibs   pibs.AdminHandlers
+	system system
+}
+
+// routes is the one table of every URL the brain serves, with the guard each sits behind.
+// Modules export plain handlers; no URL is written anywhere else (frontend: src/lib/api.ts).
+func routes(h handlers) *http.ServeMux {
+	mux := http.NewServeMux()
+	open := func(pattern string, f http.HandlerFunc) { mux.HandleFunc(pattern, f) }
+	signedIn := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, h.auth.Required(f)) }
+	admin := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, h.auth.Admin(f)) }
+
+	// Probes and metrics: in-cluster only, nginx proxies just /api and /ws.
+	open("GET /healthz", h.system.Health)
+	open("GET /readyz", h.system.Ready)
+	mux.Handle("GET /metrics", promhttp.Handler())
+
+	open("GET /api/v1/status", h.system.Status)
+
+	// Signing in and out
+	open("GET /api/v1/auth/options", h.signIn.Options)
+	open("GET /api/v1/auth/google", h.signIn.GoogleStart)
+	open("GET "+googleCallback, h.signIn.GoogleCallback)
+	open("GET /api/v1/auth/dev", h.signIn.Dev) // 404 unless PPPP_DEV_LOGIN=true
+	open("POST /api/v1/auth/logout", h.signIn.Logout)
+	signedIn("GET /api/v1/me", h.signIn.Me)
+
+	// Admin
+	admin("GET /api/v1/admin/access-requests", h.pibs.ListRequests)
+	admin("POST /api/v1/admin/access-requests/{email}/approve", h.pibs.Approve)
+	admin("POST /api/v1/admin/access-requests/{email}/deny", h.pibs.Deny)
+
+	return mux
+}

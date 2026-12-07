@@ -23,7 +23,7 @@
 			{#await run then r}
 				{#if r}
 					<p class="run"><b class={r.side}>{sideName[r.side]}</b> · {gameName[r.game]}</p>
-					<p class="muted">Your Game Boy arrives with the consoles.</p>
+					<p><a class="button" href="/play">Play</a></p>
 				{:else}
 					<p><a class="button" href="/start">Pick your side</a></p>
 				{/if}

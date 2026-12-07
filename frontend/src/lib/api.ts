@@ -46,3 +46,6 @@ export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>
 	api<void>('POST', `/api/v1/admin/access-requests/${encodeURIComponent(email)}/${verdict}`);
 export const cartridges = () => api<Cartridge[]>('GET', '/api/v1/admin/cartridges');
 export const uploadCartridge = (rom: File) => api<Cartridge>('POST', '/api/v1/admin/cartridges', rom);
+
+/** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
+export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);

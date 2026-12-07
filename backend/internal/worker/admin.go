@@ -119,24 +119,13 @@ func (f *Fleet) Restore(pib, run, stamp int64) error {
 	c := f.consoles[pib]
 	f.mu.Unlock()
 	if c != nil {
-		c.snapshot()
-		c.halt()
-		c.smu.Lock() // a state being written finishes; no other starts
-		c.smu.Unlock()
+		c.quiesce()
 	}
 	// Under f.mu: a Watch now boots after the copy, so from it.
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if c != nil {
-		if f.consoles[pib] == c {
-			delete(f.consoles, pib)
-		}
-		c.mu.Lock()
-		for v := range c.viewers {
-			v.reason = "Restored to an earlier save by an admin"
-			c.drop(v)
-		}
-		c.mu.Unlock()
+		f.detach(pib, c, "Restored to an earlier save by an admin")
 	}
 	// Named after the newest, so it sorts first even if a clock went back.
 	next := time.Now().UnixMilli()
@@ -170,12 +159,22 @@ func (f *Fleet) End(pib int64, reason string) {
 	if c == nil {
 		return
 	}
-	c.snapshot()
-	c.halt()
-	c.smu.Lock() // a state being written finishes; no other starts
-	c.smu.Unlock()
+	c.quiesce()
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.detach(pib, c, reason)
+}
+
+// quiesce writes a state and halts the console; a state being written finishes and no other starts.
+func (c *console) quiesce() {
+	c.snapshot()
+	c.halt()
+	c.smu.Lock()
+	c.smu.Unlock()
+}
+
+// detach forgets a stopped console and drops its viewers with reason. Caller holds f.mu.
+func (f *Fleet) detach(pib int64, c *console, reason string) {
 	if f.consoles[pib] == c {
 		delete(f.consoles, pib)
 	}

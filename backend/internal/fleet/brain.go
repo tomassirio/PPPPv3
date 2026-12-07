@@ -26,9 +26,9 @@ var ErrNoWorker = errors.New("no console worker is up yet: try again in a moment
 const viewerBuffer = 256
 
 type Fleet struct {
-	// OnProgress, if set, gets each run's snapshot with what happened since the last one (see
-	// worker.Fleet.OnProgress). It must not block for long.
-	OnProgress func(runID int64, s gen3.Snapshot, events []gen3.Event)
+	// OnProgress, if set, gets each run's snapshot with what happened since the last one, and
+	// whether the player is at the keys (see worker.Fleet.OnProgress). It must not block for long.
+	OnProgress func(runID int64, s gen3.Snapshot, events []gen3.Event, active bool)
 
 	mu       sync.Mutex
 	links    map[*link]bool
@@ -240,7 +240,7 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 			if err := json.Unmarshal(p, &pr); err != nil {
 				slog.Error("progress unreadable", "err", err)
 			} else if f.OnProgress != nil {
-				f.OnProgress(pr.Run, pr.Snapshot, pr.Events)
+				f.OnProgress(pr.Run, pr.Snapshot, pr.Events, pr.Active)
 			}
 		}
 	}

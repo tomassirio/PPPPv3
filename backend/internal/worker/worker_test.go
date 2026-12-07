@@ -99,6 +99,15 @@ func TestPressAndPrune(t *testing.T) {
 	if c.keys != wire.Buttons["a"] {
 		t.Fatalf("keys = %b", c.keys)
 	}
+	if !c.active() {
+		t.Fatal("a key was just pressed: not active")
+	}
+	c.mu.Lock()
+	c.pressed = time.Now().Add(-activeFor)
+	c.mu.Unlock()
+	if c.active() {
+		t.Fatal("no key for 5 minutes: still active")
+	}
 	for range keepStates + 2 {
 		if err := c.writeState([]byte("x")); err != nil {
 			t.Fatal(err)

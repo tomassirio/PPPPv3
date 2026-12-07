@@ -88,8 +88,12 @@ func TestWorkerSecret(t *testing.T) {
 
 func TestPlay(t *testing.T) {
 	f, url, cart := setup(t)
-	progress := make(chan int64, 1)
-	f.OnProgress = func(run int64, _ gen3.Snapshot, _ []gen3.Event) { progress <- run }
+	progress := make(chan bool, 1)
+	f.OnProgress = func(run int64, _ gen3.Snapshot, _ []gen3.Event, active bool) {
+		if run == 7 {
+			progress <- active
+		}
+	}
 	w := linkWorker(t, f, url, 1)
 	w.SetReadLimit(1 << 20)
 
@@ -128,12 +132,12 @@ func TestPlay(t *testing.T) {
 	p.Close(websocket.StatusNormalClosure, "")
 	expect(t, w, wire.Unwatch) // the last one left
 
-	pr, _ := json.Marshal(map[string]any{"Run": 7})
+	pr, _ := json.Marshal(map[string]any{"Run": 7, "Active": true})
 	send(t, w, wire.Progress, 0, pr)
 	select {
-	case run := <-progress:
-		if run != 7 {
-			t.Fatalf("progress for run %d", run)
+	case active := <-progress:
+		if !active {
+			t.Fatal("active lost on the way")
 		}
 	case <-ctx(t).Done():
 		t.Fatal("no progress")

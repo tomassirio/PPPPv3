@@ -21,6 +21,7 @@ type Progress struct {
 	Run      int64
 	Snapshot gen3.Snapshot
 	Events   []gen3.Event
+	Active   bool
 }
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
@@ -61,12 +62,12 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 // state each) before it connects again: the brain places those Pibs anew, so none runs twice.
 func (f *Fleet) Link(ctx context.Context, url, secret string) {
 	var cur atomic.Pointer[websocket.Conn]
-	f.OnProgress = func(run int64, s gen3.Snapshot, ev []gen3.Event) {
+	f.OnProgress = func(run int64, s gen3.Snapshot, ev []gen3.Event, active bool) {
 		ws := cur.Load()
 		if ws == nil {
 			return // between links: the next snapshot comes within progressEvery
 		}
-		p, _ := json.Marshal(Progress{run, s, ev})
+		p, _ := json.Marshal(Progress{run, s, ev, active})
 		wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.Progress, 0, p))

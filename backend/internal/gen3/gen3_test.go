@@ -144,10 +144,57 @@ func TestDiff(t *testing.T) {
 	for _, e := range Diff(prev, cur) {
 		got[e.Kind] = e.Data
 	}
-	if len(got) != 5 || got["badge"].(map[string]any)["badge"] != 2 || got["catch"].(map[string]any)["dex"] != 3 {
+	if len(got) != 6 || got["badge"].(map[string]any)["badge"] != 2 || got["catch"].(map[string]any)["dex"] != 3 {
 		t.Fatalf("events = %v", got)
+	}
+	if _, ok := got["blackout"]; !ok {
+		t.Fatalf("no blackout in %v", got)
 	}
 	if ev := Diff(prev, prev); len(ev) != 0 {
 		t.Fatalf("no change gave %v", ev)
+	}
+}
+
+func TestDiffTurf(t *testing.T) {
+	m, _, _ := game(Ruby)
+	prev, _ := Read(Ruby, m.read)
+	cur := prev
+	cur.Captures = prev.Captures + 2
+	cur.Trainers = append([]byte{}, prev.Trainers...)
+	cur.Trainers[1] |= 1 << 2 // trainer 10
+	cur.Trainers[2] |= 1      // trainer 16
+	var trainers []int
+	n := uint32(0)
+	for _, e := range Diff(prev, cur) {
+		switch e.Kind {
+		case "catch_any":
+			n = e.Data["n"].(uint32)
+		case "trainer":
+			trainers = append(trainers, e.Data["trainer"].(int))
+		case "blackout":
+			t.Fatal("blackout with a healthy party")
+		}
+	}
+	if n != 2 || len(trainers) != 2 || trainers[0] != 10 || trainers[1] != 16 {
+		t.Fatalf("catches %d, trainers %v", n, trainers)
+	}
+
+	// Two able mons, one faints: no blackout. The last one faints: a blackout, once.
+	two := prev
+	two.Party = []Mon{{Personality: 1, Species: 1, Level: 5, HP: 10}, {Personality: 2, Species: 2, Level: 5, HP: 10}}
+	one := two
+	one.Party = []Mon{two.Party[0], {Personality: 2, Species: 2, Level: 5, HP: 0}}
+	none := one
+	none.Party = []Mon{{Personality: 1, Species: 1, Level: 5, HP: 0}, one.Party[1]}
+	count := func(a, b Snapshot) (k int) {
+		for _, e := range Diff(a, b) {
+			if e.Kind == "blackout" {
+				k++
+			}
+		}
+		return
+	}
+	if count(two, one) != 0 || count(one, none) != 1 || count(none, none) != 0 {
+		t.Fatal("blackout detection")
 	}
 }

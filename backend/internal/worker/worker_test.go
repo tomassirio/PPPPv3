@@ -205,3 +205,30 @@ func TestAdmin(t *testing.T) {
 	v = f.Watch(cart) // boots from it
 	waitFor(t, v, wire.Video)
 }
+
+func TestEnd(t *testing.T) {
+	f, cart := setup(t)
+	defer f.Stop(context.Background())
+	f.End(cart.PibID, "nothing running") // a no-op
+	v := f.Watch(cart)
+	waitFor(t, v, wire.Video)
+	f.End(cart.PibID, "You switched cartridge")
+	for range v.C { // dropped
+	}
+	if v.reason != "You switched cartridge" {
+		t.Fatalf("reason = %q", v.reason)
+	}
+	if len(f.List()) != 0 {
+		t.Fatal("console still listed after end")
+	}
+	if len(f.Snapshots(cart.PibID, cart.RunID)) == 0 {
+		t.Fatal("no state written on end")
+	}
+	other := cart
+	other.RunID = 8 // the run switched to boots, not the old one
+	v = f.Watch(other)
+	waitFor(t, v, wire.Video)
+	if l := f.List(); len(l) != 1 || l[0].RunID != 8 {
+		t.Fatalf("list = %+v", l)
+	}
+}

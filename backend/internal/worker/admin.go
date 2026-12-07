@@ -160,3 +160,29 @@ func (f *Fleet) Restore(pib, run, stamp int64) error {
 	}
 	return nil
 }
+
+// End writes a state and ends the Pib's console, dropping its viewers with reason; the next Watch
+// boots the cartridge it is given (runs.Switch changed it). Not running: nothing to do.
+func (f *Fleet) End(pib int64, reason string) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return
+	}
+	c.snapshot()
+	c.halt()
+	c.smu.Lock() // a state being written finishes; no other starts
+	c.smu.Unlock()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.consoles[pib] == c {
+		delete(f.consoles, pib)
+	}
+	c.mu.Lock()
+	for v := range c.viewers {
+		v.reason = reason
+		c.drop(v)
+	}
+	c.mu.Unlock()
+}

@@ -25,7 +25,7 @@ type Progress struct {
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
-	Op         string // list, restart, snapshots, restore
+	Op         string // list, restart, snapshots, restore, end
 	Run, Stamp int64
 }
 type AdminAnswer struct {
@@ -45,6 +45,8 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		data = f.Snapshots(pib, a.Run)
 	case "restore":
 		err = f.Restore(pib, a.Run, a.Stamp)
+	case "end":
+		f.End(pib, "You switched cartridge")
 	default:
 		err = fmt.Errorf("unknown admin op %q", a.Op)
 	}

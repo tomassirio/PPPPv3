@@ -122,3 +122,72 @@ func TestStrengthWithoutTurf(t *testing.T) {
 		}
 	}
 }
+
+func TestSwitch(t *testing.T) {
+	ctx := context.Background()
+	s, ps, db := newService(t, "ruby", "sapphire", "emerald")
+	strength := fixed(s, 100, 100)
+	a, _ := ps.Ensure(ctx, "a@x.io", "a")
+	if _, err := s.Switch(ctx, a.ID, carts.GameRuby, ""); !errors.Is(err, runs.ErrNoRun) {
+		t.Fatalf("switch without a run: %v", err)
+	}
+	ruby, _ := s.Start(ctx, a.ID, "", carts.GameRuby)
+	if _, err := s.Switch(ctx, a.ID, carts.GameRuby, ""); !errors.Is(err, runs.ErrSameRun) {
+		t.Fatalf("same run: %v", err)
+	}
+	if _, err := s.Switch(ctx, a.ID, carts.GameRuby, runs.Aqua); !errors.Is(err, runs.ErrBadChoice) {
+		t.Fatalf("ruby as aqua: %v", err)
+	}
+
+	// Another game on the same side is free: no Defector tag.
+	em, err := s.Switch(ctx, a.ID, carts.GameEmerald, runs.Magma)
+	if err != nil || em.Side != runs.Magma || !em.Active || em.ID == ruby.ID {
+		t.Fatalf("to emerald: %+v %v", em, err)
+	}
+	if p, _ := ps.ByID(ctx, a.ID); p.DefectedAt != nil {
+		t.Fatal("same-side switch made a defector")
+	}
+
+	// Changing side: only to the weaker one.
+	if _, err := s.Switch(ctx, a.ID, carts.GameSapphire, ""); !errors.Is(err, runs.ErrNotWeaker) {
+		t.Fatalf("to an equal side: %v", err)
+	}
+	strength[runs.Aqua] = 90
+	sap, err := s.Switch(ctx, a.ID, carts.GameSapphire, "")
+	if err != nil || sap.Side != runs.Aqua || sap.Game != carts.GameSapphire {
+		t.Fatalf("to sapphire: %+v %v", sap, err)
+	}
+	if p, _ := ps.ByID(ctx, a.ID); p.DefectedAt == nil {
+		t.Fatal("not a defector after changing side")
+	}
+	if cur, _ := s.Current(ctx, a.ID); cur.ID != sap.ID {
+		t.Fatalf("current = %+v", cur)
+	}
+	if old, _ := s.ByID(ctx, ruby.ID); old.Active || old.Side != runs.Magma {
+		t.Fatalf("old run = %+v, want kept and inactive", old)
+	}
+
+	// Back within 4 weeks: refused, even toward the weaker side.
+	strength[runs.Magma] = 80
+	if _, err := s.Switch(ctx, a.ID, carts.GameRuby, ""); !errors.Is(err, runs.ErrTooSoon) {
+		t.Fatalf("too soon: %v", err)
+	}
+	ago := func() {
+		if _, err := db.Exec(ctx, "UPDATE pibs SET defected_at = now() - interval '29 days'"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ago()
+	back, err := s.Switch(ctx, a.ID, carts.GameRuby, "")
+	if err != nil || back.ID != ruby.ID || !back.Active {
+		t.Fatalf("back to ruby: %+v %v, want run %d again", back, err, ruby.ID)
+	}
+
+	// Emerald changes its run's side.
+	ago()
+	strength[runs.Aqua] = 70
+	em2, err := s.Switch(ctx, a.ID, carts.GameEmerald, runs.Aqua)
+	if err != nil || em2.ID != em.ID || em2.Side != runs.Aqua {
+		t.Fatalf("emerald as aqua: %+v %v", em2, err)
+	}
+}

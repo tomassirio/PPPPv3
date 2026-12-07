@@ -23,6 +23,9 @@ func TestHandlers(t *testing.T) {
 	if _, err := db.Exec(ctx, "INSERT INTO cartridges (game, revision, sha1) VALUES ('emerald', '1.0', 'x')"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(ctx, "INSERT INTO cartridges (game, revision, sha1) VALUES ('sapphire', '1.0', 'y')"); err != nil {
+		t.Fatal(err)
+	}
 	p, _ := pibs.New(db).Ensure(ctx, "a@x.io", "a")
 	s := runs.New(db, cs, pibs.New(db))
 	s.Strength = func(context.Context) (map[runs.Side]float64, error) {
@@ -54,5 +57,23 @@ func TestHandlers(t *testing.T) {
 	}
 	if w := do(h.Sides, ""); !strings.Contains(w.Body.String(), `"magma":{"strength":100,"open":true}`) {
 		t.Fatalf("sides = %s", w.Body)
+	}
+	var switched []int64
+	h.OnSwitch = func(pib int64) { switched = append(switched, pib) }
+	if w := do(h.Switch, `{"game":"emerald","side":"magma"}`); w.Code != http.StatusConflict {
+		t.Fatalf("same run = %d %s", w.Code, w.Body)
+	}
+	if w := do(h.Switch, `{"game":"sapphire"}`); w.Code != http.StatusConflict ||
+		!strings.Contains(w.Body.String(), "weaker") {
+		t.Fatalf("to an equal side = %d %s", w.Code, w.Body)
+	}
+	s.Strength = func(context.Context) (map[runs.Side]float64, error) {
+		return map[runs.Side]float64{runs.Magma: 100, runs.Aqua: 90}, nil
+	}
+	if w := do(h.Switch, `{"game":"sapphire"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"side":"aqua"`) {
+		t.Fatalf("switch = %d %s", w.Code, w.Body)
+	}
+	if len(switched) != 1 || switched[0] != p.ID {
+		t.Fatalf("OnSwitch calls = %v", switched)
 	}
 }

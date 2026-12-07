@@ -17,6 +17,17 @@ export type Progress = {
 	party: { species: number; level: number; hp: number; maxHp: number; egg: boolean }[];
 	updatedAt: string;
 };
+export type Console = {
+	pibId: number;
+	name: string;
+	runId: number;
+	game: Game;
+	state: 'running' | 'paused' | 'starting';
+	viewers: number;
+	since: string; // zero time while starting
+	crashes: number; // in the last minute
+};
+export type Snapshot = { stamp: number; time: string; size: number };
 export type Cartridge = { id: number; game: Game; revision: string; sha1: string; uploadedAt: string };
 
 /** Calls the brain; throws the server's {"error"} message on a non-2xx answer, or gives null for
@@ -57,6 +68,13 @@ export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>
 	api<void>('POST', `/api/v1/admin/access-requests/${encodeURIComponent(email)}/${verdict}`);
 export const cartridges = () => api<Cartridge[]>('GET', '/api/v1/admin/cartridges');
 export const uploadCartridge = (rom: File) => api<Cartridge>('POST', '/api/v1/admin/cartridges', rom);
+export const consoles = () => api<Console[]>('GET', '/api/v1/admin/consoles');
+export const restartConsole = (pib: number) => api<void>('POST', `/api/v1/admin/consoles/${pib}/restart`);
+/** States of the Pib's current run, newest first (the newest is what boots). */
+export const snapshots = (pib: number) => api<Snapshot[]>('GET', `/api/v1/admin/consoles/${pib}/snapshots`);
+/** Ends the Pib's console and boots it next from this state. */
+export const restoreSnapshot = (pib: number, stamp: number) =>
+	api<void>('POST', `/api/v1/admin/consoles/${pib}/snapshots/${stamp}/restore`);
 
 /** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
 export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);

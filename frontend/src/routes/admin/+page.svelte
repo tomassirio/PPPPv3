@@ -1,16 +1,46 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
-	import type { AccessRequest, Cartridge } from '#lib/api.ts';
+	import type { AccessRequest, Cartridge, Console, Snapshot } from '#lib/api.ts';
 	import { gameName } from '#lib/names.ts';
 
 	let requests = $state<AccessRequest[]>([]);
 	let carts = $state<Cartridge[]>([]);
 	let error = $state('');
 	let uploading = $state(false);
+	let consoles = $state<Console[]>([]);
+	let snaps = $state<Record<number, Snapshot[]>>({}); // by Pib, once its disclosure opened
 
 	const fail = (e: unknown) => (error = (e as Error).message);
 	brain.accessRequests().then((r) => (requests = r), fail);
 	brain.cartridges().then((c) => (carts = c), fail);
+	const loadConsoles = () => brain.consoles().then((c) => (consoles = c), fail);
+	loadConsoles();
+
+	async function restart(c: Console) {
+		try {
+			await brain.restartConsole(c.pibId);
+			await loadConsoles();
+		} catch (e) {
+			fail(e);
+		}
+	}
+
+	function openSnaps(pib: number, e: Event & { currentTarget: HTMLDetailsElement }) {
+		if (e.currentTarget.open) brain.snapshots(pib).then((s) => (snaps[pib] = s), fail);
+	}
+
+	async function restore(c: Console, s: Snapshot) {
+		if (!confirm(`Restore ${c.name || 'Pib ' + c.pibId} to ${new Date(s.time).toLocaleString()}? Their console restarts; the state it is in now stays listed.`)) return;
+		try {
+			await brain.restoreSnapshot(c.pibId, s.stamp);
+			snaps[c.pibId] = await brain.snapshots(c.pibId);
+			await loadConsoles();
+		} catch (e) {
+			fail(e);
+		}
+	}
+
+	const upSince = (c: Console) => (c.state === 'starting' ? '' : new Date(c.since).toLocaleString());
 
 	async function decide(email: string, verdict: 'approve' | 'deny') {
 		try {
@@ -68,6 +98,44 @@
 		<input type="file" accept=".gba" multiple disabled={uploading} onchange={upload} />
 	</label>
 
+	<h2>Consoles</h2>
+	{#if consoles.length === 0}<p class="muted">None running.</p>{:else}
+		<table>
+			<thead><tr><th>Pib</th><th>Game</th><th>State</th><th>Viewers</th><th>Up since</th><th></th></tr></thead>
+			<tbody>
+				{#each consoles as c (c.pibId)}
+					<tr>
+						<td><b>{c.name || c.pibId}</b></td>
+						<td>{gameName[c.game] ?? c.game}</td>
+						<td>{c.state}{#if c.crashes}<span class="down"> · {c.crashes} crash{c.crashes > 1 ? 'es' : ''}</span>{/if}</td>
+						<td>{c.viewers}</td>
+						<td class="muted">{upSince(c)}</td>
+						<td><button onclick={() => restart(c)} disabled={c.state === 'starting'}>Restart</button></td>
+					</tr>
+					<tr>
+						<td colspan="6">
+							<details ontoggle={(e) => openSnaps(c.pibId, e)}>
+								<summary>Snapshots</summary>
+								<ul>
+									{#each snaps[c.pibId] ?? [] as s, i (s.stamp)}
+										<li>
+											<span>{new Date(s.time).toLocaleString()}{#if i === 0} <span class="muted">(boots next)</span>{/if}</span>
+											<span class="muted">{Math.round(s.size / 1024)} KB</span>
+											<button onclick={() => restore(c, s)}>Restore</button>
+										</li>
+									{:else}
+										<li class="muted">None.</li>
+									{/each}
+								</ul>
+							</details>
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	{/if}
+	<button onclick={loadConsoles}>Refresh</button>
+
 	<p><a href="/">Back</a></p>
 </main>
 
@@ -85,6 +153,18 @@
 	}
 	li > span {
 		flex: 1;
+	}
+	table {
+		width: 100%;
+		border-collapse: collapse;
+	}
+	th,
+	td {
+		text-align: left;
+		padding: 0.5rem 0.5rem 0.5rem 0;
+	}
+	tbody tr:nth-child(odd) td {
+		border-top: 1px solid var(--rule);
 	}
 	input[type='file'] {
 		display: none;

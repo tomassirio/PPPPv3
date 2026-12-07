@@ -133,7 +133,8 @@ Pib, a partial unique index).
 ## Screens
 
 - **Turf map `/turf`:** Hoenn as zone blocks on the pixel grid (Magma, Aqua, nobody; contested
-  striped). Zones held per side, weeks won, countdown to 20:00. "Fighting over": the five closest
+  striped). Each zone marks its home-ground bonus (Aqua ×1.3 at sea, Magma ×1.15 on land),
+  also in the legend and on the zone page. Zones held per side, weeks won, countdown to 20:00. "Fighting over": the five closest
   zones.
 - **Zone page `/turf/[zone]`:** points per side, share, 14-day share chart, top Pibs this week
   (captain first), live feed ("CAMI beat a trainer +2.3").

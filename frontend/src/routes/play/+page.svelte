@@ -181,7 +181,7 @@
 	}
 	.toasts {
 		position: absolute;
-		top: 0.5rem;
+		top: 1.75rem; /* under the today counter */
 		right: 0.5rem;
 		display: flex;
 		flex-direction: column;

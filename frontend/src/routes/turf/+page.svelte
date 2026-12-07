@@ -8,7 +8,7 @@
 	let error = $state('');
 	let now = $state(Date.now());
 	$effect(() => {
-		const load = () => brain.turf().then((t) => (turf = t), (e) => (error = e.message));
+		const load = () => brain.turf().then((t) => ((turf = t), (error = '')), (e) => (error = e.message));
 		load();
 		const refresh = setInterval(load, 60_000);
 		const tick = setInterval(() => (now = Date.now()), 1000);

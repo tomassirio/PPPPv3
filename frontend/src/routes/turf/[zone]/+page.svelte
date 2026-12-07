@@ -37,14 +37,15 @@
 	{#if error}<p class="down">{error}</p>{/if}
 	{#if detail}
 		{@const z = detail.zone}
+		{@const any = z.magma + z.aqua > 0}
 		<h1>{z.name}</h1>
 		<p class="muted">
 			Home ground: {#if z.sea}<span class="aqua">Aqua ×1.3</span> (sea){:else}<span class="magma">Magma ×1.15</span> (land){/if} ·
 			{#if z.contested}contested{:else if z.holder}held by <span class={z.holder}>{sideName[z.holder]}</span>{:else}nobody yet{/if}
 		</p>
 		<p class="score">
-			<b class="magma">Magma {z.magma.toFixed(1)}</b> ({pct(z.share)}) ·
-			<b class="aqua">Aqua {z.aqua.toFixed(1)}</b> ({pct(1 - z.share)})
+			<b class="magma">Magma {z.magma.toFixed(1)}</b>{#if any} ({pct(z.share)}){/if} ·
+			<b class="aqua">Aqua {z.aqua.toFixed(1)}</b>{#if any} ({pct(1 - z.share)}){/if}
 		</p>
 
 		{#if detail.days.length}

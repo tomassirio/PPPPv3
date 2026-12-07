@@ -86,6 +86,19 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			return cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
 		}},
+		fleet: fleet.AdminHandlers{F: consoles,
+			RunOf: func(ctx context.Context, pib int64) (int64, error) {
+				r, err := runsSvc.Current(ctx, pib)
+				if errors.Is(err, runs.ErrNoRun) {
+					return 0, fleet.ErrNoCart
+				}
+				return r.ID, err
+			},
+			NameOf: func(ctx context.Context, pib int64) string {
+				p, _ := pibsSvc.ByID(ctx, pib) // ponytail: one query per console, a batch when the list is long
+				return p.Name
+			},
+		},
 		system: system{version: version, db: db, rdb: rdb},
 	})
 

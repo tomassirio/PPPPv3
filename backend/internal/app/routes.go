@@ -24,6 +24,7 @@ type handlers struct {
 	carts  carts.Handlers
 	runs   runs.Handlers
 	play   fleet.Handlers
+	fleet  fleet.AdminHandlers
 	feed   feed.Handlers
 	system system
 }
@@ -67,6 +68,10 @@ func routes(h handlers) *http.ServeMux {
 	admin("POST /api/v1/admin/access-requests/{email}/deny", h.pibs.Deny)
 	admin("GET /api/v1/admin/cartridges", h.carts.List)
 	admin("POST /api/v1/admin/cartridges", h.carts.Upload) // the ROM as the raw body
+	admin("GET /api/v1/admin/consoles", h.fleet.Consoles)
+	admin("POST /api/v1/admin/consoles/{pib}/restart", h.fleet.Restart)
+	admin("GET /api/v1/admin/consoles/{pib}/snapshots", h.fleet.Snapshots) // of the Pib's current run, newest first
+	admin("POST /api/v1/admin/consoles/{pib}/snapshots/{stamp}/restore", h.fleet.Restore)
 
 	return mux
 }

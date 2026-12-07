@@ -47,11 +47,7 @@ func (h Handlers) Start(w http.ResponseWriter, r *http.Request) {
 	}
 	run, err := h.S.Start(r.Context(), h.PibOf(r.Context()), in.Side, in.Game)
 	if errors.Is(err, ErrSideClosed) {
-		mine, other := "Magma", "Aqua"
-		if in.Side == Aqua {
-			mine, other = other, mine
-		}
-		web.Error(w, http.StatusConflict, "Team "+mine+" is full for now: pick "+other)
+		web.Error(w, http.StatusConflict, fullText(SideOf(in.Game, in.Side)))
 		return
 	}
 	if err != nil {
@@ -75,4 +71,12 @@ func fail(w http.ResponseWriter, err error) {
 		slog.Error("runs", "err", err)
 		web.Error(w, http.StatusInternalServerError, "something went wrong")
 	}
+}
+
+// fullText tells a Pib whose side is closed what they can play instead.
+func fullText(s Side) string {
+	if s == Magma {
+		return "Magma is full: play Sapphire, or Emerald as Aqua"
+	}
+	return "Aqua is full: play Ruby, or Emerald as Magma"
 }

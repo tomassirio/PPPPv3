@@ -50,7 +50,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err != nil {
 		return err
 	}
-	runsSvc := runs.New(db, cartsSvc)
+	runsSvc := runs.New(db, cartsSvc, pibsSvc)
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	feedSvc := feed.New(db)

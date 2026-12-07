@@ -26,6 +26,6 @@ done
 cmake -S "$work/mgba-$version" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_STATIC=ON \
 	-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 	-DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$out" -DCMAKE_INSTALL_LIBDIR=lib $off >/dev/null
-cmake --build "$work/build" -j "$(getconf _NPROCESSORS_ONLN)" >/dev/null
+cmake --build "$work/build" -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu)" >/dev/null
 cmake --install "$work/build" >/dev/null
 echo "libmgba $version in $out"

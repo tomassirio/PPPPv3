@@ -33,9 +33,15 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      # libmgba (cgo): built once per version of the script, then cached.
+      - uses: actions/cache@v4
+        with:
+          path: backend/.mgba
+          key: mgba-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/third_party/mgba.sh') }}
       - name: Backend
         working-directory: backend
         run: |
+          third_party/mgba.sh
           test -z "$(gofmt -l .)" || { gofmt -l .; echo "::error::gofmt needed"; exit 1; }
           go vet ./...
           go test -count=1 ./...
@@ -47,7 +53,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Frontend
         working-directory: frontend
-        run: npm ci && npm run check && npm run build
+        run: npm ci && npm run check && npm test && npm run build
 
       - uses: azure/setup-helm@v4
       - name: Chart
@@ -91,7 +97,8 @@ jobs:
 
   build:
     needs: version
-    runs-on: ubuntu-latest
+    # The backend links C (libmgba): it builds on an arm64 runner. The frontend is plain files.
+    runs-on: ${{ matrix.app == 'backend' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
@@ -100,7 +107,7 @@ jobs:
         app: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
-      # No QEMU: both Dockerfiles build on the runner's arch and only copy into arm64 bases.
+      # No QEMU: the backend builds natively on arm64, the frontend only copies files into an arm64 base.
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:

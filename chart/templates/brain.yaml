@@ -14,6 +14,7 @@ spec:
       labels: { app: {{ $name }} }
     spec:
       securityContext: { runAsNonRoot: true }
+      terminationGracePeriodSeconds: 30 # each console writes a state before the brain exits
       containers:
         - name: brain
           image: "{{ .Values.brain.image.repository }}:{{ .Values.brain.image.tag }}"

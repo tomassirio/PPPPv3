@@ -20,6 +20,7 @@ that host.
 
 ```
 cp .env.example .env                      # once: Google client, your email in PPPP_ADMINS
+backend/third_party/mgba.sh               # once: libmgba into backend/.mgba (needs cmake)
 docker compose up -d                      # Postgres :5432, Redis :6380
 cd backend && set -a && . ../.env && set +a && go run ./cmd/pppp3 brain   # :8080
 cd frontend && npm run dev -- --host 127.0.0.1 --port 5173                # proxies /api and /ws to :8080
@@ -44,10 +45,11 @@ Google: the home page shows a dev sign-in form (any email, tick Admin to be one)
 ## Test
 
 Backend tests start Postgres and Redis containers (testcontainers): Docker must be running.
+Emulator tests boot the `.gba` files in `PPPP_TEST_ROMS` and skip without it.
 
 ```
-cd backend && gofmt -l . && go vet ./... && go test -count=1 ./...
-cd frontend && npm run check
+cd backend && gofmt -l . && go vet ./... && PPPP_TEST_ROMS=~/Downloads go test -count=1 ./...
+cd frontend && npm run check && npm test
 helm lint chart
 ```
 

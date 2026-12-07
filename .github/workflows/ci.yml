@@ -149,10 +149,14 @@ jobs:
           chmod 600 ~/.kube/config
 
       - name: Deploy
+        env:
+          PPPP_ADMINS: ${{ vars.PPPP_ADMINS }}
         run: |
           sed -i -e "s/^version: .*/version: $VERSION/" -e "s/^appVersion: .*/appVersion: \"$VERSION\"/" chart/Chart.yaml
+          # --set splits on commas; the admin list is comma-separated.
           helm upgrade --install ppppv3 ./chart \
             --namespace "$NAMESPACE" \
+            --set-string brain.admins="${PPPP_ADMINS//,/\\,}" \
             --set brain.image.tag="$VERSION" \
             --set frontend.image.tag="$VERSION" \
             --wait --timeout 10m

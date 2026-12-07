@@ -25,6 +25,14 @@ spec:
               value: postgres://pppp3:$(POSTGRES_PASSWORD)@{{ .Release.Name }}-postgres:5432/pppp3?sslmode=disable
             - name: PPPP_REDIS_ADDR
               value: {{ .Release.Name }}-redis:6379
+            - name: PPPP_PUBLIC_URL
+              value: {{ .Values.brain.publicURL | quote }}
+            - name: PPPP_ADMINS
+              value: {{ .Values.brain.admins | quote }}
+            - name: PPPP_DEV_LOGIN
+              value: {{ .Values.brain.devLogin | quote }}
+          envFrom:  # PPPP_GOOGLE_CLIENT_ID/SECRET, from turing-pi-server (sops); absent = Google sign-in off
+            - secretRef: { name: {{ .Values.brain.secretName }}, optional: true }
           ports: [{ containerPort: 8080, name: http }]
           livenessProbe:
             httpGet: { path: /healthz, port: http }

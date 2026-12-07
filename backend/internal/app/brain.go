@@ -135,7 +135,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 
 // recorder stores progress off the consoles' path: a game never waits on Postgres. A full queue
 // drops the update (the next one, at most 30 s later, carries the snapshot; its events are lost).
-func recorder(ctx context.Context, s *feed.Service) func(int64, gen3.Snapshot, []gen3.Event) {
+func recorder(ctx context.Context, s *feed.Service) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		run    int64
 		snap   gen3.Snapshot
@@ -156,7 +156,7 @@ func recorder(ctx context.Context, s *feed.Service) func(int64, gen3.Snapshot, [
 			}
 		}
 	}()
-	return func(run int64, snap gen3.Snapshot, events []gen3.Event) {
+	return func(run int64, snap gen3.Snapshot, events []gen3.Event, _ bool) {
 		select {
 		case q <- update{run, snap, events}:
 		default:

@@ -14,9 +14,11 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
+	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/migrations"
 )
 
@@ -37,6 +39,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err := pibsSvc.SeedAdmins(ctx, cfg.Admins); err != nil {
 		return fmt.Errorf("seed admins: %w", err)
 	}
+	cartsSvc, err := carts.New(db, cfg.DataDir)
+	if err != nil {
+		return err
+	}
 	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))
 	var google *auth.Google
 	if cfg.GoogleClientID != "" {
@@ -55,6 +61,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		auth:   a,
 		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin},
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
+		carts:  carts.Handlers{S: cartsSvc},
+		runs: runs.Handlers{S: runs.New(db, cartsSvc), PibOf: func(ctx context.Context) int64 {
+			p, _ := auth.Current(ctx) // behind auth.Required: always there
+			return p.ID
+		}},
 		system: system{version: version, db: db, rdb: rdb},
 	})
 

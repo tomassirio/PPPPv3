@@ -4,6 +4,7 @@ brain:
   image: { repository: ppppv3-backend, tag: local }
   publicURL: http://127.0.0.1:8083 # the port-forward in CLAUDE.md
   devLogin: true # http://127.0.0.1:8083/api/v1/auth/dev?email=you@example.com
+  data: { existingClaim: "" } # emptyDir: upload the ROMs again after a restart
 frontend:
   image: { repository: ppppv3-frontend, tag: local }
   resolver: 10.96.0.10 # Docker Desktop's kube-dns

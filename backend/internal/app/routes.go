@@ -6,7 +6,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
+	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
 // googleCallback is registered here and given to Google as the redirect URI (PPPP_PUBLIC_URL + it).
@@ -17,6 +19,8 @@ type handlers struct {
 	auth   *auth.Auth
 	signIn auth.Handlers
 	pibs   pibs.AdminHandlers
+	carts  carts.Handlers
+	runs   runs.Handlers
 	system system
 }
 
@@ -43,10 +47,18 @@ func routes(h handlers) *http.ServeMux {
 	open("POST /api/v1/auth/logout", h.signIn.Logout)
 	signedIn("GET /api/v1/me", h.signIn.Me)
 
+	// Side and game
+	signedIn("GET /api/v1/sides", h.runs.Sides)
+	signedIn("GET /api/v1/games", h.carts.Games)
+	signedIn("GET /api/v1/run", h.runs.Current)
+	signedIn("POST /api/v1/run", h.runs.Start) // {"side": "magma", "game": "emerald"}
+
 	// Admin
 	admin("GET /api/v1/admin/access-requests", h.pibs.ListRequests)
 	admin("POST /api/v1/admin/access-requests/{email}/approve", h.pibs.Approve)
 	admin("POST /api/v1/admin/access-requests/{email}/deny", h.pibs.Deny)
+	admin("GET /api/v1/admin/cartridges", h.carts.List)
+	admin("POST /api/v1/admin/cartridges", h.carts.Upload) // the ROM as the raw body
 
 	return mux
 }

@@ -5,3 +5,4 @@
 *.sav
 *.state
 .env
+data/

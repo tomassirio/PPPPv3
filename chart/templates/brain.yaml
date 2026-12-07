@@ -31,9 +31,17 @@ spec:
               value: {{ .Values.brain.admins | quote }}
             - name: PPPP_DEV_LOGIN
               value: {{ .Values.brain.devLogin | quote }}
+            - name: PPPP_DATA_DIR
+              value: /data
           envFrom:  # PPPP_GOOGLE_CLIENT_ID/SECRET, from turing-pi-server (sops); absent = Google sign-in off
             - secretRef: { name: {{ .Values.brain.secretName }}, optional: true }
           ports: [{ containerPort: 8080, name: http }]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              {{- if .Values.brain.data.existingClaim }}
+              subPath: data
+              {{- end }}
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
@@ -42,6 +50,13 @@ spec:
             periodSeconds: 5
           resources:
             {{- toYaml .Values.brain.resources | nindent 12 }}
+      volumes:
+        - name: data
+          {{- if .Values.brain.data.existingClaim }}
+          persistentVolumeClaim: { claimName: {{ .Values.brain.data.existingClaim }} }
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
 ---
 apiVersion: v1
 kind: Service

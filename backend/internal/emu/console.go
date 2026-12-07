@@ -61,7 +61,7 @@ func Run(conn io.ReadWriteCloser) error {
 	enc := NewEncoder()
 	audio := make([]int16, 2048)
 	pcm := make([]byte, 0, 4096)
-	key := true
+	key, paused := true, false
 	tick := time.NewTicker(FramePeriod)
 	defer tick.Stop()
 	for {
@@ -77,6 +77,10 @@ func Run(conn io.ReadWriteCloser) error {
 				}
 			case wire.KeyFrame:
 				key = true
+			case wire.Pause:
+				paused = true
+			case wire.Resume:
+				paused = false
 			case wire.Peek:
 				if len(m.Payload) == 8 {
 					addr, n := binary.LittleEndian.Uint32(m.Payload), binary.LittleEndian.Uint32(m.Payload[4:])
@@ -97,6 +101,9 @@ func Run(conn io.ReadWriteCloser) error {
 			}
 			continue
 		case <-tick.C:
+		}
+		if paused {
+			continue
 		}
 		core.RunFrame()
 		if v := enc.Encode(core.Pixels(), key); v != nil {

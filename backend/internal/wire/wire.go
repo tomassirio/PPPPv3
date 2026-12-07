@@ -17,6 +17,8 @@ const (
 	SaveState Kind = 's' // brain → console: answer with a State
 	Keys      Kind = 'K' // brain → console: the held buttons, 2 bytes little-endian (GBA key bits)
 	KeyFrame  Kind = 'k' // brain → console: encode the next frame against black
+	Pause     Kind = 'p' // brain → console: stop running frames (commands still answered)
+	Resume    Kind = 'r' // brain → console: run again
 	Peek      Kind = 'Q' // brain → console: copy memory: address, length (two u32 LE)
 	Peeked    Kind = 'q' // console → brain: the bytes asked by the last Peek
 	Ready     Kind = 'R' // console → brain: booted, frames follow

@@ -108,3 +108,42 @@ func TestPressAndPrune(t *testing.T) {
 	v.Close()
 	f.Stop(context.Background())
 }
+
+func TestPauseAndPark(t *testing.T) {
+	pauseAfter, parkAfter, lifeEvery = 300*time.Millisecond, 2*time.Second, 100*time.Millisecond
+	t.Cleanup(func() { pauseAfter, parkAfter, lifeEvery = 2*time.Minute, time.Hour, 10*time.Second })
+	f, cart := setup(t)
+	defer f.Stop(context.Background())
+	v := f.Watch(cart)
+	waitFor(t, v, wire.Video)
+	c := f.consoles[cart.PibID]
+	v.Close()
+
+	time.Sleep(time.Second)
+	c.mu.Lock()
+	paused := c.paused
+	c.mu.Unlock()
+	if !paused {
+		t.Fatal("not paused with nobody watching")
+	}
+	v = f.Watch(cart) // resumes
+	waitFor(t, v, wire.Video)
+	v.Close()
+
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		f.mu.Lock()
+		_, there := f.consoles[cart.PibID]
+		f.mu.Unlock()
+		if !there {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("not parked")
+		}
+	}
+	if len(c.stateFiles()) == 0 {
+		t.Fatal("parked without a state")
+	}
+	v = f.Watch(cart) // boots again, from the parked state
+	waitFor(t, v, wire.Video)
+}

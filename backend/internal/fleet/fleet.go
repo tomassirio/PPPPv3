@@ -30,6 +30,13 @@ import (
 // Restarting is sent to viewers (never on the wire) while a crashed console comes back.
 const Restarting wire.Kind = '!'
 
+// Lifecycle timings (vars so tests can shorten them).
+var (
+	pauseAfter = 2 * time.Minute // with no viewer: no CPU for nobody
+	parkAfter  = time.Hour       // with no viewer: state written, process ended
+	lifeEvery  = 10 * time.Second
+)
+
 const (
 	snapshotEvery = 5 * time.Minute
 	readEvery     = time.Second
@@ -76,7 +83,7 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	defer f.mu.Unlock()
 	c := f.consoles[cart.PibID]
 	if c == nil {
-		c = &console{f: f, cart: cart, viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), peeked: make(chan []byte, 1), stop: make(chan struct{})}
+		c = &console{f: f, cart: cart, alone: time.Now(), viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), peeked: make(chan []byte, 1), stop: make(chan struct{})}
 		f.consoles[cart.PibID] = c
 		f.wg.Add(1)
 		go c.supervise()
@@ -85,7 +92,12 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	v := &Viewer{C: ch, ch: ch, c: c}
 	c.mu.Lock()
 	c.viewers[v] = true
+	wasPaused := c.paused
+	c.paused = false
 	c.mu.Unlock()
+	if wasPaused {
+		c.send(wire.Resume, nil)
+	}
 	c.send(wire.KeyFrame, nil) // the new viewer starts from a whole frame
 	return v
 }
@@ -108,13 +120,21 @@ func (v *Viewer) Press(button string, down bool) {
 	c.send(wire.Keys, binary.LittleEndian.AppendUint16(nil, keys))
 }
 
-// Close leaves the console running (the lifecycle that parks it is F5's).
+// Close leaves the console running; with no viewer left it is paused, then parked (lifecycle).
 func (v *Viewer) Close() {
 	v.c.mu.Lock()
 	defer v.c.mu.Unlock()
-	if v.c.viewers[v] {
-		delete(v.c.viewers, v)
+	v.c.drop(v)
+}
+
+// drop removes a viewer; c.mu held.
+func (c *console) drop(v *Viewer) {
+	if c.viewers[v] {
+		delete(c.viewers, v)
 		close(v.ch)
+		if len(c.viewers) == 0 {
+			c.alone = time.Now()
+		}
 	}
 }
 
@@ -128,8 +148,7 @@ func (f *Fleet) Stop(ctx context.Context) {
 	f.mu.Unlock()
 	for _, c := range cs {
 		c.snapshot()
-		close(c.stop)
-		c.send(0, nil) // nudge: closes the socket below
+		c.halt()
 	}
 	done := make(chan struct{})
 	go func() { f.wg.Wait(); close(done) }()
@@ -140,12 +159,15 @@ func (f *Fleet) Stop(ctx context.Context) {
 }
 
 type console struct {
-	f    *Fleet
-	cart Cart
-	stop chan struct{}
+	f        *Fleet
+	cart     Cart
+	stop     chan struct{}
+	stopOnce sync.Once
 
 	mu      sync.Mutex
 	viewers map[*Viewer]bool
+	alone   time.Time // since when it has had no viewer
+	paused  bool
 	keys    uint16
 	conn    net.Conn // nil while (re)starting
 	proc    *os.Process
@@ -164,6 +186,12 @@ func (c *console) savePath() string {
 }
 func (c *console) stateDir() string {
 	return filepath.Join(c.dir("states"), strconv.FormatInt(c.cart.RunID, 10))
+}
+
+// halt ends the console for good (Stop, park): no restart.
+func (c *console) halt() {
+	c.stopOnce.Do(func() { close(c.stop) })
+	c.send(0, nil) // closes the socket: the process exits
 }
 
 func (c *console) stopping() bool {
@@ -199,8 +227,7 @@ func (c *console) broadcast(m wire.Msg) {
 		select {
 		case v.ch <- m:
 		default: // too far behind: a skipped delta would garble the screen, so drop it
-			delete(c.viewers, v)
-			close(v.ch)
+			c.drop(v)
 		}
 	}
 }
@@ -223,6 +250,7 @@ func (c *console) supervise() {
 		}
 	}()
 	go c.watchGame()
+	go c.lifecycle()
 	for {
 		err := c.run()
 		if c.stopping() {
@@ -230,6 +258,7 @@ func (c *console) supervise() {
 		}
 		now := time.Now()
 		crashes = append(slices.DeleteFunc(crashes, func(t time.Time) bool { return now.Sub(t) > time.Minute }), now)
+		crashesTotal.Inc()
 		log.Error("console crashed", "err", err, "inLastMinute", len(crashes))
 		if len(crashes) >= 5 {
 			log.Error("console gave up after 5 crashes in a minute")
@@ -238,8 +267,7 @@ func (c *console) supervise() {
 			c.f.mu.Unlock()
 			c.mu.Lock()
 			for v := range c.viewers {
-				delete(c.viewers, v)
-				close(v.ch)
+				c.drop(v)
 			}
 			c.mu.Unlock()
 			return
@@ -307,12 +335,15 @@ func (c *console) run() error {
 	_ = conn.SetDeadline(time.Time{})
 	c.mu.Lock()
 	c.conn, c.proc = conn, cmd.Process
-	keys := c.keys
+	keys, paused := c.keys, c.paused
 	c.mu.Unlock()
 	if c.stopping() { // Stop came while it booted
 		return nil
 	}
 	c.send(wire.Keys, binary.LittleEndian.AppendUint16(nil, keys))
+	if paused { // restarted while nobody watched
+		c.send(wire.Pause, nil)
+	}
 
 	for {
 		k, p, err := wire.Read(conn)
@@ -321,6 +352,7 @@ func (c *console) run() error {
 		}
 		switch k {
 		case wire.Video, wire.Audio:
+			streamBytes.WithLabelValues(map[wire.Kind]string{wire.Video: "video", wire.Audio: "audio"}[k]).Add(float64(len(p)))
 			c.broadcast(wire.Msg{Kind: k, Payload: p})
 		case wire.State:
 			select {
@@ -333,6 +365,54 @@ func (c *console) run() error {
 			default:
 			}
 		}
+	}
+}
+
+// lifecycle pauses a console nobody watches and parks one nobody has watched for parkAfter.
+func (c *console) lifecycle() {
+	tick := time.NewTicker(lifeEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-c.stop:
+			return
+		case <-tick.C:
+		}
+		c.mu.Lock()
+		alone := time.Duration(0)
+		if len(c.viewers) == 0 {
+			alone = time.Since(c.alone)
+		}
+		pause := alone >= pauseAfter && !c.paused && c.conn != nil
+		if pause {
+			c.paused = true
+		}
+		c.mu.Unlock()
+		if pause {
+			c.send(wire.Pause, nil)
+		}
+		if alone >= parkAfter {
+			c.park()
+			return
+		}
+	}
+}
+
+// park writes a state and ends the console; the next Watch boots a new one from that state.
+func (c *console) park() {
+	c.snapshot()
+	f := c.f
+	f.mu.Lock()
+	c.mu.Lock()
+	watched := len(c.viewers) > 0 // someone came back while the state was written
+	c.mu.Unlock()
+	if !watched {
+		delete(f.consoles, c.cart.PibID)
+	}
+	f.mu.Unlock()
+	if !watched {
+		slog.Info("console parked", "pib", c.cart.PibID, "run", c.cart.RunID)
+		c.halt()
 	}
 }
 
@@ -407,6 +487,7 @@ func (c *console) snapshot() {
 		return // not up: nothing new to keep
 	}
 	if err := c.writeState(st); err != nil {
+		writeFailures.Inc()
 		slog.Error("state write failed", "pib", c.cart.PibID, "err", err)
 	}
 }

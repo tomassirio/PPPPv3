@@ -40,6 +40,12 @@ postgres:
     requests: { cpu: 50m, memory: 128Mi }
     limits: { cpu: "1", memory: 512Mi }
 
+# Nightly pg_dump -Fc into backups/ on brain.data.existingClaim (templates/backup.yaml has the
+# restore line). No claim, no backup.
+backup:
+  schedule: "30 3 * * *"
+  keep: 14
+
 # Only what can be lost (sessions, presence, pub/sub): no volume on purpose.
 redis:
   image: redis:7-alpine

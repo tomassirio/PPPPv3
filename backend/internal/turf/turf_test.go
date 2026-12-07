@@ -203,3 +203,47 @@ func TestTornRead(t *testing.T) {
 		t.Fatalf("ten = %d %v", len(got), err)
 	}
 }
+
+func TestStrength(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pm, rm := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	now := ams(2026, 12, 7, 12, 0)
+	s.Now = func() time.Time { return now }
+	s.ZoneOf = func(gen3.Game, int8, int8) (string, bool) { return "", false }
+	for pib, score := range map[int64]int{pm: 100, pa: 50} {
+		if _, err := db.Exec(ctx, "UPDATE pibs SET v2_trainer_score = $2 WHERE id = $1", pib, score); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Reports: Cami 8 badges, top level 60; Tuvi no badges, level 5.
+	if _, err := s.Earn(ctx, rm, gen3.Snapshot{Badges: 0xFF, TopLevel: 60}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Earn(ctx, ra, gen3.Snapshot{TopLevel: 5}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	// Cami played 3 of the last 7 days, Tuvi 2: Tuvi is not active.
+	for d := 1; d <= 3; d++ {
+		add(t, db, pm, rm, runs.Magma, "route-101", 1, now.AddDate(0, 0, -d))
+	}
+	for d := 1; d <= 2; d++ {
+		add(t, db, pa, ra, runs.Aqua, "route-101", 1, now.AddDate(0, 0, -d))
+	}
+	st, err := s.Strength(ctx)
+	if err != nil || st[runs.Magma] != 190 || st[runs.Aqua] != 1 { // 8×10 + 60 + 50 × 100/100; Aqua floored at 1
+		t.Fatalf("strength = %v %v", st, err)
+	}
+	// A third day makes Tuvi active: 0 + 5 + 50 × 50/100.
+	add(t, db, pa, ra, runs.Aqua, "route-101", 1, now.Add(-time.Hour))
+	if st, err = s.Strength(ctx); err != nil || st[runs.Aqua] != 30 {
+		t.Fatalf("strength = %v %v", st, err)
+	}
+	if err := s.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if h := s.Handicaps(); h[runs.Magma] != 0.8 || h[runs.Aqua] != 1.25 {
+		t.Fatalf("handicaps = %v", h)
+	}
+}

@@ -69,13 +69,13 @@ chart/templates/worker.yaml             StatefulSet (anti-affinity), Service, Se
 
 ## Tasks
 
-- [ ] **1. wire:** link kinds, `Pack`/`Unpack` + test.
-- [ ] **2. worker:** `git mv` the supervisor and its tests; `Link` + a test against a fake brain
+- [x] **1. wire:** link kinds, `Pack`/`Unpack` + test.
+- [x] **2. worker:** `git mv` the supervisor and its tests; `Link` + a test against a fake brain
   (real console, skips without `PPPP_TEST_ROMS`): watch → video and audio, press → keys, link closed
   → parked with a state.
-- [ ] **3. fleet:** brain half + tests against a fake worker (no ROM needed): placement by load,
+- [x] **3. fleet:** brain half + tests against a fake worker (no ROM needed): placement by load,
   watch/keyframe/press/unwatch, relay, progress, bad secret 401, worker lost → viewers dropped,
   no worker → `ErrNoWorker`.
-- [ ] **4. app, config, main:** `worker` role, in-process worker, routes, arch_test rules.
-- [ ] **5. chart:** worker StatefulSet, brain back to small resources, values-local 1 worker.
-- [ ] **6. docs:** architecture.md, CLAUDE.md.
+- [x] **4. app, config, main:** `worker` role, in-process worker, routes, arch_test rules.
+- [x] **5. chart:** worker StatefulSet, brain back to small resources, values-local 1 worker.
+- [x] **6. docs:** architecture.md, CLAUDE.md.

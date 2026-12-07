@@ -8,8 +8,11 @@ Helm chart (`chart/`). Design decisions: `docs/superpowers/specs/`.
 | Role | Runs | Where |
 | --- | --- | --- |
 | `pppp3 brain` | web, API, websockets, game rules, events, placement | 1 pod |
-| `pppp3 worker` | supervises console processes, links to the brain | 1 pod per node (later) |
-| `pppp3 console` | one mGBA, one Pib, `wire` messages on fd 3 | child process of the brain's `fleet` (of a worker later) |
+| `pppp3 worker` | supervises console processes, links to the brain | 1 pod per node |
+| `pppp3 console` | one mGBA, one Pib, `wire` messages on fd 3 | child process of a worker |
+
+A worker holds one WebSocket to the brain (`/internal/worker`, `PPPP_WORKER_SECRET`) carrying `wire`
+messages wrapped with a Pib. Without `PPPP_WORKER_SECRET` the brain runs a worker in its own process.
 
 ## Modules
 
@@ -25,15 +28,15 @@ the map below is where things go, not a list of empty folders to create.
 | `pibs` | Pibs, allowlist, access requests | `platform` |
 | `runs` | A Pib's run: game, side and the side guard | `platform`, `pibs`, `carts` |
 | `carts` | ROM store, supported revisions, patch pipeline | `platform` |
-| `fleet` | Consoles: process supervision, crash restart, states, viewers, the game reader (worker placement later) | `platform`, `wire`, `gen3` |
-| `worker` | Worker side: console supervisor, brain link, event detection | `platform`, `wire`, `gen3` |
+| `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets | `platform`, `wire`, `gen3`, `worker` |
+| `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader), brain link | `platform`, `wire`, `gen3` |
 | `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
 | `emu` | cgo libmgba wrapper and the console process loop | `wire` |
 | `wire` | Messages between console, worker and brain | nothing |
 | `gen3` | Pure Gen 3 RAM and save reader | nothing |
 
 `backend/internal/arch_test.go` enforces the "may import" column for `platform`, `emu`, `wire`,
-`fleet`, `feed` and `gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.
+`fleet`, `worker`, `feed` and `gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.
 
 ## Conventions
 

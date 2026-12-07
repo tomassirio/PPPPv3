@@ -10,7 +10,7 @@ This file is a guide, not a changelog: git history is the changelog, decisions g
 
 - `backend/` Go: one binary `pppp3`, a role per process. Module map and rules: `docs/architecture.md`.
 - `frontend/` SvelteKit 3 SPA (Svelte 5 runes, TS), static on nginx.
-- `chart/` one Helm chart: brain, frontend, Postgres, Redis.
+- `chart/` one Helm chart: brain, workers (one per node, run the consoles), frontend, Postgres, Redis.
 - `.github/workflows/ci.yml` tests PRs; main releases and deploys to k3s namespace `ppppv3`.
 
 ## Run locally (macOS)
@@ -22,7 +22,7 @@ that host.
 cp .env.example .env                      # once: Google client, your email in PPPP_ADMINS
 backend/third_party/mgba.sh               # once: libmgba into backend/.mgba (needs cmake)
 docker compose up -d                      # Postgres :5432, Redis :6380
-cd backend && set -a && . ../.env && set +a && go run ./cmd/pppp3 brain   # :8080
+cd backend && set -a && . ../.env && set +a && go run ./cmd/pppp3 brain   # :8080, consoles in-process
 cd frontend && npm run dev -- --host 127.0.0.1 --port 5173                # proxies /api and /ws to :8080
 ```
 

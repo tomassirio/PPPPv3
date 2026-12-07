@@ -1,13 +1,13 @@
 // Every call to the brain, by name. No URL is written anywhere else in the frontend (the brain's
 // own table is backend/internal/app/routes.go).
 
-export type Pib = { id: number; email: string; name: string; role: 'pib' | 'admin' };
+export type Pib = { id: number; email: string; name: string; role: 'pib' | 'admin'; defectedAt?: string };
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; createdAt: string };
 export type Game = 'ruby' | 'sapphire' | 'emerald';
 export type Side = 'magma' | 'aqua';
-export type Run = { id: number; game: Game; side: Side; startedAt: string };
-export type SideState = { pibs: number; open: boolean };
+export type Run = { id: number; game: Game; side: Side; active: boolean; startedAt: string };
+export type SideState = { strength: number; open: boolean };
 export type Progress = {
 	trainer: string;
 	badges: number;
@@ -61,7 +61,9 @@ export const games = () => api<Game[]>('GET', '/api/v1/games');
 export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 404]);
 /** The Pib's game as last read, or null before the first read. */
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
-export const startRun = (side: Side, game: Game) => api<Run>('POST', '/api/v1/run', { side, game });
+export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST', '/api/v1/run', { side: side ?? '', game });
+/** Makes the Pib's run of game active (side only for Emerald); 409 explains a refused side change. */
+export const switchRun = (game: Game, side?: Side) => api<Run>('POST', '/api/v1/run/switch', { game, side: side ?? '' });
 
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
 export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>

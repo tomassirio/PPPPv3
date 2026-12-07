@@ -1,0 +1,20 @@
+// node --test (npm test): which side a game fights for, and when the picker greys it out.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fullText, gameOpen, sideOf } from './sides.ts';
+
+test('the cartridge decides the side; Emerald takes the choice', () => {
+	assert.equal(sideOf('ruby'), 'magma');
+	assert.equal(sideOf('ruby', 'aqua'), 'magma');
+	assert.equal(sideOf('sapphire'), 'aqua');
+	assert.equal(sideOf('emerald'), undefined);
+	assert.equal(sideOf('emerald', 'aqua'), 'aqua');
+});
+
+test('a game is open when its side is; Emerald when either is', () => {
+	const sides = { magma: { strength: 115, open: false }, aqua: { strength: 100, open: true } };
+	assert.equal(gameOpen('ruby', sides), false);
+	assert.equal(gameOpen('sapphire', sides), true);
+	assert.equal(gameOpen('emerald', sides), true);
+	assert.equal(fullText('magma'), 'Magma is full: play Sapphire, or Emerald as Aqua');
+});

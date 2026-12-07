@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 )
 
@@ -31,6 +32,8 @@ const Restarting wire.Kind = '!'
 
 const (
 	snapshotEvery = 5 * time.Minute
+	readEvery     = time.Second
+	progressEvery = 30 * time.Second
 	keepStates    = 36 // 3 hours
 	viewerBuffer  = 256
 )
@@ -38,11 +41,16 @@ const (
 // Cart is what a console boots: the run's patched ROM.
 type Cart struct {
 	RunID, PibID int64
+	Game         gen3.Game
 	ROM          []byte
 	SHA1         string // of ROM, after patches: a state made from another ROM is never loaded
 }
 
 type Fleet struct {
+	// OnProgress, if set, gets each run's snapshot with what happened since the last one: on every
+	// event, and every progressEvery otherwise. It must not block for long.
+	OnProgress func(runID int64, s gen3.Snapshot, events []gen3.Event)
+
 	dataDir, self string
 	mu            sync.Mutex
 	consoles      map[int64]*console // by Pib
@@ -68,7 +76,7 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	defer f.mu.Unlock()
 	c := f.consoles[cart.PibID]
 	if c == nil {
-		c = &console{f: f, cart: cart, viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), stop: make(chan struct{})}
+		c = &console{f: f, cart: cart, viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), peeked: make(chan []byte, 1), stop: make(chan struct{})}
 		f.consoles[cart.PibID] = c
 		f.wg.Add(1)
 		go c.supervise()
@@ -144,6 +152,8 @@ type console struct {
 
 	wmu    sync.Mutex // one writer at a time on conn
 	states chan []byte
+	pmu    sync.Mutex // one Peek at a time
+	peeked chan []byte
 }
 
 func (c *console) dir(kind string) string {
@@ -212,6 +222,7 @@ func (c *console) supervise() {
 			}
 		}
 	}()
+	go c.watchGame()
 	for {
 		err := c.run()
 		if c.stopping() {
@@ -316,6 +327,68 @@ func (c *console) run() error {
 			case c.states <- p:
 			default:
 			}
+		case wire.Peeked:
+			select {
+			case c.peeked <- p:
+			default:
+			}
+		}
+	}
+}
+
+// peek reads the console's memory; nil when it is not up or does not answer within 2 s.
+func (c *console) peek(addr, n uint32) []byte {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	select { // a late answer to an earlier ask is stale
+	case <-c.peeked:
+	default:
+	}
+	q := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, addr), n)
+	c.send(wire.Peek, q)
+	select {
+	case p := <-c.peeked:
+		return p
+	case <-time.After(2 * time.Second):
+		return nil
+	}
+}
+
+// watchGame reads the game every readEvery and reports progress (see Fleet.OnProgress).
+func (c *console) watchGame() {
+	tick := time.NewTicker(readEvery)
+	defer tick.Stop()
+	var last gen3.Snapshot
+	var have bool
+	var reported time.Time
+	for {
+		select {
+		case <-c.stop:
+			return
+		case <-tick.C:
+		}
+		if c.f.OnProgress == nil {
+			continue
+		}
+		c.mu.Lock()
+		up := c.conn != nil
+		c.mu.Unlock()
+		if !up {
+			have = false // a restarted console is a new baseline
+			continue
+		}
+		s, ok := gen3.Read(c.cart.Game, c.peek)
+		if !ok {
+			continue
+		}
+		var ev []gen3.Event
+		if have {
+			ev = gen3.Diff(last, s)
+		}
+		last, have = s, true
+		if len(ev) > 0 || time.Since(reported) >= progressEvery {
+			c.f.OnProgress(c.cart.RunID, s, ev)
+			reported = time.Now()
 		}
 	}
 }

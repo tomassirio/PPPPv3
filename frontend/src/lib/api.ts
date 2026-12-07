@@ -8,6 +8,15 @@ export type Game = 'ruby' | 'sapphire' | 'emerald';
 export type Side = 'magma' | 'aqua';
 export type Run = { id: number; game: Game; side: Side; startedAt: string };
 export type SideState = { pibs: number; open: boolean };
+export type Progress = {
+	trainer: string;
+	badges: number;
+	dexSeen: number;
+	dexOwned: number;
+	playSeconds: number;
+	party: { species: number; level: number; hp: number; maxHp: number; egg: boolean }[];
+	updatedAt: string;
+};
 export type Cartridge = { id: number; game: Game; revision: string; sha1: string; uploadedAt: string };
 
 /** Calls the brain; throws the server's {"error"} message on a non-2xx answer, or gives null for
@@ -39,6 +48,8 @@ export const sides = () => api<Record<Side, SideState>>('GET', '/api/v1/sides');
 export const games = () => api<Game[]>('GET', '/api/v1/games');
 /** The Pib's run, or null before they pick a side. */
 export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 404]);
+/** The Pib's game as last read, or null before the first read. */
+export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
 export const startRun = (side: Side, game: Game) => api<Run>('POST', '/api/v1/run', { side, game });
 
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');

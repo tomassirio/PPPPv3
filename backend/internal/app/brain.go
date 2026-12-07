@@ -18,7 +18,9 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
@@ -53,6 +55,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 	consoles := fleet.New(cfg.DataDir, self)
+	feedSvc := feed.New(db)
+	consoles.OnProgress = recorder(ctx, feedSvc)
 	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))
 	var google *auth.Google
 	if cfg.GoogleClientID != "" {
@@ -73,6 +77,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
 		carts:  carts.Handlers{S: cartsSvc},
 		runs:   runs.Handlers{S: runsSvc, PibOf: pibOf},
+		feed: feed.Handlers{S: feedSvc, RunOf: func(ctx context.Context) (int64, bool) {
+			r, err := runsSvc.Current(ctx, pibOf(ctx))
+			return r.ID, err == nil
+		}},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			return cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
 		}},
@@ -99,6 +107,38 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	return nil
 }
 
+// recorder stores progress off the consoles' path: a game never waits on Postgres. A full queue
+// drops the update (the next one, at most 30 s later, carries the snapshot; its events are lost).
+func recorder(ctx context.Context, s *feed.Service) func(int64, gen3.Snapshot, []gen3.Event) {
+	type update struct {
+		run    int64
+		snap   gen3.Snapshot
+		events []gen3.Event
+	}
+	q := make(chan update, 256)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case u := <-q:
+				wctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				if err := s.Record(wctx, u.run, u.snap, u.events); err != nil {
+					slog.Error("progress not recorded", "run", u.run, "events", len(u.events), "err", err)
+				}
+				cancel()
+			}
+		}
+	}()
+	return func(run int64, snap gen3.Snapshot, events []gen3.Event) {
+		select {
+		case q <- update{run, snap, events}:
+		default:
+			slog.Error("progress queue full: update dropped", "run", run, "events", len(events))
+		}
+	}
+}
+
 // pibOf is the signed-in Pib's id; only used behind auth.Required, where there always is one.
 func pibOf(ctx context.Context) int64 {
 	p, _ := auth.Current(ctx)
@@ -119,5 +159,5 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64)
 		return fleet.Cart{}, err
 	}
 	sum := sha1.Sum(rom)
-	return fleet.Cart{RunID: run.ID, PibID: pib, ROM: rom, SHA1: hex.EncodeToString(sum[:])}, nil
+	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, nil
 }

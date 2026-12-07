@@ -86,6 +86,9 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 			return nil, nil
 		}
 	}
+	// ponytail: a Pib's side, run and strength here move only at their next accepted report, so a
+	// switch shows up in team strength up to 30 s late (longer if they stop playing); write it from
+	// runs.Switch if that lag matters.
 	if _, err := s.db.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level) VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (pib_id) DO UPDATE SET run_id = EXCLUDED.run_id, side = EXCLUDED.side, game = EXCLUDED.game,
 			badges = EXCLUDED.badges, top_level = EXCLUDED.top_level, updated_at = now()

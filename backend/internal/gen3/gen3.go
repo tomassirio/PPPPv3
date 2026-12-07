@@ -46,10 +46,17 @@ type Snapshot struct {
 }
 
 const (
-	rsSave1  = 0x02025734
-	rsSave2  = 0x02024EA4
-	eSave1   = 0x03005D8C // pointers: the blocks move
-	eSave2   = 0x03005D90
+	rsSave1 = 0x02025734
+	rsSave2 = 0x02024EA4
+	eSave1  = 0x03005D8C // pointers: the blocks move
+	eSave2  = 0x03005D90
+	// The live party: gPlayerPartyCount (u8), then gPlayerParty[6] (100 bytes each). SaveBlock1's
+	// playerParty is only a copy SavePlayerParty makes when the game saves (src/load_save.c).
+	// Addresses from pret's symbols branch: pokeruby.sym, pokeruby_rev1/2.sym, pokesapphire*.sym
+	// (all revisions agree) and pokeemerald.sym.
+	rsParty, rsPartySkip = 0x03004350, 0x10 // IWRAM; gPlayerParty at 0x03004360
+	eParty, ePartySkip   = 0x020244E9, 3    // EWRAM; gPlayerParty at 0x020244EC
+
 	ewram    = 0x02000000
 	ewramEnd = 0x02040000
 
@@ -103,12 +110,20 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	s.Captures = binary.LittleEndian.Uint32(b1[stats+4*statCaptures:]) ^ key
 	t := flags + trainerFlags/8
 	s.Trainers = bytes.Clone(b1[t : t+trainers]) // read may hand back memory it reuses
-	n := binary.LittleEndian.Uint32(b1[0x234:])
+	at, skip := uint32(rsParty), uint32(rsPartySkip)
+	if g == Emerald {
+		at, skip = eParty, ePartySkip
+	}
+	p := read(at, skip+600)
+	if len(p) != int(skip+600) {
+		return Snapshot{}, false
+	}
+	n := p[0]
 	if n > 6 || s.Name == "" || s.PlayMinutes > 59 || s.PlaySeconds > 59 {
 		return Snapshot{}, false
 	}
 	for i := range int(n) {
-		if m, ok := mon(b1[0x238+100*i : 0x238+100*(i+1)]); ok {
+		if m, ok := mon(p[skip+100*uint32(i) : skip+100*uint32(i+1)]); ok {
 			s.Party = append(s.Party, m)
 			if !m.Egg && m.Level > s.TopLevel {
 				s.TopLevel = m.Level

@@ -67,16 +67,23 @@ func game(g Game) (memory, []byte, []byte) {
 	}
 	binary.LittleEndian.PutUint32(b1[stats+4*11:], 3^key) // 3 captures
 	b1[flags+0x500/8] |= 1 << 5                           // trainer 5 beaten
-	binary.LittleEndian.PutUint32(b1[0x234:], 2)
-	copy(b1[0x238:], encode(0x12345678, 0xCAFEBABE, 277, 5, 20, false))
-	copy(b1[0x238+100:], encode(0x0000000B, 0x1, 280, 7, 0, true))
+	// The live party: gPlayerPartyCount, then gPlayerParty. SaveBlock1's copy is left empty, as
+	// it is until the player saves.
+	at, skip := uint32(rsParty), rsPartySkip
+	if g == Emerald {
+		at, skip = eParty, ePartySkip
+	}
+	live := make([]byte, skip+600)
+	live[0] = 2
+	copy(live[skip:], encode(0x12345678, 0xCAFEBABE, 277, 5, 20, false))
+	copy(live[skip+100:], encode(0x0000000B, 0x1, 280, 7, 0, true))
 	if g == Emerald {
 		ptrs := make([]byte, 8)
 		binary.LittleEndian.PutUint32(ptrs, 0x02010000)
 		binary.LittleEndian.PutUint32(ptrs[4:], 0x02020000)
-		return memory{eSave1: ptrs, 0x02010000: b1, 0x02020000: b2}, b1, b2
+		return memory{eSave1: ptrs, 0x02010000: b1, 0x02020000: b2, at: live}, b1, b2
 	}
-	return memory{rsSave1: b1, rsSave2: b2}, b1, b2
+	return memory{rsSave1: b1, rsSave2: b2, at: live}, b1, b2
 }
 
 func TestRead(t *testing.T) {
@@ -93,7 +100,11 @@ func TestRead(t *testing.T) {
 		if len(s.Party) != 2 || s.Party[0].Species != 277 || s.Party[0].Level != 5 || s.Party[0].HP != 20 || !s.Party[1].Egg {
 			t.Fatalf("%s party: %+v", g, s.Party)
 		}
-		if s.Captures != 3 || s.TopLevel != 5 || len(s.Trainers) == 0 || s.Trainers[0] != 1<<5 {
+		trainers := 87 // R/S: 693 trainer flags
+		if g == Emerald {
+			trainers = 108 // 864
+		}
+		if s.Captures != 3 || s.TopLevel != 5 || len(s.Trainers) != trainers || s.Trainers[0] != 1<<5 {
 			t.Fatalf("%s: captures %d, top level %d, trainers %x", g, s.Captures, s.TopLevel, s.Trainers)
 		}
 	}
@@ -108,8 +119,8 @@ func TestEveryOrderDecodes(t *testing.T) {
 }
 
 func TestBadMonSkipped(t *testing.T) {
-	m, b1, _ := game(Ruby)
-	b1[0x238+0x30] ^= 0xFF // corrupt the first mon's encrypted data
+	m, _, _ := game(Ruby)
+	m[rsParty][rsPartySkip+0x30] ^= 0xFF // corrupt the first mon's encrypted data
 	s, ok := Read(Ruby, m.read)
 	if !ok || len(s.Party) != 1 || s.Party[0].Species != 280 {
 		t.Fatalf("party = %+v", s.Party)
@@ -120,8 +131,8 @@ func TestNotAGame(t *testing.T) {
 	if _, ok := Read(Emerald, memory{}.read); ok {
 		t.Fatal("zero pointers read as a game")
 	}
-	m, b1, _ := game(Sapphire)
-	binary.LittleEndian.PutUint32(b1[0x234:], 7)
+	m, _, _ := game(Sapphire)
+	m[rsParty][0] = 7
 	if _, ok := Read(Sapphire, m.read); ok {
 		t.Fatal("party of 7 read as a game")
 	}

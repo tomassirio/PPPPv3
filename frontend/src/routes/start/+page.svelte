@@ -14,6 +14,7 @@
 
 	async function go(switching: boolean) {
 		if (!game || !side) return;
+		error = '';
 		try {
 			await (switching ? brain.switchRun(game, side) : brain.startRun(side, game));
 			await goto('/');

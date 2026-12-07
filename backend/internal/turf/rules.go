@@ -1,0 +1,131 @@
+package turf
+
+import (
+	"math"
+	"time"
+	_ "time/tzdata" // the brain's image has no zoneinfo
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+)
+
+const (
+	Cap           = 60.0 // base points a Pib earns a day
+	presenceCap   = 30.0 // of which presence, at most
+	decay         = 0.85 // each zone's points at every tick
+	presenceEvery = 5 * time.Minute
+	presenceGap   = time.Minute // the most one report adds to a run's active time
+)
+
+var amsterdam = func() *time.Location {
+	l, err := time.LoadLocation("Europe/Amsterdam")
+	if err != nil {
+		panic(err)
+	}
+	return l
+}()
+
+// zones is gen3.Zones by id.
+var zones = func() map[string]gen3.Zone {
+	m := map[string]gen3.Zone{}
+	for _, z := range gen3.Zones {
+		m[z.ID] = z
+	}
+	return m
+}()
+
+func at20(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 20, 0, 0, 0, amsterdam) }
+
+// LastTick is the latest 20:00 Amsterdam at or before now.
+func LastTick(now time.Time) time.Time {
+	y, m, d := now.In(amsterdam).Date()
+	if t := at20(y, m, d); !t.After(now) {
+		return t
+	}
+	return at20(y, m, d-1)
+}
+
+// NextTick is the tick the day after t's.
+func NextTick(t time.Time) time.Time {
+	y, m, d := t.In(amsterdam).Date()
+	return at20(y, m, d+1)
+}
+
+// weekStart is the last Sunday tick at or before now: the week runs Sunday tick to Sunday tick.
+func weekStart(now time.Time) time.Time {
+	t := LastTick(now)
+	for t.In(amsterdam).Weekday() != time.Sunday {
+		y, m, d := t.In(amsterdam).Date()
+		t = at20(y, m, d-1)
+	}
+	return t
+}
+
+// holder is who holds a zone after a tick. 55%+ holds and 45–55% goes to the side with more
+// points, so: more points holds, a tie keeps the holder ("" = nobody, until someone scores).
+func holder(magma, aqua float64, prev runs.Side) runs.Side {
+	switch {
+	case magma > aqua:
+		return runs.Magma
+	case aqua > magma:
+		return runs.Aqua
+	}
+	return prev
+}
+
+// home is the home-ground bonus: Magma on land, Aqua on sea.
+func home(side runs.Side, sea bool) float64 {
+	switch {
+	case side == runs.Magma && !sea:
+		return 1.15
+	case side == runs.Aqua && sea:
+		return 1.3
+	}
+	return 1
+}
+
+// handicap is what a side's points are multiplied by: the weaker side's count more.
+func handicap(mine, theirs float64) float64 {
+	return min(max(max(theirs, 1)/max(mine, 1), 0.8), 1.25)
+}
+
+func round1(x float64) float64 { return math.Round(x*10) / 10 }
+
+func other(s runs.Side) runs.Side {
+	if s == runs.Magma {
+		return runs.Aqua
+	}
+	return runs.Magma
+}
+
+// worth is what an event pays: its ledger source, base points, and whether they go to the other side.
+func worth(e gen3.Event) (source string, base float64, toOther bool, ok bool) {
+	switch e.Kind {
+	case "catch_any":
+		return "catch", num(e.Data["n"]), false, true
+	case "trainer":
+		return "trainer", 2, false, true
+	case "badge":
+		return "badge", 10, false, true
+	case "blackout":
+		return "blackout", 1, true, true
+	}
+	return "", 0, false, false
+}
+
+// num reads an event number: Go ints in the brain's own worker, float64 after the worker link's JSON.
+func num(v any) float64 {
+	switch n := v.(type) {
+	case float64:
+		return n
+	case int:
+		return float64(n)
+	case int64:
+		return float64(n)
+	case uint32:
+		return float64(n)
+	case uint8:
+		return float64(n)
+	}
+	return 0
+}

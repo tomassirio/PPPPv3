@@ -1,0 +1,379 @@
+package turf_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
+	"github.com/tomassirio/PPPPv3/backend/internal/turf"
+)
+
+var amsterdam, _ = time.LoadLocation("Europe/Amsterdam")
+
+func ams(y int, m time.Month, d, h, min int) time.Time {
+	return time.Date(y, m, d, h, min, 0, 0, amsterdam)
+}
+
+func setup(t *testing.T) (*turf.Service, *pgxpool.Pool) {
+	db := testkit.Postgres(t)
+	c, err := carts.New(db, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := pibs.New(db)
+	return turf.New(db, runs.New(db, c, p), p), db
+}
+
+// player makes a Pib with an active Emerald run on side.
+func player(t *testing.T, db *pgxpool.Pool, name string, side runs.Side) (pib, run int64) {
+	ctx := context.Background()
+	if err := db.QueryRow(ctx, "INSERT INTO pibs (email, name) VALUES ($1, $2) RETURNING id", name+"@x.io", name).Scan(&pib); err != nil {
+		t.Fatal(err)
+	}
+	var cart int64
+	if err := db.QueryRow(ctx, "INSERT INTO cartridges (game, revision, sha1) VALUES ('emerald', '1.0', $1) RETURNING id", name).Scan(&cart); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow(ctx, "INSERT INTO runs (pib_id, cartridge_id, game, side) VALUES ($1, $2, 'emerald', $3) RETURNING id",
+		pib, cart, side).Scan(&run); err != nil {
+		t.Fatal(err)
+	}
+	return pib, run
+}
+
+// add writes a ledger row directly.
+func add(t *testing.T, db *pgxpool.Pool, pib, run int64, side runs.Side, zone string, pts float64, at time.Time) {
+	if _, err := db.Exec(context.Background(), `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)
+		VALUES ($1, $2, $3, $4, 'test', $5, 1, $5, $6)`, pib, run, side, zone, pts, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func at101(gen3.Game, int8, int8) (string, bool) { return "route-101", true }
+
+func TestEarn(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pib, run := player(t, db, "cami", runs.Magma)
+	now := ams(2026, 12, 7, 12, 0)
+	s.Now = func() time.Time { return now }
+	s.ZoneOf = at101
+	snap := gen3.Snapshot{TopLevel: 50}
+	tr := func(id int) []gen3.Event {
+		return []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": id}}}
+	}
+	trainer := tr(7)
+
+	// A trainer on land pays Magma 2 × 1.15; a blackout pays Aqua 1, and is not Cami's toast.
+	got, err := s.Earn(ctx, run, snap, append(trainer, gen3.Event{Kind: "blackout", Data: map[string]any{}}), false)
+	if err != nil || len(got) != 1 || got[0].Points != 2.3 || got[0].Zone != "route-101" || got[0].ZoneName != "Route 101" || got[0].Pib != pib {
+		t.Fatalf("earn = %+v %v", got, err)
+	}
+	var aqua float64
+	if err := db.QueryRow(ctx, "SELECT points FROM turf_points WHERE side = 'aqua'").Scan(&aqua); err != nil || aqua != 1 {
+		t.Fatalf("blackout = %v %v", aqua, err)
+	}
+
+	// A badge pays in its gym's town, wherever the player stands.
+	got, err = s.Earn(ctx, run, snap, []gen3.Event{{Kind: "badge", Data: map[string]any{"badge": 1}}}, false)
+	if err != nil || len(got) != 1 || got[0].Zone != gen3.BadgeTown(1) {
+		t.Fatalf("badge = %+v %v", got, err)
+	}
+
+	// The day's cap: 60 base points, 13 already used, so 50 catches (five reports of 10) pay 47.
+	for range 5 {
+		if _, err := s.Earn(ctx, run, snap, []gen3.Event{{Kind: "catch_any", Data: map[string]any{"n": 10}}}, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if used, err := s.Today(ctx, pib); err != nil || used != 60 {
+		t.Fatalf("today = %v %v", used, err)
+	}
+	if got, err := s.Earn(ctx, run, snap, tr(8), false); err != nil || len(got) != 0 {
+		t.Fatalf("past the cap = %+v %v", got, err)
+	}
+
+	// 20:00 starts a new day.
+	now = ams(2026, 12, 7, 20, 1)
+	if got, err := s.Earn(ctx, run, snap, tr(9), false); err != nil || len(got) != 1 {
+		t.Fatalf("next day = %+v %v", got, err)
+	}
+
+	// A map with no zone pays nothing but a badge.
+	s.ZoneOf = func(gen3.Game, int8, int8) (string, bool) { return "", false }
+	if got, err := s.Earn(ctx, run, snap, tr(10), false); err != nil || len(got) != 0 {
+		t.Fatalf("no zone = %+v %v", got, err)
+	}
+}
+
+func TestPresence(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pib, run := player(t, db, "cami", runs.Magma)
+	now := ams(2026, 12, 7, 12, 0)
+	s.Now = func() time.Time { return now }
+	s.ZoneOf = at101
+	snap := gen3.Snapshot{TopLevel: 100} // 0.5 × 100 ÷ 25 = 2 base points per 5 active minutes
+	report := func(active bool) []turf.Earning {
+		got, err := s.Earn(ctx, run, snap, nil, active)
+		if err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(30 * time.Second)
+		return got
+	}
+
+	// The first report starts the clock; ten more at 30 s complete 5 minutes.
+	for i := range 10 {
+		if got := report(true); len(got) != 0 {
+			t.Fatalf("paid early, report %d: %+v", i, got)
+		}
+	}
+	if got := report(true); len(got) != 1 || got[0].Points != 2.3 {
+		t.Fatalf("presence = %+v", got)
+	}
+
+	// Idle reports add nothing.
+	for range 20 {
+		if got := report(false); len(got) != 0 {
+			t.Fatalf("idle paid: %+v", got)
+		}
+	}
+
+	// Presence stops at 30 base points a day: 15 payments of 2.
+	for paid := 1; paid < 15; {
+		paid += len(report(true))
+	}
+	for range 20 {
+		if got := report(true); len(got) != 0 {
+			t.Fatalf("past the presence cap: %+v", got)
+		}
+	}
+	if used, err := s.Today(ctx, pib); err != nil || used != 30 {
+		t.Fatalf("today = %v %v", used, err)
+	}
+}
+
+func TestTrainerDedupe(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	_, run := player(t, db, "cami", runs.Magma)
+	s.Now = func() time.Time { return ams(2026, 12, 7, 12, 0) }
+	s.ZoneOf = at101
+	ev := []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": float64(7)}}}
+	for i, want := range []int{1, 0} { // the same trainer fires again after a soft reset
+		if got, err := s.Earn(ctx, run, gen3.Snapshot{}, ev, false); err != nil || len(got) != want {
+			t.Fatalf("report %d = %+v %v", i, got, err)
+		}
+	}
+	// twice in one report pays once
+	two := append(ev, gen3.Event{Kind: "trainer", Data: map[string]any{"trainer": float64(8)}}, gen3.Event{Kind: "trainer", Data: map[string]any{"trainer": float64(8)}})
+	if got, err := s.Earn(ctx, run, gen3.Snapshot{}, two, false); err != nil || len(got) != 1 {
+		t.Fatalf("one report = %+v %v", got, err)
+	}
+}
+
+func TestTornRead(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	_, run := player(t, db, "cami", runs.Magma)
+	s.Now = func() time.Time { return ams(2026, 12, 7, 12, 0) }
+	s.ZoneOf = at101
+	var many []gen3.Event
+	for i := range 11 {
+		many = append(many, gen3.Event{Kind: "trainer", Data: map[string]any{"trainer": float64(i)}})
+	}
+	for _, evs := range [][]gen3.Event{many, {{Kind: "catch_any", Data: map[string]any{"n": float64(11)}}}} {
+		if got, err := s.Earn(ctx, run, gen3.Snapshot{}, evs, false); err != nil || len(got) != 0 {
+			t.Fatalf("torn = %+v %v", got, err)
+		}
+	}
+	var n int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM turf_points").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("ledger = %d %v", n, err)
+	}
+	if got, err := s.Earn(ctx, run, gen3.Snapshot{}, many[:10], false); err != nil || len(got) != 10 {
+		t.Fatalf("ten = %d %v", len(got), err)
+	}
+}
+
+func TestStrength(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pm, rm := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	now := ams(2026, 12, 7, 12, 0)
+	s.Now = func() time.Time { return now }
+	s.ZoneOf = func(gen3.Game, int8, int8) (string, bool) { return "", false }
+	for pib, score := range map[int64]int{pm: 100, pa: 50} {
+		if _, err := db.Exec(ctx, "UPDATE pibs SET v2_trainer_score = $2 WHERE id = $1", pib, score); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Reports: Cami 8 badges, top level 60; Tuvi no badges, level 5.
+	if _, err := s.Earn(ctx, rm, gen3.Snapshot{Badges: 0xFF, TopLevel: 60}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Earn(ctx, ra, gen3.Snapshot{TopLevel: 5}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	// Cami played 3 of the last 7 days, Tuvi 2: Tuvi is not active.
+	for d := 1; d <= 3; d++ {
+		add(t, db, pm, rm, runs.Magma, "route-101", 1, now.AddDate(0, 0, -d))
+	}
+	for d := 1; d <= 2; d++ {
+		add(t, db, pa, ra, runs.Aqua, "route-101", 1, now.AddDate(0, 0, -d))
+	}
+	st, err := s.Strength(ctx)
+	if err != nil || st[runs.Magma] != 190 || st[runs.Aqua] != 1 { // 8×10 + 60 + 50 × 100/100; Aqua floored at 1
+		t.Fatalf("strength = %v %v", st, err)
+	}
+	// A third day makes Tuvi active: 0 + 5 + 50 × 50/100.
+	add(t, db, pa, ra, runs.Aqua, "route-101", 1, now.Add(-time.Hour))
+	if st, err = s.Strength(ctx); err != nil || st[runs.Aqua] != 30 {
+		t.Fatalf("strength = %v %v", st, err)
+	}
+	if err := s.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if h := s.Handicaps(); h[runs.Magma] != 0.8 || h[runs.Aqua] != 1.25 {
+		t.Fatalf("handicaps = %v", h)
+	}
+}
+func TestTick(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pm, rm := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	runAt := func(now time.Time) {
+		t.Helper()
+		s.Now = func() time.Time { return now }
+		if err := s.RunDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	day := func(zone string, tick time.Time) (magma, aqua float64, holder string) {
+		t.Helper()
+		if err := db.QueryRow(ctx, "SELECT magma, aqua, coalesce(holder, '') FROM zone_days WHERE zone = $1 AND tick = $2",
+			zone, tick).Scan(&magma, &aqua, &holder); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	ticks := func() (n int) {
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM ticks").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	tue := ams(2026, 12, 1, 20, 0) // a Tuesday
+
+	// First tick: Route 101 40/20 goes to Magma; Route 102 has no points and nobody.
+	add(t, db, pm, rm, runs.Magma, "route-101", 40, tue.Add(-time.Hour))
+	add(t, db, pa, ra, runs.Aqua, "route-101", 20, tue.Add(-time.Hour))
+	runAt(tue.Add(time.Minute))
+	if m, a, h := day("route-101", tue); m != 40 || a != 20 || h != "magma" {
+		t.Fatalf("day 1 = %v %v %q", m, a, h)
+	}
+	if _, _, h := day("route-102", tue); h != "" {
+		t.Fatalf("untouched zone held by %q", h)
+	}
+
+	// Running again changes nothing.
+	runAt(tue.Add(2 * time.Minute))
+	if n := ticks(); n != 1 {
+		t.Fatalf("ticks = %d", n)
+	}
+
+	// Next day: decay to 34/17, Aqua's 17 makes a tie: Magma keeps it.
+	wed := ams(2026, 12, 2, 20, 0)
+	add(t, db, pa, ra, runs.Aqua, "route-101", 17, wed.Add(-time.Hour))
+	runAt(wed.Add(time.Minute))
+	if m, a, h := day("route-101", wed); m != 34 || a != 34 || h != "magma" {
+		t.Fatalf("day 2 = %v %v %q", m, a, h)
+	}
+
+	// The brain is down Thursday to Sunday: the four missed ticks run in order on Sunday evening.
+	add(t, db, pa, ra, runs.Aqua, "route-101", 100, ams(2026, 12, 3, 12, 0))
+	sun := ams(2026, 12, 6, 20, 0)
+	runAt(sun.Add(time.Minute))
+	if n := ticks(); n != 6 {
+		t.Fatalf("ticks = %d", n)
+	}
+	if _, _, h := day("route-101", ams(2026, 12, 3, 20, 0)); h != "aqua" {
+		t.Fatalf("thursday holder = %q", h)
+	}
+
+	// Sunday's tick decides the week: Aqua holds 1 zone, Magma none.
+	var magma, aqua int
+	var winner string
+	if err := db.QueryRow(ctx, "SELECT magma, aqua, coalesce(winner, '') FROM weeks WHERE tick = $1", sun).Scan(&magma, &aqua, &winner); err != nil ||
+		magma != 0 || aqua != 1 || winner != "aqua" {
+		t.Fatalf("week = %d %d %q %v", magma, aqua, winner, err)
+	}
+}
+func TestHandlers(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pib, run := player(t, db, "cami", runs.Magma)
+	now := ams(2026, 12, 7, 21, 0) // a Monday, after the tick
+	s.Now = func() time.Time { return now }
+	s.ZoneOf = func(gen3.Game, int8, int8) (string, bool) { return "", false }
+	add(t, db, pib, run, runs.Magma, "route-101", 10, ams(2026, 12, 7, 19, 0))
+	if err := s.RunDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	add(t, db, pib, run, runs.Magma, "route-101", 2, now)                               // since the tick
+	if _, err := s.Earn(ctx, run, gen3.Snapshot{TopLevel: 5}, nil, false); err != nil { // puts Cami on the roster
+		t.Fatal(err)
+	}
+
+	h := turf.Handlers{S: s, PibOf: func(context.Context) int64 { return pib }}
+	get := func(f http.HandlerFunc, id string) (int, string) {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.SetPathValue("id", id)
+		w := httptest.NewRecorder()
+		f(w, r)
+		return w.Code, w.Body.String()
+	}
+	for _, c := range []struct {
+		name string
+		f    http.HandlerFunc
+		id   string
+		code int
+		want []string
+	}{
+		{"map", h.Map, "", 200, []string{
+			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false}`,
+			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-08T19:00:00Z"`}},
+		{"zone", h.Zone, "route-101", 200, []string{
+			fmt.Sprintf(`"top":[{"pib":%d,"name":"cami","side":"magma","points":12}]`, pib),
+			`"days":[{"tick":"2026-12-07T19:00:00Z","share":1,"holder":"magma"}]`, `"source":"test"`}},
+		{"no zone", h.Zone, "nowhere", 404, []string{`"error"`}},
+		{"team", h.Team, "", 200, []string{`"side":"magma"`,
+			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","game":"emerald","strength":5,"active":false,"defector":false}]`, pib),
+			`"closed":{"aqua":false,"magma":false}`, `"needYou":[]`}},
+		{"today", h.Today, "", 200, []string{`{"cap":60,"used":2}`}},
+	} {
+		code, body := get(c.f, c.id)
+		if code != c.code {
+			t.Errorf("%s = %d %s", c.name, code, body)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: %s lacks %s", c.name, body, w)
+			}
+		}
+	}
+}

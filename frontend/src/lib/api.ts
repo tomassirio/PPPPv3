@@ -30,6 +30,40 @@ export type Console = {
 export type Snapshot = { stamp: number; time: string; size: number };
 export type Cartridge = { id: number; game: Game; revision: string; sha1: string; uploadedAt: string };
 
+/** A zone on the turf map. share is always Magma's share (0–1). */
+export type Zone = {
+	id: string;
+	name: string;
+	sea: boolean;
+	magma: number;
+	aqua: number;
+	share: number;
+	holder: Side | null;
+	contested: boolean;
+};
+export type Turf = {
+	zones: Zone[];
+	held: Record<Side, number>;
+	weeks: { magma: number; aqua: number; draw: number };
+	nextTick: string;
+};
+export type Earning = { pib: number; name: string; side: Side; source: string; points: number; at: string };
+export type ZoneDetail = {
+	zone: Zone;
+	days: { tick: string; share: number; holder: Side | null }[];
+	top: { pib: number; name: string; side: Side; points: number }[];
+	feed: Earning[];
+};
+export type Team = {
+	side: Side;
+	roster: { pib: number; name: string; game: Game; strength: number; active: boolean; defector: boolean }[];
+	strength: Record<Side, number>;
+	handicap: Record<Side, number>;
+	closed: Record<Side, boolean>;
+	needYou: { id: string; name: string; share: number }[];
+};
+export type Today = { used: number; cap: number };
+
 /** Calls the brain; throws the server's {"error"} message on a non-2xx answer, or gives null for
  * the statuses in nullOn. A Blob body is sent as is, anything else as JSON. */
 async function api<T>(method: string, path: string, body?: unknown, nullOn: number[] = []): Promise<T> {
@@ -63,6 +97,11 @@ export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
 export const startRun = (side: Side, game: Game) => api<Run>('POST', '/api/v1/run', { side, game });
 
+export const turf = () => api<Turf>('GET', '/api/v1/turf');
+export const zone = (id: string) => api<ZoneDetail>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}`);
+export const team = () => api<Team>('GET', '/api/v1/team');
+/** Points the Pib earned since the last daily tick, against the daily cap. */
+export const today = () => api<Today>('GET', '/api/v1/turf/today');
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
 export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>
 	api<void>('POST', `/api/v1/admin/access-requests/${encodeURIComponent(email)}/${verdict}`);

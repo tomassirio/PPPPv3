@@ -1,0 +1,11 @@
+# Docker Desktop's Kubernetes on the Mac (context docker-desktop). Images are built locally with tag
+# `local` and found in Docker's own store, so nothing is pulled. See CLAUDE.md "Deploy locally".
+brain:
+  image: { repository: ppppv3-backend, tag: local }
+frontend:
+  image: { repository: ppppv3-frontend, tag: local }
+  resolver: 10.96.0.10 # Docker Desktop's kube-dns
+postgres:
+  hostPath: /var/lib/k8s-pvs/ppppv3-postgres # inside Docker Desktop's VM, next to its own volumes (survives restarts)
+  nodeSelector:
+    kubernetes.io/hostname: null # any node: there is one

@@ -50,7 +50,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err != nil {
 		return err
 	}
-	runsSvc := runs.New(db, cartsSvc)
+	runsSvc := runs.New(db, cartsSvc, pibsSvc)
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	feedSvc := feed.New(db)
@@ -82,7 +82,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin},
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
 		carts:  carts.Handlers{S: cartsSvc},
-		runs:   runs.Handlers{S: runsSvc, PibOf: pibOf},
+		runs: runs.Handlers{S: runsSvc, PibOf: pibOf, OnSwitch: func(pib int64) {
+			if err := consoles.End(pib); err != nil { // if it fails, the next Play ends the old run's console itself
+				slog.Warn("console not ended after a switch", "pib", pib, "err", err)
+			}
+		}},
 		feed: feed.Handlers{S: feedSvc, RunOf: func(ctx context.Context) (int64, bool) {
 			r, err := runsSvc.Current(ctx, pibOf(ctx))
 			return r.ID, err == nil
@@ -131,7 +135,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 
 // recorder stores progress off the consoles' path: a game never waits on Postgres. A full queue
 // drops the update (the next one, at most 30 s later, carries the snapshot; its events are lost).
-func recorder(ctx context.Context, s *feed.Service) func(int64, gen3.Snapshot, []gen3.Event) {
+func recorder(ctx context.Context, s *feed.Service) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		run    int64
 		snap   gen3.Snapshot
@@ -152,7 +156,7 @@ func recorder(ctx context.Context, s *feed.Service) func(int64, gen3.Snapshot, [
 			}
 		}
 	}()
-	return func(run int64, snap gen3.Snapshot, events []gen3.Event) {
+	return func(run int64, snap gen3.Snapshot, events []gen3.Event, _ bool) {
 		select {
 		case q <- update{run, snap, events}:
 		default:

@@ -36,7 +36,8 @@ const (
 	snapshotEvery = 5 * time.Minute
 	readEvery     = time.Second
 	progressEvery = 30 * time.Second
-	keepStates    = 36 // 3 hours
+	activeFor     = 5 * time.Minute // a player is at the keys if one went down this recently
+	keepStates    = 36              // 3 hours
 	viewerBuffer  = 256
 )
 
@@ -50,8 +51,9 @@ type Cart struct {
 
 type Fleet struct {
 	// OnProgress, if set, gets each run's snapshot with what happened since the last one: on every
-	// event, and every progressEvery otherwise. It must not block for long.
-	OnProgress func(runID int64, s gen3.Snapshot, events []gen3.Event)
+	// event, and every progressEvery otherwise; active: a key went down in the last activeFor.
+	// It must not block for long.
+	OnProgress func(runID int64, s gen3.Snapshot, events []gen3.Event, active bool)
 
 	dataDir, self string
 	mu            sync.Mutex
@@ -76,11 +78,18 @@ type Viewer struct {
 	reason string // why C closed, for the player; set before it closes
 }
 
-// Watch starts the Pib's console if it is not running and adds a viewer to it.
+// Watch starts the Pib's console if it is not running and adds a viewer to it. A console running
+// another run (End after a switch failed) is ended first, its viewers dropped.
 func (f *Fleet) Watch(cart Cart) *Viewer {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c := f.consoles[cart.PibID]
+	if c != nil && c.cart.RunID != cart.RunID {
+		// ponytail: quiesce under f.mu (a state write) stalls other Pibs' Watch; only after a failed End.
+		c.quiesce()
+		f.detach(cart.PibID, c, "You switched cartridge")
+		c = nil
+	}
 	if c == nil {
 		c = &console{f: f, cart: cart, alone: time.Now(), viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), peeked: make(chan []byte, 1), stop: make(chan struct{})}
 		f.consoles[cart.PibID] = c
@@ -111,6 +120,7 @@ func (v *Viewer) Press(button string, down bool) {
 	c.mu.Lock()
 	if down {
 		c.keys |= bit
+		c.pressed = time.Now()
 	} else {
 		c.keys &^= bit
 	}
@@ -172,7 +182,8 @@ type console struct {
 	alone      time.Time // since when it has had no viewer
 	paused     bool
 	keys       uint16
-	conn       net.Conn // nil while (re)starting
+	pressed    time.Time // the last key down, for active
+	conn       net.Conn  // nil while (re)starting
 	proc       *os.Process
 	up         time.Time   // when conn came up
 	crashes    []time.Time // the supervisor's, in the last minute when written
@@ -183,6 +194,12 @@ type console struct {
 	pmu    sync.Mutex // one Peek at a time
 	peeked chan []byte
 	smu    sync.Mutex // held while a state is written: none is written once halted
+}
+
+func (c *console) active() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return time.Since(c.pressed) < activeFor
 }
 
 func (c *console) dir(kind string) string {
@@ -493,7 +510,7 @@ func (c *console) watchGame() {
 		}
 		last, have = s, true
 		if len(ev) > 0 || time.Since(reported) >= progressEvery {
-			c.f.OnProgress(c.cart.RunID, s, ev)
+			c.f.OnProgress(c.cart.RunID, s, ev, c.active())
 			reported = time.Now()
 		}
 	}

@@ -88,8 +88,12 @@ func TestWorkerSecret(t *testing.T) {
 
 func TestPlay(t *testing.T) {
 	f, url, cart := setup(t)
-	progress := make(chan int64, 1)
-	f.OnProgress = func(run int64, _ gen3.Snapshot, _ []gen3.Event) { progress <- run }
+	progress := make(chan bool, 1)
+	f.OnProgress = func(run int64, _ gen3.Snapshot, _ []gen3.Event, active bool) {
+		if run == 7 {
+			progress <- active
+		}
+	}
 	w := linkWorker(t, f, url, 1)
 	w.SetReadLimit(1 << 20)
 
@@ -112,6 +116,11 @@ func TestPlay(t *testing.T) {
 	if _, b, err := p.Read(ctx(t)); err != nil || string(b) != `{"status":"restarting"}` {
 		t.Fatalf("player got %q %v", b, err)
 	}
+	f.Notify(cart.PibID, "+2.3 Route 110")
+	if _, b, err := p.Read(ctx(t)); err != nil || string(b) != `{"toast":"+2.3 Route 110"}` {
+		t.Fatalf("player got %q %v", b, err)
+	}
+	f.Notify(99, "nobody") // no console: nothing, no panic
 	if err := p.Write(ctx(t), websocket.MessageText, []byte(`{"b":"start","d":true}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -128,12 +137,12 @@ func TestPlay(t *testing.T) {
 	p.Close(websocket.StatusNormalClosure, "")
 	expect(t, w, wire.Unwatch) // the last one left
 
-	pr, _ := json.Marshal(map[string]any{"Run": 7})
+	pr, _ := json.Marshal(map[string]any{"Run": 7, "Active": true})
 	send(t, w, wire.Progress, 0, pr)
 	select {
-	case run := <-progress:
-		if run != 7 {
-			t.Fatalf("progress for run %d", run)
+	case active := <-progress:
+		if !active {
+			t.Fatal("active lost on the way")
 		}
 	case <-ctx(t).Done():
 		t.Fatal("no progress")
@@ -337,5 +346,31 @@ func TestAdminErrors(t *testing.T) {
 		if w.Code != tc.code {
 			t.Errorf("%+v: code = %d", tc, w.Code)
 		}
+	}
+}
+
+func TestEnd(t *testing.T) {
+	f, url, cart := setup(t)
+	if err := f.End(3); err != nil {
+		t.Fatalf("end of nothing: %v", err)
+	}
+	w := linkWorker(t, f, url, 1)
+	v, _ := f.Watch(cart)
+	expect(t, w, wire.Watch)
+	got := make(chan error, 1)
+	go func() { got <- f.End(3) }()
+	_, p := expect(t, w, wire.Admin)
+	if !strings.Contains(string(p), `"Op":"end"`) {
+		t.Fatalf("admin = %s", p)
+	}
+	send(t, w, wire.Answer, 0, []byte(`{}`))
+	if err := <-got; err != nil {
+		t.Fatal(err)
+	}
+	send(t, w, wire.Dropped, 3, []byte("You switched cartridge"))
+	for range v.C {
+	}
+	if v.reason != "You switched cartridge" {
+		t.Fatalf("reason = %q", v.reason)
 	}
 }

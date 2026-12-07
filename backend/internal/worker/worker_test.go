@@ -99,6 +99,15 @@ func TestPressAndPrune(t *testing.T) {
 	if c.keys != wire.Buttons["a"] {
 		t.Fatalf("keys = %b", c.keys)
 	}
+	if !c.active() {
+		t.Fatal("a key was just pressed: not active")
+	}
+	c.mu.Lock()
+	c.pressed = time.Now().Add(-activeFor)
+	c.mu.Unlock()
+	if c.active() {
+		t.Fatal("no key for 5 minutes: still active")
+	}
 	for range keepStates + 2 {
 		if err := c.writeState([]byte("x")); err != nil {
 			t.Fatal(err)
@@ -204,4 +213,47 @@ func TestAdmin(t *testing.T) {
 	}
 	v = f.Watch(cart) // boots from it
 	waitFor(t, v, wire.Video)
+}
+
+func TestEnd(t *testing.T) {
+	f, cart := setup(t)
+	defer f.Stop(context.Background())
+	f.End(cart.PibID, "nothing running") // a no-op
+	v := f.Watch(cart)
+	waitFor(t, v, wire.Video)
+	f.End(cart.PibID, "You switched cartridge")
+	for range v.C { // dropped
+	}
+	if v.reason != "You switched cartridge" {
+		t.Fatalf("reason = %q", v.reason)
+	}
+	if len(f.List()) != 0 {
+		t.Fatal("console still listed after end")
+	}
+	if len(f.Snapshots(cart.PibID, cart.RunID)) == 0 {
+		t.Fatal("no state written on end")
+	}
+	other := cart
+	other.RunID = 8 // the run switched to boots, not the old one
+	v = f.Watch(other)
+	waitFor(t, v, wire.Video)
+	if l := f.List(); len(l) != 1 || l[0].RunID != 8 {
+		t.Fatalf("list = %+v", l)
+	}
+}
+
+func TestWatchOtherRun(t *testing.T) {
+	f, cart := setup(t)
+	defer f.Stop(context.Background())
+	a := f.Watch(cart)
+	waitFor(t, a, wire.Video)
+	other := cart
+	other.RunID = 8 // a switch whose End failed: Watch must not reuse run 7's console
+	b := f.Watch(other)
+	waitFor(t, b, wire.Video)
+	for range a.C { // dropped
+	}
+	if l := f.List(); len(l) != 1 || l[0].RunID != 8 {
+		t.Fatalf("list = %+v", l)
+	}
 }

@@ -258,6 +258,7 @@ func (c *console) supervise() {
 		}
 		now := time.Now()
 		crashes = append(slices.DeleteFunc(crashes, func(t time.Time) bool { return now.Sub(t) > time.Minute }), now)
+		crashesTotal.Inc()
 		log.Error("console crashed", "err", err, "inLastMinute", len(crashes))
 		if len(crashes) >= 5 {
 			log.Error("console gave up after 5 crashes in a minute")
@@ -351,6 +352,7 @@ func (c *console) run() error {
 		}
 		switch k {
 		case wire.Video, wire.Audio:
+			streamBytes.WithLabelValues(map[wire.Kind]string{wire.Video: "video", wire.Audio: "audio"}[k]).Add(float64(len(p)))
 			c.broadcast(wire.Msg{Kind: k, Payload: p})
 		case wire.State:
 			select {
@@ -485,6 +487,7 @@ func (c *console) snapshot() {
 		return // not up: nothing new to keep
 	}
 	if err := c.writeState(st); err != nil {
+		writeFailures.Inc()
 		slog.Error("state write failed", "pib", c.cart.PibID, "err", err)
 	}
 }

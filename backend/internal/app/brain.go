@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
@@ -55,6 +56,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 	consoles := fleet.New(cfg.DataDir, self)
+	prometheus.MustRegister(consoles.Collectors()...)
 	feedSvc := feed.New(db)
 	consoles.OnProgress = recorder(ctx, feedSvc)
 	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))

@@ -44,7 +44,7 @@ func (h Handlers) Worker(w http.ResponseWriter, r *http.Request) {
 }
 
 // Play is the Pib's own console over a WebSocket. Out: binary [kind byte][payload] for Video ('V')
-// and Audio ('A'), text {"status":"restarting"}. In: text {"b":"start","d":true} per button change.
+// and Audio ('A'), text {"status":"restarting"} and {"toast":"..."}. In: text {"b":"start","d":true} per button change.
 func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 	cart, err := h.CartOf(r.Context())
 	if errors.Is(err, ErrNoCart) {
@@ -102,9 +102,12 @@ func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			wctx, done := context.WithTimeout(ctx, 5*time.Second)
-			if m.Kind == wire.Restarting {
+			switch m.Kind {
+			case wire.Restarting:
 				err = ws.Write(wctx, websocket.MessageText, restarting)
-			} else {
+			case wire.Toast:
+				err = ws.Write(wctx, websocket.MessageText, m.Payload)
+			default:
 				err = ws.Write(wctx, websocket.MessageBinary, append([]byte{byte(m.Kind)}, m.Payload...))
 			}
 			done()

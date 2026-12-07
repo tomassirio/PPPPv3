@@ -33,7 +33,7 @@ the map below is where things go, not a list of empty folders to create.
 | `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
 | `emu` | cgo libmgba wrapper and the console process loop | `wire` |
 | `wire` | Messages between console, worker and brain | nothing |
-| `gen3` | Pure Gen 3 RAM and save reader | nothing |
+| `gen3` | Pure Gen 3 RAM and save reader; Hoenn zones and the map-to-zone tables | nothing |
 
 `backend/internal/arch_test.go` enforces the "may import" column for `platform`, `emu`, `wire`,
 `fleet`, `worker`, `feed` and `gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.

@@ -22,3 +22,51 @@ body {
 	color: var(--paper);
 	font-family: var(--font-body);
 }
+
+/* Shared controls: 44px touch targets. */
+a {
+	color: var(--paper);
+}
+button,
+.button {
+	display: inline-block;
+	box-sizing: border-box;
+	min-height: 44px;
+	padding: 0.6rem 1rem;
+	color: var(--paper);
+	background: none;
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+	font: inherit;
+	text-decoration: none;
+	cursor: pointer;
+}
+button:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+main {
+	max-width: 32rem;
+	margin: 0 auto;
+	padding: 4rem 1.5rem;
+}
+h1,
+h2 {
+	font-family: var(--font-display);
+	font-weight: 400;
+}
+.muted {
+	color: var(--muted);
+}
+.ok {
+	color: var(--ok);
+}
+.down {
+	color: var(--down);
+}
+.magma {
+	color: var(--magma);
+}
+.aqua {
+	color: var(--aqua);
+}

@@ -1,30 +1,48 @@
 <script lang="ts">
-	import { api } from '#lib/api.ts';
+	import * as brain from '#lib/api.ts';
+	import type { AccessRequest, Cartridge } from '#lib/api.ts';
+	import { gameName } from '#lib/names.ts';
 
-	type Request = { email: string; name: string; createdAt: string };
-
-	let requests = $state<Request[]>([]);
+	let requests = $state<AccessRequest[]>([]);
+	let carts = $state<Cartridge[]>([]);
 	let error = $state('');
+	let uploading = $state(false);
 
-	api<Request[]>('GET', '/api/v1/admin/access-requests').then(
-		(r) => (requests = r),
-		(e) => (error = e.message)
-	);
+	const fail = (e: unknown) => (error = (e as Error).message);
+	brain.accessRequests().then((r) => (requests = r), fail);
+	brain.cartridges().then((c) => (carts = c), fail);
 
 	async function decide(email: string, verdict: 'approve' | 'deny') {
 		try {
-			await api('POST', `/api/v1/admin/access-requests/${encodeURIComponent(email)}/${verdict}`);
+			await brain.decideAccess(email, verdict);
 			requests = requests.filter((r) => r.email !== email);
 		} catch (e) {
-			error = (e as Error).message;
+			fail(e);
+		}
+	}
+
+	async function upload(e: Event & { currentTarget: HTMLInputElement }) {
+		const input = e.currentTarget;
+		error = '';
+		uploading = true;
+		try {
+			for (const f of input.files ?? []) await brain.uploadCartridge(f);
+			carts = await brain.cartridges();
+		} catch (e) {
+			fail(e);
+		} finally {
+			uploading = false;
+			input.value = '';
 		}
 	}
 </script>
 
 <main>
-	<h1>Access requests</h1>
+	<h1>Admin</h1>
 	{#if error}<p class="down">{error}</p>{/if}
-	{#if !error && requests.length === 0}<p class="muted">Nobody is waiting.</p>{/if}
+
+	<h2>Access requests</h2>
+	{#if requests.length === 0}<p class="muted">Nobody is waiting.</p>{/if}
 	<ul>
 		{#each requests as r (r.email)}
 			<li>
@@ -34,19 +52,26 @@
 			</li>
 		{/each}
 	</ul>
+
+	<h2>Cartridges</h2>
+	{#if carts.length === 0}<p class="muted">None yet.</p>{/if}
+	<ul>
+		{#each carts as c (c.id)}
+			<li>
+				<span><b>{gameName[c.game]}</b> {c.revision}</span>
+				<code class="muted">{c.sha1.slice(0, 8)}</code>
+			</li>
+		{/each}
+	</ul>
+	<label class="button">
+		{uploading ? 'Uploading…' : 'Upload ROMs (.gba)'}
+		<input type="file" accept=".gba" multiple disabled={uploading} onchange={upload} />
+	</label>
+
 	<p><a href="/">Back</a></p>
 </main>
 
 <style>
-	main {
-		max-width: 40rem;
-		margin: 0 auto;
-		padding: 4rem 1.5rem;
-	}
-	h1 {
-		font-family: var(--font-display);
-		font-weight: 400;
-	}
 	ul {
 		list-style: none;
 		padding: 0;
@@ -61,23 +86,7 @@
 	li > span {
 		flex: 1;
 	}
-	button {
-		min-height: 44px;
-		padding: 0 1rem;
-		color: var(--paper);
-		background: none;
-		border: 1px solid var(--rule);
-		border-radius: 6px;
-		font: inherit;
-		cursor: pointer;
-	}
-	a {
-		color: var(--paper);
-	}
-	.muted {
-		color: var(--muted);
-	}
-	.down {
-		color: var(--down);
+	input[type='file'] {
+		display: none;
 	}
 </style>

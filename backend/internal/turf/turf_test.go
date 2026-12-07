@@ -247,3 +247,75 @@ func TestStrength(t *testing.T) {
 		t.Fatalf("handicaps = %v", h)
 	}
 }
+func TestTick(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pm, rm := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	runAt := func(now time.Time) {
+		t.Helper()
+		s.Now = func() time.Time { return now }
+		if err := s.RunDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	day := func(zone string, tick time.Time) (magma, aqua float64, holder string) {
+		t.Helper()
+		if err := db.QueryRow(ctx, "SELECT magma, aqua, coalesce(holder, '') FROM zone_days WHERE zone = $1 AND tick = $2",
+			zone, tick).Scan(&magma, &aqua, &holder); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	ticks := func() (n int) {
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM ticks").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	tue := ams(2026, 12, 1, 20, 0) // a Tuesday
+
+	// First tick: Route 101 40/20 goes to Magma; Route 102 has no points and nobody.
+	add(t, db, pm, rm, runs.Magma, "route-101", 40, tue.Add(-time.Hour))
+	add(t, db, pa, ra, runs.Aqua, "route-101", 20, tue.Add(-time.Hour))
+	runAt(tue.Add(time.Minute))
+	if m, a, h := day("route-101", tue); m != 40 || a != 20 || h != "magma" {
+		t.Fatalf("day 1 = %v %v %q", m, a, h)
+	}
+	if _, _, h := day("route-102", tue); h != "" {
+		t.Fatalf("untouched zone held by %q", h)
+	}
+
+	// Running again changes nothing.
+	runAt(tue.Add(2 * time.Minute))
+	if n := ticks(); n != 1 {
+		t.Fatalf("ticks = %d", n)
+	}
+
+	// Next day: decay to 34/17, Aqua's 17 makes a tie: Magma keeps it.
+	wed := ams(2026, 12, 2, 20, 0)
+	add(t, db, pa, ra, runs.Aqua, "route-101", 17, wed.Add(-time.Hour))
+	runAt(wed.Add(time.Minute))
+	if m, a, h := day("route-101", wed); m != 34 || a != 34 || h != "magma" {
+		t.Fatalf("day 2 = %v %v %q", m, a, h)
+	}
+
+	// The brain is down Thursday to Sunday: the four missed ticks run in order on Sunday evening.
+	add(t, db, pa, ra, runs.Aqua, "route-101", 100, ams(2026, 12, 3, 12, 0))
+	sun := ams(2026, 12, 6, 20, 0)
+	runAt(sun.Add(time.Minute))
+	if n := ticks(); n != 6 {
+		t.Fatalf("ticks = %d", n)
+	}
+	if _, _, h := day("route-101", ams(2026, 12, 3, 20, 0)); h != "aqua" {
+		t.Fatalf("thursday holder = %q", h)
+	}
+
+	// Sunday's tick decides the week: Aqua holds 1 zone, Magma none.
+	var magma, aqua int
+	var winner string
+	if err := db.QueryRow(ctx, "SELECT magma, aqua, coalesce(winner, '') FROM weeks WHERE tick = $1", sun).Scan(&magma, &aqua, &winner); err != nil ||
+		magma != 0 || aqua != 1 || winner != "aqua" {
+		t.Fatalf("week = %d %d %q %v", magma, aqua, winner, err)
+	}
+}

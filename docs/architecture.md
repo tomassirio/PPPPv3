@@ -28,8 +28,8 @@ the map below is where things go, not a list of empty folders to create.
 | `pibs` | Pibs, allowlist, access requests | `platform` |
 | `runs` | A Pib's run: game, side and the side guard | `platform`, `pibs`, `carts` |
 | `carts` | ROM store, supported revisions, patch pipeline | `platform` |
-| `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets | `platform`, `wire`, `gen3`, `worker` |
-| `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader), brain link | `platform`, `wire`, `gen3` |
+| `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets, console admin over the link | `platform`, `wire`, `gen3`, `worker` |
+| `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
 | `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
 | `emu` | cgo libmgba wrapper and the console process loop | `wire` |
 | `wire` | Messages between console, worker and brain | nothing |

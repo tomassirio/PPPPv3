@@ -220,7 +220,8 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	f, url, _ := setup(t)
-	w := worker.New(t.TempDir(), bin)
+	data := t.TempDir()
+	w := worker.New(data, bin)
 	wctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { w.Link(wctx, url+"/worker", "s3cret"); close(done) }()
@@ -244,5 +245,97 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatal("no video and audio")
 		}
 	}
-	v.Close()
+
+	// Admin over the link: list, then restore, which parks the console and tells the player why.
+	if l := f.List(); len(l) != 1 || l[0].PibID != 3 || l[0].Viewers != 1 || l[0].State != "running" {
+		t.Fatalf("list = %+v", l)
+	}
+	if err := f.Restore(3, 7, 1000); !errors.Is(err, ErrNoSnapshot) {
+		t.Fatalf("restore of nothing: %v", err)
+	}
+	dir := filepath.Join(data, "states", "3", "7")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "1000.state"), []byte("sha-old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Restore(3, 7, 1000); err != nil {
+		t.Fatal(err)
+	}
+	for range v.C {
+	}
+	if v.reason != "Restored to an earlier save by an admin" {
+		t.Fatalf("reason = %q", v.reason)
+	}
+	snaps, err := f.Snapshots(3, 7)
+	if err != nil || len(snaps) != 3 { // the old one, the state it was in, the copy
+		t.Fatalf("snapshots = %+v %v", snaps, err)
+	}
+	if l := f.List(); len(l) != 0 {
+		t.Fatalf("still listed after restore: %+v", l)
+	}
+}
+
+func TestAdmin(t *testing.T) {
+	f, url, cart := setup(t)
+	if err := f.Restart(3); !errors.Is(err, ErrNotRunning) {
+		t.Fatalf("restart of nothing: %v", err)
+	}
+	if _, err := f.Snapshots(3, 7); !errors.Is(err, ErrNoWorker) {
+		t.Fatalf("snapshots without a worker: %v", err)
+	}
+	w := linkWorker(t, f, url, 1)
+	answer := func(want string, ans string) {
+		_, p := expect(t, w, wire.Admin)
+		if !strings.Contains(string(p), `"Op":"`+want+`"`) {
+			t.Fatalf("admin %s, want %s", p, want)
+		}
+		send(t, w, wire.Answer, 0, []byte(ans))
+	}
+	got := make(chan error, 1)
+	go func() { _, err := f.Snapshots(3, 7); got <- err }()
+	answer("snapshots", `{"Err":"no such snapshot"}`)
+	if err := <-got; !errors.Is(err, ErrNoSnapshot) {
+		t.Fatalf("err = %v", err)
+	}
+
+	v, _ := f.Watch(cart) // placed on w by the Snapshots above
+	expect(t, w, wire.Watch)
+	lists := make(chan []ConsoleInfo, 1)
+	go func() { lists <- f.List() }()
+	answer("list", `{"Data":[{"pibId":3,"state":"paused","viewers":0}]}`)
+	if l := <-lists; len(l) != 1 || l[0].Viewers != 1 || l[0].State != "paused" {
+		t.Fatalf("list = %+v", l)
+	}
+	send(t, w, wire.Dropped, 3, []byte("Restored to an earlier save by an admin"))
+	for range v.C {
+	}
+	if v.reason != "Restored to an earlier save by an admin" {
+		t.Fatalf("reason = %q", v.reason)
+	}
+}
+
+func TestAdminErrors(t *testing.T) {
+	h := AdminHandlers{F: New(), RunOf: func(context.Context, int64) (int64, error) { return 0, ErrNoCart }}
+	for _, tc := range []struct {
+		pib, stamp string
+		f          http.HandlerFunc
+		code       int
+	}{
+		{"x", "", h.Restart, 400},
+		{"3", "", h.Restart, 404},
+		{"3", "", h.Snapshots, 404},
+		{"3", "nope", h.Restore, 400},
+		{"3", "5", h.Restore, 404},
+	} {
+		r := httptest.NewRequest("POST", "/", nil)
+		r.SetPathValue("pib", tc.pib)
+		r.SetPathValue("stamp", tc.stamp)
+		w := httptest.NewRecorder()
+		tc.f(w, r)
+		if w.Code != tc.code {
+			t.Errorf("%+v: code = %d", tc, w.Code)
+		}
+	}
 }

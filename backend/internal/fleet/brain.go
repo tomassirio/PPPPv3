@@ -43,6 +43,10 @@ func New() *Fleet {
 type link struct {
 	out  chan []byte
 	kill context.CancelFunc
+	done <-chan struct{}
+
+	amu     sync.Mutex  // one Admin at a time
+	answers chan []byte // to the last Admin
 }
 
 func (l *link) send(k wire.Kind, pib int64, p []byte) {
@@ -62,10 +66,11 @@ type console struct {
 // Viewer gets a console's Video and Audio (and wire.Restarting) on C. C closes when the viewer is
 // dropped: it fell too far behind, or the console or its worker went.
 type Viewer struct {
-	C  <-chan wire.Msg
-	ch chan wire.Msg
-	f  *Fleet
-	c  *console
+	C      <-chan wire.Msg
+	ch     chan wire.Msg
+	f      *Fleet
+	c      *console
+	reason string // why C closed, for the player; set before it closes
 }
 
 // Watch places the Pib's console if it is not placed (least-loaded worker: fewest consoles) and adds
@@ -76,26 +81,9 @@ type Viewer struct {
 func (f *Fleet) Watch(cart Cart) (*Viewer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	c := f.consoles[cart.PibID]
+	c := f.place(cart.PibID)
 	if c == nil {
-		load := map[*link]int{}
-		for l := range f.links {
-			load[l] = 0
-		}
-		for _, c := range f.consoles {
-			load[c.l]++
-		}
-		var best *link
-		for l, n := range load {
-			if best == nil || n < load[best] {
-				best = l
-			}
-		}
-		if best == nil {
-			return nil, ErrNoWorker
-		}
-		c = &console{pib: cart.PibID, l: best, viewers: map[*Viewer]bool{}}
-		f.consoles[cart.PibID] = c
+		return nil, ErrNoWorker
 	}
 	if len(c.viewers) == 0 {
 		p, err := json.Marshal(cart)
@@ -110,6 +98,32 @@ func (f *Fleet) Watch(cart Cart) (*Viewer, error) {
 	v := &Viewer{C: ch, ch: ch, f: f, c: c}
 	c.viewers[v] = true
 	return v, nil
+}
+
+// place gives the Pib's console, placing it if it is not; nil without a worker. f.mu held.
+func (f *Fleet) place(pib int64) *console {
+	if c := f.consoles[pib]; c != nil {
+		return c
+	}
+	load := map[*link]int{}
+	for l := range f.links {
+		load[l] = 0
+	}
+	for _, c := range f.consoles {
+		load[c.l]++
+	}
+	var best *link
+	for l, n := range load {
+		if best == nil || n < load[best] {
+			best = l
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	c := &console{pib: pib, l: best, viewers: map[*Viewer]bool{}}
+	f.consoles[pib] = c
+	return c
 }
 
 // Press holds or releases a button ("a", "start", ...; see wire.Buttons).
@@ -162,7 +176,7 @@ func (f *Fleet) Stop(context.Context) {
 func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	l := &link{out: make(chan []byte, 1024), kill: cancel}
+	l := &link{out: make(chan []byte, 1024), kill: cancel, done: ctx.Done(), answers: make(chan []byte, 1)}
 	f.mu.Lock()
 	f.links[l] = true
 	f.mu.Unlock()
@@ -174,6 +188,7 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 			if c.l == l {
 				delete(f.consoles, pib)
 				for v := range c.viewers {
+					v.reason = "The console's worker went away: play again to start it elsewhere"
 					f.drop(v)
 				}
 			}
@@ -210,10 +225,16 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 			f.mu.Lock()
 			if c := f.consoles[pib]; c != nil && c.l == l {
 				for v := range c.viewers {
+					v.reason = string(p)
 					f.drop(v)
 				}
 			}
 			f.mu.Unlock()
+		case wire.Answer:
+			select {
+			case l.answers <- p:
+			default:
+			}
 		case wire.Progress:
 			var pr worker.Progress
 			if err := json.Unmarshal(p, &pr); err != nil {

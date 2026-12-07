@@ -30,6 +30,10 @@ One binary WebSocket message per `wire` message, wrapped: `[kind][pib u64 LE][pa
 | `Restarting` '!' | worker → brain | the console crashed and comes back |
 | `Dropped` 'D' | worker → brain | the worker's viewer was dropped (link too slow, console gave up): the brain drops its viewers |
 | `Progress` 'g' | worker → brain | `{run, snapshot, events}` JSON (pib 0) → `fleet.OnProgress` → feed |
+| `Admin` 'Z' | brain → worker | `{op, run, stamp}`: list, restart, snapshots, restore (the admin page) |
+| `Answer` 'z' | worker → brain | `{err, data}` to the last `Admin` (one at a time per link) |
+
+`Dropped` carries the reason for the player ("Restored to an earlier save by an admin").
 
 On the worker, the brain's interest in a Pib is one local `Viewer`: `Watch` makes it, `Unwatch`
 closes it, so F5's lifecycle (pause after 2 min, park after 1 h unwatched) runs unchanged.
@@ -49,6 +53,9 @@ closes it, so F5's lifecycle (pause after 2 min, park after 1 h unwatched) runs 
   `go run ./cmd/pppp3 brain` alone still plays.
 - **Files:** workers mount the NAS PVC like the brain (`data` values, subPath `data`): saves and
   states stay at `/data/{saves,states}`; ROMs stay brain-only and travel in `Watch`.
+- **Admin (F5's console list):** `List` asks every worker; `Restart` the Pib's; `Snapshots` and
+  `Restore` place the Pib first if it is not, and ask that worker, so a restore parks the console
+  wherever it runs and the next play boots on the same worker from the restored state.
 - **Metrics:** workers serve `/healthz` and `/metrics` (consoles by state, crashes, writes, stream
   bytes); the brain keeps `pppp_viewers` and adds `pppp_workers`.
 - **Modules:** `worker` may import `platform`, `wire`, `gen3`; `fleet` may also import `worker`

@@ -31,8 +31,10 @@ const (
 	Press      Kind = 'b' // brain → worker: [down 0/1][button name]
 	Unwatch    Kind = 'w' // brain → worker: the brain's last viewer left
 	Restarting Kind = '!' // worker → brain: the console crashed and comes back
-	Dropped    Kind = 'D' // worker → brain: the worker stopped watching (fell behind, gave up)
+	Dropped    Kind = 'D' // worker → brain: the worker stopped watching; payload: why, for the player (may be empty)
 	Progress   Kind = 'g' // worker → brain: {run, snapshot, events} JSON, pib 0
+	Admin      Kind = 'Z' // brain → worker: {op, run, stamp} JSON (op: list, restart, snapshots, restore)
+	Answer     Kind = 'z' // worker → brain: {err, data} JSON, to the last Admin
 )
 
 // Buttons are the GBA key bits Keys carries, by the names browsers send.

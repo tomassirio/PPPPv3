@@ -23,6 +23,39 @@ type Progress struct {
 	Events   []gen3.Event
 }
 
+// AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
+type AdminAsk struct {
+	Op         string // list, restart, snapshots, restore
+	Run, Stamp int64
+}
+type AdminAnswer struct {
+	Err  string
+	Data json.RawMessage
+}
+
+func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
+	var data any
+	var err error
+	switch a.Op {
+	case "list":
+		data = f.List()
+	case "restart":
+		err = f.Restart(pib)
+	case "snapshots":
+		data = f.Snapshots(pib, a.Run)
+	case "restore":
+		err = f.Restore(pib, a.Run, a.Stamp)
+	default:
+		err = fmt.Errorf("unknown admin op %q", a.Op)
+	}
+	var ans AdminAnswer
+	if err != nil {
+		ans.Err = err.Error()
+	}
+	ans.Data, _ = json.Marshal(data)
+	return ans
+}
+
 // Link connects to the brain's worker socket at url and serves it until ctx ends; it sets
 // OnProgress, so call it before the first Watch. When the link goes, every console is parked (a
 // state each) before it connects again: the brain places those Pibs anew, so none runs twice.
@@ -109,7 +142,7 @@ func (f *Fleet) serve(ctx context.Context, url, secret string, cur *atomic.Point
 		}
 		mu.Unlock()
 		if ours {
-			_ = ws.Write(ctx, websocket.MessageBinary, wire.Pack(wire.Dropped, pib, nil))
+			_ = ws.Write(ctx, websocket.MessageBinary, wire.Pack(wire.Dropped, pib, []byte(v.reason)))
 		}
 	}
 
@@ -146,6 +179,16 @@ func (f *Fleet) serve(ctx context.Context, url, secret string, cur *atomic.Point
 			if v != nil && len(p) > 0 {
 				v.Press(string(p[1:]), p[0] == 1)
 			}
+		case wire.Admin:
+			var a AdminAsk
+			if err := json.Unmarshal(p, &a); err != nil {
+				mu.Unlock()
+				return fmt.Errorf("admin: %w", err)
+			}
+			go func() { // a Restore writes states: the link keeps going meanwhile
+				b, _ := json.Marshal(f.admin(pib, a))
+				_ = ws.Write(ctx, websocket.MessageBinary, wire.Pack(wire.Answer, pib, b))
+			}()
 		case wire.Unwatch:
 			if v != nil {
 				delete(watching, pib)

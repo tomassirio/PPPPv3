@@ -1,0 +1,133 @@
+package fleet
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/wire"
+	"github.com/tomassirio/PPPPv3/backend/internal/worker"
+)
+
+// The admin's view of the consoles: each call goes over the link to the worker that runs them.
+type (
+	ConsoleInfo = worker.ConsoleInfo
+	Snapshot    = worker.Snapshot
+)
+
+var (
+	ErrNotRunning = worker.ErrNotRunning
+	ErrNoSnapshot = worker.ErrNoSnapshot
+)
+
+// List is every console on every worker, by Pib, with the brain's viewers.
+func (f *Fleet) List() []ConsoleInfo {
+	f.mu.Lock()
+	links := make([]*link, 0, len(f.links))
+	for l := range f.links {
+		links = append(links, l)
+	}
+	f.mu.Unlock()
+	out := []ConsoleInfo{}
+	for _, l := range links {
+		var part []ConsoleInfo
+		if err := l.ask(0, worker.AdminAsk{Op: "list"}, &part); err != nil {
+			slog.Warn("console list: a worker did not answer", "err", err)
+			continue
+		}
+		out = append(out, part...)
+	}
+	f.mu.Lock()
+	for i := range out {
+		out[i].Viewers = 0
+		if c := f.consoles[out[i].PibID]; c != nil {
+			out[i].Viewers = len(c.viewers)
+		}
+	}
+	f.mu.Unlock()
+	slices.SortFunc(out, func(a, b ConsoleInfo) int { return cmp.Compare(a.PibID, b.PibID) })
+	return out
+}
+
+// Restart kills the Pib's console process; its worker boots a new one from the newest state.
+func (f *Fleet) Restart(pib int64) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "restart"}, nil)
+}
+
+// Snapshots lists a run's states, newest first, as the Pib's worker sees them (it is placed for this).
+func (f *Fleet) Snapshots(pib, run int64) ([]Snapshot, error) {
+	l, err := f.linkOf(pib)
+	if err != nil {
+		return nil, err
+	}
+	var out []Snapshot
+	err = l.ask(pib, worker.AdminAsk{Op: "snapshots", Run: run}, &out)
+	return out, err
+}
+
+// Restore makes the state stamp the run's newest on the Pib's worker, which parks a running console
+// first; the Pib's viewers are dropped with the reason (see worker.Fleet.Restore).
+func (f *Fleet) Restore(pib, run, stamp int64) error {
+	l, err := f.linkOf(pib)
+	if err != nil {
+		return err
+	}
+	return l.ask(pib, worker.AdminAsk{Op: "restore", Run: run, Stamp: stamp}, nil)
+}
+
+// linkOf places the Pib if it is not, so the next Watch goes to the worker an admin acted on.
+func (f *Fleet) linkOf(pib int64) (*link, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.place(pib)
+	if c == nil {
+		return nil, ErrNoWorker
+	}
+	return c.l, nil
+}
+
+// ask sends an Admin and waits for its Answer, decoded into out (nil: none expected).
+func (l *link) ask(pib int64, a worker.AdminAsk, out any) error {
+	l.amu.Lock()
+	defer l.amu.Unlock()
+	select { // a late answer to an earlier ask is stale
+	case <-l.answers:
+	default:
+	}
+	b, _ := json.Marshal(a)
+	l.send(wire.Admin, pib, b)
+	var p []byte
+	select {
+	case p = <-l.answers:
+	case <-l.done:
+		return ErrNoWorker
+	case <-time.After(30 * time.Second):
+		return errors.New("the worker did not answer")
+	}
+	var ans worker.AdminAnswer
+	if err := json.Unmarshal(p, &ans); err != nil {
+		return err
+	}
+	switch ans.Err {
+	case "":
+	case ErrNotRunning.Error():
+		return ErrNotRunning
+	case ErrNoSnapshot.Error():
+		return ErrNoSnapshot
+	default:
+		return errors.New(ans.Err)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(ans.Data, out)
+}

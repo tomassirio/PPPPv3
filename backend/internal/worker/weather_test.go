@@ -52,17 +52,21 @@ func TestTurfWeatherHold(t *testing.T) {
 		pausedBefore, pauseDuring bool
 		want                      []wire.Kind
 	}{
-		{"watched", false, false, []wire.Kind{wire.Pause, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Poke, wire.Resume}},
-		{"lifecycle paused it meanwhile", false, true, []wire.Kind{wire.Pause, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Poke}},
+		{"watched", false, false, []wire.Kind{wire.Pause, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Poke, wire.Resume}},
+		{"lifecycle paused it meanwhile", false, true, []wire.Kind{wire.Pause, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Poke}},
 		{"paused already", true, false, nil},
 	} {
-		b1, b2 := make([]byte, 0x16A0), make([]byte, 0xB0)
+		// gen3's save1Len and save2Len: SaveBlock2's read overlaps SaveBlock1, so read tries SaveBlock1 first.
+		b1, b2 := make([]byte, 0x1AA0), make([]byte, 0xD00)
 		b1[5], b1[0x2E] = 19, gen3.WeatherSunny  // Route 104, its own weather
 		copy(b2, []byte{0xC7, 0xBB, 0xD3, 0xFF}) // "MAY"
 		read := func(addr, n uint32) []byte {
-			for base, b := range map[uint32][]byte{save1: b1, save2: b2} {
-				if addr >= base && addr+n <= base+uint32(len(b)) {
-					return b[addr-base : addr-base+n]
+			for _, m := range []struct {
+				base uint32
+				b    []byte
+			}{{save1, b1}, {save2, b2}} {
+				if addr >= m.base && addr+n <= m.base+uint32(len(m.b)) {
+					return m.b[addr-m.base : addr-m.base+n]
 				}
 			}
 			return make([]byte, n)

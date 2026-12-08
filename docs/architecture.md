@@ -32,7 +32,7 @@ the map below is where things go, not a list of empty folders to create.
 | `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, turf weather writes, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
 | `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
 | `turf` | Zones' points ledger, the daily tick (21:00 Buenos Aires by default; `PPPP_TURF_TICK`, `PPPP_TURF_TZ`) (decay, holders, the week), each zone's look at the tick, each side's strength and handicap, the turf and team APIs | `platform`, `gen3`, `runs`, `pibs` |
-| `ground` | What Pibs share on the map: positions (the consoles' `Where` stream, in memory), ghosts per map key, the ghosts' sprite sheets cut from the cartridges in memory; later notes, stains, footprints | `platform`, `gen3`, `runs`, `pibs`, `carts` |
+| `ground` | What Pibs share on the map: positions (the consoles' `Where` stream, in memory), ghosts per map key, the ghosts' sprite sheets cut from the cartridges in memory, dev ghosts (`PPPP_DEV_TOOLS`); later notes, stains, footprints | `platform`, `gen3`, `runs`, `pibs`, `carts` |
 | `emu` | cgo libmgba wrapper and the console process loop | `wire` |
 | `wire` | Messages between console, worker and brain (Where: a watched player's position) | nothing |
 | `gen3` | Pure Gen 3 RAM, save and ROM reader; Hoenn zones, the map-to-zone and map key tables, turf weather, the player's position (Where), the per-revision ROM table (player sprite sheets) | nothing |

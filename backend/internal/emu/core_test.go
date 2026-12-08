@@ -67,6 +67,10 @@ func TestBootEveryROM(t *testing.T) {
 			if got := k.Peek(0x080000A0, 12); string(got) != string(rom[0xA0:0xAC]) {
 				t.Fatalf("peek ROM title = %q, want %q", got, rom[0xA0:0xAC])
 			}
+			k.Poke(0x0203FF00, []byte{1, 2, 3}) // EWRAM no game uses (pret .sym files)
+			if got := k.Peek(0x0203FF00, 3); string(got) != "\x01\x02\x03" {
+				t.Fatalf("poke then peek = %v", got)
+			}
 		})
 	}
 }

@@ -22,6 +22,7 @@ const (
 	Resume    Kind = 'r' // brain → console: run again
 	Peek      Kind = 'Q' // brain → console: copy memory: address, length (two u32 LE)
 	Peeked    Kind = 'q' // console → brain: the bytes asked by the last Peek
+	Poke      Kind = 'M' // worker → console: write memory: [address u32 LE][length u32 LE][bytes], repeated; applied between two frames, no answer
 	Ready     Kind = 'R' // console → brain: booted, frames follow
 	Video     Kind = 'V' // console → brain: an encoded frame
 	Audio     Kind = 'A' // console → brain: s16le mono samples
@@ -29,9 +30,10 @@ const (
 	// Link only (brain ⇄ worker), next to KeyFrame, Video and Audio:
 	Watch      Kind = 'W' // brain → worker: the cart (JSON, ROM included); the brain has a viewer
 	Press      Kind = 'b' // brain → worker: [down 0/1][button name]
+	Looks      Kind = 'L' // brain → worker: {\"<zone>\":\"magma\"|\"aqua\"} JSON, pib 0: held, not contested at the last tick
 	Unwatch    Kind = 'w' // brain → worker: the brain's last viewer left
 	Restarting Kind = '!' // worker → brain: the console crashed and comes back
-	Toast      Kind = 't' // brain → play socket: {"toast":...} JSON for the player; never on a link
+	Toast      Kind = 't' // brain → play socket: {"toast":...} or {"zone","name","look"} JSON for the player; never on a link
 	Dropped    Kind = 'D' // worker → brain: the worker stopped watching; payload: why, for the player (may be empty)
 	Progress   Kind = 'g' // worker → brain: {run, snapshot, events} JSON, pib 0
 	Admin      Kind = 'Z' // brain → worker: {op, run, stamp} JSON (op: list, restart, snapshots, restore, end)

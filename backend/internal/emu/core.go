@@ -47,6 +47,9 @@ static void pppp_free(struct mCore* c) { c->deinit(c); }
 static void pppp_peek(struct mCore* c, uint32_t addr, uint32_t n, uint8_t* out) {
 	for (uint32_t i = 0; i < n; i++) out[i] = c->busRead8(c, addr + i);
 }
+static void pppp_poke(struct mCore* c, uint32_t addr, uint32_t n, const uint8_t* in) {
+	for (uint32_t i = 0; i < n; i++) c->busWrite8(c, addr + i, in[i]);
+}
 */
 import "C"
 
@@ -143,6 +146,13 @@ func (k *Core) Peek(addr, n uint32) []byte {
 		C.pppp_peek(k.c, C.uint32_t(addr), C.uint32_t(n), (*C.uint8_t)(unsafe.Pointer(&b[0])))
 	}
 	return b
+}
+
+// Poke writes b into the GBA's memory map at addr, as the CPU would. Meant for RAM.
+func (k *Core) Poke(addr uint32, b []byte) {
+	if len(b) > 0 {
+		C.pppp_poke(k.c, C.uint32_t(addr), C.uint32_t(len(b)), (*C.uint8_t)(unsafe.Pointer(&b[0])))
+	}
 }
 
 func (k *Core) Close() {

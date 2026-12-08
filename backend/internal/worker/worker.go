@@ -115,12 +115,11 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	v := &Viewer{C: ch, ch: ch, c: c}
 	c.mu.Lock()
 	c.viewers[v] = true
-	resume := c.paused && !c.holding // a turfWeather hold resumes it when done
+	if c.paused && !c.holding { // a turfWeather hold resumes it when done
+		c.sendLocked(wire.Resume, nil) // under c.mu: a hold's Pause cannot slip in before it
+	}
 	c.paused = false
 	c.mu.Unlock()
-	if resume {
-		c.send(wire.Resume, nil)
-	}
 	c.send(wire.KeyFrame, nil) // the new viewer starts from a whole frame
 	return v
 }
@@ -258,6 +257,17 @@ func (c *console) send(k wire.Kind, p []byte) {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
 	_ = wire.Write(conn, k, p)
+}
+
+// sendLocked is send for a caller holding c.mu (lock order c.mu, then wmu), so that the decision
+// and the message cannot be split by another sender.
+func (c *console) sendLocked(k wire.Kind, p []byte) {
+	if c.conn == nil {
+		return
+	}
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	_ = wire.Write(c.conn, k, p)
 }
 
 func (c *console) broadcast(m wire.Msg) {

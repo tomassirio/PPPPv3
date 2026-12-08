@@ -1,6 +1,9 @@
 package gen3
 
-import "testing"
+import (
+	"encoding/binary"
+	"testing"
+)
 
 func TestTurfWeather(t *testing.T) {
 	looks := map[string]string{"route-104": "magma", "route-103": "aqua", "route-119": "aqua", "littleroot": "magma"}
@@ -68,7 +71,11 @@ func TestSetWeather(t *testing.T) {
 		}
 
 		drawing[0], drawing[2], drawing[3] = 7, WeatherRain, WeatherRain // drawn already: only the saved weather
-		if ws, ok := SetWeather(g, m.read, WeatherRain); !ok || len(ws) != 1 || ws[0].Data[0] != WeatherRain {
+		save1 := uint32(rsSave1)
+		if g == Emerald {
+			save1 = binary.LittleEndian.Uint32(m.read(eSave1, 4))
+		}
+		if ws, ok := SetWeather(g, m.read, WeatherRain); !ok || len(ws) != 1 || ws[0].Addr != save1+savedWeather || ws[0].Data[0] != WeatherRain {
 			t.Fatalf("%s: settled rain: %+v %v", g, ws, ok)
 		}
 

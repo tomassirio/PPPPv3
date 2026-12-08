@@ -40,6 +40,9 @@ func turfWant(g gen3.Game, s gen3.Snapshot, looks map[string]string, mine wrote)
 // stands in away from rain may leave the rain loop playing until the next map change.
 // ponytail: mine lives in watchGame: a new worker forgets it, and a turf weather left in a state
 // stays (not sunny, not ours) until the Pib changes map.
+// ponytail: mine survives map changes, so Emerald's post-game abnormal drought (Routes 114, 115,
+// 116, 118) on a map where we last wrote drought is taken for ours, and a later flip overwrites it.
+// Rare and cosmetic; resetting mine on a map change fixes it, but then flips apply only on re-entry.
 func (c *console) turfWeather(s gen3.Snapshot, looks map[string]string, mine wrote) wrote {
 	g := c.cart.Game
 	if _, due := turfWant(g, s, looks, mine); !due {
@@ -83,9 +86,7 @@ func (c *console) unhold() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.holding = false
-	if !c.paused && c.conn != nil {
-		c.wmu.Lock()
-		_ = wire.Write(c.conn, wire.Resume, nil)
-		c.wmu.Unlock()
+	if !c.paused {
+		c.sendLocked(wire.Resume, nil)
 	}
 }

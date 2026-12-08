@@ -72,11 +72,15 @@
 
 	function press(b: Button, down: boolean) {
 		speaker.start(); // sound may start only from a gesture
-		if (composing) return void (down && composer?.button(b));
-		if (boxFocus) return void (down && box?.button(b));
-		if (b === 'r' && boxOpen) return void (down && (boxFocus = true)); // R does nothing in Hoenn's overworld
-		holdA.press(b, down);
-		send(b, down);
+		if (!down) {
+			holdA.press(b, false);
+			return send(b, false); // a release always reaches the game: nothing stays held behind the box or the composer
+		}
+		if (composing) return void composer?.button(b);
+		if (boxFocus) return void box?.button(b);
+		if (b === 'r' && boxOpen) return void (boxFocus = true); // R does nothing in Hoenn's overworld
+		holdA.press(b, true);
+		send(b, true);
 	}
 
 	// Space toggles fast mode (the console runs 4 frames a tick); it is always off on a fresh socket.
@@ -157,7 +161,7 @@
 			}
 		});
 		const poll = setInterval(loadProgress, 30_000);
-		const offKeys = listenKeyboard((b, down) => composing || press(b, down)); // the composer reads the keyboard itself
+		const offKeys = listenKeyboard((b, down) => (composing && down) || press(b, down)); // the composer reads the keyboard itself
 		const space = (e: KeyboardEvent) => {
 			if (e.code !== 'Space' || composing || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest?.('a, input, dialog, button:not(.pad button)')) return;
 			e.preventDefault();

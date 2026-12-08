@@ -66,7 +66,7 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 }
 
 // Link connects to the brain's worker socket at url and serves it until ctx ends; it sets
-// OnProgress and OnWhere, so call it before the first Watch. When the link goes, every console is parked (a
+// OnProgress, OnWhere and OnReplay, so call it before the first Watch. When the link goes, every console is parked (a
 // state each) before it connects again: the brain places those Pibs anew, so none runs twice.
 func (f *Fleet) Link(ctx context.Context, url, secret string) {
 	var cur atomic.Pointer[websocket.Conn]
@@ -89,6 +89,15 @@ func (f *Fleet) Link(ctx context.Context, url, secret string) {
 		wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.Where, pib, p))
+	}
+	f.OnReplay = func(pib int64, gif []byte) {
+		ws := cur.Load()
+		if ws == nil {
+			return // between links: that replay is lost, the stain shows without one
+		}
+		wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.Replay, pib, gif))
 	}
 	for {
 		err := f.serve(ctx, url, secret, &cur)

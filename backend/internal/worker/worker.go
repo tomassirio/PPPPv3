@@ -57,6 +57,8 @@ type Fleet struct {
 	// OnWhere, if set, gets where a watched console's player stands: on every change, and every
 	// whereBeat otherwise (see watchWhere). It must not block for long.
 	OnWhere func(pib, run int64, w gen3.Where)
+	// OnReplay, if set, gets a watched console's last 5 s as a GIF after a blackout (see replay).
+	OnReplay func(pib int64, gif []byte)
 
 	dataDir, self string
 	mu            sync.Mutex
@@ -109,7 +111,7 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 		c = nil
 	}
 	if c == nil {
-		c = &console{f: f, cart: cart, alone: time.Now(), viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), peeked: make(chan []byte, 1), stop: make(chan struct{})}
+		c = &console{f: f, cart: cart, alone: time.Now(), viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), peeked: make(chan []byte, 1), replays: make(chan []byte, 1), stop: make(chan struct{})}
 		f.consoles[cart.PibID] = c
 		f.wg.Add(1)
 		go c.supervise()
@@ -212,6 +214,9 @@ type console struct {
 	pmu    sync.Mutex // one Peek at a time; taken before c.mu, never under it
 	peeked chan []byte
 	smu    sync.Mutex // held while a state is written: none is written once halted
+
+	rmu     sync.Mutex // one Replay at a time
+	replays chan []byte
 }
 
 func (c *console) active() bool {
@@ -434,6 +439,11 @@ func (c *console) run() error {
 			case c.peeked <- p:
 			default:
 			}
+		case wire.Replay:
+			select {
+			case c.replays <- p:
+			default:
+			}
 		}
 	}
 }
@@ -554,6 +564,9 @@ func (c *console) watchGame() {
 		var ev []gen3.Event
 		if have {
 			ev = gen3.Diff(last, s)
+		}
+		if blackedOut(ev) {
+			go c.replay() // the ring holds the battle's last seconds: ask before it rolls on
 		}
 		last, have = s, true
 		mine = c.turfWeather(s, c.f.looksNow(), mine)

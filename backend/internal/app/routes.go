@@ -2,15 +2,19 @@ package app
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/chat"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 )
@@ -34,6 +38,9 @@ type handlers struct {
 	turf   turf.Handlers
 	ground ground.Handlers
 	live   http.HandlerFunc
+	chat   chat.Handlers
+	me     pibs.Handlers
+	alerts alerts.Handlers
 	system system
 
 	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
@@ -83,17 +90,30 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /ws/live", h.live)
 	signedIn("GET /api/v1/sprites/{game}/{sheet}", h.ground.Sprite) // {sheet}: brendan.png or may.png
 
+	// The bell and email alerts
+	signedIn("GET /api/v1/alerts", h.alerts.List)                 // ?before=<id>: newest first, with the unread count
+	signedIn("POST /api/v1/alerts/read", h.alerts.Read)           // {"upTo": id}
+	signedIn("PUT /api/v1/me/email-alerts", h.alerts.EmailAlerts) // {"on": true}
+
 	// Notes on the ground (the live socket's "ground" brings them)
 	signedIn("GET /api/v1/notes/words", h.ground.NoteWords)
-	signedIn("POST /api/v1/notes", h.ground.LeaveNote)          // {phrase, cat, word, conj?, phrase2?, cat2?, word2?, scope}
-	signedIn("DELETE /api/v1/notes/{id}", h.ground.RemoveNote)  // the author or an admin
-	signedIn("POST /api/v1/notes/{id}/good", h.ground.GoodNote) // not your own; again changes nothing
+	signedIn("POST /api/v1/notes", notMuted(h.ground.LeaveNote)) // {phrase, cat, word, conj?, phrase2?, cat2?, word2?, scope}
+	signedIn("DELETE /api/v1/notes/{id}", h.ground.RemoveNote)   // the author or an admin
+	signedIn("POST /api/v1/notes/{id}/good", h.ground.GoodNote)  // not your own; again changes nothing
 
 	// Dev tools (PPPP_DEV_TOOLS=true only)
 	if h.devTools {
 		signedIn("POST /api/v1/dev/ghosts", h.ground.AddBot) // {game, gender, side, group, num, x, y, gait, walk}
 		signedIn("DELETE /api/v1/dev/ghosts", h.ground.ClearBots)
 	}
+
+	// Chat (sending is HTTP; lines arrive on /ws/live)
+	signedIn("GET /api/v1/chat", h.chat.History)        // ?ch=team|all|dm&with=<pib>&before=<id>: 50, newest first
+	signedIn("GET /api/v1/chat/dms", h.chat.DMs)        // conversations: the other Pib and the last line
+	signedIn("POST /api/v1/chat", h.chat.Post)          // {"ch": "dm", "to": "JO", "text": "hi"} → 201 the line
+	signedIn("DELETE /api/v1/chat/{id}", h.chat.Delete) // own line, or any by an admin
+	signedIn("GET /api/v1/people", h.chat.People)       // every Pib: handle, name, side, online (@ list, DMs)
+	signedIn("PUT /api/v1/me/handle", h.me.SetHandle)   // {"handle": "JO"}
 
 	// Workers: in-cluster only (not proxied), behind PPPP_WORKER_SECRET
 	open("GET "+workerLink, h.play.Worker)
@@ -108,6 +128,7 @@ func routes(h handlers) *http.ServeMux {
 	admin("POST /api/v1/admin/consoles/{pib}/restart", h.fleet.Restart)
 	admin("GET /api/v1/admin/consoles/{pib}/snapshots", h.fleet.Snapshots) // of the Pib's current run, newest first
 	admin("POST /api/v1/admin/consoles/{pib}/snapshots/{stamp}/restore", h.fleet.Restore)
+	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute) // {"for": "10m" | "1h" | "24h" | "0"}
 
 	return mux
 }
@@ -118,4 +139,15 @@ func workerRoutes() *http.ServeMux {
 	mux.HandleFunc("GET /healthz", system{}.Health)
 	mux.Handle("GET /metrics", promhttp.Handler())
 	return mux
+}
+
+// notMuted refuses a muted Pib as chat does (403 with the mute's end): muted Pibs leave no notes.
+func notMuted(f http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if p := meOf(r.Context()); p.Muted(time.Now()) {
+			web.JSON(w, http.StatusForbidden, map[string]any{"error": "you are muted", "until": p.MutedUntil})
+			return
+		}
+		f(w, r)
+	}
 }

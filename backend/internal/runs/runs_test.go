@@ -191,3 +191,35 @@ func TestSwitch(t *testing.T) {
 		t.Fatalf("emerald as aqua: %+v %v", em2, err)
 	}
 }
+
+func TestOnSide(t *testing.T) {
+	ctx := context.Background()
+	s, ps, _ := newService(t, "ruby", "sapphire", "emerald")
+	strength := fixed(s, 100, 100)
+	a, _ := ps.Ensure(ctx, "a@x.io", "a")
+	b, _ := ps.Ensure(ctx, "b@x.io", "b")
+	c, _ := ps.Ensure(ctx, "c@x.io", "c")
+	for _, st := range []struct {
+		pib  int64
+		side runs.Side
+		game carts.Game
+	}{{a.ID, "", carts.GameRuby}, {b.ID, "", carts.GameSapphire}, {c.ID, runs.Magma, carts.GameEmerald}} {
+		if _, err := s.Start(ctx, st.pib, st.side, st.game); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := s.OnSide(ctx, runs.Magma); err != nil || len(got) != 2 || got[0] != a.ID || got[1] != c.ID {
+		t.Fatalf("magma = %v %v", got, err)
+	}
+	// Only the active run counts: a switches to Sapphire (Aqua is weaker) and fights for Aqua now.
+	strength[runs.Aqua] = 90
+	if _, err := s.Switch(ctx, a.ID, carts.GameSapphire, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.OnSide(ctx, runs.Magma); len(got) != 1 || got[0] != c.ID {
+		t.Fatalf("magma after the switch = %v", got)
+	}
+	if got, _ := s.OnSide(ctx, runs.Aqua); len(got) != 2 || got[0] != a.ID || got[1] != b.ID {
+		t.Fatalf("aqua = %v", got)
+	}
+}

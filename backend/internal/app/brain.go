@@ -17,8 +17,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/chat"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -57,8 +59,16 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err := turf.SetTick(cfg.TurfTick, cfg.TurfTZ); err != nil {
 		return err
 	}
+	hub := live.New()
+	mailer := alerts.Mailer{On: cfg.MailEnabled, Host: cfg.MailHost, Port: cfg.MailPort,
+		Username: cfg.MailUsername, Password: cfg.MailPassword, From: cfg.MailFrom}
+	go mailer.LogCheck() // the start check: logs, never stops the brain
+	alertsSvc := alerts.New(db, pibsSvc, hub.Send)
+	alertsSvc.Send, alertsSvc.Link, alertsSvc.Every, alertsSvc.Retention = mailer.Send, cfg.PublicURL, cfg.MailEvery, cfg.AlertsRetention
+	go alertsSvc.Loop(ctx)
 	turfSvc := turf.New(db, runsSvc, pibsSvc)
 	runsSvc.Strength = turfSvc.Strength
+	turfSvc.OnFlip = flipAlerts(runsSvc, alertsSvc) // "Aqua took Route 104" to the side that held it
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	turfSvc.OnLooks = consoles.SetLooks // zone looks: turf weather in the games, the tint on /play
@@ -68,12 +78,19 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	go turfSvc.Loop(ctx)
 	feedSvc := feed.New(db)
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify)
-	hub := live.New()
 	groundSvc := ground.New(hub.Send, cartsSvc)
 	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
 	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts: the consoles' positions, pushed on /ws/live
+	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
+		MassEvery: cfg.MassMentionEvery, Retention: cfg.ChatRetention})
+	chatSvc.Send, chatSvc.Online, chatSvc.Near = hub.Send, hub.Online, groundSvc.Near // lines out on /ws/live; say reaches the map
+	ping := mentionAlerts(alertsSvc)                                                  // DMs and mentions ring the bell
+	chatSvc.OnPing = func(ctx context.Context, pib int64, kind string, l chat.Line) {
+		ping(ctx, pib, kind, l.From.Handle, string(l.Ch), l.Text, l.ID)
+	}
+	go chatSvc.Loop(ctx)
 	secret, local := cfg.WorkerSecret, make(chan error, 1)
 	if secret == "" { // local dev: one worker in this process, over the same link
 		secret = rand.Text()
@@ -118,12 +135,15 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
 			if err == nil { // the play socket opens: ground learns who this Pib's ghost is
 				me, _ := auth.Current(ctx)
-				groundSvc.Playing(me.ID, ground.Who{Handle: tagOf(me.Name), Side: string(run.Side), Game: cart.Game})
+				groundSvc.Playing(me.ID, ground.Who{Handle: me.Handle, Side: string(run.Side), Game: cart.Game})
 			}
 			return cart, err
 		}, Secret: secret},
-		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc)),
+		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc, cfg.ChatMaxLen)),
+		chat:   chat.Handlers{S: chatSvc, Me: meOf},
+		me:     pibs.Handlers{S: pibsSvc, PibOf: pibOf},
 		ground: ground.Handlers{S: groundSvc, N: notesSvc, PibOf: pibOf, Admin: isAdmin},
+		alerts: alerts.Handlers{S: alertsSvc, PibOf: pibOf},
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)
@@ -209,6 +229,12 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, notify func
 func pibOf(ctx context.Context) int64 {
 	p, _ := auth.Current(ctx)
 	return p.ID
+}
+
+// meOf is the signed-in Pib; only used behind auth.Required.
+func meOf(ctx context.Context) pibs.Pib {
+	p, _ := auth.Current(ctx)
+	return p
 }
 
 // cartOf is what the Pib's console boots: their run's cartridge, patched; and the run.

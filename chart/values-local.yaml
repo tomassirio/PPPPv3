@@ -6,6 +6,7 @@ brain:
   devLogin: true # http://127.0.0.1:8083/api/v1/auth/dev?email=you@example.com
   settings:
     PPPP_DEV_TOOLS: "true" # /api/v1/dev: fake ghosts on the map (backend/internal/ground/dev.go)
+    PPPP_MAIL_ENABLED: "false" # no Brevo key in Docker Desktop: digests are only logged
 worker:
   replicas: 1 # one node
 data: { existingClaim: "" } # emptyDirs: upload the ROMs again after a brain restart; states die with the worker

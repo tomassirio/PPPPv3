@@ -113,3 +113,14 @@ func TestHandlerFellBehind(t *testing.T) {
 		}
 	}
 }
+func TestOnline(t *testing.T) {
+	h := New()
+	ch := h.join(7)
+	if !h.Online(7) || h.Online(8) {
+		t.Fatal("online wrong while joined")
+	}
+	h.leave(7, ch)
+	if h.Online(7) {
+		t.Fatal("online after leaving")
+	}
+}

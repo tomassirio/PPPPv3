@@ -58,6 +58,7 @@ type Fleet struct {
 	dataDir, self string
 	mu            sync.Mutex
 	consoles      map[int64]*console // by Pib
+	looks         map[string]string  // zone → "magma"/"aqua", from the brain (SetLooks)
 	wg            sync.WaitGroup
 
 	pauseAfter, parkAfter, lifeEvery time.Duration
@@ -67,6 +68,20 @@ type Fleet struct {
 func New(dataDir, self string) *Fleet {
 	return &Fleet{dataDir: dataDir, self: self, consoles: map[int64]*console{},
 		pauseAfter: pauseAfter, parkAfter: parkAfter, lifeEvery: lifeEvery}
+}
+
+// SetLooks takes the zones' looks from the brain (zone id → "magma" or "aqua": held, not contested
+// at the last tick). Every console draws turf weather from them at its next read.
+func (f *Fleet) SetLooks(looks map[string]string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.looks = looks
+}
+
+func (f *Fleet) looksNow() map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.looks // replaced whole, never changed: safe to read after the lock
 }
 
 // Viewer gets a console's Video and Audio (and Restarting) on C. C closes when the viewer is
@@ -100,10 +115,10 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	v := &Viewer{C: ch, ch: ch, c: c}
 	c.mu.Lock()
 	c.viewers[v] = true
-	wasPaused := c.paused
+	resume := c.paused && !c.holding // a turfWeather hold resumes it when done
 	c.paused = false
 	c.mu.Unlock()
-	if wasPaused {
+	if resume {
 		c.send(wire.Resume, nil)
 	}
 	c.send(wire.KeyFrame, nil) // the new viewer starts from a whole frame
@@ -181,6 +196,7 @@ type console struct {
 	viewers    map[*Viewer]bool
 	alone      time.Time // since when it has had no viewer
 	paused     bool
+	holding    bool // turfWeather paused it for a write (see unhold)
 	keys       uint16
 	pressed    time.Time // the last key down, for active
 	conn       net.Conn  // nil while (re)starting
@@ -477,12 +493,14 @@ func (c *console) peek(addr, n uint32) []byte {
 	}
 }
 
-// watchGame reads the game every readEvery and reports progress (see Fleet.OnProgress).
+// watchGame reads the game every readEvery, keeps turf weather on it and reports progress (see
+// Fleet.OnProgress).
 func (c *console) watchGame() {
 	tick := time.NewTicker(readEvery)
 	defer tick.Stop()
 	var last gen3.Snapshot
 	var have bool
+	var mine wrote // the turf weather last written; kept over restarts: a state holds it
 	var reported time.Time
 	for {
 		select {
@@ -509,6 +527,7 @@ func (c *console) watchGame() {
 			ev = gen3.Diff(last, s)
 		}
 		last, have = s, true
+		mine = c.turfWeather(s, c.f.looksNow(), mine)
 		if len(ev) > 0 || time.Since(reported) >= progressEvery {
 			c.f.OnProgress(c.cart.RunID, s, ev, c.active())
 			reported = time.Now()

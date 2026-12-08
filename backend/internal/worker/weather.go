@@ -1,0 +1,91 @@
+package worker
+
+import (
+	"encoding/binary"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/wire"
+)
+
+// wrote is the turf weather a console last wrote, and on which map; the zero value is none.
+type wrote struct {
+	group, num int8
+	w          uint8
+}
+
+// turfWant is the weather to write on the map s stands on, if any: turf weather (gen3.TurfWeather)
+// where the saved weather is the map's own sunny or the turf weather we wrote there. Any other
+// weather is the game's (a script, Emerald's post-game abnormal weather) and stays.
+func turfWant(g gen3.Game, s gen3.Snapshot, looks map[string]string, mine wrote) (uint8, bool) {
+	w, ok := gen3.TurfWeather(g, s.MapGroup, s.MapNum, looks)
+	if !ok || s.Weather == w {
+		return 0, false
+	}
+	if s.Weather != gen3.WeatherSunny && mine != (wrote{s.MapGroup, s.MapNum, s.Weather}) {
+		return 0, false
+	}
+	return w, true
+}
+
+// turfWeather writes turf weather on the map s stands on when it is due, and says what it wrote
+// (mine unchanged if nothing). The check on s is cheap; only a due write pauses the console, reads
+// the game again and writes, all with no frame in between: Emerald moves SaveBlock1 at every battle
+// start and map load, and the Pib may warp meanwhile.
+//
+// ponytail: the saved weather is SaveBlock1's, so an in-game save keeps the turf weather in the
+// .sav until the next write (or the next map load) puts the map's own back.
+// ponytail: battles start from the drawing state we write, so a held zone's battles open in rain or
+// harsh sun (accepted). Put currWeather back to the map's own while gMain.inBattle if that must stop.
+// ponytail: a write cannot play SetNextWeather's rain-stop sound: a tick that flips the zone the Pib
+// stands in away from rain may leave the rain loop playing until the next map change.
+// ponytail: mine lives in watchGame: a new worker forgets it, and a turf weather left in a state
+// stays (not sunny, not ours) until the Pib changes map.
+func (c *console) turfWeather(s gen3.Snapshot, looks map[string]string, mine wrote) wrote {
+	g := c.cart.Game
+	if _, due := turfWant(g, s, looks, mine); !due {
+		return mine
+	}
+	c.mu.Lock()
+	if c.paused { // nobody watches: the first read after Watch writes it
+		c.mu.Unlock()
+		return mine
+	}
+	c.holding = true
+	c.mu.Unlock()
+	c.send(wire.Pause, nil) // the console answers Peeks in order, after it, with no frame run
+	defer c.unhold()
+	s, ok := gen3.Read(g, c.peek)
+	if !ok {
+		return mine
+	}
+	w, due := turfWant(g, s, looks, mine)
+	if !due {
+		return mine
+	}
+	ws, ok := gen3.SetWeather(g, c.peek, w)
+	if !ok {
+		return mine // the game is changing weather itself: the next read tries again
+	}
+	var p []byte
+	for _, x := range ws {
+		p = binary.LittleEndian.AppendUint32(p, x.Addr)
+		p = binary.LittleEndian.AppendUint32(p, uint32(len(x.Data)))
+		p = append(p, x.Data...)
+	}
+	c.send(wire.Poke, p) // not answered: a lost one shows at the next read and is written again
+	return wrote{s.MapGroup, s.MapNum, w}
+}
+
+// unhold ends turfWeather's pause: Resume, unless the lifecycle paused the console meanwhile. Sent
+// under c.mu so a lifecycle Pause cannot land before it; the console runs no frame while paused, so
+// it sends nothing that could block this write.
+func (c *console) unhold() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.holding = false
+	if !c.paused && c.conn != nil {
+		c.wmu.Lock()
+		_ = wire.Write(c.conn, wire.Resume, nil)
+		c.wmu.Unlock()
+	}
+}

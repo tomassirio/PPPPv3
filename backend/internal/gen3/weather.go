@@ -54,7 +54,8 @@ var storyWeather = map[string]bool{"route-111": true, "route-113": true, "route-
 // does (nextWeather = w, finishStep = 0; the weather task does the rest), plus the saved weather,
 // which the game redraws from after every battle and menu. Apply them together, between two frames.
 // ok is false while the game is changing weather itself (currWeather != nextWeather: SetNextWeather
-// would restart a weather half torn down, a write cannot) or when memory holds no game.
+// would restart a weather half torn down, a write cannot) or when memory holds no game. A game
+// already drawing w gets only the saved weather: restarting a settled weather would redraw it.
 func SetWeather(g Game, read func(addr, n uint32) []byte, w uint8) ([]Write, bool) {
 	save1, at := uint32(rsSave1), uint32(rsWeather)
 	if g == Emerald {
@@ -71,8 +72,12 @@ func SetWeather(g Game, read func(addr, n uint32) []byte, w uint8) ([]Write, boo
 	if len(d) != 4 || d[2] != d[3] {
 		return nil, false
 	}
+	saved := Write{save1 + savedWeather, []byte{w}}
+	if d[2] == w {
+		return []Write{saved}, true
+	}
 	return []Write{
-		{save1 + savedWeather, []byte{w}},
+		saved,
 		{at + weatherSteps, []byte{0, 0}},  // finishStep
 		{at + weatherSteps + 3, []byte{w}}, // nextWeather
 	}, true

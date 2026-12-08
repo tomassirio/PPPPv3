@@ -67,6 +67,11 @@ func TestSetWeather(t *testing.T) {
 			t.Fatalf("%s: saved weather %d", g, s.Weather)
 		}
 
+		drawing[0], drawing[2], drawing[3] = 7, WeatherRain, WeatherRain // drawn already: only the saved weather
+		if ws, ok := SetWeather(g, m.read, WeatherRain); !ok || len(ws) != 1 || ws[0].Data[0] != WeatherRain {
+			t.Fatalf("%s: settled rain: %+v %v", g, ws, ok)
+		}
+
 		drawing[2], drawing[3] = WeatherSunny, WeatherRain // the game is changing weather itself
 		if _, ok := SetWeather(g, m.read, WeatherDrought); ok {
 			t.Fatalf("%s: wrote while the game changes weather", g)

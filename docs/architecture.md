@@ -23,7 +23,7 @@ the map below is where things go, not a list of empty folders to create.
 | Package | Owns | May import (from this module) |
 | --- | --- | --- |
 | `app` | Composition root: builds each role, and `routes.go`, the table of every URL | everything |
-| `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics | `platform/...` |
+| `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics, the live socket hub (live: /ws/live, Send(pib, v), out only) | `platform/...` |
 | `auth` | Google OIDC, sessions, CSRF, the current Pib | `platform`, `pibs` |
 | `pibs` | Pibs, allowlist, access requests | `platform` |
 | `runs` | A Pib's runs (one per game, one active): side from the cartridge, strength guard, switching | `platform`, `pibs`, `carts` |
@@ -32,12 +32,13 @@ the map below is where things go, not a list of empty folders to create.
 | `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, turf weather writes, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
 | `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
 | `turf` | Zones' points ledger, the daily tick (21:00 Buenos Aires by default; `PPPP_TURF_TICK`, `PPPP_TURF_TZ`) (decay, holders, the week), each zone's look at the tick, each side's strength and handicap, the turf and team APIs | `platform`, `gen3`, `runs`, `pibs` |
+| `ground` | What Pibs share on the map: positions (the consoles' `Where` stream, in memory), ghosts per map key, the ghosts' sprite sheets cut from the cartridges in memory; later notes, stains, footprints | `platform`, `gen3`, `runs`, `pibs`, `carts` |
 | `emu` | cgo libmgba wrapper and the console process loop | `wire` |
-| `wire` | Messages between console, worker and brain | nothing |
-| `gen3` | Pure Gen 3 RAM and save reader; Hoenn zones, the map-to-zone tables and turf weather (addresses, story-weather zones) | nothing |
+| `wire` | Messages between console, worker and brain (Where: a watched player's position) | nothing |
+| `gen3` | Pure Gen 3 RAM, save and ROM reader; Hoenn zones, the map-to-zone and map key tables, turf weather, the player's position (Where), the per-revision ROM table (player sprite sheets) | nothing |
 
 `backend/internal/arch_test.go` enforces the "may import" column for `platform`, `emu`, `wire`,
-`fleet`, `worker`, `feed`, `turf` and `gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.
+`fleet`, `worker`, `feed`, `turf`, `ground` and `gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.
 
 ## Conventions
 

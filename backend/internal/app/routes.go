@@ -9,6 +9,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
+	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
@@ -31,6 +32,8 @@ type handlers struct {
 	fleet  fleet.AdminHandlers
 	feed   feed.Handlers
 	turf   turf.Handlers
+	ground ground.Handlers
+	live   http.HandlerFunc
 	system system
 }
 
@@ -73,6 +76,10 @@ func routes(h handlers) *http.ServeMux {
 
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)
+
+	// The site-wide live socket (out only: hello, here) and the ghosts' sprite sheets
+	signedIn("GET /ws/live", h.live)
+	signedIn("GET /api/v1/sprites/{game}/{sheet}", h.ground.Sprite) // {sheet}: brendan.png or may.png
 
 	// Workers: in-cluster only (not proxied), behind PPPP_WORKER_SECRET
 	open("GET "+workerLink, h.play.Worker)

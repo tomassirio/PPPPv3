@@ -464,3 +464,34 @@ func TestWhere(t *testing.T) {
 		t.Fatal("no Where")
 	}
 }
+
+// A Replay reaches OnReplay only for a console placed on that link, GIFs over the old 1 MB limit too.
+func TestReplay(t *testing.T) {
+	f, url, cart := setup(t)
+	got := make(chan []byte, 2)
+	f.OnReplay = func(pib int64, gif []byte) {
+		if pib == cart.PibID {
+			got <- gif
+		}
+	}
+	w := linkWorker(t, f, url, 1)
+	w.SetReadLimit(1 << 20)
+	p, _, err := websocket.Dial(ctx(t), url+"/play", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.CloseNow()
+	expect(t, w, wire.Watch)
+	send(t, w, wire.Replay, 99, []byte("GIF89a")) // no console placed for this Pib
+	big := make([]byte, 3<<20)
+	copy(big, "GIF89a")
+	send(t, w, wire.Replay, cart.PibID, big)
+	select {
+	case g := <-got:
+		if len(g) != len(big) {
+			t.Fatalf("got %d bytes", len(g))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no Replay")
+	}
+}

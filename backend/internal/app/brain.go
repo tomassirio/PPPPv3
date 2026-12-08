@@ -79,6 +79,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	feedSvc := feed.New(db)
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify)
 	groundSvc := ground.New(hub.Send, cartsSvc)
+	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
+	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts: the consoles' positions, pushed on /ws/live
 	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
@@ -140,7 +142,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc, cfg.ChatMaxLen)),
 		chat:   chat.Handlers{S: chatSvc, Me: meOf},
 		me:     pibs.Handlers{S: pibsSvc, PibOf: pibOf},
-		ground: ground.Handlers{S: groundSvc},
+		ground: ground.Handlers{S: groundSvc, N: notesSvc, PibOf: pibOf, Admin: isAdmin},
 		alerts: alerts.Handlers{S: alertsSvc, PibOf: pibOf},
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
@@ -250,4 +252,9 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64)
 	}
 	sum := sha1.Sum(rom)
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
+}
+
+func isAdmin(ctx context.Context) bool {
+	p, _ := auth.Current(ctx)
+	return p.Role == pibs.RoleAdmin
 }

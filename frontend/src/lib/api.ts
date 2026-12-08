@@ -117,6 +117,36 @@ export class WaitError extends Error {
 /** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain. Also pushed live as {t: 'alert', ...}. */
 export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain'; text: string; ref: string; at: string; read: boolean };
 export type Alerts = { alerts: Alert[]; unread: number };
+/** A note on a tile, as you read it. text is one or two lines, split by "\n". */
+export type NoteView = {
+	id: number;
+	x: number;
+	y: number;
+	scope: 'public' | 'team';
+	side: Side;
+	handle: string;
+	text: string;
+	at: string;
+	goods: number;
+	good: boolean; // you found it good
+	mine: boolean;
+};
+/** What lies on your map (/ws/live "ground"): each layer sends its own part under the same map; a
+ * part missing from a message is unchanged. Social plan 5 adds stains. */
+export type Ground = { map: string; notes?: NoteView[] };
+/** The composer's lists (the ROM's are empty until a cartridge is uploaded). */
+export type NoteWords = { phrases: string[]; conjunctions: string[]; words: Record<string, string[]> };
+/** A note to leave: indexes into phrases and conjunctions, words by name. */
+export type NoteDraft = {
+	phrase: number;
+	cat: string;
+	word: string;
+	conj?: number;
+	phrase2?: number;
+	cat2?: string;
+	word2?: string;
+	scope: 'public' | 'team';
+};
 export class ApiError extends Error {
 	constructor(
 		message: string,
@@ -203,7 +233,12 @@ export const setEmailAlerts = (on: boolean) => api<void>('PUT', '/api/v1/me/emai
 
 /** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
 export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);
-/** The site-wide live socket: out only, text {"t": ...} (hello, here, line, del). */
+/** The site-wide live socket: out only, text {"t": ...} (hello, here, line, del, alert, ground). */
 export const liveSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`);
+export const noteWords = () => api<NoteWords>('GET', '/api/v1/notes/words');
+/** Leaves a note where the brain last saw you stand free: 409 "stand somewhere first" or a taken tile. */
+export const leaveNote = (d: NoteDraft) => api<NoteView>('POST', '/api/v1/notes', d);
+export const goodNote = (id: number) => api<void>('POST', `/api/v1/notes/${id}/good`);
+export const removeNote = (id: number) => api<void>('DELETE', `/api/v1/notes/${id}`);
 /** A game's player sprite sheet: 9 frames of 16x32 in a row, cut from the cartridge by the brain. */
 export const spriteSheet = (game: Game, gender: Gender) => `/api/v1/sprites/${game}/${gender}.png`;

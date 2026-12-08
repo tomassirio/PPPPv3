@@ -1,12 +1,15 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
-// (1 s doubling to 30 s), keeps the last hello and here, the bell's unread count and its bubbles, and
-// hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, type Alert, type Del, type Hello, type Here, type Line } from './api.ts';
+// (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
+// count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
+import { alerts, liveSocket, type Alert, type Del, type Ground, type Hello, type Here, type Line } from './api.ts';
 import { stack } from './alerts.ts';
+import { mergeGround } from './ground.ts';
 
 class Live {
 	hello = $state<Hello | null>(null);
 	here = $state<Here | null>(null);
+	/** What lies on your map (notes; stains with plan 5), merged from "ground" parts. */
+	ground = $state<Ground>({ map: '' });
 	#listeners = new Set<(m: Line | Del) => void>();
 	unread = $state(0);
 	bubbles = $state<Alert[]>([]); // newest on top, two at most, 8 s each
@@ -34,6 +37,7 @@ class Live {
 		this.#ws?.close();
 		this.#ws = undefined;
 		this.hello = this.here = null;
+		this.ground = { map: '' };
 		this.unread = 0;
 		this.bubbles = [];
 	}
@@ -52,7 +56,10 @@ class Live {
 				this.hello = m;
 				this.#wait = 1000; // the brain took us, not just the TCP handshake
 				alerts().then((p) => (this.unread = p.unread), () => {}); // what came while we were away
-			} else if (m?.t === 'here') this.here = m;
+			} else if (m?.t === 'here') {
+				this.here = m;
+				if (m.map !== this.ground.map) this.ground = { map: m.map }; // left the map: its things go
+			} else if (m?.t === 'ground') this.ground = mergeGround(this.ground, this.here, m);
 			else if (m?.t === 'line' || m?.t === 'del') for (const fn of this.#listeners) fn(m);
 			else if (m?.t === 'alert') {
 				const { t: _, ...a } = m;
@@ -64,6 +71,7 @@ class Live {
 		ws.onclose = () => {
 			if (!this.#on || this.#ws !== ws) return;
 			this.here = null; // a brain restart: ghosts come back with the next here
+			this.ground = { map: '' };
 			this.#timer = setTimeout(() => this.#open(), this.#wait);
 			this.#wait = Math.min(this.#wait * 2, 30_000);
 		};

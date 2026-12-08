@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 )
@@ -93,6 +95,12 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/alerts/read", h.alerts.Read)           // {"upTo": id}
 	signedIn("PUT /api/v1/me/email-alerts", h.alerts.EmailAlerts) // {"on": true}
 
+	// Notes on the ground (the live socket's "ground" brings them)
+	signedIn("GET /api/v1/notes/words", h.ground.NoteWords)
+	signedIn("POST /api/v1/notes", notMuted(h.ground.LeaveNote)) // {phrase, cat, word, conj?, phrase2?, cat2?, word2?, scope}
+	signedIn("DELETE /api/v1/notes/{id}", h.ground.RemoveNote)   // the author or an admin
+	signedIn("POST /api/v1/notes/{id}/good", h.ground.GoodNote)  // not your own; again changes nothing
+
 	// Dev tools (PPPP_DEV_TOOLS=true only)
 	if h.devTools {
 		signedIn("POST /api/v1/dev/ghosts", h.ground.AddBot) // {game, gender, side, group, num, x, y, gait, walk}
@@ -131,4 +139,15 @@ func workerRoutes() *http.ServeMux {
 	mux.HandleFunc("GET /healthz", system{}.Health)
 	mux.Handle("GET /metrics", promhttp.Handler())
 	return mux
+}
+
+// notMuted refuses a muted Pib as chat does (403 with the mute's end): muted Pibs leave no notes.
+func notMuted(f http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if p := meOf(r.Context()); p.Muted(time.Now()) {
+			web.JSON(w, http.StatusForbidden, map[string]any{"error": "you are muted", "until": p.MutedUntil})
+			return
+		}
+		f(w, r)
+	}
 }

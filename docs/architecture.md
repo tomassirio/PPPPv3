@@ -32,12 +32,12 @@ the map below is where things go, not a list of empty folders to create.
 | `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, turf weather writes, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
 | `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
 | `turf` | Zones' points ledger, the daily tick (21:00 Buenos Aires by default; `PPPP_TURF_TICK`, `PPPP_TURF_TZ`) (decay, holders, the week), each zone's look at the tick, each side's strength and handicap, the turf and team APIs, `OnFlip` after a tick (each zone a side lost) | `platform`, `gen3`, `runs`, `pibs` |
-| `ground` | What Pibs share on the map: positions (the consoles' `Where` stream, in memory), ghosts per map key, the ghosts' sprite sheets cut from the cartridges in memory, dev ghosts (`PPPP_DEV_TOOLS`); later notes, stains, footprints | `platform`, `gen3`, `runs`, `pibs`, `carts` |
+| `ground` | What Pibs share on the map: positions (the consoles' `Where` stream, in memory), ghosts per map key, the ghosts' sprite sheets cut from the cartridges in memory, dev ghosts (`PPPP_DEV_TOOLS`), notes on tiles (Postgres) and their word lists from the cartridges; `OnEnter` hooks send each layer's part of the live `ground` message; later stains, footprints | `platform`, `gen3`, `runs`, `pibs`, `carts` |
 | `chat` | The four channels (team, all, dm, say): lines, who they reach, mentions and the pings they make (`OnPing`), rate limits, mute checks, delete, history and its retention, the people list | `platform`, `pibs`, `runs` |
 | `alerts` | The bell: alerts (DMs, mentions, zones a side lost, stain reactions) in Postgres with a read mark, pushed on the live socket; the Brevo mailer, its start check and the email digest | `platform`, `pibs` |
 | `emu` | cgo libmgba wrapper and the console process loop | `wire` |
 | `wire` | Messages between console, worker and brain (Where: a watched player's position) | nothing |
-| `gen3` | Pure Gen 3 RAM, save and ROM reader; Hoenn zones, the map-to-zone and map key tables, turf weather, the player's position (Where), the per-revision ROM table (player sprite sheets) | nothing |
+| `gen3` | Pure Gen 3 RAM, save and ROM reader; Hoenn zones, the map-to-zone and map key tables, turf weather, the player's position (Where), the per-revision ROM table (player sprite sheets, note words) | nothing |
 
 `backend/internal/arch_test.go` enforces the "may import" column for `platform`, `emu`, `wire`,
 `fleet`, `worker`, `feed`, `turf`, `ground`, `chat`, `alerts` and `gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.

@@ -42,6 +42,10 @@ type Config struct {
 	MailFrom        string        // PPPP_MAIL_FROM, "Name <address>"
 	MailEvery       time.Duration // PPPP_MAIL_EVERY, at most one digest per Pib this often
 	AlertsRetention time.Duration // PPPP_ALERTS_RETENTION, how long alerts are kept; 0 = forever
+
+	// Notes (social plan 4)
+	NotesPerPib    int           // PPPP_NOTES_PER_PIB: a Pib's newest notes kept, older ones go
+	NotesRetention time.Duration // PPPP_NOTES_RETENTION: a note goes after this long (above 0)
 }
 
 func FromEnv() (Config, error) {
@@ -88,6 +92,10 @@ func FromEnv() (Config, error) {
 	c.ChatRetention = dur("PPPP_CHAT_RETENTION", 180*24*time.Hour)
 	c.MailEvery = dur("PPPP_MAIL_EVERY", time.Hour)
 	c.AlertsRetention = dur("PPPP_ALERTS_RETENTION", 720*time.Hour)
+	c.NotesPerPib = num("PPPP_NOTES_PER_PIB", 30)
+	if c.NotesRetention = dur("PPPP_NOTES_RETENTION", 1440*time.Hour); c.NotesRetention == 0 {
+		errs = append(errs, errors.New("PPPP_NOTES_RETENTION: want a duration above 0 (1440h)"))
+	}
 	if c.DatabaseURL == "" || c.RedisAddr == "" {
 		errs = append(errs, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty"))
 	}

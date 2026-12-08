@@ -154,3 +154,74 @@ func TestHeartbeat(t *testing.T) {
 		t.Fatal("heartbeat did not refresh seen")
 	}
 }
+
+func TestOnEnter(t *testing.T) {
+	s := New(func(int64, any) {}, nil)
+	got := make(chan string, 8)
+	s.OnEnter(func(pib int64, key string) { got <- key })
+	next := func() string {
+		select {
+		case k := <-got:
+			return k
+		case <-time.After(200 * time.Millisecond):
+			return "nothing"
+		}
+	}
+	now := time.Now()
+	s.Playing(1, Who{"ANA", "magma", gen3.Ruby})
+	s.move(1, route101, now)
+	if k := next(); k != "MAP_ROUTE101" {
+		t.Fatalf("first position: %s", k)
+	}
+	step := route101
+	step.X++
+	s.move(1, step, now)
+	if k := next(); k != "nothing" {
+		t.Fatalf("a step on the same map: %s", k)
+	}
+	s.Playing(1, Who{"ANA", "aqua", gen3.Ruby})
+	if k := next(); k != "MAP_ROUTE101" {
+		t.Fatalf("a new side: %s", k)
+	}
+	s.move(1, gen3.Where{Num: 17, OW: true}, now) // Route 102
+	if k := next(); k != "MAP_ROUTE102" {
+		t.Fatalf("a new map: %s", k)
+	}
+	s.Entered(1, "")
+	if k := next(); k != "nothing" {
+		t.Fatalf("a map with no key: %s", k)
+	}
+}
+
+func TestStanding(t *testing.T) {
+	s := New(func(int64, any) {}, nil)
+	now := time.Now()
+	if _, ok := s.Standing(1); ok {
+		t.Fatal("standing before any position")
+	}
+	ana := Who{"ANA", "magma", gen3.Ruby}
+	s.Playing(1, ana)
+	s.move(1, route101, now)
+	if sp, ok := s.Standing(1); !ok || sp != (Spot{"MAP_ROUTE101", 5, 7, ana}) {
+		t.Fatalf("free on Route 101: %+v %v", sp, ok)
+	}
+	if w, ok := s.WhoIs(1); !ok || w != ana {
+		t.Fatalf("who: %+v", w)
+	}
+	if on := s.On("MAP_ROUTE101"); len(on) != 1 || on[1] != ana {
+		t.Fatalf("on Route 101: %v", on)
+	}
+	for _, w := range []gen3.Where{
+		{Num: 16, X: 5, Y: 7, OW: true},               // a text box: not free
+		{Num: 16, X: 5, Y: 7, Free: true},             // a battle: not the overworld
+		{Group: 99, X: 5, Y: 7, OW: true, Free: true}, // a map with no key
+	} {
+		s.move(1, w, now)
+		if _, ok := s.Standing(1); ok {
+			t.Errorf("standing at %+v", w)
+		}
+	}
+	if on := s.On(""); len(on) != 0 {
+		t.Fatalf("on no map: %v", on)
+	}
+}

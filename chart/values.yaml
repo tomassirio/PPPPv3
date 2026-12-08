@@ -27,6 +27,8 @@ brain:
     PPPP_MAIL_USERNAME: a39a49001@smtp-brevo.com     # Brevo SMTP login (as v2's), not a secret
     PPPP_MAIL_FROM: PPPPv3 <pppp-v3@tomassir.io>     # tomassir.io is verified in Brevo
     PPPP_MAIL_EVERY: 1h                              # at most one digest per Pib this often
+    PPPP_NOTES_PER_PIB: "30"                         # a Pib's newest notes kept
+    PPPP_NOTES_RETENTION: 1440h                      # a note goes after 60 days
   secretName: ppppv3-backend-env
   resources:
     requests: { cpu: 100m, memory: 128Mi }

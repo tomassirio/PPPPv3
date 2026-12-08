@@ -11,7 +11,8 @@ import (
 )
 
 // hello is what a new /ws/live socket gets first: who the Pib is (with their mute's end) and the
-// chat's limits, then their map if they stand on one. Later plans add unread alerts and the dark end.
+// chat's limits, then their map if they stand on one, and what lies on it. Later plans add unread
+// alerts and the dark end.
 func hello(rs *runs.Service, g *ground.Service, chatMaxLen int) func(context.Context, int64) []any {
 	return func(ctx context.Context, pib int64) []any {
 		p, _ := auth.Current(ctx)
@@ -25,6 +26,7 @@ func hello(rs *runs.Service, g *ground.Service, chatMaxLen int) func(context.Con
 		out := []any{map[string]any{"t": "hello", "me": me, "limits": map[string]any{"chatMaxLen": chatMaxLen}}}
 		if h, ok := g.Here(pib); ok {
 			out = append(out, h)
+			g.Entered(pib, h.Map) // what lies on the map (notes) follows the hello, from ground's OnEnter hooks
 		}
 		return out
 	}

@@ -1,0 +1,242 @@
+package score_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+	"github.com/tomassirio/PPPPv3/backend/internal/score"
+	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
+)
+
+type world struct {
+	db   *pgxpool.Pool
+	s    *score.Service
+	ps   *pibs.Service
+	rs   *runs.Service
+	runs map[string]runs.Run // by name
+}
+
+// newWorld has Pibs a (Ruby, Magma), b (Sapphire, Aqua) and c (Emerald, Magma), one run each.
+func newWorld(t *testing.T) world {
+	t.Helper()
+	ctx := context.Background()
+	db := testkit.Postgres(t)
+	cs, err := carts.New(db, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range []string{"ruby", "sapphire", "emerald"} {
+		if _, err := db.Exec(ctx, "INSERT INTO cartridges (game, revision, sha1) VALUES ($1, '1.0', $1)", g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ps := pibs.New(db)
+	rs := runs.New(db, cs, ps)
+	rs.Strength = func(context.Context) (map[runs.Side]float64, error) {
+		return map[runs.Side]float64{runs.Magma: 1, runs.Aqua: 1}, nil
+	}
+	w := world{db: db, s: score.New(db, rs, ps), ps: ps, rs: rs, runs: map[string]runs.Run{}}
+	for _, p := range []struct {
+		name string
+		side runs.Side
+		game carts.Game
+	}{{"a", runs.Magma, carts.GameRuby}, {"b", runs.Aqua, carts.GameSapphire}, {"c", runs.Magma, carts.GameEmerald}} {
+		pib, err := ps.Ensure(ctx, p.name+"@x.io", p.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w.runs[p.name], err = rs.Start(ctx, pib.ID, p.side, p.game); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return w
+}
+
+func ev(kind string, data map[string]any) gen3.Event { return gen3.Event{Kind: kind, Data: data} }
+
+func (w world) record(t *testing.T, name string, snap gen3.Snapshot, events ...gen3.Event) {
+	t.Helper()
+	if err := w.s.Record(context.Background(), w.runs[name].ID, snap, events); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (w world) points(t *testing.T, name string) int {
+	t.Helper()
+	var n int
+	if err := w.db.QueryRow(context.Background(), "SELECT coalesce(sum(points), 0) FROM trainer_points WHERE pib_id = $1",
+		w.runs[name].PibID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestRecordPoints(t *testing.T) {
+	w := newWorld(t)
+	// Badge 1: 50, and 100 for the server's first. b's Badge 1 is no first.
+	w.record(t, "a", gen3.Snapshot{Badges: 1}, ev("badge", map[string]any{"badge": 1.0}))
+	w.record(t, "a", gen3.Snapshot{Badges: 1}, ev("badge", map[string]any{"badge": 1.0})) // paid once
+	w.record(t, "b", gen3.Snapshot{Badges: 1}, ev("badge", map[string]any{"badge": 1.0}))
+	if a, b := w.points(t, "a"), w.points(t, "b"); a != 150 || b != 50 {
+		t.Errorf("badge points a %d b %d, want 150 50", a, b)
+	}
+
+	// Repeat catches: 20 a day.
+	for i := 1; i <= 3; i++ {
+		w.record(t, "b", gen3.Snapshot{Captures: uint32(8 * i)}, ev("catch_any", map[string]any{"n": 8.0}))
+	}
+	if b := w.points(t, "b"); b != 50+20 {
+		t.Errorf("b has %d points, want 70: catch_any caps at 20 a day", b)
+	}
+	w.s.Now = func() time.Time { return time.Now().Add(24 * time.Hour) } // the next day
+	w.record(t, "b", gen3.Snapshot{Captures: 30}, ev("catch_any", map[string]any{"n": 6.0}))
+	if b := w.points(t, "b"); b != 76 {
+		t.Errorf("b has %d points the next day, want 76", b)
+	}
+	w.s.Now = time.Now
+
+	// Emerald's Tower and Frontier: 280 ever. Ruby's Tower: no cap.
+	for m := range 3 {
+		w.record(t, "c", gen3.Snapshot{}, ev("tower", map[string]any{"mode": float64(m), "from": 0.0, "to": 50.0}))
+	}
+	if c := w.points(t, "c"); c != 280 {
+		t.Errorf("c has %d points, want 280", c)
+	}
+	w.record(t, "a", gen3.Snapshot{}, ev("tower", map[string]any{"mode": 0.0, "from": 0.0, "to": 50.0}),
+		ev("tower", map[string]any{"mode": 1.0, "from": 0.0, "to": 50.0}), ev("tower", map[string]any{"mode": 2.0, "from": 0.0, "to": 50.0}))
+	if a := w.points(t, "a"); a != 150+3*140 {
+		t.Errorf("a has %d points, want 570", a)
+	}
+
+	// A torn report (11 of a kind) pays nothing.
+	var torn []gen3.Event
+	for i := range 11 {
+		torn = append(torn, ev("trainer", map[string]any{"trainer": float64(i)}))
+	}
+	w.record(t, "b", gen3.Snapshot{}, torn...)
+	if b := w.points(t, "b"); b != 76 {
+		t.Errorf("a torn report paid: b has %d", b)
+	}
+}
+
+func TestRecordScore(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	var told []string
+	w.s.OnTitle = func(pib int64, title, grade string) { told = append(told, title+" "+grade) }
+
+	w.record(t, "a", gen3.Snapshot{})
+	if len(told) != 0 {
+		t.Errorf("the first report told %v", told)
+	}
+	// Every badge and the Hall of Fame: Story 170, a new title.
+	w.record(t, "a", gen3.Snapshot{Badges: 0xFF, GameClear: true, PlayHours: 2})
+	// A worse report later keeps the best.
+	w.record(t, "a", gen3.Snapshot{PlayHours: 3})
+	board, err := w.s.Board(ctx, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(board) != 1 || board[0].Score != 170 || board[0].Badges != 0 || board[0].PlaySeconds != 3*3600 {
+		t.Fatalf("board = %+v", board)
+	}
+	name, grade := score.Title(board[0].Score, true, false)
+	if want := "Magma " + name + " " + grade; len(told) != 1 || told[0] != want {
+		t.Errorf("told %v, want [%s]", told, want)
+	}
+	if board[0].Title != "Magma "+name {
+		t.Errorf("title %q", board[0].Title)
+	}
+
+	// An archived run's reports change nothing.
+	if _, err := w.db.Exec(ctx, "UPDATE runs SET active = false WHERE id = $1", w.runs["b"].ID); err != nil {
+		t.Fatal(err)
+	}
+	w.record(t, "b", gen3.Snapshot{Badges: 1}, ev("badge", map[string]any{"badge": 1.0}))
+	if b := w.points(t, "b"); b != 0 {
+		t.Errorf("an archived run earned %d", b)
+	}
+}
+
+func TestBoard(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.s.Online = func(pib int64) bool { return pib == w.runs["c"].PibID }
+	w.s.TurfOf = func(context.Context) (map[int64]float64, error) {
+		return map[int64]float64{w.runs["a"].PibID: 9}, nil
+	}
+	// a: Score 30 (two badges), no Points. b: the same Score, Points 50, so b is first. c: Score 0.
+	w.record(t, "a", gen3.Snapshot{Badges: 3, MapGroup: 0, MapNum: 9})
+	w.record(t, "b", gen3.Snapshot{Badges: 3, Party: []gen3.Mon{{Species: 1, Dex: 1, Level: 5}, {Egg: true}}},
+		ev("trainer", map[string]any{"trainer": 1.0}))
+	w.record(t, "c", gen3.Snapshot{PlayHours: 9})
+
+	rank := func(side runs.Side, sort string) []string {
+		t.Helper()
+		rows, err := w.s.Board(ctx, side, sort)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		side runs.Side
+		sort string
+		want string
+	}{
+		{"", "score", "[b a c]"}, {"", "time", "[c a b]"}, {"", "turf", "[a b c]"},
+		{runs.Magma, "", "[a c]"}, {runs.Aqua, "badges", "[b]"},
+	} {
+		if got := rank(c.side, c.sort); fmtList(got) != c.want {
+			t.Errorf("Board(%q, %q) = %v, want %s", c.side, c.sort, got, c.want)
+		}
+	}
+	if _, err := w.s.Board(ctx, "rocket", ""); !errors.Is(err, score.ErrBadSide) {
+		t.Errorf("bad side: %v", err)
+	}
+	if _, err := w.s.Board(ctx, "", "luck"); !errors.Is(err, score.ErrBadSort) {
+		t.Errorf("bad sort: %v", err)
+	}
+
+	card, err := w.s.Card(ctx, w.runs["b"].PibID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if card.Rank != 1 || card.Points != 2 || card.Game != "sapphire" || card.BadgeFlags != 3 || card.Parts.Story != 30 ||
+		len(card.Party) != 1 || card.Party[0].Tier == "" || len(card.Recent) != 1 || card.Recent[0].Source != "trainer" {
+		t.Errorf("card = %+v", card)
+	}
+	if card.Where.Online {
+		t.Error("b is not online")
+	}
+	a, _ := w.s.Card(ctx, w.runs["a"].PibID)
+	if a.Where.Zone != "Littleroot Town" {
+		t.Errorf("a is at %q", a.Where.Zone)
+	}
+	if _, err := w.s.Card(ctx, 999); !errors.Is(err, score.ErrNoScore) {
+		t.Errorf("no card: %v", err)
+	}
+}
+
+func fmtList(s []string) string {
+	out := "["
+	for i, x := range s {
+		if i > 0 {
+			out += " "
+		}
+		out += x
+	}
+	return out + "]"
+}

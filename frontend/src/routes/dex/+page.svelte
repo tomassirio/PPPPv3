@@ -10,7 +10,7 @@
 	import { live } from '#lib/live.svelte.ts';
 	import { gameName } from '#lib/names.ts';
 	import { tierColour } from '#lib/score.ts';
-	import { filters, inTab, numberOf, race, shown, slotLine, stateOf, tileLabel, totals, when, type DexFilter, type DexTab } from '#lib/dex.ts';
+	import { cardNumber, filters, inTab, numberOf, race, shown, slotLine, stateOf, tileLabel, totals, when, type DexFilter, type DexTab } from '#lib/dex.ts';
 
 	let data = $state<brain.Dex | null>(null);
 	let error = $state('');
@@ -84,7 +84,7 @@
 				alt={s === 'seen' ? `${c.name}, a silhouette: seen, not caught` : c.name} />
 		{/if}
 		<div>
-			<span class="muted num">No. {String(c.n).padStart(3, '0')}{#if c.hoenn}{' · '}Hoenn {String(c.hoenn).padStart(3, '0')}{/if}</span>
+			<span class="muted num nowrap">{cardNumber(c)}</span>
 			<h2>{s === 'missing' ? '???' : c.name || `No. ${c.n}`}</h2>
 			{#if s !== 'missing' && c.tier}
 				<p><span class="tier" style:background={tierColour[c.tier]}>{c.tier}</span> <span class="muted">{c.points} points</span></p>
@@ -136,7 +136,8 @@
 			<h1>Pibs' Pokédex</h1>
 			<p class="muted num">Seen {sum.seen} · Caught {sum.caught} / {sum.of}</p>
 		</div>
-		<div class="race" aria-label="Species caught by side">
+		<div class="race" aria-label="Species caught, by side">
+			<span class="race-label muted">caught, by side</span>
 			{#each bothSides as sd (sd)}
 				<div data-side={sd}>
 					<span class="side-name">{sideWord[sd]}</span>
@@ -273,6 +274,12 @@
 	}
 	.race b {
 		text-align: right;
+	}
+	.race-label {
+		font-size: 0.8rem;
+	}
+	.nowrap {
+		white-space: nowrap;
 	}
 	.controls {
 		display: flex;

@@ -148,6 +148,9 @@ func TestPlay(t *testing.T) {
 		t.Fatal("no progress")
 	}
 	v, _ = f.Watch(cart)
+	if m := <-v.C; m.Kind != wire.Toast {
+		t.Fatalf("got %c, want the look of the zone the last progress was in", m.Kind)
+	}
 	expect(t, w, wire.Watch)
 
 	send(t, w, wire.Dropped, cart.PibID, nil)
@@ -157,7 +160,10 @@ func TestPlay(t *testing.T) {
 	expect(t, w, wire.Unwatch) // a no-op for the worker, kept simple
 	v, _ = f.Watch(cart)
 	expect(t, w, wire.Watch) // the next viewer boots or rejoins it
-	w.CloseNow()             // worker lost
+	if m := <-v.C; m.Kind != wire.Toast {
+		t.Fatalf("got %c, want the look of the zone the last progress was in", m.Kind)
+	}
+	w.CloseNow() // worker lost
 	if _, ok := <-v.C; ok {
 		t.Fatal("viewer kept after its worker went")
 	}
@@ -373,4 +379,53 @@ func TestEnd(t *testing.T) {
 	if v.reason != "You switched cartridge" {
 		t.Fatalf("reason = %q", v.reason)
 	}
+}
+
+func TestLooks(t *testing.T) {
+	f, url, _ := setup(t)
+	f.SetLooks(map[string]string{"route-104": "magma"}) // before any worker: kept for the next one
+	w := linkWorker(t, f, url, 1)
+	w.SetReadLimit(1 << 20)
+	if _, p := expect(t, w, wire.Looks); string(p) != `{"route-104":"magma"}` {
+		t.Fatalf("looks %s", p)
+	}
+	play := func() *websocket.Conn {
+		p, _, err := websocket.Dial(ctx(t), url+"/play", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { p.CloseNow() })
+		return p
+	}
+	read := func(p *websocket.Conn, want string) {
+		t.Helper()
+		if _, b, err := p.Read(ctx(t)); err != nil || string(b) != want {
+			t.Fatalf("player got %q %v, want %s", b, err, want)
+		}
+	}
+	progress := func(group, num int8) {
+		pr, _ := json.Marshal(worker.Progress{Run: 7, Snapshot: gen3.Snapshot{MapGroup: group, MapNum: num}})
+		send(t, w, wire.Progress, 0, pr)
+	}
+	p := play()
+	expect(t, w, wire.Watch)
+
+	progress(0, 19) // Emerald's Route104
+	read(p, `{"zone":"route-104","name":"Route 104","look":"magma"}`)
+	progress(0, 19) // the same: nothing (the next message proves it)
+	progress(0, 20) // Route105: nobody's
+	read(p, `{"zone":"route-105","name":"Route 105","look":null}`)
+
+	f.SetLooks(map[string]string{"route-105": "aqua"}) // a tick flips it
+	if _, l := expect(t, w, wire.Looks); string(l) != `{"route-105":"aqua"}` {
+		t.Fatalf("looks %s", l)
+	}
+	read(p, `{"zone":"route-105","name":"Route 105","look":"aqua"}`)
+
+	p2 := play() // a second play socket: the look at once
+	expect(t, w, wire.KeyFrame)
+	read(p2, `{"zone":"route-105","name":"Route 105","look":"aqua"}`)
+
+	progress(34, 0) // no such map: no zone, no look
+	read(p, `{"zone":"","name":"","look":null}`)
 }

@@ -44,7 +44,8 @@ func (h Handlers) Worker(w http.ResponseWriter, r *http.Request) {
 }
 
 // Play is the Pib's own console over a WebSocket. Out: binary [kind byte][payload] for Video ('V')
-// and Audio ('A'), text {"status":"restarting"} and {"toast":"..."}. In: text {"b":"start","d":true} per button change.
+// and Audio ('A'), text {"status":"restarting"}, {"toast":"..."} and {"zone","name","look"} (the
+// zone the Pib stands in and its holder, null for nobody or contested). In: text {"b":"start","d":true} per button change.
 func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 	cart, err := h.CartOf(r.Context())
 	if errors.Is(err, ErrNoCart) {

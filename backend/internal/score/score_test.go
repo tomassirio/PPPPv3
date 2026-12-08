@@ -170,6 +170,10 @@ func TestBoard(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	w.s.Online = func(pib int64) bool { return pib == w.runs["c"].PibID }
+	// Nobody has a score yet: the board is empty, and JSON's [] (null breaks the page).
+	if rows, err := w.s.Board(ctx, "", ""); err != nil || rows == nil {
+		t.Fatalf("empty board = %#v %v", rows, err)
+	}
 	w.s.TurfOf = func(context.Context) (map[int64]float64, error) {
 		return map[int64]float64{w.runs["a"].PibID: 9}, nil
 	}
@@ -224,6 +228,10 @@ func TestBoard(t *testing.T) {
 	a, _ := w.s.Card(ctx, w.runs["a"].PibID)
 	if a.Where.Zone != "Littleroot Town" {
 		t.Errorf("a is at %q", a.Where.Zone)
+	}
+	w.s.Dark = func(_ context.Context, pib int64) bool { return pib == w.runs["a"].PibID } // a went dark
+	if a, _ = w.s.Card(ctx, w.runs["a"].PibID); a.Where.Zone != "" {
+		t.Errorf("dark a is shown at %q", a.Where.Zone)
 	}
 	if _, err := w.s.Card(ctx, 999); !errors.Is(err, score.ErrNoScore) {
 		t.Errorf("no card: %v", err)

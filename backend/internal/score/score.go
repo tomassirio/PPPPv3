@@ -42,6 +42,8 @@ type Service struct {
 	TurfOf func(ctx context.Context) (map[int64]float64, error)
 	// Online says whether a Pib has the site open (the live socket). Nil: nobody.
 	Online func(pib int64) bool
+	// Dark says whether a Pib went dark (ground.Marks.Dark): the board hides their zone. Nil: nobody.
+	Dark func(ctx context.Context, pib int64) bool
 	// OnTitle, if set, is told a Pib's new title ("Magma Ace Trainer") when it changes.
 	OnTitle func(pib int64, title, grade string)
 

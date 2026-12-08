@@ -102,6 +102,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			slog.Error("stain alert not added", "pib", pib, "err", err)
 		}
 	}
+	scoreSvc.Dark = func(ctx context.Context, pib int64) bool { // the board hides a dark Pib's zone
+		dark, err := marksSvc.Dark(ctx, pib)
+		return err != nil || dark // unknown: hidden
+	}
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID))
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live

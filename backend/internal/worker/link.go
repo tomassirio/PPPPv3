@@ -24,6 +24,12 @@ type Progress struct {
 	Active   bool
 }
 
+// Where is a Where message's payload: the run's player position (Fleet.OnWhere).
+type Where struct {
+	Run int64
+	gen3.Where
+}
+
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
 	Op         string // list, restart, snapshots, restore, end
@@ -60,7 +66,7 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 }
 
 // Link connects to the brain's worker socket at url and serves it until ctx ends; it sets
-// OnProgress, so call it before the first Watch. When the link goes, every console is parked (a
+// OnProgress and OnWhere, so call it before the first Watch. When the link goes, every console is parked (a
 // state each) before it connects again: the brain places those Pibs anew, so none runs twice.
 func (f *Fleet) Link(ctx context.Context, url, secret string) {
 	var cur atomic.Pointer[websocket.Conn]
@@ -73,6 +79,16 @@ func (f *Fleet) Link(ctx context.Context, url, secret string) {
 		wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.Progress, 0, p))
+	}
+	f.OnWhere = func(pib, run int64, w gen3.Where) {
+		ws := cur.Load()
+		if ws == nil {
+			return // between links: the next read sends it again
+		}
+		p, _ := json.Marshal(Where{run, w})
+		wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.Where, pib, p))
 	}
 	for {
 		err := f.serve(ctx, url, secret, &cur)

@@ -54,6 +54,9 @@ type Fleet struct {
 	// event, and every progressEvery otherwise; active: a key went down in the last activeFor.
 	// It must not block for long.
 	OnProgress func(runID int64, s gen3.Snapshot, events []gen3.Event, active bool)
+	// OnWhere, if set, gets where a watched console's player stands: on every change, and every
+	// whereBeat otherwise (see watchWhere). It must not block for long.
+	OnWhere func(pib, run int64, w gen3.Where)
 
 	dataDir, self string
 	mu            sync.Mutex
@@ -307,6 +310,7 @@ func (c *console) supervise() {
 		}
 	}()
 	go c.watchGame()
+	go c.watchWhere()
 	go c.lifecycle()
 	for {
 		err := c.run()

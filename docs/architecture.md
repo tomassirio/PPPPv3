@@ -28,10 +28,10 @@ the map below is where things go, not a list of empty folders to create.
 | `pibs` | Pibs, allowlist, access requests | `platform` |
 | `runs` | A Pib's runs (one per game, one active): side from the cartridge, strength guard, switching | `platform`, `pibs`, `carts` |
 | `carts` | ROM store, supported revisions, patch pipeline | `platform` |
-| `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets, console admin over the link, ending a console after a switch | `platform`, `wire`, `gen3`, `worker` |
-| `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
+| `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets, zone looks to workers and play sockets, console admin over the link, ending a console after a switch | `platform`, `wire`, `gen3`, `worker` |
+| `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, turf weather writes, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
 | `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
-| `turf` | Zones' points ledger, the daily 20:00 tick (decay, holders, the week), each side's strength and handicap, the turf and team APIs | `platform`, `gen3`, `runs`, `pibs` |
+| `turf` | Zones' points ledger, the daily 20:00 tick (decay, holders, the week), each zone's look at the tick, each side's strength and handicap, the turf and team APIs | `platform`, `gen3`, `runs`, `pibs` |
 | `emu` | cgo libmgba wrapper and the console process loop | `wire` |
 | `wire` | Messages between console, worker and brain | nothing |
 | `gen3` | Pure Gen 3 RAM and save reader; Hoenn zones, the map-to-zone tables and turf weather (addresses, story-weather zones) | nothing |

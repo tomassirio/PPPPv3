@@ -25,6 +25,21 @@ var (
 	weatherAt = map[gen3.Game]uint32{gen3.Ruby: 0x0202F7E8, gen3.Sapphire: 0x0202F7E8, gen3.Emerald: 0x02038454}
 )
 
+// saveIsEmerald reads the game code of the newest valid save section (offset 0xAC of section 0).
+func saveIsEmerald(sav []byte) (emerald, ok bool) {
+	var newest uint32
+	for off := 0; off+0x1000 <= min(len(sav), 28*0x1000); off += 0x1000 {
+		sec := sav[off : off+0x1000]
+		if binary.LittleEndian.Uint32(sec[0xFF8:]) != 0x08012025 || binary.LittleEndian.Uint16(sec[0xFF4:]) != 0 {
+			continue
+		}
+		if i := binary.LittleEndian.Uint32(sec[0xFFC:]); !ok || i > newest {
+			newest, ok, emerald = i, true, binary.LittleEndian.Uint32(sec[0xAC:]) > 1
+		}
+	}
+	return
+}
+
 // TestTurfWeather writes turf weather into a game saved on a town or route and checks that the
 // game's own weather task takes it: drawing state and saved weather become rain, then drought, then
 // sunny again. Needs "<rom>.sav" next to a ROM in $PPPP_TEST_ROMS; ROMs without one are skipped.
@@ -49,6 +64,9 @@ func TestTurfWeather(t *testing.T) {
 		}
 		ran++
 		t.Run(filepath.Base(path), func(t *testing.T) {
+			if em, ok := saveIsEmerald(sav); !ok || em != (g == gen3.Emerald) {
+				t.Skipf("%s.sav is not a %s save", strings.TrimSuffix(filepath.Base(path), ".gba"), g)
+			}
 			save := filepath.Join(t.TempDir(), "game.sav") // a copy: the original is never written
 			if err := os.WriteFile(save, sav, 0o644); err != nil {
 				t.Fatal(err)

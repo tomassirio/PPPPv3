@@ -64,7 +64,7 @@
 			<span class="swatch nobody home-aqua"></span> Aqua ×1.3 at sea
 			<span class="swatch nobody home-magma"></span> Magma ×1.15 on land
 			<br />
-			<span class="wx-key">☀︎</span> Magma's drought · <span class="wx-key">☂︎</span> Aqua's rain, in the games on the zone's towns and routes
+			<span>☀︎</span> Magma's drought · <span>☂︎</span> Aqua's rain, in the games on the zone's towns and routes
 		</p>
 
 		<h2>Fighting over</h2>

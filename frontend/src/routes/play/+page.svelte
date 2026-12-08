@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { playSocket, today as fetchToday, type Today } from '#lib/api.ts';
+	import { playSocket, today as fetchToday, type Today, type Side } from '#lib/api.ts';
 	import { Frames, W, H } from '#lib/screen.ts';
 	import { tintOf } from '#lib/tint.ts';
-	import type { Side } from '#lib/api.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 
@@ -38,6 +37,7 @@
 		const frames = new Frames();
 		let chain = Promise.resolve(); // frames are deltas: decode strictly in order
 		status = 'connecting';
+		tint = null;
 		error = '';
 		ws = playSocket();
 		ws.binaryType = 'arraybuffer';

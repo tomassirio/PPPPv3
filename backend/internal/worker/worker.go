@@ -254,9 +254,7 @@ func (c *console) send(k wire.Kind, p []byte) {
 		conn.Close()
 		return
 	}
-	c.wmu.Lock()
-	defer c.wmu.Unlock()
-	_ = wire.Write(conn, k, p)
+	c.write(conn, k, p)
 }
 
 // sendLocked is send for a caller holding c.mu (lock order c.mu, then wmu), so that the decision
@@ -265,9 +263,18 @@ func (c *console) sendLocked(k wire.Kind, p []byte) {
 	if c.conn == nil {
 		return
 	}
+	c.write(c.conn, k, p)
+}
+
+// write sends one message. A console that has not read it within 2 s is stuck: closing its
+// socket makes the supervisor restart it (a half-written message would corrupt the stream).
+func (c *console) write(conn net.Conn, k wire.Kind, p []byte) {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	_ = wire.Write(c.conn, k, p)
+	_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	if wire.Write(conn, k, p) != nil {
+		conn.Close()
+	}
 }
 
 func (c *console) broadcast(m wire.Msg) {
@@ -395,14 +402,13 @@ func (c *console) run() error {
 	_ = conn.SetDeadline(time.Time{})
 	c.mu.Lock()
 	c.conn, c.proc, c.up = conn, cmd.Process, time.Now()
-	keys, paused := c.keys, c.paused
+	c.sendLocked(wire.Keys, binary.LittleEndian.AppendUint16(nil, c.keys))
+	if c.paused || c.holding { // nobody watches, or a hold is mid-write (unhold resumes it)
+		c.sendLocked(wire.Pause, nil)
+	}
 	c.mu.Unlock()
 	if c.stopping() { // Stop came while it booted
 		return nil
-	}
-	c.send(wire.Keys, binary.LittleEndian.AppendUint16(nil, keys))
-	if paused { // restarted while nobody watched
-		c.send(wire.Pause, nil)
 	}
 
 	for {

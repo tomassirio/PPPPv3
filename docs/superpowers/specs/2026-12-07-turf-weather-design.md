@@ -25,10 +25,12 @@ Follow-on to `2026-12-07-turf-war-design.md` (2a). The canvas page "Turf weather
   contested zone (2a keeps one) is ignored here.
 - **The tint covers the whole zone**: its outdoor maps, buildings, caves and battles. It is a
   look, not a game change.
-- **Weather is cosmetic.** It changes what the overworld draws and plays (rain sound included),
-  never battles, wild Pokémon, abilities, Castform or the save. No thunderstorms.
-- **Story weather wins.** Zones whose maps have their own weather keep it: Routes 119, 120 and 123,
-  Sootopolis, and every map whose weather is ash, sandstorm, fog, or the game's own rain. The tint
+- **Weather is mostly cosmetic.** It changes what the overworld draws and plays (rain sound
+  included). It writes the saved weather and the drawing state, so battles on held towns and routes
+  open in rain or harsh sun (accepted), and an in-game save keeps it until the next map load. No
+  thunderstorms.
+- **Story weather wins.** Zones whose maps have their own weather keep it: Routes 111, 113, 119, 120, 123
+  and Sootopolis, and every map whose weather is ash, sandstorm, fog, or the game's own rain. The tint
   still applies there.
 - **Indoor maps** keep their weather (none); the tint still applies.
 - **When it changes:** on entering a map of another zone, and when the 20:00 tick flips the zone the
@@ -60,27 +62,20 @@ fade). Toasts and the today counter sit above it.
 
 ### Weather (inside the game)
 
-Gen 3 keeps the weather twice: the saved weather (`gSaveBlock1Ptr->weather`, which battles read
-through `GetCurrentWeather()` to start rain or sun in battle) and the drawing state (`gWeatherPtr`:
-current and next weather, which the overworld draws and sounds). Turf weather writes **only the
-drawing state's next weather**, so the game transitions to it as it does for its own weather
-changes, and battles still read the saved weather.
+Gen 3 keeps the weather twice: the saved weather (`gSaveBlock1Ptr->weather`) and the drawing state (`gWeatherPtr`:
+current and next weather, which the overworld draws and sounds). Turf weather writes both.
 
 - The console gains a memory write (`wire.Poke`, the twin of `Peek`).
 - The worker writes the weather after a map change into an outdoor map of a held, non-story zone,
-  and again after a tick flips it. It needs the zone looks: the brain sends them to each worker with
-  `Watch` and after every tick.
+  and again after a tick flips it. It needs the zone looks: the brain sends them to a worker when it links
+  and after every tick.
 - Addresses per game (R/S and Emerald) come from the decompilations and are checked by ROM tests.
 - The game redraws its own weather on every map load; turf weather is re-applied each time.
-
-**Fallback.** If writing only the drawing state proves unreliable on hardware-accurate emulation
-(the game resets it under us, or the rain sound does not follow), write the saved weather too and
-accept rain and sun in battle, with a `ponytail:` comment. The plan decides after the ROM test.
 
 **Decided in the plan (from pret's source).** Battles read the drawing state, not the saved weather
 (`GetCurrentWeather()` returns `gWeatherPtr->currWeather`; `battle_util.c` starts rain or sun from
 it), and the game redraws the drawing state from the saved weather after every battle and menu
-(`ResumeMap` → `ResumePausedWeather`). So the fallback is the design: turf weather writes the saved
+(`ResumeMap` → `ResumePausedWeather`). So turf weather writes the saved
 weather and the drawing state's next weather, and battles on a held zone's towns and routes open in
 rain or harsh sun (`ponytail:` in `worker/weather.go`). Story-weather zones, generated from the maps:
 Routes 111, 113, 119, 120, 123 and Sootopolis.
@@ -91,7 +86,7 @@ Each held, non-contested tile gets a small sun or rain icon. Story-weather zones
 
 ## Errors
 
-- A failed weather write is logged and skipped; the next map change tries again. A Pib never waits
+- A failed weather write is skipped silently; the next read (1 s later) retries. A Pib never waits
   on it.
 - An unknown map or zone: no look (no tint, game weather).
 - A brain restart: holders reload from Postgres at start (2a's tables); looks resume on the next
@@ -100,8 +95,7 @@ Each held, non-contested tile gets a small sun or rain icon. Story-weather zones
 ## Testing
 
 - **ROM tests** (`PPPP_TEST_ROMS`): on R/S and Emerald, write the weather on a held outdoor map,
-  step frames, read back that the drawing state is rain/sun while the saved weather is unchanged;
-  start a battle from a save state and check battle weather is none.
+  step frames, read back that the drawing state and the saved weather equal the turf weather.
 - **Backend:** when the look message is sent (connect, zone change, tick flip, contested, unheld);
   the story-weather list.
 - **Frontend:** tint state from the message; the turf map icon.

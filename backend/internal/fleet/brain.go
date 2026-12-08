@@ -92,6 +92,9 @@ func (f *Fleet) Watch(cart Cart) (*Viewer, error) {
 	if c == nil {
 		return nil, ErrNoWorker
 	}
+	if c.run != cart.RunID {
+		c.zone, c.seen = "", false
+	}
 	c.run, c.game = cart.RunID, cart.Game
 	if len(c.viewers) == 0 {
 		p, err := json.Marshal(cart)

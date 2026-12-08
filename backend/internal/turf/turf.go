@@ -36,6 +36,9 @@ type Service struct {
 	// OnLooks, if set, gets every zone's look after Refresh: zone id -> "magma" or "aqua" for each
 	// zone held and not contested at the last tick. It must not block for long.
 	OnLooks func(looks map[string]string)
+	// OnFlip, if set, is called after a tick commits, once for every zone a side held before it and
+	// does not now: to is the other side, or "" for nobody. Missed ticks run (and flip) in order.
+	OnFlip func(ctx context.Context, z gen3.Zone, from, to runs.Side)
 
 	mu       sync.Mutex
 	handicap map[runs.Side]float64

@@ -1,7 +1,7 @@
 // Every call to the brain, by name. No URL is written anywhere else in the frontend (the brain's
 // own table is backend/internal/app/routes.go).
 
-export type Pib = { id: number; email: string; name: string; role: 'pib' | 'admin'; defectedAt?: string };
+export type Pib = { id: number; email: string; name: string; role: 'pib' | 'admin'; defectedAt?: string; emailAlerts: boolean };
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; createdAt: string };
 export type Game = 'ruby' | 'sapphire' | 'emerald';
@@ -72,6 +72,9 @@ export type Ghost = { pib: number; handle: string; side: Side; game: Game; gende
 export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean }; pibs: Ghost[] };
 /** The live socket's first message. Later plans add limits, unread alerts, mute and dark ends. */
 export type Hello = { t: 'hello'; me: { pib: number; handle: string; side: Side | null } };
+/** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain. Also pushed live as {t: 'alert', ...}. */
+export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain'; text: string; ref: string; at: string; read: boolean };
+export type Alerts = { alerts: Alert[]; unread: number };
 export class ApiError extends Error {
 	constructor(
 		message: string,
@@ -133,6 +136,13 @@ export const snapshots = (pib: number) => api<Snapshot[]>('GET', `/api/v1/admin/
 /** Ends the Pib's console and boots it next from this state. */
 export const restoreSnapshot = (pib: number, stamp: number) =>
 	api<void>('POST', `/api/v1/admin/consoles/${pib}/snapshots/${stamp}/restore`);
+
+/** The bell: newest first, older than before (an alert id) when given, with the unread count. */
+export const alerts = (before?: number) => api<Alerts>('GET', `/api/v1/alerts${before ? `?before=${before}` : ''}`);
+/** Marks every alert up to upTo read. */
+export const readAlerts = (upTo: number) => api<void>('POST', '/api/v1/alerts/read', { upTo });
+/** Turns the email digest of unread alerts on or off. */
+export const setEmailAlerts = (on: boolean) => api<void>('PUT', '/api/v1/me/email-alerts', { on });
 
 /** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
 export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);

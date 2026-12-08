@@ -23,11 +23,12 @@ const (
 )
 
 type Pib struct {
-	ID         int64      `json:"id"`
-	Email      string     `json:"email"`
-	Name       string     `json:"name"`
-	Role       Role       `json:"role"`
-	DefectedAt *time.Time `json:"defectedAt,omitempty"` // last side switch: the Defector tag
+	ID          int64      `json:"id"`
+	Email       string     `json:"email"`
+	Name        string     `json:"name"`
+	Role        Role       `json:"role"`
+	DefectedAt  *time.Time `json:"defectedAt,omitempty"` // last side switch: the Defector tag
+	EmailAlerts bool       `json:"emailAlerts"`          // a digest of unread alerts by email (Settings)
 }
 
 type AccessRequest struct {
@@ -45,11 +46,11 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-const cols = "id, email, name, role, defected_at"
+const cols = "id, email, name, role, defected_at, email_alerts"
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Role, &p.DefectedAt)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Role, &p.DefectedAt, &p.EmailAlerts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -135,6 +136,28 @@ func (s *Service) Deny(ctx context.Context, email string) error {
 func (s *Service) Seen(ctx context.Context, id int64) error {
 	_, err := s.db.Exec(ctx, "UPDATE pibs SET last_seen_at = now() WHERE id = $1", id)
 	return err
+}
+
+// SetEmailAlerts turns the Pib's email digest of unread alerts on or off.
+func (s *Service) SetEmailAlerts(ctx context.Context, id int64, on bool) error {
+	tag, err := s.db.Exec(ctx, "UPDATE pibs SET email_alerts = $2 WHERE id = $1", id, on)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// Mailable gives the email of every Pib with email alerts on, by id.
+func (s *Service) Mailable(ctx context.Context) (map[int64]string, error) {
+	rows, err := s.db.Query(ctx, "SELECT id, email FROM pibs WHERE email_alerts")
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	var id int64
+	var email string
+	_, err = pgx.ForEachRow(rows, []any{&id, &email}, func() error { out[id] = email; return nil })
+	return out, err
 }
 
 // MarkDefected stamps the Pib as having switched sides now, inside the caller's transaction

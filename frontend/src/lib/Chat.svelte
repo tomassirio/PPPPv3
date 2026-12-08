@@ -274,7 +274,7 @@
 	.line.hit {
 		border-radius: 10px;
 		outline: 2px solid var(--accent);
-		outline-offset: 2px;
+		outline-offset: -2px;
 	}
 	.line.say {
 		color: var(--muted);

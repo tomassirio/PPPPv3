@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
 	import { playSocket, today as fetchToday, type Today, type Side } from '#lib/api.ts';
 	import { Frames, W, H, streamBadge, type Status } from '#lib/screen.ts';
@@ -9,7 +10,8 @@
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { codeToButton, formatKeyCode, loadPrefs, resolveShell, savePrefs, type Prefs } from '#lib/prefs.ts';
 	import { gameName, initials, played, sideName } from '#lib/names.ts';
-	import { ago } from '#lib/alerts.ts';
+	import { ago, alertHref } from '#lib/alerts.ts';
+	import { chatAt } from '#lib/chat.ts';
 	import { whereLine } from '#lib/score.ts';
 	import { claimed, fightingOver, lead } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
@@ -53,6 +55,13 @@
 	let now = $state(Date.now());
 	let dockTab = $state<'scores' | 'activity' | 'chat'>('scores');
 	let chatUnread = $state(0);
+	// An alert's link (/play?chat=…) opens the chat dock where it points.
+	const chatLink = $derived(chatAt(page.url.searchParams));
+	$effect(() => {
+		if (!chatLink) return;
+		dockTab = 'chat';
+		chatUnread = 0;
+	});
 	let toastId = 0;
 	let tint = $state<Side | null>(null);
 	let tintColour = $state<Side>('magma'); // the last one: a fade-out keeps its colour
@@ -554,7 +563,7 @@
 		<div class="dock-pane" class:pane-off={dockTab !== 'activity'}>
 			<div class="act-list">
 				{#each activity.slice(0, 15) as item (item.id)}
-					<a class="act-row" class:unread={!item.read} href="/alerts">
+					<a class="act-row" class:unread={!item.read} href={alertHref(item) ?? '/alerts'}>
 						<span class="act-kind {item.kind}">{item.kind}</span>
 						<div class="act-body">
 							<p>{item.text}</p>
@@ -569,7 +578,7 @@
 		</div>
 
 		<div class="dock-pane chat-pane" class:pane-off={dockTab !== 'chat'}>
-			<Chat />
+			<Chat at={chatLink} />
 		</div>
 	</aside>
 </main>

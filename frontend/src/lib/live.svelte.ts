@@ -1,12 +1,15 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
-// (1 s doubling to 30 s), keeps the last hello and here, and hands every chat line and delete to
-// whoever listens (the chat panel, the bubbles).
-import { liveSocket, type Del, type Hello, type Here, type Line } from './api.ts';
+// (1 s doubling to 30 s), keeps the last hello and here, the bell's unread count and its bubbles, and
+// hands every chat line and delete to whoever listens (the chat panel, the bubbles).
+import { alerts, liveSocket, type Alert, type Del, type Hello, type Here, type Line } from './api.ts';
+import { stack } from './alerts.ts';
 
 class Live {
 	hello = $state<Hello | null>(null);
 	here = $state<Here | null>(null);
 	#listeners = new Set<(m: Line | Del) => void>();
+	unread = $state(0);
+	bubbles = $state<Alert[]>([]); // newest on top, two at most, 8 s each
 	#ws: WebSocket | undefined;
 	#on = false;
 	#wait = 1000;
@@ -31,6 +34,8 @@ class Live {
 		this.#ws?.close();
 		this.#ws = undefined;
 		this.hello = this.here = null;
+		this.unread = 0;
+		this.bubbles = [];
 	}
 
 	#open() {
@@ -46,8 +51,15 @@ class Live {
 			if (m?.t === 'hello') {
 				this.hello = m;
 				this.#wait = 1000; // the brain took us, not just the TCP handshake
+				alerts().then((p) => (this.unread = p.unread), () => {}); // what came while we were away
 			} else if (m?.t === 'here') this.here = m;
 			else if (m?.t === 'line' || m?.t === 'del') for (const fn of this.#listeners) fn(m);
+			else if (m?.t === 'alert') {
+				const { t: _, ...a } = m;
+				this.unread++;
+				this.bubbles = stack(this.bubbles, a);
+				setTimeout(() => (this.bubbles = this.bubbles.filter((b) => b.id !== a.id)), 8000);
+			}
 		};
 		ws.onclose = () => {
 			if (!this.#on || this.#ws !== ws) return;

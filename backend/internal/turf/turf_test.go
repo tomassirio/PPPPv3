@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -423,5 +424,46 @@ func TestLooks(t *testing.T) {
 		if w, ok := want[z.ID]; ok && z.Weather != w {
 			t.Errorf("%s weather %q, want %q", z.ID, z.Weather, w)
 		}
+	}
+}
+
+func TestFlip(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	// Monday's tick, as if it ran: Magma held Route 101 and Route 102 (no points left), Aqua Route 103.
+	mon, tue := ams(2026, 11, 30, 21, 0), ams(2026, 12, 1, 21, 0)
+	if _, err := db.Exec(ctx, "INSERT INTO ticks (at) VALUES ($1)", mon); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO zone_days (zone, tick, magma, aqua, holder) VALUES
+		('route-101', $1, 10, 0, 'magma'), ('route-102', $1, 0, 0, 'magma'), ('route-103', $1, 0, 5, 'aqua')`, mon); err != nil {
+		t.Fatal(err)
+	}
+	add(t, db, pa, ra, runs.Aqua, "route-101", 20, tue.Add(-time.Hour))
+
+	var got []string
+	s.OnFlip = func(ctx context.Context, z gen3.Zone, from, to runs.Side) {
+		var n int // called after the commit: the tick's rows are there
+		if err := db.QueryRow(ctx, "SELECT count(*) FROM zone_days WHERE tick = $1", tue).Scan(&n); err != nil || n == 0 {
+			t.Errorf("OnFlip before the commit: %d rows, %v", n, err)
+		}
+		got = append(got, fmt.Sprintf("%s %s>%s", z.Name, from, to))
+	}
+	run := func(now time.Time) {
+		t.Helper()
+		s.Now = func() time.Time { return now }
+		if err := s.RunDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(tue.Add(time.Minute))
+	slices.Sort(got)
+	if want := []string{"Route 101 magma>aqua", "Route 102 magma>"}; !slices.Equal(got, want) {
+		t.Fatalf("flips = %q, want %q", got, want)
+	}
+	run(tue.Add(2 * time.Minute)) // the tick does not run again, nothing flips again
+	if len(got) != 2 {
+		t.Fatalf("flips after a re-run = %q", got)
 	}
 }

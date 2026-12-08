@@ -26,6 +26,7 @@ var rules = []struct {
 	{"internal/turf", []string{"internal/platform/", "internal/gen3", "internal/runs", "internal/pibs"}},
 	{"internal/ground", []string{"internal/platform/", "internal/gen3", "internal/runs", "internal/pibs", "internal/carts"}},
 	{"internal/chat", []string{"internal/platform/", "internal/pibs", "internal/runs"}},
+	{"internal/alerts", []string{"internal/platform/", "internal/pibs"}},
 }
 
 // Go's test cache does not see `go list`'s input: run with -count=1 locally after moving imports (CI always does).

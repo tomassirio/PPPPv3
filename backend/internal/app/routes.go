@@ -5,6 +5,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
@@ -37,6 +38,7 @@ type handlers struct {
 	live   http.HandlerFunc
 	chat   chat.Handlers
 	me     pibs.Handlers
+	alerts alerts.Handlers
 	system system
 
 	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
@@ -85,6 +87,11 @@ func routes(h handlers) *http.ServeMux {
 	// The site-wide live socket (out only: hello, here) and the ghosts' sprite sheets
 	signedIn("GET /ws/live", h.live)
 	signedIn("GET /api/v1/sprites/{game}/{sheet}", h.ground.Sprite) // {sheet}: brendan.png or may.png
+
+	// The bell and email alerts
+	signedIn("GET /api/v1/alerts", h.alerts.List)                 // ?before=<id>: newest first, with the unread count
+	signedIn("POST /api/v1/alerts/read", h.alerts.Read)           // {"upTo": id}
+	signedIn("PUT /api/v1/me/email-alerts", h.alerts.EmailAlerts) // {"on": true}
 
 	// Dev tools (PPPP_DEV_TOOLS=true only)
 	if h.devTools {

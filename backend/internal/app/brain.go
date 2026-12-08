@@ -17,6 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
@@ -58,8 +59,16 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err := turf.SetTick(cfg.TurfTick, cfg.TurfTZ); err != nil {
 		return err
 	}
+	hub := live.New()
+	mailer := alerts.Mailer{On: cfg.MailEnabled, Host: cfg.MailHost, Port: cfg.MailPort,
+		Username: cfg.MailUsername, Password: cfg.MailPassword, From: cfg.MailFrom}
+	go mailer.LogCheck() // the start check: logs, never stops the brain
+	alertsSvc := alerts.New(db, pibsSvc, hub.Send)
+	alertsSvc.Send, alertsSvc.Link, alertsSvc.Every, alertsSvc.Retention = mailer.Send, cfg.PublicURL, cfg.MailEvery, cfg.AlertsRetention
+	go alertsSvc.Loop(ctx)
 	turfSvc := turf.New(db, runsSvc, pibsSvc)
 	runsSvc.Strength = turfSvc.Strength
+	turfSvc.OnFlip = flipAlerts(runsSvc, alertsSvc) // "Aqua took Route 104" to the side that held it
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	turfSvc.OnLooks = consoles.SetLooks // zone looks: turf weather in the games, the tint on /play
@@ -69,7 +78,6 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	go turfSvc.Loop(ctx)
 	feedSvc := feed.New(db)
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify)
-	hub := live.New()
 	groundSvc := ground.New(hub.Send, cartsSvc)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts: the consoles' positions, pushed on /ws/live
@@ -129,6 +137,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		chat:   chat.Handlers{S: chatSvc, Me: meOf},
 		me:     pibs.Handlers{S: pibsSvc, PibOf: pibOf},
 		ground: ground.Handlers{S: groundSvc},
+		alerts: alerts.Handlers{S: alertsSvc, PibOf: pibOf},
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)

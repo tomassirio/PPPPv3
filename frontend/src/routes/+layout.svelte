@@ -6,6 +6,8 @@
 	import { icons } from '#lib/icons.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { badge } from '#lib/alerts.ts';
+	import AlertBubbles from '#lib/AlertBubbles.svelte';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -36,6 +38,7 @@
 		{ href: '/play', label: 'Play', d: icons.play },
 		{ href: '/turf', label: 'Turf', d: icons.turf },
 		{ href: '/team', label: 'Team', d: icons.team },
+		{ href: '/alerts', label: 'Alerts', d: icons.bell },
 		{ href: '/settings', label: 'Settings', d: icons.settings },
 		...(pib?.role === 'admin' ? [{ href: '/admin', label: 'Admin', d: icons.admin }] : [])
 	]);
@@ -54,9 +57,11 @@
 
 {#snippet links()}
 	{#each nav as it (it.href)}
-		<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined}>{@render icon(it.d)}<span>{it.label}</span></a>
+		<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined}
+			>{@render icon(it.d)}<span>{it.label}</span>{#if it.href === '/alerts' && live.unread}<b class="badge">{badge(live.unread)}</b>{/if}</a
+		>
 	{/each}
-	<!-- ponytail: Scores, Dex, Club, Live and Alerts get their slots with their items; no empty buttons until then. Chat lives on /play. -->
+	<!-- ponytail: Scores, Dex, Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 {/snippet}
 
 {#snippet wordmark()}
@@ -79,6 +84,9 @@
 			<button class="burger" aria-label="Menu" onclick={() => menu?.showModal()}>{@render icon(icons.menu)}</button>
 			{@render wordmark()}
 			<span class="grow"></span>
+			<a class="bell" href="/alerts" aria-label="Alerts{live.unread ? `, ${live.unread} unread` : ''}"
+				>{@render icon(icons.bell)}{#if live.unread}<b class="badge">{badge(live.unread)}</b>{/if}</a
+			>
 			{#if run}<span class="team">{run.side === 'magma' ? 'MAGMA' : 'AQUA'}</span>{/if}
 		</header>
 
@@ -106,6 +114,7 @@
 		</dialog>
 
 		<div class="content">{@render children()}</div>
+		<AlertBubbles />
 	</div>
 {/if}
 
@@ -224,6 +233,37 @@
 		.top .wordmark {
 			font-size: 18px;
 		}
+	}
+	.rail a,
+	.rows a,
+	.bell {
+		position: relative;
+	}
+	.badge {
+		position: absolute;
+		top: 2px;
+		left: calc(50% + 4px);
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		box-sizing: border-box;
+		border-radius: 8px;
+		background: var(--alert);
+		color: var(--text);
+		font-family: var(--font-num);
+		font-size: 11px;
+		line-height: 16px;
+		text-align: center;
+	}
+	.rows .badge {
+		position: static;
+	}
+	.bell {
+		width: 44px;
+		height: 44px;
+		display: grid;
+		place-items: center;
+		color: var(--text-2);
 	}
 	.team {
 		height: 30px;

@@ -53,10 +53,19 @@ func (s *Service) RunDue(ctx context.Context) error {
 	return nil
 }
 
+// flip is a zone that changed hands at a tick, for OnFlip.
+type flip struct {
+	zone     string
+	from, to runs.Side
+}
+
 // tick decays every zone, adds the ledger rows no tick has counted yet, decides holders and, on
-// Sunday, the week. All in one transaction with its ticks row, so it runs once.
+// Sunday, the week. All in one transaction with its ticks row, so it runs once; then OnFlip hears
+// of every zone a side lost.
 func (s *Service) tick(ctx context.Context, at time.Time) error {
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	var flips []flip
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		flips = nil
 		tag, err := tx.Exec(ctx, "INSERT INTO ticks (at) VALUES ($1) ON CONFLICT DO NOTHING", at)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // already ran
@@ -95,9 +104,13 @@ func (s *Service) tick(ctx context.Context, at time.Time) error {
 		}
 		held := map[runs.Side]int{}
 		for id, t := range z {
+			prev := t.holder
 			t.holder = holder(t.magma, t.aqua, t.holder)
 			if t.magma+t.aqua == 0 {
 				t.holder = "" // holder(0, 0, prev) keeps prev: an empty zone is nobody's
+			}
+			if prev != "" && t.holder != prev {
+				flips = append(flips, flip{id, prev, t.holder})
 			}
 			if t.holder != "" {
 				held[t.holder]++
@@ -121,6 +134,13 @@ func (s *Service) tick(ctx context.Context, at time.Time) error {
 			at, held[runs.Magma], held[runs.Aqua], sideOrNil(winner))
 		return err
 	})
+	if err != nil || s.OnFlip == nil {
+		return err
+	}
+	for _, f := range flips {
+		s.OnFlip(ctx, zones[f.zone], f.from, f.to)
+	}
+	return nil
 }
 
 // sideOrNil is a side as JSON/SQL: null for nobody.

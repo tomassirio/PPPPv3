@@ -32,6 +32,16 @@ type Config struct {
 	ChatEvery        time.Duration // PPPP_CHAT_EVERY, at most one line per Pib this often
 	MassMentionEvery time.Duration // PPPP_MASS_MENTION_EVERY, at most one @team or @all per Pib this often
 	ChatRetention    time.Duration // PPPP_CHAT_RETENTION, how long lines are kept; 0 keeps them forever
+
+	// Alerts (social plan 3)
+	MailEnabled     bool          // PPPP_MAIL_ENABLED=true mails the alert digests; otherwise they are only logged
+	MailHost        string        // PPPP_MAIL_HOST, the SMTP relay (STARTTLS)
+	MailPort        string        // PPPP_MAIL_PORT
+	MailUsername    string        // PPPP_MAIL_USERNAME, the relay login (not a secret)
+	MailPassword    string        // PPPP_MAIL_PASSWORD, a Brevo SMTP key (secret, from ppppv3-backend-env)
+	MailFrom        string        // PPPP_MAIL_FROM, "Name <address>"
+	MailEvery       time.Duration // PPPP_MAIL_EVERY, at most one digest per Pib this often
+	AlertsRetention time.Duration // PPPP_ALERTS_RETENTION, how long alerts are kept; 0 = forever
 }
 
 func FromEnv() (Config, error) {
@@ -50,6 +60,12 @@ func FromEnv() (Config, error) {
 		TurfTick:           env("PPPP_TURF_TICK", "21:00"),
 		TurfTZ:             env("PPPP_TURF_TZ", "America/Argentina/Buenos_Aires"),
 		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
+		MailEnabled:        os.Getenv("PPPP_MAIL_ENABLED") == "true",
+		MailHost:           env("PPPP_MAIL_HOST", "smtp-relay.brevo.com"),
+		MailPort:           env("PPPP_MAIL_PORT", "587"),
+		MailUsername:       os.Getenv("PPPP_MAIL_USERNAME"),
+		MailPassword:       os.Getenv("PPPP_MAIL_PASSWORD"),
+		MailFrom:           env("PPPP_MAIL_FROM", "PPPPv3 <pppp-v3@tomassir.io>"),
 	}
 	var errs []error
 	num := func(key string, fallback int) int {
@@ -70,6 +86,8 @@ func FromEnv() (Config, error) {
 	c.ChatEvery = dur("PPPP_CHAT_EVERY", time.Second)
 	c.MassMentionEvery = dur("PPPP_MASS_MENTION_EVERY", 10*time.Minute)
 	c.ChatRetention = dur("PPPP_CHAT_RETENTION", 180*24*time.Hour)
+	c.MailEvery = dur("PPPP_MAIL_EVERY", time.Hour)
+	c.AlertsRetention = dur("PPPP_ALERTS_RETENTION", 720*time.Hour)
 	if c.DatabaseURL == "" || c.RedisAddr == "" {
 		errs = append(errs, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty"))
 	}

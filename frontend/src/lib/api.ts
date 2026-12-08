@@ -11,6 +11,7 @@ export type Pib = {
 	handle: string;
 	/** Set while an admin's mute runs. */
 	mutedUntil?: string;
+	emailAlerts: boolean;
 };
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; createdAt: string };
@@ -113,6 +114,9 @@ export class WaitError extends Error {
 		super(message);
 	}
 }
+/** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain. Also pushed live as {t: 'alert', ...}. */
+export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain'; text: string; ref: string; at: string; read: boolean };
+export type Alerts = { alerts: Alert[]; unread: number };
 export class ApiError extends Error {
 	constructor(
 		message: string,
@@ -189,6 +193,13 @@ export const snapshots = (pib: number) => api<Snapshot[]>('GET', `/api/v1/admin/
 /** Ends the Pib's console and boots it next from this state. */
 export const restoreSnapshot = (pib: number, stamp: number) =>
 	api<void>('POST', `/api/v1/admin/consoles/${pib}/snapshots/${stamp}/restore`);
+
+/** The bell: newest first, older than before (an alert id) when given, with the unread count. */
+export const alerts = (before?: number) => api<Alerts>('GET', `/api/v1/alerts${before ? `?before=${before}` : ''}`);
+/** Marks every alert up to upTo read. */
+export const readAlerts = (upTo: number) => api<void>('POST', '/api/v1/alerts/read', { upTo });
+/** Turns the email digest of unread alerts on or off. */
+export const setEmailAlerts = (on: boolean) => api<void>('PUT', '/api/v1/me/email-alerts', { on });
 
 /** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
 export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);

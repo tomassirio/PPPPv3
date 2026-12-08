@@ -6,8 +6,8 @@ export const SCREEN_H = 160;
 export const TILE = 16;
 /** The top-left of your own tile on the screen: the camera keeps the player there. */
 export const ME_X = 112;
-// ponytail: calibrated by eye (plan Task 15): Gen 3 shows half a tile at the top and bottom. If
-// ghosts float 8 px off, this is 64 or 80.
+// Measured on Ruby, Sapphire and Emerald (plan Task 15): the game draws the player's 16x32 sprite
+// at (112, 56), so its feet's tile starts at (112, 72); Gen 3 shows half a tile at the top and bottom.
 export const ME_Y = 72;
 /** Off-screen ghosts this many tiles away or nearer are pinned to the edge; further ones hide. */
 export const RADAR = 20;

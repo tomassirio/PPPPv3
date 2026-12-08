@@ -15,6 +15,9 @@ func TestBots(t *testing.T) {
 	if _, err := s.AddBot(Bot{Game: "gold", Gender: "may", Side: "aqua"}); err == nil {
 		t.Fatal("a bot of no Gen 3 game")
 	}
+	if _, err := s.AddBot(Bot{Game: gen3.Ruby, Gender: "may", Side: "aqua", Gait: "fly"}); err == nil {
+		t.Fatal("a bot with no such gait")
+	}
 	id, err := s.AddBot(Bot{Game: gen3.Emerald, Gender: "may", Side: "aqua", Num: 16, X: 6, Y: 7, Walk: true})
 	if err != nil || id >= 0 {
 		t.Fatalf("AddBot = %d, %v", id, err)

@@ -110,6 +110,15 @@ func (s *Service) ByID(ctx context.Context, runID int64) (Run, error) {
 	return scan(s.db.QueryRow(ctx, "SELECT "+cols+" FROM runs WHERE id = $1", runID))
 }
 
+// OnSide is the Pibs whose active run fights for side, by id.
+func (s *Service) OnSide(ctx context.Context, side Side) ([]int64, error) {
+	rows, err := s.db.Query(ctx, "SELECT pib_id FROM runs WHERE active AND side = $1 ORDER BY pib_id", side)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
 func (s *Service) strength(ctx context.Context) (map[Side]float64, error) {
 	if s.Strength != nil {
 		return s.Strength(ctx)

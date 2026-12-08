@@ -73,9 +73,13 @@
 
 	async function send(e: SubmitEvent) {
 		e.preventDefault();
-		const out = parseCommand(text, tab === 'dm' ? (thread ? 'dm' : 'all') : tab, thread?.handle ?? '');
+		const out = parseCommand(text, tab, thread?.handle ?? '');
 		if ('error' in out) {
 			error = out.error;
+			return;
+		}
+		if (out.ch === 'dm' && !out.to) {
+			error = 'Use /dm @handle your message'; // the DM list: plain text never falls through to Everyone
 			return;
 		}
 		try {

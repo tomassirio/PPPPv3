@@ -23,7 +23,8 @@ const fastBit = 1 << 15
 func split(keys uint16) (gba uint16, fast bool) { return keys &^ fastBit, keys&fastBit != 0 }
 
 // Run is the console process: it boots from Boot, Path and State (empty = fresh), answers Ready,
-// then plays one frame per FramePeriod, sending Video and Audio, until conn closes.
+// then plays one frame per FramePeriod, sending Video and Audio, until conn closes. It keeps every
+// ReplayEvery-th frame in a Ring and answers Replay with their GIF.
 func Run(conn io.ReadWriteCloser) error {
 	defer conn.Close()
 	r := bufio.NewReader(conn)
@@ -70,6 +71,9 @@ func Run(conn io.ReadWriteCloser) error {
 	audio := make([]int16, 2048)
 	pcm := make([]byte, 0, 4096)
 	key, paused, fast := true, false, false
+	ring, frames := NewRing(), 0
+	gifs := make(chan []byte, 1) // a Replay's GIF, built off the loop
+	building := false            // the ring is frozen while a GIF is built from it
 	tick := time.NewTicker(FramePeriod)
 	defer tick.Stop()
 	for {
@@ -117,6 +121,26 @@ func Run(conn io.ReadWriteCloser) error {
 				if err := w.Flush(); err != nil {
 					return err
 				}
+			case wire.Replay:
+				if !building { // a second ask meanwhile gets the same answer
+					building = true
+					go func() {
+						b, err := ring.GIF()
+						if err != nil || len(b) > maxReplay {
+							b = nil // no replay rather than a broken or oversized one
+						}
+						gifs <- b
+					}()
+				}
+			}
+			continue
+		case b := <-gifs:
+			building = false
+			if err := wire.Write(w, wire.Replay, b); err != nil {
+				return err
+			}
+			if err := w.Flush(); err != nil {
+				return err
 			}
 			continue
 		case <-tick.C:
@@ -132,6 +156,9 @@ func Run(conn io.ReadWriteCloser) error {
 		// ponytail: fast-forward audio is the last frame only (choppy); resample it if players mind.
 		for i := 0; i < n; i++ {
 			core.RunFrame()
+			if frames++; frames%ReplayEvery == 0 && !building {
+				ring.Add(core.Pixels())
+			}
 			pcm = pcm[:0]
 			for _, s := range core.Audio(audio) {
 				pcm = binary.LittleEndian.AppendUint16(pcm, uint16(s))

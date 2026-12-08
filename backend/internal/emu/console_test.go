@@ -1,6 +1,8 @@
 package emu
 
 import (
+	"bytes"
+	"image/gif"
 	"net"
 	"testing"
 	"time"
@@ -85,6 +87,25 @@ func TestConsole(t *testing.T) {
 			}
 			break
 		}
+	}
+	// The last frames as a GIF: 120 frames ran, so 30 are held.
+	_ = wire.Write(brain, wire.Replay, nil)
+	for {
+		k, p, err := wire.Read(brain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if k != wire.Replay {
+			continue
+		}
+		g, err := gif.DecodeAll(bytes.NewReader(p))
+		if err != nil {
+			t.Fatalf("replay: %v", err)
+		}
+		if g.Config.Width != Width || g.Config.Height != Height || len(g.Image) == 0 || len(g.Image) > ReplayFrames {
+			t.Fatalf("replay %dx%d, %d frames", g.Config.Width, g.Config.Height, len(g.Image))
+		}
+		break
 	}
 	brain.Close()
 	select {

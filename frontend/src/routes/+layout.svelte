@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { page } from '$app/state';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
 	import { icons } from '#lib/icons.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
@@ -22,6 +22,9 @@
 
 	// Sign-in and the waiting page stand alone; every other page wears the shell.
 	const bare = $derived(pib === null || page.url.pathname === '/' || page.url.pathname === '/pending');
+	$effect(() => {
+		if (pib === null && page.url.pathname !== '/' && page.url.pathname !== '/pending') goto('/', { replaceState: true });
+	});
 	const nav = $derived([
 		{ href: '/play', label: 'Play', d: icons.play },
 		{ href: '/turf', label: 'Turf', d: icons.turf },

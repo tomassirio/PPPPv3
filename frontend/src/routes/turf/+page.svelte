@@ -39,7 +39,7 @@
 </script>
 
 <main>
-	{#if error}<p class="down">{error}</p>{/if}
+	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	{#if turf}
 		<header>
 			<div class="title">
@@ -273,9 +273,11 @@
 	.lead.magma {
 		color: var(--magma-shade);
 	}
-	.a,
-	.lead.aqua {
+	.a {
 		color: var(--aqua-shade);
+	}
+	.lead.aqua {
+		color: #0b6a8c;
 	}
 	.small {
 		font-size: 0.85rem;

@@ -20,7 +20,7 @@ export const keyboard: Record<string, Button> = {
 export function listenKeyboard(press: Press): () => void {
 	const on = (down: boolean) => (e: KeyboardEvent) => {
 		const b = keyboard[e.code];
-		if (!b || e.metaKey || e.ctrlKey) return;
+		if (!b || e.metaKey || e.ctrlKey || (e.target as Element).closest?.('a, input, dialog, button:not(.pad button)')) return;
 		e.preventDefault();
 		if (!e.repeat) press(b, down);
 	};

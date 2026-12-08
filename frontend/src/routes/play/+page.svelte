@@ -88,7 +88,12 @@
 				run = r;
 				connect();
 			} else goto('/start', { replaceState: true });
-		}, () => {});
+		}, () => {
+			if (!gone) {
+				status = 'closed';
+				closed = { title: 'Lost the connection', line: 'Check your network, then reconnect.' };
+			}
+		});
 		const poll = setInterval(loadProgress, 30_000);
 		const offKeys = listenKeyboard(press);
 		const offPads = listenGamepads(press);

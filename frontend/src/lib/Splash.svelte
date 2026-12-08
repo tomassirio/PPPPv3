@@ -122,13 +122,15 @@
 	}
 	.copy {
 		flex: 1;
+		min-width: 0;
+		container-type: inline-size;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 1.75rem;
 	}
 	h1 {
-		font-size: clamp(3.5rem, 9vw, 7.5rem);
+		font-size: clamp(2rem, 20cqw, 7.5rem); /* the column, not the viewport: the console takes 420px of it */
 		line-height: 0.9;
 	}
 	@media (max-width: 900px) {

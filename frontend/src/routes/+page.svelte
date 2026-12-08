@@ -37,7 +37,7 @@
 		</Splash>
 	{/if}
 {:catch e}
-	<Splash><p class="down">{e.message}</p></Splash>
+	<Splash><p class="down" role="alert">{e.message}</p></Splash>
 {/await}
 
 <style>

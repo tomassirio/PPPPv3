@@ -42,7 +42,7 @@
 		<h2>{sideName[s]}</h2>
 		<p>Strength <b class="num">{Math.round(sides[s].strength)}</b> · {home[s]}</p>
 		{#if !open}<p>Full for now</p>{/if}
-		<button class="primary pill" disabled={game !== 'emerald' || !open || same(run, 'emerald', s)} onclick={() => (chosen = s)}>
+		<button class="primary pill" aria-pressed={side === s} disabled={game !== 'emerald' || !open || same(run, 'emerald', s)} onclick={() => (chosen = s)}>
 			{side === s ? 'Your side' : `Join ${short[s]}`}
 		</button>
 	</section>
@@ -51,7 +51,6 @@
 <main>
 	{#await choices then [sides, games, run]}
 		<div class="pick">
-			{@render panel('magma', sides, run)}
 			<div class="mid">
 				<h1>{run ? 'Switch game or side' : 'Choose your side'}</h1>
 				{#if run}
@@ -69,7 +68,7 @@
 						{#each games as g (g)}
 							{@const s = sideOf(g)}
 							{@const open = gameOpen(g, sides, run?.side)}
-							<button class="cart {g}" class:picked={game === g} disabled={!open || (g !== 'emerald' && same(run, g, s))} onclick={() => (game = g)}>
+							<button class="cart {g}" class:picked={game === g} aria-pressed={game === g} disabled={!open || (g !== 'emerald' && same(run, g, s))} onclick={() => (game = g)}>
 								<span class="body"><span class="sticker">{gameName[g]}</span></span>
 								<small>{s && !open ? fullText(s) : always[g]}</small>
 							</button>
@@ -77,14 +76,15 @@
 					</div>
 				{/if}
 			</div>
+			{@render panel('magma', sides, run)}
+			{@render panel('aqua', sides, run)}
 			<div class="go" data-side={side}>
 				<button class="primary pill" disabled={!side || same(run, game!, side)} onclick={() => go(!!run)}>{run ? 'Switch' : 'Start'}</button>
-				{#if error}<p class="down">{error}</p>{/if}
+				{#if error}<p class="down" role="alert">{error}</p>{/if}
 			</div>
-			{@render panel('aqua', sides, run)}
 		</div>
 	{:catch e}
-		<p class="down">{e.message}</p>
+		<p class="down" role="alert">{e.message}</p>
 	{/await}
 </main>
 
@@ -110,7 +110,7 @@
 		background: var(--accent-deep);
 		color: var(--accent-tint);
 	}
-	.team:last-child {
+	.team[data-side='aqua'] {
 		align-items: flex-end;
 		text-align: right;
 	}
@@ -140,7 +140,6 @@
 	}
 	.team.closed {
 		filter: grayscale(1);
-		opacity: 0.5;
 	}
 	.mid {
 		grid-area: mid;
@@ -243,7 +242,7 @@
 			text-align: left;
 		}
 		.team,
-		.team:last-child {
+		.team[data-side='aqua'] {
 			padding: 1.25rem;
 			border-radius: 22px;
 			align-items: flex-start;

@@ -23,7 +23,7 @@
 				<div class="name">
 					<h1>{sideName[t.side]}</h1>
 					<p>
-						{t.roster.length} Pibs{#if t.roster.length} · {games(t)}{/if} · strength {t.strength[t.side].toFixed(0)} against
+						{t.roster.length} Pib{t.roster.length === 1 ? '' : 's'}{#if t.roster.length} · {games(t)}{/if} · strength {t.strength[t.side].toFixed(0)} against
 						{t.strength[other(t.side)].toFixed(0)}
 					</p>
 				</div>
@@ -55,11 +55,11 @@
 					<h2>Roster</h2>
 					{#each t.roster as p (p.pib)}
 						<div class="pib" class:you={p.pib === me?.id} class:away={!p.active}>
-							<span class="cursor num">{p.pib === me?.id ? '▶' : ''}</span>
+							<span class="cursor num" aria-hidden="true">{p.pib === me?.id ? '▶' : ''}</span>
 							<span class="avatar">{initials(p.name)}<i class:on={p.active}></i></span>
 							<span class="who">
 								<b>{p.name}</b>
-								<small>{gameName[p.game]}{#if p.defector} · Defector{/if}{#if !p.active} · inactive{/if}</small>
+								<small>{gameName[p.game]}{#if p.pib === me?.id} · you{/if}{#if p.defector} · Defector{/if}{#if !p.active} · inactive{/if}</small>
 							</span>
 							<span class="track"><span style:width="{(p.strength / strongest) * 100}%"></span></span>
 							<span class="num">{p.strength.toFixed(0)}</span>
@@ -166,8 +166,8 @@
 		padding: 9px 6px;
 		border-bottom: 1px solid #e0e0d8;
 	}
-	.pib.away {
-		opacity: 0.6;
+	.away .who b {
+		color: #686870;
 	}
 	.cursor {
 		width: 14px;
@@ -220,7 +220,7 @@
 		border-radius: 999px;
 		background: var(--accent);
 	}
-	.pib > .num {
+	.pib > .num:last-child {
 		width: 3rem;
 		text-align: right;
 	}

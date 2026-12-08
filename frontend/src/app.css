@@ -22,7 +22,6 @@
 	--aqua-ink: #04161e;
 	--contested: #f2c94c;
 	--contested-deep: #2b2410;
-	--stripes: repeating-linear-gradient(45deg, var(--magma) 0 6px, var(--aqua) 6px 12px);
 	--nobody: #3a3e5c;
 	--empty: #121427;
 	--ok: #5be38a;
@@ -39,7 +38,6 @@
 	--font-num: 'Pixelify Sans', monospace; /* numbers and the game's voice */
 	/* Motion: fast in, slow out. */
 	--in: 150ms cubic-bezier(0.34, 1.56, 0.64, 1);
-	--out: 400ms ease-in;
 }
 [data-side='magma'] {
 	--accent: var(--magma);
@@ -146,9 +144,6 @@ button:disabled {
 /* Text */
 .muted {
 	color: var(--muted);
-}
-.ok {
-	color: var(--ok);
 }
 .down {
 	color: var(--alert);

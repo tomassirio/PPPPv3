@@ -34,7 +34,7 @@
 </script>
 
 <main>
-	{#if error}<p class="down">{error}</p>{/if}
+	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	{#if detail}
 		{@const z = detail.zone}
 		{@const state = z.contested ? 'contested' : (z.holder ?? 'nobody')}
@@ -208,6 +208,7 @@
 		font-size: 0.85rem;
 	}
 	.who {
+		white-space: nowrap;
 		font-weight: 700;
 		overflow: hidden;
 		text-overflow: ellipsis;

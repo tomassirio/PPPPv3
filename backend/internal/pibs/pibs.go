@@ -209,13 +209,6 @@ func (s *Service) Mailable(ctx context.Context) (map[int64]string, error) {
 	return out, err
 }
 
-// MarkDefected stamps the Pib as having switched sides now, inside the caller's transaction
-// (runs.Switch), so the switch and the stamp land together.
-func MarkDefected(ctx context.Context, tx pgx.Tx, id int64) error {
-	_, err := tx.Exec(ctx, "UPDATE pibs SET defected_at = now() WHERE id = $1", id)
-	return err
-}
-
 // V2Scores gives each Pib's PPPPv2 Trainer Score, for those who had one.
 func (s *Service) V2Scores(ctx context.Context) (map[int64]int, error) {
 	rows, err := s.db.Query(ctx, "SELECT id, v2_trainer_score FROM pibs WHERE v2_trainer_score IS NOT NULL")

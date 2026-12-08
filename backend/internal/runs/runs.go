@@ -1,6 +1,7 @@
-// Package runs owns each Pib's runs: one per game they have played. The active one is the cartridge
-// their console boots and the side they fight for; the cartridge decides the side (Ruby is Magma,
-// Sapphire is Aqua, Emerald chooses).
+// Package runs owns each Pib's run: one per Pib, its game picked once when joining. The run is the
+// cartridge their console boots and the side they fight for; the cartridge decides the side (Ruby is
+// Magma, Sapphire is Aqua, Emerald chooses). Runs from before one run per Pib (migration 0010) are
+// inactive rows: the archive.
 package runs
 
 import (
@@ -51,13 +52,7 @@ var (
 	ErrSideClosed  = errors.New("side is full for now")
 	ErrNoCartridge = errors.New("no cartridge for that game yet")
 	ErrBadChoice   = errors.New("Ruby fights for Magma, Sapphire for Aqua; Emerald picks magma or aqua")
-	ErrSameRun     = errors.New("that is the game you are playing")
-	ErrTooSoon     = errors.New("you switched sides less than 4 weeks ago")
-	ErrNotWeaker   = errors.New("you can only switch to the weaker side")
 )
-
-// SwitchEvery is how long a Pib waits between side switches.
-const SwitchEvery = 28 * 24 * time.Hour
 
 // Closed says whether a side of strength mine, against theirs, takes no new Pibs: it is 15% or more
 // stronger. Strengths are at least 1 (see Service.Strength).
@@ -184,58 +179,11 @@ func (s *Service) Start(ctx context.Context, pibID int64, side Side, game carts.
 	return r, err
 }
 
-// Switch makes the Pib's run of game active, with the side SideOf gives, starting it on the newest
-// cartridge if they have none. Changing side is allowed once every SwitchEvery, only to the weaker
-// side, and marks the Pib a defector; another game on the same side is free. The run left keeps its
-// save and states; points it earned stay with its side.
-func (s *Service) Switch(ctx context.Context, pibID int64, game carts.Game, side Side) (Run, error) {
-	if side = SideOf(game, side); side == "" {
-		return Run{}, ErrBadChoice
-	}
-	cur, err := s.Current(ctx, pibID)
+// Archived is every inactive run: the runs Pibs left when one run per Pib came (migration 0010).
+func (s *Service) Archived(ctx context.Context) ([]Run, error) {
+	rows, err := s.db.Query(ctx, "SELECT "+cols+" FROM runs WHERE NOT active ORDER BY id")
 	if err != nil {
-		return Run{}, err
+		return nil, err
 	}
-	if cur.Game == game && cur.Side == side {
-		return Run{}, ErrSameRun
-	}
-	defect := side != cur.Side
-	if defect {
-		p, err := s.pibs.ByID(ctx, pibID)
-		if err != nil {
-			return Run{}, err
-		}
-		if p.DefectedAt != nil && time.Since(*p.DefectedAt) < SwitchEvery {
-			return Run{}, ErrTooSoon
-		}
-		st, err := s.strength(ctx)
-		if err != nil {
-			return Run{}, err
-		}
-		if st[side] >= st[cur.Side] {
-			return Run{}, ErrNotWeaker
-		}
-	}
-	c, err := s.cartFor(ctx, game) // used only when the Pib has no run of game yet
-	if err != nil {
-		return Run{}, err
-	}
-	var r Run
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "UPDATE runs SET active = false WHERE pib_id = $1 AND active", pibID); err != nil {
-			return err
-		}
-		var err error
-		r, err = scan(tx.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (pib_id, game) DO UPDATE SET active = true, side = EXCLUDED.side
-			RETURNING `+cols, pibID, c.ID, game, side))
-		if err != nil || !defect {
-			return err
-		}
-		return pibs.MarkDefected(ctx, tx, pibID)
-	})
-	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return Run{}, ErrSameRun // a concurrent double-click got there first
-	}
-	return r, err
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Run, error) { return scan(row) })
 }

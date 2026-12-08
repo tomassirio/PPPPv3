@@ -39,6 +39,8 @@ type Service struct {
 	// OnFlip, if set, is called after a tick commits, once for every zone a side held before it and
 	// does not now: to is the other side, or "" for nobody. Missed ticks run (and flip) in order.
 	OnFlip func(ctx context.Context, z gen3.Zone, from, to runs.Side)
+	// Scores gives each Pib's Trainer Score (score.Totals) for their strength. Nil: v2's only.
+	Scores func(ctx context.Context) (map[int64]int, error)
 
 	mu       sync.Mutex
 	handicap map[runs.Side]float64

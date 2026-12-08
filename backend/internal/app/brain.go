@@ -30,6 +30,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/live"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 	"github.com/tomassirio/PPPPv3/backend/migrations"
 )
@@ -56,6 +57,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 	runsSvc := runs.New(db, cartsSvc, pibsSvc)
+	if old, err := runsSvc.Archived(ctx); err != nil { // one run per Pib: the others' files to <data>/archive
+		return fmt.Errorf("archived runs: %w", err)
+	} else if err := archive(cfg.DataDir, old); err != nil {
+		slog.Error("archived runs' files not moved", "err", err) // the next start tries again
+	}
 	if err := turf.SetTick(cfg.TurfTick, cfg.TurfTZ); err != nil {
 		return err
 	}
@@ -66,8 +72,14 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	alertsSvc := alerts.New(db, pibsSvc, hub.Send)
 	alertsSvc.Send, alertsSvc.Link, alertsSvc.Every, alertsSvc.Retention = mailer.Send, cfg.PublicURL, cfg.MailEvery, cfg.AlertsRetention
 	go alertsSvc.Loop(ctx)
+	scoreSvc := score.New(db, runsSvc, pibsSvc)
+	scoreSvc.DayStart, scoreSvc.Online = turf.LastTick, hub.Online // daily caps reset at the tick
+	scoreSvc.BaseTotals = baseTotals(cartsSvc)
+	scoreSvc.OnTitle = func(pib int64, title, grade string) { // a toast on the Pib's open tabs
+		hub.Send(pib, map[string]string{"t": "title", "title": title, "grade": grade})
+	}
 	turfSvc := turf.New(db, runsSvc, pibsSvc)
-	runsSvc.Strength = turfSvc.Strength
+	runsSvc.Strength, turfSvc.Scores, scoreSvc.TurfOf = turfSvc.Strength, scoreSvc.Totals, turfSvc.Totals
 	turfSvc.OnFlip = flipAlerts(runsSvc, alertsSvc) // "Aqua took Route 104" to the side that held it
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
@@ -90,7 +102,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			slog.Error("stain alert not added", "pib", pib, "err", err)
 		}
 	}
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID))
+	scoreSvc.Dark = func(ctx context.Context, pib int64) bool { // the board hides a dark Pib's zone
+		dark, err := marksSvc.Dark(ctx, pib)
+		return err != nil || dark // unknown: hidden
+	}
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID))
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
@@ -133,16 +149,13 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin},
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
 		carts:  carts.Handlers{S: cartsSvc},
-		runs: runs.Handlers{S: runsSvc, PibOf: pibOf, OnSwitch: func(pib int64) {
-			if err := consoles.End(pib); err != nil { // if it fails, the next Play ends the old run's console itself
-				slog.Warn("console not ended after a switch", "pib", pib, "err", err)
-			}
-		}},
+		runs:   runs.Handlers{S: runsSvc, PibOf: pibOf},
 		feed: feed.Handlers{S: feedSvc, RunOf: func(ctx context.Context) (int64, bool) {
 			r, err := runsSvc.Current(ctx, pibOf(ctx))
 			return r.ID, err == nil
 		}},
-		turf: turf.Handlers{S: turfSvc, PibOf: pibOf},
+		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf},
+		score: score.Handlers{S: scoreSvc},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
 			if err == nil { // the play socket opens: ground learns who this Pib's ghost is
@@ -208,7 +221,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 // Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
 // its events are lost). Earnings are toasted to the Pib's play sockets; then marks has the report
 // (stains, footprints).
-func recorder(ctx context.Context, f *feed.Service, t *turf.Service, notify func(pib int64, text string),
+func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.Service, notify func(pib int64, text string),
 	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		run    int64
@@ -234,6 +247,9 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, notify func
 				for _, e := range earned {
 					notify(e.Pib, fmt.Sprintf("+%.1f %s", e.Points, e.ZoneName))
 				}
+				if err := sc.Record(wctx, u.run, u.snap, u.events); err != nil {
+					slog.Error("score not recorded", "run", u.run, "events", len(u.events), "err", err) // the bests stay
+				}
 				marks(wctx, u.run, u.snap, u.events, u.active)
 				cancel()
 			}
@@ -245,6 +261,28 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, notify func
 		default:
 			slog.Error("progress queue full: update dropped", "run", run, "events", len(events))
 		}
+	}
+}
+
+// baseTotals reads base-stat totals from the newest cartridge of any game (every revision has the
+// same stats); ok false while none is uploaded.
+func baseTotals(cs *carts.Service) func(context.Context) ([387]int, bool) {
+	return func(ctx context.Context) ([387]int, bool) {
+		for _, g := range []carts.Game{carts.GameEmerald, carts.GameRuby, carts.GameSapphire} {
+			c, err := cs.ForGame(ctx, g)
+			if err != nil {
+				continue
+			}
+			rom, err := cs.Load(ctx, c.ID)
+			if err != nil {
+				slog.Error("cartridge not loaded for base stats", "cartridge", c.ID, "err", err)
+				continue
+			}
+			if t, ok := gen3.BaseTotals(rom); ok {
+				return t, true
+			}
+		}
+		return [387]int{}, false
 	}
 }
 

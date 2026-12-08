@@ -3,14 +3,18 @@ package runs_test
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
+	"github.com/tomassirio/PPPPv3/backend/migrations"
 )
 
 // newService has a cartridge row for each game (no file needed to start a run).
@@ -123,79 +127,10 @@ func TestStrengthWithoutTurf(t *testing.T) {
 	}
 }
 
-func TestSwitch(t *testing.T) {
-	ctx := context.Background()
-	s, ps, db := newService(t, "ruby", "sapphire", "emerald")
-	strength := fixed(s, 100, 100)
-	a, _ := ps.Ensure(ctx, "a@x.io", "a")
-	if _, err := s.Switch(ctx, a.ID, carts.GameRuby, ""); !errors.Is(err, runs.ErrNoRun) {
-		t.Fatalf("switch without a run: %v", err)
-	}
-	ruby, _ := s.Start(ctx, a.ID, "", carts.GameRuby)
-	if _, err := s.Switch(ctx, a.ID, carts.GameRuby, ""); !errors.Is(err, runs.ErrSameRun) {
-		t.Fatalf("same run: %v", err)
-	}
-	if _, err := s.Switch(ctx, a.ID, carts.GameRuby, runs.Aqua); !errors.Is(err, runs.ErrBadChoice) {
-		t.Fatalf("ruby as aqua: %v", err)
-	}
-
-	// Another game on the same side is free: no Defector tag.
-	em, err := s.Switch(ctx, a.ID, carts.GameEmerald, runs.Magma)
-	if err != nil || em.Side != runs.Magma || !em.Active || em.ID == ruby.ID {
-		t.Fatalf("to emerald: %+v %v", em, err)
-	}
-	if p, _ := ps.ByID(ctx, a.ID); p.DefectedAt != nil {
-		t.Fatal("same-side switch made a defector")
-	}
-
-	// Changing side: only to the weaker one.
-	if _, err := s.Switch(ctx, a.ID, carts.GameSapphire, ""); !errors.Is(err, runs.ErrNotWeaker) {
-		t.Fatalf("to an equal side: %v", err)
-	}
-	strength[runs.Aqua] = 90
-	sap, err := s.Switch(ctx, a.ID, carts.GameSapphire, "")
-	if err != nil || sap.Side != runs.Aqua || sap.Game != carts.GameSapphire {
-		t.Fatalf("to sapphire: %+v %v", sap, err)
-	}
-	if p, _ := ps.ByID(ctx, a.ID); p.DefectedAt == nil {
-		t.Fatal("not a defector after changing side")
-	}
-	if cur, _ := s.Current(ctx, a.ID); cur.ID != sap.ID {
-		t.Fatalf("current = %+v", cur)
-	}
-	if old, _ := s.ByID(ctx, ruby.ID); old.Active || old.Side != runs.Magma {
-		t.Fatalf("old run = %+v, want kept and inactive", old)
-	}
-
-	// Back within 4 weeks: refused, even toward the weaker side.
-	strength[runs.Magma] = 80
-	if _, err := s.Switch(ctx, a.ID, carts.GameRuby, ""); !errors.Is(err, runs.ErrTooSoon) {
-		t.Fatalf("too soon: %v", err)
-	}
-	ago := func() {
-		if _, err := db.Exec(ctx, "UPDATE pibs SET defected_at = now() - interval '29 days'"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	ago()
-	back, err := s.Switch(ctx, a.ID, carts.GameRuby, "")
-	if err != nil || back.ID != ruby.ID || !back.Active {
-		t.Fatalf("back to ruby: %+v %v, want run %d again", back, err, ruby.ID)
-	}
-
-	// Emerald changes its run's side.
-	ago()
-	strength[runs.Aqua] = 70
-	em2, err := s.Switch(ctx, a.ID, carts.GameEmerald, runs.Aqua)
-	if err != nil || em2.ID != em.ID || em2.Side != runs.Aqua {
-		t.Fatalf("emerald as aqua: %+v %v", em2, err)
-	}
-}
-
 func TestOnSide(t *testing.T) {
 	ctx := context.Background()
-	s, ps, _ := newService(t, "ruby", "sapphire", "emerald")
-	strength := fixed(s, 100, 100)
+	s, ps, db := newService(t, "ruby", "sapphire", "emerald")
+	fixed(s, 100, 100)
 	a, _ := ps.Ensure(ctx, "a@x.io", "a")
 	b, _ := ps.Ensure(ctx, "b@x.io", "b")
 	c, _ := ps.Ensure(ctx, "c@x.io", "c")
@@ -211,15 +146,102 @@ func TestOnSide(t *testing.T) {
 	if got, err := s.OnSide(ctx, runs.Magma); err != nil || len(got) != 2 || got[0] != a.ID || got[1] != c.ID {
 		t.Fatalf("magma = %v %v", got, err)
 	}
-	// Only the active run counts: a switches to Sapphire (Aqua is weaker) and fights for Aqua now.
-	strength[runs.Aqua] = 90
-	if _, err := s.Switch(ctx, a.ID, carts.GameSapphire, ""); err != nil {
+	// Only the active run counts: an archived Sapphire run of a's is not Aqua's.
+	if _, err := db.Exec(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side, active)
+		SELECT $1, id, 'sapphire', 'aqua', false FROM cartridges WHERE game = 'sapphire'`, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.OnSide(ctx, runs.Magma); len(got) != 1 || got[0] != c.ID {
-		t.Fatalf("magma after the switch = %v", got)
-	}
-	if got, _ := s.OnSide(ctx, runs.Aqua); len(got) != 2 || got[0] != a.ID || got[1] != b.ID {
+	if got, _ := s.OnSide(ctx, runs.Aqua); len(got) != 1 || got[0] != b.ID {
 		t.Fatalf("aqua = %v", got)
+	}
+	if old, err := s.Archived(ctx); err != nil || len(old) != 1 || old[0].PibID != a.ID || old[0].Active {
+		t.Fatalf("archived = %+v %v", old, err)
+	}
+}
+
+// TestOneRunPerPib runs migration 0010 again over Pibs with several runs: each keeps the run with
+// the most progress, the rest are inactive and keep their rows, turf_pibs follows.
+func TestOneRunPerPib(t *testing.T) {
+	ctx := context.Background()
+	s, ps, db := newService(t, "ruby", "sapphire", "emerald")
+	cart := map[string]int64{}
+	for _, g := range []string{"ruby", "sapphire", "emerald"} {
+		var id int64
+		if err := db.QueryRow(ctx, "SELECT id FROM cartridges WHERE game = $1", g).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		cart[g] = id
+	}
+	run := func(pib int64, game, side string, active bool, badges, dex, secs int) int64 {
+		var id int64
+		if err := db.QueryRow(ctx, "INSERT INTO runs (pib_id, cartridge_id, game, side, active) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+			pib, cart[game], game, side, active).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if badges+dex+secs > 0 {
+			if _, err := db.Exec(ctx, `INSERT INTO progress (run_id, trainer, badges, dex_seen, dex_owned, map_group, map_num, play_seconds, party)
+				VALUES ($1, 'X', $2, $3, $3, 0, 0, $4, '[]')`, id, badges, dex, secs); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id
+	}
+	a, _ := ps.Ensure(ctx, "a@x.io", "a")
+	b, _ := ps.Ensure(ctx, "b@x.io", "b")
+	c, _ := ps.Ensure(ctx, "c@x.io", "c")
+	// a: active Emerald with 1 badge; an old Ruby with 3 badges wins.
+	aE := run(a.ID, "emerald", "aqua", true, 1, 50, 9000)
+	aR := run(a.ID, "ruby", "magma", false, 3, 10, 100)
+	aS := run(a.ID, "sapphire", "aqua", false, 0, 0, 0)
+	// b: badges tie, Pokédex decides.
+	bR := run(b.ID, "ruby", "magma", true, 2, 5, 100)
+	bS := run(b.ID, "sapphire", "aqua", false, 2, 9, 50)
+	// c: no progress anywhere: the active run stays.
+	cE := run(c.ID, "emerald", "magma", true, 0, 0, 0)
+	cS := run(c.ID, "sapphire", "aqua", false, 0, 0, 0)
+	if _, err := db.Exec(ctx, "INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level) VALUES ($1, $2, 'aqua', 'emerald', 1, 20)", a.ID, aE); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points)
+		VALUES ($1, $2, 'aqua', 'route-101', 'test', 1, 1, 1)`, a.ID, aE); err != nil {
+		t.Fatal(err)
+	}
+	sql, err := fs.ReadFile(migrations.FS, "0010_runs_one_per_pib.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { _, err := tx.Exec(ctx, string(sql)); return err }); err != nil {
+		t.Fatal(err)
+	}
+	for pib, want := range map[int64]int64{a.ID: aR, b.ID: bS, c.ID: cE} {
+		if r, err := s.Current(ctx, pib); err != nil || r.ID != want {
+			t.Errorf("pib %d keeps run %d, want %d (%v)", pib, r.ID, want, err)
+		}
+	}
+	old, err := s.Archived(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, r := range old {
+		ids = append(ids, r.ID)
+	}
+	if !slices.Equal(ids, []int64{aE, aS, bR, cS}) {
+		t.Fatalf("archived %v, want %v", ids, []int64{aE, aS, bR, cS})
+	}
+	var tp struct {
+		run        int64
+		side, game string
+	}
+	if err := db.QueryRow(ctx, "SELECT run_id, side, game FROM turf_pibs WHERE pib_id = $1", a.ID).Scan(&tp.run, &tp.side, &tp.game); err != nil ||
+		tp.run != aR || tp.side != "magma" || tp.game != "ruby" {
+		t.Fatalf("turf_pibs = %+v %v", tp, err)
+	}
+	var n int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM turf_points WHERE run_id = $1", aE).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("the archived run's turf points: %d %v", n, err)
+	}
+	if _, err := s.Start(ctx, a.ID, runs.Aqua, carts.GameEmerald); !errors.Is(err, runs.ErrHasRun) {
+		t.Fatalf("a second run: %v", err)
 	}
 }

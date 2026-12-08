@@ -223,11 +223,12 @@ func TestStrength(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Reports: Cami 8 badges, top level 60; Tuvi no badges, level 5.
-	if _, err := s.Earn(ctx, rm, gen3.Snapshot{Badges: 0xFF, TopLevel: 60}, nil, false); err != nil {
+	// Cami's Trainer Score 300 beats her v2 100; Tuvi has v2 50 only. No tick yet: no zones held.
+	s.Scores = func(context.Context) (map[int64]int, error) { return map[int64]int{pm: 300}, nil }
+	if _, err := s.Earn(ctx, rm, gen3.Snapshot{}, nil, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Earn(ctx, ra, gen3.Snapshot{TopLevel: 5}, nil, false); err != nil {
+	if _, err := s.Earn(ctx, ra, gen3.Snapshot{}, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	// Cami played 3 of the last 7 days, Tuvi 2: Tuvi is not active.
@@ -238,12 +239,12 @@ func TestStrength(t *testing.T) {
 		add(t, db, pa, ra, runs.Aqua, "route-101", 1, now.AddDate(0, 0, -d))
 	}
 	st, err := s.Strength(ctx)
-	if err != nil || st[runs.Magma] != 190 || st[runs.Aqua] != 1 { // 8×10 + 60 + 50 × 100/100; Aqua floored at 1
+	if err != nil || st[runs.Magma] != 150 || st[runs.Aqua] != 1 { // 300 × 0.5; Aqua floored at 1
 		t.Fatalf("strength = %v %v", st, err)
 	}
-	// A third day makes Tuvi active: 0 + 5 + 50 × 50/100.
+	// A third day makes Tuvi active: 50 × 0.5.
 	add(t, db, pa, ra, runs.Aqua, "route-101", 1, now.Add(-time.Hour))
-	if st, err = s.Strength(ctx); err != nil || st[runs.Aqua] != 30 {
+	if st, err = s.Strength(ctx); err != nil || st[runs.Aqua] != 25 {
 		t.Fatalf("strength = %v %v", st, err)
 	}
 	if err := s.Refresh(ctx); err != nil {
@@ -252,7 +253,25 @@ func TestStrength(t *testing.T) {
 	if h := s.Handicaps(); h[runs.Magma] != 0.8 || h[runs.Aqua] != 1.25 {
 		t.Fatalf("handicaps = %v", h)
 	}
+	// Magma holds 25 of the 50 zones at the last tick: Cami's strength × (0.5 + 0.5).
+	if _, err := db.Exec(ctx, "INSERT INTO ticks (at) VALUES ($1)", now.Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range gen3.Zones[:25] {
+		if _, err := db.Exec(ctx, "INSERT INTO zone_days (tick, zone, magma, aqua, holder) VALUES ($1, $2, 10, 0, 'magma')",
+			now.Add(-2*time.Hour), z.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st, err = s.Strength(ctx); err != nil || st[runs.Magma] != 300 || st[runs.Aqua] != 25 {
+		t.Fatalf("strength with turf = %v %v", st, err)
+	}
+	tot, err := s.Totals(ctx)
+	if err != nil || tot[pm] != 3 || tot[pa] != 3 {
+		t.Fatalf("totals = %v %v", tot, err)
+	}
 }
+
 func TestTick(t *testing.T) {
 	ctx := context.Background()
 	s, db := setup(t)
@@ -364,7 +383,7 @@ func TestHandlers(t *testing.T) {
 			`"days":[{"tick":"2026-12-08T00:00:00Z","share":1,"holder":"magma"}]`, `"source":"test"`}},
 		{"no zone", h.Zone, "nowhere", 404, []string{`"error"`}},
 		{"team", h.Team, "", 200, []string{`"side":"magma"`,
-			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","game":"emerald","strength":5,"active":false,"defector":false}]`, pib),
+			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","game":"emerald","strength":0,"active":false,"defector":false}]`, pib),
 			`"closed":{"aqua":false,"magma":false}`, `"needYou":[]`}},
 		{"today", h.Today, "", 200, []string{`{"cap":60,"used":2}`}},
 	} {

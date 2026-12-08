@@ -1,0 +1,51 @@
+package score
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+)
+
+// Handlers serve the scoreboard and trainer cards. Their URLs and guards are in app/routes.go.
+type Handlers struct{ S *Service }
+
+// Board serves ?side=magma|aqua (none: everyone) and ?sort= one of Sorts (none: score).
+func (h Handlers) Board(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.S.Board(r.Context(), runs.Side(r.URL.Query().Get("side")), r.URL.Query().Get("sort"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, rows)
+}
+
+// Card serves /…/trainers/{pib}.
+func (h Handlers) Card(w http.ResponseWriter, r *http.Request) {
+	pib, err := strconv.ParseInt(r.PathValue("pib"), 10, 64)
+	if err != nil {
+		web.Error(w, http.StatusNotFound, ErrNoScore.Error())
+		return
+	}
+	c, err := h.S.Card(r.Context(), pib)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, c)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrBadSide), errors.Is(err, ErrBadSort):
+		web.Error(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrNoScore):
+		web.Error(w, http.StatusNotFound, err.Error())
+	default:
+		slog.Error("score", "err", err)
+		web.Error(w, http.StatusInternalServerError, "something went wrong")
+	}
+}

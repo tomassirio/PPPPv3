@@ -15,8 +15,12 @@ var orders = func() (o [24][4]int) {
 	return
 }()
 
-// mon decodes one 100-byte party entry; ok is false for an empty slot or a failed checksum.
-func mon(b []byte) (Mon, bool) {
+// boxMonLen is a BoxPokemon: a party entry's first 80 bytes, the whole of a PC box slot.
+const boxMonLen = 80
+
+// box decodes a BoxPokemon (pret include/pokemon.h); ok is false for an empty slot or a failed
+// checksum. Level, HP and max HP live after it, in a party entry only.
+func box(b []byte) (Mon, bool) {
 	le := binary.LittleEndian
 	pid, otid := le.Uint32(b), le.Uint32(b[4:])
 	key := pid ^ otid
@@ -36,13 +40,25 @@ func mon(b []byte) (Mon, bool) {
 	m := Mon{
 		Personality: pid,
 		Species:     le.Uint16(growth),
-		Level:       b[0x54],
-		HP:          le.Uint16(b[0x56:]),
-		MaxHP:       le.Uint16(b[0x58:]),
 		Egg:         le.Uint32(misc[4:])>>30&1 == 1,
+		// The shiny rule: trainer id and secret id against the personality's halves.
+		Shiny:   uint16(otid>>16)^uint16(otid)^uint16(pid>>16)^uint16(pid) < 8,
+		Ribbons: uint16(le.Uint32(misc[8:]) & 0x7FFF), // the five contest ranks, the misc substructure's ribbons
 	}
 	if m.Species == 0 {
 		return Mon{}, false
 	}
+	m.Dex = NationalDex(m.Species)
+	return m, true
+}
+
+// mon decodes one 100-byte party entry; ok is false for an empty slot or a failed checksum.
+func mon(b []byte) (Mon, bool) {
+	m, ok := box(b[:boxMonLen])
+	if !ok {
+		return Mon{}, false
+	}
+	le := binary.LittleEndian
+	m.Level, m.HP, m.MaxHP = b[0x54], le.Uint16(b[0x56:]), le.Uint16(b[0x58:])
 	return m, true
 }

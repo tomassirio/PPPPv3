@@ -3,25 +3,41 @@ package gen3
 import (
 	"encoding/binary"
 	"encoding/json"
+	"slices"
 	"testing"
 )
 
-// memory is a fake GBA bus: a few byte slices at addresses.
+// memory is a fake GBA bus: a few byte slices at addresses. Where two overlap (R/S SaveBlock2 as
+// Read takes it runs into SaveBlock1, as in the real RAM), the one starting later wins.
 type memory map[uint32][]byte
 
 func (m memory) read(addr, n uint32) []byte {
+	var out []byte
+	at := uint32(0)
 	for base, b := range m {
-		if addr >= base && addr+n <= base+uint32(len(b)) {
-			return b[addr-base : addr-base+n]
+		if addr >= base && addr+n <= base+uint32(len(b)) && (out == nil || base > at) {
+			out, at = b[addr-base:addr-base+n], base
 		}
 	}
-	return make([]byte, n) // unmapped: zeros
+	if out == nil {
+		return make([]byte, n) // unmapped: zeros
+	}
+	return out
 }
 
 // encode builds a party entry the way the games store it.
 func encode(pid, otid uint32, species uint16, level uint8, hp uint16, egg bool) []byte {
+	b := append(encodeBox(pid, otid, species, egg, 0), make([]byte, 20)...)
+	b[0x54] = level
+	binary.LittleEndian.PutUint16(b[0x56:], hp)
+	binary.LittleEndian.PutUint16(b[0x58:], 20)
+	return b
+}
+
+// encodeBox builds a BoxPokemon (a PC slot; a party entry's first 80 bytes) with contest ribbons.
+func encodeBox(pid, otid uint32, species uint16, egg bool, ribbons uint32) []byte {
 	le := binary.LittleEndian
-	b := make([]byte, 100)
+	b := make([]byte, boxMonLen)
 	le.PutUint32(b, pid)
 	le.PutUint32(b[4:], otid)
 	var data [48]byte
@@ -30,6 +46,7 @@ func encode(pid, otid uint32, species uint16, level uint8, hp uint16, egg bool) 
 	if egg {
 		le.PutUint32(data[12*o[3]+4:], 1<<30)
 	}
+	le.PutUint32(data[12*o[3]+8:], ribbons)
 	sum := uint16(0)
 	for i := 0; i < 48; i += 2 {
 		sum += le.Uint16(data[i:])
@@ -38,13 +55,11 @@ func encode(pid, otid uint32, species uint16, level uint8, hp uint16, egg bool) 
 	for i := 0; i < 48; i += 4 {
 		le.PutUint32(b[0x20+i:], le.Uint32(data[i:])^pid^otid)
 	}
-	b[0x54] = level
-	le.PutUint16(b[0x56:], hp)
-	le.PutUint16(b[0x58:], 20)
 	return b
 }
 
-// game lays out save blocks for g with a trainer "MAY", badges 1 and 3, a 2-mon party.
+// game lays out save blocks for g with a trainer "MAY", badges 1 and 3, a 2-mon party, and in
+// the PC a shiny Treecko with contest ribbons, an egg and a Mewtwo.
 func game(g Game) (memory, []byte, []byte) {
 	b1, b2 := make([]byte, save1Len), make([]byte, save2Len)
 	copy(b2, []byte{0xC7, 0xBB, 0xD3, 0xFF}) // "MAY"
@@ -70,6 +85,31 @@ func game(g Game) (memory, []byte, []byte) {
 	}
 	binary.LittleEndian.PutUint32(b1[stats+4*11:], 3^key) // 3 captures
 	b1[flags+0x500/8] |= 1 << 5                           // trainer 5 beaten
+	f := rsFamily
+	if g == Emerald {
+		f = eFamily
+	}
+	for _, n := range []int{f.gameClear, f.nationalDex, f.e4 + 1, symbolFlags + 1} { // + Elite Four 2, Tower gold
+		b1[flags+n/8] |= 1 << (n % 8)
+	}
+	binary.LittleEndian.PutUint16(b1[f.keyItems:], 259)   // Mach Bike
+	binary.LittleEndian.PutUint16(b1[f.keyItems+4:], 266) // Contest Pass
+	binary.LittleEndian.PutUint16(b1[f.tmhm+12:], 341)    // HM03
+	binary.LittleEndian.PutUint16(b1[f.tmhm+16:], 300)    // TM (not an HM)
+	b1[f.trees+8*5+1] = 0x83                              // tree 5: stage 3, sparkling
+	b1[f.ownBase] = 0x12
+	if g == Emerald {
+		binary.LittleEndian.PutUint16(b2[f.tower+4*2:], 21) // doubles, level 50
+		binary.LittleEndian.PutUint16(b2[f.tower+2:], 7)    // singles, open level
+		binary.LittleEndian.PutUint16(b2[f.tower+4+2:], 3)  // doubles, open level
+	} else {
+		binary.LittleEndian.PutUint16(b2[f.tower:], 21)
+		binary.LittleEndian.PutUint16(b2[f.tower+2:], 7)
+	}
+	boxes := make([]byte, 4+boxesLen)
+	copy(boxes[4:], encodeBox(0x00010001, 0, 277, false, 2|1<<12))       // shiny Treecko: Cool Super, Tough Normal
+	copy(boxes[4+31*boxMonLen:], encodeBox(0x00010001, 0, 280, true, 0)) // a shiny egg: not held
+	copy(boxes[4+50*boxMonLen:], encodeBox(0x55, 0x99, 150, false, 0))   // Mewtwo
 	// The live party: gPlayerPartyCount, then gPlayerParty. SaveBlock1's copy is left empty, as
 	// it is until the player saves.
 	at, skip := uint32(rsParty), rsPartySkip
@@ -84,9 +124,11 @@ func game(g Game) (memory, []byte, []byte) {
 		ptrs := make([]byte, 8)
 		binary.LittleEndian.PutUint32(ptrs, 0x02010000)
 		binary.LittleEndian.PutUint32(ptrs[4:], 0x02020000)
-		return memory{eSave1: ptrs, 0x02010000: b1, 0x02020000: b2, at: live}, b1, b2
+		storage := make([]byte, 4)
+		binary.LittleEndian.PutUint32(storage, 0x02030000)
+		return memory{eSave1: ptrs, 0x02010000: b1, 0x02020000: b2, at: live, eFamily.storage: storage, 0x02030000: boxes}, b1, b2
 	}
-	return memory{rsSave1: b1, rsSave2: b2, at: live}, b1, b2
+	return memory{rsSave1: b1, rsSave2: b2, at: live, rsFamily.storage: boxes}, b1, b2
 }
 
 func TestRead(t *testing.T) {
@@ -110,6 +152,20 @@ func TestRead(t *testing.T) {
 		}
 		if s.Captures != 3 || s.TopLevel != 5 || len(s.Trainers) != trainers || s.Trainers[0] != 1<<5 {
 			t.Fatalf("%s: captures %d, top level %d, trainers %x", g, s.Captures, s.TopLevel, s.Trainers)
+		}
+		symbols := uint16(0)
+		if g == Emerald {
+			symbols = 0b10 // Tower gold; R/S has no Frontier
+		}
+		if s.Seen[0] != 0b111 || !s.GameClear || !s.NationalDex || s.EliteFour != 0b10 || s.Symbols != symbols ||
+			!slices.Equal(s.KeyItems, []uint16{259, 266}) || s.HMs != 0b100 || s.Tower != [2]uint16{21, 7} ||
+			!s.SecretBase || len(s.Berries) != 128 || s.Berries[5] != 3 || s.Berries[4] != 0 {
+			t.Fatalf("%s: %+v", g, s)
+		}
+		// Held: the party's Treecko (#252; its egg is not), the boxed Treecko and Mewtwo.
+		if s.Party[0].Dex != 252 || s.Party[0].Shiny || count(s.Held[:]) != 2 || s.Held[(252-1)/8]>>((252-1)%8)&1 != 1 ||
+			s.Held[(150-1)/8]>>((150-1)%8)&1 != 1 || !slices.Equal(s.Shinies, []uint32{0x00010001}) || s.Contest != 3 {
+			t.Fatalf("%s: held %v, shinies %x, contest %d", g, s.Held, s.Shinies, s.Contest)
 		}
 	}
 }
@@ -142,6 +198,11 @@ func TestNotAGame(t *testing.T) {
 	}
 	if _, ok := Read(Ruby, memory{}.read); ok {
 		t.Fatal("empty RAM read as a game")
+	}
+	m, _, _ = game(Emerald)
+	delete(m, eFamily.storage)
+	if _, ok := Read(Emerald, m.read); ok {
+		t.Fatal("no PC storage read as a game")
 	}
 }
 

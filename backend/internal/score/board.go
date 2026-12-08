@@ -1,0 +1,211 @@
+package score
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+)
+
+var (
+	ErrNoScore = errors.New("no trainer score yet")
+	ErrBadSort = errors.New("sort by score, points, badges, dex, turf or time")
+	ErrBadSide = errors.New("side is magma or aqua")
+)
+
+// Sorts are the scoreboard's sort chips. "score" ranks by Score × 10000 + Points.
+var Sorts = []string{"score", "points", "badges", "dex", "turf", "time"}
+
+type Mon struct {
+	Dex   uint16 `json:"dex"`
+	Level uint8  `json:"level"`
+	Tier  string `json:"tier"`
+}
+
+type Where struct {
+	Zone   string    `json:"zone,omitempty"` // "Route 110"; empty inside maps that earn nothing
+	Online bool      `json:"online"`
+	At     time.Time `json:"at"` // the latest report
+}
+
+type Row struct {
+	Rank        int       `json:"rank"`
+	Pib         int64     `json:"pib"`
+	Name        string    `json:"name"`
+	Handle      string    `json:"handle"`
+	Side        runs.Side `json:"side"`
+	Title       string    `json:"title"` // with the side: "Magma Ace Trainer"
+	Grade       string    `json:"grade"`
+	Score       int       `json:"score"`
+	Points      int       `json:"points"`
+	Badges      int       `json:"badges"`
+	Dex         int       `json:"dex"`
+	Turf        float64   `json:"turf"`
+	PlaySeconds int       `json:"playSeconds"`
+	Party       []Mon     `json:"party"`
+	Where       Where     `json:"where"`
+
+	reached time.Time
+}
+
+type Recent struct {
+	Source string    `json:"source"`
+	Ref    int64     `json:"ref"`
+	Points int       `json:"points"`
+	At     time.Time `json:"at"`
+}
+
+type Card struct {
+	Row
+	Game       string   `json:"game"`
+	Parts      Parts    `json:"parts"`
+	HallOfFame bool     `json:"hallOfFame"`
+	BadgeFlags int      `json:"badgeFlags"` // bit n-1 = badge n
+	Recent     []Recent `json:"recent"`     // the latest 20 awards
+}
+
+// rows reads every Pib's score row, unranked, with what the scoreboard shows beside it.
+func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, error) {
+	q := `SELECT s.pib_id, s.team_side, s.total, s.title, s.grade, s.reached_at, s.badges, s.dex_owned, s.play_seconds,
+			s.party, s.game, s.map_group, s.map_num, s.updated_at, s.story, s.pokedex, s.team, s.key_items, s.side_quests,
+			s.rarities, s.hall_of_fame, coalesce((SELECT sum(points) FROM trainer_points p WHERE p.pib_id = s.pib_id), 0)
+		FROM scores s WHERE $1 = 0 OR s.pib_id = $1`
+	all, err := s.pibs.All(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	names := map[int64][2]string{}
+	for _, p := range all {
+		names[p.ID] = [2]string{p.Name, p.Handle}
+	}
+	turf := map[int64]float64{}
+	if s.TurfOf != nil {
+		if turf, err = s.TurfOf(ctx); err != nil {
+			return nil, nil, err
+		}
+	}
+	t := s.tiersNow(ctx)
+	rows, err := s.db.Query(ctx, q, pib)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	out := []Row{} // an empty board is [], not null
+	cards := map[int64]Card{}
+	for rows.Next() {
+		var r Row
+		var c Card
+		var party []dot
+		var group, num int
+		var badges int
+		if err := rows.Scan(&r.Pib, &r.Side, &r.Score, &r.Title, &r.Grade, &r.reached, &badges, &r.Dex, &r.PlaySeconds,
+			&party, &c.Game, &group, &num, &r.Where.At, &c.Parts.Story, &c.Parts.Pokedex, &c.Parts.Team, &c.Parts.KeyItems,
+			&c.Parts.Side, &c.Parts.Rarities, &c.HallOfFame, &r.Points); err != nil {
+			return nil, nil, err
+		}
+		r.Name, r.Handle = names[r.Pib][0], names[r.Pib][1]
+		r.Title = Titled(r.Side, r.Title)
+		r.Turf = turf[r.Pib]
+		r.Party = []Mon{}
+		for _, d := range party {
+			r.Party = append(r.Party, Mon{d.Dex, d.Level, t.Of(d.Dex).Letter})
+		}
+		for b := badges; b != 0; b &= b - 1 {
+			r.Badges++
+		}
+		// A dark Pib's zone stays hidden, as their footprints do. ponytail: hidden from their own card
+		// too; they know where they are.
+		if id, ok := gen3.ZoneOf(gen3.Game(c.Game), int8(group), int8(num)); ok && (s.Dark == nil || !s.Dark(ctx, r.Pib)) {
+			for _, z := range gen3.Zones {
+				if z.ID == id {
+					r.Where.Zone = z.Name
+				}
+			}
+		}
+		r.Where.Online = s.Online != nil && s.Online(r.Pib)
+		c.BadgeFlags = badges
+		out = append(out, r)
+		cards[r.Pib] = c
+	}
+	return out, cards, rows.Err()
+}
+
+// Board is the scoreboard: every Pib with a score, or one side's, sorted and ranked. Ties go to who
+// got there first (Score), then the Pib's id.
+func (s *Service) Board(ctx context.Context, side runs.Side, sort string) ([]Row, error) {
+	if side != "" && side != runs.Magma && side != runs.Aqua {
+		return nil, ErrBadSide
+	}
+	if sort == "" {
+		sort = "score"
+	}
+	if !slices.Contains(Sorts, sort) {
+		return nil, ErrBadSort
+	}
+	rows, _, err := s.rows(ctx, 0)
+	if err != nil {
+		return nil, fmt.Errorf("scoreboard: %w", err)
+	}
+	rows = slices.DeleteFunc(rows, func(r Row) bool { return side != "" && r.Side != side })
+	key := func(r Row) float64 {
+		switch sort {
+		case "points":
+			return float64(r.Points)
+		case "badges":
+			return float64(r.Badges)
+		case "dex":
+			return float64(r.Dex)
+		case "turf":
+			return r.Turf
+		case "time":
+			return float64(r.PlaySeconds)
+		}
+		return float64(r.Score)*10000 + float64(r.Points)
+	}
+	slices.SortFunc(rows, func(a, b Row) int {
+		return cmp.Or(cmp.Compare(key(b), key(a)), a.reached.Compare(b.reached), cmp.Compare(a.Pib, b.Pib))
+	})
+	for i := range rows {
+		rows[i].Rank = i + 1
+	}
+	return rows, nil
+}
+
+// Card is a Pib's trainer card: their scoreboard row (ranked by Score among everyone), the parts,
+// and their latest awards.
+func (s *Service) Card(ctx context.Context, pib int64) (Card, error) {
+	_, cards, err := s.rows(ctx, pib)
+	if err != nil {
+		return Card{}, fmt.Errorf("trainer card: %w", err)
+	}
+	c, ok := cards[pib]
+	if !ok {
+		return Card{}, ErrNoScore
+	}
+	board, err := s.Board(ctx, "", "score")
+	if err != nil {
+		return Card{}, err
+	}
+	for _, r := range board {
+		if r.Pib == pib {
+			c.Row = r
+		}
+	}
+	rows, err := s.db.Query(ctx, `SELECT source, ref, points, at FROM trainer_points WHERE pib_id = $1
+		ORDER BY at DESC, id DESC LIMIT 20`, pib)
+	if err != nil {
+		return Card{}, fmt.Errorf("trainer card: %w", err)
+	}
+	c.Recent, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Recent])
+	if err != nil {
+		return Card{}, fmt.Errorf("trainer card: %w", err)
+	}
+	return c, nil
+}

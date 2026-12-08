@@ -1,5 +1,6 @@
 <script lang="ts">
-	// New alerts as a two-bubble stack, top right, on every page (canvas NotifyDesk). A tap opens the bell.
+	// New alerts (and titles) as a two-bubble stack, top right, on every page (canvas NotifyDesk). A tap
+	// opens the bell (a title: your trainer card).
 	import { page } from '$app/state';
 	import { live } from './live.svelte.ts';
 	import { bubblesOn } from './alerts.ts';
@@ -9,7 +10,7 @@
 
 <div class="bubbles" aria-live="polite">
 	{#each shown as a (a.id)}
-		<a class="bubble {a.kind}" href="/alerts">{a.text}</a>
+		<a class="bubble {a.kind}" href={a.href}>{a.text}</a>
 	{/each}
 </div>
 
@@ -39,6 +40,9 @@
 	}
 	.bubble.flip {
 		border-color: var(--alert);
+	}
+	.bubble.title {
+		border-color: var(--accent);
 	}
 	@keyframes pop {
 		from {

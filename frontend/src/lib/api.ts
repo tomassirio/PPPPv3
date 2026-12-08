@@ -76,6 +76,34 @@ export type Team = {
 	needYou: { id: string; name: string; share: number }[];
 };
 export type Today = { used: number; cap: number };
+export type Tier = 'S+' | 'M' | 'S' | 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+export type ScoreSort = 'score' | 'points' | 'badges' | 'dex' | 'turf' | 'time';
+/** A scoreboard row. title has the side ("Magma Ace Trainer"); where.zone is empty off the turf. */
+export type ScoreRow = {
+	rank: number;
+	pib: number;
+	name: string;
+	handle: string;
+	side: Side;
+	title: string;
+	grade: string;
+	score: number;
+	points: number;
+	badges: number;
+	dex: number;
+	turf: number;
+	playSeconds: number;
+	party: { dex: number; level: number; tier: Tier }[];
+	where: { zone?: string; online: boolean; at: string };
+};
+export type Parts = { story: number; pokedex: number; team: number; keyItems: number; side: number; rarities: number };
+export type TrainerCard = ScoreRow & {
+	game: Game;
+	parts: Parts;
+	hallOfFame: boolean;
+	badgeFlags: number;
+	recent: { source: string; ref: number; points: number; at: string }[];
+};
 export type Gender = 'brendan' | 'may';
 /** Another Pib on your map (/ws/live "here"). */
 export type Ghost = { pib: number; handle: string; side: Side; game: Game; gender: Gender; x: number; y: number };
@@ -207,12 +235,14 @@ export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 
 /** The Pib's game as last read, or null before the first read. */
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
 export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST', '/api/v1/run', { side: side ?? '', game });
-/** Makes the Pib's run of game active (side only for Emerald); 409 explains a refused side change. */
-export const switchRun = (game: Game, side?: Side) => api<Run>('POST', '/api/v1/run/switch', { game, side: side ?? '' });
 
 export const turf = () => api<Turf>('GET', '/api/v1/turf');
 export const zone = (id: string) => api<ZoneDetail>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}`);
 export const team = () => api<Team>('GET', '/api/v1/team');
+export const scoreboard = (side: Side | '' = '', sort: ScoreSort = 'score') =>
+	api<ScoreRow[]>('GET', `/api/v1/scoreboard?side=${side}&sort=${sort}`);
+/** A Pib's trainer card; 404 before their first report. */
+export const trainer = (pib: number) => api<TrainerCard>('GET', `/api/v1/trainers/${pib}`);
 /** Points the Pib earned since the last daily tick, against the daily cap. */
 export const today = () => api<Today>('GET', '/api/v1/turf/today');
 /** 50 lines of a channel before line id before (0: the newest), newest first; with: the other Pib of a DM. */

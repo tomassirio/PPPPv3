@@ -4,15 +4,11 @@ import type { Game, Side, SideState } from './api.ts';
 export const sideOf = (game: Game, chosen?: Side): Side | undefined =>
 	game === 'ruby' ? 'magma' : game === 'sapphire' ? 'aqua' : chosen;
 
-/** Whether game can be picked: its side is allowed (Emerald: any side is, or the current one). */
-export const gameOpen = (game: Game, sides: Record<Side, SideState>, current?: Side): boolean => {
+/** Whether game can be picked: its side is open (Emerald: either side is). */
+export const gameOpen = (game: Game, sides: Record<Side, SideState>): boolean => {
 	const s = sideOf(game);
-	return s ? sideAllowed(s, sides, current) : !!current || sides.magma.open || sides.aqua.open;
+	return s ? sides[s].open : sides.magma.open || sides.aqua.open;
 };
-
-/** Joining side s is allowed when it is open, or it is the side the Pib already fights for. */
-export const sideAllowed = (s: Side, sides: Record<Side, SideState>, current?: Side): boolean =>
-	s === current || sides[s].open;
 
 /** What a closed side's game says instead (same text as the brain's 409). */
 export const fullText = (s: Side) =>

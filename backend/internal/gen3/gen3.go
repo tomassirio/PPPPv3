@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math/bits"
+	"slices"
 	"strings"
 )
 
@@ -21,11 +22,18 @@ const (
 type Mon struct {
 	Personality uint32 `json:"personality"`
 	Species     uint16 `json:"species"` // internal index, not the national dex number
+	Dex         uint16 `json:"dex"`     // National Dex number (NationalDex(Species)); 0 for none
 	Level       uint8  `json:"level"`
 	HP          uint16 `json:"hp"`
 	MaxHP       uint16 `json:"maxHp"`
 	Egg         bool   `json:"egg"`
+	Shiny       bool   `json:"shiny,omitempty"`
+	Ribbons     uint16 `json:"ribbons,omitempty"` // contest ranks, 3 bits each: Cool, Beauty, Cute, Smart, Tough
 }
+
+// Rank is the Pokémon's contest rank in category c (0 Cool .. 4 Tough): 0 none, 1 Normal .. 4
+// Master. A rank of n is n ribbons.
+func (m Mon) Rank(c int) int { return int(m.Ribbons >> (3 * c) & 7) }
 
 type Snapshot struct {
 	Name        string
@@ -38,6 +46,7 @@ type Snapshot struct {
 	DexSeen     int
 	DexOwned    int
 	Owned       [52]byte // bit n-1 = national dex n
+	Seen        [52]byte // bit n-1 = national dex n
 	PlayHours   uint16
 	PlayMinutes uint8
 	PlaySeconds uint8
@@ -46,6 +55,19 @@ type Snapshot struct {
 	TopLevel    uint8  // highest level in the party, eggs excluded
 	Trainers    []byte // bit n = trainer n beaten (flag 0x500+n)
 	Weather     uint8  // SaveBlock1's weather: the map's own, or turf weather once written
+
+	GameClear   bool      // FLAG_SYS_GAME_CLEAR: entered the Hall of Fame
+	NationalDex bool      // FLAG_SYS_NATIONAL_DEX
+	EliteFour   uint8     // bit n: Elite Four member n+1 beaten (Sidney, Phoebe, Glacia, Drake) since the last reset
+	Symbols     uint16    // Emerald: bit 2i silver, 2i+1 gold of facility i (Tower, Dome, Palace, Arena, Factory, Pike, Pyramid)
+	KeyItems    []uint16  // item ids in the bag's key items pocket
+	HMs         uint8     // bit n: HM0(n+1) in the TM case
+	Tower       [2]uint16 // record Battle Tower streaks: level 50, open level (Emerald: the best of its battle modes)
+	SecretBase  bool      // the player has a secret base
+	Berries     []byte    // each of the 128 berry trees' stage (0 none, 1 planted .. 5 berries)
+	Held        [52]byte  // bit n-1 = national dex n is in the party or a PC box (eggs excluded)
+	Shinies     []uint32  // personalities of the shiny Pokémon in the party and PC boxes (eggs excluded)
+	Contest     int       // contest ribbons over the party and PC boxes
 }
 
 const (
@@ -63,26 +85,51 @@ const (
 	ewram    = 0x02000000
 	ewramEnd = 0x02040000
 
-	save1Len = 0x16A0 // through Emerald's game stats (0x159C + 64×4); R/S end earlier
-	save2Len = 0xB0   // through Emerald's encryption key (0xAC)
+	save1Len = 0x1AA0 // through the player's own secret base (Emerald 0x1A9C)
+	save2Len = 0xD00  // through Emerald's Battle Tower record streaks (0xCF0 + 16); R/S end earlier
 
-	rsStats, eStats = 0x1540, 0x159C // u32 gameStats[]; Emerald XORs each with SaveBlock2's key
-	statCaptures    = 11             // GAME_STAT_POKEMON_CAPTURES
-	trainerFlags    = 0x500          // TRAINER_FLAGS_START: trainer n is flag 0x500+n
+	statCaptures = 11                  // GAME_STAT_POKEMON_CAPTURES
+	trainerFlags = 0x500               // TRAINER_FLAGS_START: trainer n is flag 0x500+n
+	symbolFlags  = 0x8C4               // Emerald FLAG_SYS_TOWER_SILVER; gold next, then the other six facilities
+	hm01         = 339                 // ITEM_HM01: the eight HMs in a row
+	treeLen      = 8                   // struct BerryTree: stage is the low 7 bits of byte 1
+	boxesLen     = 14 * 30 * boxMonLen // PokemonStorage.boxes, at +4 (after currentBox)
+)
+
+// family is where a game family keeps what Read takes: SaveBlock1 and SaveBlock2 offsets and flag
+// numbers (pret include/global.h, include/constants/flags.h of pokeruby and pokeemerald), and the
+// PC boxes (pokeruby.sym gPokemonStorage, every R/S revision; pokeemerald.sym gPokemonStoragePtr,
+// a pointer: the block moves).
+type family struct {
+	flags, stats, trainers                 int // SaveBlock1 flags and gameStats; trainer flag bytes
+	firstBadge, gameClear, nationalDex, e4 int // FLAG_BADGE01_GET, FLAG_SYS_GAME_CLEAR, FLAG_SYS_NATIONAL_DEX, FLAG_DEFEATED_ELITE_4_SIDNEY
+	keyItems, keySlots, tmhm, trees        int // SaveBlock1 bagPocket_KeyItems and its slots, bagPocket_TMHM, berryTrees
+	ownBase, tower                         int // SaveBlock1 secretBases[0].secretBaseId; SaveBlock2 record streaks
+	storage                                uint32
+}
+
+var (
+	rsFamily = family{flags: 0x1220, stats: 0x1540, trainers: 87, // 693 trainers
+		firstBadge: 0x807, gameClear: 0x804, nationalDex: 0x836, e4: 0x4DD,
+		keyItems: 0x5B0, keySlots: 20, tmhm: 0x640, trees: 0x1608,
+		ownBase: 0x1A08, tower: 0x560, storage: 0x020300A0} // battleTower (0xA8) + recordWinStreaks (0x4B8)
+	eFamily = family{flags: 0x1270, stats: 0x159C, trainers: 108, // MAX_TRAINERS_COUNT 864
+		firstBadge: 0x867, gameClear: 0x864, nationalDex: 0x896, e4: 0x4FB,
+		keyItems: 0x5D8, keySlots: 30, tmhm: 0x690, trees: 0x169C,
+		ownBase: 0x1A9C, tower: 0xCF0, storage: 0x03005D94} // frontier.towerRecordWinStreaks[4][2]
 )
 
 // Read takes a snapshot through read(addr, n). ok is false when memory does not hold a game in
 // progress (boot, title screen, intro), so callers never diff garbage.
 func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
-	a1, a2 := uint32(rsSave1), uint32(rsSave2)
-	flags, firstBadge, stats, trainers := 0x1220, 0x807, rsStats, 87 // R/S: 693 trainers
+	le := binary.LittleEndian
+	f, a1, a2 := rsFamily, uint32(rsSave1), uint32(rsSave2)
 	if g == Emerald {
 		p := read(eSave1, 8)
 		if len(p) != 8 {
 			return s, false
 		}
-		a1, a2 = binary.LittleEndian.Uint32(p), binary.LittleEndian.Uint32(p[4:])
-		flags, firstBadge, stats, trainers = 0x1270, 0x867, eStats, 108 // MAX_TRAINERS_COUNT 864
+		f, a1, a2 = eFamily, le.Uint32(p), le.Uint32(p[4:])
 		if !inEWRAM(a1, save1Len) || !inEWRAM(a2, save2Len) {
 			return s, false
 		}
@@ -91,31 +138,68 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	if len(b1) != save1Len || len(b2) != save2Len {
 		return s, false
 	}
+	flag := func(n int) bool { return b1[f.flags+n/8]>>(n%8)&1 == 1 }
 
 	s.Name = strings.TrimSpace(text(b2[:7]))
 	s.Gender = b2[8]
-	s.TrainerID = binary.LittleEndian.Uint16(b2[0x0A:])
-	s.PlayHours = binary.LittleEndian.Uint16(b2[0x0E:])
+	s.TrainerID = le.Uint16(b2[0x0A:])
+	s.PlayHours = le.Uint16(b2[0x0E:])
 	s.PlayMinutes, s.PlaySeconds = b2[0x10], b2[0x11]
 	copy(s.Owned[:], b2[0x28:])
-	s.DexOwned = count(b2[0x28 : 0x28+52])
-	s.DexSeen = count(b2[0x5C : 0x5C+52])
-	s.X, s.Y = int16(binary.LittleEndian.Uint16(b1)), int16(binary.LittleEndian.Uint16(b1[2:]))
+	copy(s.Seen[:], b2[0x5C:])
+	s.DexOwned = count(s.Owned[:])
+	s.DexSeen = count(s.Seen[:])
+	s.X, s.Y = int16(le.Uint16(b1)), int16(le.Uint16(b1[2:]))
 	s.MapGroup, s.MapNum = int8(b1[4]), int8(b1[5])
 	s.Weather = b1[savedWeather]
 	for i := range 8 {
-		f := firstBadge + i
-		if b1[flags+f/8]>>(f%8)&1 == 1 {
+		if flag(f.firstBadge + i) {
 			s.Badges |= 1 << i
 		}
 	}
 	var key uint32
 	if g == Emerald {
-		key = binary.LittleEndian.Uint32(b2[0xAC:])
+		key = le.Uint32(b2[0xAC:])
 	}
-	s.Captures = binary.LittleEndian.Uint32(b1[stats+4*statCaptures:]) ^ key
-	t := flags + trainerFlags/8
-	s.Trainers = bytes.Clone(b1[t : t+trainers]) // read may hand back memory it reuses
+	s.Captures = le.Uint32(b1[f.stats+4*statCaptures:]) ^ key
+	t := f.flags + trainerFlags/8
+	s.Trainers = bytes.Clone(b1[t : t+f.trainers]) // read may hand back memory it reuses
+	s.GameClear, s.NationalDex = flag(f.gameClear), flag(f.nationalDex)
+	for i := range 4 {
+		if flag(f.e4 + i) {
+			s.EliteFour |= 1 << i
+		}
+	}
+	for i := range f.keySlots {
+		if id := le.Uint16(b1[f.keyItems+4*i:]); id != 0 {
+			s.KeyItems = append(s.KeyItems, id)
+		}
+	}
+	for i := range 64 {
+		if id := le.Uint16(b1[f.tmhm+4*i:]); id >= hm01 && id < hm01+8 {
+			s.HMs |= 1 << (id - hm01)
+		}
+	}
+	s.Berries = make([]byte, 128)
+	for i := range s.Berries {
+		s.Berries[i] = b1[f.trees+treeLen*i+1] & 0x7F
+	}
+	s.SecretBase = b1[f.ownBase] != 0
+	if g == Emerald {
+		for i := range 14 {
+			if flag(symbolFlags + i) {
+				s.Symbols |= 1 << i
+			}
+		}
+		for battle := range 4 { // towerRecordWinStreaks[battle mode][level mode]
+			for lvl := range 2 {
+				s.Tower[lvl] = max(s.Tower[lvl], le.Uint16(b2[f.tower+4*battle+2*lvl:]))
+			}
+		}
+	} else {
+		s.Tower = [2]uint16{le.Uint16(b2[f.tower:]), le.Uint16(b2[f.tower+2:])}
+	}
+
 	at, skip := uint32(rsParty), uint32(rsPartySkip)
 	if g == Emerald {
 		at, skip = eParty, ePartySkip
@@ -134,6 +218,39 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 			if !m.Egg && m.Level > s.TopLevel {
 				s.TopLevel = m.Level
 			}
+		}
+	}
+
+	storage := f.storage
+	if g == Emerald {
+		ptr := read(storage, 4)
+		if len(ptr) != 4 {
+			return Snapshot{}, false
+		}
+		if storage = le.Uint32(ptr); !inEWRAM(storage, 4+boxesLen) {
+			return Snapshot{}, false
+		}
+	}
+	boxes := read(storage+4, boxesLen)
+	if len(boxes) != boxesLen {
+		return Snapshot{}, false
+	}
+	held := slices.Clone(s.Party)
+	for i := 0; i < boxesLen; i += boxMonLen {
+		if m, ok := box(boxes[i : i+boxMonLen]); ok {
+			held = append(held, m)
+		}
+	}
+	for _, m := range held {
+		if m.Egg || m.Dex == 0 {
+			continue
+		}
+		s.Held[(m.Dex-1)/8] |= 1 << ((m.Dex - 1) % 8)
+		if m.Shiny {
+			s.Shinies = append(s.Shinies, m.Personality)
+		}
+		for c := range 5 {
+			s.Contest += m.Rank(c)
 		}
 	}
 	return s, true

@@ -20,19 +20,34 @@ type member struct {
 	Active   bool
 }
 
-// members is every Pib who has reported, with their strength (badges × 10 + top party level +
-// 50 × v2 Trainer Score ÷ the best one) and whether they are active: they earned points on 3 or
-// more of the last 7 days (in the tick's zone).
+// members is every Pib who has reported, with their strength (their Trainer Score, or their v2 one
+// if higher, × (0.5 + the share of Hoenn's zones their side held at the last tick)) and whether
+// they are active: they earned points on 3 or more of the last 7 days (in the tick's zone).
 func (s *Service) members(ctx context.Context) ([]member, error) {
-	v2, err := s.pibs.V2Scores(ctx)
+	score, err := s.pibs.V2Scores(ctx)
 	if err != nil {
 		return nil, err
 	}
-	best := 0
-	for _, v := range v2 {
-		best = max(best, v)
+	if s.Scores != nil {
+		v3, err := s.Scores(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for pib, v := range v3 {
+			score[pib] = max(score[pib], v)
+		}
 	}
-	rows, err := s.db.Query(ctx, `SELECT p.pib_id, p.side, p.game, p.badges, p.top_level,
+	z, err := s.zonesNow(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	held := map[runs.Side]float64{}
+	for _, zone := range gen3.Zones {
+		if h := view(zone, z[zone.ID]).Holder; h != nil {
+			held[runs.Side(*h)]++
+		}
+	}
+	rows, err := s.db.Query(ctx, `SELECT p.pib_id, p.side, p.game,
 			(SELECT count(DISTINCT (t.at AT TIME ZONE $2)::date) FROM turf_points t
 			 WHERE t.pib_id = p.pib_id AND t.at > $1) >= 3
 		FROM turf_pibs p ORDER BY p.pib_id`, s.Now().Add(-7*24*time.Hour), Zone())
@@ -41,14 +56,24 @@ func (s *Service) members(ctx context.Context) ([]member, error) {
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (member, error) {
 		var m member
-		var badges, top int
-		err := row.Scan(&m.Pib, &m.Side, &m.Game, &badges, &top, &m.Active)
-		m.Strength = float64(badges*10 + top)
-		if best > 0 {
-			m.Strength += 50 * float64(v2[m.Pib]) / float64(best)
-		}
+		err := row.Scan(&m.Pib, &m.Side, &m.Game, &m.Active)
+		m.Strength = float64(score[m.Pib]) * (0.5 + held[m.Side]/float64(len(gen3.Zones)))
 		return m, err
 	})
+}
+
+// Totals is each Pib's turf points, all time: what they inked for their side (a blackout inks for
+// the other side, so it is not theirs).
+func (s *Service) Totals(ctx context.Context) (map[int64]float64, error) {
+	rows, err := s.db.Query(ctx, "SELECT pib_id, sum(points) FROM turf_points WHERE source <> 'blackout' GROUP BY pib_id")
+	if err != nil {
+		return nil, fmt.Errorf("turf totals: %w", err)
+	}
+	out := map[int64]float64{}
+	var pib int64
+	var pts float64
+	_, err = pgx.ForEachRow(rows, []any{&pib, &pts}, func() error { out[pib] = pts; return nil })
+	return out, err
 }
 
 // sum is each side's strength: its active Pibs' strength added up, at least 1 (so an empty side

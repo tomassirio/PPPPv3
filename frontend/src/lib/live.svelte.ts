@@ -2,7 +2,7 @@
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
 import { alerts, liveSocket, type Alert, type Del, type Ground, type Hello, type Here, type Line } from './api.ts';
-import { stack } from './alerts.ts';
+import { stack, type Bubble } from './alerts.ts';
 import { mergeGround } from './ground.ts';
 
 class Live {
@@ -12,7 +12,7 @@ class Live {
 	ground = $state<Ground>({ map: '' });
 	#listeners = new Set<(m: Line | Del) => void>();
 	unread = $state(0);
-	bubbles = $state<Alert[]>([]); // newest on top, two at most, 8 s each
+	bubbles = $state<Bubble[]>([]); // newest on top, two at most, 8 s each
 	#ws: WebSocket | undefined;
 	#on = false;
 	#wait = 1000;
@@ -42,6 +42,11 @@ class Live {
 		this.bubbles = [];
 	}
 
+	#bubble(b: Bubble) {
+		this.bubbles = stack(this.bubbles, b);
+		setTimeout(() => (this.bubbles = this.bubbles.filter((x) => x.id !== b.id)), 8000);
+	}
+
 	#open() {
 		const ws = (this.#ws = liveSocket());
 		ws.onmessage = (e) => {
@@ -62,11 +67,12 @@ class Live {
 			} else if (m?.t === 'ground') this.ground = mergeGround(this.ground, this.here, m);
 			else if (m?.t === 'line' || m?.t === 'del') for (const fn of this.#listeners) fn(m);
 			else if (m?.t === 'alert') {
-				const { t: _, ...a } = m;
+				const a: Alert = m;
 				this.unread++;
-				this.bubbles = stack(this.bubbles, a);
-				setTimeout(() => (this.bubbles = this.bubbles.filter((b) => b.id !== a.id)), 8000);
-			}
+				this.#bubble({ id: a.id, kind: a.kind, text: a.text, href: '/alerts' });
+			} else if (m?.t === 'title' && this.hello)
+				// a new title: no alert row, a bubble to your trainer card. Negative ids never meet an alert's.
+				this.#bubble({ id: -Date.now(), kind: 'title', text: `You are now ${m.title} (${m.grade})`, href: `/trainer/${this.hello.me.pib}` });
 		};
 		ws.onclose = () => {
 			if (!this.#on || this.#ws !== ws) return;

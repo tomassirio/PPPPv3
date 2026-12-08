@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
 )
@@ -88,21 +86,6 @@ func TestImportV2(t *testing.T) {
 	}
 }
 
-func TestMarkDefected(t *testing.T) {
-	ctx := context.Background()
-	db := testkit.Postgres(t)
-	s := pibs.New(db)
-	a, _ := s.Ensure(ctx, "a@x.io", "a")
-	if a.DefectedAt != nil {
-		t.Fatal("new Pib is a defector")
-	}
-	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return pibs.MarkDefected(ctx, tx, a.ID) }); err != nil {
-		t.Fatal(err)
-	}
-	if p, _ := s.ByID(ctx, a.ID); p.DefectedAt == nil {
-		t.Fatal("not marked")
-	}
-}
 func TestHandles(t *testing.T) {
 	ctx := context.Background()
 	s := pibs.New(testkit.Postgres(t))

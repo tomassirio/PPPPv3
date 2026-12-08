@@ -1,8 +1,10 @@
 package emu
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,7 +81,29 @@ func TestWhere(t *testing.T) {
 			hold(0, 300) // the map fades in
 
 			w := where()
-			s, _ := gen3.Read(r.Game, read)
+			s, ok := gen3.Read(r.Game, read)
+			if !ok {
+				t.Fatal("gen3.Read: not a game (the PC boxes' address?)")
+			}
+			// The Score's reads on a real game: every held Pokémon has a National number, the party's
+			// species are held, the key items are key items.
+			for _, m := range s.Party {
+				if m.Dex == 0 || !m.Egg && s.Held[(m.Dex-1)/8]>>((m.Dex-1)%8)&1 != 1 {
+					t.Fatalf("party %+v not held: %v", m, s.Held)
+				}
+			}
+			for i, st := range s.Berries { // a wrong berryTrees offset reads stages past BERRY_STAGE_BERRIES
+				if st > 5 && st != 0x7F {
+					t.Fatalf("berry tree %d: stage %d", i, st)
+				}
+			}
+			for _, id := range s.KeyItems {
+				if !slices.Contains(gen3.KeyItems(r.Game), id) {
+					t.Errorf("key item %d is not on the game's list", id)
+				}
+			}
+			t.Logf("party %d, dex %d seen %d caught, key items %v, HMs %08b, berries planted %d, base %v, tower %v, shinies %d, contest %d, clear %v",
+				len(s.Party), s.DexSeen, s.DexOwned, s.KeyItems, s.HMs, len(s.Berries)-bytes.Count(s.Berries, []byte{0}), s.SecretBase, s.Tower, len(s.Shinies), s.Contest, s.GameClear)
 			// gPlayerAvatar's gender against SaveBlock2's: a wrong avatar address fails here.
 			if !w.OW || !w.Free || w.Group != s.MapGroup || w.Num != s.MapNum || w.Gender != s.Gender {
 				t.Fatalf("standing: %+v; gen3.Read says map %d.%d, gender %d", w, s.MapGroup, s.MapNum, s.Gender)

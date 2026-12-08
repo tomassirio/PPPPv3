@@ -1,7 +1,11 @@
 package gen3
 
+import "slices"
+
 type Event struct {
-	Kind string         `json:"kind"` // badge, catch, catch_any, trainer, blackout, level, faint, map
+	// badge, catch, catch_any, trainer, blackout, level, faint, map; for the Score: seen, evolve,
+	// hatch, shiny, e4, champion, ribbon, tower, frontier, base, berry
+	Kind string         `json:"kind"`
 	Data map[string]any `json:"data"`
 }
 
@@ -18,6 +22,11 @@ func Diff(prev, cur Snapshot) []Event {
 			ev = append(ev, Event{"catch", map[string]any{"dex": i + 1}})
 		}
 	}
+	for i := range len(cur.Seen) * 8 {
+		if cur.Seen[i/8]>>(i%8)&1 == 1 && prev.Seen[i/8]>>(i%8)&1 == 0 {
+			ev = append(ev, Event{"seen", map[string]any{"dex": i + 1}})
+		}
+	}
 	before := map[uint32]Mon{}
 	for _, m := range prev.Party {
 		before[m.Personality] = m
@@ -27,11 +36,58 @@ func Diff(prev, cur Snapshot) []Event {
 		if !ok || m.Egg {
 			continue
 		}
+		if p.Egg {
+			ev = append(ev, Event{"hatch", map[string]any{"personality": m.Personality, "dex": m.Dex}})
+			continue
+		}
 		if m.Level > p.Level {
-			ev = append(ev, Event{"level", map[string]any{"species": m.Species, "level": m.Level}})
+			ev = append(ev, Event{"level", map[string]any{"species": m.Species, "level": m.Level, "from": p.Level, "personality": m.Personality}})
+		}
+		if m.Species != p.Species {
+			ev = append(ev, Event{"evolve", map[string]any{"personality": m.Personality, "dex": m.Dex}})
+		}
+		for c := range 5 {
+			for r := p.Rank(c) + 1; r <= m.Rank(c); r++ {
+				ev = append(ev, Event{"ribbon", map[string]any{"personality": m.Personality, "category": c, "rank": r}})
+			}
 		}
 		if m.HP == 0 && p.HP > 0 {
 			ev = append(ev, Event{"faint", map[string]any{"species": m.Species}})
+		}
+	}
+	for _, pid := range cur.Shinies {
+		if !slices.Contains(prev.Shinies, pid) {
+			ev = append(ev, Event{"shiny", map[string]any{"personality": pid}})
+		}
+	}
+	for i := range 4 {
+		if cur.EliteFour&^prev.EliteFour&(1<<i) != 0 {
+			ev = append(ev, Event{"e4", map[string]any{"member": i + 1}})
+		}
+	}
+	if cur.GameClear && !prev.GameClear {
+		ev = append(ev, Event{"champion", map[string]any{}})
+	}
+	for mode, to := range cur.Tower {
+		if to > prev.Tower[mode] {
+			ev = append(ev, Event{"tower", map[string]any{"mode": mode, "from": prev.Tower[mode], "to": to}})
+		}
+	}
+	for i := range 14 {
+		if cur.Symbols&^prev.Symbols&(1<<i) != 0 {
+			ev = append(ev, Event{"frontier", map[string]any{"symbol": i}})
+		}
+	}
+	if cur.SecretBase && !prev.SecretBase {
+		ev = append(ev, Event{"base", map[string]any{}})
+	}
+	// ponytail: an unpicked tree that dies of old age (berries to nothing) reads as a pick.
+	for i := range min(len(prev.Berries), len(cur.Berries)) {
+		switch {
+		case prev.Berries[i] == 0 && cur.Berries[i] == 1:
+			ev = append(ev, Event{"berry", map[string]any{"tree": i, "action": "plant"}})
+		case prev.Berries[i] == 5 && cur.Berries[i] == 0:
+			ev = append(ev, Event{"berry", map[string]any{"tree": i, "action": "pick"}})
 		}
 	}
 	if cur.Captures > prev.Captures {

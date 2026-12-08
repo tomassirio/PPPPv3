@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
 	import { grid, W } from '#lib/hoenn.ts';
-	import { fightingOver, countdown } from '#lib/turf.ts';
+	import { fightingOver, countdown, weatherMark } from '#lib/turf.ts';
 	import { sideName } from '#lib/names.ts';
 
 	let turf = $state<brain.Turf | null>(null);
@@ -47,7 +47,10 @@
 			{#each grid as row, y (y)}
 				{#each row as id, x (x)}
 					{#if id}
-						<a class={cellClass(id)} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1"></a>
+						{@const mark = weatherMark(byId.get(id))}
+						<a class={cellClass(id)} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1">
+							{#if mark}<span class="wx">{mark}</span>{/if}
+						</a>
 					{:else}
 						<span class="cell none"></span>
 					{/if}
@@ -60,6 +63,8 @@
 			<br />
 			<span class="swatch nobody home-aqua"></span> Aqua ×1.3 at sea
 			<span class="swatch nobody home-magma"></span> Magma ×1.15 on land
+			<br />
+			<span class="wx-key">☀︎</span> Magma's drought · <span class="wx-key">☂︎</span> Aqua's rain, in the games on the zone's towns and routes
 		</p>
 
 		<h2>Fighting over</h2>
@@ -80,6 +85,7 @@
 						{#if z.contested}<span class="muted">contested</span>
 						{:else if z.holder}<span class={z.holder}>{sideName[z.holder]}</span>
 						{:else}<span class="muted">nobody</span>{/if}
+						{#if z.weather}<span class="muted">· {z.weather === 'sun' ? 'drought' : 'rain'}</span>{/if}
 					</li>
 				{/each}
 			</ul>
@@ -102,7 +108,18 @@
 		margin: 1rem 0 0.5rem;
 	}
 	.cell {
+		position: relative;
 		aspect-ratio: 1;
+	}
+	/* Turf weather: bottom-right, so the home-ground dot (top-left) stays clear. */
+	.wx {
+		position: absolute;
+		right: 6%;
+		bottom: 0;
+		font-size: 0.7rem;
+		line-height: 1;
+		color: #fff;
+		text-shadow: 0 0 2px #000;
 	}
 	.none {
 		background: none;

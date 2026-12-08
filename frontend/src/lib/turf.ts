@@ -29,3 +29,8 @@ export function sparkline(shares: number[], w: number, h: number): string {
 	if (shares.length === 1) return `0,${y(shares[0])} ${w},${y(shares[0])}`;
 	return shares.map((s, i) => `${((i * w) / (shares.length - 1)).toFixed(1)},${y(s)}`).join(' ');
 }
+
+/** The turf map's weather mark for a zone ('' for none); U+FE0E keeps it a text glyph, not an emoji. */
+export function weatherMark(z: Zone | undefined): string {
+	return z?.weather === 'sun' ? '☀︎' : z?.weather === 'rain' ? '☂︎' : '';
+}

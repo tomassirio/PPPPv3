@@ -40,6 +40,8 @@ export type Zone = {
 	share: number;
 	holder: Side | null;
 	contested: boolean;
+	/** Turf weather in the games: Magma's drought sun or Aqua's rain (held at the last tick, no story weather). */
+	weather?: 'sun' | 'rain';
 };
 export type Turf = {
 	zones: Zone[];

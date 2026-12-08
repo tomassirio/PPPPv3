@@ -83,6 +83,12 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /ws/live", h.live)
 	signedIn("GET /api/v1/sprites/{game}/{sheet}", h.ground.Sprite) // {sheet}: brendan.png or may.png
 
+	// Notes on the ground (the live socket's "ground" brings them)
+	signedIn("GET /api/v1/notes/words", h.ground.NoteWords)
+	signedIn("POST /api/v1/notes", h.ground.LeaveNote)          // {phrase, cat, word, conj?, phrase2?, cat2?, word2?, scope}
+	signedIn("DELETE /api/v1/notes/{id}", h.ground.RemoveNote)  // the author or an admin
+	signedIn("POST /api/v1/notes/{id}/good", h.ground.GoodNote) // not your own; again changes nothing
+
 	// Dev tools (PPPP_DEV_TOOLS=true only)
 	if h.devTools {
 		signedIn("POST /api/v1/dev/ghosts", h.ground.AddBot) // {game, gender, side, group, num, x, y, gait, walk}

@@ -14,6 +14,8 @@ brain:
   settings:
     PPPP_TURF_TICK: "21:00"                          # the daily turf tick, HH:MM...
     PPPP_TURF_TZ: America/Argentina/Buenos_Aires     # ...in this time zone
+    PPPP_NOTES_PER_PIB: "30"                         # a Pib's newest notes kept
+    PPPP_NOTES_RETENTION: 1440h                      # a note goes after 60 days
   secretName: ppppv3-backend-env
   resources:
     requests: { cpu: 100m, memory: 128Mi }

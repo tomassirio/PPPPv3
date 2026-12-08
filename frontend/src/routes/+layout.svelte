@@ -5,6 +5,7 @@
 	import * as brain from '#lib/api.ts';
 	import { icons } from '#lib/icons.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
+	import { live } from '#lib/live.svelte.ts';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -24,6 +25,12 @@
 	const bare = $derived(pib === null || page.url.pathname === '/' || page.url.pathname === '/pending');
 	$effect(() => {
 		if (pib === null && page.url.pathname !== '/' && page.url.pathname !== '/pending') goto('/', { replaceState: true });
+	});
+	// One live socket per tab while signed in (ghosts now; chat and the bell later).
+	$effect(() => {
+		if (!pib) return;
+		live.start();
+		return () => live.stop();
 	});
 	const nav = $derived([
 		{ href: '/play', label: 'Play', d: icons.play },

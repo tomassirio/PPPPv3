@@ -23,25 +23,26 @@ the map below is where things go, not a list of empty folders to create.
 | Package | Owns | May import (from this module) |
 | --- | --- | --- |
 | `app` | Composition root: builds each role, and `routes.go`, the table of every URL | everything |
-| `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics, the live socket hub (live: /ws/live, Send(pib, v), Online(pib), out only) | `platform/...` |
+| `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics, the live socket hub (live: /ws/live, Send(pib, v), Broadcast(v), Online(pib), out only) | `platform/...` |
 | `auth` | Google OIDC, sessions, CSRF, the current Pib | `platform`, `pibs` |
 | `pibs` | Pibs, allowlist, access requests, handles (made in the database at insert, changed in Settings), admin mutes | `platform` |
 | `runs` | A Pib's run (one, for good: no switching; older runs archived, their files in `<data>/archive`): side from the cartridge, strength guard | `platform`, `pibs`, `carts` |
 | `carts` | ROM store, supported revisions, patch pipeline | `platform` |
 | `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets, zone looks to workers and play sockets, console admin over the link, ending a console after a switch | `platform`, `wire`, `gen3`, `worker` |
 | `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, turf weather writes, the replay ask on a blackout, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
-| `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
+| `feed` | `game_events` (and each species' first seen and catch per run), each run's progress (live fan-out later) | `platform`, `gen3` |
 | `turf` | Zones' points ledger, the daily tick (21:00 Buenos Aires by default; `PPPP_TURF_TICK`, `PPPP_TURF_TZ`) (decay, holders, the week), each zone's look at the tick, each side's strength (Trainer Score × turf held) and handicap, each Pib's turf total, the turf and team APIs, `OnFlip` after a tick (each zone a side lost) | `platform`, `gen3`, `runs`, `pibs` |
 | `score` | The Trainer Score (0–1000, each part at its best, the title) and Points (the ledger, paid once, daily caps at the tick, server firsts), species tiers from the cartridges' base stats, the scoreboard and trainer card APIs, `OnTitle` | `platform`, `gen3`, `runs`, `pibs` |
+| `dex` | The Pibs' Pokédex: who saw and caught each species (`dex_owners`, from every report's Pokédex flags) and who was first, by side; species names, front sprites (PNG, in memory) and where each lives wild per game, from the cartridges; the Pokédex APIs, `OnFirst` (a server-first catch) | `platform`, `gen3`, `runs`, `pibs`, `carts` |
 | `ground` | What Pibs share on the map: positions (the consoles' `Where` stream, in memory), ghosts per map key, the ghosts' sprite sheets cut from the cartridges in memory, dev ghosts (`PPPP_DEV_TOOLS`), notes on tiles (Postgres) and their word lists from the cartridges; bloodstains (Redis), their replay GIFs (files) and reactions, prints in the game and footprints on the turf map, going dark (Redis); `OnEnter` hooks send each layer's part of the live `ground` message | `platform`, `gen3`, `runs`, `pibs`, `carts` |
 | `chat` | The four channels (team, all, dm, say): lines, who they reach, mentions and the pings they make (`OnPing`), rate limits, mute checks, delete, history and its retention, the people list | `platform`, `pibs`, `runs` |
 | `alerts` | The bell: alerts (DMs, mentions, zones a side lost, stain reactions) in Postgres with a read mark, pushed on the live socket; the Brevo mailer, its start check and the email digest | `platform`, `pibs` |
 | `emu` | cgo libmgba wrapper and the console process loop: frames out, the replay ring (the last 5 s) and its GIF | `wire` |
 | `wire` | Messages between console, worker and brain (Where: a watched player's position; Replay: a blackout's last 5 s as a GIF) | nothing |
-| `gen3` | Pure Gen 3 RAM, save and ROM reader (the party and PC boxes, the Score's flags and counters); national and Hoenn Dex, key items, base-stat totals; Hoenn zones, the map-to-zone and map key tables, turf weather, the player's position (Where), the per-revision ROM table (player sprite sheets, note words) | nothing |
+| `gen3` | Pure Gen 3 RAM, save and ROM reader (the party and PC boxes, the Score's flags and counters); national and Hoenn Dex, key items, base-stat totals, front sprites and wild slots; Hoenn zones, the map-to-zone and map key tables, turf weather, the player's position (Where), the per-revision ROM table (player sprite sheets, note words) | nothing |
 
 `backend/internal/arch_test.go` enforces the "may import" column for `platform`, `emu`, `wire`,
-`fleet`, `worker`, `feed`, `turf`, `score`, `ground`, `chat`, `alerts` and `gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.
+`fleet`, `worker`, `feed`, `turf`, `score`, `dex`, `ground`, `chat`, `alerts` and `gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.
 
 ## Conventions
 

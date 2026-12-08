@@ -26,7 +26,7 @@ func (t *tally) add(side runs.Side, points float64) {
 	}
 }
 
-// RunDue runs every daily tick that is due, oldest first (the first ever is the latest 20:00), then
+// RunDue runs every daily tick that is due, oldest first (the first ever is the latest tick), then
 // refreshes the handicap.
 func (s *Service) RunDue(ctx context.Context) error {
 	now, ran := s.Now(), false
@@ -107,7 +107,7 @@ func (s *Service) tick(ctx context.Context, at time.Time) error {
 				return err
 			}
 		}
-		if at.In(amsterdam).Weekday() != time.Sunday {
+		if at.In(zone).Weekday() != time.Sunday {
 			return nil
 		}
 		var winner runs.Side

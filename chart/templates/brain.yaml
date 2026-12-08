@@ -31,6 +31,10 @@ spec:
               value: {{ .Values.brain.admins | quote }}
             - name: PPPP_DEV_LOGIN
               value: {{ .Values.brain.devLogin | quote }}
+            - name: PPPP_TURF_TICK
+              value: {{ .Values.brain.turfTick | quote }}
+            - name: PPPP_TURF_TZ
+              value: {{ .Values.brain.turfTZ | quote }}
             - name: PPPP_DATA_DIR
               value: /data
             - name: PPPP_WORKER_SECRET

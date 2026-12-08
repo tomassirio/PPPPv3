@@ -9,25 +9,34 @@ import (
 )
 
 func ams(y int, m time.Month, d, h, min int) time.Time {
-	return time.Date(y, m, d, h, min, 0, 0, amsterdam)
+	return time.Date(y, m, d, h, min, 0, 0, zone)
 }
 
 func TestTickTimes(t *testing.T) {
-	if got := LastTick(ams(2026, 12, 7, 19, 59)); !got.Equal(ams(2026, 12, 6, 20, 0)) {
-		t.Errorf("before 20:00 = %v", got)
+	if got := LastTick(ams(2026, 12, 7, 20, 59)); !got.Equal(ams(2026, 12, 6, 21, 0)) {
+		t.Errorf("before 21:00 = %v", got)
 	}
-	if got := LastTick(ams(2026, 12, 7, 20, 0)); !got.Equal(ams(2026, 12, 7, 20, 0)) {
-		t.Errorf("at 20:00 = %v", got)
+	if got := LastTick(ams(2026, 12, 7, 21, 0)); !got.Equal(ams(2026, 12, 7, 21, 0)) {
+		t.Errorf("at 21:00 = %v", got)
 	}
-	// Summer time starts 28 March 2027: that day is 23 hours long.
+	// Another zone and time of day, over Amsterdam's summer time (28 March 2027 is 23 hours long).
+	prevZone, prevH, prevM := zone, tickHour, tickMin
+	defer func() { zone, tickHour, tickMin = prevZone, prevH, prevM }()
+	if err := SetTick("20:00", "Europe/Amsterdam"); err != nil {
+		t.Fatal(err)
+	}
 	if got := NextTick(ams(2027, 3, 27, 20, 0)); !got.Equal(ams(2027, 3, 28, 20, 0)) || got.Sub(ams(2027, 3, 27, 20, 0)) != 23*time.Hour {
 		t.Errorf("over DST = %v", got)
 	}
+	if SetTick("25:00", "Europe/Amsterdam") == nil || SetTick("20:00", "Nowhere/Land") == nil {
+		t.Error("bad settings accepted")
+	}
+	zone, tickHour, tickMin = prevZone, prevH, prevM
 	// 6 Dec 2026 is a Sunday: the week starts at its tick.
-	if got := weekStart(ams(2026, 12, 7, 12, 0)); !got.Equal(ams(2026, 12, 6, 20, 0)) {
+	if got := weekStart(ams(2026, 12, 7, 12, 0)); !got.Equal(ams(2026, 12, 6, 21, 0)) {
 		t.Errorf("week start = %v", got)
 	}
-	if got := weekStart(ams(2026, 12, 6, 19, 0)); !got.Equal(ams(2026, 11, 29, 20, 0)) {
+	if got := weekStart(ams(2026, 12, 6, 20, 0)); !got.Equal(ams(2026, 11, 29, 21, 0)) {
 		t.Errorf("week start before Sunday's tick = %v", got)
 	}
 }

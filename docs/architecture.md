@@ -31,7 +31,7 @@ the map below is where things go, not a list of empty folders to create.
 | `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets, console admin over the link, ending a console after a switch | `platform`, `wire`, `gen3`, `worker` |
 | `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
 | `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
-| `turf` | Zones' points ledger, the daily 20:00 tick (decay, holders, the week), each side's strength and handicap, the turf and team APIs | `platform`, `gen3`, `runs`, `pibs` |
+| `turf` | Zones' points ledger, the daily tick (21:00 Buenos Aires by default; `PPPP_TURF_TICK`, `PPPP_TURF_TZ`) (decay, holders, the week), each side's strength and handicap, the turf and team APIs | `platform`, `gen3`, `runs`, `pibs` |
 | `emu` | cgo libmgba wrapper and the console process loop | `wire` |
 | `wire` | Messages between console, worker and brain | nothing |
 | `gen3` | Pure Gen 3 RAM and save reader; Hoenn zones and the map-to-zone tables | nothing |

@@ -19,10 +19,10 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 )
 
-var amsterdam, _ = time.LoadLocation("Europe/Amsterdam")
+var bsas, _ = time.LoadLocation("America/Argentina/Buenos_Aires")
 
 func ams(y int, m time.Month, d, h, min int) time.Time {
-	return time.Date(y, m, d, h, min, 0, 0, amsterdam)
+	return time.Date(y, m, d, h, min, 0, 0, bsas)
 }
 
 func setup(t *testing.T) (*turf.Service, *pgxpool.Pool) {
@@ -104,8 +104,8 @@ func TestEarn(t *testing.T) {
 		t.Fatalf("past the cap = %+v %v", got, err)
 	}
 
-	// 20:00 starts a new day.
-	now = ams(2026, 12, 7, 20, 1)
+	// 21:00 starts a new day.
+	now = ams(2026, 12, 7, 21, 1)
 	if got, err := s.Earn(ctx, run, snap, tr(9), false); err != nil || len(got) != 1 {
 		t.Fatalf("next day = %+v %v", got, err)
 	}
@@ -277,7 +277,7 @@ func TestTick(t *testing.T) {
 		}
 		return
 	}
-	tue := ams(2026, 12, 1, 20, 0) // a Tuesday
+	tue := ams(2026, 12, 1, 21, 0) // a Tuesday
 
 	// First tick: Route 101 40/20 goes to Magma; Route 102 has no points and nobody.
 	add(t, db, pm, rm, runs.Magma, "route-101", 40, tue.Add(-time.Hour))
@@ -297,7 +297,7 @@ func TestTick(t *testing.T) {
 	}
 
 	// Next day: decay to 34/17, Aqua's 17 makes a tie: Magma keeps it.
-	wed := ams(2026, 12, 2, 20, 0)
+	wed := ams(2026, 12, 2, 21, 0)
 	add(t, db, pa, ra, runs.Aqua, "route-101", 17, wed.Add(-time.Hour))
 	runAt(wed.Add(time.Minute))
 	if m, a, h := day("route-101", wed); m != 34 || a != 34 || h != "magma" {
@@ -306,12 +306,12 @@ func TestTick(t *testing.T) {
 
 	// The brain is down Thursday to Sunday: the four missed ticks run in order on Sunday evening.
 	add(t, db, pa, ra, runs.Aqua, "route-101", 100, ams(2026, 12, 3, 12, 0))
-	sun := ams(2026, 12, 6, 20, 0)
+	sun := ams(2026, 12, 6, 21, 0)
 	runAt(sun.Add(time.Minute))
 	if n := ticks(); n != 6 {
 		t.Fatalf("ticks = %d", n)
 	}
-	if _, _, h := day("route-101", ams(2026, 12, 3, 20, 0)); h != "aqua" {
+	if _, _, h := day("route-101", ams(2026, 12, 3, 21, 0)); h != "aqua" {
 		t.Fatalf("thursday holder = %q", h)
 	}
 
@@ -327,10 +327,10 @@ func TestHandlers(t *testing.T) {
 	ctx := context.Background()
 	s, db := setup(t)
 	pib, run := player(t, db, "cami", runs.Magma)
-	now := ams(2026, 12, 7, 21, 0) // a Monday, after the tick
+	now := ams(2026, 12, 7, 22, 0) // a Monday, after the tick
 	s.Now = func() time.Time { return now }
 	s.ZoneOf = func(gen3.Game, int8, int8) (string, bool) { return "", false }
-	add(t, db, pib, run, runs.Magma, "route-101", 10, ams(2026, 12, 7, 19, 0))
+	add(t, db, pib, run, runs.Magma, "route-101", 10, ams(2026, 12, 7, 20, 0))
 	if err := s.RunDue(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -356,10 +356,10 @@ func TestHandlers(t *testing.T) {
 	}{
 		{"map", h.Map, "", 200, []string{
 			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false}`,
-			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-08T19:00:00Z"`}},
+			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-09T00:00:00Z"`}},
 		{"zone", h.Zone, "route-101", 200, []string{
 			fmt.Sprintf(`"top":[{"pib":%d,"name":"cami","side":"magma","points":12}]`, pib),
-			`"days":[{"tick":"2026-12-07T19:00:00Z","share":1,"holder":"magma"}]`, `"source":"test"`}},
+			`"days":[{"tick":"2026-12-08T00:00:00Z","share":1,"holder":"magma"}]`, `"source":"test"`}},
 		{"no zone", h.Zone, "nowhere", 404, []string{`"error"`}},
 		{"team", h.Team, "", 200, []string{`"side":"magma"`,
 			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","game":"emerald","strength":5,"active":false,"defector":false}]`, pib),

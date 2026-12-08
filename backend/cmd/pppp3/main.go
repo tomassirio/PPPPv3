@@ -5,6 +5,7 @@
 //	pppp3 console   one GBA, spoken to over fd 3 (started by a worker, never by hand)
 //	pppp3 import-v2 F  load PPPPv2 Trainer Scores ("email,trainer_score" lines; F "-" is stdin)
 //	pppp3 version   print the version
+//	pppp3 dev-save F GROUP NUM X Y  move a battery save so CONTINUE starts on that map and tile (dev)
 package main
 
 import (
@@ -13,10 +14,12 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/app"
 	"github.com/tomassirio/PPPPv3/backend/internal/emu"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 )
 
@@ -52,6 +55,8 @@ func main() {
 		err = emu.Run(os.NewFile(3, "wire"))
 	case "version":
 		fmt.Println(version)
+	case "dev-save":
+		err = devSave(os.Args[2:])
 	default:
 		err = fmt.Errorf("unknown role %q", os.Args[1])
 	}
@@ -59,4 +64,27 @@ func main() {
 		slog.Error("exit", "err", err)
 		os.Exit(1)
 	}
+}
+
+// devSave moves a .sav in place: pppp3 dev-save F GROUP NUM X Y.
+func devSave(args []string) error {
+	if len(args) != 5 {
+		return fmt.Errorf("usage: pppp3 dev-save FILE GROUP NUM X Y")
+	}
+	var n [4]int
+	for i, a := range args[1:] {
+		v, err := strconv.ParseInt(a, 10, 16)
+		if err != nil {
+			return fmt.Errorf("dev-save: %w", err)
+		}
+		n[i] = int(v)
+	}
+	sav, err := os.ReadFile(args[0])
+	if err != nil {
+		return err
+	}
+	if err := gen3.MoveSave(sav, int8(n[0]), int8(n[1]), int16(n[2]), int16(n[3])); err != nil {
+		return fmt.Errorf("dev-save %s: %w", args[0], err)
+	}
+	return os.WriteFile(args[0], sav, 0o644)
 }

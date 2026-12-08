@@ -21,7 +21,7 @@ const (
 	Pause     Kind = 'p' // brain → console: stop running frames (commands still answered)
 	Resume    Kind = 'r' // brain → console: run again
 	Peek      Kind = 'Q' // brain → console: copy memory: address, length (two u32 LE)
-	Peeked    Kind = 'q' // console → brain: the bytes asked by the last Peek
+	Peeked    Kind = 'q' // console → brain: that Peek's 8 bytes, then the bytes it asked for
 	Poke      Kind = 'M' // worker → console: write memory: [address u32 LE][length u32 LE][bytes], repeated; applied between two frames, no answer
 	Ready     Kind = 'R' // console → brain: booted, frames follow
 	Video     Kind = 'V' // console → brain: an encoded frame
@@ -36,6 +36,7 @@ const (
 	Toast      Kind = 't' // brain → play socket: {"toast":...} or {"zone","name","look"} JSON for the player; never on a link
 	Dropped    Kind = 'D' // worker → brain: the worker stopped watching; payload: why, for the player (may be empty)
 	Progress   Kind = 'g' // worker → brain: {run, snapshot, events} JSON, pib 0
+	Where      Kind = 'X' // worker → brain: {Run, Where} JSON (worker.Where), pib: the console's; while watched
 	Admin      Kind = 'Z' // brain → worker: {op, run, stamp} JSON (op: list, restart, snapshots, restore, end)
 	Answer     Kind = 'z' // worker → brain: {err, data} JSON, to the last Admin
 )

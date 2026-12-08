@@ -75,7 +75,7 @@ RAM addresses in `gen3.go`:
 - `ow`: `gMain.callback2` (offset 4) is `CB2_Overworld` (Thumb, so the address + 1). False in a
   battle, the bag, the party screen, the PC. Emerald `gMain` `0x030022C0`, `CB2_Overworld`
   `0x08085E5C`; Ruby 1.0 `gMain` `0x03001770`, `CB2_Overworld` `0x080543A4`. The ROM address
-  differs per revision: a table by cartridge sha1, filled from `pokeruby_rev1.sym`,
+  differs per revision: a table by revision, keyed by the GBA header (`gen3.Identify`; `Cart.SHA1` is the patched ROM's), filled from `pokeruby_rev1.sym`,
   `pokesapphire*.sym` and so on.
 - `free`: `ow` and `sLockFieldControls == 0` (no script, text box or start menu). Emerald
   `0x03000F2C`, Ruby `0x030006A4`.
@@ -109,7 +109,7 @@ town has room for a few, not for everyone. So, as in v2: **a browser overlay fed
 Nothing is written to any game; a ghost cannot be bumped into or talked to.
 
 **The art comes from the cart ROM, in the brain.** The brain already holds every uploaded
-cartridge (`carts.Load`). `gen3.PlayerSheet(sha1, rom, gender)` cuts the walking frames and the
+cartridge (`carts.Load`). `gen3.PlayerSheet(rom, gender)` cuts the walking frames and the
 palette out of the ROM:
 
 | | Emerald | Ruby 1.0 |
@@ -119,7 +119,7 @@ palette out of the ROM:
 | May frames | `gObjectEventPic_MayNormal` `0x084A3078` | `gObjectEventPic_MayNormal` `0x0831A5A8` |
 | May palette | `gObjectEventPal_May` `0x084A4278` | `gObjectEventPalette17` `0x0831B7A8` |
 
-The other revisions come from their `.sym` files into the same per-sha1 table. Frames are
+The other revisions come from their `.sym` files into the same per-revision table. Frames are
 uncompressed 4bpp, 16x32 px (2x4 tiles of 8x8, row-major), 256 bytes each; the first 9 are the
 walking set in both families: face down, up, left, then two walk frames each for down, up, left.
 Right is left mirrored, as the game does. The palette is 16 BGR555 colours; colour 0 is
@@ -467,7 +467,7 @@ word lists live in the brain's memory. Replay GIFs are files.
 Changes elsewhere:
 
 - **gen3:** `Snapshot.X, Y` (`pos`) and `Gender`; `MapKey` tables; `blackout` carries map, x, y;
-  the `Where` read (`ow`, `free`); a ROM table per sha1 (sprite and palette, names, `CB2_Overworld`)
+  the `Where` read (`ow`, `free`); a ROM table per revision (sprite and palette, names, `CB2_Overworld`)
   with `PlayerSheet` and `Words`. Pure functions on bytes, still importing nothing.
 - **wire:** `Where` (`'X'`, worker → brain, JSON); `Replay` (`'Y'`, worker → console: answer with
   the GIF; console → worker → brain: the GIF). **emu:** the frame ring and the GIF. **worker:** the
@@ -588,7 +588,7 @@ it, the reaction still counts and the alert waits.
 
 ## Open questions
 
-1. **Cross-family maps:** the `@E` split assumes few layouts differ; to be confirmed when the tables
-   are generated.
-2. **Position cost:** three peeks every 250 ms per watched console on a Pi 4, plus the 5.8 MB
+1. **Cross-family maps:** settled in plan 1: a map splits (`@E`) when its size or tilesets differ or
+   more than 15% of its metatiles do (47 maps), and 17 maps Emerald renamed are aliased to one key.
+2. **Position cost:** four peeks (five on Emerald) every 250 ms per watched console, plus `watchGame`'s, on a Pi 4, plus the 5.8 MB
    replay ring per console; measure in plan 1 and plan 5 before raising or lowering either.

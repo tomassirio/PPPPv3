@@ -87,7 +87,7 @@ func TestTurfWeatherHold(t *testing.T) {
 						con.mu.Unlock()
 					}
 				case wire.Peek:
-					con.peeked <- bytes.Clone(read(binary.LittleEndian.Uint32(p), binary.LittleEndian.Uint32(p[4:])))
+					con.peeked <- append(bytes.Clone(p), read(binary.LittleEndian.Uint32(p), binary.LittleEndian.Uint32(p[4:]))...)
 				case wire.Poke:
 					for ; len(p) >= 8; p = p[8+binary.LittleEndian.Uint32(p[4:]):] {
 						n := binary.LittleEndian.Uint32(p[4:])

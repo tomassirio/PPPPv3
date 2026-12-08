@@ -1,0 +1,173 @@
+<script lang="ts">
+	// Other Pibs on your map, over the game in GBA pixels (social spec, "Ghosts"): their game's player
+	// sprite, translucent, a name tag above; pinned to the edge with an arrow when off screen. Placed in
+	// percentages of the 240x160 screen and sized with cqw: nothing is measured in JS.
+	import { onDestroy, untrack } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { live } from '#lib/live.svelte.ts';
+	import { spriteSheet, type Ghost } from '#lib/api.ts';
+	import { facingOf, frameOf, place, SCREEN_H, SCREEN_W, type Facing, type Spot } from '#lib/ghosts.ts';
+
+	type Walk = { x: number; y: number; facing: Facing; step: number; walking: boolean };
+	let walks = $state<Record<number, Walk>>({});
+	const timers = new Map<number, ReturnType<typeof setTimeout>>();
+
+	// Each here: a ghost one tile from where it was faces that way and walks for ~200 ms.
+	$effect(() => {
+		const pibs = live.here?.pibs ?? [];
+		untrack(() => {
+			for (const key of Object.keys(walks)) if (!pibs.some((g) => g.pib === +key)) delete walks[+key];
+			for (const g of pibs) {
+				const w = walks[g.pib];
+				if (!w) {
+					walks[g.pib] = { x: g.x, y: g.y, facing: 'down', step: 0, walking: false };
+					continue;
+				}
+				const dx = g.x - w.x;
+				const dy = g.y - w.y;
+				if (!dx && !dy) continue;
+				w.facing = facingOf(dx, dy, w.facing);
+				w.x = g.x;
+				w.y = g.y;
+				if (Math.abs(dx) + Math.abs(dy) > 4) continue; // reads every 250 ms: a run or a bike covers 2-4 tiles
+				w.step++;
+				w.walking = true;
+				clearTimeout(timers.get(g.pib));
+				timers.set(g.pib, setTimeout(() => (w.walking = false), 200));
+			}
+		});
+	});
+	onDestroy(() => timers.forEach(clearTimeout));
+
+	// Your own overlay hides while the overworld is not running (a battle, a menu screen).
+	function shown(): { g: Ghost; spot: Spot; frame: number; flip: boolean }[] {
+		const here = live.here;
+		if (!here?.you.ow) return [];
+		const me = here.you;
+		return here.pibs.flatMap((g) => {
+			const spot = place(g.x - me.x, g.y - me.y);
+			const w = walks[g.pib];
+			return spot ? [{ g, spot, ...frameOf(w?.facing ?? 'down', (w?.walking ?? false) && !prefersReducedMotion.current, w?.step ?? 0) }] : [];
+		});
+	}
+	const ghosts = $derived(shown());
+	const left = (x: number) => `${(x / SCREEN_W) * 100}%`;
+	const top = (y: number) => `${(y / SCREEN_H) * 100}%`;
+</script>
+
+<div class="ghosts" aria-hidden="true">
+	{#each ghosts as s (s.g.pib)}
+		{#if s.spot.on}
+			<div class="ghost {s.g.side}" style:left={left(s.spot.x)} style:top={top(s.spot.y)}>
+				<span
+					class="sprite"
+					class:flip={s.flip}
+					style:background-image="url({spriteSheet(s.g.game, s.g.gender)})"
+					style:background-position="{(s.frame / 8) * 100}% 0"
+				></span>
+				<span class="tag">{s.g.handle}</span>
+			</div>
+		{:else}
+			<div class="pin {s.g.side}" style:left={left(s.spot.x)} style:top={top(s.spot.y)}>
+				<span class="arrow" style:rotate="{s.spot.angle}deg"></span>
+				<span class="tag">{s.g.handle}</span>
+			</div>
+		{/if}
+	{/each}
+</div>
+
+<style>
+	/* The GBA screen: 1 GBA px = 100cqw / 240. */
+	.ghosts {
+		--px: calc(100cqw / 240);
+		position: absolute;
+		inset: 0;
+		container-type: size;
+		overflow: hidden;
+		border-radius: 4px;
+		pointer-events: none;
+	}
+	.ghost {
+		position: absolute;
+		width: calc(16 / 240 * 100%);
+		height: calc(32 / 160 * 100%);
+		transition:
+			left 200ms linear,
+			top 200ms linear;
+	}
+	.sprite {
+		position: absolute;
+		inset: 0;
+		background-size: 900% 100%;
+		background-repeat: no-repeat;
+		image-rendering: pixelated;
+		opacity: 0.75;
+	}
+	.sprite.flip {
+		transform: scaleX(-1);
+	}
+	.tag {
+		position: absolute;
+		bottom: 100%;
+		left: 50%;
+		translate: -50% 0;
+		box-sizing: border-box;
+		height: calc(9 * var(--px));
+		padding: 0 calc(2 * var(--px));
+		border: var(--px) solid;
+		font-family: var(--font-label);
+		font-size: calc(7 * var(--px));
+		line-height: calc(7 * var(--px));
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+	.magma .tag {
+		background: color-mix(in srgb, var(--magma-deep) 85%, transparent);
+		color: var(--magma-tint);
+		border-color: var(--magma);
+	}
+	.aqua .tag {
+		background: color-mix(in srgb, var(--aqua-deep) 85%, transparent);
+		color: var(--aqua-tint);
+		border-color: var(--aqua);
+	}
+	/* Off screen within 20 tiles: the tag at the edge, an arrow pointing at them. */
+	.pin {
+		position: absolute;
+		translate: -50% -50%;
+	}
+	.pin .tag {
+		position: static;
+		display: block;
+		translate: none;
+	}
+	/* A point at the tag's centre, turned toward the ghost; the 6 px triangle rides 12 px out on it.
+	   ponytail: a wide tag can cover the arrow's base; offset by the tag's width if it reads badly. */
+	.arrow {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 0;
+		height: 0;
+	}
+	.arrow::after {
+		content: '';
+		position: absolute;
+		left: calc(12 * var(--px));
+		top: calc(-3 * var(--px));
+		width: calc(6 * var(--px));
+		height: calc(6 * var(--px));
+		clip-path: polygon(0 0, 100% 50%, 0 100%);
+	}
+	.magma .arrow::after {
+		background: var(--magma);
+	}
+	.aqua .arrow::after {
+		background: var(--aqua);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ghost {
+			transition: none;
+		}
+	}
+</style>

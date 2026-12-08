@@ -54,6 +54,9 @@ type Fleet struct {
 	// event, and every progressEvery otherwise; active: a key went down in the last activeFor.
 	// It must not block for long.
 	OnProgress func(runID int64, s gen3.Snapshot, events []gen3.Event, active bool)
+	// OnWhere, if set, gets where a watched console's player stands: on every change, and every
+	// whereBeat otherwise (see watchWhere). It must not block for long.
+	OnWhere func(pib, run int64, w gen3.Where)
 
 	dataDir, self string
 	mu            sync.Mutex
@@ -206,7 +209,7 @@ type console struct {
 
 	wmu    sync.Mutex // one writer at a time on conn
 	states chan []byte
-	pmu    sync.Mutex // one Peek at a time
+	pmu    sync.Mutex // one Peek at a time; taken before c.mu, never under it
 	peeked chan []byte
 	smu    sync.Mutex // held while a state is written: none is written once halted
 }
@@ -307,6 +310,7 @@ func (c *console) supervise() {
 		}
 	}()
 	go c.watchGame()
+	go c.watchWhere()
 	go c.lifecycle()
 	for {
 		err := c.run()
@@ -488,21 +492,33 @@ func (c *console) park() {
 	}
 }
 
-// peek reads the console's memory; nil when it is not up or does not answer within 2 s.
+// peek reads the console's memory; nil when it is not up or does not answer within 2 s. The
+// answer echoes its request: a late answer to an earlier ask is skipped, not taken for this one.
 func (c *console) peek(addr, n uint32) []byte {
 	c.pmu.Lock()
 	defer c.pmu.Unlock()
-	select { // a late answer to an earlier ask is stale
+	c.mu.Lock()
+	up := c.conn != nil
+	c.mu.Unlock()
+	if !up {
+		return nil
+	}
+	q := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, addr), n)
+	select { // drop a late answer to an earlier ask of the same address: it may predate a Pause
 	case <-c.peeked:
 	default:
 	}
-	q := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, addr), n)
 	c.send(wire.Peek, q)
-	select {
-	case p := <-c.peeked:
-		return p
-	case <-time.After(2 * time.Second):
-		return nil
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case p := <-c.peeked:
+			if len(p) >= 8 && bytes.Equal(p[:8], q) {
+				return p[8:]
+			}
+		case <-deadline:
+			return nil
+		}
 	}
 }
 

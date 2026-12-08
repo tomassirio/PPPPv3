@@ -65,6 +65,13 @@ export type Team = {
 	needYou: { id: string; name: string; share: number }[];
 };
 export type Today = { used: number; cap: number };
+export type Gender = 'brendan' | 'may';
+/** Another Pib on your map (/ws/live "here"). */
+export type Ghost = { pib: number; handle: string; side: Side; game: Game; gender: Gender; x: number; y: number };
+/** Who is on your map: map is "" on a map with no key (a link room), where nobody shows. */
+export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean }; pibs: Ghost[] };
+/** The live socket's first message. Later plans add limits, unread alerts, mute and dark ends. */
+export type Hello = { t: 'hello'; me: { pib: number; handle: string; side: Side | null } };
 export class ApiError extends Error {
 	constructor(
 		message: string,
@@ -129,3 +136,7 @@ export const restoreSnapshot = (pib: number, stamp: number) =>
 
 /** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
 export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);
+/** The site-wide live socket: out only, text {"t": ...} (hello, here). */
+export const liveSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`);
+/** A game's player sprite sheet: 9 frames of 16x32 in a row, cut from the cartridge by the brain. */
+export const spriteSheet = (game: Game, gender: Gender) => `/api/v1/sprites/${game}/${gender}.png`;

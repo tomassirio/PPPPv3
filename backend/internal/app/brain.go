@@ -22,8 +22,10 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/live"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
@@ -66,6 +68,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	go turfSvc.Loop(ctx)
 	feedSvc := feed.New(db)
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify)
+	hub := live.New()
+	groundSvc := ground.New(hub.Send, cartsSvc)
+	go groundSvc.Loop(ctx)
+	consoles.OnWhere = groundSvc.Move // ghosts: the consoles' positions, pushed on /ws/live
 	secret, local := cfg.WorkerSecret, make(chan error, 1)
 	if secret == "" { // local dev: one worker in this process, over the same link
 		secret = rand.Text()
@@ -87,6 +93,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if cfg.DevLogin {
 		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
 	}
+	if cfg.DevTools {
+		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
+	}
 
 	mux := routes(handlers{
 		auth:   a,
@@ -104,8 +113,15 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		}},
 		turf: turf.Handlers{S: turfSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
-			return cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
+			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
+			if err == nil { // the play socket opens: ground learns who this Pib's ghost is
+				me, _ := auth.Current(ctx)
+				groundSvc.Playing(me.ID, ground.Who{Handle: tagOf(me.Name), Side: string(run.Side), Game: cart.Game})
+			}
+			return cart, err
 		}, Secret: secret},
+		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc)),
+		ground: ground.Handlers{S: groundSvc},
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)
@@ -119,7 +135,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return p.Name
 			},
 		},
-		system: system{version: version, db: db, rdb: rdb},
+		system:   system{version: version, db: db, rdb: rdb},
+		devTools: cfg.DevTools,
 	})
 
 	// Cross-site requests that change things are refused (Sec-Fetch-Site / Origin): the CSRF guard.
@@ -192,19 +209,19 @@ func pibOf(ctx context.Context) int64 {
 	return p.ID
 }
 
-// cartOf is what the Pib's console boots: their run's cartridge, patched.
-func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64) (fleet.Cart, error) {
+// cartOf is what the Pib's console boots: their run's cartridge, patched; and the run.
+func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64) (fleet.Cart, runs.Run, error) {
 	run, err := rs.Current(ctx, pib)
 	if errors.Is(err, runs.ErrNoRun) {
-		return fleet.Cart{}, fleet.ErrNoCart
+		return fleet.Cart{}, run, fleet.ErrNoCart
 	}
 	if err != nil {
-		return fleet.Cart{}, err
+		return fleet.Cart{}, run, err
 	}
 	rom, err := cs.Load(ctx, run.CartridgeID)
 	if err != nil {
-		return fleet.Cart{}, err
+		return fleet.Cart{}, run, err
 	}
 	sum := sha1.Sum(rom)
-	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, nil
+	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }

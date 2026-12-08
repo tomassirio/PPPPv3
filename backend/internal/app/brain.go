@@ -85,7 +85,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err != nil {
 		return fmt.Errorf("marks: %w", err)
 	}
-	// marksSvc.OnAlert (a reaction to your stain): social plan 3's alerts, wired when it merges.
+	marksSvc.OnAlert = func(ctx context.Context, pib int64, kind, text, ref string) { // a reaction to your stain
+		if _, err := alertsSvc.Add(ctx, pib, alerts.Kind(kind), text, ref); err != nil {
+			slog.Error("stain alert not added", "pib", pib, "err", err)
+		}
+	}
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID))
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live

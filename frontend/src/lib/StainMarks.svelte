@@ -95,7 +95,7 @@
 	.replay img {
 		width: 70%;
 		image-rendering: pixelated;
-		filter: sepia(1) saturate(4) hue-rotate(-30deg) brightness(0.9);
+		filter: sepia(1) saturate(5) hue-rotate(-50deg) brightness(0.9);
 		mix-blend-mode: screen;
 		animation: rise 6s ease-in-out both;
 	}
@@ -113,17 +113,18 @@
 		0% {
 			opacity: 0;
 			transform: translateY(12%) scale(0.9);
-			filter: sepia(1) saturate(4) hue-rotate(-30deg) blur(6px);
+			filter: sepia(1) saturate(5) hue-rotate(-50deg) blur(6px);
 		}
 		15%,
 		85% {
 			opacity: 1;
 			transform: none;
+			filter: sepia(1) saturate(5) hue-rotate(-50deg) brightness(0.9); /* sharp between the hazes */
 		}
 		100% {
 			opacity: 0;
 			transform: translateY(-8%) scale(1.05);
-			filter: sepia(1) saturate(4) hue-rotate(-30deg) blur(8px);
+			filter: sepia(1) saturate(5) hue-rotate(-50deg) blur(8px);
 		}
 	}
 	/* Reduced motion: no rise, no haze; it shows for the replay's length and goes. */

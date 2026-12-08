@@ -34,7 +34,8 @@
 	});
 
 	async function apply(a: Action) {
-		if (!words || sending) return;
+		if (!words) return a === 'back' || a === 'close' ? onclose() : undefined; // the words did not come: still closable
+		if (sending) return;
 		const next = act(c, words, a);
 		if (next === null) return onclose();
 		if (next !== 'leave') {

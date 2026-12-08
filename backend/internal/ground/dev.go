@@ -41,6 +41,11 @@ func (s *Service) AddBot(b Bot) (int64, error) {
 	if b.Gait == "" {
 		b.Gait = gen3.GaitWalk
 	}
+	switch b.Gait {
+	case gen3.GaitWalk, gen3.GaitRun, gen3.GaitBike, gen3.GaitMach, gen3.GaitJump, gen3.GaitSurf, gen3.GaitDive:
+	default:
+		return 0, fmt.Errorf("gait %q", b.Gait)
+	}
 	every := 250 * time.Millisecond // one tile per read: a run or a bike
 	if b.Gait == gen3.GaitWalk {
 		every = 500 * time.Millisecond

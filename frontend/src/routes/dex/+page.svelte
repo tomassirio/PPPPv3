@@ -84,7 +84,7 @@
 				alt={s === 'seen' ? `${c.name}, a silhouette: seen, not caught` : c.name} />
 		{/if}
 		<div>
-			<span class="muted num">No. {String(c.n).padStart(3, '0')}{#if c.hoenn} · Hoenn {String(c.hoenn).padStart(3, '0')}{/if}</span>
+			<span class="muted num">No. {String(c.n).padStart(3, '0')}{#if c.hoenn}{' · '}Hoenn {String(c.hoenn).padStart(3, '0')}{/if}</span>
 			<h2>{s === 'missing' ? '???' : c.name || `No. ${c.n}`}</h2>
 			{#if s !== 'missing' && c.tier}
 				<p><span class="tier" style:background={tierColour[c.tier]}>{c.tier}</span> <span class="muted">{c.points} points</span></p>

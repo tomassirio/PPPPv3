@@ -1,9 +1,12 @@
 package pibs
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 )
@@ -45,4 +48,61 @@ func fail(w http.ResponseWriter, err error) {
 	}
 	slog.Error("pibs", "err", err)
 	web.Error(w, http.StatusInternalServerError, "something went wrong")
+}
+
+// mutes are the admin's presets (PPPPv2's), by the "for" an admin sends; "0" lifts a mute.
+var mutes = map[string]time.Duration{"10m": 10 * time.Minute, "1h": time.Hour, "24h": 24 * time.Hour, "0": 0}
+
+// Mute takes {"for": "10m" | "1h" | "24h" | "0"} for the Pib in path value "pib".
+func (h AdminHandlers) Mute(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		For string `json:"for"`
+	}
+	id, err := strconv.ParseInt(r.PathValue("pib"), 10, 64)
+	if err == nil {
+		err = web.Decode(r, &in)
+	}
+	d, ok := mutes[in.For]
+	if err != nil || !ok {
+		web.Error(w, http.StatusBadRequest, `mute for "10m", "1h" or "24h"; "0" unmutes`)
+		return
+	}
+	p, err := h.S.Mute(r.Context(), id, d)
+	if errors.Is(err, ErrNotFound) {
+		web.Error(w, http.StatusNotFound, "no such Pib")
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, p)
+}
+
+// Handlers serve the signed-in Pib's own settings. PibOf gives the id of the Pib asking.
+type Handlers struct {
+	S     *Service
+	PibOf func(context.Context) int64
+}
+
+// SetHandle takes {"handle": "JO"}: 400 for a malformed one, 409 for a taken one.
+func (h Handlers) SetHandle(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Handle string `json:"handle"`
+	}
+	if err := web.Decode(r, &in); err != nil {
+		web.Error(w, http.StatusBadRequest, ErrBadHandle.Error())
+		return
+	}
+	p, err := h.S.SetHandle(r.Context(), h.PibOf(r.Context()), in.Handle)
+	switch {
+	case errors.Is(err, ErrBadHandle):
+		web.Error(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrHandleTaken):
+		web.Error(w, http.StatusConflict, err.Error())
+	case err != nil:
+		fail(w, err)
+	default:
+		web.JSON(w, http.StatusOK, p)
+	}
 }

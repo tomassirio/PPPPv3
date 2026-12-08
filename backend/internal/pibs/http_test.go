@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,5 +35,39 @@ func TestAdminHandlers(t *testing.T) {
 	}
 	if _, err := s.ByEmail(ctx, "a@x.io"); err != nil {
 		t.Fatalf("approved pib missing: %v", err)
+	}
+}
+func TestSetHandleAndMute(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	a, _ := s.Ensure(ctx, "a@x.io", "Ana")
+	b, _ := s.Ensure(ctx, "b@x.io", "Bea")
+	call := func(f http.HandlerFunc, pib, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("PUT", "/", strings.NewReader(body))
+		r.SetPathValue("pib", pib)
+		w := httptest.NewRecorder()
+		f(w, r)
+		return w
+	}
+	h := pibs.Handlers{S: s, PibOf: func(context.Context) int64 { return a.ID }}
+	for body, code := range map[string]int{`{"handle":"JO"}`: 200, `{"handle":"Bea"}`: 409, `{"handle":"x"}`: 400, `{"nope":1}`: 400} {
+		if w := call(h.SetHandle, "", body); w.Code != code {
+			t.Errorf("handle %s = %d %s, want %d", body, w.Code, w.Body, code)
+		}
+	}
+	ah := pibs.AdminHandlers{S: s}
+	id := strconv.FormatInt(b.ID, 10)
+	for _, c := range []struct {
+		pib, body string
+		code      int
+	}{
+		{id, `{"for":"1h"}`, 200}, {id, `{"for":"2h"}`, 400}, {"x", `{"for":"1h"}`, 400}, {"999", `{"for":"10m"}`, 404}, {id, `{"for":"0"}`, 200},
+	} {
+		if w := call(ah.Mute, c.pib, c.body); w.Code != c.code {
+			t.Errorf("mute %s %s = %d %s, want %d", c.pib, c.body, w.Code, w.Body, c.code)
+		}
+	}
+	if p, _ := s.ByID(ctx, b.ID); p.MutedUntil != nil {
+		t.Fatalf("still muted: %+v", p)
 	}
 }

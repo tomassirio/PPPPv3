@@ -12,24 +12,42 @@ import (
 )
 
 type Config struct {
-	Addr               string        // PPPP_ADDR, where the HTTP server listens
-	DatabaseURL        string        // PPPP_DATABASE_URL, a postgres:// URL
-	RedisAddr          string        // PPPP_REDIS_ADDR, host:port
-	PublicURL          string        // PPPP_PUBLIC_URL, how browsers reach the site (OAuth redirect, Secure cookies)
-	GoogleClientID     string        // PPPP_GOOGLE_CLIENT_ID; empty turns Google sign-in off
-	GoogleClientSecret string        // PPPP_GOOGLE_CLIENT_SECRET
-	Admins             []string      // PPPP_ADMINS, comma-separated emails made admins at start
-	DevLogin           bool          // PPPP_DEV_LOGIN=true: /api/v1/auth/dev signs in as anyone. Never in production.
-	DevTools           bool          // PPPP_DEV_TOOLS=true: /api/v1/dev/... (fake ghosts). Never in production.
-	DataDir            string        // PPPP_DATA_DIR: ROMs (brain), saves and states (worker)
-	WorkerSecret       string        // PPPP_WORKER_SECRET, the workers' key to the brain; empty: the brain runs its own
-	TurfTick           string        // PPPP_TURF_TICK, the daily turf tick's time of day (HH:MM)
-	TurfTZ             string        // PPPP_TURF_TZ, the time zone it is in
-	BrainURL           string        // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
-	NotesPerPib        int           // PPPP_NOTES_PER_PIB: a Pib's newest notes kept, older ones go
-	NotesRetention     time.Duration // PPPP_NOTES_RETENTION: a note goes after this long
+	Addr               string   // PPPP_ADDR, where the HTTP server listens
+	DatabaseURL        string   // PPPP_DATABASE_URL, a postgres:// URL
+	RedisAddr          string   // PPPP_REDIS_ADDR, host:port
+	PublicURL          string   // PPPP_PUBLIC_URL, how browsers reach the site (OAuth redirect, Secure cookies)
+	GoogleClientID     string   // PPPP_GOOGLE_CLIENT_ID; empty turns Google sign-in off
+	GoogleClientSecret string   // PPPP_GOOGLE_CLIENT_SECRET
+	Admins             []string // PPPP_ADMINS, comma-separated emails made admins at start
+	DevLogin           bool     // PPPP_DEV_LOGIN=true: /api/v1/auth/dev signs in as anyone. Never in production.
+	DevTools           bool     // PPPP_DEV_TOOLS=true: /api/v1/dev/... (fake ghosts). Never in production.
+	DataDir            string   // PPPP_DATA_DIR: ROMs (brain), saves and states (worker)
+	WorkerSecret       string   // PPPP_WORKER_SECRET, the workers' key to the brain; empty: the brain runs its own
+	TurfTick           string   // PPPP_TURF_TICK, the daily turf tick's time of day (HH:MM)
+	TurfTZ             string   // PPPP_TURF_TZ, the time zone it is in
+	BrainURL           string   // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
 
-	// Stains and footprints (social plan 5). Durations as time.ParseDuration reads them.
+	// Chat (social plan 2)
+	ChatMaxLen       int           // PPPP_CHAT_MAX_LEN, the longest chat line in runes
+	ChatEvery        time.Duration // PPPP_CHAT_EVERY, at most one line per Pib this often
+	MassMentionEvery time.Duration // PPPP_MASS_MENTION_EVERY, at most one @team or @all per Pib this often
+	ChatRetention    time.Duration // PPPP_CHAT_RETENTION, how long lines are kept; 0 keeps them forever
+
+	// Alerts (social plan 3)
+	MailEnabled     bool          // PPPP_MAIL_ENABLED=true mails the alert digests; otherwise they are only logged
+	MailHost        string        // PPPP_MAIL_HOST, the SMTP relay (STARTTLS)
+	MailPort        string        // PPPP_MAIL_PORT
+	MailUsername    string        // PPPP_MAIL_USERNAME, the relay login (not a secret)
+	MailPassword    string        // PPPP_MAIL_PASSWORD, a Brevo SMTP key (secret, from ppppv3-backend-env)
+	MailFrom        string        // PPPP_MAIL_FROM, "Name <address>"
+	MailEvery       time.Duration // PPPP_MAIL_EVERY, at most one digest per Pib this often
+	AlertsRetention time.Duration // PPPP_ALERTS_RETENTION, how long alerts are kept; 0 = forever
+
+	// Notes (social plan 4)
+	NotesPerPib    int           // PPPP_NOTES_PER_PIB: a Pib's newest notes kept, older ones go
+	NotesRetention time.Duration // PPPP_NOTES_RETENTION: a note goes after this long (above 0)
+
+	// Stains and footprints (social plan 5)
 	StainsFor     time.Duration // PPPP_STAINS_RETENTION, a bloodstain's life (168h)
 	StainsPerPib  int           // PPPP_STAINS_PER_PIB, a Pib's newest kept (10)
 	FootprintsFor time.Duration // PPPP_FOOTPRINTS_WINDOW, the turf map's enemy footprints (6h)
@@ -55,55 +73,56 @@ func FromEnv() (Config, error) {
 		TurfTick:           env("PPPP_TURF_TICK", "21:00"),
 		TurfTZ:             env("PPPP_TURF_TZ", "America/Argentina/Buenos_Aires"),
 		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
+		MailEnabled:        os.Getenv("PPPP_MAIL_ENABLED") == "true",
+		MailHost:           env("PPPP_MAIL_HOST", "smtp-relay.brevo.com"),
+		MailPort:           env("PPPP_MAIL_PORT", "587"),
+		MailUsername:       os.Getenv("PPPP_MAIL_USERNAME"),
+		MailPassword:       os.Getenv("PPPP_MAIL_PASSWORD"),
+		MailFrom:           env("PPPP_MAIL_FROM", "PPPPv3 <pppp-v3@tomassir.io>"),
 	}
-	if n, err := strconv.Atoi(env("PPPP_NOTES_PER_PIB", "30")); err != nil || n < 1 {
-		return c, fmt.Errorf("PPPP_NOTES_PER_PIB: want a whole number above 0, got %q", os.Getenv("PPPP_NOTES_PER_PIB"))
-	} else {
-		c.NotesPerPib = n
+	var errs []error
+	num := func(key string, fallback int) int {
+		n, err := strconv.Atoi(env(key, strconv.Itoa(fallback)))
+		if err != nil || n < 1 {
+			errs = append(errs, fmt.Errorf("%s: want a whole number of at least 1", key))
+		}
+		return n
 	}
-	if d, err := time.ParseDuration(env("PPPP_NOTES_RETENTION", "1440h")); err != nil || d <= 0 {
-		return c, fmt.Errorf("PPPP_NOTES_RETENTION: want a duration above 0 (1440h), got %q", os.Getenv("PPPP_NOTES_RETENTION"))
-	} else {
-		c.NotesRetention = d
+	dur := func(key string, fallback time.Duration) time.Duration {
+		d, err := time.ParseDuration(env(key, fallback.String()))
+		if err != nil || d < 0 {
+			errs = append(errs, fmt.Errorf("%s: want a duration such as 1s, 10m or 4320h", key))
+		}
+		return d
+	}
+	c.ChatMaxLen = num("PPPP_CHAT_MAX_LEN", 300)
+	c.ChatEvery = dur("PPPP_CHAT_EVERY", time.Second)
+	c.MassMentionEvery = dur("PPPP_MASS_MENTION_EVERY", 10*time.Minute)
+	c.ChatRetention = dur("PPPP_CHAT_RETENTION", 180*24*time.Hour)
+	c.MailEvery = dur("PPPP_MAIL_EVERY", time.Hour)
+	c.AlertsRetention = dur("PPPP_ALERTS_RETENTION", 720*time.Hour)
+	c.NotesPerPib = num("PPPP_NOTES_PER_PIB", 30)
+	if c.NotesRetention = dur("PPPP_NOTES_RETENTION", 1440*time.Hour); c.NotesRetention == 0 {
+		errs = append(errs, errors.New("PPPP_NOTES_RETENTION: want a duration above 0 (1440h)"))
 	}
 	if c.DatabaseURL == "" || c.RedisAddr == "" {
-		return c, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty")
+		errs = append(errs, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty"))
 	}
-	var bad []error
-	c.StainsFor = duration("PPPP_STAINS_RETENTION", 168*time.Hour, &bad)
-	c.StainsPerPib = number("PPPP_STAINS_PER_PIB", 10, &bad)
-	c.FootprintsFor = duration("PPPP_FOOTPRINTS_WINDOW", 6*time.Hour, &bad)
-	c.StepsFor = duration("PPPP_STEPS_WINDOW", time.Hour, &bad)
-	c.StepsPerMap = number("PPPP_FOOTPRINTS_PER_MAP", 300, &bad)
-	c.DarkFor = duration("PPPP_DARK_FOR", time.Hour, &bad)
-	c.DarkEvery = duration("PPPP_DARK_EVERY", 24*time.Hour, &bad)
-	return c, errors.Join(bad...)
-}
-
-// duration reads a positive time.ParseDuration value; a bad one is added to bad.
-func duration(key string, fallback time.Duration, bad *[]error) time.Duration {
-	v, ok := os.LookupEnv(key)
-	if !ok {
-		return fallback
+	pos := func(key string, fallback time.Duration) time.Duration { // dur, and above 0
+		d := dur(key, fallback)
+		if d == 0 {
+			errs = append(errs, fmt.Errorf("%s: want a duration above 0", key))
+		}
+		return d
 	}
-	d, err := time.ParseDuration(v)
-	if err != nil || d <= 0 {
-		*bad = append(*bad, fmt.Errorf("%s=%q: want a positive duration like 1h", key, v))
-	}
-	return d
-}
-
-// number reads a positive integer; a bad one is added to bad.
-func number(key string, fallback int, bad *[]error) int {
-	v, ok := os.LookupEnv(key)
-	if !ok {
-		return fallback
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n <= 0 {
-		*bad = append(*bad, fmt.Errorf("%s=%q: want a positive whole number", key, v))
-	}
-	return n
+	c.StainsFor = pos("PPPP_STAINS_RETENTION", 168*time.Hour)
+	c.StainsPerPib = num("PPPP_STAINS_PER_PIB", 10)
+	c.FootprintsFor = pos("PPPP_FOOTPRINTS_WINDOW", 6*time.Hour)
+	c.StepsFor = pos("PPPP_STEPS_WINDOW", time.Hour)
+	c.StepsPerMap = num("PPPP_FOOTPRINTS_PER_MAP", 300)
+	c.DarkFor = pos("PPPP_DARK_FOR", time.Hour)
+	c.DarkEvery = pos("PPPP_DARK_EVERY", 24*time.Hour)
+	return c, errors.Join(errs...)
 }
 
 func env(key, fallback string) string {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
-	import type { AccessRequest, Cartridge, Console, Snapshot } from '#lib/api.ts';
+	import type { AccessRequest, Cartridge, Console, Person, Snapshot } from '#lib/api.ts';
 	import { gameName } from '#lib/names.ts';
 
 	let requests = $state<AccessRequest[]>([]);
@@ -15,6 +15,18 @@
 	brain.cartridges().then((c) => (carts = c), fail);
 	const loadConsoles = () => brain.consoles().then((c) => (consoles = c), fail);
 	loadConsoles();
+	let people = $state<Person[]>([]);
+	brain.people().then((p) => (people = p), fail);
+
+	// Mutes (PPPPv2's presets): a muted Pib reads and plays on, but sends no lines and leaves no notes.
+	async function mute(p: Person, length: '10m' | '1h' | '24h' | '0') {
+		try {
+			await brain.mutePib(p.pib, length);
+			people = await brain.people();
+		} catch (e) {
+			fail(e);
+		}
+	}
 
 	async function restart(c: Console) {
 		try {
@@ -135,6 +147,21 @@
 		</table>
 	{/if}
 	<button onclick={loadConsoles}>Refresh</button>
+	<h2>Pibs</h2>
+	<ul>
+		{#each people as p (p.pib)}
+			<li>
+				<span><b>@{p.handle}</b> <span class="muted">{p.name}</span>
+					{#if p.mutedUntil}<span class="down"> · muted until {new Date(p.mutedUntil).toLocaleString()}</span>{/if}</span>
+				{#if p.mutedUntil}<button onclick={() => mute(p, '0')}>Unmute</button>
+				{:else}
+					<button onclick={() => mute(p, '10m')}>Mute 10 m</button>
+					<button onclick={() => mute(p, '1h')}>1 h</button>
+					<button onclick={() => mute(p, '24h')}>1 d</button>
+				{/if}
+			</li>
+		{/each}
+	</ul>
 </main>
 
 <style>

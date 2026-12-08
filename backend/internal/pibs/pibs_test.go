@@ -3,8 +3,10 @@ package pibs_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -99,5 +101,97 @@ func TestMarkDefected(t *testing.T) {
 	}
 	if p, _ := s.ByID(ctx, a.ID); p.DefectedAt == nil {
 		t.Fatal("not marked")
+	}
+}
+func TestHandles(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	made := map[string]string{}
+	for email, name := range map[string]string{
+		"a@x.io": "Ana López", "b@x.io": "ana maría", "c@x.io": "Tomás Sirio", "d@x.io": "Ñ", "e@x.io": "Team Rocket",
+		"f@x.io": "Maximiliano-Augustus Long",
+	} {
+		p, err := s.Ensure(ctx, email, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		made[email] = p.Handle
+	}
+	if made["a@x.io"] == made["b@x.io"] || !strings.EqualFold(made["a@x.io"][:3], "ana") || !strings.EqualFold(made["b@x.io"][:3], "ana") {
+		t.Fatalf("clash not numbered: %v", made)
+	}
+	for email, want := range map[string]string{"c@x.io": "Toms", "d@x.io": "Pib", "e@x.io": "Team2", "f@x.io": "MaximilianoAug"} {
+		if made[email] != want {
+			t.Errorf("%s: handle %q, want %q", email, made[email], want)
+		}
+	}
+	if again, _ := s.Ensure(ctx, "a@x.io", "Ana López"); again.Handle != made["a@x.io"] {
+		t.Fatalf("signing in again changed the handle: %q", again.Handle)
+	}
+
+	a, _ := s.ByEmail(ctx, "a@x.io")
+	for _, bad := range []string{"x", "has space", "seventeen_chars_x", "ALL", "team", "jö"} {
+		if _, err := s.SetHandle(ctx, a.ID, bad); !errors.Is(err, pibs.ErrBadHandle) {
+			t.Errorf("SetHandle(%q) = %v", bad, err)
+		}
+	}
+	if _, err := s.SetHandle(ctx, a.ID, strings.ToUpper(made["b@x.io"])); !errors.Is(err, pibs.ErrHandleTaken) {
+		t.Fatalf("taken, other case: %v", err)
+	}
+	if p, err := s.SetHandle(ctx, a.ID, "JO_99"); err != nil || p.Handle != "JO_99" {
+		t.Fatalf("set: %+v %v", p, err)
+	}
+	all, err := s.All(ctx)
+	byHandle := func(a, b pibs.Pib) int { return strings.Compare(strings.ToLower(a.Handle), strings.ToLower(b.Handle)) }
+	if err != nil || len(all) != 6 || !slices.IsSortedFunc(all, byHandle) {
+		t.Fatalf("all: %+v %v", all, err)
+	}
+}
+
+func TestMute(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	a, _ := s.Ensure(ctx, "a@x.io", "A")
+	if a.Muted(time.Now()) {
+		t.Fatal("new Pib muted")
+	}
+	p, err := s.Mute(ctx, a.ID, time.Hour)
+	if err != nil || !p.Muted(time.Now()) || p.Muted(time.Now().Add(61*time.Minute)) {
+		t.Fatalf("mute 1h: %+v %v", p, err)
+	}
+	if p, _ := s.Mute(ctx, a.ID, 0); p.Muted(time.Now()) || p.MutedUntil != nil {
+		t.Fatalf("unmute: %+v", p)
+	}
+	if _, err := s.Mute(ctx, 999, time.Hour); !errors.Is(err, pibs.ErrNotFound) {
+		t.Fatalf("unknown: %v", err)
+	}
+}
+
+func TestEmailAlerts(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	a, _ := s.Ensure(ctx, "a@x.io", "A")
+	b, _ := s.Ensure(ctx, "b@x.io", "B")
+	if a.EmailAlerts {
+		t.Fatal("email alerts on by default")
+	}
+	if err := s.SetEmailAlerts(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetEmailAlerts(ctx, 999, true); !errors.Is(err, pibs.ErrNotFound) {
+		t.Fatalf("unknown pib: %v", err)
+	}
+	if p, _ := s.ByID(ctx, a.ID); !p.EmailAlerts {
+		t.Fatal("not stored")
+	}
+	m, err := s.Mailable(ctx)
+	if err != nil || len(m) != 1 || m[a.ID] != "a@x.io" {
+		t.Fatalf("mailable = %v %v", m, err)
+	}
+	if err := s.SetEmailAlerts(ctx, a.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := s.Mailable(ctx); len(m) != 0 {
+		t.Fatalf("after off: %v (b %d never opted in)", m, b.ID)
 	}
 }

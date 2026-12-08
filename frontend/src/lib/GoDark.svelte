@@ -11,7 +11,7 @@
 		const t = setInterval(() => (now = Date.now()), 30_000);
 		return () => clearInterval(t);
 	});
-	const end = $derived(until ?? live.hello?.me.dark_until ?? null);
+	const end = $derived(until ?? live.hello?.me.darkUntil ?? null);
 	const dark = $derived(end !== null && Date.parse(end) > now);
 	const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 

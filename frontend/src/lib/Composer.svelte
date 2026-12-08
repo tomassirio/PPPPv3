@@ -64,6 +64,7 @@
 	// Z and X type there; Enter and Esc still work.
 	function key(e: KeyboardEvent) {
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
+		if (e.target !== field && (e.target as Element).closest?.('input, textarea')) return; // typing elsewhere (the chat)
 		const typing = words !== null && isWordStep(c);
 		const a = (
 			{

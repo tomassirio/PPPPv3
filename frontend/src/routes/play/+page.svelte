@@ -35,7 +35,15 @@
 		if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ b, d: down }));
 	}
 
+	// Space toggles fast mode (the console runs 4 frames a tick); it is always off on a fresh socket.
+	let fast = $state(false);
+	function setFast(on: boolean) {
+		fast = on;
+		press('fast', on);
+	}
+
 	function connect() {
+		fast = false;
 		const ctx = canvas.getContext('2d')!;
 		const image = ctx.createImageData(W, H);
 		const frames = new Frames();
@@ -43,6 +51,7 @@
 		status = 'connecting';
 		ws = playSocket();
 		ws.binaryType = 'arraybuffer';
+		ws.onopen = () => ws?.send(JSON.stringify({ b: 'fast', d: false })); // the worker keeps keys across sockets
 		ws.onmessage = (e) => {
 			if (typeof e.data === 'string') {
 				let m;
@@ -69,6 +78,7 @@
 			}
 		};
 		ws.onclose = (e) => {
+			fast = false;
 			status = 'closed';
 			closed =
 				e.code === 1006
@@ -96,11 +106,18 @@
 		});
 		const poll = setInterval(loadProgress, 30_000);
 		const offKeys = listenKeyboard(press);
+		const space = (e: KeyboardEvent) => {
+			if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest?.('a, input, dialog, button:not(.pad button)')) return;
+			e.preventDefault();
+			if (!e.repeat) setFast(!fast);
+		};
+		addEventListener('keydown', space);
 		const offPads = listenGamepads(press);
 		return () => {
 			gone = true;
 			clearInterval(poll);
 			offKeys();
+			removeEventListener('keydown', space);
 			offPads();
 			ws?.close();
 			speaker.close();
@@ -136,6 +153,7 @@
 				<!-- Stacking inside .screen (canvas, overlay, toasts, today) is shared with the turf tint layer: keep it. -->
 				<div class="screen">
 					<canvas bind:this={canvas} width={W} height={H}></canvas>
+					{#if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
 					{#if status !== 'playing'}
 						<div class="overlay">
 							{#if status === 'connecting'}<p class="t">Turning it on…</p>
@@ -184,7 +202,7 @@
 			</div>
 		</div>
 
-		<p class="help muted">Arrows · X = A · Z = B · Enter = Start · Backspace = Select · A/S = L/R · or a gamepad</p>
+		<p class="help muted">Arrows · Z = A · X = B · Enter = Start · Backspace = Select · A/S = L/R · Space = fast · or a gamepad</p>
 	</div>
 
 	<aside class="side">
@@ -421,6 +439,18 @@
 		color: #fff;
 		background: rgb(0 0 0 / 0.5);
 		border-radius: 4px;
+		pointer-events: none;
+	}
+	.fast {
+		position: absolute;
+		top: 6px;
+		right: 8px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.6);
+		color: #fff;
+		font-size: 0.75rem;
+		font-weight: 700;
 		pointer-events: none;
 	}
 	.help {

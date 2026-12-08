@@ -1,6 +1,6 @@
 // Keyboard and gamepad to GBA buttons. Each source reports changes only; the page sends them.
 
-export type Button = 'a' | 'b' | 'select' | 'start' | 'right' | 'left' | 'up' | 'down' | 'r' | 'l';
+export type Button = 'a' | 'b' | 'select' | 'start' | 'right' | 'left' | 'up' | 'down' | 'r' | 'l' | 'fast';
 export type Press = (b: Button, down: boolean) => void;
 
 export const keyboard: Record<string, Button> = {
@@ -8,8 +8,8 @@ export const keyboard: Record<string, Button> = {
 	ArrowDown: 'down',
 	ArrowLeft: 'left',
 	ArrowRight: 'right',
-	KeyX: 'a',
-	KeyZ: 'b',
+	KeyZ: 'a',
+	KeyX: 'b',
 	Enter: 'start',
 	Backspace: 'select',
 	KeyA: 'l',

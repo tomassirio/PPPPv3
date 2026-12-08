@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The box over the bottom 48 px of the screen while you stand free on a tile with something on it
+	// The box over the bottom of the screen (at most a quarter of it, then it scrolls) while you stand free on a tile with something on it
 	// (social spec, "The box"): one entry per thing, each its own component passed as children (notes;
 	// stains in social plan 5). The game keeps its keys until R moves focus in: then the d-pad walks
 	// every enabled button inside, in page order, A presses it, B or R give the keys back. Mouse and
@@ -43,12 +43,14 @@
 		left: 0;
 		right: 0;
 		bottom: 0;
-		height: calc(48 / 160 * 100%);
+		max-height: 25%;
 		box-sizing: border-box;
 		overflow-y: auto;
-		border-width: 8px;
-		border-image-width: 8px;
+		padding: 4px 8px;
+		border: 2px solid #404858;
+		border-radius: 4px;
 		background: #f8f8f8;
+		color: #202020;
 		font-size: max(11px, calc(7 * var(--px)));
 		line-height: 1.3;
 	}

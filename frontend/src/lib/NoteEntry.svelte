@@ -13,7 +13,7 @@
 	};
 </script>
 
-<article class="entry {note.scope} {note.side}">
+<article class="entry {note.scope}" data-side={note.side}>
 	<p class="text">{note.text}</p>
 	<p class="by">
 		— <span class="handle">{note.handle}</span> · {ago(note.at)}{#if note.scope === 'team'} · team{/if} · {note.goods} found it good
@@ -49,10 +49,10 @@
 		align-items: center;
 		margin-top: 2px;
 	}
-	.team.magma .text {
+	.team[data-side='magma'] .text {
 		color: var(--magma-shade);
 	}
-	.team.aqua .text {
+	.team[data-side='aqua'] .text {
 		color: var(--aqua-shade);
 	}
 	.error {

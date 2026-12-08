@@ -29,13 +29,21 @@ brain:
     PPPP_MAIL_EVERY: 1h                              # at most one digest per Pib this often
     PPPP_NOTES_PER_PIB: "30"                         # a Pib's newest notes kept
     PPPP_NOTES_RETENTION: 1440h                      # a note goes after 60 days
+    PPPP_STAINS_RETENTION: 168h                      # a bloodstain, its reactions and its replay GIF
+    PPPP_STAINS_PER_PIB: "10"                        # a Pib's newest stains kept
+    PPPP_FOOTPRINTS_WINDOW: 6h                       # the enemy's footprints on the turf map
+    PPPP_STEPS_WINDOW: 1h                            # prints in the game, fading over it
+    PPPP_FOOTPRINTS_PER_MAP: "300"                   # a map's newest prints kept
+    PPPP_DARK_FOR: 1h                                # going dark hides a Pib's footprints this long...
+    PPPP_DARK_EVERY: 24h                             # ...at most once this often
   secretName: ppppv3-backend-env
   resources:
     requests: { cpu: 100m, memory: 128Mi }
     limits: { cpu: "1", memory: 512Mi }
 
 # Consoles: one worker pod per node (anti-affinity), with the brain's image. Each console is a child
-# process of its worker: ~0.3 CPU and ~40 MB.
+# process of its worker: ~0.3 CPU and ~46 MB (5.8 MB of it the replay ring; a blackout's GIF briefly
+# takes up to ~9 MB more).
 worker:
   replicas: 3
   resources:

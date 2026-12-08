@@ -2,6 +2,7 @@ package gen3
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"testing"
 )
 
@@ -52,6 +53,8 @@ func game(g Game) (memory, []byte, []byte) {
 	b2[0x28] = 0b1       // owned #1
 	b2[0x28+31] = 0b1000 // owned #252
 	b2[0x5C] = 0b111
+	b1[0], b1[2] = 12, 0xFE // pos (12, -2): a tile on the map's edge row above, as seams allow
+	b1[3] = 0xFF
 	b1[4], b1[5] = 0, 9
 	flags, first := 0x1220, 0x807
 	if g == Emerald {
@@ -94,7 +97,7 @@ func TestRead(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: not ok", g)
 		}
-		if s.Name != "MAY" || s.Gender != 1 || s.Badges != 0b101 || s.DexOwned != 2 || s.DexSeen != 3 || s.MapNum != 9 ||
+		if s.Name != "MAY" || s.Gender != 1 || s.Badges != 0b101 || s.DexOwned != 2 || s.DexSeen != 3 || s.MapNum != 9 || s.X != 12 || s.Y != -2 ||
 			s.PlayHours != 4 || s.PlayMinutes != 21 || s.PlaySeconds != 7 {
 			t.Fatalf("%s: %+v", g, s)
 		}
@@ -161,6 +164,25 @@ func TestDiff(t *testing.T) {
 	}
 	if _, ok := got["blackout"]; !ok {
 		t.Fatalf("no blackout in %v", got)
+	}
+	// The blackout carries where the read that saw it stood, through JSON too (the link's way).
+	for _, e := range Diff(prev, cur) {
+		if e.Kind != "blackout" {
+			if _, _, _, _, ok := e.Tile(); ok {
+				t.Fatalf("%s has a tile", e.Kind)
+			}
+			continue
+		}
+		var back Event
+		b, _ := json.Marshal(e)
+		if err := json.Unmarshal(b, &back); err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range []Event{e, back} {
+			if g, n, x, y, ok := e.Tile(); !ok || g != 0 || n != 10 || x != 12 || y != -2 {
+				t.Fatalf("blackout tile %d.%d (%d, %d) %v from %v", g, n, x, y, ok, e.Data)
+			}
+		}
 	}
 	if ev := Diff(prev, prev); len(ev) != 0 {
 		t.Fatalf("no change gave %v", ev)

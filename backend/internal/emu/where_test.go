@@ -84,6 +84,10 @@ func TestWhere(t *testing.T) {
 			if !w.OW || !w.Free || w.Group != s.MapGroup || w.Num != s.MapNum || w.Gender != s.Gender {
 				t.Fatalf("standing: %+v; gen3.Read says map %d.%d, gender %d", w, s.MapGroup, s.MapNum, s.Gender)
 			}
+			// The blackout's tile (Snapshot.X, Y) is the same SaveBlock1.pos the position read takes.
+			if s.X != w.X || s.Y != w.Y {
+				t.Fatalf("gen3.Read's tile (%d, %d), ReadWhere's (%d, %d)", s.X, s.Y, w.X, w.Y)
+			}
 			t.Logf("standing at (%d, %d) on %s, %s, gender %d", w.X, w.Y, gen3.MapKey(r.Game, w.Group, w.Num), w.Gait, w.Gender)
 
 			moved := false

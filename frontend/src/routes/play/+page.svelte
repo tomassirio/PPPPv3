@@ -13,6 +13,9 @@
 	import { onTile } from '#lib/ground.ts';
 	import { HoldA } from '#lib/hold.ts';
 	import NoteGlows from '#lib/NoteGlows.svelte';
+	import Prints from '#lib/Prints.svelte';
+	import StainMarks from '#lib/StainMarks.svelte';
+	import StainEntry from '#lib/StainEntry.svelte';
 	import GroundBox from '#lib/GroundBox.svelte';
 	import NoteEntry from '#lib/NoteEntry.svelte';
 	import Composer from '#lib/Composer.svelte';
@@ -56,7 +59,8 @@
 	let admin = $state(false);
 	const you = $derived(live.here?.you);
 	const notesHere = $derived(you ? onTile(live.ground.notes, you).toSorted((a, b) => +(a.scope === 'team') - +(b.scope === 'team')) : []);
-	const boxOpen = $derived(!!you?.ow && !!you.free && !composing && notesHere.length > 0);
+	const stainsHere = $derived(you ? onTile(live.ground.stains, you) : []);
+	const boxOpen = $derived(!!you?.ow && !!you.free && !composing && notesHere.length + stainsHere.length > 0);
 	$effect(() => {
 		if (!boxOpen) boxFocus = false; // walking off the tile closes it
 	});
@@ -208,17 +212,20 @@
 		<div class="gba">
 			<span class="deco deco-dpad" aria-hidden="true"></span>
 			<div class="bezel">
-				<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (stains, then note glows), ghosts, chat bubbles,
+				<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (prints, stains, note glows), ghosts, chat bubbles,
 				     the box, the composer, fast badge, overlay, toasts, today. Keep it. -->
 				<div class="screen">
 					<canvas bind:this={canvas} width={W} height={H}></canvas>
 					<div class="tint {tintColour}" class:on={tint !== null} aria-hidden="true"></div>
+					<Prints />
+					<StainMarks />
 					<NoteGlows />
 					<Ghosts />
 					<Bubbles />
 					{#if boxOpen}
 						<GroundBox bind:this={box} bind:focused={boxFocus}>
 							{#each notesHere as n (n.id)}<NoteEntry note={n} {admin} />{/each}
+							{#each stainsHere as s (s.id)}<StainEntry stain={s} {admin} />{/each}
 						</GroundBox>
 					{/if}
 					{#if composing}<Composer bind:this={composer} onclose={() => (composing = false)} onleft={noteLeft} />{/if}

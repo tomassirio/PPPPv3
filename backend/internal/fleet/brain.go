@@ -32,6 +32,9 @@ type Fleet struct {
 	// OnWhere, if set, gets where a watched Pib's player stands (worker.Fleet.OnWhere), for the
 	// console's current run only. It runs on the link's read loop: it must not block.
 	OnWhere func(pib int64, w gen3.Where)
+	// OnReplay, if set, gets a Pib's replay GIF after a blackout (worker.Fleet.OnReplay), from the
+	// worker their console is placed on. It runs on the link's read loop: it must not block.
+	OnReplay func(pib int64, gif []byte)
 
 	mu       sync.Mutex
 	links    map[*link]bool
@@ -228,7 +231,7 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 		}
 	}()
 
-	ws.SetReadLimit(1 << 20)
+	ws.SetReadLimit(8 << 20) // a Replay's GIF: the console sends none over 4 MB (emu.maxReplay)
 	for {
 		_, b, err := ws.Read(ctx)
 		if err != nil {
@@ -277,6 +280,14 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 			f.mu.Unlock()
 			if ours && f.OnWhere != nil {
 				f.OnWhere(pib, m.Where)
+			}
+		case wire.Replay:
+			f.mu.Lock()
+			c := f.consoles[pib]
+			ours := c != nil && c.l == l
+			f.mu.Unlock()
+			if ours && f.OnReplay != nil {
+				f.OnReplay(pib, p)
 			}
 		}
 	}

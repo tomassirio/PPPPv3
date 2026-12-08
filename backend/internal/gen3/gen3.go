@@ -34,6 +34,7 @@ type Snapshot struct {
 	Badges      uint8 // bit n-1 = badge n
 	MapGroup    int8
 	MapNum      int8
+	X, Y        int16 // SaveBlock1.pos: the player's tile (a battle leaves it where the battle was)
 	DexSeen     int
 	DexOwned    int
 	Owned       [52]byte // bit n-1 = national dex n
@@ -99,6 +100,7 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	copy(s.Owned[:], b2[0x28:])
 	s.DexOwned = count(b2[0x28 : 0x28+52])
 	s.DexSeen = count(b2[0x5C : 0x5C+52])
+	s.X, s.Y = int16(binary.LittleEndian.Uint16(b1)), int16(binary.LittleEndian.Uint16(b1[2:]))
 	s.MapGroup, s.MapNum = int8(b1[4]), int8(b1[5])
 	s.Weather = b1[savedWeather]
 	for i := range 8 {

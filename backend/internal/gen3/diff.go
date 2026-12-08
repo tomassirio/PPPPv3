@@ -45,7 +45,8 @@ func Diff(prev, cur Snapshot) []Event {
 		}
 	}
 	if able(prev) && !able(cur) && len(cur.Party) > 0 {
-		ev = append(ev, Event{"blackout", map[string]any{}}) // where it happened, not the Center
+		// Where it happened, not the Center: the read that saw the last faint is still in the battle.
+		ev = append(ev, Event{"blackout", map[string]any{"group": cur.MapGroup, "num": cur.MapNum, "x": cur.X, "y": cur.Y}})
 	}
 	if cur.MapGroup != prev.MapGroup || cur.MapNum != prev.MapNum {
 		ev = append(ev, Event{"map", map[string]any{"group": cur.MapGroup, "num": cur.MapNum}})
@@ -62,4 +63,26 @@ func able(s Snapshot) bool {
 		}
 	}
 	return false
+}
+
+// Tile is where a blackout happened: the map and the tile Diff put in it, as Diff wrote them or as
+// JSON brought them back (float64). ok is false for other events and for a blackout without them.
+func (e Event) Tile() (group, num int8, x, y int16, ok bool) {
+	if e.Kind != "blackout" {
+		return 0, 0, 0, 0, false
+	}
+	var v [4]int64
+	for i, k := range []string{"group", "num", "x", "y"} {
+		switch n := e.Data[k].(type) {
+		case int8:
+			v[i] = int64(n)
+		case int16:
+			v[i] = int64(n)
+		case float64:
+			v[i] = int64(n)
+		default:
+			return 0, 0, 0, 0, false
+		}
+	}
+	return int8(v[0]), int8(v[1]), int16(v[2]), int16(v[3]), true
 }

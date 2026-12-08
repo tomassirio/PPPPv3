@@ -3,12 +3,21 @@
 	import { grid, townCells, W, H } from '#lib/hoenn.ts';
 	import { fightingOver, countdown, lead, claimed, weatherMark } from '#lib/turf.ts';
 	import { sideName } from '#lib/names.ts';
+	import { centreOf, turfOpacity } from '#lib/marks.ts';
+	import { ago } from '#lib/ground.ts';
+	import { live } from '#lib/live.svelte.ts';
+
+	const FOOTPRINTS_WINDOW = 6 * 3_600_000; // PPPP_FOOTPRINTS_WINDOW's default: the brain sends only these
 
 	let turf = $state<brain.Turf | null>(null);
+	let seen = $state<Record<string, string>>({}); // the other side's footprints: zone → last seen
 	let error = $state('');
 	let now = $state(Date.now());
 	$effect(() => {
-		const load = () => brain.turf().then((t) => ((turf = t), (error = '')), (e) => (error = e.message));
+		const load = () => {
+			brain.turf().then((t) => ((turf = t), (error = '')), (e) => (error = e.message));
+			brain.footprints().then((f) => (seen = f), () => {});
+		};
 		load();
 		const refresh = setInterval(load, 60_000);
 		const tick = setInterval(() => (now = Date.now()), 1000);
@@ -26,6 +35,14 @@
 		return `cell ${z?.holder ?? 'nobody'}${home}`;
 	};
 	const share = $derived(turf ? claimed(turf.held) : null);
+	// Footprints are the enemy's: drawn in their colour.
+	const enemy = $derived(live.hello?.me.side === 'magma' ? 'aqua' : live.hello?.me.side === 'aqua' ? 'magma' : null);
+	const prints = $derived(
+		Object.entries(seen).flatMap(([zone, at]) => {
+			const c = centreOf(zone);
+			return c ? [{ zone, at, c, o: turfOpacity(now - Date.parse(at), FOOTPRINTS_WINDOW) }] : [];
+		})
+	);
 	const contested = $derived(turf?.zones.filter((z) => z.contested).length ?? 0);
 	const untouched = $derived(turf?.zones.filter((z) => z.magma + z.aqua === 0).length ?? 0);
 	const week = $derived(turf ? turf.weeks.magma + turf.weeks.aqua + turf.weeks.draw + 1 : 0);
@@ -75,6 +92,11 @@
 						{/each}
 					{/each}
 				</div>
+				{#if enemy}
+					{#each prints as p (p.zone)}
+						<span class="foot" data-side={enemy} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%" style:opacity={p.o} title="seen {ago(p.at, now)}"><i></i><i></i></span>
+					{/each}
+				{/if}
 				{#each townCells as t (t.id)}
 					{@const l = townLabel(t.id)}
 					<span class="town" style:left="{(t.x / W) * 100}%" style:top="{(t.y / H) * 100}%"><i></i><span class={l.tone}>{l.name}</span></span>
@@ -125,6 +147,7 @@
 								{:else if z.holder}<span class={z.holder}>{sideName[z.holder]}</span>
 								{:else}<span class="muted">nobody</span>{/if}
 								{#if z.weather}<span class="muted">{z.weather === 'sun' ? 'drought' : 'rain'}</span>{/if}
+								{#if enemy && seen[z.id]}<span class="muted">{sideName[enemy]} seen {ago(seen[z.id], now)}</span>{/if}
 							</li>
 						{/each}
 					</ul>
@@ -235,6 +258,35 @@
 	}
 	.legend .wx {
 		font-style: normal;
+	}
+	/* The enemy's footprints: two small prints at the zone, fading over the window. */
+	.foot {
+		position: absolute;
+		width: 12px;
+		height: 12px;
+		translate: -50% -50%;
+		pointer-events: none;
+	}
+	.foot i {
+		position: absolute;
+		width: 4px;
+		height: 7px;
+		border-radius: 2px 2px 1px 1px;
+		background: var(--c);
+	}
+	.foot i:first-child {
+		left: 1px;
+		top: 0;
+	}
+	.foot i:last-child {
+		right: 1px;
+		bottom: 0;
+	}
+	.foot[data-side='magma'] {
+		--c: var(--magma);
+	}
+	.foot[data-side='aqua'] {
+		--c: var(--aqua);
 	}
 	.town {
 		position: absolute;

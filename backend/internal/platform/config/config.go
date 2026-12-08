@@ -46,6 +46,15 @@ type Config struct {
 	// Notes (social plan 4)
 	NotesPerPib    int           // PPPP_NOTES_PER_PIB: a Pib's newest notes kept, older ones go
 	NotesRetention time.Duration // PPPP_NOTES_RETENTION: a note goes after this long (above 0)
+
+	// Stains and footprints (social plan 5)
+	StainsFor     time.Duration // PPPP_STAINS_RETENTION, a bloodstain's life (168h)
+	StainsPerPib  int           // PPPP_STAINS_PER_PIB, a Pib's newest kept (10)
+	FootprintsFor time.Duration // PPPP_FOOTPRINTS_WINDOW, the turf map's enemy footprints (6h)
+	StepsFor      time.Duration // PPPP_STEPS_WINDOW, prints in the game, fading over it (1h)
+	StepsPerMap   int           // PPPP_FOOTPRINTS_PER_MAP, a map's newest prints kept (300)
+	DarkFor       time.Duration // PPPP_DARK_FOR, how long going dark hides a Pib (1h)
+	DarkEvery     time.Duration // PPPP_DARK_EVERY, how often a Pib may go dark (24h)
 }
 
 func FromEnv() (Config, error) {
@@ -99,6 +108,20 @@ func FromEnv() (Config, error) {
 	if c.DatabaseURL == "" || c.RedisAddr == "" {
 		errs = append(errs, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty"))
 	}
+	pos := func(key string, fallback time.Duration) time.Duration { // dur, and above 0
+		d := dur(key, fallback)
+		if d == 0 {
+			errs = append(errs, fmt.Errorf("%s: want a duration above 0", key))
+		}
+		return d
+	}
+	c.StainsFor = pos("PPPP_STAINS_RETENTION", 168*time.Hour)
+	c.StainsPerPib = num("PPPP_STAINS_PER_PIB", 10)
+	c.FootprintsFor = pos("PPPP_FOOTPRINTS_WINDOW", 6*time.Hour)
+	c.StepsFor = pos("PPPP_STEPS_WINDOW", time.Hour)
+	c.StepsPerMap = num("PPPP_FOOTPRINTS_PER_MAP", 300)
+	c.DarkFor = pos("PPPP_DARK_FOR", time.Hour)
+	c.DarkEvery = pos("PPPP_DARK_EVERY", 24*time.Hour)
 	return c, errors.Join(errs...)
 }
 

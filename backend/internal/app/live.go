@@ -10,13 +10,18 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
-// hello is what a new /ws/live socket gets first: who the Pib is (with their mute's end) and the
-// chat's limits, then their map if they stand on one, and what lies on it. Later plans add unread
-// alerts and the dark end.
-func hello(rs *runs.Service, g *ground.Service, chatMaxLen int) func(context.Context, int64) []any {
+// hello is what a new /ws/live socket gets first: who the Pib is (with their mute's end, and their
+// dark hour's end, null when not dark) and the chat's limits, then their map if they stand on one,
+// and what lies on it. Later plans add unread alerts.
+func hello(rs *runs.Service, g *ground.Service, m *ground.Marks, chatMaxLen int) func(context.Context, int64) []any {
 	return func(ctx context.Context, pib int64) []any {
 		p, _ := auth.Current(ctx)
-		me := map[string]any{"pib": pib, "handle": p.Handle, "side": nil, "mutedUntil": p.MutedUntil}
+		me := map[string]any{"pib": pib, "handle": p.Handle, "side": nil, "mutedUntil": p.MutedUntil, "darkUntil": nil}
+		if until, err := m.DarkUntil(ctx, pib); err != nil {
+			slog.Warn("live hello: dark", "pib", pib, "err", err)
+		} else if until != nil {
+			me["darkUntil"] = until
+		}
 		r, err := rs.Current(ctx, pib)
 		if err == nil {
 			me["side"] = r.Side

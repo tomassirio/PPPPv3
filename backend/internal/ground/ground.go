@@ -1,6 +1,7 @@
 // Package ground is what Pibs share on the map: where each one stands (their console's Where
 // stream), their ghosts on other Pibs' screens, the sprite sheets ghosts are drawn with, cut from
-// the cartridges, and the notes left on tiles (notes.go). Stains and footprints come with plan 5.
+// the cartridges, the notes left on tiles (notes.go), and the marks Pibs leave behind: bloodstains,
+// prints and footprints (marks.go).
 package ground
 
 import (
@@ -79,6 +80,7 @@ type Service struct {
 	sheets map[string][]byte // PNG by cartridge sha1 and gender (sprites.go)
 
 	enter []func(pib int64, key string) // OnEnter: set while wiring, read only after
+	marks *Marks                        // NewMarks: set while wiring; nil, Move leaves no prints
 }
 
 // New sends live messages through send (live.Hub.Send) and cuts sprite sheets from c's cartridges.
@@ -126,6 +128,9 @@ func (s *Service) move(pib int64, w gen3.Where, now time.Time) {
 	old := sp.key
 	if had && (old != key || sp.w.X != w.X || sp.w.Y != w.Y) {
 		sp.prevKey, sp.prev = old, sp.w
+		if old == key && s.marks != nil {
+			s.marks.stepped(pib, who.Side, key, sp.prev, w)
+		}
 	}
 	sp.key, sp.w, sp.seen = key, w, now
 	if had && old != key {

@@ -1,27 +1,34 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import * as brain from '#lib/api.ts';
 	import { playSocket, today as fetchToday, type Today } from '#lib/api.ts';
 	import { Frames, W, H } from '#lib/screen.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
+	import { gameName, played, sideName } from '#lib/names.ts';
 
 	let canvas: HTMLCanvasElement;
 	let status = $state<'connecting' | 'playing' | 'restarting' | 'closed'>('connecting');
-	let error = $state('');
+	let closed = $state({ title: '', line: '' });
 	let ws: WebSocket | undefined;
 	const speaker = new Speaker();
 
 	let toasts = $state<{ id: number; text: string }[]>([]);
 	let today = $state<Today | null>(null);
+	let run = $state<brain.Run | null>(null);
+	let progress = $state<brain.Progress | null>(null);
 	let toastId = 0;
+	const badgeNames = ['Stone', 'Knuckle', 'Dynamo', 'Heat', 'Balance', 'Feather', 'Mind', 'Rain'];
 
 	const loadToday = () => fetchToday().then((t) => (today = t), () => {});
+	const loadProgress = () => brain.progress().then((p) => (progress = p), () => {});
+	// A toast stays 8 s (its bubble's animation; hovering holds it) and leaves when the animation ends.
 	function toast(text: string) {
-		const id = ++toastId;
-		toasts.push({ id, text });
-		setTimeout(() => (toasts = toasts.filter((t) => t.id !== id)), 4000);
+		toasts.push({ id: ++toastId, text });
 		loadToday();
 	}
+	const drop = (id: number) => (toasts = toasts.filter((t) => t.id !== id));
 
 	function press(b: Button, down: boolean) {
 		speaker.start(); // sound may start only from a gesture
@@ -34,7 +41,6 @@
 		const frames = new Frames();
 		let chain = Promise.resolve(); // frames are deltas: decode strictly in order
 		status = 'connecting';
-		error = '';
 		ws = playSocket();
 		ws.binaryType = 'arraybuffer';
 		ws.onmessage = (e) => {
@@ -64,16 +70,27 @@
 		};
 		ws.onclose = (e) => {
 			status = 'closed';
-			error = e.code === 1006 ? 'Lost the connection.' : e.reason || 'The Game Boy went away.';
+			closed =
+				e.code === 1006
+					? { title: 'Lost the connection', line: 'Check your network, then reconnect.' }
+					: { title: 'Your Game Boy went away', line: e.reason };
 		};
 	}
 
 	onMount(() => {
 		connect();
 		loadToday();
+		loadProgress();
+		// No run yet: there is no Game Boy to play; pick a side first.
+		brain.run().then((r) => {
+			if (r) run = r;
+			else goto('/start', { replaceState: true });
+		}, () => {});
+		const poll = setInterval(loadProgress, 30_000);
 		const offKeys = listenKeyboard(press);
 		const offPads = listenGamepads(press);
 		return () => {
+			clearInterval(poll);
 			offKeys();
 			offPads();
 			ws?.close();
@@ -102,64 +119,163 @@
 	}
 </script>
 
-<div class="play">
-	<div class="screen">
-		<canvas bind:this={canvas} width={W} height={H}></canvas>
-		{#if status !== 'playing'}
-			<div class="overlay">
-				{#if status === 'connecting'}Turning it on…
-				{:else if status === 'restarting'}Restarting…
-				{:else}
-					<p>{error}</p>
-					<button onclick={connect}>Reconnect</button>
-				{/if}
+<main class="play">
+	<div class="stage">
+		<div class="gba">
+			<span class="deco dpad" aria-hidden="true"></span>
+			<div class="bezel">
+				<!-- Stacking inside .screen (canvas, overlay, toasts, today) is shared with the turf tint layer: keep it. -->
+				<div class="screen">
+					<canvas bind:this={canvas} width={W} height={H}></canvas>
+					{#if status !== 'playing'}
+						<div class="overlay">
+							{#if status === 'connecting'}<p class="t">Turning it on…</p>
+							{:else if status === 'restarting'}<p class="t">Restarting…</p>
+							{:else}
+								<p class="t">{closed.title}</p>
+								{#if closed.line}<p class="s">{closed.line}</p>{/if}
+								<button class="light pill" onclick={connect}>Reconnect</button>
+							{/if}
+						</div>
+					{/if}
+					<div class="toasts" aria-live="polite">
+						{#each toasts as t (t.id)}
+							{@const m = /^(\+\S+) (.*)$/.exec(t.text)}
+							<p class="bubble" onanimationend={(e) => e.target === e.currentTarget && drop(t.id)}>
+								{#if run}<img class="pi" src="/ui/{run.side}-16.png" alt="" width="32" height="32" />{/if}
+								{#if m}<span><b class="num">{m[1]}</b> {m[2]}</span>{:else}<span>{t.text}</span>{/if}
+								<span class="fuse"></span>
+							</p>
+						{/each}
+					</div>
+					{#if today}<p class="today">{Math.round(today.used)} of {today.cap} today</p>{/if}
+				</div>
 			</div>
+			<span class="deco ab" aria-hidden="true"><span></span><span></span></span>
+		</div>
+
+		<div class="pad" aria-label="Game Boy buttons">
+			<div class="shoulders">
+				<button {@attach hold('l')}>L</button>
+				<button {@attach hold('r')}>R</button>
+			</div>
+			<div class="dpad">
+				<button class="up" {@attach hold('up')} aria-label="Up">▲</button>
+				<button class="left" {@attach hold('left')} aria-label="Left">◀</button>
+				<button class="right" {@attach hold('right')} aria-label="Right">▶</button>
+				<button class="down" {@attach hold('down')} aria-label="Down">▼</button>
+			</div>
+			<div class="ab">
+				<button class="b" {@attach hold('b')}>B</button>
+				<button class="a" {@attach hold('a')}>A</button>
+			</div>
+			<div class="menu">
+				<button {@attach hold('select')}>SELECT</button>
+				<button {@attach hold('start')}>START</button>
+			</div>
+		</div>
+
+		<p class="help muted">Arrows · X = A · Z = B · Enter = Start · Backspace = Select · A/S = L/R · or a gamepad</p>
+	</div>
+
+	<aside class="side">
+		{#if progress}
+			<div class="trainer">
+				<span class="ring" style:--b={progress.badges}><span class="num">{progress.badges}</span></span>
+				<div>
+					<b>{progress.trainer}</b>
+					{#if run}<small>{sideName[run.side]} · {gameName[run.game]}</small>{/if}
+				</div>
+			</div>
+			<section>
+				<div class="head"><h2>Hoenn badges</h2><span class="num">{progress.badges} / 8</span></div>
+				<!-- ponytail: lights the first N; the save's badge flags say which, add them to progress when that matters. -->
+				<div class="badges">
+					{#each badgeNames as name, i (name)}<span class:got={i < progress.badges} title="{name} Badge"></span>{/each}
+				</div>
+			</section>
+			<section class="stats">
+				<div><span class="num big">{progress.dexOwned}</span><small>Pokédex caught</small></div>
+				<div><span class="num big">{progress.dexSeen}</span><small>seen</small></div>
+				<div><span class="num big">{played(progress.playSeconds)}</span><small>play time</small></div>
+			</section>
+			<section>
+				<h2>Party</h2>
+				<!-- ponytail: species numbers, not names or sprites; a species table comes with the Dex item. -->
+				{#each progress.party as p, i (i)}
+					<div class="mon">
+						<span class="num">{p.egg ? 'Egg' : `#${p.species}`}</span>
+						<span>{p.egg ? '' : `Lv ${p.level}`}</span>
+						<span class="hp"><span style:width="{p.maxHp ? (p.hp / p.maxHp) * 100 : 0}%"></span></span>
+					</div>
+				{:else}
+					<p class="muted">Nobody yet.</p>
+				{/each}
+			</section>
+		{:else}
+			<p class="muted">Your trainer card shows up after the game is first read.</p>
 		{/if}
-		<div class="toasts" aria-live="polite">
-			{#each toasts as t (t.id)}<p>{t.text}</p>{/each}
-		</div>
-		{#if today}<p class="today">{Math.round(today.used)} of {today.cap} today</p>{/if}
-	</div>
-
-	<div class="pad" aria-label="Game Boy buttons">
-		<div class="shoulders">
-			<button {@attach hold('l')}>L</button>
-			<button {@attach hold('r')}>R</button>
-		</div>
-		<div class="dpad">
-			<button class="up" {@attach hold('up')} aria-label="Up">▲</button>
-			<button class="left" {@attach hold('left')} aria-label="Left">◀</button>
-			<button class="right" {@attach hold('right')} aria-label="Right">▶</button>
-			<button class="down" {@attach hold('down')} aria-label="Down">▼</button>
-		</div>
-		<div class="ab">
-			<button class="b" {@attach hold('b')}>B</button>
-			<button class="a" {@attach hold('a')}>A</button>
-		</div>
-		<div class="menu">
-			<button {@attach hold('select')}>Select</button>
-			<button {@attach hold('start')}>Start</button>
-		</div>
-	</div>
-
-	<p class="help muted">Arrows · X = A · Z = B · Enter = Start · Backspace = Select · A/S = L/R · or a gamepad. <a href="/">Home</a></p>
-</div>
+	</aside>
+</main>
 
 <style>
 	.play {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 380px;
+		gap: 24px;
+		align-items: start;
+	}
+	.stage {
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		min-height: 100svh;
-		min-height: 100dvh;
-		padding: 1rem;
-		box-sizing: border-box;
 		gap: 1rem;
+	}
+
+	/* The Game Boy, in the Pib's team colour. */
+	.gba {
+		display: flex;
+		align-items: center;
+		gap: 2rem;
+		padding: 1.5rem 2rem;
+		border-radius: 60px 60px 110px 110px / 50px 50px 120px 120px;
+		background: var(--accent);
+		box-shadow: inset 0 -10px 0 var(--accent-shade);
+	}
+	.bezel {
+		padding: 1rem;
+		border-radius: 14px;
+		background: var(--raised);
+	}
+	.deco.dpad {
+		flex-shrink: 0;
+		width: 84px;
+		height: 84px;
+		background:
+			linear-gradient(var(--raised) 0 0) center / 28px 100% no-repeat,
+			linear-gradient(var(--raised) 0 0) center / 100% 28px no-repeat;
+	}
+	.deco.ab {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		transform: rotate(-20deg);
+	}
+	.deco.ab span {
+		width: 50px;
+		height: 50px;
+		border-radius: 50%;
+		background: var(--raised);
+	}
+	.deco.ab span:first-child {
+		margin-left: 34px;
 	}
 	.screen {
 		position: relative;
-		/* As wide as fits, keeping 3:2 and leaving room for the help line (or the pad on phones). */
-		width: min(100%, calc((100dvh - 6rem) * 1.5));
+		/* 3:2, as wide as the space beside the rail and the side panel allows, never taller than the window. */
+		width: min(calc(100vw - 900px), calc((100dvh - 12rem) * 1.5));
+		min-width: 240px;
 	}
 	canvas {
 		display: block;
@@ -175,10 +291,24 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.5rem;
-		background: rgb(0 0 0 / 0.6);
-		font-family: var(--font-display);
+		gap: 0.75rem;
+		padding: 1rem;
+		text-align: center;
+		background: rgb(6 7 12 / 0.88);
+		border-radius: 4px;
 	}
+	.overlay p {
+		margin: 0;
+	}
+	.t {
+		font-weight: 700;
+	}
+	.s {
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+
+	/* Toasts: bubbles that pop from their tail corner, a fuse burning down over 8 s; hover holds them. */
 	.toasts {
 		position: absolute;
 		top: 1.75rem; /* under the today counter */
@@ -186,15 +316,84 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
-		gap: 0.25rem;
+		gap: 0.4rem;
 		pointer-events: none;
 	}
-	.toasts p {
+	.bubble {
+		position: relative;
+		overflow: hidden;
 		margin: 0;
-		padding: 0.25rem 0.6rem;
-		background: rgb(0 0 0 / 0.75);
-		border-radius: 4px;
-		font-family: var(--font-display);
+		padding: 6px 12px 9px 8px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		border: 2px solid var(--accent-tint);
+		border-radius: 14px 14px 4px 14px;
+		background: rgb(13 14 23 / 0.94);
+		font-size: 0.85rem;
+		pointer-events: auto;
+		transform-origin: top right;
+		animation: bubble 8s both;
+	}
+	.bubble b {
+		color: var(--accent-tint);
+	}
+	.fuse {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 3px;
+		background: var(--accent-tint);
+		transform-origin: left;
+		animation: fuse 8s linear both;
+	}
+	.bubble:hover,
+	.bubble:hover .fuse {
+		animation-play-state: paused;
+	}
+	@keyframes bubble {
+		0% {
+			opacity: 0;
+			transform: translateY(-12px) scale(0.7);
+			animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+		}
+		3% {
+			opacity: 1;
+			transform: none;
+		}
+		94% {
+			opacity: 1;
+			transform: none;
+			animation-timing-function: ease-in;
+		}
+		100% {
+			opacity: 0;
+			transform: translateX(40px);
+		}
+	}
+	@keyframes fuse {
+		to {
+			transform: scaleX(0);
+		}
+	}
+	@keyframes fade {
+		0%,
+		100% {
+			opacity: 0;
+		}
+		3%,
+		94% {
+			opacity: 1;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.bubble {
+			animation-name: fade;
+		}
+		.fuse {
+			animation: none;
+		}
 	}
 	.today {
 		/* over the screen's corner: takes no height, so the screen-size budgets stay right */
@@ -203,14 +402,131 @@
 		right: 0.25rem;
 		margin: 0;
 		padding: 0.1rem 0.4rem;
+		font-family: var(--font-num);
 		font-size: 0.75rem;
 		color: #fff;
 		background: rgb(0 0 0 / 0.5);
 		border-radius: 4px;
 		pointer-events: none;
 	}
+	.help {
+		font-size: 0.85rem;
+		text-align: center;
+	}
+
+	/* Side panel: the trainer card and the run, from the game's last read. */
+	.side {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.side p {
+		margin: 0;
+	}
+	.trainer {
+		padding: 16px;
+		border-radius: 16px;
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		background: var(--accent-deep);
+	}
+	.trainer b {
+		display: block;
+		font-size: 1.05rem;
+	}
+	.trainer small {
+		font-size: 0.8rem;
+		color: var(--accent-tint);
+	}
+	.ring {
+		width: 64px;
+		height: 64px;
+		flex-shrink: 0;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: conic-gradient(var(--accent) calc(var(--b) / 8 * 100%), color-mix(in srgb, var(--accent) 20%, var(--accent-deep)) 0);
+	}
+	.ring span {
+		width: 50px;
+		height: 50px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: var(--accent-deep);
+		font-size: 1.1rem;
+	}
+	section {
+		padding-top: 14px;
+		border-top: 1px solid var(--rule);
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.head {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+	}
+	.badges {
+		display: grid;
+		grid-template-columns: repeat(8, minmax(0, 1fr));
+		gap: 6px;
+	}
+	.badges span {
+		height: 34px;
+		border-radius: 10px;
+		background: var(--bg);
+		box-shadow: inset 0 0 0 2px var(--border);
+	}
+	.badges .got {
+		background: var(--accent);
+		box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.5);
+	}
+	.stats {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.stats small {
+		display: block;
+		font-size: 0.75rem;
+		color: var(--muted);
+	}
+	.big {
+		font-size: 26px;
+	}
+	.mon {
+		display: grid;
+		grid-template-columns: 4rem 3.5rem 1fr;
+		align-items: center;
+		gap: 10px;
+		font-size: 0.85rem;
+	}
+	.hp {
+		height: 6px;
+		border-radius: 999px;
+		overflow: hidden;
+		background: var(--border);
+	}
+	.hp span {
+		display: block;
+		height: 100%;
+		background: var(--ok);
+	}
+
+	/* Phone pad, in the team colour. */
 	.pad {
 		display: none;
+		width: 100%;
+		max-width: 26rem;
+		box-sizing: border-box;
+		padding: 0 1rem 1.25rem;
+		gap: 1rem;
+		grid-template: 'sh sh' auto 'dpad ab' auto 'menu menu' auto / 1fr 1fr;
+		border-radius: 22px 22px 34px 34px;
+		background: var(--accent);
+		box-shadow: inset 0 -6px 0 var(--accent-shade);
 		touch-action: none;
 		user-select: none;
 		-webkit-user-select: none;
@@ -219,47 +535,56 @@
 		min-width: 44px;
 		min-height: 44px;
 		padding: 0;
-	}
-	@media (pointer: coarse) {
-		.screen {
-			width: min(100%, calc((100dvh - 20rem) * 1.5));
-		}
-		.help {
-			display: none;
-		}
-		.pad {
-			display: grid;
-			grid-template: 'sh sh' auto 'dpad ab' auto 'menu menu' auto / 1fr 1fr;
-			gap: 1rem;
-			width: 100%;
-			max-width: 26rem;
-		}
+		border: 0;
 	}
 	.shoulders {
 		grid-area: sh;
 		display: flex;
 		justify-content: space-between;
+		margin: 0 -1rem;
 	}
 	.shoulders button {
-		width: 5rem;
+		width: 110px;
+		background: var(--accent-shade);
+		color: var(--accent-ink);
+		font-family: var(--font-display);
+		border-radius: 22px 12px 12px 12px;
+	}
+	.shoulders button:last-child {
+		border-radius: 12px 22px 12px 12px;
 	}
 	.dpad {
 		grid-area: dpad;
+		align-self: center;
 		display: grid;
-		grid-template: '. up .' 'left . right' '. down .' / 3.5rem 3.5rem 3.5rem;
-		grid-auto-rows: 3.5rem;
+		grid-template: '. up .' 'left mid right' '. down .' / 44px 44px 44px;
+		grid-auto-rows: 44px;
+	}
+	.dpad::before {
+		content: '';
+		grid-area: mid;
+		background: var(--raised);
+	}
+	.dpad button {
+		background: var(--raised);
+		color: var(--muted);
+		font-size: 0.7rem;
 	}
 	.dpad .up {
 		grid-area: up;
+		border-radius: 6px 6px 0 0;
 	}
 	.dpad .left {
 		grid-area: left;
+		border-radius: 6px 0 0 6px;
 	}
 	.dpad .right {
 		grid-area: right;
+		border-radius: 0 6px 6px 0;
 	}
 	.dpad .down {
 		grid-area: down;
+		border-radius: 0 0 6px 6px;
 	}
 	.ab {
 		grid-area: ab;
@@ -267,11 +592,16 @@
 		gap: 1rem;
 		align-items: center;
 		justify-content: flex-end;
+		transform: rotate(-20deg);
 	}
 	.ab button {
-		width: 4.5rem;
-		height: 4.5rem;
+		width: 62px;
+		height: 62px;
 		border-radius: 50%;
+		background: var(--raised);
+		color: var(--accent-tint);
+		font-family: var(--font-display);
+		font-size: 18px;
 	}
 	.ab .b {
 		margin-top: 2.5rem;
@@ -280,10 +610,72 @@
 		grid-area: menu;
 		display: flex;
 		justify-content: center;
-		gap: 1rem;
+		gap: 22px;
 	}
-	.help {
-		font-size: 0.85rem;
-		text-align: center;
+	.menu button {
+		padding: 0 14px;
+		border-radius: 999px;
+		background: var(--accent-shade);
+		color: var(--accent-ink);
+		font-size: 11px;
+		font-weight: 700;
+	}
+
+	/* Narrower: the side panel goes under the Game Boy and the drawn buttons go. */
+	@media (max-width: 1279px) {
+		.play {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.deco {
+			display: none;
+		}
+		.gba {
+			padding: 1rem;
+		}
+		.screen {
+			width: min(calc(100vw - 72px - 9rem), calc((100dvh - 10rem) * 1.5));
+		}
+	}
+	@media (max-width: 767px) {
+		.gba {
+			padding: 8px;
+			border-radius: 16px 16px 10px 10px;
+			box-shadow: inset 0 -5px 0 var(--accent-shade);
+		}
+		.bezel {
+			padding: 0;
+		}
+		/* main loses its padding to 8px: top bar 56 + main 16 + gba 16 = 88px above and around the screen */
+		.play {
+			padding: 8px;
+		}
+		.screen {
+			width: min(calc(100vw - 2rem), calc((100dvh - 8.5rem) * 1.5));
+		}
+	}
+	/* Touch: the pad under the screen, which leaves it less height. */
+	@media (pointer: coarse) {
+		.help {
+			display: none;
+		}
+		.pad {
+			display: grid;
+		}
+		.screen {
+			width: min(calc(100vw - 72px - 9rem), calc((100dvh - 26rem) * 1.5));
+		}
+	}
+	@media (pointer: coarse) and (max-width: 767px) {
+		/* Phone: top bar 56 + main 16 + gba 16 + gap 8 + pad ~260 = ~356px; 23rem leaves slack, so no scroll to reach the pad. */
+		.stage {
+			gap: 8px;
+		}
+		.pad {
+			gap: 10px;
+			padding-bottom: 12px;
+		}
+		.screen {
+			width: min(calc(100vw - 2rem), calc((100dvh - 23rem) * 1.5));
+		}
 	}
 </style>

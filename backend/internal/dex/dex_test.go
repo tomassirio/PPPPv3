@@ -111,7 +111,10 @@ func TestRecordAndList(t *testing.T) {
 		}
 		return nil, nil, nil
 	}
-	w.s.Tiers = func(context.Context) (t [387]dex.Tier) { t[359] = dex.Tier{Letter: "B", Points: 45}; return t }
+	w.s.Tiers = func(context.Context) (t [387]dex.Tier) {
+		t[359], t[150] = dex.Tier{Letter: "B", Points: 45}, dex.Tier{Letter: "S+", Points: 100}
+		return t
+	}
 
 	// First reports: a caught 1 (its events date it) and 4 (before records) and saw 7; b caught 1
 	// and 25. Nobody is toasted for what they had.
@@ -172,7 +175,7 @@ func TestRecordAndList(t *testing.T) {
 
 		t.Fatalf("Absol's card %+v %v", c, err)
 	}
-	if c, err := w.s.Card(ctx, w.runs["b"].PibID, 150); err != nil || c.Where != nil || c.FirstSeen != nil {
+	if c, err := w.s.Card(ctx, w.runs["b"].PibID, 150); err != nil || c.Where != nil || c.FirstSeen != nil || c.Tier != "" || c.Points != 0 {
 		t.Fatalf("Mewtwo, unseen: %+v %v", c, err)
 	}
 	if _, err := w.s.Card(ctx, 0, 387); !errors.Is(err, dex.ErrNoSpecies) {

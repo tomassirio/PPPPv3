@@ -144,7 +144,9 @@ func (s *Service) build(ctx context.Context, me int64) ([]Entry, [species + 1][]
 	}
 	firsts := map[int64]int{}
 	for i := range out {
-		if e := &out[i]; e.FirstSeen != nil && n != nil {
+		if e := &out[i]; e.FirstSeen == nil {
+			e.Tier, e.Points = "", 0 // no spoilers: an unseen S+ is a legend
+		} else if n != nil {
 			e.Name = n[i]
 		}
 		if f := out[i].FirstCaught; f != nil && f.At != nil {

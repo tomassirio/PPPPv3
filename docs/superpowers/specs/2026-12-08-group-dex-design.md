@@ -121,15 +121,16 @@ tests run on 1.2 and Emerald).
 All signed in. Never an email; no Pib's location.
 
 - `GET /api/v1/dex`: `{species: [...386 in National order], leaders: [...]}`. Each species: `n`
-  (National), `hoenn` (Hoenn number, 0 outside), `name` ("" until a Pib has seen it), `tier`,
-  `points`, `seen` and `caught` (`{magma, aqua}`: Pibs), `firstSeen` and `firstCaught` (`{pib,
+  (National), `hoenn` (Hoenn number, 0 outside), `name` ("" until a Pib has seen it), `tier` and
+  `points` ("" and 0 until a Pib has seen it), `seen` and `caught` (`{magma, aqua}`: Pibs), `firstSeen` and `firstCaught` (`{pib,
   name, side, at}`, `at` null before records; null when nobody), `mine` (`caught`, `seen` or "").
   `leaders`: the top 5 by first catches with a known time (`pib`, `name`, `side`, `firsts`).
 - `GET /api/v1/dex/{n}`: the species as above plus `owners` (`{magma: [...], aqua: [...]}`: who
   caught it, earliest first, `{pib, name, side, at}`) and `where` (null while no Pib has seen it;
   else `[{game, only, slots: [{place, method, min, max, rate}]}]` per game with a cartridge, Ruby,
   Sapphire, Emerald). `404` for anything but 1–386.
-- `GET /api/v1/dex/sprite/{n}.png`: the front sprite, `Cache-Control: private, max-age=86400`.
+- `GET /api/v1/dex/sprite/{n}.png`: the front sprite, `Cache-Control: private, max-age=86400`;
+  `404` until a Pib has seen the species (no spoilers).
   `404` before any cartridge is read, or for a bad number.
 - Live socket, to everyone online: `{"t": "dex_first", "pib": 7, "name": "Ana", "side": "magma",
   "species": 359, "speciesName": "Absol"}` (`speciesName` "" before a cartridge is read).

@@ -150,7 +150,8 @@ func TestAwards(t *testing.T) {
 	}
 	events := []gen3.Event{
 		ev("seen", "dex", 252), ev("catch", "dex", 252), ev("catch", "dex", float64(380)), // JSON numbers too
-		ev("catch_any", "n", uint32(2)), ev("badge", "badge", 3), ev("e4", "member", 2), ev("champion"),
+		ev("catch", "dex", 254), ev("catch", "dex", 1), // owned by the evolve and the hatch below: no catch
+		ev("catch_any", "n", uint32(3)), ev("badge", "badge", 3), ev("e4", "member", 2), ev("champion"),
 		ev("trainer", "trainer", 77), ev("level", "species", uint16(281), "level", uint8(51), "from", uint8(24), "personality", uint32(9)),
 		ev("evolve", "personality", uint32(9), "dex", uint16(254)), ev("hatch", "personality", uint32(5), "dex", uint16(1)),
 		ev("shiny", "personality", uint32(5)), ev("ribbon", "personality", uint32(9), "category", 1, "rank", 4),
@@ -164,7 +165,7 @@ func TestAwards(t *testing.T) {
 	}
 	want := []string{
 		"seen 252 14", "catch 252 70", "first_catch 252 70", "catch 380 170", "first_catch 380 85",
-		"catch_any 40 1", "catch_any 39 1", "badge 3 50", "first_badge 3 100", "e4 2 25", "champion 0 200",
+		"catch_any 40 1", "badge 3 50", "first_badge 3 100", "e4 2 25", "champion 0 200",
 		"first_champion 0 300", "trainer 77 2", "level 9025 5", "level 9050 10", "evolve 9254 14", "hatch 5 10",
 		"shiny 5 100", "ribbon 914 40", "tower 1007 10", "tower 1021 30", "frontier 3 100", "frontier 4 50",
 		"base 0 10", "plant 20000007 1", "pick 20000008 1",

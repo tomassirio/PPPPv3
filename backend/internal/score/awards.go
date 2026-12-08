@@ -24,12 +24,30 @@ var (
 func Awards(cur gen3.Snapshot, events []gen3.Event, t *Tiers, day int64) []Award {
 	var out []Award
 	add := func(source string, ref, pts int64) { out = append(out, Award{source, ref, int(pts)}) }
+	// An evolve or hatch sets the Pokédex owned bit too: that species is not a catch. A real first
+	// catch also bumps the capture count, so it is not a repeat catch either.
+	// ponytail: a trade-in still reads as a catch; no RAM tells it apart.
+	bred := map[int64]bool{}
+	catches := int64(0)
+	for _, e := range events {
+		if e.Kind == "evolve" || e.Kind == "hatch" {
+			bred[num(e.Data["dex"])] = true
+		}
+	}
+	for _, e := range events {
+		if e.Kind == "catch" && !bred[num(e.Data["dex"])] {
+			catches++
+		}
+	}
 	for _, e := range events {
 		d := func(k string) int64 { return num(e.Data[k]) }
 		switch e.Kind {
 		case "seen":
 			add("seen", d("dex"), int64(t.Of(uint16(d("dex"))).Pts/5))
 		case "catch":
+			if bred[d("dex")] {
+				continue
+			}
 			dex := uint16(d("dex"))
 			pts := int64(t.Of(dex).Pts)
 			if t.Legendary(dex) {
@@ -39,7 +57,7 @@ func Awards(cur gen3.Snapshot, events []gen3.Event, t *Tiers, day int64) []Award
 			}
 			add("first_catch", int64(dex), pts)
 		case "catch_any":
-			for i := range d("n") {
+			for i := range d("n") - catches {
 				add("catch_any", int64(cur.Captures)-i, 1)
 			}
 		case "badge":

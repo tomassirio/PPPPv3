@@ -50,7 +50,8 @@
 		{ href: '/play', label: 'Play', d: icons.play },
 		{ href: '/turf', label: 'Turf', d: icons.turf },
 		{ href: '/team', label: 'Team', d: icons.team },
-		{ href: '/scoreboard', label: 'Scores', d: icons.scores }
+		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
+		{ href: '/dex', label: 'Dex', d: icons.dex }
 	];
 	const utilNav = $derived([
 		{ href: '/settings', label: 'Settings', d: icons.settings },
@@ -90,7 +91,7 @@
 		<nav class="rail" aria-label="Main">
 			<a class="p3" href="/play" aria-label="PPPPv3">P3</a>
 			{@render railLinks(mainNav)}
-			<!-- ponytail: Dex, Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
+			<!-- ponytail: Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 			<span class="grow"></span>
 			{@render railLinks(utilNav)}
 			<button class="out" onclick={signOut} title="Sign out">{@render icon(icons.signOut)}<span>Sign out</span></button>

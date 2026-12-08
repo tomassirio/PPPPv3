@@ -128,6 +128,9 @@ func (s *Service) move(pib int64, w gen3.Where, now time.Time) {
 	old := sp.key
 	if had && (old != key || sp.w.X != w.X || sp.w.Y != w.Y) {
 		sp.prevKey, sp.prev = old, sp.w
+		if old == key && s.marks != nil {
+			s.marks.stepped(pib, who.Side, key, sp.prev, w)
+		}
 	}
 	sp.key, sp.w, sp.seen = key, w, now
 	if had && old != key {

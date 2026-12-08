@@ -2,6 +2,7 @@ package ground
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -44,8 +45,9 @@ type Marks struct {
 	gifs map[int64]waitingGIF // a replay that came before its stain
 }
 
-// NewMarks keeps marks in rdb and the replay GIFs in dataDir/replays, and sets itself on g. Call it
-// while wiring, before g's first Move.
+// NewMarks keeps marks in rdb and the replay GIFs in dataDir/replays, and sets itself on g: g's Move
+// queues the prints of each step, and a Pib shown a map gets its prints and stains (OnEnter). Call
+// it while wiring, before g's first Move.
 func NewMarks(g *Service, rdb *redis.Client, dataDir string, l Limits) (*Marks, error) {
 	dir := filepath.Join(dataDir, "replays")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -54,6 +56,7 @@ func NewMarks(g *Service, rdb *redis.Client, dataDir string, l Limits) (*Marks, 
 	m := &Marks{g: g, rdb: rdb, replays: dir, lim: l, now: time.Now,
 		pending: map[string][]Step{}, gifs: map[int64]waitingGIF{}}
 	g.marks = m
+	g.OnEnter(m.Enter)
 	return m, nil
 }
 
@@ -80,4 +83,46 @@ type StepsHere struct {
 type waitingGIF struct {
 	gif []byte
 	at  time.Time
+}
+
+const (
+	flushEvery    = time.Second // new prints are written and pushed this often
+	gifSweepEvery = time.Hour   // replay GIFs older than the stain retention are deleted this often
+)
+
+// Loop writes and pushes new prints every second and deletes old replay GIFs every hour, until ctx
+// ends.
+func (s *Marks) Loop(ctx context.Context) {
+	flush := time.NewTicker(flushEvery)
+	defer flush.Stop()
+	sweep := time.NewTicker(gifSweepEvery)
+	defer sweep.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-flush.C:
+			s.flushSteps(ctx)
+		case <-sweep.C:
+			s.sweepGIFs()
+		}
+	}
+}
+
+// Enter sends pib the prints and stains on key (ground's OnEnter hook).
+func (s *Marks) Enter(pib int64, key string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	steps, err := s.Steps(ctx, key, pib)
+	if err != nil {
+		slog.Warn("prints not sent", "map", key, "err", err)
+	} else {
+		s.g.send(pib, StepsHere{T: "ground", Map: key, Steps: steps})
+	}
+	stains, err := s.stainsOn(ctx, key)
+	if err != nil {
+		slog.Warn("stains not sent", "map", key, "err", err)
+		return
+	}
+	s.g.send(pib, stains.msg(key, pib))
 }

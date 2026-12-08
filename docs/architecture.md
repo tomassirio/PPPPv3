@@ -34,7 +34,7 @@ the map below is where things go, not a list of empty folders to create.
 | `turf` | Zones' points ledger, the daily 20:00 tick (decay, holders, the week), each side's strength and handicap, the turf and team APIs | `platform`, `gen3`, `runs`, `pibs` |
 | `emu` | cgo libmgba wrapper and the console process loop | `wire` |
 | `wire` | Messages between console, worker and brain | nothing |
-| `gen3` | Pure Gen 3 RAM and save reader; Hoenn zones and the map-to-zone tables | nothing |
+| `gen3` | Pure Gen 3 RAM and save reader; Hoenn zones, the map-to-zone tables and turf weather (addresses, story-weather zones) | nothing |
 
 `backend/internal/arch_test.go` enforces the "may import" column for `platform`, `emu`, `wire`,
 `fleet`, `worker`, `feed`, `turf` and `gen3`, and that only `cmd/` imports `app`. Add a row there when a new rule matters.

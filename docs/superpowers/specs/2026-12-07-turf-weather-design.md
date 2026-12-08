@@ -77,6 +77,14 @@ changes, and battles still read the saved weather.
 (the game resets it under us, or the rain sound does not follow), write the saved weather too and
 accept rain and sun in battle, with a `ponytail:` comment. The plan decides after the ROM test.
 
+**Decided in the plan (from pret's source).** Battles read the drawing state, not the saved weather
+(`GetCurrentWeather()` returns `gWeatherPtr->currWeather`; `battle_util.c` starts rain or sun from
+it), and the game redraws the drawing state from the saved weather after every battle and menu
+(`ResumeMap` → `ResumePausedWeather`). So the fallback is the design: turf weather writes the saved
+weather and the drawing state's next weather, and battles on a held zone's towns and routes open in
+rain or harsh sun (`ponytail:` in `worker/weather.go`). Story-weather zones, generated from the maps:
+Routes 111, 113, 119, 120, 123 and Sootopolis.
+
 ### The turf map
 
 Each held, non-contested tile gets a small sun or rain icon. Story-weather zones show no icon.

@@ -38,6 +38,7 @@
 		{ href: '/play', label: 'Play', d: icons.play },
 		{ href: '/turf', label: 'Turf', d: icons.turf },
 		{ href: '/team', label: 'Team', d: icons.team },
+		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
 		{ href: '/alerts', label: 'Alerts', d: icons.bell },
 		{ href: '/settings', label: 'Settings', d: icons.settings },
 		...(pib?.role === 'admin' ? [{ href: '/admin', label: 'Admin', d: icons.admin }] : [])
@@ -61,7 +62,7 @@
 			>{@render icon(it.d)}<span>{it.label}</span>{#if it.href === '/alerts' && live.unread}<b class="badge">{badge(live.unread)}</b>{/if}</a
 		>
 	{/each}
-	<!-- ponytail: Scores, Dex, Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
+	<!-- ponytail: Dex, Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 {/snippet}
 
 {#snippet wordmark()}

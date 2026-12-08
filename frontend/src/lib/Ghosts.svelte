@@ -29,7 +29,7 @@
 				w.facing = facingOf(dx, dy, w.facing);
 				w.x = g.x;
 				w.y = g.y;
-				if (Math.abs(dx) + Math.abs(dy) !== 1) continue;
+				if (Math.abs(dx) + Math.abs(dy) > 4) continue; // reads every 250 ms: a run or a bike covers 2-4 tiles
 				w.step++;
 				w.walking = true;
 				clearTimeout(timers.get(g.pib));

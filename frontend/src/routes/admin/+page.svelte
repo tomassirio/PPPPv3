@@ -112,56 +112,60 @@
 
 	<h2>Consoles</h2>
 	{#if consoles.length === 0}<p class="muted">None running.</p>{:else}
-		<table>
-			<thead><tr><th>Pib</th><th>Game</th><th>State</th><th>Viewers</th><th>Up since</th><th></th></tr></thead>
-			<tbody>
-				{#each consoles as c (c.pibId)}
-					<tr>
-						<td><b>{c.name || c.pibId}</b></td>
-						<td>{gameName[c.game] ?? c.game}</td>
-						<td>{c.state}{#if c.crashes}<span class="down"> · {c.crashes} crash{c.crashes > 1 ? 'es' : ''}</span>{/if}</td>
-						<td>{c.viewers}</td>
-						<td class="muted">{upSince(c)}</td>
-						<td><button onclick={() => restart(c)} disabled={c.state === 'starting'}>Restart</button></td>
-					</tr>
-					<tr>
-						<td colspan="6">
-							<details ontoggle={(e) => openSnaps(c.pibId, e)}>
-								<summary>Snapshots</summary>
-								<ul>
-									{#each snaps[c.pibId] ?? [] as s, i (s.stamp)}
-										<li>
-											<span>{new Date(s.time).toLocaleString()}{#if i === 0} <span class="muted">(boots next)</span>{/if}</span>
-											<span class="muted">{Math.round(s.size / 1024)} KB</span>
-											<button onclick={() => restore(c, s)}>Restore</button>
-										</li>
-									{:else}
-										<li class="muted">None.</li>
-									{/each}
-								</ul>
-							</details>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+		<div class="scroll">
+			<table>
+				<thead><tr><th>Pib</th><th>Game</th><th>State</th><th>Viewers</th><th>Up since</th><th></th></tr></thead>
+				<tbody>
+					{#each consoles as c (c.pibId)}
+						<tr>
+							<td><b>{c.name || c.pibId}</b></td>
+							<td>{gameName[c.game] ?? c.game}</td>
+							<td>{c.state}{#if c.crashes}<span class="down"> · {c.crashes} crash{c.crashes > 1 ? 'es' : ''}</span>{/if}</td>
+							<td>{c.viewers}</td>
+							<td class="muted">{upSince(c)}</td>
+							<td><button onclick={() => restart(c)} disabled={c.state === 'starting'}>Restart</button></td>
+						</tr>
+						<tr>
+							<td colspan="6">
+								<details ontoggle={(e) => openSnaps(c.pibId, e)}>
+									<summary>Snapshots</summary>
+									<ul>
+										{#each snaps[c.pibId] ?? [] as s, i (s.stamp)}
+											<li>
+												<span>{new Date(s.time).toLocaleString()}{#if i === 0} <span class="muted">(boots next)</span>{/if}</span>
+												<span class="muted">{Math.round(s.size / 1024)} KB</span>
+												<button onclick={() => restore(c, s)}>Restore</button>
+											</li>
+										{:else}
+											<li class="muted">None.</li>
+										{/each}
+									</ul>
+								</details>
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 	{/if}
 	<button onclick={loadConsoles}>Refresh</button>
 	<h2>Pibs</h2>
-	<ul>
-		{#each people as p (p.pib)}
-			<li>
-				<span><b>@{p.handle}</b> <span class="muted">{p.name}</span>
-					{#if p.mutedUntil}<span class="down"> · muted until {new Date(p.mutedUntil).toLocaleString()}</span>{/if}</span>
-				{#if p.mutedUntil}<button onclick={() => mute(p, '0')}>Unmute</button>
-				{:else}
-					<button onclick={() => mute(p, '10m')}>Mute 10 m</button>
-					<button onclick={() => mute(p, '1h')}>1 h</button>
-					<button onclick={() => mute(p, '24h')}>1 d</button>
-				{/if}
-			</li>
-		{/each}
-	</ul>
+	<div class="scroll">
+		<ul class="people">
+			{#each people as p (p.pib)}
+				<li>
+					<span><b>@{p.handle}</b> <span class="muted">{p.name}</span>
+						{#if p.mutedUntil}<span class="down"> · muted until {new Date(p.mutedUntil).toLocaleString()}</span>{/if}</span>
+					{#if p.mutedUntil}<button onclick={() => mute(p, '0')}>Unmute</button>
+					{:else}
+						<button onclick={() => mute(p, '10m')}>Mute 10 m</button>
+						<button onclick={() => mute(p, '1h')}>1 h</button>
+						<button onclick={() => mute(p, '24h')}>1 d</button>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</div>
 </main>
 
 <style>
@@ -196,8 +200,21 @@
 	li > span {
 		flex: 1;
 	}
+	/* Phones: the wide tables scroll sideways inside their box, so Restart and Mute stay reachable. */
+	.scroll {
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+	}
+	.people {
+		min-width: max-content;
+	}
+	.people li {
+		flex-wrap: nowrap;
+		white-space: nowrap;
+	}
 	table {
 		width: 100%;
+		min-width: 34rem;
 		border-collapse: collapse;
 		background: var(--panel);
 		border: 1px solid var(--border);
@@ -206,6 +223,7 @@
 	}
 	th,
 	td {
+		white-space: nowrap;
 		text-align: left;
 		padding: 0.7rem 0.9rem;
 	}

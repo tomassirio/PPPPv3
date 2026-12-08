@@ -19,6 +19,7 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/chat"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -72,6 +73,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	groundSvc := ground.New(hub.Send, cartsSvc)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts: the consoles' positions, pushed on /ws/live
+	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
+		MassEvery: cfg.MassMentionEvery, Retention: cfg.ChatRetention})
+	chatSvc.Send, chatSvc.Online, chatSvc.Near = hub.Send, hub.Online, groundSvc.Near // lines out on /ws/live; say reaches the map
+	go chatSvc.Loop(ctx)
 	secret, local := cfg.WorkerSecret, make(chan error, 1)
 	if secret == "" { // local dev: one worker in this process, over the same link
 		secret = rand.Text()
@@ -116,11 +121,13 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
 			if err == nil { // the play socket opens: ground learns who this Pib's ghost is
 				me, _ := auth.Current(ctx)
-				groundSvc.Playing(me.ID, ground.Who{Handle: tagOf(me.Name), Side: string(run.Side), Game: cart.Game})
+				groundSvc.Playing(me.ID, ground.Who{Handle: me.Handle, Side: string(run.Side), Game: cart.Game})
 			}
 			return cart, err
 		}, Secret: secret},
-		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc)),
+		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc, cfg.ChatMaxLen)),
+		chat:   chat.Handlers{S: chatSvc, Me: meOf},
+		me:     pibs.Handlers{S: pibsSvc, PibOf: pibOf},
 		ground: ground.Handlers{S: groundSvc},
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
@@ -207,6 +214,12 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, notify func
 func pibOf(ctx context.Context) int64 {
 	p, _ := auth.Current(ctx)
 	return p.ID
+}
+
+// meOf is the signed-in Pib; only used behind auth.Required.
+func meOf(ctx context.Context) pibs.Pib {
+	p, _ := auth.Current(ctx)
+	return p
 }
 
 // cartOf is what the Pib's console boots: their run's cartridge, patched; and the run.

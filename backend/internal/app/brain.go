@@ -56,6 +56,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 	runsSvc := runs.New(db, cartsSvc, pibsSvc)
+	if old, err := runsSvc.Archived(ctx); err != nil { // one run per Pib: the others' files to <data>/archive
+		return fmt.Errorf("archived runs: %w", err)
+	} else if err := archive(cfg.DataDir, old); err != nil {
+		slog.Error("archived runs' files not moved", "err", err) // the next start tries again
+	}
 	if err := turf.SetTick(cfg.TurfTick, cfg.TurfTZ); err != nil {
 		return err
 	}
@@ -133,11 +138,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin},
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
 		carts:  carts.Handlers{S: cartsSvc},
-		runs: runs.Handlers{S: runsSvc, PibOf: pibOf, OnSwitch: func(pib int64) {
-			if err := consoles.End(pib); err != nil { // if it fails, the next Play ends the old run's console itself
-				slog.Warn("console not ended after a switch", "pib", pib, "err", err)
-			}
-		}},
+		runs:   runs.Handlers{S: runsSvc, PibOf: pibOf},
 		feed: feed.Handlers{S: feedSvc, RunOf: func(ctx context.Context) (int64, bool) {
 			r, err := runsSvc.Current(ctx, pibOf(ctx))
 			return r.ID, err == nil

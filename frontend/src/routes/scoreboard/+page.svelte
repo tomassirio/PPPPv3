@@ -31,28 +31,36 @@
 
 <main>
 	<header>
-		<h1>Scores</h1>
-		<div class="tabs" role="tablist">
-			{#each tabs as t (t.key)}
-				<button role="tab" class="pill" aria-selected={side === t.key} onclick={() => (side = t.key)}>{t.label}</button>
-			{/each}
+		<div class="title">
+			<h1>Scoreboard</h1>
+			<p class="muted">Hoenn trainers ranked by score, progress, and territory.</p>
 		</div>
-		<div class="chips">
-			{#each sorts as s (s.key)}
-				<button class="chip" aria-pressed={sort === s.key} onclick={() => (sort = s.key)}>{s.label}</button>
-			{/each}
+		<div class="controls">
+			<div class="seg" role="tablist" aria-label="Filter by team">
+				{#each tabs as t (t.key)}
+					<button role="tab" aria-selected={side === t.key} onclick={() => (side = t.key)}>{t.label}</button>
+				{/each}
+			</div>
+			<div class="seg" role="group" aria-label="Sort by">
+				{#each sorts as s (s.key)}
+					<button aria-pressed={sort === s.key} onclick={() => (sort = s.key)}>{s.label}</button>
+				{/each}
+			</div>
 		</div>
 	</header>
 
 	{#await data then [rows, me]}
 		{#if rows.length === 0}
-			<p class="muted">No scores yet: they appear with each trainer's first report from the game.</p>
+			<div class="win empty">
+				<p class="muted">No scores yet — trainers appear here after their first report from the game.</p>
+			</div>
 		{:else}
-			<ol class="podium">
-				{#each rows.slice(0, 3) as r (r.pib)}
-					<li data-side={r.side} class:you={r.pib === me?.id}>
-						<a href="/trainer/{r.pib}">
-							<span class="num rank">#{r.rank}</span>
+			{@const metals = ['metal-gold', 'metal-silver', 'metal-bronze']}
+			<ol class="podium" class:three={rows.length >= 3}>
+				{#each rows.slice(0, 3) as r, idx (r.pib)}
+					<li data-side={r.side} class="pod-item rank-{idx + 1}" class:you={r.pib === me?.id}>
+						<a href="/trainer/{r.pib}" class="metal-frame {metals[idx]}">
+							<span class="rank-badge label">#{r.rank}</span>
 							<span class="avatar">{initials(r.name)}</span>
 							<b>{r.name}</b>
 							<small>{r.title} · {r.grade}</small>
@@ -62,30 +70,32 @@
 				{/each}
 			</ol>
 
-			<table>
-				<thead>
-					<tr><th>#</th><th>Pib</th><th class="wide">Where</th><th class="wide">Party</th><th>Badges</th><th>Dex</th><th>Turf</th><th>Score</th></tr>
-				</thead>
-				<tbody>
-					{#each rows as r (r.pib)}
-						<tr data-side={r.side} class:you={r.pib === me?.id} class:away={!r.where.online}>
-							<td class="num">{r.rank}</td>
-							<td>
-								<a href="/trainer/{r.pib}"><i class="side"></i><b>{r.name}</b></a>
-								<small>{r.title}</small>
-							</td>
-							<td class="wide"><small>{whereLine(r.where, now)}</small></td>
-							<td class="wide">
-								{#each r.party as m, i (i)}<i class="dot" style:background={tierColour[m.tier]} title="No. {m.dex} · Lv {m.level} · {m.tier}"></i>{/each}
-							</td>
-							<td class="num">{r.badges}</td>
-							<td class="num">{r.dex}</td>
-							<td class="num">{r.turf.toFixed(0)}</td>
-							<td class="num score">{sort === 'score' ? r.score : value(r)}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr><th>#</th><th>Trainer</th><th class="wide">Where</th><th class="wide">Party</th><th>Badges</th><th>Dex</th><th>Turf</th><th>Score</th></tr>
+					</thead>
+					<tbody>
+						{#each rows as r (r.pib)}
+							<tr data-side={r.side} class:you={r.pib === me?.id} class:away={!r.where.online}>
+								<td class="num muted">{r.rank}</td>
+								<td>
+									<a href="/trainer/{r.pib}"><i class="side"></i><b>{r.name}</b></a>
+									<small>{r.title}</small>
+								</td>
+								<td class="wide"><small>{whereLine(r.where, now)}</small></td>
+								<td class="wide">
+									{#each r.party as m, i (i)}<i class="dot" style:background={tierColour[m.tier]} title="No. {m.dex} · Lv {m.level} · {m.tier}"></i>{/each}
+								</td>
+								<td class="num">{r.badges}</td>
+								<td class="num">{r.dex}</td>
+								<td class="num">{r.turf.toFixed(0)}</td>
+								<td class="num score">{sort === 'score' ? r.score : value(r)}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
 		{/if}
 	{:catch e}
 		<p class="down" role="alert">{e.message}</p>
@@ -101,59 +111,80 @@
 	header {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-end;
+		justify-content: space-between;
 		gap: 1rem;
 	}
-	header h1 {
-		margin: 0 auto 0 0;
+	.title p {
+		margin: 0.3rem 0 0;
+		font-size: 0.9rem;
 	}
-	.tabs,
-	.chips {
+	.controls {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
+		gap: 0.6rem;
+		align-items: center;
 	}
-	.tabs button[aria-selected='true'],
-	.chip[aria-pressed='true'] {
-		background: var(--text);
-		color: var(--bg);
+	.empty {
+		text-align: center;
+		padding: 2.5rem 1.5rem;
 	}
-	.chip {
-		border: 0;
-		cursor: pointer;
-		min-height: 0;
+	.empty p {
+		margin: 0;
 	}
 	.podium {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 		gap: 1rem;
+		align-items: end;
+	}
+	.podium.three {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 1fr);
+	}
+	.podium.three .rank-1 {
+		order: 2;
+	}
+	.podium.three .rank-2 {
+		order: 1;
+	}
+	.podium.three .rank-3 {
+		order: 3;
 	}
 	.podium a {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.4rem;
-		padding: 1.25rem 1rem;
-		border-radius: 18px;
-		background: var(--accent-deep);
+		gap: 0.45rem;
+		padding: 1.35rem 1rem;
+		border-radius: 14px;
 		color: var(--text);
 		text-decoration: none;
 		text-align: center;
+		transition: transform 140ms ease;
 	}
-	.podium li.you a {
-		box-shadow: inset 0 0 0 2px var(--accent);
+	.podium.three .rank-1 a {
+		padding: 1.75rem 1.25rem;
+	}
+	.podium a:hover {
+		transform: translateY(-2px);
+	}
+	.podium b {
+		font-size: 1rem;
 	}
 	.podium small {
-		color: var(--accent-tint);
+		color: var(--muted);
+		font-size: 0.8rem;
 	}
-	.rank {
-		color: var(--accent);
+	.rank-badge {
+		color: var(--m-hi);
 	}
 	.big {
-		font-size: 1.75rem;
+		font-size: 1.85rem;
+		color: var(--accent-tint);
 	}
 	.avatar {
 		width: 48px;
@@ -165,6 +196,12 @@
 		color: var(--accent-ink);
 		font-weight: 700;
 	}
+	.table-wrap {
+		background: var(--panel);
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		overflow: hidden;
+	}
 	table {
 		width: 100%;
 		border-collapse: collapse;
@@ -172,23 +209,29 @@
 	th {
 		text-align: left;
 		font-family: var(--font-label);
-		font-size: 0.75rem;
+		font-size: 0.7rem;
 		font-weight: 400;
+		text-transform: uppercase;
 		color: var(--muted);
-		padding: 0.5rem;
+		padding: 0.75rem 0.9rem;
+		background: var(--sunk);
 	}
 	td {
-		padding: 0.6rem 0.5rem;
+		padding: 0.75rem 0.9rem;
 		border-top: 1px solid var(--rule);
 		vertical-align: middle;
 	}
 	td small {
 		display: block;
 		color: var(--muted);
+		font-size: 0.8rem;
 	}
 	td a {
 		color: var(--text);
 		text-decoration: none;
+	}
+	td a:hover {
+		text-decoration: underline;
 	}
 	/* Away: greyed, not faded (opacity 0.6 took text under 4.5:1); the side bar and dots fade. */
 	tr.away td,
@@ -198,15 +241,16 @@
 	}
 	tr.away .side,
 	tr.away .dot {
-		opacity: 0.6;
+		opacity: 0.55;
 	}
 	tr.you {
-		background: var(--accent-deep);
+		background: var(--accent-soft);
 	}
 	.side {
 		display: inline-block;
 		width: 4px;
 		height: 1em;
+		border-radius: 2px;
 		margin-right: 0.5rem;
 		vertical-align: middle;
 		background: var(--accent);
@@ -219,12 +263,18 @@
 		border-radius: 50%;
 	}
 	.score {
-		color: var(--accent);
-		font-size: 1.1rem;
+		color: var(--accent-tint);
+		font-size: 1.05rem;
 	}
 	@media (max-width: 767px) {
-		.podium {
+		.podium,
+		.podium.three {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.podium.three .rank-1,
+		.podium.three .rank-2,
+		.podium.three .rank-3 {
+			order: 0;
 		}
 		.wide,
 		th:nth-child(5),

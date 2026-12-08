@@ -196,24 +196,41 @@
 	/* The map: one cell per grid square, coloured by holder. */
 	.map-wrap {
 		position: relative;
+		padding: 14px;
+		border-radius: 14px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 	}
 	.map {
 		display: grid;
 		grid-template-columns: repeat(var(--w), 1fr);
-		gap: 2px;
+		gap: 3px;
 	}
 	.cell {
 		position: relative;
 		display: block;
 		aspect-ratio: 1;
-		border-radius: 22%;
+		border-radius: 4px;
+		transition: transform 120ms ease, filter 120ms ease;
+	}
+	a.cell:hover {
+		transform: scale(1.12);
+		filter: brightness(1.18);
+		z-index: 2;
 	}
 	.cell.none {
-		background: var(--empty);
-		border-radius: 12%;
+		background: var(--sunk);
+		border-radius: 3px;
+		opacity: 0.55;
 	}
 	.cell.nobody {
 		background: var(--nobody);
+	}
+	.cell.nobody.home-aqua {
+		background: #1d2f3c;
+	}
+	.cell.nobody.home-magma {
+		background: #2f2825;
 	}
 	.cell.magma {
 		background: var(--magma);
@@ -224,7 +241,7 @@
 	.cell.contested {
 		background: repeating-linear-gradient(45deg, var(--magma) 0 3px, var(--aqua) 3px 6px);
 	}
-	/* Home ground: a dot in the bonus side's colour, ringed in ink so it reads on any holder colour. */
+	/* Subtle home-ground indicator (replaces distracting polka dots): thin corner accent bar. */
 	.home-aqua,
 	.home-magma {
 		position: relative;
@@ -233,18 +250,18 @@
 	.home-magma::after {
 		content: '';
 		position: absolute;
-		top: 15%;
-		left: 15%;
-		width: 30%;
-		height: 30%;
+		top: 2px;
+		left: 2px;
+		width: 4px;
+		height: 4px;
 		border-radius: 50%;
-		box-shadow: 0 0 0 1px var(--bg);
+		opacity: 0.7;
 	}
 	.home-aqua::after {
-		background: var(--aqua);
+		background: var(--aqua-tint);
 	}
 	.home-magma::after {
-		background: var(--magma);
+		background: var(--magma-tint);
 	}
 	/* Turf weather: bottom-right, so the home-ground dot (top-left) stays clear. */
 	.cell .wx {
@@ -339,29 +356,36 @@
 		font-size: 2rem;
 	}
 	.score .label {
-		color: #686870;
+		color: var(--muted);
 	}
 	.m,
 	.lead.magma {
-		color: var(--magma-shade);
+		color: var(--magma-tint);
 	}
-	.a {
-		color: var(--aqua-shade);
-	}
+	.a,
 	.lead.aqua {
-		color: #0b6a8c;
+		color: var(--aqua-tint);
 	}
 	.small {
 		font-size: 0.85rem;
-		color: #686870;
+		color: var(--muted);
 	}
 	.rows a {
 		display: flex;
 		justify-content: space-between;
 		gap: 1rem;
-		padding: 8px 0;
-		border-bottom: 1px solid #e0e0d8;
+		padding: 9px 0;
+		border-bottom: 1px solid var(--rule);
 		text-decoration: none;
+	}
+	.rows a:hover {
+		color: var(--accent-tint);
+	}
+	.how {
+		padding: 1.1rem 1.25rem;
+		border-radius: 14px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 	}
 	.how p,
 	.how ul {

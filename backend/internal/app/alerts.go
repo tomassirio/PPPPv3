@@ -50,9 +50,7 @@ func mentionText(kind, from, ch, text string) (alerts.Kind, string) {
 }
 
 // mentionAlerts feeds chat.Service.OnPing (social plan 2): pib gets a dm or mention alert for line id.
-// Plain types so app needs no chat import yet; once chat merges, with ping := mentionAlerts(alertsSvc):
-//
-//	chatSvc.OnPing = func(ctx context.Context, pib int64, kind string, l chat.Line) { ping(ctx, pib, kind, l.From.Handle, string(l.Ch), l.Text, l.ID) }
+// brain.go wires it.
 func mentionAlerts(as *alerts.Service) func(ctx context.Context, pib int64, kind, from, ch, text string, id int64) {
 	return func(ctx context.Context, pib int64, kind, from, ch, text string, id int64) {
 		k, t := mentionText(kind, from, ch, text)

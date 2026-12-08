@@ -9,6 +9,13 @@
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { gameName, played, sideName } from '#lib/names.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
+	import { live } from '#lib/live.svelte.ts';
+	import { onTile } from '#lib/ground.ts';
+	import { HoldA } from '#lib/hold.ts';
+	import NoteGlows from '#lib/NoteGlows.svelte';
+	import GroundBox from '#lib/GroundBox.svelte';
+	import NoteEntry from '#lib/NoteEntry.svelte';
+	import Composer from '#lib/Composer.svelte';
 
 	let canvas: HTMLCanvasElement;
 	let status = $state<'connecting' | 'playing' | 'restarting' | 'closed'>('connecting');
@@ -34,16 +41,50 @@
 	}
 	const drop = (id: number) => (toasts = toasts.filter((t) => t.id !== id));
 
+	function send(b: Button, down: boolean) {
+		if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ b, d: down }));
+	}
+
+	// Notes (social spec, "The box", "The composer"): what lies on your tile shows in the box, which R
+	// focuses; holding A while free opens the composer, which takes every key until it closes.
+	let composing = $state(false);
+	let composer: Composer | undefined = $state();
+	let box: GroundBox | undefined = $state();
+	let boxFocus = $state(false);
+	let admin = $state(false);
+	const you = $derived(live.here?.you);
+	const notesHere = $derived(you ? onTile(live.ground.notes, you).toSorted((a, b) => +(a.scope === 'team') - +(b.scope === 'team')) : []);
+	const boxOpen = $derived(!!you?.ow && !!you.free && !composing && notesHere.length > 0);
+	$effect(() => {
+		if (!boxOpen) boxFocus = false; // walking off the tile closes it
+	});
+	const holdA = new HoldA(
+		() => !!(live.here?.you.ow && live.here.you.free),
+		() => {
+			send('a', false); // the game sees A let go and gets no keys until the composer closes
+			composing = true;
+		}
+	);
+	function noteLeft() {
+		composing = false;
+		toast('Note left');
+	}
+
 	function press(b: Button, down: boolean) {
 		speaker.start(); // sound may start only from a gesture
-		if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ b, d: down }));
+		if (composing) return void (down && composer?.button(b));
+		if (boxFocus) return void (down && box?.button(b));
+		if (b === 'r' && boxOpen) return void (down && (boxFocus = true)); // R does nothing in Hoenn's overworld
+		holdA.press(b, down);
+		send(b, down);
 	}
 
 	// Space toggles fast mode (the console runs 4 frames a tick); it is always off on a fresh socket.
 	let fast = $state(false);
 	function setFast(on: boolean) {
 		fast = on;
-		press('fast', on);
+		speaker.start();
+		send('fast', on);
 	}
 
 	function connect() {
@@ -101,6 +142,7 @@
 		let gone = false;
 		loadToday();
 		loadProgress();
+		brain.me().then((p) => (admin = p?.role === 'admin'), () => {});
 		// No run yet: there is no Game Boy to play; pick a side first. Connect only once there is one.
 		brain.run().then((r) => {
 			if (gone) return;
@@ -115,9 +157,9 @@
 			}
 		});
 		const poll = setInterval(loadProgress, 30_000);
-		const offKeys = listenKeyboard(press);
+		const offKeys = listenKeyboard((b, down) => composing || press(b, down)); // the composer reads the keyboard itself
 		const space = (e: KeyboardEvent) => {
-			if (e.code !== 'Space' || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest?.('a, input, dialog, button:not(.pad button)')) return;
+			if (e.code !== 'Space' || composing || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest?.('a, input, dialog, button:not(.pad button)')) return;
 			e.preventDefault();
 			if (!e.repeat) setFast(!fast);
 		};
@@ -160,11 +202,19 @@
 		<div class="gba">
 			<span class="deco deco-dpad" aria-hidden="true"></span>
 			<div class="bezel">
-				<!-- Stacking inside .screen bottom up: canvas, turf tint, ghosts, fast badge, overlay, toasts, today. Keep it. -->
+				<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (stains, then note glows), ghosts, the box,
+				     the composer, fast badge, overlay, toasts, today. Keep it. -->
 				<div class="screen">
 					<canvas bind:this={canvas} width={W} height={H}></canvas>
 					<div class="tint {tintColour}" class:on={tint !== null} aria-hidden="true"></div>
+					<NoteGlows />
 					<Ghosts />
+					{#if boxOpen}
+						<GroundBox bind:this={box} bind:focused={boxFocus}>
+							{#each notesHere as n (n.id)}<NoteEntry note={n} {admin} />{/each}
+						</GroundBox>
+					{/if}
+					{#if composing}<Composer bind:this={composer} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
 					{#if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
 					{#if status !== 'playing'}
 						<div class="overlay">
@@ -214,7 +264,7 @@
 			</div>
 		</div>
 
-		<p class="help muted">Arrows · Z = A · X = B · Enter = Start · Backspace = Select · A/S = L/R · Space = fast · or a gamepad</p>
+		<p class="help muted">Arrows · Z = A · X = B · Enter = Start · Backspace = Select · A/S = L/R · Space = fast · hold Z = leave a note · S = pick in a note box · or a gamepad</p>
 	</div>
 
 	<aside class="side">
@@ -318,6 +368,7 @@
 	.screen {
 		--tint-strength: 0.18; /* how strongly the holder's colour washes over the game */
 		position: relative;
+		container-type: inline-size; /* the box and the composer size their text from it (cqw) */
 		/* 3:2, as wide as the space beside the rail and the side panel allows, never taller than the window. */
 		width: min(calc(100cqi - var(--w)), calc((100dvh - var(--h)) * 1.5));
 		min-width: 240px;

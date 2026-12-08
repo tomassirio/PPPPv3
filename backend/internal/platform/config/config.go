@@ -17,6 +17,7 @@ type Config struct {
 	GoogleClientSecret string   // PPPP_GOOGLE_CLIENT_SECRET
 	Admins             []string // PPPP_ADMINS, comma-separated emails made admins at start
 	DevLogin           bool     // PPPP_DEV_LOGIN=true: /api/v1/auth/dev signs in as anyone. Never in production.
+	DevTools           bool     // PPPP_DEV_TOOLS=true: /api/v1/dev/... (fake ghosts). Never in production.
 	DataDir            string   // PPPP_DATA_DIR: ROMs (brain), saves and states (worker)
 	WorkerSecret       string   // PPPP_WORKER_SECRET, the workers' key to the brain; empty: the brain runs its own
 	TurfTick           string   // PPPP_TURF_TICK, the daily turf tick's time of day (HH:MM)
@@ -34,6 +35,7 @@ func FromEnv() (Config, error) {
 		GoogleClientSecret: os.Getenv("PPPP_GOOGLE_CLIENT_SECRET"),
 		Admins:             strings.Split(os.Getenv("PPPP_ADMINS"), ","),
 		DevLogin:           os.Getenv("PPPP_DEV_LOGIN") == "true",
+		DevTools:           os.Getenv("PPPP_DEV_TOOLS") == "true",
 		DataDir:            env("PPPP_DATA_DIR", "data"),
 		WorkerSecret:       os.Getenv("PPPP_WORKER_SECRET"),
 		TurfTick:           env("PPPP_TURF_TICK", "21:00"),

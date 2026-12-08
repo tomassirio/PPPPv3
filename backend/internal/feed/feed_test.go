@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -43,6 +44,21 @@ func TestRecordAndProgress(t *testing.T) {
 	}
 	if es, err := s.Events(ctx, run); err != nil || len(es) != 1 || es[0].Kind != "badge" {
 		t.Fatalf("events = %+v %v", es, err)
+	}
+	catch := []gen3.Event{{Kind: "seen", Data: map[string]any{"dex": 25}}, {Kind: "catch", Data: map[string]any{"dex": 25}}}
+	if err := s.Record(ctx, run, snap, catch); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Record(ctx, run, snap, catch[1:]); err != nil { // a soft reset catches it again
+		t.Fatal(err)
+	}
+	seen, caught, err := s.Firsts(ctx, run)
+	if err != nil || len(seen) != 1 || len(caught) != 1 || seen[25].IsZero() || caught[25].After(time.Now()) {
+		t.Fatalf("firsts = %v %v %v", seen, caught, err)
+	}
+	var latest time.Time
+	if err := db.QueryRow(ctx, "SELECT max(at) FROM game_events WHERE kind = 'catch'").Scan(&latest); err != nil || !caught[25].Before(latest) {
+		t.Fatalf("first catch %v is not the earliest (latest %v): %v", caught[25], latest, err)
 	}
 
 	h := feed.Handlers{S: s, RunOf: func(context.Context) (int64, bool) { return run, true }}

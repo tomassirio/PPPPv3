@@ -39,6 +39,25 @@ func (h *Hub) Send(pib int64, v any) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.queue(pib, b)
+}
+
+// Broadcast queues v, as JSON, for every open socket: news for everyone on the site, as Send.
+func (h *Hub) Broadcast(v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		slog.Error("live: message not encodable", "err", err)
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for pib := range h.socks {
+		h.queue(pib, b)
+	}
+}
+
+// queue hands b to pib's sockets, closing any that is full. h.mu is held.
+func (h *Hub) queue(pib int64, b []byte) {
 	for ch := range h.socks[pib] {
 		select {
 		case ch <- b:

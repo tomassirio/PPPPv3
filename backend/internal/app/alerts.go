@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
-	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -43,21 +42,22 @@ func flipAlerts(rs *runs.Service, as *alerts.Service) func(context.Context, gen3
 var chWord = map[string]string{"team": "Team", "all": "Everyone", "say": "Nearby"}
 
 // mentionText is a DM or mention alert: "ANA: rematch at 9?" or "CAMI mentioned you in Team".
-func mentionText(from, ch, text string) (alerts.Kind, string) {
-	if ch == "dm" {
+func mentionText(kind, from, ch, text string) (alerts.Kind, string) {
+	if kind == "dm" {
 		return alerts.DM, from + ": " + text
 	}
 	return alerts.Mention, from + " mentioned you in " + chWord[ch]
 }
 
-// mentionAlerts is chat.Service.OnMention (social plan 2): to gets a dm or mention alert for line id.
-func mentionAlerts(as *alerts.Service) func(to int64, from, ch, text string, id int64) {
-	return func(to int64, from, ch, text string, id int64) {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		kind, t := mentionText(from, ch, text)
-		if _, err := as.Add(ctx, to, kind, t, strconv.FormatInt(id, 10)); err != nil {
-			slog.Error("mention alert", "pib", to, "err", err)
+// mentionAlerts feeds chat.Service.OnPing (social plan 2): pib gets a dm or mention alert for line id.
+// Plain types so app needs no chat import yet; once chat merges, with ping := mentionAlerts(alertsSvc):
+//
+//	chatSvc.OnPing = func(ctx context.Context, pib int64, kind string, l chat.Line) { ping(ctx, pib, kind, l.From.Handle, string(l.Ch), l.Text, l.ID) }
+func mentionAlerts(as *alerts.Service) func(ctx context.Context, pib int64, kind, from, ch, text string, id int64) {
+	return func(ctx context.Context, pib int64, kind, from, ch, text string, id int64) {
+		k, t := mentionText(kind, from, ch, text)
+		if _, err := as.Add(ctx, pib, k, t, strconv.FormatInt(id, 10)); err != nil {
+			slog.Error("mention alert", "pib", pib, "err", err)
 		}
 	}
 }

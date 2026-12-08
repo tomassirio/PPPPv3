@@ -17,16 +17,16 @@ func TestAlertTexts(t *testing.T) {
 		t.Errorf("lost = %q", got)
 	}
 	for _, c := range []struct {
-		ch, text string
-		kind     alerts.Kind
-		want     string
+		kind, ch, text string
+		wantKind       alerts.Kind
+		want           string
 	}{
-		{"dm", "rematch at 9?", alerts.DM, "ANA: rematch at 9?"},
-		{"team", "@JO look", alerts.Mention, "ANA mentioned you in Team"},
-		{"all", "@all hi", alerts.Mention, "ANA mentioned you in Everyone"},
-		{"say", "@JO here", alerts.Mention, "ANA mentioned you in Nearby"},
+		{"dm", "dm", "rematch at 9?", alerts.DM, "ANA: rematch at 9?"},
+		{"mention", "team", "@JO look", alerts.Mention, "ANA mentioned you in Team"},
+		{"mention", "all", "@all hi", alerts.Mention, "ANA mentioned you in Everyone"},
+		{"mention", "say", "@JO here", alerts.Mention, "ANA mentioned you in Nearby"},
 	} {
-		if kind, got := mentionText("ANA", c.ch, c.text); kind != c.kind || got != c.want {
+		if kind, got := mentionText(c.kind, "ANA", c.ch, c.text); kind != c.wantKind || got != c.want {
 			t.Errorf("%s: %s %q", c.ch, kind, got)
 		}
 	}

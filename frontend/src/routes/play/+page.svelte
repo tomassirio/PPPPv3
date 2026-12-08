@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
 	import { playSocket, today as fetchToday, type Today, type Side } from '#lib/api.ts';
-	import { Frames, W, H } from '#lib/screen.ts';
+	import { Frames, W, H, streamBadge, type Status } from '#lib/screen.ts';
 	import { tintOf } from '#lib/tint.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
@@ -27,7 +27,10 @@
 	import Bubbles from '#lib/Bubbles.svelte';
 
 	let canvas: HTMLCanvasElement;
-	let status = $state<'connecting' | 'playing' | 'restarting' | 'closed'>('connecting');
+	let status = $state<Status>('connecting');
+	let lastData = Date.now(); // the last video or audio from the console
+	let quiet = $state(0); // ms since then, every second
+	const badge = $derived(streamBadge(status, quiet));
 	let closed = $state({ title: '', line: '' });
 	let ws: WebSocket | undefined;
 	const speaker = new Speaker();
@@ -161,6 +164,8 @@
 				return;
 			}
 			const msg = new Uint8Array(e.data);
+			lastData = Date.now();
+			if (quiet) quiet = 0;
 			if (msg[0] === 0x56 /* V */) {
 				status = 'playing';
 				chain = chain
@@ -207,6 +212,7 @@
 				closed = { title: 'Lost the connection', line: 'Check your network, then reconnect.' };
 			}
 		});
+		const stale = setInterval(() => (quiet = Date.now() - lastData), 1000);
 		const poll = setInterval(() => {
 			loadProgress();
 			loadWorld();
@@ -222,6 +228,7 @@
 		return () => {
 			gone = true;
 			clearInterval(poll);
+			clearInterval(stale);
 			offChat();
 			offKeys();
 			removeEventListener('keydown', space);
@@ -334,9 +341,7 @@
 
 			<div class="monitor-bar">
 				<div class="bar-left">
-					<span class="live-dot" class:on={status === 'playing'}>
-						<i></i>{status === 'playing' ? 'LIVE' : status === 'connecting' ? 'BOOT' : status === 'restarting' ? 'RESET' : 'OFF'}
-					</span>
+					{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
 					<button type="button" class="m-btn" class:on={fast} onclick={() => setFast(!fast)}>▶▶ 4× Fast</button>
 				</div>
 				<div class="bar-right">
@@ -686,13 +691,6 @@
 		height: 7px;
 		border-radius: 50%;
 		background: #e5a93b;
-	}
-	.live-dot.on {
-		color: var(--text-2);
-	}
-	.live-dot.on i {
-		background: #ef4444;
-		box-shadow: 0 0 8px #ef4444;
 	}
 	.m-btn {
 		display: inline-flex;

@@ -32,3 +32,12 @@ async function inflate(b: Uint8Array): Promise<ArrayBuffer> {
 	const stream = new Blob([b as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
 	return new Response(stream).arrayBuffer();
 }
+
+export type Status = 'connecting' | 'playing' | 'restarting' | 'closed';
+/** Quiet this long while playing (no video or audio, which comes every frame) and the stream is stale. */
+export const STALE_MS = 3000;
+/** The badge under the game: nothing while the stream flows, else what is wrong with it. */
+export function streamBadge(status: Status, quietMs: number): string | null {
+	if (status === 'playing') return quietMs > STALE_MS ? 'STALLED' : null;
+	return { connecting: 'CONNECTING', restarting: 'RESTARTING', closed: 'OFFLINE' }[status];
+}

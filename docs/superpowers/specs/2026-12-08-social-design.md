@@ -29,7 +29,8 @@ chat, ghosts, notes, bloodstains, mail and its ConfigMap of settings.
 - **Bloodstains** mark where a Pib blacked out, with a replay of the last 5 s; others react with
   v2's six faces.
 - **Footprints:** in the game, the tiles other Pibs walked show prints in **their side's colour**
-  (Magma red, Aqua blue), fading out over 6 h; the turf map also shows where the enemy has been
+  (Magma red, Aqua blue), shaped by how they moved (walking, running, a bike, a Mach Bike sprint, an
+  Acro Bike jump), fading out over 1 h; the turf map also shows where the enemy has been
   recently. A Pib may **go dark** for an hour, once every 24 hours: no footprints (in the game or on
   the turf map), everything else as usual.
 - **Moderation:** admins delete any line, note or stain and mute a Pib; a Pib deletes their own. No
@@ -90,9 +91,9 @@ with no key, and the link rooms (Cable Club colosseums, trade center, record cor
 Room), have no ghosts, notes or stains.
 
 **The stream.** While the console has a viewer, the worker reads SaveBlock1's first 8 bytes (`pos`,
-map group and number), `gMain.callback2` and `sLockFieldControls` every 250 ms (three peeks;
-Emerald's SaveBlock1 through `gSaveBlock1Ptr`), and sends a new link message `Where`
-`{run, map, x, y, ow, free}` when it changed, and every 10 s anyway. A Pib without a viewer sends
+map group and number), `gMain.callback2`, `sLockFieldControls` and the first 12 bytes of
+`gPlayerAvatar` every 250 ms (four peeks; Emerald's SaveBlock1 through `gSaveBlock1Ptr`), and sends a
+new link message `Where` `{run, map, x, y, ow, free, gait}` when it changed, and every 10 s anyway. A Pib without a viewer sends
 nothing and drops off the map after 30 s. The brain keeps the latest `Where` per Pib in memory (one
 brain; a restart costs 10 s of ghosts) and pushes to every Pib on that map the full list of who is
 there (a map holds a handful of Pibs; diffing is not worth it). A ghost may lag about 0.5 s behind;
@@ -318,7 +319,18 @@ stains, notes, ghosts, tags and bubbles, the box. Motion stops with `prefers-red
 | Stain mark | 16x16 on its tile, centred 12x8 splat | `--alert` at 0.8, a 1 px `--magma-shade` rim; no motion |
 | Ghost | 16x32, feet on its tile | the ROM sheet frame, opacity 0.75, as in Ghosts |
 | Name tag | 9 px tall over the head | as in Ghosts |
-| Footprints | 16x16 on its tile, two 4x6 prints side by side, turned the way the Pib walked | the walker's side colour (`--magma` / `--aqua`), opacity from 0.6 when fresh to 0.1 at the end of the window; under stains; no motion |
+| Footprints | 16x16 on its tile, turned the way the Pib moved; the mark depends on the gait (below) | the walker's side colour (`--magma` / `--aqua`), opacity from 0.6 when fresh to 0.1 at the end of the window (1 h); under stains; no motion |
+
+**Prints by gait** (drawn as small CSS/SVG shapes, not ROM art):
+
+| Gait | Mark on the tile |
+| --- | --- |
+| `walk` | two 4x6 shoe prints side by side |
+| `run` | two shoe prints, staggered and 2 px longer, with a 1 px dust dash behind each |
+| `bike` (Mach or Acro, normal speed) | one 2 px tyre line through the tile |
+| `mach` (Mach Bike at top speed) | a tyre line plus two thin speed streaks, the track 1 px wider |
+| `jump` (Acro Bike hop, side jump or turn jump) | a 6x6 ring where the wheels landed, no line into the tile |
+| `surf`, `dive` | no print |
 
 **In the game,** prints sit on tiles (see Footprints and going dark); your own are not drawn.
 **On `/turf`,** footprints are zones: the turf map draws two small prints (12x12 CSS px) at the zone
@@ -375,13 +387,19 @@ its message on the preview.
 - The recorder already gets each active report (`active`: a key in the last 5 minutes, every 30 s).
   For each, unless the Pib is dark, `ground` marks the zone (`gen3.ZoneOf`) for the Pib's side:
   Redis sorted set `foot:<side>`, member zone, score last seen.
-- `GET /api/v1/footprints` gives the **other** side's zones seen within `PPPP_FOOTPRINTS_WINDOW`
+- `GET /api/v1/footprints` (the turf map) gives the **other** side's zones seen within `PPPP_FOOTPRINTS_WINDOW`
   (6 h) with "last seen". Your own side's are not shown.
 - **Prints in the game.** `ground.Move` (positions, plan 1) records a print each time a Pib who is
   not dark steps onto a new tile in the overworld: Redis sorted set `steps:<MapKey>`, member
-  `x,y,side,dir,pib`, score the time; one per Pib and tile (a later step replaces it), trimmed to
-  the window and to the newest `PPPP_FOOTPRINTS_PER_MAP` (300). `dir` is the step's direction
-  (from the previous tile). `here` and every map change send the map's prints in the window, minus
+  `x,y,side,dir,gait,pib`, score the time; one per Pib and tile (a later step replaces it), trimmed to
+  `PPPP_STEPS_WINDOW` (1 h) and to the newest `PPPP_FOOTPRINTS_PER_MAP` (300). `dir` is the step's direction
+  (from the previous tile), `gait` comes with the `Where` (below). Gaits by `gPlayerAvatar`
+  (`flags`, `acroBikeState`, `bikeSpeed`; offsets and values from pret's `PlayerAvatar` and
+  `PLAYER_AVATAR_FLAG_*`, to be checked on both families): `SURFING`/`UNDERWATER` → none; `ACRO_BIKE`
+  with `acroBikeState` a hop or jump → `jump`; `MACH_BIKE` with `bikeSpeed` at its top → `mach`;
+  either bike → `bike`; `DASH` → `run`; else `walk`. A 250 ms read misses tiles at bike speed: when
+  the new tile is further than one step away in a straight line, the tiles between get the same gait
+  (`ponytail:` straight-line fill, a turn between reads leaves a gap). `here` and every map change send the map's prints in the window, minus
   the viewer's own; new prints on your map arrive on `/ws/live` as `{"t":"step",...}`, batched
   once a second. Both sides' prints are drawn, each in its own side's colour, so a Pib reads who
   passed by colour. `ponytail:` one Redis write per step per active Pib; batch per second if the Pi
@@ -408,6 +426,7 @@ on a change. Secrets stay in `ppppv3-backend-env` (sops in turing-pi-server), al
 | `PPPP_NOTES_PER_PIB`, `PPPP_NOTES_RETENTION` | 30, 1440h | ConfigMap |
 | `PPPP_STAINS_RETENTION`, `PPPP_STAINS_PER_PIB` | 168h, 10 | ConfigMap |
 | `PPPP_FOOTPRINTS_WINDOW` | 6h | ConfigMap |
+| `PPPP_STEPS_WINDOW` | 1h | ConfigMap |
 | `PPPP_FOOTPRINTS_PER_MAP` | 300 | ConfigMap |
 | `PPPP_DARK_FOR`, `PPPP_DARK_EVERY` | 1h, 24h | ConfigMap |
 | `PPPP_MAIL_ENABLED` | false in Go and `values-local.yaml`; true in `values.yaml` | ConfigMap |

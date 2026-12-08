@@ -51,7 +51,7 @@ where plan 1 carries them: `Where.Gait` and the previous tile in `ground`.
   Patches never touch the header.
 - **Gender from `gPlayerAvatar.gender` (offset 7)**, inside the 12 avatar bytes the spec already reads,
   not from SaveBlock2: four peeks a read (five on Emerald, whose SaveBlock1 pointer comes first).
-  `Snapshot` gains neither `Gender` nor `X, Y` in plan 1: `Where` carries them; plan 5 adds the
+  `Snapshot` gains no `X, Y` in plan 1 (the wave 2 review added `Gender`, read from SaveBlock2, for the emu test): `Where` carries them; plan 5 adds the
   blackout tile to `Snapshot` when it needs it.
 - **Map keys split at 15%.** Comparing pret's layouts byte for byte splits 127 maps, the main routes
   among them (a renumbered metatile here and there). The table splits a map when its size differs
@@ -3080,7 +3080,7 @@ each and open `/play` in both. Walk both onto the same town or route.
 Expected: each sees the other as a translucent Brendan or May with an uppercase name tag in the
 other's side colour; stepping turns and walks the ghost; walking away pins the tag to the edge with an
 arrow; entering a battle hides your own ghosts and keeps you on your tile in the other's view; closing
-one `/play` removes that ghost from the other within 30 s; DevTools → Network → WS shows one
+one `/play` removes that ghost from the other within ~35 s (30 s stale plus the 5 s sweep); DevTools → Network → WS shows one
 `/ws/live` per tab with `hello` then `here` frames.
 
 - [ ] **Step 3: Calibrate the feet**
@@ -3099,7 +3099,7 @@ git commit -m "play: ghost feet on their tile"
 
 With one console watched, run `top -l 5 -stats pid,command,cpu | grep pppp3` (macOS) for the brain
 and the console process, once as is and once with `/play` closed (no Where stream). Note both numbers
-in the PR body (the spec's open question 2: "three peeks every 250 ms per watched console on a Pi 4 ...
+in the PR body (the spec's open question 2: "four peeks (five on Emerald) every 250 ms per watched console, plus watchGame's, on a Pi 4 ...
 measure in plan 1").
 
 - [ ] **Step 5: Push and open the PR**

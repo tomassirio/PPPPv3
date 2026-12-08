@@ -1,6 +1,6 @@
 // Package ground is what Pibs share on the map: where each one stands (their console's Where
-// stream), their ghosts on other Pibs' screens, and the sprite sheets ghosts are drawn with, cut
-// from the cartridges. Notes, stains and footprints come with later plans.
+// stream), their ghosts on other Pibs' screens, the sprite sheets ghosts are drawn with, cut from
+// the cartridges, and the notes left on tiles (notes.go). Stains and footprints come with plan 5.
 package ground
 
 import (
@@ -72,8 +72,13 @@ type Service struct {
 	who map[int64]Who
 	at  map[int64]*spot
 
+	bots     int64         // dev ghosts made (dev.go)
+	stopBots chan struct{} // closed by ClearBots
+
 	smu    sync.Mutex
 	sheets map[string][]byte // PNG by cartridge sha1 and gender (sprites.go)
+
+	enter []func(pib int64, key string) // OnEnter: set while wiring, read only after
 }
 
 // New sends live messages through send (live.Hub.Send) and cuts sprite sheets from c's cartridges.
@@ -90,6 +95,7 @@ func (s *Service) Playing(pib int64, w Who) {
 	s.who[pib] = w
 	if sp, on := s.at[pib]; had && on && old != w { // a new side or handle shows without waiting for a step
 		s.push(sp.key)
+		s.Entered(pib, sp.key) // a new side reads other team notes
 	}
 }
 
@@ -126,6 +132,9 @@ func (s *Service) move(pib int64, w gen3.Where, now time.Time) {
 		s.push(old)
 	}
 	s.push(key)
+	if !had || old != key {
+		s.Entered(pib, key)
+	}
 	if key == "" {
 		s.send(pib, s.here(pib)) // on no map: their own overlay empties
 	}
@@ -203,4 +212,61 @@ func (s *Service) here(pib int64) Here {
 	}
 	slices.SortFunc(h.Pibs, func(a, b Ghost) int { return cmp.Compare(a.Pib, b.Pib) })
 	return h
+}
+
+// OnEnter adds f to what runs, each call in its own goroutine, when pib is shown map key: their
+// first position, a new map, a new side, or a new live socket (Entered). Things on the ground (notes;
+// stains in social plan 5) send their part of the live "ground" message from it. Call it while
+// wiring, before the brain serves.
+func (s *Service) OnEnter(f func(pib int64, key string)) { s.enter = append(s.enter, f) }
+
+// Entered runs the OnEnter hooks for pib on key; nothing on a map with no key. It never blocks.
+func (s *Service) Entered(pib int64, key string) {
+	if key == "" {
+		return
+	}
+	for _, f := range s.enter {
+		go f(pib, key)
+	}
+}
+
+// On is who stands on map key now, for pushing what changed there.
+func (s *Service) On(key string) map[int64]Who {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[int64]Who{}
+	for pib, sp := range s.at {
+		if key != "" && sp.key == key {
+			out[pib] = s.who[pib]
+		}
+	}
+	return out
+}
+
+// WhoIs is who pib's ghost is, once their play socket opened.
+func (s *Service) WhoIs(pib int64) (Who, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, ok := s.who[pib]
+	return w, ok
+}
+
+// Spot is a tile a Pib stands on, free in the overworld, on a map with a key.
+type Spot struct {
+	Map  string
+	X, Y int16
+	Who  Who
+}
+
+// Standing is where pib stands free right now: their latest Where (the worker sends each change
+// within 250 ms; the sweep drops a Pib silent for 30 s) is in the overworld, free, on a keyed map.
+// The brain's own record, never the client's: nothing is left from afar.
+func (s *Service) Standing(pib int64) (Spot, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sp := s.at[pib]
+	if sp == nil || sp.key == "" || !sp.w.OW || !sp.w.Free {
+		return Spot{}, false
+	}
+	return Spot{sp.key, sp.w.X, sp.w.Y, s.who[pib]}, true
 }

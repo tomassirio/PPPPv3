@@ -70,6 +70,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify)
 	hub := live.New()
 	groundSvc := ground.New(hub.Send, cartsSvc)
+	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
+	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts: the consoles' positions, pushed on /ws/live
 	secret, local := cfg.WorkerSecret, make(chan error, 1)
@@ -92,6 +94,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	}
 	if cfg.DevLogin {
 		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
+	}
+	if cfg.DevTools {
+		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
 	}
 
 	mux := routes(handlers{
@@ -118,7 +123,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			return cart, err
 		}, Secret: secret},
 		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc)),
-		ground: ground.Handlers{S: groundSvc},
+		ground: ground.Handlers{S: groundSvc, N: notesSvc, PibOf: pibOf, Admin: isAdmin},
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)
@@ -132,7 +137,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return p.Name
 			},
 		},
-		system: system{version: version, db: db, rdb: rdb},
+		system:   system{version: version, db: db, rdb: rdb},
+		devTools: cfg.DevTools,
 	})
 
 	// Cross-site requests that change things are refused (Sec-Fetch-Site / Origin): the CSRF guard.
@@ -220,4 +226,9 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64)
 	}
 	sum := sha1.Sum(rom)
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
+}
+
+func isAdmin(ctx context.Context) bool {
+	p, _ := auth.Current(ctx)
+	return p.Role == pibs.RoleAdmin
 }

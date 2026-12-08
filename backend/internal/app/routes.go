@@ -35,6 +35,8 @@ type handlers struct {
 	ground ground.Handlers
 	live   http.HandlerFunc
 	system system
+
+	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
 }
 
 // routes is the one table of every URL the brain serves, with the guard each sits behind.
@@ -80,6 +82,18 @@ func routes(h handlers) *http.ServeMux {
 	// The site-wide live socket (out only: hello, here) and the ghosts' sprite sheets
 	signedIn("GET /ws/live", h.live)
 	signedIn("GET /api/v1/sprites/{game}/{sheet}", h.ground.Sprite) // {sheet}: brendan.png or may.png
+
+	// Notes on the ground (the live socket's "ground" brings them)
+	signedIn("GET /api/v1/notes/words", h.ground.NoteWords)
+	signedIn("POST /api/v1/notes", h.ground.LeaveNote)          // {phrase, cat, word, conj?, phrase2?, cat2?, word2?, scope}
+	signedIn("DELETE /api/v1/notes/{id}", h.ground.RemoveNote)  // the author or an admin
+	signedIn("POST /api/v1/notes/{id}/good", h.ground.GoodNote) // not your own; again changes nothing
+
+	// Dev tools (PPPP_DEV_TOOLS=true only)
+	if h.devTools {
+		signedIn("POST /api/v1/dev/ghosts", h.ground.AddBot) // {game, gender, side, group, num, x, y, gait, walk}
+		signedIn("DELETE /api/v1/dev/ghosts", h.ground.ClearBots)
+	}
 
 	// Workers: in-cluster only (not proxied), behind PPPP_WORKER_SECRET
 	open("GET "+workerLink, h.play.Worker)

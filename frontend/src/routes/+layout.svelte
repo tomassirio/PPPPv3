@@ -36,6 +36,7 @@
 		{ href: '/play', label: 'Play', d: icons.play },
 		{ href: '/turf', label: 'Turf', d: icons.turf },
 		{ href: '/team', label: 'Team', d: icons.team },
+		{ href: '/settings', label: 'Settings', d: icons.settings },
 		...(pib?.role === 'admin' ? [{ href: '/admin', label: 'Admin', d: icons.admin }] : [])
 	]);
 	// /turf/littleroot lights Turf too.
@@ -55,7 +56,7 @@
 	{#each nav as it (it.href)}
 		<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined}>{@render icon(it.d)}<span>{it.label}</span></a>
 	{/each}
-	<!-- ponytail: Scores, Dex, Club, Live, Chat, Alerts and Settings get their slots with their items; no empty buttons until then. -->
+	<!-- ponytail: Scores, Dex, Club, Live and Alerts get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 {/snippet}
 
 {#snippet wordmark()}

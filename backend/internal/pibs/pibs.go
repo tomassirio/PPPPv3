@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -28,7 +30,12 @@ type Pib struct {
 	Name       string     `json:"name"`
 	Role       Role       `json:"role"`
 	DefectedAt *time.Time `json:"defectedAt,omitempty"` // last side switch: the Defector tag
+	Handle     string     `json:"handle"`               // for @mentions and name tags; unique, case-blind
+	MutedUntil *time.Time `json:"mutedUntil,omitempty"` // an admin's mute: no chat lines, no notes
 }
+
+// Muted says whether the Pib may not send lines or leave notes at now.
+func (p Pib) Muted(now time.Time) bool { return p.MutedUntil != nil && now.Before(*p.MutedUntil) }
 
 type AccessRequest struct {
 	Email     string    `json:"email"`
@@ -37,7 +44,11 @@ type AccessRequest struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-var ErrNotFound = errors.New("pib not found")
+var (
+	ErrNotFound    = errors.New("pib not found")
+	ErrBadHandle   = errors.New("a handle is 2 to 16 letters, digits or _")
+	ErrHandleTaken = errors.New("that handle is taken")
+)
 
 type Service struct{ db *pgxpool.Pool }
 
@@ -45,11 +56,11 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-const cols = "id, email, name, role, defected_at"
+const cols = "id, email, name, role, defected_at, handle, muted_until"
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Role, &p.DefectedAt)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -62,6 +73,44 @@ func (s *Service) ByID(ctx context.Context, id int64) (Pib, error) {
 
 func (s *Service) ByEmail(ctx context.Context, email string) (Pib, error) {
 	return scan(s.db.QueryRow(ctx, "SELECT "+cols+" FROM pibs WHERE email = $1", norm(email)))
+}
+
+// All is every Pib, by handle.
+func (s *Service) All(ctx context.Context) ([]Pib, error) {
+	rows, err := s.db.Query(ctx, "SELECT "+cols+" FROM pibs ORDER BY lower(handle)")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Pib, error) { return scan(r) })
+}
+
+var handleRe = regexp.MustCompile(`^[A-Za-z0-9_]{2,16}$`)
+
+// validHandle says whether h may be a handle: the shape, and not a mass mention's name.
+func validHandle(h string) bool {
+	return handleRe.MatchString(h) && !strings.EqualFold(h, "team") && !strings.EqualFold(h, "all")
+}
+
+// SetHandle changes a Pib's handle (new Pibs get one from their name, in the database).
+func (s *Service) SetHandle(ctx context.Context, id int64, handle string) (Pib, error) {
+	if !validHandle(handle) {
+		return Pib{}, ErrBadHandle
+	}
+	p, err := scan(s.db.QueryRow(ctx, "UPDATE pibs SET handle = $2 WHERE id = $1 RETURNING "+cols, id, handle))
+	if pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && pe.Code == "23505" {
+		return p, ErrHandleTaken
+	}
+	return p, err
+}
+
+// Mute keeps a Pib from sending lines and leaving notes for d from now; 0 lifts it.
+func (s *Service) Mute(ctx context.Context, id int64, d time.Duration) (Pib, error) {
+	var until *time.Time
+	if d > 0 {
+		t := time.Now().Add(d)
+		until = &t
+	}
+	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET muted_until = $2 WHERE id = $1 RETURNING "+cols, id, until))
 }
 
 // insertPib creates a Pib or returns the existing one with that email (the no-op update makes

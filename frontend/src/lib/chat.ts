@@ -1,0 +1,75 @@
+// Chat on the client (social spec, "Chat"): the slash commands, mention highlighting, the @ list and
+// which lines bubble. Pure, so node --test checks it; the server re-checks everything.
+
+export type Channel = 'team' | 'all' | 'dm' | 'say';
+/** What the composer sends: POST /api/v1/chat {ch, to, text}. to is a DM's receiver by handle. */
+export type Outgoing = { ch: Channel; to: string; text: string };
+
+/** Turns what the Pib typed into a line. /all, /team, /say and /dm @handle pick the channel; without
+ * one the line goes to the open tab's channel (ch, and to for a DM). */
+export function parseCommand(input: string, ch: Channel, to = ''): Outgoing | { error: string } {
+	const s = input.trim();
+	const m = /^\/(\w+)\s*([\s\S]*)$/.exec(s);
+	if (!m) return s ? { ch, to: ch === 'dm' ? to : '', text: s } : { error: 'Say something' };
+	const [, cmd, rest] = m;
+	let out: Outgoing;
+	if (cmd === 'all' || cmd === 'team' || cmd === 'say') out = { ch: cmd, to: '', text: rest.trim() };
+	else if (cmd === 'dm') {
+		const d = /^@?([A-Za-z0-9_]{2,16})(?:\s+([\s\S]*))?$/.exec(rest);
+		if (!d) return { error: 'Use /dm @handle your message' };
+		out = { ch: 'dm', to: d[1], text: (d[2] ?? '').trim() };
+	} else return { error: `No /${cmd}: try /all, /team, /say or /dm @handle` };
+	return out.text ? out : { error: 'Say something' };
+}
+
+/** A line's text in pieces, the @mentions marked (as the server reads them: @ and 2 to 16 letters,
+ * digits or _, alone in their word). */
+export function segments(text: string): { text: string; at: boolean }[] {
+	const out: { text: string; at: boolean }[] = [];
+	const re = /(?<![A-Za-z0-9_@])@[A-Za-z0-9_]{2,16}(?![A-Za-z0-9_@])/g;
+	let last = 0;
+	for (const m of text.matchAll(re)) {
+		if (m.index > last) out.push({ text: text.slice(last, m.index), at: false });
+		out.push({ text: m[0], at: true });
+		last = m.index + m[0].length;
+	}
+	if (last < text.length) out.push({ text: text.slice(last), at: false });
+	return out;
+}
+
+type Me = { handle: string; side: string | null };
+/** Whether a line names you: @you, @all, or @team from your side. Highlighting only; whether it
+ * pinged you (the mass-mention limit) is the server's line.mentions. */
+export function namesMe(text: string, fromSide: string | undefined | null, me: Me): boolean {
+	return segments(text).some(({ text: t, at }) => {
+		if (!at) return false;
+		const h = t.slice(1).toLowerCase();
+		return h === me.handle.toLowerCase() || h === 'all' || (h === 'team' && !!me.side && fromSide === me.side);
+	});
+}
+
+type Who = { handle: string };
+/** The @ list for what is typed: when the last word is @ and the start of a handle, the Pibs whose
+ * handle starts with it (and team, all), at most 6. */
+export function completions<P extends Who>(input: string, people: P[]): (P | { handle: 'team' | 'all' })[] {
+	const m = /(?:^|\s)@([A-Za-z0-9_]{0,16})$/.exec(input);
+	if (!m) return [];
+	const start = m[1].toLowerCase();
+	const mass = (['team', 'all'] as const).filter((h) => h.startsWith(start)).map((handle) => ({ handle }));
+	return [...people.filter((p) => p.handle.toLowerCase().startsWith(start)), ...mass].slice(0, 6);
+}
+
+/** input with its last word replaced by @handle and a space. */
+export function complete(input: string, handle: string): string {
+	return input.replace(/@[A-Za-z0-9_]{0,16}$/, `@${handle} `);
+}
+
+type LineLike = { ch: Channel; from: { pib: number }; to: { pib: number } | null; mentions: number[] };
+/** Where a live line shows on /play besides the panel: "edge" for a DM to you or a line that pinged
+ * you (the edge bubbles), "ghost" for anything else said by someone else (a bubble over their ghost,
+ * if they have one on your map), null for your own. */
+export function bubbleOf(l: LineLike, me: number): 'edge' | 'ghost' | null {
+	if (l.from.pib === me) return null;
+	if ((l.ch === 'dm' && l.to?.pib === me) || l.mentions.includes(me)) return 'edge';
+	return l.ch === 'dm' ? null : 'ghost';
+}

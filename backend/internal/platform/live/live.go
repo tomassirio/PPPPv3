@@ -49,6 +49,13 @@ func (h *Hub) Send(pib int64, v any) {
 	}
 }
 
+// Online says whether pib has a live socket open: a tab on the site.
+func (h *Hub) Online(pib int64) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.socks[pib]) > 0
+}
+
 func (h *Hub) join(pib int64) chan []byte {
 	ch := make(chan []byte, sockBuffer)
 	h.mu.Lock()

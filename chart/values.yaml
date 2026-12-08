@@ -14,6 +14,10 @@ brain:
   settings:
     PPPP_TURF_TICK: "21:00"                          # the daily turf tick, HH:MM...
     PPPP_TURF_TZ: America/Argentina/Buenos_Aires     # ...in this time zone
+    PPPP_CHAT_MAX_LEN: "300"                         # the longest chat line, in runes
+    PPPP_CHAT_EVERY: 1s                              # one line per Pib this often
+    PPPP_MASS_MENTION_EVERY: 10m                     # one @team or @all per Pib this often
+    PPPP_CHAT_RETENTION: 4320h                       # chat history kept 180 days; "0" keeps it forever
     PPPP_ALERTS_RETENTION: 720h                      # alerts kept this long (0 = forever)
     # Email alerts: a digest of unread alerts, opt-in per Pib, through Brevo's SMTP relay (STARTTLS).
     # The password is PPPP_MAIL_PASSWORD (a Brevo SMTP key) in secretName; never here.

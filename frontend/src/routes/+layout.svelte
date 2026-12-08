@@ -61,7 +61,7 @@
 			>{@render icon(it.d)}<span>{it.label}</span>{#if it.href === '/alerts' && live.unread}<b class="badge">{badge(live.unread)}</b>{/if}</a
 		>
 	{/each}
-	<!-- ponytail: Scores, Dex, Club, Live and Chat get their slots with their items; no empty buttons until then. -->
+	<!-- ponytail: Scores, Dex, Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 {/snippet}
 
 {#snippet wordmark()}

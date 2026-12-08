@@ -1,6 +1,8 @@
 <script lang="ts">
-	// Settings. Email alerts: a digest of unread alerts, at most one an hour, to the sign-in address.
+	// One section per setting (going dark joins with its plan). Email alerts: a digest of unread alerts,
+	// at most one an hour, to the sign-in address.
 	import * as brain from '#lib/api.ts';
+	import HandleForm from '#lib/HandleForm.svelte';
 
 	let pib = $state<brain.Pib | null>(null);
 	let error = $state('');
@@ -20,8 +22,9 @@
 	}
 </script>
 
-<main>
+<main class="settings">
 	<h1>Settings</h1>
+	<section class="win"><HandleForm /></section>
 	{#if pib}
 		<section>
 			<h2>Email</h2>
@@ -36,6 +39,11 @@
 </main>
 
 <style>
+	.settings {
+		display: flex;
+		flex-direction: column;
+		gap: 1.5rem;
+	}
 	section {
 		max-width: 40rem;
 	}

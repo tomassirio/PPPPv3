@@ -9,6 +9,8 @@
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { gameName, played, sideName } from '#lib/names.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
+	import Chat from '#lib/Chat.svelte';
+	import Bubbles from '#lib/Bubbles.svelte';
 
 	let canvas: HTMLCanvasElement;
 	let status = $state<'connecting' | 'playing' | 'restarting' | 'closed'>('connecting');
@@ -160,11 +162,12 @@
 		<div class="gba">
 			<span class="deco deco-dpad" aria-hidden="true"></span>
 			<div class="bezel">
-				<!-- Stacking inside .screen bottom up: canvas, turf tint, ghosts, fast badge, overlay, toasts, today. Keep it. -->
+				<!-- Stacking inside .screen bottom up: canvas, turf tint, ghosts, chat bubbles, fast badge, overlay, toasts, today. Keep it. -->
 				<div class="screen">
 					<canvas bind:this={canvas} width={W} height={H}></canvas>
 					<div class="tint {tintColour}" class:on={tint !== null} aria-hidden="true"></div>
 					<Ghosts />
+					<Bubbles />
 					{#if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
 					{#if status !== 'playing'}
 						<div class="overlay">
@@ -218,6 +221,7 @@
 	</div>
 
 	<aside class="side">
+		<Chat />
 		{#if progress}
 			<div class="trainer">
 				<span class="ring" style:--b={progress.badges}><span class="num">{progress.badges}</span></span>

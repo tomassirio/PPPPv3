@@ -8,6 +8,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/chat"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
@@ -35,6 +36,8 @@ type handlers struct {
 	turf   turf.Handlers
 	ground ground.Handlers
 	live   http.HandlerFunc
+	chat   chat.Handlers
+	me     pibs.Handlers
 	alerts alerts.Handlers
 	system system
 
@@ -96,6 +99,14 @@ func routes(h handlers) *http.ServeMux {
 		signedIn("DELETE /api/v1/dev/ghosts", h.ground.ClearBots)
 	}
 
+	// Chat (sending is HTTP; lines arrive on /ws/live)
+	signedIn("GET /api/v1/chat", h.chat.History)        // ?ch=team|all|dm&with=<pib>&before=<id>: 50, newest first
+	signedIn("GET /api/v1/chat/dms", h.chat.DMs)        // conversations: the other Pib and the last line
+	signedIn("POST /api/v1/chat", h.chat.Post)          // {"ch": "dm", "to": "JO", "text": "hi"} → 201 the line
+	signedIn("DELETE /api/v1/chat/{id}", h.chat.Delete) // own line, or any by an admin
+	signedIn("GET /api/v1/people", h.chat.People)       // every Pib: handle, name, side, online (@ list, DMs)
+	signedIn("PUT /api/v1/me/handle", h.me.SetHandle)   // {"handle": "JO"}
+
 	// Workers: in-cluster only (not proxied), behind PPPP_WORKER_SECRET
 	open("GET "+workerLink, h.play.Worker)
 
@@ -109,6 +120,7 @@ func routes(h handlers) *http.ServeMux {
 	admin("POST /api/v1/admin/consoles/{pib}/restart", h.fleet.Restart)
 	admin("GET /api/v1/admin/consoles/{pib}/snapshots", h.fleet.Snapshots) // of the Pib's current run, newest first
 	admin("POST /api/v1/admin/consoles/{pib}/snapshots/{stamp}/restore", h.fleet.Restore)
+	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute) // {"for": "10m" | "1h" | "24h" | "0"}
 
 	return mux
 }

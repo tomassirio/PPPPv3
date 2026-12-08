@@ -67,12 +67,19 @@ var nameChars = map[byte]string{
 	0xB3: "'", 0xB4: "'", 0xB5: "♂", 0xB6: "♀", 0xB8: ",", 0xBA: "/", 0xF0: ":",
 }
 
-// name decodes a fixed-length name field up to its 0xFF end.
+// name decodes a fixed-length name field up to its 0xFF end. A 0xFC control code and its argument
+// (R/S map section names break their line with one) read as a space.
 func name(b []byte) string {
 	var out strings.Builder
-	for _, c := range b {
+	for i := 0; i < len(b); i++ {
+		c := b[i]
 		if c == 0xFF {
 			break
+		}
+		if c == 0xFC {
+			out.WriteString(" ")
+			i++
+			continue
 		}
 		if s, ok := nameChars[c]; ok {
 			out.WriteString(s)
@@ -80,7 +87,7 @@ func name(b []byte) string {
 			out.WriteString(text([]byte{c}))
 		}
 	}
-	return strings.TrimSpace(out.String())
+	return strings.Join(strings.Fields(out.String()), " ")
 }
 
 // title turns the games' capitals into words: BULBASAUR → Bulbasaur, POKé BALL → Poké Ball,

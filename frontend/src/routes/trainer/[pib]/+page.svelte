@@ -9,6 +9,8 @@
 
 	const card = $derived(brain.trainer(Number(page.params.pib)));
 	let tab = $state<'party' | 'badges'>('party');
+	let names = $state<string[]>([]); // species names, National order: the Pokédex's
+	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 	const now = Date.now();
 </script>
 
@@ -52,11 +54,12 @@
 					{#if tab === 'party'}
 						<div class="party">
 							{#each c.party as m, i (i)}
-								<div class="mon">
+								<a class="mon" href="/dex?n={m.dex}">
 									<span class="tier" style:background={tierColour[m.tier]}>{m.tier}</span>
-									<b class="num">No. {m.dex}</b>
+									<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="64" height="64" loading="lazy" />
+									<b>{names[m.dex - 1] || `No. ${m.dex}`}</b>
 									<small>Lv {m.level}</small>
-								</div>
+								</a>
 							{:else}
 								<p class="muted">No Pokémon yet.</p>
 							{/each}
@@ -223,6 +226,15 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+		text-decoration: none;
+	}
+	.mon:hover {
+		border-color: var(--border-strong);
+	}
+	.mon img {
+		align-self: center;
+		width: 64px;
+		height: 64px;
 	}
 	.tier {
 		align-self: flex-start;

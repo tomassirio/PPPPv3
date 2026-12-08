@@ -1,5 +1,5 @@
 <script lang="ts">
-	// New alerts (and titles) as a two-bubble stack, top right, on every page (canvas NotifyDesk). A tap
+	// New alerts (titles, server-first catches) as a two-bubble stack, top right, on every page (canvas NotifyDesk). A tap
 	// opens the bell (a title: your trainer card).
 	import { page } from '$app/state';
 	import { live } from './live.svelte.ts';
@@ -10,7 +10,7 @@
 
 <div class="bubbles" aria-live="polite">
 	{#each shown as a (a.id)}
-		<a class="bubble {a.kind}" href={a.href}>{a.text}</a>
+		<a class="bubble {a.kind}" href={a.href} data-side={a.side}>{a.text}</a>
 	{/each}
 </div>
 
@@ -41,7 +41,8 @@
 	.bubble.flip {
 		border-color: var(--alert);
 	}
-	.bubble.title {
+	.bubble.title,
+	.bubble.dex {
 		border-color: var(--accent);
 	}
 	@keyframes pop {

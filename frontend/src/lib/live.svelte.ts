@@ -1,8 +1,9 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, type Alert, type Del, type Ground, type Hello, type Here, type Line } from './api.ts';
+import { alerts, liveSocket, type Alert, type Del, type DexFirst, type Ground, type Hello, type Here, type Line } from './api.ts';
 import { stack, type Bubble } from './alerts.ts';
+import { firstLine } from './dex.ts';
 import { mergeGround } from './ground.ts';
 
 class Live {
@@ -13,6 +14,8 @@ class Live {
 	#listeners = new Set<(m: Line | Del) => void>();
 	unread = $state(0);
 	bubbles = $state<Bubble[]>([]); // newest on top, two at most, 8 s each
+	/** Counts server-first catches since the tab opened: the Pokédex reads itself again when it moves. */
+	dexFirsts = $state(0);
 	#ws: WebSocket | undefined;
 	#on = false;
 	#wait = 1000;
@@ -73,6 +76,11 @@ class Live {
 			} else if (m?.t === 'title' && this.hello)
 				// a new title: no alert row, a bubble to your trainer card. Negative ids never meet an alert's.
 				this.#bubble({ id: -Date.now(), kind: 'title', text: `You are now ${m.title} (${m.grade})`, href: `/trainer/${this.hello.me.pib}` });
+			else if (m?.t === 'dex_first') {
+				const f: DexFirst = m; // everyone hears it; no alert row
+				this.dexFirsts++;
+				this.#bubble({ id: -Date.now(), kind: 'dex', text: firstLine(f), href: `/dex?n=${f.species}`, side: f.side });
+			}
 		};
 		ws.onclose = () => {
 			if (!this.#on || this.#ws !== ws) return;

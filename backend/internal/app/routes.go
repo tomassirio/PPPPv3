@@ -10,6 +10,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
+	"github.com/tomassirio/PPPPv3/backend/internal/dex"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
@@ -38,6 +39,7 @@ type handlers struct {
 	feed   feed.Handlers
 	turf   turf.Handlers
 	score  score.Handlers
+	dex    dex.Handlers
 	ground ground.Handlers
 	live   http.HandlerFunc
 	chat   chat.Handlers
@@ -85,6 +87,11 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/team", h.turf.Team)
 	signedIn("GET /api/v1/scoreboard", h.score.Board)    // ?side=magma|aqua&sort=score|points|badges|dex|turf|time
 	signedIn("GET /api/v1/trainers/{pib}", h.score.Card) // a trainer card
+
+	// The Pibs' Pokédex
+	signedIn("GET /api/v1/dex", h.dex.List)                 // every species, the firsts, the top first catchers
+	signedIn("GET /api/v1/dex/{n}", h.dex.Card)             // one species by National Dex number
+	signedIn("GET /api/v1/dex/sprite/{file}", h.dex.Sprite) // {file}: 359.png
 
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)

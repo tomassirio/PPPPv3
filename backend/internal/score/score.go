@@ -88,6 +88,9 @@ func (s *Service) tiersNow(ctx context.Context) *Tiers {
 	return &t
 }
 
+// Tiers is every species' tier as the Score counts it (the Pokédex shows them).
+func (s *Service) Tiers(ctx context.Context) Tiers { return *s.tiersNow(ctx) }
+
 // torn says whether a report looks like a torn memory read: too many of one kind of event.
 func torn(events []gen3.Event) bool {
 	n := map[string]int{}

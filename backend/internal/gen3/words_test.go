@@ -27,6 +27,10 @@ func TestName(t *testing.T) {
 	if got := name([]byte{0xC0, 0xBB, 0xCC, 0xC0, 0xBF, 0xCE, 0xBD, 0xC2, 0xB4, 0xBE, 0xFF}); got != "FARFETCH'D" {
 		t.Errorf("got %q", got)
 	}
+	// R/S map section names: "SOOTOPOLIS", a 0xFC control code and its argument, a space, "CITY".
+	if got := name([]byte{0xCD, 0xC9, 0xC9, 0xFC, 0x00, 0x00, 0xBD, 0xC3, 0xCE, 0xD3, 0xFF}); got != "SOO CITY" {
+		t.Errorf("got %q", got)
+	}
 }
 
 // TestWordsROMs reads the note words from every ROM in $PPPP_TEST_ROMS (never committed): the .sym

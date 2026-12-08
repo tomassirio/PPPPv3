@@ -21,6 +21,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/auth"
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
+	"github.com/tomassirio/PPPPv3/backend/internal/dex"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -89,6 +90,18 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	}
 	go turfSvc.Loop(ctx)
 	feedSvc := feed.New(db)
+	dexSvc := dex.New(db, runsSvc, pibsSvc, cartsSvc)
+	dexSvc.Firsts = feedSvc.Firsts // a Pib's first report: times from their game's events
+	dexSvc.Tiers = func(ctx context.Context) (t [387]dex.Tier) {
+		for i, x := range scoreSvc.Tiers(ctx) {
+			t[i] = dex.Tier{Letter: x.Letter, Points: x.Pts}
+		}
+		return t
+	}
+	dexSvc.OnFirst = func(f dex.First) { // a server-first catch: a toast for everyone on the site
+		hub.Broadcast(map[string]any{"t": "dex_first", "pib": f.Pib, "name": f.Name, "side": f.Side,
+			"species": f.Species, "speciesName": f.SpeciesName})
+	}
 	groundSvc := ground.New(hub.Send, cartsSvc)
 	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
 	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
@@ -106,7 +119,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		dark, err := marksSvc.Dark(ctx, pib)
 		return err != nil || dark // unknown: hidden
 	}
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID))
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID))
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
@@ -156,6 +169,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		}},
 		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf},
 		score: score.Handlers{S: scoreSvc},
+		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
 			if err == nil { // the play socket opens: ground learns who this Pib's ghost is
@@ -219,9 +233,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 
 // recorder stores progress and pays turf points off the consoles' path: a game never waits on
 // Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
-// its events are lost). Earnings are toasted to the Pib's play sockets; then marks has the report
-// (stains, footprints).
-func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.Service, notify func(pib int64, text string),
+// its events are lost). Earnings are toasted to the Pib's play sockets; the Score and the Pokédex
+// take it; then marks has the report (stains, footprints).
+func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, notify func(pib int64, text string),
 	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		run    int64
@@ -249,6 +263,9 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.S
 				}
 				if err := sc.Record(wctx, u.run, u.snap, u.events); err != nil {
 					slog.Error("score not recorded", "run", u.run, "events", len(u.events), "err", err) // the bests stay
+				}
+				if err := dx.Record(wctx, u.run, u.snap); err != nil {
+					slog.Error("pokédex not recorded", "run", u.run, "err", err) // the next report has it again
 				}
 				marks(wctx, u.run, u.snap, u.events, u.active)
 				cancel()

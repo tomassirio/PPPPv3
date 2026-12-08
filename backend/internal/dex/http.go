@@ -1,0 +1,71 @@
+package dex
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
+)
+
+// Handlers serve the Pokédex. Their URLs and guards are in app/routes.go.
+type Handlers struct {
+	S     *Service
+	PibOf func(context.Context) int64 // the signed-in Pib
+}
+
+// List serves the whole Pokédex.
+func (h Handlers) List(w http.ResponseWriter, r *http.Request) {
+	d, err := h.S.List(r.Context(), h.PibOf(r.Context()))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, d)
+}
+
+// Card serves /…/dex/{n}: one species, by National Dex number.
+func (h Handlers) Card(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.ParseUint(r.PathValue("n"), 10, 16)
+	if err != nil {
+		fail(w, ErrNoSpecies)
+		return
+	}
+	c, err := h.S.Card(r.Context(), h.PibOf(r.Context()), uint16(n))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, c)
+}
+
+// Sprite serves /…/dex/sprite/{file}: "359.png", a species' front sprite.
+func (h Handlers) Sprite(w http.ResponseWriter, r *http.Request) {
+	file, ok := strings.CutSuffix(r.PathValue("file"), ".png")
+	n, err := strconv.ParseUint(file, 10, 16)
+	if !ok || err != nil {
+		fail(w, ErrNoSpecies)
+		return
+	}
+	b, err := h.S.Sprite(r.Context(), uint16(n))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(b)
+}
+
+func fail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, ErrNoSpecies), errors.Is(err, ErrNoSprite), errors.Is(err, ErrUnseen):
+		web.Error(w, http.StatusNotFound, err.Error())
+	default:
+		slog.Error("dex", "err", err)
+		web.Error(w, http.StatusInternalServerError, "something went wrong")
+	}
+}

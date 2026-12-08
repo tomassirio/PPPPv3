@@ -72,6 +72,18 @@ func TestSlowSocketDropped(t *testing.T) {
 	}
 }
 
+// Broadcast reaches every Pib's sockets.
+func TestBroadcast(t *testing.T) {
+	h := New()
+	a, b := h.join(7), h.join(8)
+	h.Broadcast(map[string]string{"t": "dex_first"})
+	for _, ch := range []chan []byte{a, b} {
+		if got := string(<-ch); got != `{"t":"dex_first"}` {
+			t.Fatalf("got %s", got)
+		}
+	}
+}
+
 // A socket that fell behind is closed with TryAgainLater after what it had queued: the client
 // reconnects and starts again from hello.
 func TestHandlerFellBehind(t *testing.T) {

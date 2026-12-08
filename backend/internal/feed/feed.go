@@ -78,3 +78,26 @@ func (s *Service) Events(ctx context.Context, runID int64) ([]gen3.Event, error)
 		return e, r.Scan(&e.Kind, &e.Data)
 	})
 }
+
+// Firsts is when a run's game first reported each species seen and caught (its "seen" and "catch"
+// events), by National Dex number: the Pokédex's times from before it kept its own.
+func (s *Service) Firsts(ctx context.Context, runID int64) (seen, caught map[uint16]time.Time, err error) {
+	rows, err := s.db.Query(ctx, `SELECT kind, (payload->>'dex')::int, min(at) FROM game_events
+		WHERE run_id = $1 AND kind IN ('seen', 'catch') GROUP BY 1, 2`, runID)
+	if err != nil {
+		return nil, nil, err
+	}
+	seen, caught = map[uint16]time.Time{}, map[uint16]time.Time{}
+	var kind string
+	var dex int
+	var at time.Time
+	_, err = pgx.ForEachRow(rows, []any{&kind, &dex, &at}, func() error {
+		if kind == "seen" {
+			seen[uint16(dex)] = at
+		} else {
+			caught[uint16(dex)] = at
+		}
+		return nil
+	})
+	return seen, caught, err
+}

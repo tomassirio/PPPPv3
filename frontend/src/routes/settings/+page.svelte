@@ -7,14 +7,15 @@
 	brain.me().then((p) => (pib = p), (e) => (error = e.message));
 
 	async function toggle(e: Event) {
-		const on = (e.currentTarget as HTMLInputElement).checked;
+		const box = e.currentTarget as HTMLInputElement; // currentTarget is null once we await
+		const on = box.checked;
 		error = '';
 		try {
 			await brain.setEmailAlerts(on);
 			if (pib) pib.emailAlerts = on;
 		} catch (err) {
 			error = (err as Error).message;
-			(e.currentTarget as HTMLInputElement).checked = !on;
+			box.checked = !on;
 		}
 	}
 </script>

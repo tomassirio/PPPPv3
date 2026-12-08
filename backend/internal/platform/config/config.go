@@ -19,6 +19,8 @@ type Config struct {
 	DevLogin           bool     // PPPP_DEV_LOGIN=true: /api/v1/auth/dev signs in as anyone. Never in production.
 	DataDir            string   // PPPP_DATA_DIR: ROMs (brain), saves and states (worker)
 	WorkerSecret       string   // PPPP_WORKER_SECRET, the workers' key to the brain; empty: the brain runs its own
+	TurfTick           string   // PPPP_TURF_TICK, the daily turf tick's time of day (HH:MM)
+	TurfTZ             string   // PPPP_TURF_TZ, the time zone it is in
 	BrainURL           string   // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
 }
 
@@ -34,6 +36,8 @@ func FromEnv() (Config, error) {
 		DevLogin:           os.Getenv("PPPP_DEV_LOGIN") == "true",
 		DataDir:            env("PPPP_DATA_DIR", "data"),
 		WorkerSecret:       os.Getenv("PPPP_WORKER_SECRET"),
+		TurfTick:           env("PPPP_TURF_TICK", "21:00"),
+		TurfTZ:             env("PPPP_TURF_TZ", "America/Argentina/Buenos_Aires"),
 		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
 	}
 	if c.DatabaseURL == "" || c.RedisAddr == "" {

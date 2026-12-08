@@ -28,6 +28,15 @@ type Config struct {
 	BrainURL           string        // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
 	NotesPerPib        int           // PPPP_NOTES_PER_PIB: a Pib's newest notes kept, older ones go
 	NotesRetention     time.Duration // PPPP_NOTES_RETENTION: a note goes after this long
+
+	// Stains and footprints (social plan 5). Durations as time.ParseDuration reads them.
+	StainsFor     time.Duration // PPPP_STAINS_RETENTION, a bloodstain's life (168h)
+	StainsPerPib  int           // PPPP_STAINS_PER_PIB, a Pib's newest kept (10)
+	FootprintsFor time.Duration // PPPP_FOOTPRINTS_WINDOW, the turf map's enemy footprints (6h)
+	StepsFor      time.Duration // PPPP_STEPS_WINDOW, prints in the game, fading over it (1h)
+	StepsPerMap   int           // PPPP_FOOTPRINTS_PER_MAP, a map's newest prints kept (300)
+	DarkFor       time.Duration // PPPP_DARK_FOR, how long going dark hides a Pib (1h)
+	DarkEvery     time.Duration // PPPP_DARK_EVERY, how often a Pib may go dark (24h)
 }
 
 func FromEnv() (Config, error) {
@@ -60,7 +69,41 @@ func FromEnv() (Config, error) {
 	if c.DatabaseURL == "" || c.RedisAddr == "" {
 		return c, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty")
 	}
-	return c, nil
+	var bad []error
+	c.StainsFor = duration("PPPP_STAINS_RETENTION", 168*time.Hour, &bad)
+	c.StainsPerPib = number("PPPP_STAINS_PER_PIB", 10, &bad)
+	c.FootprintsFor = duration("PPPP_FOOTPRINTS_WINDOW", 6*time.Hour, &bad)
+	c.StepsFor = duration("PPPP_STEPS_WINDOW", time.Hour, &bad)
+	c.StepsPerMap = number("PPPP_FOOTPRINTS_PER_MAP", 300, &bad)
+	c.DarkFor = duration("PPPP_DARK_FOR", time.Hour, &bad)
+	c.DarkEvery = duration("PPPP_DARK_EVERY", 24*time.Hour, &bad)
+	return c, errors.Join(bad...)
+}
+
+// duration reads a positive time.ParseDuration value; a bad one is added to bad.
+func duration(key string, fallback time.Duration, bad *[]error) time.Duration {
+	v, ok := os.LookupEnv(key)
+	if !ok {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		*bad = append(*bad, fmt.Errorf("%s=%q: want a positive duration like 1h", key, v))
+	}
+	return d
+}
+
+// number reads a positive integer; a bad one is added to bad.
+func number(key string, fallback int, bad *[]error) int {
+	v, ok := os.LookupEnv(key)
+	if !ok {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		*bad = append(*bad, fmt.Errorf("%s=%q: want a positive whole number", key, v))
+	}
+	return n
 }
 
 func env(key, fallback string) string {

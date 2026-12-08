@@ -52,6 +52,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 	runsSvc := runs.New(db, cartsSvc, pibsSvc)
+	if err := turf.SetTick(cfg.TurfTick, cfg.TurfTZ); err != nil {
+		return err
+	}
 	turfSvc := turf.New(db, runsSvc, pibsSvc)
 	runsSvc.Strength = turfSvc.Strength
 	consoles := fleet.New()

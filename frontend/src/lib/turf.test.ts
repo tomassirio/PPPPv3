@@ -1,7 +1,7 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fightingOver, countdown, sparkline, weatherMark } from './turf.ts';
+import { fightingOver, countdown, sparkline, lead, claimed, said, weatherMark } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -35,4 +35,21 @@ test('weather mark: sun for Magma, rain for Aqua, none otherwise', () => {
 	assert.equal(weatherMark({ ...zone('b', 0, 1), weather: 'rain' }), '☂︎');
 	assert.equal(weatherMark(zone('c', 1, 1)), '');
 	assert.equal(weatherMark(undefined), '');
+});
+
+test('lead', () => {
+	assert.deepEqual(lead({ magma: 12.4, aqua: 10 }), { side: 'magma', text: 'Magma by 2' });
+	assert.deepEqual(lead({ magma: 1, aqua: 10 }), { side: 'aqua', text: 'Aqua by 9' });
+	assert.deepEqual(lead({ magma: 3.2, aqua: 3 }), { side: null, text: 'Tied' });
+});
+
+test('claimed', () => {
+	assert.equal(claimed({ magma: 13, aqua: 12 }), 52);
+	assert.equal(claimed({ magma: 0, aqua: 4 }), 0);
+	assert.equal(claimed({ magma: 0, aqua: 0 }), null);
+});
+
+test('said', () => {
+	assert.equal(said('trainer'), 'beat a trainer');
+	assert.equal(said('something new'), 'something new');
 });

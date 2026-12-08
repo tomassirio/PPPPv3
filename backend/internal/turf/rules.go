@@ -1,6 +1,7 @@
 package turf
 
 import (
+	"fmt"
 	"math"
 	"time"
 	_ "time/tzdata" // the brain's image has no zoneinfo
@@ -17,13 +18,36 @@ const (
 	presenceGap   = time.Minute // the most one report adds to a run's active time
 )
 
-var amsterdam = func() *time.Location {
-	l, err := time.LoadLocation("Europe/Amsterdam")
-	if err != nil {
+// The daily tick: tickHour:tickMin in zone. Set once at start by SetTick (PPPP_TURF_TICK, PPPP_TURF_TZ);
+// the defaults are 21:00 America/Argentina/Buenos_Aires.
+// ponytail: package-level, not safe to change while a Service runs; make it a Service field if it must.
+var (
+	zone              *time.Location
+	tickHour, tickMin int
+)
+
+func init() {
+	if err := SetTick("21:00", "America/Argentina/Buenos_Aires"); err != nil {
 		panic(err)
 	}
-	return l
-}()
+}
+
+// SetTick sets the tick's time of day ("15:04") and time zone (an IANA name).
+func SetTick(hhmm, tz string) error {
+	t, err := time.Parse("15:04", hhmm)
+	if err != nil {
+		return fmt.Errorf("PPPP_TURF_TICK %q: want HH:MM", hhmm)
+	}
+	l, err := time.LoadLocation(tz)
+	if err != nil {
+		return fmt.Errorf("PPPP_TURF_TZ: %w", err)
+	}
+	zone, tickHour, tickMin = l, t.Hour(), t.Minute()
+	return nil
+}
+
+// Zone is the time zone the tick and its days are in.
+func Zone() string { return zone.String() }
 
 // zones is gen3.Zones by id.
 var zones = func() map[string]gen3.Zone {
@@ -34,29 +58,31 @@ var zones = func() map[string]gen3.Zone {
 	return m
 }()
 
-func at20(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 20, 0, 0, 0, amsterdam) }
+func tickAt(y int, m time.Month, d int) time.Time {
+	return time.Date(y, m, d, tickHour, tickMin, 0, 0, zone)
+}
 
-// LastTick is the latest 20:00 Amsterdam at or before now.
+// LastTick is the latest tick at or before now.
 func LastTick(now time.Time) time.Time {
-	y, m, d := now.In(amsterdam).Date()
-	if t := at20(y, m, d); !t.After(now) {
+	y, m, d := now.In(zone).Date()
+	if t := tickAt(y, m, d); !t.After(now) {
 		return t
 	}
-	return at20(y, m, d-1)
+	return tickAt(y, m, d-1)
 }
 
 // NextTick is the tick the day after t's.
 func NextTick(t time.Time) time.Time {
-	y, m, d := t.In(amsterdam).Date()
-	return at20(y, m, d+1)
+	y, m, d := t.In(zone).Date()
+	return tickAt(y, m, d+1)
 }
 
 // weekStart is the last Sunday tick at or before now: the week runs Sunday tick to Sunday tick.
 func weekStart(now time.Time) time.Time {
 	t := LastTick(now)
-	for t.In(amsterdam).Weekday() != time.Sunday {
-		y, m, d := t.In(amsterdam).Date()
-		t = at20(y, m, d-1)
+	for t.In(zone).Weekday() != time.Sunday {
+		y, m, d := t.In(zone).Date()
+		t = tickAt(y, m, d-1)
 	}
 	return t
 }

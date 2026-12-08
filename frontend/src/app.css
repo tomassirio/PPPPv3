@@ -1,15 +1,57 @@
-/* Design tokens from the canvas (page "11 · Icons & type"). The full look arrives with the screens. */
+/* The look from the design canvas (boards "11 · Icons & type", AuditDesk, MotionDesk, EmptyStates).
+ * Rules: one .win per screen, no cards in cards, ink only where it means territory. */
 :root {
-	--ink: #0d0e17;
-	--paper: #f3f1ea;
+	--bg: #0d0e17;
+	--rail: #090a12;
+	--surface: #161827;
+	--raised: #1b1d2e;
+	--text: #f3f1ea;
+	--text-2: #b9bcd3;
 	--muted: #9ea3bf;
+	--border: #2a2d45;
 	--rule: #23263d;
+	--magma: #ff5a36;
+	--magma-tint: #ff8466;
+	--magma-shade: #c8361a;
+	--magma-deep: #2a0e0a;
+	--magma-ink: #1a0805;
+	--aqua: #22c7ff;
+	--aqua-tint: #5fd6ff;
+	--aqua-shade: #1592bd;
+	--aqua-deep: #07202b;
+	--aqua-ink: #04161e;
+	--contested: #f2c94c;
+	--contested-deep: #2b2410;
+	--nobody: #3a3e5c;
+	--empty: #121427;
 	--ok: #5be38a;
-	--down: #ff7a85;
-	--magma: #e2463a;
-	--aqua: #2f7fe0;
+	--alert: #ff4d5e;
+	/* The Pib's side, from [data-side] (the shell sets it); neutral before a run. */
+	--accent: var(--text);
+	--accent-tint: var(--text);
+	--accent-shade: var(--muted);
+	--accent-deep: var(--surface);
+	--accent-ink: var(--bg);
 	--font-display: 'Bungee', sans-serif;
 	--font-body: 'Inter', sans-serif;
+	--font-label: 'Silkscreen', monospace; /* things the game counts: zone names, states, times */
+	--font-num: 'Pixelify Sans', monospace; /* numbers and the game's voice */
+	/* Motion: fast in, slow out. */
+	--in: 150ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+[data-side='magma'] {
+	--accent: var(--magma);
+	--accent-tint: var(--magma-tint);
+	--accent-shade: var(--magma-shade);
+	--accent-deep: var(--magma-deep);
+	--accent-ink: var(--magma-ink);
+}
+[data-side='aqua'] {
+	--accent: var(--aqua);
+	--accent-tint: var(--aqua-tint);
+	--accent-shade: var(--aqua-shade);
+	--accent-deep: var(--aqua-deep);
+	--accent-ink: var(--aqua-ink);
 }
 
 /* The one viewport rule (v1 needed ten fixes): height from CSS units only, never measured in JS. */
@@ -18,55 +60,204 @@ body {
 	margin: 0;
 	min-height: 100svh;
 	min-height: 100dvh;
-	background: var(--ink);
-	color: var(--paper);
+	background: var(--bg);
+	color: var(--text);
 	font-family: var(--font-body);
 }
-
-/* Shared controls: 44px touch targets. */
-a {
-	color: var(--paper);
+main {
+	box-sizing: border-box;
+	padding: 2.25rem 2.5rem;
 }
+@media (max-width: 767px) {
+	main {
+		padding: 1rem;
+	}
+}
+a {
+	color: var(--text);
+}
+h1,
+h2 {
+	margin: 0;
+	font-weight: 400;
+}
+h1 {
+	font-family: var(--font-display);
+	font-size: clamp(2rem, 5vw, 3rem);
+	line-height: 1;
+}
+h2 {
+	font-family: var(--font-body);
+	font-weight: 700;
+	font-size: 0.95rem;
+}
+
+/* Controls: 44px touch targets, 40px with a mouse. */
 button,
 .button {
-	display: inline-block;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
 	box-sizing: border-box;
 	min-height: 44px;
-	padding: 0.6rem 1rem;
-	color: var(--paper);
+	padding: 0 1.1rem;
+	color: var(--text);
 	background: none;
-	border: 1px solid var(--rule);
-	border-radius: 6px;
+	border: 1px solid var(--border);
+	border-radius: 12px;
 	font: inherit;
+	font-size: 0.9rem;
 	text-decoration: none;
 	cursor: pointer;
+	transition: transform var(--in);
+}
+@media (pointer: fine) {
+	button,
+	.button {
+		min-height: 40px;
+	}
+}
+button:active:not(:disabled) {
+	transform: scale(0.97);
 }
 button:disabled {
 	opacity: 0.4;
 	cursor: default;
 }
-main {
-	max-width: 32rem;
-	margin: 0 auto;
-	padding: 4rem 1.5rem;
+.primary {
+	background: var(--accent);
+	color: var(--accent-ink);
+	border-color: transparent;
+	font-weight: 700;
 }
-h1,
-h2 {
-	font-family: var(--font-display);
-	font-weight: 400;
+.light {
+	background: var(--text);
+	color: var(--bg);
+	border-color: transparent;
+	font-weight: 700;
 }
+.pill {
+	border-radius: 999px;
+}
+
+/* Text */
 .muted {
 	color: var(--muted);
 }
-.ok {
-	color: var(--ok);
-}
 .down {
-	color: var(--down);
+	color: var(--alert);
 }
 .magma {
-	color: var(--magma);
+	color: var(--magma-tint);
 }
 .aqua {
+	color: var(--aqua-tint);
+}
+.label {
+	font-family: var(--font-label);
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+.num {
+	font-family: var(--font-num);
+	font-weight: 600;
+}
+.wordmark {
+	font-family: var(--font-display);
+}
+.wordmark .v {
+	color: var(--magma);
+}
+.wordmark .three {
 	color: var(--aqua);
+}
+
+/* A zone's or a side's state. */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.25rem 0.75rem;
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--text-2);
+	font-size: 0.8rem;
+	font-weight: 700;
+}
+.chip.magma {
+	background: var(--magma);
+	color: var(--magma-ink);
+}
+.chip.aqua {
+	background: var(--aqua);
+	color: var(--aqua-ink);
+}
+.chip.contested {
+	background: var(--contested-deep);
+	color: var(--contested);
+}
+
+/* Magma against Aqua: --m is Magma's share, 0–100. */
+.bar {
+	display: block;
+	height: 8px;
+	border-radius: 999px;
+	background: linear-gradient(90deg, var(--magma) calc(var(--m) * 1%), var(--aqua) 0);
+}
+
+/* Emerald's window: the one main window of a screen. Your own row gets .you and a ▶. */
+.win {
+	border: 24px solid transparent;
+	border-image: url('/ui/frame.png') 8 fill / 24px round;
+	image-rendering: pixelated;
+	color: #303030;
+}
+.win a {
+	color: #303030;
+}
+.win .you {
+	background: #f8e8a8;
+}
+@media (max-width: 767px) {
+	.win {
+		border-width: 16px;
+		border-image-width: 16px;
+	}
+}
+
+/* Pixel art: whole pixels only (sizes in multiples of the source). */
+.pi {
+	image-rendering: pixelated;
+}
+/* Animated team emblem: an 8-frame sheet; --s is the frame size (32, 64, 96 or 128px). */
+.emb {
+	--s: 64px;
+	display: inline-block;
+	flex-shrink: 0;
+	width: var(--s);
+	height: var(--s);
+	background-size: calc(var(--s) * 8) var(--s);
+	image-rendering: pixelated;
+	animation: emb 1.2s steps(8) infinite;
+}
+.emb.magma {
+	background-image: url('/ui/magma-sheet.png');
+}
+.emb.aqua {
+	background-image: url('/ui/aqua-sheet.png');
+}
+@keyframes emb {
+	to {
+		background-position: calc(var(--s) * -8) 0;
+	}
+}
+
+/* Reduced motion: nothing moves; components swap their entrances for plain fades. */
+@media (prefers-reduced-motion: reduce) {
+	.emb {
+		animation: none;
+	}
+	button:active:not(:disabled) {
+		transform: none;
+	}
 }

@@ -14,6 +14,14 @@ import (
 // FramePeriod is the GBA's: 280896 cycles a frame at 2^24 Hz (59.7275 fps).
 const FramePeriod = time.Second * 280896 / (1 << 24)
 
+// FastFrames is how many frames a tick runs in fast mode (the cap).
+const FastFrames = 4
+
+const fastBit = 1 << 15
+
+// split separates the GBA keys from the fast flag, so the game never sees bit 15.
+func split(keys uint16) (gba uint16, fast bool) { return keys &^ fastBit, keys&fastBit != 0 }
+
 // Run is the console process: it boots from Boot, Path and State (empty = fresh), answers Ready,
 // then plays one frame per FramePeriod, sending Video and Audio, until conn closes.
 func Run(conn io.ReadWriteCloser) error {
@@ -61,7 +69,7 @@ func Run(conn io.ReadWriteCloser) error {
 	enc := NewEncoder()
 	audio := make([]int16, 2048)
 	pcm := make([]byte, 0, 4096)
-	key, paused := true, false
+	key, paused, fast := true, false, false
 	tick := time.NewTicker(FramePeriod)
 	defer tick.Stop()
 	for {
@@ -73,7 +81,9 @@ func Run(conn io.ReadWriteCloser) error {
 			switch m.Kind {
 			case wire.Keys:
 				if len(m.Payload) == 2 {
-					core.SetKeys(binary.LittleEndian.Uint16(m.Payload))
+					var gba uint16
+					gba, fast = split(binary.LittleEndian.Uint16(m.Payload))
+					core.SetKeys(gba)
 				}
 			case wire.KeyFrame:
 				key = true
@@ -114,17 +124,25 @@ func Run(conn io.ReadWriteCloser) error {
 		if paused {
 			continue
 		}
-		core.RunFrame()
+		n := 1
+		if fast {
+			n = FastFrames
+		}
+		// Audio is drained every frame so it cannot pile up, but only the last frame's is sent.
+		// ponytail: fast-forward audio is the last frame only (choppy); resample it if players mind.
+		for i := 0; i < n; i++ {
+			core.RunFrame()
+			pcm = pcm[:0]
+			for _, s := range core.Audio(audio) {
+				pcm = binary.LittleEndian.AppendUint16(pcm, uint16(s))
+			}
+		}
 		if v := enc.Encode(core.Pixels(), key); v != nil {
 			if err := wire.Write(w, wire.Video, v); err != nil {
 				return err
 			}
 		}
 		key = false
-		pcm = pcm[:0]
-		for _, s := range core.Audio(audio) {
-			pcm = binary.LittleEndian.AppendUint16(pcm, uint16(s))
-		}
 		if err := wire.Write(w, wire.Audio, pcm); err != nil {
 			return err
 		}

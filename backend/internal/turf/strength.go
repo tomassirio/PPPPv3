@@ -22,7 +22,7 @@ type member struct {
 
 // members is every Pib who has reported, with their strength (badges × 10 + top party level +
 // 50 × v2 Trainer Score ÷ the best one) and whether they are active: they earned points on 3 or
-// more of the last 7 Amsterdam days.
+// more of the last 7 days (in the tick's zone).
 func (s *Service) members(ctx context.Context) ([]member, error) {
 	v2, err := s.pibs.V2Scores(ctx)
 	if err != nil {
@@ -33,9 +33,9 @@ func (s *Service) members(ctx context.Context) ([]member, error) {
 		best = max(best, v)
 	}
 	rows, err := s.db.Query(ctx, `SELECT p.pib_id, p.side, p.game, p.badges, p.top_level,
-			(SELECT count(DISTINCT (t.at AT TIME ZONE 'Europe/Amsterdam')::date) FROM turf_points t
+			(SELECT count(DISTINCT (t.at AT TIME ZONE $2)::date) FROM turf_points t
 			 WHERE t.pib_id = p.pib_id AND t.at > $1) >= 3
-		FROM turf_pibs p ORDER BY p.pib_id`, s.Now().Add(-7*24*time.Hour))
+		FROM turf_pibs p ORDER BY p.pib_id`, s.Now().Add(-7*24*time.Hour), Zone())
 	if err != nil {
 		return nil, err
 	}

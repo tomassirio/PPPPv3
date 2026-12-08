@@ -1,5 +1,5 @@
 // Turf page logic, kept out of the components so node --test can reach it.
-import type { Zone } from './api.ts';
+import type { Side, Zone } from './api.ts';
 
 /** The n zones closest to flipping: points on both sides, nearest to 50% first. */
 export function fightingOver(zones: Zone[], n = 5): Zone[] {
@@ -34,3 +34,22 @@ export function sparkline(shares: number[], w: number, h: number): string {
 export function weatherMark(z: Zone | undefined): string {
 	return z?.weather === 'sun' ? '☀︎' : z?.weather === 'rain' ? '☂︎' : '';
 }
+
+/** Who leads a zone on points, as the lists say it: "Magma by 2", "Aqua by 9", "Tied". */
+export function lead(z: Pick<Zone, 'magma' | 'aqua'>): { side: Side | null; text: string } {
+	const d = Math.round(z.magma - z.aqua);
+	if (d === 0) return { side: null, text: 'Tied' };
+	return d > 0 ? { side: 'magma', text: `Magma by ${d}` } : { side: 'aqua', text: `Aqua by ${-d}` };
+}
+
+/** Magma's share of the zones either side holds, 0–100; null while nobody holds any. */
+export function claimed(held: Record<Side, number>): number | null {
+	const all = held.magma + held.aqua;
+	return all ? Math.round((held.magma * 100) / all) : null;
+}
+
+/** An earning's source as the live log says it. */
+export const said = (source: string) =>
+	({ catch: 'caught Pokémon', trainer: 'beat a trainer', badge: 'won a badge', blackout: 'blacked out', presence: 'was around' })[
+		source
+	] ?? source;

@@ -48,3 +48,9 @@ export const zoneIds = [
 
 /** The grid as zone ids: grid[y][x], undefined where no zone is. */
 export const grid: (string | undefined)[][] = rows.map((r) => [...r].map(zoneOfChar));
+
+/** Each town's top-left cell, where the map puts its label. */
+export const townCells = Object.entries(towns).map(([ch, id]) => {
+	const y = rows.findIndex((r) => r.includes(ch));
+	return { id, x: rows[y].indexOf(ch), y };
+});

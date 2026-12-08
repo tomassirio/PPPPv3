@@ -86,6 +86,10 @@ v2's database) into `pibs.v2_trainer_score`, matching by email. Missing: 0.
 
 ## Daily tick (20:00 Europe/Amsterdam)
 
+> 2026-12-08: the tick moved to 21:00 America/Argentina/Buenos_Aires (most players are in Argentina) and
+> is configurable: chart `brain.turfTick` / `brain.turfTZ`, env `PPPP_TURF_TICK` / `PPPP_TURF_TZ`. The
+> rest of this spec still says 20:00 Amsterdam; read it as "the tick".
+
 1. Each zone's points per side × 0.85.
 2. Add the day's ledger points (those earned since the last tick).
 3. Share = ours ÷ (ours + theirs). A side with ≥ 55% holds the zone. Between 45% and 55% the side

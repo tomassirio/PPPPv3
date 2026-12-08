@@ -1,0 +1,11 @@
+// Line icons for the app's own navigation (24×24, stroke 1.8, round caps), from the canvas's Rail
+// and DrawerPhone. Anything from the game world gets a pixel icon instead.
+export const icons = {
+	play: 'M6 12h4M8 10v4M15 11h.01M18 13h.01M7 6h10a5 5 0 0 1 5 5v2a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5v-2a5 5 0 0 1 5-5z',
+	turf: 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14',
+	team: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 5.2a3 3 0 0 1 0 5.6M21 20a6 6 0 0 0-4-5.7',
+	admin: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z',
+	signOut: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+	menu: 'M4 7h16M4 12h16M4 17h16',
+	close: 'M6 6l12 12M18 6L6 18'
+};

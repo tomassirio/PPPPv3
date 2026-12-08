@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
@@ -16,8 +17,11 @@ import (
 type Handlers struct {
 	S     *Service
 	N     *Notes
+	M     *Marks
 	PibOf func(context.Context) int64
 	Admin func(context.Context) bool
+	// SideOf is the side of pib's active run, "" without one (footprints: the other side's).
+	SideOf func(ctx context.Context, pib int64) string
 }
 
 // Sprite serves a ghost's sheet: path values "game" (ruby, sapphire, emerald) and "sheet"
@@ -110,4 +114,92 @@ func noteFail(w http.ResponseWriter, err error) {
 		slog.Error("notes", "err", err)
 		web.Error(w, http.StatusInternalServerError, "something went wrong")
 	}
+}
+
+// markFail turns the marks' errors into answers.
+func markFail(w http.ResponseWriter, err error) {
+	var soon TooSoon
+	switch {
+	case errors.Is(err, ErrNoStain):
+		web.Error(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, ErrNotYourStain), errors.Is(err, ErrOwnStain):
+		web.Error(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, ErrFace):
+		web.Error(w, http.StatusBadRequest, err.Error())
+	case errors.As(err, &soon):
+		web.JSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error(), "until": soon.Until})
+	default:
+		slog.Error("marks", "err", err)
+		web.Error(w, http.StatusInternalServerError, "something went wrong")
+	}
+}
+
+// React sets the caller's face on stain {id}: {"face": "like"|"love"|"haha"|"wow"|"sad"|"angry"}.
+func (h Handlers) React(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Face string `json:"face"`
+	}
+	if err := web.Decode(r, &body); err != nil {
+		web.Error(w, http.StatusBadRequest, "a face, please")
+		return
+	}
+	pib := h.PibOf(r.Context())
+	if err := h.M.React(r.Context(), r.PathValue("id"), pib, body.Face); err != nil {
+		markFail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Unreact takes the caller's face back from stain {id}.
+func (h Handlers) Unreact(w http.ResponseWriter, r *http.Request) {
+	pib := h.PibOf(r.Context())
+	if err := h.M.Unreact(r.Context(), r.PathValue("id"), pib); err != nil {
+		markFail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// RemoveStain deletes stain {id}: the owner's, or any by an admin.
+func (h Handlers) RemoveStain(w http.ResponseWriter, r *http.Request) {
+	if err := h.M.Remove(r.Context(), r.PathValue("id"), h.PibOf(r.Context()), h.Admin(r.Context())); err != nil {
+		markFail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ReplayGIF serves stain {id}'s replay; 404 without one.
+func (h Handlers) ReplayGIF(w http.ResponseWriter, r *http.Request) {
+	path, err := h.M.ReplayFile(r.Context(), r.PathValue("id"))
+	if err != nil {
+		markFail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/gif")
+	w.Header().Set("Cache-Control", "private, max-age=86400") // a stain's replay never changes
+	http.ServeFile(w, r, path)
+}
+
+// Footprints is {zone: lastSeen} of the side the caller is not on; {} without a run.
+func (h Handlers) Footprints(w http.ResponseWriter, r *http.Request) {
+	pib := h.PibOf(r.Context())
+	got, err := h.M.Footprints(r.Context(), h.SideOf(r.Context(), pib))
+	if err != nil {
+		markFail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, got)
+}
+
+// GoDark hides the caller from footprints for an hour: {"until"}; 429 {"error", "until"} too soon.
+func (h Handlers) GoDark(w http.ResponseWriter, r *http.Request) {
+	pib := h.PibOf(r.Context())
+	until, err := h.M.GoDark(r.Context(), pib)
+	if err != nil {
+		markFail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]time.Time{"until": until})
 }

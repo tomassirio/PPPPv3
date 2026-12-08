@@ -16,7 +16,7 @@
 <article class="entry {note.scope}" data-side={note.side}>
 	<p class="text">{note.text}</p>
 	<p class="by">
-		— <span class="handle">{note.handle}</span> · {ago(note.at)}{#if note.scope === 'team'} · team{/if} · {note.goods} found it good
+		— <span class="handle">{note.handle}</span> · {ago(note.at)}{note.scope === 'team' ? ' · team' : ''} · {note.goods} found it good
 	</p>
 	<p class="acts">
 		{#if !note.mine}

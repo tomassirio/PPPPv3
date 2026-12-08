@@ -31,6 +31,7 @@ const (
 var (
 	ErrNoSpecies = errors.New("no such species")
 	ErrNoSprite  = errors.New("no cartridge to draw it from yet")
+	ErrUnseen    = errors.New("no Pib has seen it yet") // its sprite would spoil it
 )
 
 // games is the order a species' name and sprite are looked for, and its where-to-find shown.
@@ -154,12 +155,24 @@ func names(books map[carts.Game]*book) []string {
 	return nil
 }
 
-// Sprite is species dex's front sprite as a PNG.
+// Sprite is species dex's front sprite as a PNG, once some Pib has seen it (no spoilers).
 func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
 	if dex < 1 || dex > species {
 		return nil, ErrNoSpecies
 	}
-	s.read(ctx)
+	var seen bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM dex_owners WHERE species = $1)", dex).Scan(&seen); err != nil {
+		return nil, fmt.Errorf("dex: %w", err)
+	}
+	if !seen {
+		return nil, ErrUnseen
+	}
+	s.mu.Lock()
+	drawn := s.sprites != nil
+	s.mu.Unlock()
+	if !drawn { // a grid asks for hundreds: read the cartridges only until the sprites are drawn
+		s.read(ctx)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if b, ok := s.sprites[dex]; ok {

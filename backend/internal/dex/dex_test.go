@@ -178,8 +178,11 @@ func TestRecordAndList(t *testing.T) {
 	if _, err := w.s.Card(ctx, 0, 387); !errors.Is(err, dex.ErrNoSpecies) {
 		t.Fatalf("387: %v", err)
 	}
-	if _, err := w.s.Sprite(ctx, 25); !errors.Is(err, dex.ErrNoSprite) {
+	if _, err := w.s.Sprite(ctx, 359); !errors.Is(err, dex.ErrNoSprite) {
 		t.Fatalf("sprite without a cartridge: %v", err)
+	}
+	if _, err := w.s.Sprite(ctx, 150); !errors.Is(err, dex.ErrUnseen) {
+		t.Fatalf("an unseen species' sprite: %v", err)
 	}
 
 	h := dex.Handlers{S: w.s, PibOf: func(context.Context) int64 { return w.runs["a"].PibID }}
@@ -252,5 +255,8 @@ func TestCartridgeROMs(t *testing.T) {
 	}
 	if img, err := png.Decode(bytes.NewReader(b)); err != nil || img.Bounds().Dx() != 64 {
 		t.Fatalf("sprite: %v", err)
+	}
+	if _, err := w.s.Sprite(ctx, 150); !errors.Is(err, dex.ErrUnseen) { // Mewtwo: nobody has seen it
+		t.Fatalf("an unseen species' sprite: %v", err)
 	}
 }

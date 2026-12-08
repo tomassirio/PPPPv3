@@ -62,7 +62,7 @@ func (h Handlers) Sprite(w http.ResponseWriter, r *http.Request) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, ErrNoSpecies), errors.Is(err, ErrNoSprite):
+	case errors.Is(err, ErrNoSpecies), errors.Is(err, ErrNoSprite), errors.Is(err, ErrUnseen):
 		web.Error(w, http.StatusNotFound, err.Error())
 	default:
 		slog.Error("dex", "err", err)

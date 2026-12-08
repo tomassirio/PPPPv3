@@ -3149,9 +3149,24 @@ the link rooms found. `mapkeys.py`:
 import json, os, sys
 
 LINK = {"MAP_BATTLE_COLOSSEUM_2P", "MAP_BATTLE_COLOSSEUM_4P", "MAP_TRADE_CENTER", "MAP_RECORD_CORNER", "MAP_UNION_ROOM",
-        "MAP_SINGLE_BATTLE_COLOSSEUM", "MAP_DOUBLE_BATTLE_COLOSSEUM"}
+        "MAP_SINGLE_BATTLE_COLOSSEUM", "MAP_DOUBLE_BATTLE_COLOSSEUM"} | {"MAP_LINK_CONTEST_ROOM%d" % i for i in range(1, 7)}
 
-def load(root):
+# R/S names that pokeemerald renamed: the same place (same size, tilesets and metatiles), checked by hand.
+ALIAS = {"MAP_UNDERWATER%d" % (i + 1): "MAP_UNDERWATER_ROUTE%d" % r for i, r in enumerate((124, 126, 127, 128))}
+ALIAS.update({"MAP_EVER_GRANDE_CITY_CORRIDOR%d" % i: "MAP_EVER_GRANDE_CITY_HALL%d" % i for i in range(1, 6)})
+ALIAS.update({
+    "MAP_EVER_GRANDE_CITY_POKEMON_LEAGUE": "MAP_EVER_GRANDE_CITY_POKEMON_LEAGUE_1F",
+    "MAP_SLATEPORT_CITY_HOUSE1": "MAP_SLATEPORT_CITY_NAME_RATERS_HOUSE",
+    "MAP_SLATEPORT_CITY_HOUSE2": "MAP_SLATEPORT_CITY_HOUSE",
+    "MAP_FALLARBOR_TOWN_HOUSE1": "MAP_FALLARBOR_TOWN_COZMOS_HOUSE",
+    "MAP_FALLARBOR_TOWN_HOUSE2": "MAP_FALLARBOR_TOWN_MOVE_RELEARNERS_HOUSE",
+    "MAP_SOOTOPOLIS_CITY_HOUSE8": "MAP_SOOTOPOLIS_CITY_LOTAD_AND_SEEDOT_HOUSE",
+    "MAP_SAFARI_ZONE_NORTHEAST": "MAP_SAFARI_ZONE_NORTH",  # Emerald's NORTHEAST/SOUTHEAST are its new areas
+    "MAP_SAFARI_ZONE_SOUTHEAST": "MAP_SAFARI_ZONE_SOUTH",
+})
+TILESET = {"gTileset_Ship": "gTileset_InsideShip"}  # renamed, the same tiles
+
+def load(root, alias={}):
     groups = json.load(open(os.path.join(root, "data/maps/map_groups.json")))
     layouts = {l["id"]: l for l in json.load(open(os.path.join(root, "data/layouts/layouts.json")))["layouts"] if "id" in l}
     tab = []
@@ -3161,16 +3176,17 @@ def load(root):
             m = json.load(open(os.path.join(root, "data/maps", name, "map.json")))
             l = layouts[m["layout"]]
             blocks = open(os.path.join(root, l["blockdata_filepath"]), "rb").read()
-            row.append((m["id"], (l["width"], l["height"], l["primary_tileset"], l["secondary_tileset"], blocks)))
+            ts = [TILESET.get(t, t) for t in (l["primary_tileset"], l["secondary_tileset"])]
+            row.append((alias.get(m["id"], m["id"]), (l["width"], l["height"], ts[0], ts[1], blocks)))
         tab.append(row)
     return tab
 
-rs, e = load(sys.argv[1]), load(sys.argv[2])
+rs, e = load(sys.argv[1], ALIAS), load(sys.argv[2])
 rsl = {k: v for row in rs for k, v in row}
 el = {k: v for row in e for k, v in row}
 def differs(a, b):
-    """Same tiles mean the same place: split when the size differs or over 15% of the metatiles do."""
-    if a[:2] != b[:2]:
+    """Same tiles mean the same place: split when the size or tilesets differ or over 15% of the metatiles do."""
+    if a[:4] != b[:4]:
         return True
     n = len(a[4]) // 2
     meta = lambda x, i: (x[2 * i] | x[2 * i + 1] << 8) & 0x3FF

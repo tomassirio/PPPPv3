@@ -19,6 +19,9 @@ type ROM struct {
 var roms = map[string]ROM{
 	"AXVE0": {Ruby, 0x080543A4, 0x0830FD48, 0x08310F48, 0x0831A5A8, 0x0831B7A8},
 	"AXVE1": {Ruby, 0x080543C4, 0x0830FD60, 0x08310F60, 0x0831A5C0, 0x0831B7C0},
+	// ponytail: the rev2 rows (AXVE2, AXPE2) reuse pret's rev1 symbols. The sprite cut passes on
+	// Ruby and Sapphire 1.2 (TestPlayerSheetROMs); the overworld callback is unverified until the emu
+	// Where test runs on a 1.2 save.
 	"AXVE2": {Ruby, 0x080543C4, 0x0830FD60, 0x08310F60, 0x0831A5C0, 0x0831B7C0},
 	"AXPE0": {Sapphire, 0x080543A8, 0x0830FCD8, 0x08310ED8, 0x0831A538, 0x0831B738},
 	"AXPE1": {Sapphire, 0x080543C8, 0x0830FCF0, 0x08310EF0, 0x0831A550, 0x0831B750},

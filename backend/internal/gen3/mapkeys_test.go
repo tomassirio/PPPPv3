@@ -19,8 +19,13 @@ func TestMapKey(t *testing.T) {
 		{Emerald, 1, 0, "MAP_LITTLEROOT_TOWN_BRENDANS_HOUSE_1F"},
 		{Ruby, 8, 1, "MAP_PETALBURG_CITY_GYM"},
 		{Emerald, 8, 1, "MAP_PETALBURG_CITY_GYM@E"}, // the same size, a fifth of its tiles changed
-		{Ruby, 25, 25, ""},                          // Trade Center: a link room
-		{Emerald, 25, 60, ""},                       // Union Room
+		{Ruby, 0, 50, "MAP_UNDERWATER_ROUTE124"},    // R/S MAP_UNDERWATER1: Emerald renamed it
+		{Emerald, 0, 50, "MAP_UNDERWATER_ROUTE124"},
+		{Ruby, 26, 1, "MAP_SAFARI_ZONE_NORTH"}, // R/S NORTHEAST is Emerald's NORTH
+		{Emerald, 26, 12, "MAP_SAFARI_ZONE_NORTHEAST"},
+		{Ruby, 25, 28, ""},    // MAP_LINK_CONTEST_ROOM1
+		{Ruby, 25, 25, ""},    // Trade Center: a link room
+		{Emerald, 25, 60, ""}, // Union Room
 		{Emerald, -1, 0, ""}, {Emerald, 0, -1, ""}, {Emerald, 34, 0, ""}, {Ruby, 0, 99, ""},
 	} {
 		if got := MapKey(c.g, c.group, c.num); got != c.want {

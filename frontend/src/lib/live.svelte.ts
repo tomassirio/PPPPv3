@@ -18,6 +18,7 @@ class Live {
 
 	stop() {
 		this.#on = false;
+		this.#wait = 1000;
 		clearTimeout(this.#timer);
 		this.#ws?.close();
 		this.#ws = undefined;
@@ -26,16 +27,18 @@ class Live {
 
 	#open() {
 		const ws = (this.#ws = liveSocket());
-		ws.onopen = () => (this.#wait = 1000);
 		ws.onmessage = (e) => {
+			if (this.#ws !== ws) return;
 			let m;
 			try {
 				m = JSON.parse(e.data);
 			} catch {
 				return; // not ours: ignore, never break the socket
 			}
-			if (m?.t === 'hello') this.hello = m;
-			else if (m?.t === 'here') this.here = m;
+			if (m?.t === 'hello') {
+				this.hello = m;
+				this.#wait = 1000; // the brain took us, not just the TCP handshake
+			} else if (m?.t === 'here') this.here = m;
 		};
 		ws.onclose = () => {
 			if (!this.#on || this.#ws !== ws) return;

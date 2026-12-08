@@ -71,3 +71,45 @@ func TestSlowSocketDropped(t *testing.T) {
 		t.Fatal("a dropped socket is still registered")
 	}
 }
+
+// A socket that fell behind is closed with TryAgainLater after what it had queued: the client
+// reconnects and starts again from hello.
+func TestHandlerFellBehind(t *testing.T) {
+	h := New()
+	release := make(chan struct{})
+	srv := httptest.NewServer(h.Handler(
+		func(context.Context) int64 { return 7 },
+		func(context.Context, int64) []any { <-release; return nil }, // holds the socket before its loop
+	))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.CloseNow()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		h.mu.Lock()
+		n := len(h.socks[7])
+		h.mu.Unlock()
+		if n == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("socket never joined")
+		}
+	}
+	for i := 0; i <= sockBuffer; i++ {
+		h.Send(7, i)
+	}
+	close(release)
+	for i := 0; ; i++ {
+		if _, _, err := ws.Read(ctx); err != nil {
+			if websocket.CloseStatus(err) != websocket.StatusTryAgainLater || i != sockBuffer {
+				t.Fatalf("after %d messages: %v", i, err)
+			}
+			return
+		}
+	}
+}

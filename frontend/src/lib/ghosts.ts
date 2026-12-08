@@ -32,15 +32,18 @@ export function place(dx: number, dy: number): Spot | null {
 	};
 }
 
-/** The way a ghost faces after moving (dx, dy) tiles: a one-tile step faces it, anything else keeps prev. */
+/** The way a ghost faces after moving (dx, dy) tiles: the move's dominant axis. Still, or over 4
+ * tiles (a warp), it keeps prev. */
 export function facingOf(dx: number, dy: number, prev: Facing): Facing {
-	if (Math.abs(dx) + Math.abs(dy) !== 1) return prev;
-	return dx > 0 ? 'right' : dx < 0 ? 'left' : dy > 0 ? 'down' : 'up';
+	const n = Math.abs(dx) + Math.abs(dy);
+	if (n === 0 || n > 4) return prev;
+	if (Math.abs(dx) >= Math.abs(dy)) return dx > 0 ? 'right' : 'left';
+	return dy > 0 ? 'down' : 'up';
 }
 
 /** The sheet's frame: 0–2 standing down, up, left; then two walk frames each for down, up, left.
  * Right is left mirrored, as the game does. step alternates the two walk frames. */
 export function frameOf(facing: Facing, walking: boolean, step: number): { frame: number; flip: boolean } {
 	const d = facing === 'down' ? 0 : facing === 'up' ? 1 : 2;
-	return { frame: walking ? 3 + d * 2 + (step % 2) : d, flip: facing === 'right' };
+	return { frame: walking ? 3 + d * 2 + (step & 1) : d, flip: facing === 'right' };
 }

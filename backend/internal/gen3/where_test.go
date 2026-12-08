@@ -73,6 +73,15 @@ func TestReadWhere(t *testing.T) {
 		if w, _ := ReadWhere(r, m.read); w.OW || w.Free || w.X != 12 {
 			t.Fatalf("%s in battle: %+v", c.g, w)
 		}
+		short := func(addr, n uint32) []byte { // the core gave back nothing for the avatar
+			if addr == c.avatar {
+				return nil
+			}
+			return m.read(addr, n)
+		}
+		if _, ok := ReadWhere(r, short); ok {
+			t.Fatalf("%s: a short avatar read is ok", c.g)
+		}
 	}
 	if _, ok := ReadWhere(ROM{Game: Emerald}, memory{}.read); ok {
 		t.Fatal("Emerald with null save pointers read as a game")

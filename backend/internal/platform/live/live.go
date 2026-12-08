@@ -89,7 +89,11 @@ func (h *Hub) Handler(pibOf func(context.Context) int64, hello func(ctx context.
 			return ws.Write(wctx, websocket.MessageText, b)
 		}
 		for _, m := range hello(ctx, pib) {
-			b, _ := json.Marshal(m)
+			b, err := json.Marshal(m)
+			if err != nil {
+				slog.Error("live: hello not encodable", "err", err)
+				continue
+			}
 			if write(b) != nil {
 				return
 			}

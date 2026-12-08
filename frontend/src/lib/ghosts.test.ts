@@ -1,15 +1,17 @@
 // node --test (npm test): where a ghost goes on the 240x160 screen and which frame it shows.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { facingOf, frameOf, place } from './ghosts.ts';
+import { ME_Y, TILE, facingOf, frameOf, place } from './ghosts.ts';
+
+const y = (dy: number) => ME_Y - TILE + dy * TILE; // feet on the tile, head a tile up
 
 test('placement from (dx, dy) tiles', () => {
-	assert.deepEqual(place(0, 0), { on: true, x: 112, y: 56 }); // your own tile: feet on it, head a tile up
-	assert.deepEqual(place(1, 0), { on: true, x: 128, y: 56 });
-	assert.deepEqual(place(-3, 2), { on: true, x: 64, y: 88 });
-	assert.deepEqual(place(7, 0), { on: true, x: 224, y: 56 }); // the last column
-	assert.deepEqual(place(0, 6), { on: true, x: 112, y: 152 }); // only the head shows
-	assert.deepEqual(place(-7, -4), { on: true, x: 0, y: -8 }); // the top-left tile, head cut
+	assert.deepEqual(place(0, 0), { on: true, x: 112, y: y(0) }); // your own tile: feet on it, head a tile up
+	assert.deepEqual(place(1, 0), { on: true, x: 128, y: y(0) });
+	assert.deepEqual(place(-3, 2), { on: true, x: 64, y: y(2) });
+	assert.deepEqual(place(7, 0), { on: true, x: 224, y: y(0) }); // the last column
+	assert.deepEqual(place(0, 6), { on: true, x: 112, y: y(6) }); // only the head shows
+	assert.deepEqual(place(-7, -4), { on: true, x: 0, y: y(-4) }); // the top-left tile, head cut
 });
 
 test('edge pinning off screen, nothing past 20 tiles', () => {
@@ -26,8 +28,10 @@ test('facing from steps', () => {
 	assert.equal(facingOf(0, -1, 'down'), 'up');
 	assert.equal(facingOf(0, 1, 'up'), 'down');
 	assert.equal(facingOf(0, 0, 'left'), 'left'); // still
-	assert.equal(facingOf(3, 0, 'up'), 'up'); // a jump or a warp: no step to face
-	assert.equal(facingOf(1, 1, 'up'), 'up');
+	assert.equal(facingOf(3, 0, 'up'), 'right'); // several steps between two reads
+	assert.equal(facingOf(1, 1, 'up'), 'right'); // a tie goes to x
+	assert.equal(facingOf(1, -2, 'down'), 'up');
+	assert.equal(facingOf(9, 0, 'up'), 'up'); // a warp: no step to face
 });
 
 test('frames: standing, walking, right mirrors left', () => {

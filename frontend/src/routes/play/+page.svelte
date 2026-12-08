@@ -13,7 +13,7 @@
 	import { ago, alertHref } from '#lib/alerts.ts';
 	import { chatAt } from '#lib/chat.ts';
 	import { whereLine } from '#lib/score.ts';
-	import { claimed, fightingOver, lead } from '#lib/turf.ts';
+	import { direction, earnsHere, holderChip, lead, nearestAtRisk, stoodIn } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { onTile } from '#lib/ground.ts';
@@ -70,10 +70,20 @@
 	const mePib = $derived(live.hello?.me.pib ?? null);
 	const myRow = $derived(mePib !== null ? (scores.find((r) => r.pib === mePib) ?? null) : null);
 	const nextAbove = $derived(myRow && myRow.rank > 1 ? (scores.find((r) => r.rank === myRow.rank - 1) ?? null) : null);
-	const hotZones = $derived(
-		turf ? (fightingOver(turf.zones, 4).length ? fightingOver(turf.zones, 4) : turf.zones.slice(0, 4)) : []
-	);
-	const magmaPct = $derived(turf ? (claimed(turf.held) ?? 50) : 50);
+	// The Here card: the zone you stand in, from the play socket's look message. On a map of no zone
+	// (inside a link room, the Battle Frontier) it keeps the last zone, marked off.
+	let standing = $state<{ zone: string; off: boolean } | null>(null);
+	let share = $state<{ you: number; side: number } | null>(null);
+	const hereZone = $derived(turf && standing ? (turf.zones.find((z) => z.id === standing!.zone) ?? null) : null);
+	const atRisk = $derived(turf && run ? nearestAtRisk(turf.zones, standing?.zone ?? null, run.side) : null);
+	const loadShare = (id: string) =>
+		brain.zoneToday(id).then((s) => standing?.zone === id && (share = s), () => {});
+	const standingZone = $derived(standing?.zone);
+	$effect(() => {
+		const id = standingZone;
+		share = null;
+		if (id) loadShare(id);
+	});
 	const locationLabel = $derived(
 		myRow?.where.zone || (live.here?.map ? live.here.map.replace(/_/g, ' ') : 'Hoenn')
 	);
@@ -90,6 +100,9 @@
 	function toast(text: string) {
 		toasts.push({ id: ++toastId, text });
 		loadToday();
+		// points may have landed: the Here card reads its zone again
+		brain.turf().then((t) => (turf = t), () => {});
+		if (standing) loadShare(standing.zone);
 	}
 	const drop = (id: number) => (toasts = toasts.filter((t) => t.id !== id));
 
@@ -166,6 +179,7 @@
 				if (m.status === 'restarting') status = 'restarting';
 				if (m.toast) toast(m.toast);
 				const t = tintOf(m);
+				if (typeof m.zone === 'string' && t !== undefined) standing = stoodIn(standing, m.zone);
 				if (t !== undefined) {
 					tint = t;
 					if (t) tintColour = t;
@@ -401,41 +415,62 @@
 		</div>
 	</section>
 
-	<!-- Column 2: Hoenn Turf War + Your Run -->
-	<section class="mid-col" aria-label="Hoenn Turf and Your Run">
-		<div class="card turf-card">
-			<div class="card-head">
-				<span class="card-title accent">HOENN TURF</span>
-				{#if turf}
-					<span class="war-score">
-						<b data-side="magma">{turf.held.magma}</b>
-						<span class="sep">–</span>
-						<b data-side="aqua">{turf.held.aqua}</b>
-					</span>
-				{/if}
-				<a class="card-link" href="/turf">Map →</a>
-			</div>
-			<div class="war-bar" aria-hidden="true">
-				<span class="m" style:width="{magmaPct}%"></span>
-				<span class="a" style:width="{100 - magmaPct}%"></span>
-			</div>
-			<div class="zone-list">
-				{#each hotZones as z (z.id)}
-					{@const l = lead(z)}
-					<a class="zone-row" href="/turf/{z.id}">
-						<div class="zone-top">
-							<span class="zone-name">{z.name}</span>
-							<span class="zone-lead" data-side={l.side}>{l.text}</span>
-						</div>
-						<div class="zone-bar">
-							<span class="m" style:width="{Math.round(z.share * 100)}%"></span>
-							<span class="a" style:width="{100 - Math.round(z.share * 100)}%"></span>
-						</div>
-					</a>
+	<!-- Column 2: Here + Your Run -->
+	<section class="mid-col" aria-label="Here and Your Run">
+		<div class="card here-card" class:off={standing?.off}>
+			<span class="label">HERE</span>
+			{#if hereZone && run}
+				{@const chip = holderChip(hereZone)}
+				{@const pct = Math.round(hereZone.share * 100)}
+				{@const earns = earnsHere(hereZone, run.side)}
+				<div class="here-head">
+					<a class="here-name" href="/turf/{hereZone.id}">{hereZone.name}</a>
+					<span class="holder-chip" data-side={chip.side} class:contested={chip.text === 'Contested'}>{chip.text}</span>
+				</div>
+				{#if standing?.off}<p class="muted off-note">Not a turf zone · last in {hereZone.name}</p>{/if}
+				{#if hereZone.magma + hereZone.aqua > 0}
+					<div class="split-nums">
+						<span class="ink" data-side="magma">Magma {pct}%</span>
+						<span class="ink" data-side="aqua">{100 - pct}% Aqua</span>
+					</div>
+					<div class="split-bar" aria-hidden="true">
+						<span class="m" style:width="{pct}%"></span>
+						<span class="a" style:width="{100 - pct}%"></span>
+					</div>
 				{:else}
-					<p class="muted empty-note">Loading Hoenn turf…</p>
-				{/each}
-			</div>
+					<p class="muted">No points here yet: the first catch claims it.</p>
+				{/if}
+				<div class="here-row">
+					<span>Your share today</span>
+					<span class="num">{#if share}<b>{share.you}</b> <span class="muted">of {share.side}</span>{:else}…{/if}</span>
+				</div>
+				<ul class="earns">
+					{#each earns.lines as e (e.label)}
+						<li><span>{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>
+					{/each}
+					{#if earns.bonus}<li><span>{earns.bonus.label}: every point</span><b class="num ink" data-side={run.side}>{earns.bonus.mult}</b></li>{/if}
+				</ul>
+			{:else if standing?.off === true || (turf && !standing)}
+				<p class="muted">{standing ? 'Not a turf zone' : 'Waiting for your game…'}</p>
+			{:else}
+				<p class="muted">Loading…</p>
+			{/if}
+			{#if atRisk}
+				{@const l = lead(atRisk)}
+				{@const dir = standing ? direction(standing.zone, atRisk.id) : ''}
+				<div class="at-risk">
+					<div>
+						<span class="label">NEAREST AT RISK</span>
+						<p><b>{atRisk.name}</b> · <span class="ink" data-side={l.side}>{l.text}</span>{dir ? ` · ${dir} of here` : ''}</p>
+					</div>
+					<a class="map-btn" href="/turf/{atRisk.id}">Map →</a>
+				</div>
+			{:else if turf}
+				<div class="at-risk">
+					<p class="muted">Nothing at risk near you.</p>
+					<a class="map-btn" href="/turf">Map →</a>
+				</div>
+			{/if}
 		</div>
 
 		<div class="card run-card">
@@ -974,86 +1009,127 @@
 	.card-link:hover {
 		text-decoration: underline;
 	}
-	.war-score {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		padding: 2px 8px;
-		border-radius: 999px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		font-family: var(--font-num);
-		font-size: 0.74rem;
-	}
-	.war-score b {
-		color: var(--accent-tint);
-	}
-	.war-score .sep {
+	/* Off a turf zone: the last zone dimmed by colour, not opacity, so its text keeps AA contrast. */
+	.here-card.off :is(.here-name, .split-nums span, .here-row, .here-row b, .earns li, .earns b) {
 		color: var(--muted);
 	}
-	.war-bar {
+	.here-card.off .split-bar {
+		opacity: 0.5;
+	}
+	.off-note {
+		margin: -6px 0 0;
+		font-size: 0.78rem;
+	}
+	.here-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-top: -6px;
+	}
+	.here-name {
+		font-size: 1.25rem;
+		font-weight: 700;
+		color: var(--text);
+		text-decoration: none;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.here-name:hover {
+		text-decoration: underline;
+	}
+	.holder-chip {
+		flex-shrink: 0;
+		padding: 2px 10px;
+		border-radius: 999px;
+		font-size: 0.75rem;
+		font-weight: 700;
+		color: var(--text-2);
+		border: 1px solid var(--border-strong);
+	}
+	.holder-chip[data-side] {
+		color: var(--accent-tint);
+		border-color: var(--accent);
+		background: var(--accent-deep);
+	}
+	.holder-chip.contested {
+		color: var(--contested);
+		border-color: var(--contested);
+		background: var(--contested-deep);
+	}
+	.split-nums {
+		display: flex;
+		justify-content: space-between;
+		font-size: 0.85rem;
+		font-weight: 700;
+		margin-bottom: -6px;
+	}
+	.split-bar {
 		height: 6px;
 		border-radius: 999px;
 		overflow: hidden;
 		display: flex;
 		background: var(--sunk);
 	}
-	.war-bar .m,
-	.zone-bar .m {
+	.split-bar .m {
 		background: var(--magma);
 	}
-	.war-bar .a,
-	.zone-bar .a {
+	.split-bar .a {
 		background: var(--aqua);
 	}
-	.zone-list {
+	.here-row,
+	.earns li {
+		display: flex;
+		justify-content: space-between;
+		gap: 8px;
+		font-size: 0.85rem;
+		color: var(--text-2);
+	}
+	.here-row b,
+	.earns b {
+		color: var(--text);
+	}
+	.earns {
+		list-style: none;
+		margin: 0;
+		padding: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
 	}
-	.zone-row {
+	.at-risk {
 		display: flex;
-		flex-direction: column;
-		gap: 5px;
-		padding: 8px 10px;
-		border-radius: 9px;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 10px 12px;
+		border-radius: 10px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
-		text-decoration: none;
+	}
+	.at-risk p {
+		margin: 2px 0 0;
+		font-size: 0.82rem;
+		color: var(--text-2);
+	}
+	.at-risk b {
 		color: var(--text);
-		transition: border-color 120ms ease;
 	}
-	.zone-row:hover {
-		border-color: var(--border-strong);
-	}
-	.zone-top {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 8px;
-		font-size: 0.8rem;
-	}
-	.zone-name {
-		font-weight: 600;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.zone-lead {
-		font-size: 0.72rem;
-		font-weight: 600;
-		color: var(--muted);
+	.map-btn {
 		flex-shrink: 0;
+		padding: 6px 12px;
+		border-radius: 8px;
+		border: 1px solid var(--border-strong);
+		background: var(--raised);
+		color: var(--text);
+		font-size: 0.8rem;
+		font-weight: 600;
+		text-decoration: none;
 	}
-	.zone-lead[data-side] {
-		color: var(--accent-tint);
-	}
-	.zone-bar {
-		height: 4px;
-		border-radius: 999px;
-		overflow: hidden;
-		display: flex;
-		background: var(--bg);
+	.map-btn:hover {
+		border-color: var(--accent);
 	}
 
 	/* Your Run card (V2 heart) */

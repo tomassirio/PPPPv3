@@ -1,5 +1,6 @@
 // Turf page logic, kept out of the components so node --test can reach it.
 import type { Side, Zone } from './api.ts';
+import { grid } from './hoenn.ts';
 
 /** The n zones closest to flipping: points on both sides, nearest to 50% first. */
 export function fightingOver(zones: Zone[], n = 5): Zone[] {
@@ -53,3 +54,79 @@ export const said = (source: string) =>
 	({ catch: 'caught Pokémon', trainer: 'beat a trainer', badge: 'won a badge', blackout: 'blacked out', presence: 'was around' })[
 		source
 	] ?? source;
+
+/** Who holds a zone, as the Here card's chip says it; contested comes first (holders move only at ticks). */
+export function holderChip(z: Pick<Zone, 'holder' | 'contested'>): { side: Side | null; text: string } {
+	if (z.contested) return { side: null, text: 'Contested' };
+	if (z.holder) return { side: z.holder, text: z.holder === 'magma' ? 'Magma holds' : 'Aqua holds' };
+	return { side: null, text: 'Nobody yet' };
+}
+
+const gyms = ['rustboro', 'dewford', 'mauville', 'lavaridge', 'petalburg', 'fortree', 'mossdeep', 'sootopolis']; // gen3.BadgeTown
+
+/** What earns points in a zone: base points per line (0: none here), and side's home bonus there (×1.15
+ * Magma on land, ×1.3 Aqua at sea), null when it does not apply. */
+export function earnsHere(
+	z: Pick<Zone, 'id' | 'name' | 'sea'>,
+	side: Side
+): { lines: { label: string; pts: number }[]; bonus: { label: string; mult: string } | null } {
+	const town = z.name.replace(/ (Town|City)$/, '');
+	const lines = [
+		{ label: 'A catch here', pts: 1 },
+		{ label: 'A trainer beaten here', pts: 2 },
+		gyms.includes(z.id)
+			? { label: `A badge (${town} Gym)`, pts: 10 }
+			: { label: z.id.startsWith('route-') ? 'A badge (no gym on a route)' : `A badge (${town} has no gym)`, pts: 0 }
+	];
+	const bonus =
+		side === 'magma' && !z.sea ? { label: 'Magma on land', mult: '×1.15' } : side === 'aqua' && z.sea ? { label: 'Aqua at sea', mult: '×1.3' } : null;
+	return { lines, bonus };
+}
+
+/** Each zone's middle on the turf map's grid. */
+const middles = (() => {
+	const acc: Record<string, { x: number; y: number; n: number }> = {};
+	grid.forEach((row, y) =>
+		row.forEach((id, x) => {
+			if (!id) return;
+			const a = (acc[id] ??= { x: 0, y: 0, n: 0 });
+			a.x += x;
+			a.y += y;
+			a.n++;
+		})
+	);
+	return Object.fromEntries(Object.entries(acc).map(([id, a]) => [id, { x: a.x / a.n, y: a.y / a.n }]));
+})();
+
+/** Which way `to` lies from `from` on the turf map: "north", "south-east", ... ('' when either is unknown). */
+export function direction(from: string, to: string): string {
+	const a = middles[from];
+	const b = middles[to];
+	if (!a || !b) return '';
+	const dx = b.x - a.x;
+	const dy = b.y - a.y; // y grows southwards
+	const ns = Math.abs(dy) > Math.abs(dx) / 2 ? (dy < 0 ? 'north' : 'south') : '';
+	const ew = Math.abs(dx) > Math.abs(dy) / 2 ? (dx < 0 ? 'west' : 'east') : '';
+	return ns && ew ? `${ns}-${ew}` : ns || ew;
+}
+
+const dist = (from: string, to: string) => {
+	const a = middles[from];
+	const b = middles[to];
+	return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+};
+
+/** The zone nearest `here` that side may lose or could take: points on it and side's share 55% or less
+ * (a small lead, a tie or behind). Contested ones first, then the nearest. null when there is none. */
+export function nearestAtRisk(zones: Zone[], here: string | null, side: Side): Zone | null {
+	const ours = (z: Zone) => (side === 'magma' ? z.share : 1 - z.share);
+	const risky = zones.filter((z) => z.id !== here && z.magma + z.aqua > 0 && ours(z) <= 0.55);
+	risky.sort((a, b) => +b.contested - +a.contested || (here ? dist(here, a.id) - dist(here, b.id) : ours(a) - ours(b)));
+	return risky[0] ?? null;
+}
+
+/** Where the Here card stands after a look message's zone: a zone moves it there; a map of no zone ('')
+ * keeps the last zone, marked off; before any zone, null. */
+export function stoodIn(prev: { zone: string; off: boolean } | null, zone: string): { zone: string; off: boolean } | null {
+	return zone ? { zone, off: false } : prev && { zone: prev.zone, off: true };
+}

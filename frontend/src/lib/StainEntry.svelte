@@ -50,15 +50,17 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 2px;
-		opacity: 0.6;
 	}
 	.face.lit {
-		opacity: 1;
 		border: 2px solid var(--alert); /* the box's cursor is the outline */
 	}
 	.face img {
 		width: 1.2em;
 		height: 1.2em;
+		opacity: 0.6; /* the face dims, never the count: its text keeps full contrast */
+	}
+	.face.lit img {
+		opacity: 1;
 	}
 	.error {
 		color: var(--alert);

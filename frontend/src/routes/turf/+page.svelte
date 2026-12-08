@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
-	import { grid, W } from '#lib/hoenn.ts';
-	import { fightingOver, countdown } from '#lib/turf.ts';
+	import { grid, townCells, W, H } from '#lib/hoenn.ts';
+	import { fightingOver, countdown, lead, claimed } from '#lib/turf.ts';
 	import { sideName } from '#lib/names.ts';
 
 	let turf = $state<brain.Turf | null>(null);
@@ -25,100 +25,173 @@
 		if (z?.contested) return `cell contested${home}`;
 		return `cell ${z?.holder ?? 'nobody'}${home}`;
 	};
-	const pct = (share: number) => `${Math.round(share * 100)}%`;
+	const share = $derived(turf ? claimed(turf.held) : null);
+	const contested = $derived(turf?.zones.filter((z) => z.contested).length ?? 0);
+	const untouched = $derived(turf?.zones.filter((z) => z.magma + z.aqua === 0).length ?? 0);
+	const week = $derived(turf ? turf.weeks.magma + turf.weeks.aqua + turf.weeks.draw + 1 : 0);
+	const townLabel = (id: string) => {
+		const z = byId.get(id);
+		return {
+			name: (z?.name ?? id).replace(/ (City|Town)$/, '').toUpperCase(),
+			tone: z?.contested ? '' : (z?.holder ?? 'nobody')
+		};
+	};
 </script>
 
-<main class="wide">
-	<h1>Turf war</h1>
-	{#if error}<p class="down">{error}</p>{/if}
+<main>
+	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	{#if turf}
-		<p class="score">
-			<b class="magma">{sideName.magma} {turf.held.magma}</b> ·
-			<b class="aqua">{turf.held.aqua} {sideName.aqua}</b>
-			<span class="muted">zones held</span>
-		</p>
-		<p class="muted">
-			Weeks won: Magma {turf.weeks.magma} · Aqua {turf.weeks.aqua}{#if turf.weeks.draw} · {turf.weeks.draw} drawn{/if}
-			· next count in {countdown(turf.nextTick, now)}
-		</p>
+		<header>
+			<div class="title">
+				<p class="label">WEEK {week} · NEXT COUNT IN {countdown(turf.nextTick, now).toUpperCase()}</p>
+				<h1>Who owns Hoenn?</h1>
+			</div>
+			<p class="legend">
+				<span><i class="cell magma"></i>Magma</span>
+				<span><i class="cell aqua"></i>Aqua</span>
+				<span><i class="cell contested"></i>Contested</span>
+				<span><i class="cell nobody"></i>Nobody yet</span>
+				<span><i class="cell nobody home-magma"></i>Magma ×1.15 on land</span>
+				<span><i class="cell nobody home-aqua"></i>Aqua ×1.3 at sea</span>
+			</p>
+		</header>
 
-		<!-- Decorative: the zone list below carries the same information for screen readers. -->
-		<div class="map" style:--w={W} aria-hidden="true">
-			{#each grid as row, y (y)}
-				{#each row as id, x (x)}
-					{#if id}
-						<a class={cellClass(id)} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1"></a>
+		<div class="body">
+			<!-- Decorative: the zone lists carry the same information for screen readers. -->
+			<div class="map-wrap" aria-hidden="true">
+				<div class="map" style:--w={W}>
+					{#each grid as row, y (y)}
+						{#each row as id, x (x)}
+							{#if id}
+								<a class={cellClass(id)} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1"></a>
+							{:else}
+								<span class="cell none"></span>
+							{/if}
+						{/each}
+					{/each}
+				</div>
+				{#each townCells as t (t.id)}
+					{@const l = townLabel(t.id)}
+					<span class="town" style:left="{(t.x / W) * 100}%" style:top="{(t.y / H) * 100}%"><i></i><span class={l.tone}>{l.name}</span></span>
+				{/each}
+			</div>
+
+			<div class="col">
+				<section class="win">
+					{#if share === null}
+						<p>Nobody holds a zone yet.</p>
 					{:else}
-						<span class="cell none"></span>
+						<div class="score"><span class="num m">{share}%</span><span class="label">OF CLAIMED LAND</span><span class="num a">{100 - share}%</span></div>
+						<span class="bar" style:--m={share}></span>
 					{/if}
-				{/each}
-			{/each}
+					<p class="small">
+						{contested} contested · {untouched} nobody has reached · weeks won: Magma {turf.weeks.magma}, Aqua {turf.weeks.aqua}{#if turf.weeks.draw}, {turf.weeks.draw} drawn{/if}
+					</p>
+					<h2>Fighting over</h2>
+					<div class="rows">
+						{#each fightingOver(turf.zones) as z (z.id)}
+							{@const l = lead(z)}
+							<a href="/turf/{z.id}"><span>{z.name}</span><span class="lead {l.side ?? ''}">{l.text}</span></a>
+						{:else}
+							<p class="small">Nowhere yet: no zone has points from both sides.</p>
+						{/each}
+					</div>
+				</section>
+
+				<section class="how">
+					<h2>How turf is won</h2>
+					<p>A zone goes to the side with the most points there; 55% holds it.</p>
+					<ul>
+						<li>a catch there: +1</li>
+						<li>a trainer beaten there: +2</li>
+						<li>a badge: +10 in its town</li>
+						<li>a blackout: +1 to the other side</li>
+					</ul>
+					<p class="muted">The map is recounted every night. Sunday's count wins the week.</p>
+				</section>
+
+				<details>
+					<summary>All zones</summary>
+					<ul class="all">
+						{#each turf.zones as z (z.id)}
+							<li>
+								<a href="/turf/{z.id}">{z.name}</a>
+								{#if z.contested}<span class="chip contested">Contested</span>
+								{:else if z.holder}<span class={z.holder}>{sideName[z.holder]}</span>
+								{:else}<span class="muted">nobody</span>{/if}
+							</li>
+						{/each}
+					</ul>
+				</details>
+			</div>
 		</div>
-		<p class="legend muted">
-			<span class="swatch magma-bg"></span> Magma <span class="swatch aqua-bg"></span> Aqua
-			<span class="swatch contested"></span> Contested <span class="swatch nobody"></span> Nobody yet
-			<br />
-			<span class="swatch nobody home-aqua"></span> Aqua ×1.3 at sea
-			<span class="swatch nobody home-magma"></span> Magma ×1.15 on land
-		</p>
-
-		<h2>Fighting over</h2>
-		<ul>
-			{#each fightingOver(turf.zones) as z (z.id)}
-				<li><a href="/turf/{z.id}">{z.name}</a> <span class="magma">{pct(z.share)}</span> / <span class="aqua">{pct(1 - z.share)}</span></li>
-			{:else}
-				<li class="muted">Nowhere yet: no zone has points from both sides.</li>
-			{/each}
-		</ul>
-
-		<details>
-			<summary>All zones</summary>
-			<ul>
-				{#each turf.zones as z (z.id)}
-					<li>
-						<a href="/turf/{z.id}">{z.name}</a>
-						{#if z.contested}<span class="muted">contested</span>
-						{:else if z.holder}<span class={z.holder}>{sideName[z.holder]}</span>
-						{:else}<span class="muted">nobody</span>{/if}
-					</li>
-				{/each}
-			</ul>
-		</details>
 	{/if}
-	<p><a href="/team">Your team</a> · <a href="/">Home</a></p>
 </main>
 
 <style>
-	.wide {
-		max-width: 48rem;
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 1rem 1.5rem;
+		margin-bottom: 1.5rem;
 	}
-	.score {
-		font-size: 1.25rem;
+	.title p {
+		margin: 0 0 6px;
+	}
+	.legend {
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem 1.25rem;
+		font-size: 0.85rem;
+		color: var(--text-2);
+	}
+	.legend span {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.legend .cell {
+		width: 16px;
+		border-radius: 4px;
+	}
+	.body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 22rem;
+		gap: 2rem;
+		align-items: start;
+	}
+
+	/* The map: one cell per grid square, coloured by holder. */
+	.map-wrap {
+		position: relative;
 	}
 	.map {
 		display: grid;
 		grid-template-columns: repeat(var(--w), 1fr);
-		gap: 1px;
-		margin: 1rem 0 0.5rem;
+		gap: 2px;
 	}
 	.cell {
+		display: block;
 		aspect-ratio: 1;
+		border-radius: 22%;
 	}
-	.none {
-		background: none;
+	.cell.none {
+		background: var(--empty);
+		border-radius: 12%;
 	}
-	.nobody {
-		background: var(--rule);
+	.cell.nobody {
+		background: var(--nobody);
 	}
-	.cell.magma,
-	.magma-bg {
+	.cell.magma {
 		background: var(--magma);
 	}
-	.cell.aqua,
-	.aqua-bg {
+	.cell.aqua {
 		background: var(--aqua);
 	}
-	.contested {
+	.cell.contested {
 		background: repeating-linear-gradient(45deg, var(--magma) 0 3px, var(--aqua) 3px 6px);
 	}
 	/* Home ground: a dot in the bonus side's colour, ringed in ink so it reads on any holder colour. */
@@ -135,7 +208,7 @@
 		width: 30%;
 		height: 30%;
 		border-radius: 50%;
-		box-shadow: 0 0 0 1px var(--ink);
+		box-shadow: 0 0 0 1px var(--bg);
 	}
 	.home-aqua::after {
 		background: var(--aqua);
@@ -143,16 +216,125 @@
 	.home-magma::after {
 		background: var(--magma);
 	}
-	.swatch {
-		display: inline-block;
-		width: 0.8rem;
-		height: 0.8rem;
-		vertical-align: middle;
+	.town {
+		position: absolute;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		transform: translate(4px, 4px);
+		pointer-events: none;
 	}
-	ul {
-		padding-left: 1.2rem;
+	.town i {
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		background: var(--text);
+		box-shadow: 0 0 0 3px var(--bg);
 	}
-	li {
-		margin: 0.4rem 0;
+	.town span {
+		padding: 2px 6px;
+		border-radius: 6px;
+		background: var(--bg);
+		font-family: var(--font-label);
+		font-size: 11px;
+		white-space: nowrap;
+	}
+	.town .nobody {
+		color: var(--muted);
+	}
+
+	/* Right column: the one window, then plain text. */
+	.col {
+		display: flex;
+		flex-direction: column;
+		gap: 1.5rem;
+		min-width: 0;
+	}
+	.win {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.win p {
+		margin: 0;
+	}
+	.score {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+	}
+	.score .num {
+		font-size: 2rem;
+	}
+	.score .label {
+		color: #686870;
+	}
+	.m,
+	.lead.magma {
+		color: var(--magma-shade);
+	}
+	.a {
+		color: var(--aqua-shade);
+	}
+	.lead.aqua {
+		color: #0b6a8c;
+	}
+	.small {
+		font-size: 0.85rem;
+		color: #686870;
+	}
+	.rows a {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 8px 0;
+		border-bottom: 1px solid #e0e0d8;
+		text-decoration: none;
+	}
+	.how p,
+	.how ul {
+		margin: 0.5rem 0 0;
+		font-size: 0.9rem;
+		line-height: 1.5;
+		color: var(--text-2);
+	}
+	.how ul {
+		padding-left: 1.1rem;
+	}
+	details summary {
+		cursor: pointer;
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		font-weight: 700;
+	}
+	.all {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.all li {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 8px 0;
+		border-bottom: 1px solid var(--rule);
+		font-size: 0.9rem;
+	}
+	@media (max-width: 1279px) {
+		.town {
+			display: none;
+		}
+	}
+	@media (max-width: 1023px) {
+		.body {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.cell {
+			border-radius: 3px;
+		}
+		.map {
+			gap: 1px;
+		}
 	}
 </style>

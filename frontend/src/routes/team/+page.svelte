@@ -1,63 +1,237 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
-	import { gameName, sideName } from '#lib/names.ts';
+	import type { Side } from '#lib/api.ts';
+	import { gameName, initials, sideName } from '#lib/names.ts';
+	import { claimed, countdown } from '#lib/turf.ts';
 
-	const team = brain.team();
-	const other = (s: brain.Side): brain.Side => (s === 'magma' ? 'aqua' : 'magma');
+	const data = Promise.all([brain.team(), brain.turf(), brain.me()]);
+	const other = (s: Side): Side => (s === 'magma' ? 'aqua' : 'magma');
+	const short: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
 	const pct = (share: number) => `${Math.round(share * 100)}%`;
+	const games = (t: brain.Team) =>
+		new Intl.ListFormat('en', { type: 'conjunction' }).format([...new Set(t.roster.map((p) => gameName[p.game]))]);
 </script>
 
 <main>
-	{#await team then t}
-		<h1 class={t.side}>{sideName[t.side]}</h1>
-		<p>
-			Strength <b class={t.side}>{t.strength[t.side].toFixed(0)}</b> against
-			<b class={other(t.side)}>{t.strength[other(t.side)].toFixed(0)}</b>.
-			Your points count ×{t.handicap[t.side].toFixed(2)}.
-		</p>
-		{#if t.closed[t.side]}<p class="muted">Your side is closed to newcomers: it is 15% or more stronger.</p>{/if}
+	{#await data then [t, turf, me]}
+		{@const share = claimed(turf.held)}
+		{@const ours = share === null ? null : t.side === 'magma' ? share : 100 - share}
+		{@const strongest = Math.max(1, ...t.roster.map((p) => p.strength))}
+		<div class="team" data-side={t.side}>
+			<header>
+				<img class="pi" src="/ui/{t.side}.png" alt="" width="96" height="96" />
+				<div class="name">
+					<h1>{sideName[t.side]}</h1>
+					<p>
+						{t.roster.length} Pib{t.roster.length === 1 ? '' : 's'}{#if t.roster.length} · {games(t)}{/if} · strength {t.strength[t.side].toFixed(0)} against
+						{t.strength[other(t.side)].toFixed(0)}
+					</p>
+				</div>
+				<div class="stats">
+					<div><span class="num accent">{ours === null ? '–' : `${ours}%`}</span><small>of claimed land</small></div>
+					<div><span class="num">{turf.weeks[t.side]} – {turf.weeks[other(t.side)]}</span><small>weeks won</small></div>
+					<div><span class="num">×{t.handicap[t.side].toFixed(2)}</span><small>your points count</small></div>
+					<div><span class="num">{countdown(turf.nextTick, Date.now())}</span><small>to the next count</small></div>
+				</div>
+			</header>
+			{#if t.closed[t.side]}<p class="muted">Your side is closed to newcomers: it is 15% or more stronger.</p>{/if}
 
-		<h2>Where we need you</h2>
-		<ul>
-			{#each t.needYou as z (z.id)}
-				<li><a href="/turf/{z.id}">{z.name}</a> <span class="muted">{pct(t.side === 'magma' ? z.share : 1 - z.share)} ours</span></li>
-			{:else}
-				<li class="muted">Nowhere contested is going against us.</li>
-			{/each}
-		</ul>
+			<div class="cols">
+				<section>
+					<h2>Where {short[t.side]} needs you</h2>
+					{#each t.needYou as z (z.id)}
+						<a class="need" href="/turf/{z.id}">
+							<i class={other(t.side)}></i>
+							<b>{z.name}</b>
+							<span class="muted">{pct(t.side === 'magma' ? z.share : 1 - z.share)} ours</span>
+						</a>
+					{:else}
+						<p class="muted">Nowhere contested is going against us.</p>
+					{/each}
+				</section>
 
-		<h2>Roster</h2>
-		<table>
-			<thead><tr><th>Pib</th><th>Game</th><th>Strength</th></tr></thead>
-			<tbody>
-				{#each t.roster as p (p.pib)}
-					<tr class:muted={!p.active}>
-						<td>{p.name}{#if p.defector} <span class="muted">Defector</span>{/if}{#if !p.active} <span class="muted">(inactive)</span>{/if}</td>
-						<td>{gameName[p.game]}</td>
-						<td>{p.strength.toFixed(0)}</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+				<!-- The screen's one window: the roster, your own row marked with the game's cursor. -->
+				<section class="win">
+					<h2>Roster</h2>
+					{#each t.roster as p (p.pib)}
+						<div class="pib" class:you={p.pib === me?.id} class:away={!p.active}>
+							<span class="cursor num" aria-hidden="true">{p.pib === me?.id ? '▶' : ''}</span>
+							<span class="avatar">{initials(p.name)}<i class:on={p.active}></i></span>
+							<span class="who">
+								<b>{p.name}</b>
+								<small>{gameName[p.game]}{#if p.pib === me?.id} · you{/if}{#if p.defector} · Defector{/if}{#if !p.active} · inactive{/if}</small>
+							</span>
+							<span class="track"><span style:width="{(p.strength / strongest) * 100}%"></span></span>
+							<span class="num">{p.strength.toFixed(0)}</span>
+						</div>
+					{/each}
+				</section>
+			</div>
+		</div>
 	{:catch e}
-		<p class="down">{e.message}</p>
+		{#if e instanceof brain.ApiError && e.status === 404}
+			<p class="muted">You have no team yet: <a href="/start">start a run</a>.</p>
+		{:else}
+			<p class="down" role="alert">{e.message}</p>
+		{/if}
 	{/await}
-	<p><a href="/turf">Turf map</a> · <a href="/">Home</a></p>
 </main>
 
 <style>
-	table {
-		width: 100%;
-		border-collapse: collapse;
+	.team {
+		display: flex;
+		flex-direction: column;
+		gap: 1.5rem;
 	}
-	th,
-	td {
-		text-align: left;
-		padding: 0.4rem 0.25rem;
+	p {
+		margin: 0;
+	}
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 1.5rem;
+	}
+	.name {
+		flex: 1;
+		min-width: 16rem;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.name p {
+		font-size: 0.9rem;
+		color: var(--accent-tint);
+	}
+	.stats {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem 0;
+	}
+	.stats div {
+		padding: 0 1.5rem;
+		border-left: 1px solid var(--border);
+	}
+	.stats div:first-child {
+		padding-left: 0;
+		border-left: 0;
+	}
+	.stats .num {
+		display: block;
+		font-size: 1.75rem;
+	}
+	.stats .accent {
+		color: var(--accent);
+	}
+	.stats small {
+		font-size: 0.75rem;
+		color: var(--muted);
+	}
+	.cols {
+		display: grid;
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+		gap: 20px;
+		align-items: start;
+	}
+	.need {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		padding: 12px 0;
 		border-bottom: 1px solid var(--rule);
+		text-decoration: none;
 	}
-	td:last-child,
-	th:last-child {
+	.need i {
+		width: 10px;
+		align-self: stretch;
+		border-radius: 5px;
+	}
+	.need i.magma {
+		background: var(--magma);
+	}
+	.need i.aqua {
+		background: var(--aqua);
+	}
+	.need b {
+		flex: 1;
+	}
+	.win h2 {
+		margin-bottom: 6px;
+		font-size: 1.05rem;
+	}
+	.pib {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 9px 6px;
+		border-bottom: 1px solid #e0e0d8;
+	}
+	.away .who b {
+		color: #686870;
+	}
+	.cursor {
+		width: 14px;
+	}
+	.avatar {
+		position: relative;
+		width: 36px;
+		height: 36px;
+		flex-shrink: 0;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-weight: 700;
+		font-size: 12px;
+	}
+	.avatar i {
+		position: absolute;
+		right: -2px;
+		bottom: -2px;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: #5e6170;
+		box-shadow: 0 0 0 2px #f8f8f8;
+	}
+	.avatar i.on {
+		background: var(--ok);
+	}
+	.who {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.who small {
+		font-size: 0.75rem;
+		color: #686870;
+	}
+	.track {
+		width: 90px;
+		height: 6px;
+		border-radius: 999px;
+		background: #e0e0d8;
+	}
+	.track span {
+		display: block;
+		height: 100%;
+		border-radius: 999px;
+		background: var(--accent);
+	}
+	.pib > .num:last-child {
+		width: 3rem;
 		text-align: right;
+	}
+	@media (max-width: 1023px) {
+		.cols {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	@media (max-width: 767px) {
+		.track {
+			display: none;
+		}
 	}
 </style>

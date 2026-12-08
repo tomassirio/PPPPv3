@@ -33,9 +33,13 @@ type Service struct {
 
 	Now    func() time.Time                                  // tests set a fixed clock
 	ZoneOf func(g gen3.Game, group, num int8) (string, bool) // tests set a fixed zone
+	// OnLooks, if set, gets every zone's look after Refresh: zone id -> "magma" or "aqua" for each
+	// zone held and not contested at the last tick. It must not block for long.
+	OnLooks func(looks map[string]string)
 
 	mu       sync.Mutex
 	handicap map[runs.Side]float64
+	looks    map[string]string   // OnLooks' last map
 	presence map[int64]*presence // by run
 	unknown  sync.Map            // maps with no zone, already logged
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
@@ -74,20 +75,41 @@ func (s *Service) Strength(ctx context.Context) (map[runs.Side]float64, error) {
 	return sum(ms), nil
 }
 
-// Refresh recomputes the handicap from the sides' strength now. The tick calls it, and the brain on
-// start. ponytail: held in memory, so a restart recomputes it from now rather than the last tick.
+// Refresh recomputes the handicap from the sides' strength now and each zone's look from the last
+// tick, and passes the looks to OnLooks. The tick calls it, and the brain on start.
+// ponytail: the handicap is held in memory, so a restart recomputes it from now rather than the last tick.
 func (s *Service) Refresh(ctx context.Context) error {
 	st, err := s.Strength(ctx)
 	if err != nil {
 		return err
 	}
+	z, err := s.zonesNow(ctx, false)
+	if err != nil {
+		return fmt.Errorf("looks: %w", err)
+	}
+	looks := map[string]string{}
+	for _, zone := range gen3.Zones {
+		if v := view(zone, z[zone.ID]); v.Holder != nil && !v.Contested {
+			looks[zone.ID] = *v.Holder
+		}
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.handicap = map[runs.Side]float64{
 		runs.Magma: handicap(st[runs.Magma], st[runs.Aqua]),
 		runs.Aqua:  handicap(st[runs.Aqua], st[runs.Magma]),
 	}
+	s.looks = looks
+	s.mu.Unlock()
+	if s.OnLooks != nil {
+		s.OnLooks(maps.Clone(looks))
+	}
 	return nil
+}
+
+func (s *Service) looksNow() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.looks // replaced whole, never changed: safe to read after the lock
 }
 
 // Handicaps is what each side's points are multiplied by until the next tick.

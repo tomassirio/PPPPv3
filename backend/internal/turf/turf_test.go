@@ -3,6 +3,7 @@ package turf_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -355,7 +356,7 @@ func TestHandlers(t *testing.T) {
 		want []string
 	}{
 		{"map", h.Map, "", 200, []string{
-			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false}`,
+			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false,"weather":"sun"}`,
 			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-08T19:00:00Z"`}},
 		{"zone", h.Zone, "route-101", 200, []string{
 			fmt.Sprintf(`"top":[{"pib":%d,"name":"cami","side":"magma","points":12}]`, pib),
@@ -374,6 +375,53 @@ func TestHandlers(t *testing.T) {
 			if !strings.Contains(body, w) {
 				t.Errorf("%s: %s lacks %s", c.name, body, w)
 			}
+		}
+	}
+}
+
+func TestLooks(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pm, rm := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	var got map[string]string
+	s.OnLooks = func(l map[string]string) { got = l }
+	tue := ams(2026, 12, 1, 20, 0)
+	for _, p := range []struct {
+		zone        string
+		magma, aqua float64
+	}{
+		{"route-101", 40, 0},  // Magma's
+		{"route-102", 0, 30},  // Aqua's
+		{"route-103", 10, 10}, // a tie: nobody's
+		{"route-104", 11, 10}, // Magma's, but contested
+		{"route-119", 40, 0},  // Magma's, story weather: a tint, no weather
+	} {
+		if p.magma > 0 {
+			add(t, db, pm, rm, runs.Magma, p.zone, p.magma, tue.Add(-time.Hour))
+		}
+		if p.aqua > 0 {
+			add(t, db, pa, ra, runs.Aqua, p.zone, p.aqua, tue.Add(-time.Hour))
+		}
+	}
+	s.Now = func() time.Time { return tue.Add(time.Minute) }
+	if err := s.RunDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"route-101": "magma", "route-102": "aqua", "route-119": "magma"}; !maps.Equal(got, want) {
+		t.Fatalf("looks %v, want %v", got, want)
+	}
+
+	// Points since the tick move nothing: looks change only at ticks.
+	add(t, db, pa, ra, runs.Aqua, "route-101", 100, tue.Add(2*time.Minute))
+	m, err := s.Map(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"route-101": "sun", "route-102": "rain", "route-103": "", "route-104": "", "route-119": ""}
+	for _, z := range m.Zones {
+		if w, ok := want[z.ID]; ok && z.Weather != w {
+			t.Errorf("%s weather %q, want %q", z.ID, z.Weather, w)
 		}
 	}
 }

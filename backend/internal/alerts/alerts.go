@@ -115,8 +115,8 @@ func (s *Service) Prune(ctx context.Context) error {
 }
 
 // Digest mails each opted-in Pib their unread alerts older than 5 minutes that no mail carried yet,
-// unless they got a mail in the last Every; then stamps them. A failed mail is logged and tried
-// again at the next call.
+// unless they got a mail in the last Every; then stamps them. A failed mail is logged, ends the
+// round and is tried again at the next call.
 func (s *Service) Digest(ctx context.Context) error {
 	to, err := s.pibs.Mailable(ctx)
 	if err != nil || len(to) == 0 {
@@ -158,7 +158,9 @@ func (s *Service) Digest(ctx context.Context) error {
 		if err := s.Send(to[pib], subject, body); err != nil {
 			emailsTotal.WithLabelValues("failed").Inc()
 			slog.Error("alert digest not mailed", "pib", pib, "err", err)
-			continue
+			// A relay down or refusing fails every mail alike: one 10 s dial a minute, not one per Pib.
+			// The rest wait for the next call (map order varies, so one bad address starves nobody).
+			break
 		}
 		emailsTotal.WithLabelValues("sent").Inc()
 		if _, err := s.db.Exec(ctx, "UPDATE alerts SET emailed_at = $2 WHERE id = ANY($1)", d.ids, now); err != nil {

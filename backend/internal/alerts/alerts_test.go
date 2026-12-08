@@ -152,16 +152,20 @@ func TestDigest(t *testing.T) {
 		t.Fatalf("after the hour: %+v", sent[1:])
 	}
 
-	// A failed mail is tried again at the next call.
+	// A failed mail ends the round (one dial, not one per Pib) and is tried again at the next call.
 	*now = now.Add(2 * time.Hour)
 	add(ana.ID, "LU reacted where you blacked out")
+	add(bo.ID, "LU reacted where you blacked out")
 	*now = now.Add(6 * time.Minute)
-	ok := s.Send
-	s.Send = func(string, string, string) error { return errors.New("relay down") }
+	ok, tries := s.Send, 0
+	s.Send = func(string, string, string) error { tries++; return errors.New("relay down") }
 	digest()
+	if tries != 1 {
+		t.Fatalf("relay down: %d tries in one round", tries)
+	}
 	s.Send = ok
 	digest()
-	if len(sent) != 3 || !strings.Contains(sent[2].body, "LU reacted") {
+	if len(sent) != 4 || !strings.Contains(sent[2].body, "LU reacted") || !strings.Contains(sent[3].body, "LU reacted") {
 		t.Fatalf("retry: %+v", sent[2:])
 	}
 }

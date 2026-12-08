@@ -71,7 +71,7 @@ export type Ghost = { pib: number; handle: string; side: Side; game: Game; gende
 /** Who is on your map: map is "" on a map with no key (a link room), where nobody shows. */
 export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean }; pibs: Ghost[] };
 /** The live socket's first message. Later plans add limits, unread alerts, mute and dark ends. */
-export type Hello = { t: 'hello'; me: { pib: number; handle: string; side: Side | null } };
+export type Hello = { t: 'hello'; me: { pib: number; handle: string; side: Side | null; dark_until: string | null } };
 /** A note on a tile, as you read it. text is one or two lines, split by "\n". */
 export type NoteView = {
 	id: number;
@@ -86,9 +86,24 @@ export type NoteView = {
 	good: boolean; // you found it good
 	mine: boolean;
 };
+export type Face = 'like' | 'love' | 'haha' | 'wow' | 'sad' | 'angry';
+/** A bloodstain on your map: mine_face is your face ('' if none), mine: you blacked out there. */
+export type StainView = {
+	id: string;
+	x: number;
+	y: number;
+	handle: string;
+	at: string;
+	replay: boolean;
+	reactions: Partial<Record<Face, number>>;
+	mine_face: Face | '';
+	mine: boolean;
+};
+/** A print in the game: a Pib of side passed (x, y) going dir by gait, at (unix ms). Never your own. */
+export type Step = { x: number; y: number; side: Side; dir: 'up' | 'down' | 'left' | 'right'; gait: 'walk' | 'run' | 'bike' | 'mach' | 'jump'; pib: number; at: number };
 /** What lies on your map (/ws/live "ground"): each layer sends its own part under the same map; a
- * part missing from a message is unchanged. Social plan 5 adds stains. */
-export type Ground = { map: string; notes?: NoteView[] };
+ * part missing from a message is unchanged. */
+export type Ground = { map: string; notes?: NoteView[]; stains?: StainView[]; steps?: Step[] };
 /** The composer's lists (the ROM's are empty until a cartridge is uploaded). */
 export type NoteWords = { phrases: string[]; conjunctions: string[]; words: Record<string, string[]> };
 /** A note to leave: indexes into phrases and conjunctions, words by name. */
@@ -175,3 +190,13 @@ export const goodNote = (id: number) => api<void>('POST', `/api/v1/notes/${id}/g
 export const removeNote = (id: number) => api<void>('DELETE', `/api/v1/notes/${id}`);
 /** A game's player sprite sheet: 9 frames of 16x32 in a row, cut from the cartridge by the brain. */
 export const spriteSheet = (game: Game, gender: Gender) => `/api/v1/sprites/${game}/${gender}.png`;
+
+export const react = (stain: string, face: Face) => api<void>('PUT', `/api/v1/stains/${encodeURIComponent(stain)}/reaction`, { face });
+export const unreact = (stain: string) => api<void>('DELETE', `/api/v1/stains/${encodeURIComponent(stain)}/reaction`);
+export const removeStain = (stain: string) => api<void>('DELETE', `/api/v1/stains/${encodeURIComponent(stain)}`);
+/** A stain's replay GIF; n makes a new URL so it plays again from the start. */
+export const replayGif = (stain: string, n = 0) => `/api/v1/stains/${encodeURIComponent(stain)}/replay.gif?n=${n}`;
+/** The other side's zones seen in the footprints window: zone id → when. */
+export const footprints = () => api<Record<string, string>>('GET', '/api/v1/footprints');
+/** Hides you from footprints for an hour; once a day (a 429 says when again). */
+export const goDark = () => api<{ until: string }>('POST', '/api/v1/me/dark');

@@ -32,22 +32,22 @@
 	// Loads the open view from the start; older pages come with "Older".
 	async function load(older = false) {
 		const before = older ? (lines.at(-1)?.id ?? 0) : 0;
+		const [t, th] = [tab, thread]; // a slow answer for a tab left meanwhile is dropped
 		error = '';
 		try {
-			if (tab === 'dm' && !thread) {
-				convs = await brain.chatDMs();
+			if (t === 'dm' && !th) {
+				const cs = await brain.chatDMs();
+				if (tab === t && thread === th) convs = cs;
 				return;
 			}
-			if (tab === 'team' && !me?.side) {
-				lines = [];
-				more = false;
-				return;
-			}
-			const page = await brain.chatHistory(tab, before, thread?.pib ?? 0);
+			// No side check here: hello's side is from when the socket opened (a new Pib picks one
+			// after); the brain answers "pick a side first".
+			const page = await brain.chatHistory(t, before, th?.pib ?? 0);
+			if (tab !== t || thread !== th) return;
 			lines = older ? [...lines, ...page] : page;
 			more = page.length === 50;
 		} catch (e) {
-			error = (e as Error).message;
+			if (tab === t && thread === th) error = (e as Error).message;
 		}
 	}
 	function open(t: Tab, with_: Person | null = null) {
@@ -151,7 +151,7 @@
 					{#if l.from.pib === me?.pib || admin}<button class="del" aria-label="Delete" onclick={() => remove(l)}>×</button>{/if}
 				</div>
 			{:else}
-				<p class="muted">{tab === 'team' && !me?.side ? 'Pick a side to talk to your team.' : 'Nothing said yet.'}</p>
+				<p class="muted">Nothing said yet.</p>
 			{/each}
 			{#if more}<button class="older" onclick={() => load(true)}>Older</button>{/if}
 		</div>

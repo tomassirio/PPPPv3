@@ -30,6 +30,9 @@ func TestFootprintsAndDark(t *testing.T) {
 	if got, _ := s.Footprints(ctx, "magma"); len(got) != 1 || got["route-104"].IsZero() {
 		t.Fatalf("Magma sees %v", got)
 	}
+	if ttl := s.rdb.PTTL(ctx, "foot:magma").Val(); ttl <= 0 || ttl > testLimits.FootprintsFor {
+		t.Fatalf("foot:magma expires in %v", ttl)
+	}
 	s.now = func() time.Time { return at.Add(testLimits.FootprintsFor + time.Second) }
 	if got, _ := s.Footprints(ctx, "aqua"); len(got) != 0 {
 		t.Fatalf("past the window: %v", got)

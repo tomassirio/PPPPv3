@@ -38,6 +38,7 @@ func (s *Marks) Seen(ctx context.Context, pib int64, side, zone string) error {
 	_, err := s.rdb.TxPipelined(ctx, func(p redis.Pipeliner) error {
 		p.ZAdd(ctx, k, redis.Z{Score: float64(now.UnixMilli()), Member: zone})
 		p.ZRemRangeByScore(ctx, k, "-inf", "("+strconv.FormatInt(now.Add(-s.lim.FootprintsFor).UnixMilli(), 10))
+		p.PExpire(ctx, k, s.lim.FootprintsFor) // nobody walking for a window: the key goes too
 		return nil
 	})
 	if err != nil {

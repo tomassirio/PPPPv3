@@ -504,6 +504,10 @@ func (c *console) peek(addr, n uint32) []byte {
 		return nil
 	}
 	q := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, addr), n)
+	select { // drop a late answer to an earlier ask of the same address: it may predate a Pause
+	case <-c.peeked:
+	default:
+	}
 	c.send(wire.Peek, q)
 	deadline := time.After(2 * time.Second)
 	for {

@@ -86,7 +86,11 @@ func New(send func(pib int64, v any), c *carts.Service) *Service {
 func (s *Service) Playing(pib int64, w Who) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	old, had := s.who[pib]
 	s.who[pib] = w
+	if sp, on := s.at[pib]; had && on && old != w { // a new side or handle shows without waiting for a step
+		s.push(sp.key)
+	}
 }
 
 // Move takes a Pib's Where (fleet.OnWhere) and shows it to every Pib on the maps involved. It never

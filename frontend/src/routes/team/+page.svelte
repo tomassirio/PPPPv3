@@ -41,7 +41,7 @@
 					<h2>Where {short[t.side]} needs you</h2>
 					{#each t.needYou as z (z.id)}
 						<a class="need" href="/turf/{z.id}">
-							<i class={other(t.side)}></i>
+							<i data-side={other(t.side)}></i>
 							<b>{z.name}</b>
 							<span class="muted">{pct(t.side === 'magma' ? z.share : 1 - z.share)} ours</span>
 						</a>
@@ -158,11 +158,8 @@
 		align-self: stretch;
 		border-radius: 4px;
 	}
-	.need i.magma {
-		background: var(--magma);
-	}
-	.need i.aqua {
-		background: var(--aqua);
+	.need i {
+		background: var(--accent);
 	}
 	.need b {
 		flex: 1;

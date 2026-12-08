@@ -137,7 +137,7 @@
 		<div class="lines">
 			{#each convs as c (c.with.pib)}
 				<button class="conv" onclick={() => open('dm', c.with)}>
-					<b class={c.with.side}>{c.with.handle}</b>{#if c.with.online}<i class="on" aria-label="online"></i>{/if}
+					<b class="ink" data-side={c.with.side}>{c.with.handle}</b>{#if c.with.online}<i class="on" aria-label="online"></i>{/if}
 					<span class="muted">{c.last.text}</span>
 				</button>
 			{:else}
@@ -145,11 +145,11 @@
 			{/each}
 		</div>
 	{:else}
-		{#if thread}<button class="back" onclick={() => open('dm')}>‹ DMs · <b class={thread.side}>{thread.handle}</b></button>{/if}
+		{#if thread}<button class="back" onclick={() => open('dm')}>‹ DMs · <b class="ink" data-side={thread.side}>{thread.handle}</b></button>{/if}
 		<div class="lines" aria-live="polite">
 			{#each lines as l (l.id)}
 				<div class="line" class:say={l.ch === 'say'} class:me={me && namesMe(l.text, l.from.side, me)}>
-					<b class={l.from.side}>{l.from.handle}</b>
+					<b class="ink" data-side={l.from.side}>{l.from.handle}</b>
 					{#if l.ch === 'say'}<span class="muted">nearby</span>{/if}
 					{#each segments(l.text) as s, i (i)}{#if s.at}<span class="at">{s.text}</span>{:else}{s.text}{/if}{/each}
 					{#if l.from.pib === me?.pib || admin}<button class="del" aria-label="Delete" onclick={() => remove(l)}>×</button>{/if}

@@ -294,7 +294,7 @@
 			     the box, the composer, fast badge, overlay, toasts, today. Keep it. -->
 			<div class="screen" bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
-				<div class="tint {tintColour}" class:on={tint !== null} aria-hidden="true"></div>
+				<div class="tint" data-side={tintColour} class:on={tint !== null} aria-hidden="true"></div>
 				<Prints />
 				<StainMarks />
 				<NoteGlows />
@@ -394,9 +394,9 @@
 				<span class="card-title accent">HOENN TURF</span>
 				{#if turf}
 					<span class="war-score">
-						<b class="magma">{turf.held.magma}</b>
+						<b data-side="magma">{turf.held.magma}</b>
 						<span class="sep">–</span>
-						<b class="aqua">{turf.held.aqua}</b>
+						<b data-side="aqua">{turf.held.aqua}</b>
 					</span>
 				{/if}
 				<a class="card-link" href="/turf">Map →</a>
@@ -411,7 +411,7 @@
 					<a class="zone-row" href="/turf/{z.id}">
 						<div class="zone-top">
 							<span class="zone-name">{z.name}</span>
-							<span class="zone-lead {l.side ?? ''}">{l.text}</span>
+							<span class="zone-lead" data-side={l.side}>{l.text}</span>
 						</div>
 						<div class="zone-bar">
 							<span class="m" style:width="{Math.round(z.share * 100)}%"></span>
@@ -428,7 +428,7 @@
 			<div class="card-head">
 				<span class="card-title">YOUR RUN{#if run} · <span class="accent">{gameName[run.game]}</span>{/if}</span>
 				{#if progress}<span class="trainer-tag">{progress.trainer}</span>{/if}
-				{#if run}<span class="side-pill {run.side}">{sideName[run.side]}</span>{/if}
+				{#if run}<span class="side-pill" data-side={run.side}>{sideName[run.side]}</span>{/if}
 			</div>
 
 			<div class="hero-box">
@@ -521,12 +521,12 @@
 			<div class="score-list">
 				{#each scores.slice(0, 12) as row (row.pib)}
 					{@const isMe = row.pib === mePib}
-					<a class="score-row" class:me={isMe} href="/trainer/{row.pib}">
+					<a class="score-row" class:me={isMe} href="/trainer/{row.pib}" data-side={row.side}>
 						<span class="s-rank r{row.rank <= 3 ? row.rank : 0}">{row.rank}</span>
-						<span class="s-avatar {row.side}">{initials(row.name)}</span>
+						<span class="s-avatar">{initials(row.name)}</span>
 						<div class="s-info">
 							<div class="s-name-row">
-								<b class="s-name {row.side}">{row.name}</b>
+								<b class="s-name">{row.name}</b>
 								{#if isMe}<span class="you-pill">You</span>{/if}
 							</div>
 							<span class="s-where">
@@ -775,11 +775,8 @@
 		opacity: 0;
 		transition: opacity 1s;
 	}
-	.tint.magma {
-		background: var(--magma);
-	}
-	.tint.aqua {
-		background: var(--aqua);
+	.tint {
+		background: var(--accent);
 	}
 	.tint.on {
 		opacity: var(--tint-strength);
@@ -981,11 +978,8 @@
 		font-family: var(--font-num);
 		font-size: 0.74rem;
 	}
-	.war-score .magma {
-		color: var(--magma-tint);
-	}
-	.war-score .aqua {
-		color: var(--aqua-tint);
+	.war-score b {
+		color: var(--accent-tint);
 	}
 	.war-score .sep {
 		color: var(--muted);
@@ -1044,11 +1038,8 @@
 		color: var(--muted);
 		flex-shrink: 0;
 	}
-	.zone-lead.magma {
-		color: var(--magma-tint);
-	}
-	.zone-lead.aqua {
-		color: var(--aqua-tint);
+	.zone-lead[data-side] {
+		color: var(--accent-tint);
 	}
 	.zone-bar {
 		height: 4px;
@@ -1076,13 +1067,9 @@
 		background: var(--sunk);
 		border: 1px solid var(--border);
 	}
-	.side-pill.magma {
-		color: var(--magma-tint);
-		border-color: color-mix(in srgb, var(--magma) 45%, var(--border));
-	}
-	.side-pill.aqua {
-		color: var(--aqua-tint);
-		border-color: color-mix(in srgb, var(--aqua) 45%, var(--border));
+	.side-pill {
+		color: var(--accent-tint);
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 	}
 	.hero-box {
 		padding: 12px 13px;
@@ -1409,13 +1396,9 @@
 		background: var(--sunk);
 		border: 2px solid var(--border);
 	}
-	.s-avatar.magma {
-		border-color: var(--magma);
-		color: var(--magma-tint);
-	}
-	.s-avatar.aqua {
-		border-color: var(--aqua);
-		color: var(--aqua-tint);
+	.score-row[data-side] .s-avatar {
+		border-color: var(--accent);
+		color: var(--accent-tint);
 	}
 	.s-info {
 		flex: 1;
@@ -1436,11 +1419,8 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.s-name.magma {
-		color: var(--magma-tint);
-	}
-	.s-name.aqua {
-		color: var(--aqua-tint);
+	.score-row[data-side] .s-name {
+		color: var(--accent-tint);
 	}
 	.you-pill {
 		padding: 0 5px;

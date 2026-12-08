@@ -54,12 +54,13 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	runsSvc := runs.New(db, cartsSvc, pibsSvc)
 	turfSvc := turf.New(db, runsSvc, pibsSvc)
 	runsSvc.Strength = turfSvc.Strength
+	consoles := fleet.New()
+	prometheus.MustRegister(consoles.Collectors()...)
+	turfSvc.OnLooks = consoles.SetLooks // zone looks: turf weather in the games, the tint on /play
 	if err := turfSvc.Refresh(ctx); err != nil {
 		return fmt.Errorf("turf: %w", err)
 	}
 	go turfSvc.Loop(ctx)
-	consoles := fleet.New()
-	prometheus.MustRegister(consoles.Collectors()...)
 	feedSvc := feed.New(db)
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify)
 	secret, local := cfg.WorkerSecret, make(chan error, 1)

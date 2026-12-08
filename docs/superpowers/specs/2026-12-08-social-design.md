@@ -28,8 +28,10 @@ chat, ghosts, notes, bloodstains, mail and its ConfigMap of settings.
   rate a note "Good".
 - **Bloodstains** mark where a Pib blacked out, with a replay of the last 5 s; others react with
   v2's six faces.
-- **Footprints:** the turf map shows where the enemy has been recently. A Pib may **go dark** for an
-  hour, once every 24 hours: no footprints, everything else as usual.
+- **Footprints:** in the game, the tiles other Pibs walked show prints in **their side's colour**
+  (Magma red, Aqua blue), fading out over 6 h; the turf map also shows where the enemy has been
+  recently. A Pib may **go dark** for an hour, once every 24 hours: no footprints (in the game or on
+  the turf map), everything else as usual.
 - **Moderation:** admins delete any line, note or stain and mute a Pib; a Pib deletes their own. No
   editing: delete and send again.
 - **Storage rule** as always: lose it and it hurts → Postgres; rebuildable → Redis; files for GIFs.
@@ -316,9 +318,10 @@ stains, notes, ghosts, tags and bubbles, the box. Motion stops with `prefers-red
 | Stain mark | 16x16 on its tile, centred 12x8 splat | `--alert` at 0.8, a 1 px `--magma-shade` rim; no motion |
 | Ghost | 16x32, feet on its tile | the ROM sheet frame, opacity 0.75, as in Ghosts |
 | Name tag | 9 px tall over the head | as in Ghosts |
-| Footprints | on `/turf`, not in the game | see below |
+| Footprints | 16x16 on its tile, two 4x6 prints side by side, turned the way the Pib walked | the walker's side colour (`--magma` / `--aqua`), opacity from 0.6 when fresh to 0.1 at the end of the window; under stains; no motion |
 
-**Footprints are zones, not tiles:** the turf map draws two small prints (12x12 CSS px) at the zone
+**In the game,** prints sit on tiles (see Footprints and going dark); your own are not drawn.
+**On `/turf`,** footprints are zones: the turf map draws two small prints (12x12 CSS px) at the zone
 in the other side's colour (`--magma` / `--aqua`), opacity from 1.0 when just seen to 0.2 at the
 end of the window, with "seen 2 h ago".
 
@@ -374,6 +377,15 @@ its message on the preview.
   Redis sorted set `foot:<side>`, member zone, score last seen.
 - `GET /api/v1/footprints` gives the **other** side's zones seen within `PPPP_FOOTPRINTS_WINDOW`
   (6 h) with "last seen". Your own side's are not shown.
+- **Prints in the game.** `ground.Move` (positions, plan 1) records a print each time a Pib who is
+  not dark steps onto a new tile in the overworld: Redis sorted set `steps:<MapKey>`, member
+  `x,y,side,dir,pib`, score the time; one per Pib and tile (a later step replaces it), trimmed to
+  the window and to the newest `PPPP_FOOTPRINTS_PER_MAP` (300). `dir` is the step's direction
+  (from the previous tile). `here` and every map change send the map's prints in the window, minus
+  the viewer's own; new prints on your map arrive on `/ws/live` as `{"t":"step",...}`, batched
+  once a second. Both sides' prints are drawn, each in its own side's colour, so a Pib reads who
+  passed by colour. `ponytail:` one Redis write per step per active Pib; batch per second if the Pi
+  feels it.
 - `POST /api/v1/me/dark` hides you from footprints only, for `PPPP_DARK_FOR` (1 h): Redis
   `dark:<pib>` with that TTL; at most once per `PPPP_DARK_EVERY` (24 h), `429` with when. Points,
   ghosts and `say` are unaffected.
@@ -396,6 +408,7 @@ on a change. Secrets stay in `ppppv3-backend-env` (sops in turing-pi-server), al
 | `PPPP_NOTES_PER_PIB`, `PPPP_NOTES_RETENTION` | 30, 1440h | ConfigMap |
 | `PPPP_STAINS_RETENTION`, `PPPP_STAINS_PER_PIB` | 168h, 10 | ConfigMap |
 | `PPPP_FOOTPRINTS_WINDOW` | 6h | ConfigMap |
+| `PPPP_FOOTPRINTS_PER_MAP` | 300 | ConfigMap |
 | `PPPP_DARK_FOR`, `PPPP_DARK_EVERY` | 1h, 24h | ConfigMap |
 | `PPPP_MAIL_ENABLED` | false in Go and `values-local.yaml`; true in `values.yaml` | ConfigMap |
 | `PPPP_MAIL_HOST`, `PPPP_MAIL_PORT` | `smtp-relay.brevo.com`, 587 | ConfigMap |
@@ -548,7 +561,7 @@ Redis pub/sub when there are two brains).
 4. **Notes:** ROM word lists (`gen3.Words`), the Things and phrase lists, `notes`, Good, the
    composer, the note box.
 5. **Stains and footprints:** gen3 `blackout` tile, stains, the frame ring and `Replay`, replays,
-   reactions and the `stain` alert, the stain box; footprints, going dark, `/turf` footprints.
+   reactions and the `stain` alert, the stain box; footprints in the game (tile prints in side colours) and on `/turf`, going dark.
 
 2 to 5 touch `app/routes.go`, the migration and `arch_test.go`: each adds its own rows; merge
 conflicts there are expected and trivial. Plan 5's `stain` alert needs plan 3's `alerts`; without

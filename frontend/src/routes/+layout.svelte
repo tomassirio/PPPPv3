@@ -7,11 +7,14 @@
 	import { gameName, initials, sideName } from '#lib/names.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { badge } from '#lib/alerts.ts';
+	import { claimed, countdown } from '#lib/turf.ts';
 	import AlertBubbles from '#lib/AlertBubbles.svelte';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
 	let run = $state<brain.Run | null>(null);
+	let turf = $state<brain.Turf | null>(null);
+	let now = $state(Date.now());
 	let version = $state('');
 	let menu: HTMLDialogElement | undefined = $state();
 
@@ -28,19 +31,30 @@
 	$effect(() => {
 		if (pib === null && page.url.pathname !== '/' && page.url.pathname !== '/pending') goto('/', { replaceState: true });
 	});
-	// One live socket per tab while signed in (ghosts now; chat and the bell later).
+	// One live socket per tab while signed in, plus the live Turf Broadcast bar.
 	$effect(() => {
 		if (!pib) return;
 		live.start();
-		return () => live.stop();
+		const loadTurf = () => brain.turf().then((t) => (turf = t), () => {});
+		loadTurf();
+		const refresh = setInterval(loadTurf, 60_000);
+		const tick = setInterval(() => (now = Date.now()), 30_000);
+		return () => {
+			live.stop();
+			clearInterval(refresh);
+			clearInterval(tick);
+		};
 	});
-	const nav = $derived([
+	const magmaShare = $derived(turf ? (claimed(turf.held) ?? 50) : 50);
+	const mainNav = [
 		{ href: '/play', label: 'Play', d: icons.play },
 		{ href: '/turf', label: 'Turf', d: icons.turf },
 		{ href: '/team', label: 'Team', d: icons.team },
-		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
-		{ href: '/alerts', label: 'Alerts', d: icons.bell },
+		{ href: '/scoreboard', label: 'Scores', d: icons.scores }
+	];
+	const utilNav = $derived([
 		{ href: '/settings', label: 'Settings', d: icons.settings },
+		{ href: '/alerts', label: 'Alerts', d: icons.bell },
 		...(pib?.role === 'admin' ? [{ href: '/admin', label: 'Admin', d: icons.admin }] : [])
 	]);
 	// /turf/littleroot lights Turf too.
@@ -53,16 +67,16 @@
 </script>
 
 {#snippet icon(d: string)}
-	<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
+	<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
 {/snippet}
 
-{#snippet links()}
-	{#each nav as it (it.href)}
-		<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined}
-			>{@render icon(it.d)}<span>{it.label}</span>{#if it.href === '/alerts' && live.unread}<b class="badge">{badge(live.unread)}</b>{/if}</a
-		>
+{#snippet railLinks(items: { href: string; label: string; d: string }[])}
+	{#each items as it (it.href)}
+		<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined}>
+			{@render icon(it.d)}<span>{it.label}</span>
+			{#if it.href === '/alerts' && live.unread}<b class="badge">{badge(live.unread)}</b>{/if}
+		</a>
 	{/each}
-	<!-- ponytail: Dex, Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 {/snippet}
 
 {#snippet wordmark()}
@@ -75,20 +89,23 @@
 	<div class="shell" data-side={run?.side}>
 		<nav class="rail" aria-label="Main">
 			<a class="p3" href="/play" aria-label="PPPPv3">P3</a>
-			{@render links()}
+			{@render railLinks(mainNav)}
+			<!-- ponytail: Dex, Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 			<span class="grow"></span>
-			<button class="out" onclick={signOut}>{@render icon(icons.signOut)}<span>Sign out</span></button>
-			{#if pib}<span class="avatar" title={pib.name}>{initials(pib.name)}</span>{/if}
+			{@render railLinks(utilNav)}
+			<button class="out" onclick={signOut} title="Sign out">{@render icon(icons.signOut)}<span>Sign out</span></button>
+			{#if pib}<a class="avatar" href="/settings" title={pib.name}>{initials(pib.name)}</a>{/if}
 		</nav>
 
 		<header class="top">
 			<button class="burger" aria-label="Menu" onclick={() => menu?.showModal()}>{@render icon(icons.menu)}</button>
-			{@render wordmark()}
+			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
-			<a class="bell" href="/alerts" aria-label="Alerts{live.unread ? `, ${live.unread} unread` : ''}"
-				>{@render icon(icons.bell)}{#if live.unread}<b class="badge">{badge(live.unread)}</b>{/if}</a
-			>
-			{#if run}<span class="team">{run.side === 'magma' ? 'MAGMA' : 'AQUA'}</span>{/if}
+			<a class="mob-bell" href="/alerts" aria-label="Alerts{live.unread ? `, ${live.unread} unread` : ''}">
+				{@render icon(icons.bell)}
+				{#if live.unread}<b class="badge">{badge(live.unread)}</b>{/if}
+			</a>
+			{#if run}<span class="chip {run.side}">{run.side === 'magma' ? 'Magma' : 'Aqua'}</span>{/if}
 		</header>
 
 		<!-- Esc and the backdrop close it (native dialog); a click on the backdrop lands on the dialog itself. -->
@@ -105,7 +122,9 @@
 						<span><b>{pib.name}</b>{#if run}<small>{sideName[run.side]} · {gameName[run.game]}</small>{/if}</span>
 					</div>
 				{/if}
-				<nav class="rows" aria-label="Main">{@render links()}</nav>
+				<nav class="rows" aria-label="Main">
+					{@render railLinks([...mainNav, ...utilNav])}
+				</nav>
 				<span class="grow"></span>
 				<footer>
 					<button class="link" onclick={signOut}>Sign out</button>
@@ -114,7 +133,20 @@
 			</div>
 		</dialog>
 
-		<div class="content">{@render children()}</div>
+		<div class="content">
+			{#if turf}
+				<div class="war-strip">
+					<a class="war-pill" href="/turf" aria-label="Hoenn Turf War status">
+						<span class="war-label label">Hoenn War</span>
+						<span class="war-m num">Magma {turf.held.magma}</span>
+						<span class="war-track"><span class="war-fill" style:width="{magmaShare}%"></span></span>
+						<span class="war-a num">{turf.held.aqua} Aqua</span>
+						<span class="war-tick">{countdown(turf.nextTick, now)}</span>
+					</a>
+				</div>
+			{/if}
+			{@render children()}
+		</div>
 		<AlertBubbles />
 	</div>
 {/if}
@@ -125,64 +157,86 @@
 		min-height: 100dvh;
 		display: grid;
 		grid-template-columns: 72px minmax(0, 1fr);
+		background-image: radial-gradient(
+			ellipse 70% 35% at 50% 0%,
+			color-mix(in srgb, var(--accent) 6%, transparent),
+			transparent 70%
+		);
 	}
 	.content {
 		min-width: 0;
+		display: flex;
+		flex-direction: column;
 	}
 	.grow {
 		flex: 1;
 	}
+
+	/* Sleek 72px left icon rail */
 	.rail {
 		position: sticky;
 		top: 0;
 		height: 100svh;
 		height: 100dvh;
 		box-sizing: border-box;
-		padding: 16px 0;
+		padding: 12px 6px 14px;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 6px;
+		gap: 2px;
 		background: var(--rail);
 		border-right: 1px solid var(--border);
 	}
 	.p3 {
 		width: 44px;
 		height: 44px;
-		margin-bottom: 14px;
-		border-radius: 14px;
+		margin-bottom: 12px;
+		border-radius: 12px;
 		display: grid;
 		place-items: center;
 		background: var(--accent);
-		color: var(--bg);
-		font-family: var(--font-display);
-		font-size: 16px;
+		color: var(--accent-ink);
+		font-family: var(--font-pixel);
+		font-size: 14px;
+		font-weight: 700;
 		text-decoration: none;
+		box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--accent) 60%, transparent);
+		transition: filter 120ms ease, transform var(--in);
 	}
-	.rail a:not(.p3),
+	.p3:hover {
+		filter: brightness(1.08);
+	}
+	.rail a:not(.p3):not(.avatar),
 	.out {
-		width: 60px;
+		position: relative;
+		width: 58px;
 		min-height: 0;
-		padding: 8px 0 6px;
+		padding: 5px 0 4px;
 		border: 0;
-		border-radius: 12px;
+		border-radius: 11px;
+		background: transparent;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 4px;
+		gap: 3px;
 		color: var(--muted);
 		font-size: 10px;
-		font-weight: 500;
+		font-weight: 600;
 		text-decoration: none;
+		transition: color 120ms ease, background 120ms ease;
 	}
-	.rail a.on,
-	.rows a.on {
+	.rail a:not(.p3):not(.avatar):hover,
+	.out:hover {
+		color: var(--text);
+		background: rgb(255 255 255 / 0.04);
+	}
+	.rail a.on {
 		color: var(--accent-tint);
 		background: color-mix(in srgb, var(--accent) 16%, transparent);
 	}
 	.avatar {
-		width: 40px;
-		height: 40px;
+		width: 38px;
+		height: 38px;
 		flex-shrink: 0;
 		border-radius: 50%;
 		display: grid;
@@ -190,24 +244,114 @@
 		background: var(--accent);
 		color: var(--accent-ink);
 		font-weight: 700;
-		font-size: 13px;
+		font-size: 12px;
+		text-decoration: none;
 	}
 	.rail .avatar {
-		margin-top: 6px;
+		margin-top: 8px;
 		box-shadow:
-			0 0 0 3px var(--rail),
-			0 0 0 5px var(--accent);
+			0 0 0 2px var(--rail),
+			0 0 0 4px color-mix(in srgb, var(--accent) 75%, transparent);
+	}
+	.badge {
+		position: absolute;
+		top: 3px;
+		right: 7px;
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		box-sizing: border-box;
+		border-radius: 999px;
+		background: var(--alert);
+		color: #fff;
+		font-size: 10px;
+		line-height: 16px;
+		text-align: center;
 	}
 
-	/* Phones: a top bar and a drawer instead of the rail. */
+	/* Subtle Hoenn War status strip above content */
+	.war-strip {
+		position: sticky;
+		top: 0;
+		z-index: 15;
+		display: flex;
+		justify-content: center;
+		padding: 8px 16px;
+		background: rgb(17 22 26 / 0.82);
+		backdrop-filter: blur(8px);
+		border-bottom: 1px solid var(--rule);
+	}
+	.war-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.65rem;
+		height: 30px;
+		padding: 0 0.85rem;
+		border-radius: 999px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		text-decoration: none;
+		font-size: 0.78rem;
+		transition: border-color 120ms ease, background 120ms ease;
+	}
+	.war-pill:hover {
+		border-color: var(--border-strong);
+		background: var(--panel);
+	}
+	.war-label {
+		padding-right: 0.5rem;
+		border-right: 1px solid var(--border);
+	}
+	.war-m {
+		color: var(--magma-tint);
+	}
+	.war-a {
+		color: var(--aqua-tint);
+	}
+	.war-track {
+		width: 84px;
+		height: 6px;
+		border-radius: 999px;
+		background: var(--aqua);
+		overflow: hidden;
+	}
+	.war-fill {
+		display: block;
+		height: 100%;
+		background: var(--magma);
+		transition: width 300ms ease;
+	}
+	.war-tick {
+		font-family: var(--font-label);
+		font-size: 10px;
+		color: var(--muted);
+		padding-left: 0.5rem;
+		border-left: 1px solid var(--border);
+	}
+
+	/* Mobile top bar & drawer */
 	.top {
 		display: none;
 	}
+	.brand {
+		text-decoration: none;
+		font-size: 1.05rem;
+	}
 	.burger {
-		width: 44px;
-		height: 44px;
+		width: 40px;
+		height: 40px;
+		min-height: 40px;
 		padding: 0;
 		border: 0;
+		background: transparent;
+		color: var(--text-2);
+	}
+	.mob-bell {
+		position: relative;
+		width: 40px;
+		height: 40px;
+		display: grid;
+		place-items: center;
 		color: var(--text-2);
 	}
 	@media (max-width: 767px) {
@@ -221,62 +365,28 @@
 		.top {
 			position: sticky;
 			top: 0;
-			z-index: 10;
-			height: 56px;
+			z-index: 20;
+			height: 54px;
 			box-sizing: border-box;
-			padding: 0 8px 0 4px;
+			padding: 0 10px 0 4px;
 			display: flex;
 			align-items: center;
 			gap: 8px;
-			background: var(--bg);
+			background: rgb(17 22 26 / 0.9);
+			backdrop-filter: blur(8px);
 			border-bottom: 1px solid var(--border);
 		}
-		.top .wordmark {
-			font-size: 18px;
+		.war-strip {
+			position: static;
+			padding: 6px 10px;
+		}
+		.war-label,
+		.war-tick {
+			display: none;
 		}
 	}
-	.rail a,
-	.rows a,
-	.bell {
-		position: relative;
-	}
-	.badge {
-		position: absolute;
-		top: 2px;
-		left: calc(50% + 4px);
-		min-width: 16px;
-		height: 16px;
-		padding: 0 4px;
-		box-sizing: border-box;
-		border-radius: 8px;
-		background: var(--alert);
-		color: var(--text);
-		font-family: var(--font-num);
-		font-size: 11px;
-		line-height: 16px;
-		text-align: center;
-	}
-	.rows .badge {
-		position: static;
-	}
-	.bell {
-		width: 44px;
-		height: 44px;
-		display: grid;
-		place-items: center;
-		color: var(--text-2);
-	}
-	.team {
-		height: 30px;
-		padding: 0 10px;
-		border-radius: 999px;
-		display: flex;
-		align-items: center;
-		background: var(--accent);
-		color: var(--accent-ink);
-		font-family: var(--font-display);
-		font-size: 12px;
-	}
+
+	/* Drawer */
 	.drawer {
 		margin: 0;
 		padding: 0;
@@ -287,14 +397,14 @@
 		max-height: none;
 		border: 0;
 		border-right: 1px solid var(--border);
-		background: #121424;
+		background: var(--bg);
 		color: var(--text);
 	}
 	.drawer[open] {
 		animation: slide-in var(--in);
 	}
 	.drawer::backdrop {
-		background: rgb(5 6 12 / 0.6);
+		background: var(--scrim);
 	}
 	@keyframes slide-in {
 		from {
@@ -314,7 +424,7 @@
 	.drawer-in {
 		box-sizing: border-box;
 		height: 100%;
-		padding: 18px 14px 16px;
+		padding: 16px 14px;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -323,19 +433,21 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		font-size: 22px;
+		font-size: 18px;
 	}
 	.me {
-		padding: 14px;
-		border-radius: 16px;
+		padding: 12px;
+		border-radius: 12px;
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		background: var(--accent-deep);
+		background: var(--panel);
+		border: 1px solid var(--border);
 	}
 	.me .avatar {
-		width: 48px;
-		height: 48px;
+		width: 40px;
+		height: 40px;
+		font-size: 13px;
 	}
 	.me small {
 		display: block;
@@ -348,15 +460,25 @@
 		gap: 2px;
 	}
 	.rows a {
-		height: 44px;
+		position: relative;
+		height: 42px;
 		padding: 0 12px;
-		border-radius: 10px;
+		border-radius: 9px;
 		display: flex;
 		align-items: center;
-		gap: 14px;
-		color: var(--text);
-		font-size: 15px;
+		gap: 12px;
+		color: var(--text-2);
 		text-decoration: none;
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.rows a.on {
+		background: color-mix(in srgb, var(--accent) 16%, transparent);
+		color: var(--accent-tint);
+	}
+	.rows .badge {
+		position: static;
+		margin-left: auto;
 	}
 	footer {
 		display: flex;
@@ -367,6 +489,7 @@
 	.link {
 		padding: 0;
 		border: 0;
+		background: transparent;
 		color: var(--text-2);
 		text-decoration: underline;
 	}

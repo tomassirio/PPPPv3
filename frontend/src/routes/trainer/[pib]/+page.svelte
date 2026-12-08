@@ -45,9 +45,9 @@
 
 			<div class="cols">
 				<section>
-					<div class="tabs" role="tablist">
-						<button role="tab" class="pill" aria-selected={tab === 'party'} onclick={() => (tab = 'party')}>Party</button>
-						<button role="tab" class="pill" aria-selected={tab === 'badges'} onclick={() => (tab = 'badges')}>Badges</button>
+					<div class="seg" role="tablist">
+						<button role="tab" aria-selected={tab === 'party'} onclick={() => (tab = 'party')}>Party</button>
+						<button role="tab" aria-selected={tab === 'badges'} onclick={() => (tab = 'badges')}>Badges</button>
 					</div>
 					{#if tab === 'party'}
 						<div class="party">
@@ -103,18 +103,22 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 1.5rem;
+		gap: 1.25rem;
+		padding: 1.35rem 1.5rem;
+		border-radius: 14px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 	}
 	.avatar {
-		width: 88px;
-		height: 88px;
+		width: 68px;
+		height: 68px;
 		border-radius: 50%;
 		display: grid;
 		place-items: center;
 		background: var(--accent);
 		color: var(--accent-ink);
-		font-size: 2rem;
 		font-weight: 700;
+		font-size: 1.4rem;
 	}
 	.name {
 		flex: 1;
@@ -135,8 +139,8 @@
 		align-items: center;
 	}
 	.total .num {
-		font-size: 3rem;
-		color: var(--accent);
+		font-size: 2.5rem;
+		color: var(--accent-tint);
 	}
 	.tiles {
 		display: grid;
@@ -144,9 +148,10 @@
 		gap: 0.75rem;
 	}
 	.tiles div {
-		padding: 0.9rem;
-		border-radius: 14px;
-		background: var(--surface);
+		padding: 0.9rem 1rem;
+		border-radius: 12px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
 	}
@@ -202,14 +207,8 @@
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		gap: 1.5rem;
 	}
-	.tabs {
-		display: flex;
-		gap: 0.5rem;
+	.cols .seg {
 		margin-bottom: 1rem;
-	}
-	.tabs button[aria-selected='true'] {
-		background: var(--text);
-		color: var(--bg);
 	}
 	.party {
 		display: grid;
@@ -218,8 +217,9 @@
 	}
 	.mon {
 		padding: 0.75rem;
-		border-radius: 14px;
-		background: var(--surface);
+		border-radius: 12px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
 		gap: 4px;

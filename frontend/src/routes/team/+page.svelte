@@ -89,8 +89,12 @@
 	header {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: flex-end;
+		align-items: center;
 		gap: 1.5rem;
+		padding: 1.35rem 1.5rem;
+		border-radius: 14px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 	}
 	.name {
 		flex: 1;
@@ -109,7 +113,7 @@
 		gap: 1rem 0;
 	}
 	.stats div {
-		padding: 0 1.5rem;
+		padding: 0 1.25rem;
 		border-left: 1px solid var(--border);
 	}
 	.stats div:first-child {
@@ -121,7 +125,7 @@
 		font-size: 1.75rem;
 	}
 	.stats .accent {
-		color: var(--accent);
+		color: var(--accent-tint);
 	}
 	.stats small {
 		font-size: 0.75rem;
@@ -137,14 +141,22 @@
 		display: flex;
 		align-items: center;
 		gap: 14px;
-		padding: 12px 0;
-		border-bottom: 1px solid var(--rule);
+		padding: 12px 14px;
+		margin-top: 8px;
+		border-radius: 10px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 		text-decoration: none;
+		transition: border-color 120ms ease, background 120ms ease;
+	}
+	.need:hover {
+		border-color: var(--border-strong);
+		background: var(--raised);
 	}
 	.need i {
-		width: 10px;
+		width: 6px;
 		align-self: stretch;
-		border-radius: 5px;
+		border-radius: 4px;
 	}
 	.need i.magma {
 		background: var(--magma);
@@ -156,21 +168,23 @@
 		flex: 1;
 	}
 	.win h2 {
-		margin-bottom: 6px;
-		font-size: 1.05rem;
+		margin-bottom: 10px;
+		font-size: 0.95rem;
+		font-weight: 700;
 	}
 	.pib {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding: 9px 6px;
-		border-bottom: 1px solid #e0e0d8;
+		padding: 10px 8px;
+		border-bottom: 1px solid var(--rule);
 	}
 	.away .who b {
-		color: #686870;
+		color: var(--muted);
 	}
 	.cursor {
 		width: 14px;
+		color: var(--accent);
 	}
 	.avatar {
 		position: relative;
@@ -193,7 +207,7 @@
 		height: 10px;
 		border-radius: 50%;
 		background: #5e6170;
-		box-shadow: 0 0 0 2px #f8f8f8;
+		box-shadow: 0 0 0 2px var(--surface);
 	}
 	.avatar i.on {
 		background: var(--ok);
@@ -206,13 +220,14 @@
 	}
 	.who small {
 		font-size: 0.75rem;
-		color: #686870;
+		color: var(--muted);
 	}
 	.track {
 		width: 90px;
 		height: 6px;
 		border-radius: 999px;
-		background: #e0e0d8;
+		background: var(--bg);
+		border: 1px solid var(--border);
 	}
 	.track span {
 		display: block;

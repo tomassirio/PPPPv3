@@ -100,41 +100,43 @@
 	}
 	.team {
 		box-sizing: border-box;
-		padding: 4rem 3rem;
+		padding: 3.5rem 2.5rem;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		gap: 1rem;
-		background: var(--accent-deep);
+		background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 16%, var(--accent-deep)) 0%, var(--accent-deep) 70%);
+		border-right: 2px solid var(--border);
 		color: var(--accent-tint);
+		transition: box-shadow 140ms ease;
 	}
 	.team[data-side='aqua'] {
 		align-items: flex-end;
 		text-align: right;
+		border-right: 0;
+		border-left: 2px solid var(--border);
 	}
 	.team .emb {
 		--s: 128px;
 	}
 	.team h2 {
-		font-family: var(--font-display);
-		font-weight: 400;
-		font-size: clamp(2rem, 4vw, 3.5rem);
+		font-size: clamp(1.85rem, 3.5vw, 2.75rem);
+		font-weight: 800;
+		letter-spacing: -0.03em;
 		line-height: 1;
-		color: var(--accent);
+		color: var(--accent-tint);
 	}
 	.team p {
 		margin: 0;
 	}
 	.team button {
 		margin-top: auto;
-		height: 56px;
-		padding: 0 2rem;
-		font-family: var(--font-display);
-		font-weight: 400;
-		font-size: 1.15rem;
+		height: 46px;
+		padding: 0 1.75rem;
+		font-size: 0.95rem;
 	}
 	.team.picked {
-		box-shadow: inset 0 0 0 4px var(--accent);
+		box-shadow: inset 0 0 0 2px var(--accent);
 	}
 	.team.closed {
 		filter: grayscale(1);
@@ -142,7 +144,7 @@
 	.mid {
 		grid-area: mid;
 		box-sizing: border-box;
-		padding: 4rem 2.5rem 1.5rem;
+		padding: 3.5rem 2rem 1.5rem;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -162,34 +164,42 @@
 		gap: 10px;
 		padding: 0;
 		border: 0;
+		background: transparent;
+		box-shadow: none;
 		min-height: 0;
 		color: var(--text-2);
 	}
 	.cart.ruby {
-		--c: #c8222a;
+		--c: #e03131;
 		--d: #8e1218;
 	}
 	.cart.emerald {
-		--c: #1f7a3e;
+		--c: #2b9c56;
 		--d: #12532a;
 	}
 	.cart.sapphire {
-		--c: #1d4fb8;
+		--c: #2266e8;
 		--d: #12337a;
 	}
 	.body {
 		width: 112px;
 		height: 124px;
-		border-radius: 10px 10px 4px 4px;
+		border-radius: 10px;
+		border: 2px solid rgb(255 255 255 / 0.25);
 		display: grid;
 		place-items: center;
 		background: var(--c);
-		box-shadow: inset 0 -14px 0 var(--d);
-	}
-	.cart.picked .body {
 		box-shadow:
 			inset 0 -14px 0 var(--d),
-			0 0 0 3px var(--text);
+			5px 5px 0 rgb(0 0 0 / 0.5);
+	}
+	.cart.picked .body {
+		border-color: var(--text);
+		box-shadow:
+			inset 0 -14px 0 var(--d),
+			0 0 0 3px var(--text),
+			6px 6px 0 rgb(0 0 0 / 0.6);
+		transform: translate(-1px, -2px);
 	}
 	.sticker {
 		width: 80px;

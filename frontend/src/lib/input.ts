@@ -17,10 +17,10 @@ export const keyboard: Record<string, Button> = {
 };
 
 /** Listens to the keyboard until the returned function is called. */
-export function listenKeyboard(press: Press): () => void {
+export function listenKeyboard(press: Press, map: Record<string, Button> = keyboard): () => void {
 	const on = (down: boolean) => (e: KeyboardEvent) => {
-		const b = keyboard[e.code];
-		if (!b || e.metaKey || e.ctrlKey || (e.target as Element).closest?.('a, input, dialog, button:not(.pad button)')) return;
+		const b = map[e.code];
+		if (!b || e.metaKey || e.ctrlKey || (e.target as Element).closest?.('a, input, dialog, textarea, button:not(.pad button)')) return;
 		e.preventDefault();
 		if (!e.repeat) press(b, down);
 	};

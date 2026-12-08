@@ -1,24 +1,35 @@
 <script lang="ts">
-	// The signed-out page: Magma and Aqua split the background, our own console on the left (drawn in
-	// CSS, the canvas's emblems on its screen: no game art), the wordmark and whatever the page says.
+	// Turf Broadcast signed-out arena: diagonal Magma vs Aqua clash, animated emblems, bold VS badge.
 	import type { Snippet } from 'svelte';
 
 	let { children }: { children: Snippet } = $props();
 </script>
 
 <div class="splash">
-	<div class="console" aria-hidden="true">
-		<div class="lid">
-			<div class="screen"><span class="emb magma"></span><span class="vs">VS</span><span class="emb aqua"></span></div>
-			<span class="brand">PPPP ADVANCE SP</span>
+	<div class="arena" aria-hidden="true">
+		<div class="banner">
+			<span class="b-tag magma-tag"><span>HOENN TURF WAR</span></span>
+			<span class="live-dot">LIVE BROADCAST</span>
 		</div>
-		<div class="hinge"></div>
-		<div class="base">
-			<span class="dpad"></span>
-			<span class="ab"><span class="a"></span><span class="b"></span></span>
+		<div class="clash">
+			<div class="fighter magma">
+				<span class="emb magma"></span>
+				<b>TEAM MAGMA</b>
+				<small>LAND ×1.15 · RUBY</small>
+			</div>
+			<div class="vs-badge"><span>VS</span></div>
+			<div class="fighter aqua">
+				<span class="emb aqua"></span>
+				<b>TEAM AQUA</b>
+				<small>SEA ×1.30 · SAPPHIRE</small>
+			</div>
+		</div>
+		<div class="ticker">
+			<span>RUBY</span><i>•</i><span>SAPPHIRE</span><i>•</i><span>EMERALD</span><i>•</i><span>24/7 HOENN</span>
 		</div>
 	</div>
 	<div class="copy">
+		<span class="b-tag"><span>SEASON BROADCAST</span></span>
 		<h1 class="wordmark" aria-label="PPPPv3">PPPP<span class="v">v</span><span class="three">3</span></h1>
 		{@render children()}
 	</div>
@@ -29,144 +40,128 @@
 		min-height: 100svh;
 		min-height: 100dvh;
 		box-sizing: border-box;
-		padding: 4rem 6rem;
+		padding: 3rem 4rem;
+		display: grid;
+		grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+		align-items: center;
+		gap: 4rem;
+		background:
+			radial-gradient(circle at 20% 20%, rgb(232 93 63 / 0.14), transparent 46%),
+			radial-gradient(circle at 80% 80%, rgb(56 182 255 / 0.14), transparent 46%),
+			var(--bg);
+	}
+	.arena {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+		padding: 1.5rem;
+		border-radius: 16px;
+		background: var(--panel);
+		border: 1px solid var(--border);
+		box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.75);
+	}
+	.banner {
 		display: flex;
 		align-items: center;
-		gap: 6rem;
-		background: linear-gradient(115deg, var(--magma-deep) 0 49.8%, var(--aqua-deep) 50.2% 100%);
+		justify-content: space-between;
+		gap: 1rem;
 	}
-	.console {
-		width: 420px;
-		flex-shrink: 0;
+	.magma-tag {
+		color: var(--magma-tint);
+	}
+	.live-dot {
+		font-family: var(--font-label);
+		font-size: 11px;
+		color: var(--contested);
+	}
+	.clash {
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: center;
+		gap: 1rem;
+		padding: 1.5rem 0.5rem;
+		border-radius: 12px;
+		background: linear-gradient(115deg, rgb(232 93 63 / 0.1) 0 49%, rgb(56 182 255 / 0.1) 51% 100%);
+		border: 1px solid var(--border);
+	}
+	.fighter {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
+		gap: 0.5rem;
+		text-align: center;
 	}
-	.lid,
-	.base {
-		width: 100%;
-		box-sizing: border-box;
-		background: var(--raised);
-		box-shadow: inset 0 0 0 3px #2f3250;
+	.fighter .emb {
+		--s: 96px;
 	}
-	.lid {
-		padding: 26px;
-		border-radius: 26px 26px 10px 10px;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 12px;
+	.fighter b {
+		font-size: 0.95rem;
+		font-weight: 700;
+		letter-spacing: 0.02em;
 	}
-	.screen {
-		width: 100%;
-		aspect-ratio: 3 / 2;
-		box-sizing: border-box;
-		border: 12px solid #0a0b12;
-		border-radius: 10px;
+	.fighter.magma b {
+		color: var(--magma-tint);
+	}
+	.fighter.aqua b {
+		color: var(--aqua-tint);
+	}
+	.fighter small {
+		font-family: var(--font-label);
+		font-size: 10px;
+		color: var(--muted);
+	}
+	.vs-badge {
+		width: 48px;
+		height: 48px;
+		border-radius: 12px;
+		display: grid;
+		place-items: center;
+		background: var(--sunk);
+		border: 1px solid var(--border-strong);
+		color: var(--gold);
+		font-family: var(--font-pixel);
+		font-size: 1rem;
+	}
+	.vs-badge span {
+		display: inline;
+	}
+	.ticker {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 1.25rem;
-		background: linear-gradient(115deg, var(--magma-deep) 0 50%, var(--aqua-deep) 50%);
-	}
-	.screen .emb {
-		--s: 96px;
-	}
-	.vs {
+		gap: 0.75rem;
 		font-family: var(--font-label);
-		font-size: 1.25rem;
+		font-size: 11px;
+		color: var(--text-2);
 	}
-	.brand {
-		font-family: var(--font-label);
-		font-size: 12px;
-		color: #6b6f8f;
-	}
-	.hinge {
-		width: 105%;
-		height: 18px;
-		border-radius: 9px;
-		background: #2f3250;
-	}
-	.base {
-		height: 240px;
-		padding: 34px 44px;
-		border-radius: 10px 10px 28px 28px;
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-	.dpad {
-		width: 108px;
-		height: 108px;
-		background:
-			linear-gradient(#0a0b12 0 0) center / 36px 100% no-repeat,
-			linear-gradient(#0a0b12 0 0) center / 100% 36px no-repeat;
-	}
-	.ab {
-		display: flex;
-		gap: 18px;
-		transform: rotate(-20deg);
-	}
-	.ab span {
-		width: 52px;
-		height: 52px;
-		border-radius: 50%;
-	}
-	.a {
-		background: var(--magma);
-		box-shadow: inset 0 -5px 0 var(--magma-shade);
-	}
-	.b {
-		background: var(--aqua);
-		box-shadow: inset 0 -5px 0 var(--aqua-shade);
+	.ticker i {
+		font-style: normal;
+		color: var(--muted);
 	}
 	.copy {
-		flex: 1;
 		min-width: 0;
 		container-type: inline-size;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 1.75rem;
+		gap: 1.5rem;
 	}
 	h1 {
-		font-size: clamp(2rem, 20cqw, 7.5rem); /* the column, not the viewport: the console takes 420px of it */
-		line-height: 0.9;
+		font-size: clamp(2.5rem, 16cqw, 5.5rem);
+		line-height: 0.96;
 	}
-	@media (max-width: 900px) {
+	@media (max-width: 960px) {
 		.splash {
-			flex-direction: column;
-			justify-content: flex-start;
-			padding: 2.5rem 1.5rem 1.75rem;
-			gap: 1.75rem;
-			background: linear-gradient(160deg, var(--magma-deep) 0 48%, var(--aqua-deep) 52% 100%);
+			grid-template-columns: minmax(0, 1fr);
+			padding: 2rem 1.25rem;
+			gap: 2rem;
 		}
-		.console {
+		.arena {
 			order: 2;
-			width: min(300px, 100%);
+			padding: 1.25rem;
 		}
-		.lid {
-			padding: 18px;
-			border-radius: 22px 22px 8px 8px;
-		}
-		.screen .emb {
+		.fighter .emb {
 			--s: 64px;
-		}
-		.base {
-			height: 150px;
-			padding: 0 30px;
-			border-radius: 8px 8px 24px 24px;
-		}
-		.dpad {
-			width: 78px;
-			height: 78px;
-			background-size:
-				26px 100%,
-				100% 26px;
-		}
-		.ab span {
-			width: 40px;
-			height: 40px;
 		}
 		.copy {
 			width: 100%;

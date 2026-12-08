@@ -131,22 +131,22 @@
 		gap: 12px;
 	}
 	.share {
-		padding: 18px;
-		border-radius: 20px;
-		border: 2px solid var(--border);
-		background: var(--surface);
+		padding: 1.25rem 1.4rem;
+		border-radius: 14px;
+		border: 1px solid var(--border);
+		background: var(--panel);
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 12px;
 	}
 	.share[data-state='magma'] {
-		border-color: var(--magma);
+		border-color: color-mix(in srgb, var(--magma) 50%, var(--border));
 	}
 	.share[data-state='aqua'] {
-		border-color: var(--aqua);
+		border-color: color-mix(in srgb, var(--aqua) 50%, var(--border));
 	}
 	.share[data-state='contested'] {
-		border-color: var(--contested);
+		border-color: color-mix(in srgb, var(--contested) 50%, var(--border));
 	}
 	.score {
 		display: flex;

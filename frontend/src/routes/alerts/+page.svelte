@@ -44,17 +44,26 @@
 
 <style>
 	ul {
-		max-width: 40rem;
-		margin: 1rem 0;
+		max-width: 48rem;
+		margin: 1.25rem 0;
 		padding: 0;
 		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
 	}
 	li {
-		padding: 12px 0;
-		border-bottom: 1px solid var(--rule);
+		padding: 12px 14px;
+		border-radius: 12px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 		display: flex;
 		align-items: baseline;
 		gap: 12px;
+	}
+	li.unread {
+		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+		background: color-mix(in srgb, var(--accent) 8%, var(--panel));
 	}
 	li.unread .text {
 		font-weight: 600;

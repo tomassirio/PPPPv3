@@ -181,9 +181,12 @@
 
 <style>
 	.chat {
-		padding: 14px;
-		border-radius: 18px;
-		background: var(--surface);
+		flex: 1;
+		min-height: 0;
+		padding: 12px 14px;
+		border-radius: 12px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -195,38 +198,40 @@
 	}
 	.head h2 {
 		flex: 1;
-		font-family: var(--font-display);
-		font-weight: 400;
-		font-size: 18px;
+		font-size: 0.9rem;
+		font-weight: 700;
 	}
 	.tabs {
 		display: flex;
 		gap: 2px;
 		padding: 3px;
-		border-radius: 10px;
-		background: var(--bg);
+		border-radius: 8px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
 	}
 	.tabs button {
-		min-height: 30px;
-		padding: 0 10px;
+		min-height: 26px;
+		padding: 0 9px;
 		border: 0;
-		border-radius: 8px;
-		color: var(--text-2);
-		font-size: 12px;
+		background: transparent;
+		border-radius: 6px;
+		color: var(--muted);
+		font-size: 0.75rem;
 	}
 	.tabs button[aria-selected='true'] {
-		background: var(--accent);
-		color: var(--accent-ink);
-		font-weight: 700;
+		background: var(--panel);
+		color: var(--text);
+		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 	}
 	/* Newest first in the DOM, shown bottom up: the scroll starts at the newest line. */
 	.lines {
-		height: 18rem;
+		flex: 1;
+		min-height: 10rem;
 		overflow-y: auto;
 		display: flex;
 		flex-direction: column-reverse;
-		gap: 8px;
-		font-size: 14px;
+		gap: 7px;
+		font-size: 0.85rem;
 		line-height: 1.4;
 		overflow-wrap: anywhere;
 	}

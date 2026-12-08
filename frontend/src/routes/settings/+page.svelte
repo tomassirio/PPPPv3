@@ -1,16 +1,48 @@
 <script lang="ts">
 	// One section per setting. Email alerts: a digest of unread alerts,
 	// at most one an hour, to the sign-in address.
+	import { onMount } from 'svelte';
 	import * as brain from '#lib/api.ts';
 	import HandleForm from '#lib/HandleForm.svelte';
 	import GoDark from '#lib/GoDark.svelte';
+	import {
+		BUTTON_LABELS,
+		BUTTON_ORDER,
+		DEFAULT_KEYMAP,
+		SHELLS,
+		formatKeyCode,
+		loadPrefs,
+		rebindButton,
+		resolveShell,
+		savePrefs,
+		type BindableButton,
+		type Prefs
+	} from '#lib/prefs.ts';
 
 	let pib = $state<brain.Pib | null>(null);
+	let run = $state<brain.Run | null>(null);
 	let error = $state('');
-	brain.me().then((p) => (pib = p), (e) => (error = e.message));
+	let prefs = $state<Prefs>(loadPrefs());
+	let listening = $state<BindableButton | null>(null);
+	let gamepadName = $state('');
 
-	async function toggle(e: Event) {
-		const box = e.currentTarget as HTMLInputElement; // currentTarget is null once we await
+	brain.me().then((p) => (pib = p), (e) => (error = e.message));
+	brain.run().then((r) => (run = r), () => {});
+
+	const shellPreview = $derived(resolveShell(prefs.shell, prefs.plastic, run?.side ?? null));
+
+	function update(next: Prefs) {
+		prefs = next;
+		savePrefs(next);
+	}
+
+	function resetKeys() {
+		listening = null;
+		update({ ...prefs, keymap: { ...DEFAULT_KEYMAP } });
+	}
+
+	async function toggleEmail(e: Event) {
+		const box = e.currentTarget as HTMLInputElement;
 		const on = box.checked;
 		error = '';
 		try {
@@ -21,23 +53,177 @@
 			box.checked = !on;
 		}
 	}
+
+	function scanPads() {
+		const found = navigator.getGamepads?.().find((g) => g && g.connected);
+		gamepadName = found ? found.id : '';
+	}
+
+	onMount(() => {
+		scanPads();
+		const onKey = (e: KeyboardEvent) => {
+			if (!listening) return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (e.code === 'Escape') {
+				listening = null;
+				return;
+			}
+			update({ ...prefs, keymap: rebindButton(prefs.keymap, listening, e.code) });
+			listening = null;
+		};
+		addEventListener('keydown', onKey, true);
+		addEventListener('gamepadconnected', scanPads);
+		addEventListener('gamepaddisconnected', scanPads);
+		return () => {
+			removeEventListener('keydown', onKey, true);
+			removeEventListener('gamepadconnected', scanPads);
+			removeEventListener('gamepaddisconnected', scanPads);
+		};
+	});
 </script>
 
 <main class="settings">
 	<h1>Settings</h1>
-	<section class="win"><HandleForm /></section>
-	{#if pib}
-		<section>
-			<h2>Email</h2>
-			<label class="check">
-				<input type="checkbox" checked={pib.emailAlerts} onchange={toggle} />
-				Email me my unread alerts
-			</label>
-			<p class="muted">To {pib.email}, at most once an hour. Alerts you read within 5 minutes are never mailed.</p>
-		</section>
-	{/if}
-	<section class="win"><GoDark /></section>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
+
+	<div class="grid">
+		<div class="col">
+			<section class="panel">
+				<div class="head">
+					<h2>Keyboard controls</h2>
+					<button type="button" class="reset" onclick={resetKeys}>Reset defaults</button>
+				</div>
+				<p class="muted hint">Click any button to rebind. Press Escape to cancel. Space toggles 4× fast mode.</p>
+				<div class="keys">
+					{#each BUTTON_ORDER as btn (btn)}
+						<button
+							type="button"
+							class="key-row"
+							class:listening={listening === btn}
+							onclick={() => (listening = listening === btn ? null : btn)}
+						>
+							<span>{BUTTON_LABELS[btn]}</span>
+							<kbd>{listening === btn ? 'Press key…' : formatKeyCode(prefs.keymap[btn])}</kbd>
+						</button>
+					{/each}
+				</div>
+			</section>
+
+			<section class="panel">
+				<h2>Controller</h2>
+				{#if gamepadName}
+					<p class="pad-live"><span class="dot"></span>{gamepadName}</p>
+				{:else}
+					<p class="muted hint">Connect any standard USB or Bluetooth controller and press a button to wake it.</p>
+				{/if}
+				<p class="muted hint">D-Pad / Left Stick · Bottom = A · Right = B · LB / RB = L / R · Start / Select</p>
+			</section>
+		</div>
+
+		<div class="col">
+			<section class="panel">
+				<h2>Mobile controller shell</h2>
+				<p class="muted hint">Themes the handheld thumb controller on touch screens (desktop plays bezel-free).</p>
+				<div class="preview" style:--shell={shellPreview.body} style:--shade={shellPreview.shade}>
+					<div class="mini-gba" class:clear={shellPreview.clear}>
+						<span class="mini-dpad" aria-hidden="true"></span>
+						<span class="mini-screen" aria-hidden="true"></span>
+						<span class="mini-ab" aria-hidden="true"><span></span><span></span></span>
+					</div>
+				</div>
+
+				<div class="swatches" role="radiogroup" aria-label="Shell color">
+					{#each SHELLS as s (s.id)}
+						<button
+							type="button"
+							role="radio"
+							aria-checked={prefs.shell === s.id}
+							class="swatch"
+							class:on={prefs.shell === s.id}
+							onclick={() => update({ ...prefs, shell: s.id })}
+						>
+							<span class="chip" style:background={s.body}></span>
+							<span>{s.label}</span>
+						</button>
+					{/each}
+				</div>
+
+				<div class="plastic" role="radiogroup" aria-label="Plastic finish">
+					<button
+						type="button"
+						role="radio"
+						aria-checked={prefs.plastic === 'solid'}
+						class:primary={prefs.plastic === 'solid'}
+						onclick={() => update({ ...prefs, plastic: 'solid' })}
+					>
+						Solid
+					</button>
+					<button
+						type="button"
+						role="radio"
+						aria-checked={prefs.plastic === 'clear'}
+						class:primary={prefs.plastic === 'clear'}
+						onclick={() => update({ ...prefs, plastic: 'clear' })}
+					>
+						Clear
+					</button>
+				</div>
+			</section>
+
+			<section class="panel">
+				<h2>Sound</h2>
+				<div class="setting-row">
+					<span>Console audio</span>
+					<button
+						type="button"
+						role="switch"
+						aria-label="Console audio"
+						aria-checked={!prefs.muted}
+						class="toggle"
+						class:on={!prefs.muted}
+						onclick={() => update({ ...prefs, muted: !prefs.muted })}
+					>
+						<span class="knob"></span>
+					</button>
+				</div>
+				<div class="setting-row">
+					<label for="vol">Volume</label>
+					<div class="vol-wrap">
+						<input
+							id="vol"
+							type="range"
+							min="0"
+							max="100"
+							value={Math.round(prefs.volume * 100)}
+							disabled={prefs.muted}
+							oninput={(e) =>
+								update({
+									...prefs,
+									volume: Number((e.currentTarget as HTMLInputElement).value) / 100
+								})}
+						/>
+						<span class="num">{prefs.muted ? 'OFF' : `${Math.round(prefs.volume * 100)}%`}</span>
+					</div>
+				</div>
+			</section>
+
+			<section class="win"><HandleForm /></section>
+
+			{#if pib}
+				<section class="panel">
+					<h2>Email</h2>
+					<label class="check">
+						<input type="checkbox" checked={pib.emailAlerts} onchange={toggleEmail} />
+						Email me my unread alerts
+					</label>
+					<p class="muted hint">To {pib.email}, at most once an hour. Alerts you read within 5 minutes are never mailed.</p>
+				</section>
+			{/if}
+
+			<section class="panel"><GoDark /></section>
+		</div>
+	</div>
 </main>
 
 <style>
@@ -46,8 +232,200 @@
 		flex-direction: column;
 		gap: 1.5rem;
 	}
-	section {
-		max-width: 40rem;
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.5rem;
+		align-items: start;
+	}
+	.col {
+		display: flex;
+		flex-direction: column;
+		gap: 1.5rem;
+		min-width: 0;
+	}
+	.panel {
+		background: var(--panel);
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		padding: 1.25rem 1.35rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+	}
+	.reset {
+		min-height: 34px;
+		padding: 0 0.75rem;
+		font-size: 0.8rem;
+		color: var(--text-2);
+	}
+	.hint {
+		margin: 0;
+		font-size: 0.85rem;
+		line-height: 1.45;
+	}
+	.keys {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.5rem;
+	}
+	.key-row {
+		justify-content: space-between;
+		padding: 0 0.85rem;
+		background: var(--raised);
+		border-color: var(--border);
+		font-size: 0.85rem;
+	}
+	.key-row.listening {
+		border-color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 15%, var(--raised));
+	}
+	kbd {
+		font-family: var(--font-label);
+		font-size: 0.75rem;
+		padding: 0.2rem 0.45rem;
+		border-radius: 6px;
+		background: var(--bg);
+		border: 1px solid var(--border);
+		color: var(--text);
+	}
+	.pad-live {
+		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.9rem;
+	}
+	.dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--ok);
+		flex-shrink: 0;
+	}
+	.preview {
+		display: grid;
+		place-items: center;
+		padding: 1.25rem;
+		border-radius: 14px;
+		background: var(--bg);
+		border: 1px solid var(--rule);
+	}
+	.mini-gba {
+		width: 220px;
+		height: 108px;
+		padding: 0 18px;
+		box-sizing: border-box;
+		border-radius: 26px 26px 46px 46px / 22px 22px 46px 46px;
+		background: var(--shell);
+		box-shadow: inset 0 -6px 0 var(--shade);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+	.mini-gba.clear {
+		background: color-mix(in srgb, var(--shell) 72%, transparent);
+		box-shadow:
+			inset 0 0 0 2px color-mix(in srgb, var(--shell) 90%, #fff),
+			inset 0 -6px 0 color-mix(in srgb, var(--shade) 75%, transparent);
+	}
+	.mini-dpad {
+		width: 28px;
+		height: 28px;
+		background:
+			linear-gradient(var(--raised) 0 0) center / 9px 100% no-repeat,
+			linear-gradient(var(--raised) 0 0) center / 100% 9px no-repeat;
+	}
+	.mini-screen {
+		flex: 1;
+		height: 68px;
+		border-radius: 6px;
+		background: var(--bg);
+		border: 5px solid var(--raised);
+		box-sizing: border-box;
+	}
+	.mini-ab {
+		display: flex;
+		gap: 6px;
+		transform: rotate(-18deg);
+	}
+	.mini-ab span {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: var(--raised);
+	}
+	.swatches {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.5rem;
+	}
+	.swatch {
+		justify-content: flex-start;
+		padding: 0 0.75rem;
+		font-size: 0.85rem;
+		background: var(--raised);
+	}
+	.swatch.on {
+		border-color: var(--accent);
+		box-shadow: inset 0 0 0 1px var(--accent);
+	}
+	.chip {
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		flex-shrink: 0;
+		border: 1px solid rgb(255 255 255 / 0.25);
+	}
+	.plastic {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 0.5rem;
+	}
+	.setting-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		min-height: 40px;
+	}
+	.toggle {
+		width: 52px;
+		min-height: 30px;
+		height: 30px;
+		padding: 3px;
+		border-radius: 999px;
+		background: var(--raised);
+		justify-content: flex-start;
+	}
+	.toggle.on {
+		background: var(--accent);
+		border-color: transparent;
+		justify-content: flex-end;
+	}
+	.knob {
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		background: var(--text);
+	}
+	.vol-wrap {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		flex: 1;
+		max-width: 220px;
+	}
+	input[type='range'] {
+		flex: 1;
+		accent-color: var(--accent);
 	}
 	.check {
 		min-height: 44px;
@@ -59,5 +437,13 @@
 		width: 20px;
 		height: 20px;
 		accent-color: var(--accent);
+	}
+	@media (max-width: 860px) {
+		.grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.keys {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 </style>

@@ -1,57 +1,66 @@
-/* The look from the design canvas (boards "11 · Icons & type", AuditDesk, MotionDesk, EmptyStates).
- * Rules: one .win per screen, no cards in cards, ink only where it means territory. */
+/* PPPPv3 design system: the refined dark-slate heart of PPPPv2, elevated for Hoenn (Magma vs Aqua). */
 :root {
-	--bg: #0d0e17;
-	--rail: #090a12;
-	--surface: #161827;
-	--raised: #1b1d2e;
-	--text: #f3f1ea;
-	--text-2: #b9bcd3;
-	--muted: #9ea3bf;
-	--border: #2a2d45;
-	--rule: #23263d;
-	--magma: #ff5a36;
-	--magma-tint: #ff8466;
-	--magma-shade: #c8361a;
-	--magma-deep: #2a0e0a;
-	--magma-ink: #1a0805;
-	--aqua: #22c7ff;
-	--aqua-tint: #5fd6ff;
-	--aqua-shade: #1592bd;
-	--aqua-deep: #07202b;
-	--aqua-ink: #04161e;
-	--contested: #f2c94c;
-	--contested-deep: #2b2410;
-	--nobody: #3a3e5c;
-	--empty: #121427;
-	--ok: #5be38a;
-	--alert: #ff4d5e;
-	/* The Pib's side, from [data-side] (the shell sets it); neutral before a run. */
-	--accent: var(--text);
-	--accent-tint: var(--text);
-	--accent-shade: var(--muted);
-	--accent-deep: var(--surface);
-	--accent-ink: var(--bg);
-	--font-display: 'Bungee', sans-serif;
-	--font-body: 'Inter', sans-serif;
-	--font-label: 'Silkscreen', monospace; /* things the game counts: zone names, states, times */
-	--font-num: 'Pixelify Sans', monospace; /* numbers and the game's voice */
-	/* Motion: fast in, slow out. */
-	--in: 150ms cubic-bezier(0.34, 1.56, 0.64, 1);
+	--bg: #11161a;
+	--rail: #0d1216;
+	--surface: #1a2228;
+	--panel: #1a2228;
+	--raised: #222c34;
+	--sunk: #141b20;
+	--text: #edebe3;
+	--text-2: #c6cec9;
+	--muted: #939e98;
+	--border: #2c3840;
+	--border-strong: #3a4851;
+	--rule: #242f36;
+	--scrim: rgba(8, 11, 13, 0.68);
+	--magma: #e85d3f;
+	--magma-tint: #ff957a;
+	--magma-shade: #9e3119;
+	--magma-deep: #241614;
+	--magma-ink: #1a0906;
+	--aqua: #38b6ff;
+	--aqua-tint: #82d4ff;
+	--aqua-shade: #156e9e;
+	--aqua-deep: #10202b;
+	--aqua-ink: #061720;
+	--contested: #f2c14e;
+	--contested-deep: #282315;
+	--nobody: #263138;
+	--empty: #151c21;
+	--ok: #3fae4a;
+	--hp-ok: #3fae4a;
+	--hp-mid: #e3b622;
+	--hp-low: #d9472f;
+	--alert: #e76f51;
+	--gold: #f2c14e;
+	/* The Pib's side, from [data-side] (the shell sets it); warm gold before a run. */
+	--accent: var(--gold);
+	--accent-tint: #ffd77a;
+	--accent-shade: #9a741c;
+	--accent-deep: #221f16;
+	--accent-ink: #1b180e;
+	--accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+	--font-display: 'Inter', system-ui, sans-serif;
+	--font-pixel: 'Silkscreen', monospace;
+	--font-body: 'Inter', system-ui, sans-serif;
+	--font-label: 'Silkscreen', monospace;
+	--font-num: 'Inter', system-ui, sans-serif;
+	--in: 140ms cubic-bezier(0.22, 1, 0.36, 1);
+	color-scheme: dark;
 }
 [data-side='magma'] {
 	--accent: var(--magma);
 	--accent-tint: var(--magma-tint);
 	--accent-shade: var(--magma-shade);
 	--accent-deep: var(--magma-deep);
-	--accent-ink: var(--magma-ink);
+	--accent-ink: #fff6f3;
 }
 [data-side='aqua'] {
 	--accent: var(--aqua);
 	--accent-tint: var(--aqua-tint);
 	--accent-shade: var(--aqua-shade);
 	--accent-deep: var(--aqua-deep);
-	--accent-ink: var(--aqua-ink);
+	--accent-ink: #041620;
 }
 
 /* The one viewport rule (v1 needed ten fixes): height from CSS units only, never measured in JS. */
@@ -63,14 +72,18 @@ body {
 	background: var(--bg);
 	color: var(--text);
 	font-family: var(--font-body);
+	-webkit-font-smoothing: antialiased;
 }
 main {
 	box-sizing: border-box;
-	padding: 2.25rem 2.5rem;
+	width: 100%;
+	max-width: 1220px;
+	margin: 0 auto;
+	padding: 2rem 2rem 3rem;
 }
 @media (max-width: 767px) {
 	main {
-		padding: 1rem;
+		padding: 1rem 1rem 2rem;
 	}
 }
 a {
@@ -79,47 +92,56 @@ a {
 h1,
 h2 {
 	margin: 0;
-	font-weight: 400;
+	font-weight: 700;
 }
 h1 {
 	font-family: var(--font-display);
-	font-size: clamp(2rem, 5vw, 3rem);
-	line-height: 1;
+	font-size: clamp(1.5rem, 2.5vw, 2rem);
+	letter-spacing: -0.025em;
+	line-height: 1.15;
 }
 h2 {
 	font-family: var(--font-body);
 	font-weight: 700;
 	font-size: 0.95rem;
+	letter-spacing: -0.01em;
 }
 
-/* Controls: 44px touch targets, 40px with a mouse. */
+/* Controls: 44px touch targets, 38px with a mouse. Refined V2 slate surfaces. */
 button,
 .button {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	gap: 0.5rem;
+	gap: 0.45rem;
 	box-sizing: border-box;
 	min-height: 44px;
-	padding: 0 1.1rem;
+	padding: 0 0.95rem;
 	color: var(--text);
-	background: none;
+	background: var(--panel);
 	border: 1px solid var(--border);
-	border-radius: 12px;
+	border-radius: 9px;
 	font: inherit;
-	font-size: 0.9rem;
+	font-size: 0.875rem;
+	font-weight: 600;
 	text-decoration: none;
 	cursor: pointer;
-	transition: transform var(--in);
+	transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform var(--in);
 }
 @media (pointer: fine) {
 	button,
 	.button {
-		min-height: 40px;
+		min-height: 36px;
 	}
 }
-button:active:not(:disabled) {
-	transform: scale(0.97);
+button:hover:not(:disabled),
+.button:hover {
+	background: var(--raised);
+	border-color: var(--border-strong);
+}
+button:active:not(:disabled),
+.button:active {
+	transform: scale(0.98);
 }
 button:disabled {
 	opacity: 0.4;
@@ -130,15 +152,54 @@ button:disabled {
 	color: var(--accent-ink);
 	border-color: transparent;
 	font-weight: 700;
+	box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.primary:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--accent) 88%, #fff);
+	border-color: transparent;
 }
 .light {
 	background: var(--text);
-	color: var(--bg);
+	color: #14191d;
 	border-color: transparent;
 	font-weight: 700;
 }
+.light:hover:not(:disabled) {
+	background: #ffffff;
+	border-color: transparent;
+}
 .pill {
 	border-radius: 999px;
+}
+
+/* Segmented control (from PPPPv2). */
+.seg {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	background: var(--sunk);
+	border: 1px solid var(--border);
+	border-radius: 10px;
+}
+.seg button {
+	min-height: 30px;
+	padding: 0 0.75rem;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--muted);
+	font-size: 0.8rem;
+}
+.seg button:hover:not(:disabled) {
+	color: var(--text);
+	background: transparent;
+}
+.seg button[aria-selected='true'],
+.seg button[aria-pressed='true'] {
+	background: var(--panel);
+	color: var(--text);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 /* Text */
@@ -156,15 +217,31 @@ button:disabled {
 }
 .label {
 	font-family: var(--font-label);
-	font-size: 0.8rem;
+	font-size: 0.72rem;
+	letter-spacing: 0.04em;
 	color: var(--muted);
+}
+.b-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	font-family: var(--font-label);
+	font-size: 0.72rem;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+.b-tag > * {
+	display: inline;
 }
 .num {
 	font-family: var(--font-num);
-	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
 }
 .wordmark {
-	font-family: var(--font-display);
+	font-family: var(--font-pixel);
+	letter-spacing: -0.02em;
 }
 .wordmark .v {
 	color: var(--magma);
@@ -173,27 +250,78 @@ button:disabled {
 	color: var(--aqua);
 }
 
+/* Status dots (from PPPPv2). */
+.status-dot {
+	flex: none;
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+/* Podium metals (from PPPPv2): animated metallic shimmer for top 3. */
+.metal-gold {
+	--m-hi: #f7d774;
+	--m-lo: #b8860b;
+	--m-glow: rgb(247 200 80 / 0.25);
+}
+.metal-silver {
+	--m-hi: #e3e8ec;
+	--m-lo: #7f8b94;
+	--m-glow: rgb(200 210 220 / 0.2);
+}
+.metal-bronze {
+	--m-hi: #e3a26b;
+	--m-lo: #8a4b22;
+	--m-glow: rgb(220 140 80 / 0.2);
+}
+.metal-frame {
+	--frame-bg: var(--panel);
+	border: 1.5px solid transparent !important;
+	background:
+		radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--m-hi) 18%, transparent), transparent 68%) padding-box,
+		linear-gradient(var(--frame-bg), var(--frame-bg)) padding-box,
+		linear-gradient(115deg, transparent 40%, #fffaf0 50%, transparent 60%) border-box,
+		linear-gradient(115deg, var(--m-lo), var(--m-hi) 35%, var(--m-hi) 65%, var(--m-lo)) border-box !important;
+	background-size: auto, auto, 260% 100%, auto !important;
+	box-shadow: 0 8px 24px -10px var(--m-glow);
+	animation: metal-gleam 5.5s ease-in-out infinite;
+}
+@keyframes metal-gleam {
+	0%, 100% { background-position: 0 0, 0 0, 130% 0, 0 0; }
+	50% { background-position: 0 0, 0 0, -30% 0, 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.metal-frame { animation: none; }
+}
+
 /* A zone's or a side's state. */
 .chip {
 	display: inline-flex;
 	align-items: center;
-	padding: 0.25rem 0.75rem;
+	gap: 0.35rem;
+	padding: 0.2rem 0.65rem;
 	border-radius: 999px;
-	background: var(--surface);
+	background: var(--sunk);
+	border: 1px solid var(--border);
 	color: var(--text-2);
-	font-size: 0.8rem;
-	font-weight: 700;
+	font-size: 0.78rem;
+	font-weight: 600;
 }
 .chip.magma {
-	background: var(--magma);
-	color: var(--magma-ink);
+	background: color-mix(in srgb, var(--magma) 16%, var(--sunk));
+	border-color: color-mix(in srgb, var(--magma) 45%, transparent);
+	color: var(--magma-tint);
 }
 .chip.aqua {
-	background: var(--aqua);
-	color: var(--aqua-ink);
+	background: color-mix(in srgb, var(--aqua) 16%, var(--sunk));
+	border-color: color-mix(in srgb, var(--aqua) 45%, transparent);
+	color: var(--aqua-tint);
 }
 .chip.contested {
-	background: var(--contested-deep);
+	background: color-mix(in srgb, var(--contested) 14%, var(--sunk));
+	border-color: color-mix(in srgb, var(--contested) 45%, transparent);
 	color: var(--contested);
 }
 
@@ -205,23 +333,24 @@ button:disabled {
 	background: linear-gradient(90deg, var(--magma) calc(var(--m) * 1%), var(--aqua) 0);
 }
 
-/* Emerald's window: the one main window of a screen. Your own row gets .you and a ▶. */
+/* Clean V2-inspired primary card surface. */
 .win {
-	border: 24px solid transparent;
-	border-image: url('/ui/frame.png') 8 fill / 24px round;
-	image-rendering: pixelated;
-	color: #303030;
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: 14px;
+	padding: 1.25rem 1.35rem;
+	color: var(--text);
 }
 .win a {
-	color: #303030;
+	color: var(--text);
 }
 .win .you {
-	background: #f8e8a8;
+	background: var(--accent-soft);
+	border-radius: 8px;
 }
 @media (max-width: 767px) {
 	.win {
-		border-width: 16px;
-		border-image-width: 16px;
+		padding: 1rem;
 	}
 }
 

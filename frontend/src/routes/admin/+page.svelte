@@ -165,16 +165,33 @@
 </main>
 
 <style>
+	main {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+	h2 {
+		margin-top: 1rem;
+		font-size: 1rem;
+		font-weight: 700;
+	}
 	ul {
 		list-style: none;
+		margin: 0;
 		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
 	}
 	li {
 		display: flex;
-		gap: 1rem;
+		flex-wrap: wrap;
+		gap: 0.75rem;
 		align-items: center;
-		padding: 0.75rem 0;
-		border-top: 1px solid var(--rule);
+		padding: 0.75rem 1rem;
+		border-radius: 10px;
+		background: var(--panel);
+		border: 1px solid var(--border);
 	}
 	li > span {
 		flex: 1;
@@ -182,11 +199,23 @@
 	table {
 		width: 100%;
 		border-collapse: collapse;
+		background: var(--panel);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		overflow: hidden;
 	}
 	th,
 	td {
 		text-align: left;
-		padding: 0.5rem 0.5rem 0.5rem 0;
+		padding: 0.7rem 0.9rem;
+	}
+	th {
+		font-family: var(--font-label);
+		font-size: 0.7rem;
+		text-transform: uppercase;
+		color: var(--muted);
+		background: var(--sunk);
+		border-bottom: 1px solid var(--border);
 	}
 	tbody tr:nth-child(odd) td {
 		border-top: 1px solid var(--rule);

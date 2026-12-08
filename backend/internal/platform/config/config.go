@@ -4,8 +4,10 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -23,6 +25,15 @@ type Config struct {
 	TurfTick           string   // PPPP_TURF_TICK, the daily turf tick's time of day (HH:MM)
 	TurfTZ             string   // PPPP_TURF_TZ, the time zone it is in
 	BrainURL           string   // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
+
+	MailEnabled     bool          // PPPP_MAIL_ENABLED=true mails the alert digests; otherwise they are only logged
+	MailHost        string        // PPPP_MAIL_HOST, the SMTP relay (STARTTLS)
+	MailPort        string        // PPPP_MAIL_PORT
+	MailUsername    string        // PPPP_MAIL_USERNAME, the relay login (not a secret)
+	MailPassword    string        // PPPP_MAIL_PASSWORD, a Brevo SMTP key (secret, from ppppv3-backend-env)
+	MailFrom        string        // PPPP_MAIL_FROM, "Name <address>"
+	MailEvery       time.Duration // PPPP_MAIL_EVERY, at most one digest per Pib this often
+	AlertsRetention time.Duration // PPPP_ALERTS_RETENTION, how long alerts are kept; 0 = forever
 }
 
 func FromEnv() (Config, error) {
@@ -41,11 +52,33 @@ func FromEnv() (Config, error) {
 		TurfTick:           env("PPPP_TURF_TICK", "21:00"),
 		TurfTZ:             env("PPPP_TURF_TZ", "America/Argentina/Buenos_Aires"),
 		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
+		MailEnabled:        os.Getenv("PPPP_MAIL_ENABLED") == "true",
+		MailHost:           env("PPPP_MAIL_HOST", "smtp-relay.brevo.com"),
+		MailPort:           env("PPPP_MAIL_PORT", "587"),
+		MailUsername:       os.Getenv("PPPP_MAIL_USERNAME"),
+		MailPassword:       os.Getenv("PPPP_MAIL_PASSWORD"),
+		MailFrom:           env("PPPP_MAIL_FROM", "PPPPv3 <pppp-v3@tomassir.io>"),
 	}
 	if c.DatabaseURL == "" || c.RedisAddr == "" {
 		return c, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty")
 	}
+	var err error
+	if c.MailEvery, err = duration("PPPP_MAIL_EVERY", "1h"); err != nil {
+		return c, err
+	}
+	if c.AlertsRetention, err = duration("PPPP_ALERTS_RETENTION", "720h"); err != nil {
+		return c, err
+	}
 	return c, nil
+}
+
+// duration reads a Go duration (time.ParseDuration: 90s, 10m, 720h).
+func duration(key, fallback string) (time.Duration, error) {
+	d, err := time.ParseDuration(env(key, fallback))
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", key, err)
+	}
+	return d, nil
 }
 
 func env(key, fallback string) string {

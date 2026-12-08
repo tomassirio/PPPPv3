@@ -72,6 +72,9 @@ type Service struct {
 	who map[int64]Who
 	at  map[int64]*spot
 
+	bots     int64         // dev ghosts made (dev.go)
+	stopBots chan struct{} // closed by ClearBots
+
 	smu    sync.Mutex
 	sheets map[string][]byte // PNG by cartridge sha1 and gender (sprites.go)
 }

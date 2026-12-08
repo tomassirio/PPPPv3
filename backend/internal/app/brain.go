@@ -93,6 +93,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if cfg.DevLogin {
 		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
 	}
+	if cfg.DevTools {
+		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
+	}
 
 	mux := routes(handlers{
 		auth:   a,
@@ -132,7 +135,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return p.Name
 			},
 		},
-		system: system{version: version, db: db, rdb: rdb},
+		system:   system{version: version, db: db, rdb: rdb},
+		devTools: cfg.DevTools,
 	})
 
 	// Cross-site requests that change things are refused (Sec-Fetch-Site / Origin): the CSRF guard.

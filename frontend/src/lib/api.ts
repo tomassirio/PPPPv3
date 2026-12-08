@@ -1,7 +1,17 @@
 // Every call to the brain, by name. No URL is written anywhere else in the frontend (the brain's
 // own table is backend/internal/app/routes.go).
 
-export type Pib = { id: number; email: string; name: string; role: 'pib' | 'admin'; defectedAt?: string };
+export type Pib = {
+	id: number;
+	email: string;
+	name: string;
+	role: 'pib' | 'admin';
+	defectedAt?: string;
+	/** For @mentions and name tags: 2 to 16 letters, digits or _, unique ignoring case. */
+	handle: string;
+	/** Set while an admin's mute runs. */
+	mutedUntil?: string;
+};
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; createdAt: string };
 export type Game = 'ruby' | 'sapphire' | 'emerald';
@@ -70,8 +80,39 @@ export type Gender = 'brendan' | 'may';
 export type Ghost = { pib: number; handle: string; side: Side; game: Game; gender: Gender; x: number; y: number };
 /** Who is on your map: map is "" on a map with no key (a link room), where nobody shows. */
 export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean }; pibs: Ghost[] };
-/** The live socket's first message. Later plans add limits, unread alerts, mute and dark ends. */
-export type Hello = { t: 'hello'; me: { pib: number; handle: string; side: Side | null } };
+/** The live socket's first message. Later plans add unread alerts and the dark end. */
+export type Hello = {
+	t: 'hello';
+	me: { pib: number; handle: string; side: Side | null; mutedUntil: string | null };
+	limits: { chatMaxLen: number };
+};
+export type Channel = 'team' | 'all' | 'dm' | 'say';
+/** A chat line (/ws/live "line", and history). mentions: the Pibs it pinged (live lines only). */
+export type Line = {
+	t: 'line';
+	id: number;
+	ch: Channel;
+	from: { pib: number; handle: string; side?: Side };
+	to: { pib: number; handle: string } | null;
+	text: string;
+	mentions: number[];
+	at: string;
+};
+/** /ws/live "del": a line was deleted. */
+export type Del = { t: 'del'; id: number };
+/** A Pib as chat lists them: the @ list, DMs, the admin's mute list. */
+export type Person = { pib: number; handle: string; name: string; side?: Side; online: boolean; mutedUntil?: string };
+export type Conversation = { with: Person; last: Line };
+/** A refusal that ends: muted (403) or too fast (429). */
+export class WaitError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+		readonly until: string
+	) {
+		super(message);
+	}
+}
 export class ApiError extends Error {
 	constructor(
 		message: string,
@@ -92,7 +133,11 @@ async function api<T>(method: string, path: string, body?: unknown, nullOn: numb
 	}
 	const r = await fetch(path, init);
 	if (nullOn.includes(r.status)) return null as T;
-	if (!r.ok) throw new ApiError((await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`, r.status);
+	if (!r.ok) {
+		const e = await r.json().catch(() => null);
+		if (e?.until) throw new WaitError(e.error, r.status, e.until);
+		throw new ApiError(e?.error ?? `HTTP ${r.status}`, r.status);
+	}
 	return r.status === 204 ? (undefined as T) : r.json();
 }
 
@@ -121,6 +166,17 @@ export const zone = (id: string) => api<ZoneDetail>('GET', `/api/v1/turf/zones/$
 export const team = () => api<Team>('GET', '/api/v1/team');
 /** Points the Pib earned since the last daily tick, against the daily cap. */
 export const today = () => api<Today>('GET', '/api/v1/turf/today');
+/** 50 lines of a channel before line id before (0: the newest), newest first; with: the other Pib of a DM. */
+export const chatHistory = (ch: 'team' | 'all' | 'dm', before = 0, withPib = 0) =>
+	api<Line[]>('GET', `/api/v1/chat?ch=${ch}&before=${before}${ch === 'dm' ? `&with=${withPib}` : ''}`);
+export const chatDMs = () => api<Conversation[]>('GET', '/api/v1/chat/dms');
+/** Sends a line; to is a DM's receiver by handle. Throws WaitError when muted or too fast. */
+export const postLine = (ch: Channel, to: string, text: string) => api<Line>('POST', '/api/v1/chat', { ch, to, text });
+export const deleteLine = (id: number) => api<void>('DELETE', `/api/v1/chat/${id}`);
+export const people = () => api<Person[]>('GET', '/api/v1/people');
+/** 400 malformed, 409 taken. */
+export const setHandle = (handle: string) => api<Pib>('PUT', '/api/v1/me/handle', { handle });
+export const mutePib = (pib: number, length: '10m' | '1h' | '24h' | '0') => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mute`, { for: length });
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
 export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>
 	api<void>('POST', `/api/v1/admin/access-requests/${encodeURIComponent(email)}/${verdict}`);
@@ -136,7 +192,7 @@ export const restoreSnapshot = (pib: number, stamp: number) =>
 
 /** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
 export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);
-/** The site-wide live socket: out only, text {"t": ...} (hello, here). */
+/** The site-wide live socket: out only, text {"t": ...} (hello, here, line, del). */
 export const liveSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`);
 /** A game's player sprite sheet: 9 frames of 16x32 in a row, cut from the cartridge by the brain. */
 export const spriteSheet = (game: Game, gender: Gender) => `/api/v1/sprites/${game}/${gender}.png`;

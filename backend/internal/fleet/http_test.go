@@ -429,3 +429,38 @@ func TestLooks(t *testing.T) {
 	progress(34, 0) // no such map: no zone, no look
 	read(p, `{"zone":"","name":"","look":null}`)
 }
+
+// A Where reaches OnWhere only for a console placed on that link and playing that run.
+func TestWhere(t *testing.T) {
+	f, url, cart := setup(t)
+	got := make(chan gen3.Where, 4)
+	f.OnWhere = func(pib int64, w gen3.Where) {
+		if pib == cart.PibID {
+			got <- w
+		}
+	}
+	w := linkWorker(t, f, url, 1)
+	w.SetReadLimit(1 << 20)
+	p, _, err := websocket.Dial(ctx(t), url+"/play", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.CloseNow()
+	expect(t, w, wire.Watch)
+
+	where := func(run int64, x int16) []byte {
+		b, _ := json.Marshal(worker.Where{Run: run, Where: gen3.Where{X: x}})
+		return b
+	}
+	send(t, w, wire.Where, cart.PibID, where(8, 1)) // another run's console: stale after a switch
+	send(t, w, wire.Where, 99, where(7, 2))         // no console placed for this Pib
+	send(t, w, wire.Where, cart.PibID, where(7, 3))
+	select {
+	case g := <-got:
+		if g.X != 3 {
+			t.Fatalf("got x %d, want 3: a stale Where went through", g.X)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no Where")
+	}
+}

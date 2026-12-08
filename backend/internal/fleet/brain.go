@@ -29,6 +29,9 @@ type Fleet struct {
 	// OnProgress, if set, gets each run's snapshot with what happened since the last one, and
 	// whether the player is at the keys (see worker.Fleet.OnProgress). It must not block for long.
 	OnProgress func(runID int64, s gen3.Snapshot, events []gen3.Event, active bool)
+	// OnWhere, if set, gets where a watched Pib's player stands (worker.Fleet.OnWhere), for the
+	// console's current run only. It runs on the link's read loop: it must not block.
+	OnWhere func(pib int64, w gen3.Where)
 
 	mu       sync.Mutex
 	links    map[*link]bool
@@ -262,6 +265,19 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 				f.OnProgress(pr.Run, pr.Snapshot, pr.Events, pr.Active)
 			}
 			f.progress(l, pr.Run, pr.Snapshot)
+		case wire.Where:
+			var m worker.Where
+			if err := json.Unmarshal(p, &m); err != nil {
+				slog.Error("where unreadable", "err", err)
+				break
+			}
+			f.mu.Lock()
+			c := f.consoles[pib]
+			ours := c != nil && c.l == l && c.run == m.Run // not a console that ran an older run
+			f.mu.Unlock()
+			if ours && f.OnWhere != nil {
+				f.OnWhere(pib, m.Where)
+			}
 		}
 	}
 }

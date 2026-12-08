@@ -14,7 +14,7 @@ test('prints fade over the window, turf footprints keep 0.2', () => {
 });
 
 test('a zone’s footprints sit on one of its cells', () => {
-	assert.deepEqual(centreOf('littleroot'), { x: 7, y: 12 });
-	assert.deepEqual(centreOf('route-101'), { x: 7, y: 11 });
+	assert.deepEqual(centreOf('littleroot'), { x: 4, y: 11 });
+	assert.deepEqual(centreOf('route-101'), { x: 4, y: 10 });
 	assert.equal(centreOf('nowhere'), undefined);
 });

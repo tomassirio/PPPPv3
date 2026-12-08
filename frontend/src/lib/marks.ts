@@ -23,7 +23,7 @@ export function turfOpacity(ageMs: number, windowMs: number): number {
 export const turn: Record<Step['dir'], number> = { up: 0, right: 90, down: 180, left: 270 };
 
 /** Where a zone's footprints go on the turf map: its cell nearest the zone's middle (cells of the
- * 26x16 grid); undefined for a zone not on it. */
+ * hoenn.ts grid); undefined for a zone not on it. */
 export function centreOf(zone: string): { x: number; y: number } | undefined {
 	const cells: { x: number; y: number }[] = [];
 	grid.forEach((row, y) => row.forEach((id, x) => id === zone && cells.push({ x, y })));

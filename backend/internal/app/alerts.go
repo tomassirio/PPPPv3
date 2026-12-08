@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
+	"github.com/tomassirio/PPPPv3/backend/internal/chat"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
@@ -41,20 +42,22 @@ func flipAlerts(rs *runs.Service, as *alerts.Service) func(context.Context, gen3
 // chWord names a chat channel in a mention alert.
 var chWord = map[string]string{"team": "Team", "all": "Everyone", "say": "Nearby"}
 
-// mentionText is a DM or mention alert: "ANA: rematch at 9?" or "CAMI mentioned you in Team".
-func mentionText(kind, from, ch, text string) (alerts.Kind, string) {
+// mentionAlert is a DM or mention alert for line l. Text: "ANA: rematch at 9?" or "CAMI mentioned you in
+// Team: @jo look". Ref: where it links, "dm:<sender's pib>" (the conversation) or "<channel>:<line id>".
+func mentionAlert(kind string, l chat.Line) (k alerts.Kind, text, ref string) {
 	if kind == "dm" {
-		return alerts.DM, from + ": " + text
+		return alerts.DM, l.From.Handle + ": " + l.Text, "dm:" + strconv.FormatInt(l.From.Pib, 10)
 	}
-	return alerts.Mention, from + " mentioned you in " + chWord[ch]
+	return alerts.Mention, l.From.Handle + " mentioned you in " + chWord[string(l.Ch)] + ": " + l.Text,
+		string(l.Ch) + ":" + strconv.FormatInt(l.ID, 10)
 }
 
-// mentionAlerts feeds chat.Service.OnPing (social plan 2): pib gets a dm or mention alert for line id.
+// mentionAlerts is chat.Service.OnPing (social plan 2): pib gets a dm or mention alert for line l.
 // brain.go wires it.
-func mentionAlerts(as *alerts.Service) func(ctx context.Context, pib int64, kind, from, ch, text string, id int64) {
-	return func(ctx context.Context, pib int64, kind, from, ch, text string, id int64) {
-		k, t := mentionText(kind, from, ch, text)
-		if _, err := as.Add(ctx, pib, k, t, strconv.FormatInt(id, 10)); err != nil {
+func mentionAlerts(as *alerts.Service) func(ctx context.Context, pib int64, kind string, l chat.Line) {
+	return func(ctx context.Context, pib int64, kind string, l chat.Line) {
+		k, t, ref := mentionAlert(kind, l)
+		if _, err := as.Add(ctx, pib, k, t, ref); err != nil {
 			slog.Error("mention alert", "pib", pib, "err", err)
 		}
 	}

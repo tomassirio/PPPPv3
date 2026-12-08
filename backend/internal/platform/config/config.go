@@ -4,8 +4,11 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -23,6 +26,12 @@ type Config struct {
 	TurfTick           string   // PPPP_TURF_TICK, the daily turf tick's time of day (HH:MM)
 	TurfTZ             string   // PPPP_TURF_TZ, the time zone it is in
 	BrainURL           string   // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
+
+	// Chat (social plan 2)
+	ChatMaxLen       int           // PPPP_CHAT_MAX_LEN, the longest chat line in runes
+	ChatEvery        time.Duration // PPPP_CHAT_EVERY, at most one line per Pib this often
+	MassMentionEvery time.Duration // PPPP_MASS_MENTION_EVERY, at most one @team or @all per Pib this often
+	ChatRetention    time.Duration // PPPP_CHAT_RETENTION, how long lines are kept; 0 keeps them forever
 }
 
 func FromEnv() (Config, error) {
@@ -42,10 +51,29 @@ func FromEnv() (Config, error) {
 		TurfTZ:             env("PPPP_TURF_TZ", "America/Argentina/Buenos_Aires"),
 		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
 	}
-	if c.DatabaseURL == "" || c.RedisAddr == "" {
-		return c, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty")
+	var errs []error
+	num := func(key string, fallback int) int {
+		n, err := strconv.Atoi(env(key, strconv.Itoa(fallback)))
+		if err != nil || n < 1 {
+			errs = append(errs, fmt.Errorf("%s: want a whole number of at least 1", key))
+		}
+		return n
 	}
-	return c, nil
+	dur := func(key string, fallback time.Duration) time.Duration {
+		d, err := time.ParseDuration(env(key, fallback.String()))
+		if err != nil || d < 0 {
+			errs = append(errs, fmt.Errorf("%s: want a duration such as 1s, 10m or 4320h", key))
+		}
+		return d
+	}
+	c.ChatMaxLen = num("PPPP_CHAT_MAX_LEN", 300)
+	c.ChatEvery = dur("PPPP_CHAT_EVERY", time.Second)
+	c.MassMentionEvery = dur("PPPP_MASS_MENTION_EVERY", 10*time.Minute)
+	c.ChatRetention = dur("PPPP_CHAT_RETENTION", 180*24*time.Hour)
+	if c.DatabaseURL == "" || c.RedisAddr == "" {
+		errs = append(errs, errors.New("PPPP_DATABASE_URL and PPPP_REDIS_ADDR must not be empty"))
+	}
+	return c, errors.Join(errs...)
 }
 
 func env(key, fallback string) string {

@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { playSocket, today as fetchToday, type Today } from '#lib/api.ts';
 	import { Frames, W, H } from '#lib/screen.ts';
+	import { tintOf } from '#lib/tint.ts';
+	import type { Side } from '#lib/api.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 
@@ -14,6 +16,8 @@
 	let toasts = $state<{ id: number; text: string }[]>([]);
 	let today = $state<Today | null>(null);
 	let toastId = 0;
+	let tint = $state<Side | null>(null);
+	let tintColour = $state<Side>('magma'); // the last one: a fade-out keeps its colour
 
 	const loadToday = () => fetchToday().then((t) => (today = t), () => {});
 	function toast(text: string) {
@@ -47,6 +51,11 @@
 				}
 				if (m.status === 'restarting') status = 'restarting';
 				if (m.toast) toast(m.toast);
+				const t = tintOf(m);
+				if (t !== undefined) {
+					tint = t;
+					if (t) tintColour = t;
+				}
 				return;
 			}
 			const msg = new Uint8Array(e.data);
@@ -105,6 +114,7 @@
 <div class="play">
 	<div class="screen">
 		<canvas bind:this={canvas} width={W} height={H}></canvas>
+		<div class="tint {tintColour}" class:on={tint !== null} aria-hidden="true"></div>
 		{#if status !== 'playing'}
 			<div class="overlay">
 				{#if status === 'connecting'}Turning it on…
@@ -157,6 +167,7 @@
 		gap: 1rem;
 	}
 	.screen {
+		--tint-strength: 0.18; /* how strongly the holder's colour washes over the game */
 		position: relative;
 		/* As wide as fits, keeping 3:2 and leaving room for the help line (or the pad on phones). */
 		width: min(100%, calc((100dvh - 6rem) * 1.5));
@@ -167,6 +178,30 @@
 		image-rendering: pixelated;
 		background: #000;
 		border-radius: 4px;
+	}
+	/* The holder's colour over the game (turf war): under the overlay, toasts and today counter. */
+	.tint {
+		position: absolute;
+		inset: 0;
+		border-radius: 4px;
+		pointer-events: none;
+		mix-blend-mode: color;
+		opacity: 0;
+		transition: opacity 1s;
+	}
+	.tint.magma {
+		background: var(--magma);
+	}
+	.tint.aqua {
+		background: var(--aqua);
+	}
+	.tint.on {
+		opacity: var(--tint-strength);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tint {
+			transition: none;
+		}
 	}
 	.overlay {
 		position: absolute;

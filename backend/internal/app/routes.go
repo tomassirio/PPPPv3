@@ -16,6 +16,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 )
 
@@ -36,6 +37,7 @@ type handlers struct {
 	fleet  fleet.AdminHandlers
 	feed   feed.Handlers
 	turf   turf.Handlers
+	score  score.Handlers
 	ground ground.Handlers
 	live   http.HandlerFunc
 	chat   chat.Handlers
@@ -81,6 +83,8 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/turf/today", h.turf.Today) // {"used": 41.0, "cap": 60}
 	signedIn("GET /api/v1/turf/zones/{id}", h.turf.Zone)
 	signedIn("GET /api/v1/team", h.turf.Team)
+	signedIn("GET /api/v1/scoreboard", h.score.Board)    // ?side=magma|aqua&sort=score|points|badges|dex|turf|time
+	signedIn("GET /api/v1/trainers/{pib}", h.score.Card) // a trainer card
 
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)

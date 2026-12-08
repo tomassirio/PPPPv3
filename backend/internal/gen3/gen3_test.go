@@ -88,12 +88,13 @@ func game(g Game) (memory, []byte, []byte) {
 
 func TestRead(t *testing.T) {
 	for _, g := range []Game{Ruby, Sapphire, Emerald} {
-		m, _, _ := game(g)
+		m, _, b2 := game(g)
+		b2[8] = 1 // playerGender: May
 		s, ok := Read(g, m.read)
 		if !ok {
 			t.Fatalf("%s: not ok", g)
 		}
-		if s.Name != "MAY" || s.Badges != 0b101 || s.DexOwned != 2 || s.DexSeen != 3 || s.MapNum != 9 ||
+		if s.Name != "MAY" || s.Gender != 1 || s.Badges != 0b101 || s.DexOwned != 2 || s.DexSeen != 3 || s.MapNum != 9 ||
 			s.PlayHours != 4 || s.PlayMinutes != 21 || s.PlaySeconds != 7 {
 			t.Fatalf("%s: %+v", g, s)
 		}

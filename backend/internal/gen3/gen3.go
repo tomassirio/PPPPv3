@@ -29,6 +29,7 @@ type Mon struct {
 
 type Snapshot struct {
 	Name        string
+	Gender      uint8 // SaveBlock2.playerGender: 0 Brendan, 1 May
 	TrainerID   uint16
 	Badges      uint8 // bit n-1 = badge n
 	MapGroup    int8
@@ -91,6 +92,7 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	}
 
 	s.Name = strings.TrimSpace(text(b2[:7]))
+	s.Gender = b2[8]
 	s.TrainerID = binary.LittleEndian.Uint16(b2[0x0A:])
 	s.PlayHours = binary.LittleEndian.Uint16(b2[0x0E:])
 	s.PlayMinutes, s.PlaySeconds = b2[0x10], b2[0x11]

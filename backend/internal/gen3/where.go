@@ -49,7 +49,7 @@ type Where struct {
 // ReadWhere reads where the player stands through read(addr, n): SaveBlock1's first 8 bytes (pos,
 // map group and number; Emerald's through gSaveBlock1Ptr), gPlayerAvatar's first 12,
 // gMain.callback2 and sLockFieldControls. ok is false only when Emerald's SaveBlock1 pointer is not
-// set yet (boot) or a read comes back short: before the overworld first runs the bytes are garbage,
+// set yet (boot) or moved during the read, or a read comes back short: before the overworld first runs the bytes are garbage,
 // so the caller waits for OW once (worker.reportWhere).
 func ReadWhere(r ROM, read func(addr, n uint32) []byte) (Where, bool) {
 	le := binary.LittleEndian
@@ -84,6 +84,11 @@ func ReadWhere(r ROM, read func(addr, n uint32) []byte) (Where, bool) {
 		return Where{}, false
 	}
 	w.Free = w.OW && b[0] == 0
+	if r.Game == Emerald { // the save blocks moved meanwhile (they do on every map load): a torn read
+		if b = read(eSave1, 4); len(b) != 4 || le.Uint32(b) != save1 {
+			return Where{}, false
+		}
+	}
 	return w, true
 }
 

@@ -42,7 +42,9 @@ func TestPlayerSheet(t *testing.T) {
 	if _, ok := PlayerSheet(header("AXVE", 0), 0); ok {
 		t.Fatal("a ROM cut short gave a sheet")
 	}
-	if _, ok := PlayerSheet(header("BPRE", 0), 0); ok {
+	fr := make([]byte, len(rom)) // full size: only the revision is unknown
+	copy(fr, header("BPRE", 0))
+	if _, ok := PlayerSheet(fr, 0); ok {
 		t.Fatal("FireRed gave a sheet")
 	}
 }

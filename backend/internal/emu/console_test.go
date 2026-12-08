@@ -62,6 +62,10 @@ func TestConsole(t *testing.T) {
 			continue
 		}
 		peeks++
+		if len(p) < 8 {
+			t.Fatalf("peeked without the request: %v", p)
+		}
+		p = p[8:] // the request, echoed
 		if peeks == 1 && (len(p) != 17 || p[0] != 7 || p[1] != 8 || p[16] != 9) {
 			t.Fatalf("poked then peeked %v", p)
 		}

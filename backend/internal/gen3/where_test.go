@@ -83,6 +83,23 @@ func TestReadWhere(t *testing.T) {
 			t.Fatalf("%s: a short avatar read is ok", c.g)
 		}
 	}
+	r, _ := Identify(header("BPEE", 0))
+	m, _, _ := game(Emerald)
+	reads := 0
+	torn := func(addr, n uint32) []byte { // the blocks move between the first and the last read
+		if addr == eSave1 {
+			if reads++; reads > 1 {
+				return binary.LittleEndian.AppendUint32(nil, 0x02001000)
+			}
+		}
+		return m.read(addr, n)
+	}
+	if _, ok := ReadWhere(r, m.read); !ok {
+		t.Fatal("Emerald: not ok")
+	}
+	if _, ok := ReadWhere(r, torn); ok {
+		t.Fatal("Emerald: a torn read is ok")
+	}
 	if _, ok := ReadWhere(ROM{Game: Emerald}, memory{}.read); ok {
 		t.Fatal("Emerald with null save pointers read as a game")
 	}

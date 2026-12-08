@@ -105,6 +105,10 @@ func (s *Service) move(pib int64, w gen3.Where, now time.Time) {
 	}
 	key := gen3.MapKey(who.Game, w.Group, w.Num)
 	sp, had := s.at[pib]
+	if had && sp.key == key && sp.w == w { // the worker's heartbeat: nothing to show
+		sp.seen = now
+		return
+	}
 	if !had {
 		sp = &spot{}
 		s.at[pib] = sp
@@ -155,6 +159,7 @@ func (s *Service) sweep(now time.Time) {
 		if now.Sub(sp.seen) > stale {
 			delete(s.at, pib)
 			left[sp.key] = true
+			s.send(pib, Here{T: "here", Pibs: []Ghost{}}) // off the map: their own overlay empties
 		}
 	}
 	for key := range left {

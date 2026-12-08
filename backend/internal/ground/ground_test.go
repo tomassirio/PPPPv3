@@ -130,7 +130,27 @@ func TestStale(t *testing.T) {
 	if h := o.last(t, 2); len(h.Pibs) != 0 {
 		t.Fatalf("JO still sees %+v", h.Pibs)
 	}
+	if h := o.last(t, 1); h.T != "here" || h.Pibs == nil || len(h.Pibs) != 0 {
+		t.Fatalf("ANA, dropped, gets %+v", h)
+	}
 	if _, ok := s.Here(1); ok {
 		t.Fatal("ANA still has a position")
+	}
+}
+
+// The worker's heartbeat (the same Where again) refreshes seen and pushes nothing.
+func TestHeartbeat(t *testing.T) {
+	o := newOutbox()
+	s := New(o.send, nil)
+	now := time.Now()
+	s.Playing(1, Who{"ANA", "magma", gen3.Ruby})
+	s.move(1, route101, now)
+	o.reset()
+	s.move(1, route101, now.Add(10*time.Second))
+	if len(o.got) != 0 {
+		t.Fatalf("heartbeat sent %v", o.got)
+	}
+	if !s.at[1].seen.Equal(now.Add(10 * time.Second)) {
+		t.Fatal("heartbeat did not refresh seen")
 	}
 }

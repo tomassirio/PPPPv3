@@ -31,11 +31,12 @@ func TestWhere(t *testing.T) {
 		if !ok {
 			continue
 		}
+		if em, ok := saveIsEmerald(sav); !ok || em != (r.Game == gen3.Emerald) {
+			t.Logf("%s.sav is not a %s save", strings.TrimSuffix(filepath.Base(path), ".gba"), r.Game)
+			continue
+		}
 		ran++
 		t.Run(filepath.Base(path), func(t *testing.T) {
-			if em, ok := saveIsEmerald(sav); !ok || em != (r.Game == gen3.Emerald) {
-				t.Skipf("%s.sav is not a %s save", strings.TrimSuffix(filepath.Base(path), ".gba"), r.Game)
-			}
 			save := filepath.Join(t.TempDir(), "game.sav") // a copy: the original is never written
 			if err := os.WriteFile(save, sav, 0o644); err != nil {
 				t.Fatal(err)
@@ -79,8 +80,9 @@ func TestWhere(t *testing.T) {
 
 			w := where()
 			s, _ := gen3.Read(r.Game, read)
-			if !w.OW || !w.Free || w.Group != s.MapGroup || w.Num != s.MapNum || w.Gait == "" {
-				t.Fatalf("standing: %+v; gen3.Read says map %d.%d", w, s.MapGroup, s.MapNum)
+			// gPlayerAvatar's gender against SaveBlock2's: a wrong avatar address fails here.
+			if !w.OW || !w.Free || w.Group != s.MapGroup || w.Num != s.MapNum || w.Gender != s.Gender {
+				t.Fatalf("standing: %+v; gen3.Read says map %d.%d, gender %d", w, s.MapGroup, s.MapNum, s.Gender)
 			}
 			t.Logf("standing at (%d, %d) on %s, %s, gender %d", w.X, w.Y, gen3.MapKey(r.Game, w.Group, w.Num), w.Gait, w.Gender)
 

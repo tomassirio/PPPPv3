@@ -209,7 +209,7 @@ type console struct {
 
 	wmu    sync.Mutex // one writer at a time on conn
 	states chan []byte
-	pmu    sync.Mutex // one Peek at a time
+	pmu    sync.Mutex // one Peek at a time; taken before c.mu, never under it
 	peeked chan []byte
 	smu    sync.Mutex // held while a state is written: none is written once halted
 }
@@ -492,21 +492,29 @@ func (c *console) park() {
 	}
 }
 
-// peek reads the console's memory; nil when it is not up or does not answer within 2 s.
+// peek reads the console's memory; nil when it is not up or does not answer within 2 s. The
+// answer echoes its request: a late answer to an earlier ask is skipped, not taken for this one.
 func (c *console) peek(addr, n uint32) []byte {
 	c.pmu.Lock()
 	defer c.pmu.Unlock()
-	select { // a late answer to an earlier ask is stale
-	case <-c.peeked:
-	default:
+	c.mu.Lock()
+	up := c.conn != nil
+	c.mu.Unlock()
+	if !up {
+		return nil
 	}
 	q := binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, addr), n)
 	c.send(wire.Peek, q)
-	select {
-	case p := <-c.peeked:
-		return p
-	case <-time.After(2 * time.Second):
-		return nil
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case p := <-c.peeked:
+			if len(p) >= 8 && bytes.Equal(p[:8], q) {
+				return p[8:]
+			}
+		case <-deadline:
+			return nil
+		}
 	}
 }
 

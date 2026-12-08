@@ -21,7 +21,7 @@ const (
 	Pause     Kind = 'p' // brain → console: stop running frames (commands still answered)
 	Resume    Kind = 'r' // brain → console: run again
 	Peek      Kind = 'Q' // brain → console: copy memory: address, length (two u32 LE)
-	Peeked    Kind = 'q' // console → brain: the bytes asked by the last Peek
+	Peeked    Kind = 'q' // console → brain: that Peek's 8 bytes, then the bytes it asked for
 	Poke      Kind = 'M' // worker → console: write memory: [address u32 LE][length u32 LE][bytes], repeated; applied between two frames, no answer
 	Ready     Kind = 'R' // console → brain: booted, frames follow
 	Video     Kind = 'V' // console → brain: an encoded frame

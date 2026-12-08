@@ -30,7 +30,7 @@ const (
 	// Link only (brain ⇄ worker), next to KeyFrame, Video and Audio:
 	Watch      Kind = 'W' // brain → worker: the cart (JSON, ROM included); the brain has a viewer
 	Press      Kind = 'b' // brain → worker: [down 0/1][button name]
-	Looks      Kind = 'L' // brain → worker: {\"<zone>\":\"magma\"|\"aqua\"} JSON, pib 0: held, not contested at the last tick
+	Looks      Kind = 'L' // brain → worker: {"<zone>":"magma"|"aqua"} JSON, pib 0: held, not contested at the last tick
 	Unwatch    Kind = 'w' // brain → worker: the brain's last viewer left
 	Restarting Kind = '!' // worker → brain: the console crashed and comes back
 	Toast      Kind = 't' // brain → play socket: {"toast":...} or {"zone","name","look"} JSON for the player; never on a link

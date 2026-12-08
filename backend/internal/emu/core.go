@@ -148,9 +148,13 @@ func (k *Core) Peek(addr, n uint32) []byte {
 	return b
 }
 
-// Poke writes b into the GBA's memory map at addr, as the CPU would. Meant for RAM.
+// Poke writes b into the GBA's work RAM at addr, as the CPU would. Anything outside EWRAM
+// (0x02000000, 256 KiB) or IWRAM (0x03000000, 32 KiB) is ignored: a wrong address must never reach
+// the IO registers or the save chip.
 func (k *Core) Poke(addr uint32, b []byte) {
-	if len(b) > 0 {
+	end := uint64(addr) + uint64(len(b))
+	inRAM := func(base, size uint64) bool { return uint64(addr) >= base && end <= base+size }
+	if len(b) > 0 && (inRAM(0x02000000, 0x40000) || inRAM(0x03000000, 0x8000)) {
 		C.pppp_poke(k.c, C.uint32_t(addr), C.uint32_t(len(b)), (*C.uint8_t)(unsafe.Pointer(&b[0])))
 	}
 }

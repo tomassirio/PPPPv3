@@ -1,10 +1,6 @@
 package gen3
 
-import (
-	"encoding/binary"
-	"image"
-	"image/color"
-)
+import "image"
 
 const (
 	romBase    = 0x08000000
@@ -28,14 +24,7 @@ func PlayerSheet(rom []byte, gender uint8) (*image.Paletted, bool) {
 	if int(pic)+walkFrames*frameBytes > len(rom) || int(pal)+32 > len(rom) {
 		return nil, false
 	}
-	five := func(c uint16) uint8 { v := uint8(c & 31); return v<<3 | v>>2 }
-	p := make(color.Palette, 16)
-	p[0] = color.NRGBA{}
-	for i := 1; i < 16; i++ {
-		c := binary.LittleEndian.Uint16(rom[pal+uint32(2*i):])
-		p[i] = color.NRGBA{five(c), five(c >> 5), five(c >> 10), 255}
-	}
-	img := image.NewPaletted(image.Rect(0, 0, walkFrames*16, 32), p)
+	img := image.NewPaletted(image.Rect(0, 0, walkFrames*16, 32), palette16(rom[pal:]))
 	for f := range walkFrames {
 		for t := range 8 {
 			tile := rom[pic+uint32(f*frameBytes+t*32):]

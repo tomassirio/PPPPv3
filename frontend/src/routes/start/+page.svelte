@@ -3,26 +3,28 @@
 	import * as brain from '#lib/api.ts';
 	import type { Game, Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
-	import { fullText, gameOpen, sideAllowed, sideOf } from '#lib/sides.ts';
+	import { fullText, gameOpen, sideOf } from '#lib/sides.ts';
 
-	const load = () => Promise.all([brain.sides(), brain.games(), brain.run()]);
+	// One run per Pib, for good: a Pib who has one plays it.
+	const load = () =>
+		Promise.all([brain.sides(), brain.games(), brain.run()]).then(async ([sides, games, run]) => {
+			if (run) await goto('/play');
+			return [sides, games] as const;
+		});
 	let choices = $state(load());
 	let game = $state<Game>();
 	let chosen = $state<Side>();
 	let error = $state('');
 	const side = $derived(game ? sideOf(game, chosen) : undefined);
-	// the Pib's own run: choosing it again changes nothing
-	const same = (run: brain.Run | null | undefined, g: Game, s?: Side) =>
-		!!run && run.game === g && (g !== 'emerald' || run.side === s);
 	const always: Record<Game, string> = { ruby: 'Always Magma', emerald: 'You pick', sapphire: 'Always Aqua' };
 	const home: Record<Side, string> = { magma: '×1.15 on land', aqua: '×1.3 at sea' };
 	const short: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
 
-	async function go(switching: boolean) {
+	async function go() {
 		if (!game || !side) return;
 		error = '';
 		try {
-			await (switching ? brain.switchRun(game, side) : brain.startRun(side, game));
+			await brain.startRun(side, game);
 			await goto('/play');
 		} catch (e) {
 			error = (e as Error).message;
@@ -35,40 +37,36 @@
 	}
 </script>
 
-{#snippet panel(s: Side, sides: Record<Side, brain.SideState>, run: brain.Run | null)}
-	{@const open = sideAllowed(s, sides, run?.side)}
+{#snippet panel(s: Side, sides: Record<Side, brain.SideState>)}
+	{@const open = sides[s].open}
 	<section class="team" style:grid-area={s} data-side={s} class:picked={side === s} class:closed={!open}>
 		<span class="emb {s}"></span>
 		<h2>{sideName[s]}</h2>
 		<p>Strength <b class="num">{Math.round(sides[s].strength)}</b> · {home[s]}</p>
 		{#if !open}<p>Full for now</p>{/if}
-		<button class="primary pill" aria-pressed={side === s} disabled={game !== 'emerald' || !open || same(run, 'emerald', s)} onclick={() => (chosen = s)}>
+		<button class="primary pill" aria-pressed={side === s} disabled={game !== 'emerald' || !open} onclick={() => (chosen = s)}>
 			{side === s ? 'Your side' : `Join ${short[s]}`}
 		</button>
 	</section>
 {/snippet}
 
 <main>
-	{#await choices then [sides, games, run]}
+	{#await choices then [sides, games]}
 		<div class="pick">
 			<div class="mid">
-				<h1>{run ? 'Switch game or side' : 'Choose your side'}</h1>
-				{#if run}
-					<p class="muted">
-						You play {gameName[run.game]} for {sideName[run.side]}. Another game on your side is free; changing side is allowed
-						once every 4 weeks, only to the weaker side, and makes you a Defector.
-					</p>
-				{:else}
-					<p class="muted">Your cartridge decides: Ruby fights for Magma, Sapphire for Aqua. Emerald lets you choose.</p>
-				{/if}
+				<h1>Choose your side</h1>
+				<p class="muted">
+					Your cartridge decides: Ruby fights for Magma, Sapphire for Aqua. Emerald lets you choose. It is for good: one game,
+					one side.
+				</p>
 				{#if games.length === 0}
 					<p class="muted">No cartridges yet: ask an admin.</p>
 				{:else}
 					<div class="carts">
 						{#each games as g (g)}
 							{@const s = sideOf(g)}
-							{@const open = gameOpen(g, sides, run?.side)}
-							<button class="cart {g}" class:picked={game === g} aria-pressed={game === g} disabled={!open || (g !== 'emerald' && same(run, g, s))} onclick={() => (game = g)}>
+							{@const open = gameOpen(g, sides)}
+							<button class="cart {g}" class:picked={game === g} aria-pressed={game === g} disabled={!open} onclick={() => (game = g)}>
 								<span class="body"><span class="sticker">{gameName[g]}</span></span>
 								<small>{s && !open ? fullText(s) : always[g]}</small>
 							</button>
@@ -76,10 +74,10 @@
 					</div>
 				{/if}
 			</div>
-			{@render panel('magma', sides, run)}
-			{@render panel('aqua', sides, run)}
+			{@render panel('magma', sides)}
+			{@render panel('aqua', sides)}
 			<div class="go" data-side={side}>
-				<button class="primary pill" disabled={!side || same(run, game!, side)} onclick={() => go(!!run)}>{run ? 'Switch' : 'Start'}</button>
+				<button class="primary pill" disabled={!side} onclick={go}>Start</button>
 				{#if error}<p class="down" role="alert">{error}</p>{/if}
 			</div>
 		</div>

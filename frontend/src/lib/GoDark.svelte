@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Going dark (social spec, "Footprints and going dark"): an hour with no footprints, in the game or
-	// on the turf map, once a day. Ghosts, chat and points are unaffected. Settings takes it when it exists.
+	// on the turf map, once a day. Ghosts, chat and points are unaffected.
 	import { goDark } from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
 
@@ -25,16 +25,16 @@
 	}
 </script>
 
-<section class="dark">
+<div class="dark">
 	<h2>Go dark</h2>
-	<p class="muted">An hour with no footprints, in the game or on this map. Once a day.</p>
+	<p class="muted">An hour with no footprints, in the game or on the turf map. Once a day.</p>
 	{#if dark && end}
 		<p>You are dark until {clock(end)}.</p>
 	{:else}
 		<button class="pill" onclick={go}>Go dark for an hour</button>
 	{/if}
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
-</section>
+</div>
 
 <style>
 	.dark {

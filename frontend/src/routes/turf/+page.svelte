@@ -6,7 +6,6 @@
 	import { centreOf, turfOpacity } from '#lib/marks.ts';
 	import { ago } from '#lib/ground.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import GoDark from '#lib/GoDark.svelte';
 
 	const FOOTPRINTS_WINDOW = 6 * 3_600_000; // PPPP_FOOTPRINTS_WINDOW's default: the brain sends only these
 
@@ -137,8 +136,6 @@
 					</ul>
 					<p class="muted">The map is recounted every night. Sunday's count wins the week.</p>
 				</section>
-
-				<GoDark />
 
 				<details>
 					<summary>All zones</summary>

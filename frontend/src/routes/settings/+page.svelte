@@ -1,8 +1,9 @@
 <script lang="ts">
-	// One section per setting (going dark joins with its plan). Email alerts: a digest of unread alerts,
+	// One section per setting. Email alerts: a digest of unread alerts,
 	// at most one an hour, to the sign-in address.
 	import * as brain from '#lib/api.ts';
 	import HandleForm from '#lib/HandleForm.svelte';
+	import GoDark from '#lib/GoDark.svelte';
 
 	let pib = $state<brain.Pib | null>(null);
 	let error = $state('');
@@ -35,6 +36,7 @@
 			<p class="muted">To {pib.email}, at most once an hour. Alerts you read within 5 minutes are never mailed.</p>
 		</section>
 	{/if}
+	<section class="win"><GoDark /></section>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 </main>
 

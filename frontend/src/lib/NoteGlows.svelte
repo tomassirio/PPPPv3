@@ -11,14 +11,14 @@
 		if (!you?.ow) return [];
 		return (live.ground.notes ?? []).flatMap((n) => {
 			const t = tileAt(n.x - you.x, n.y - you.y);
-			return t ? [{ id: n.id, ...t, colour: n.scope === 'team' ? n.side : 'public' }] : [];
+			return t ? [{ id: n.id, ...t, side: n.scope === 'team' ? n.side : undefined }] : [];
 		});
 	});
 </script>
 
 <div class="layer" aria-hidden="true">
 	{#each glows as g (g.id)}
-		<span class="glow {g.colour}" style:left="{(g.x / SCREEN_W) * 100}%" style:top="{(g.y / SCREEN_H) * 100}%"></span>
+		<span class="glow" data-side={g.side} style:left="{(g.x / SCREEN_W) * 100}%" style:top="{(g.y / SCREEN_H) * 100}%"></span>
 	{/each}
 </div>
 
@@ -39,11 +39,8 @@
 		background: radial-gradient(closest-side, var(--c) 37.5%, transparent 100%);
 		animation: pulse 2s ease-in-out infinite alternate;
 	}
-	.glow.magma {
-		--c: var(--magma);
-	}
-	.glow.aqua {
-		--c: var(--aqua);
+	.glow[data-side] {
+		--c: var(--accent);
 	}
 	@keyframes pulse {
 		from {

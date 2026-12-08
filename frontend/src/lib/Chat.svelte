@@ -246,6 +246,10 @@
 		color: var(--muted);
 		font-size: 13px;
 	}
+	/* Handles show uppercase, like the ghosts' tags (@JO). */
+	.chat b {
+		text-transform: uppercase;
+	}
 	.at {
 		color: var(--accent-tint);
 		font-weight: 700;

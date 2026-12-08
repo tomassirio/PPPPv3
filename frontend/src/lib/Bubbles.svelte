@@ -120,6 +120,9 @@
 	.bubble:hover {
 		animation-play-state: paused;
 	}
+	.bubble b {
+		text-transform: uppercase;
+	}
 	@keyframes edge {
 		0% {
 			opacity: 0;

@@ -1,0 +1,340 @@
+<script lang="ts">
+	// The chat panel (social spec, "Chat"; canvas ChatPhone): tabs Team / Everyone / DMs, the history
+	// of the open one, live lines from /ws/live, an @ list while typing a mention, delete for your own
+	// lines (any line for an admin). The list's scroll sits at the newest line by CSS
+	// (column-reverse), never measured.
+	import { onMount } from 'svelte';
+	import * as brain from '#lib/api.ts';
+	import { WaitError, type Conversation, type Line, type Person } from '#lib/api.ts';
+	import { live } from '#lib/live.svelte.ts';
+	import { complete, completions, namesMe, parseCommand, segments } from '#lib/chat.ts';
+
+	type Tab = 'team' | 'all' | 'dm';
+	let tab = $state<Tab>('team');
+	let thread = $state<Person | null>(null); // the open DM
+	let lines = $state<Line[]>([]); // the open view, newest first
+	let more = $state(false); // older lines may exist
+	let convs = $state<Conversation[]>([]);
+	let people = $state<Person[]>([]);
+	let admin = $state(false);
+	let text = $state('');
+	let error = $state('');
+	let picked = $state(0); // the @ list's highlighted row
+
+	const me = $derived(live.hello?.me ?? null);
+	const maxLen = $derived(live.hello?.limits.chatMaxLen ?? 300);
+	const list = $derived(completions(text, people));
+	const short = { magma: 'Magma', aqua: 'Aqua' } as const;
+
+	brain.me().then((p) => (admin = p?.role === 'admin'), () => {});
+	brain.people().then((p) => (people = p), () => {});
+
+	// Loads the open view from the start; older pages come with "Older".
+	async function load(older = false) {
+		const before = older ? (lines.at(-1)?.id ?? 0) : 0;
+		error = '';
+		try {
+			if (tab === 'dm' && !thread) {
+				convs = await brain.chatDMs();
+				return;
+			}
+			if (tab === 'team' && !me?.side) {
+				lines = [];
+				more = false;
+				return;
+			}
+			const page = await brain.chatHistory(tab, before, thread?.pib ?? 0);
+			lines = older ? [...lines, ...page] : page;
+			more = page.length === 50;
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
+	function open(t: Tab, with_: Person | null = null) {
+		tab = t;
+		thread = with_;
+		lines = [];
+		load();
+	}
+	onMount(() => {
+		load();
+		return live.listen((m) => {
+			if (m.t === 'del') {
+				lines = lines.filter((l) => l.id !== m.id);
+				return;
+			}
+			const dmWith = m.ch === 'dm' ? (m.from.pib === me?.pib ? m.to?.pib : m.from.pib) : undefined;
+			const shows =
+				(m.ch === 'say' && tab !== 'dm') || (m.ch === tab && (m.ch !== 'dm' || (thread !== null && dmWith === thread.pib)));
+			if (shows) lines = [m, ...lines];
+			if (m.ch === 'dm' && tab === 'dm' && !thread) load(); // the conversation list moves
+		});
+	});
+
+	async function send(e: SubmitEvent) {
+		e.preventDefault();
+		const out = parseCommand(text, tab === 'dm' ? (thread ? 'dm' : 'all') : tab, thread?.handle ?? '');
+		if ('error' in out) {
+			error = out.error;
+			return;
+		}
+		try {
+			await brain.postLine(out.ch, out.to, out.text); // the line comes back on /ws/live
+			text = '';
+			error = '';
+		} catch (err) {
+			error =
+				err instanceof WaitError && err.status === 403
+					? `Muted until ${new Date(err.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+					: err instanceof WaitError
+						? 'Slow down a second'
+						: (err as Error).message;
+		}
+	}
+
+	function pick(handle: string) {
+		text = complete(text, handle);
+		picked = 0;
+	}
+	function keys(e: KeyboardEvent) {
+		if (!list.length) return;
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			picked = (picked + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length;
+		} else if (e.key === 'Tab' || (e.key === 'Enter' && list.length)) {
+			e.preventDefault();
+			pick(list[Math.min(picked, list.length - 1)].handle);
+		}
+	}
+
+	async function remove(l: Line) {
+		try {
+			await brain.deleteLine(l.id); // the del comes back on /ws/live
+		} catch (err) {
+			error = (err as Error).message;
+		}
+	}
+	const placeholder = $derived(
+		tab === 'dm' ? (thread ? `Message @${thread.handle}` : '/dm @handle to start one') : tab === 'team' ? 'Message your team' : 'Message everyone'
+	);
+</script>
+
+<section class="chat" aria-label="Chat">
+	<div class="head">
+		<h2>Chat</h2>
+		<div class="tabs" role="tablist">
+			<button role="tab" aria-selected={tab === 'team'} onclick={() => open('team')}>{me?.side ? short[me.side] : 'Team'}</button>
+			<button role="tab" aria-selected={tab === 'all'} onclick={() => open('all')}>Everyone</button>
+			<button role="tab" aria-selected={tab === 'dm'} onclick={() => open('dm')}>DMs</button>
+		</div>
+	</div>
+
+	{#if tab === 'dm' && !thread}
+		<div class="lines">
+			{#each convs as c (c.with.pib)}
+				<button class="conv" onclick={() => open('dm', c.with)}>
+					<b class={c.with.side}>{c.with.handle}</b>{#if c.with.online}<i class="on" aria-label="online"></i>{/if}
+					<span class="muted">{c.last.text}</span>
+				</button>
+			{:else}
+				<p class="muted">No DMs yet. Write <code>/dm @handle hi</code> to start one.</p>
+			{/each}
+		</div>
+	{:else}
+		{#if thread}<button class="back" onclick={() => open('dm')}>‹ DMs · <b class={thread.side}>{thread.handle}</b></button>{/if}
+		<div class="lines" aria-live="polite">
+			{#each lines as l (l.id)}
+				<div class="line" class:say={l.ch === 'say'} class:me={me && namesMe(l.text, l.from.side, me)}>
+					<b class={l.from.side}>{l.from.handle}</b>
+					{#if l.ch === 'say'}<span class="muted">nearby</span>{/if}
+					{#each segments(l.text) as s, i (i)}{#if s.at}<span class="at">{s.text}</span>{:else}{s.text}{/if}{/each}
+					{#if l.from.pib === me?.pib || admin}<button class="del" aria-label="Delete" onclick={() => remove(l)}>×</button>{/if}
+				</div>
+			{:else}
+				<p class="muted">{tab === 'team' && !me?.side ? 'Pick a side to talk to your team.' : 'Nothing said yet.'}</p>
+			{/each}
+			{#if more}<button class="older" onclick={() => load(true)}>Older</button>{/if}
+		</div>
+	{/if}
+
+	{#if list.length}
+		<div class="at-list" role="listbox" aria-label="Mention">
+			{#each list as p, i (p.handle)}
+				<button role="option" aria-selected={i === picked} onclick={() => pick(p.handle)}>
+					@{p.handle}
+					{#if 'pib' in p}<span class="muted">· {p.side ? short[p.side] : 'no side'}{p.online ? ' · online' : ''}</span>{/if}
+				</button>
+			{/each}
+		</div>
+	{/if}
+	{#if error}<p class="down" role="alert">{error}</p>{/if}
+	{#if [...text].length > maxLen * 0.8}<p class="muted" class:down={[...text].length > maxLen}>{[...text].length} / {maxLen}</p>{/if}
+	<form onsubmit={send}>
+		<input type="text" bind:value={text} onkeydown={keys} {placeholder} aria-label={placeholder} enterkeyhint="send" />
+		<button class="primary" disabled={!text.trim()}>Send</button>
+	</form>
+</section>
+
+<style>
+	.chat {
+		padding: 14px;
+		border-radius: 18px;
+		background: var(--surface);
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.head h2 {
+		flex: 1;
+		font-family: var(--font-display);
+		font-weight: 400;
+		font-size: 18px;
+	}
+	.tabs {
+		display: flex;
+		gap: 2px;
+		padding: 3px;
+		border-radius: 10px;
+		background: var(--bg);
+	}
+	.tabs button {
+		min-height: 30px;
+		padding: 0 10px;
+		border: 0;
+		border-radius: 8px;
+		color: var(--text-2);
+		font-size: 12px;
+	}
+	.tabs button[aria-selected='true'] {
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-weight: 700;
+	}
+	/* Newest first in the DOM, shown bottom up: the scroll starts at the newest line. */
+	.lines {
+		height: 18rem;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 8px;
+		font-size: 14px;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
+	}
+	.lines p {
+		margin: 0;
+	}
+	.line {
+		position: relative;
+		padding-right: 24px;
+	}
+	.line.me {
+		padding: 8px 24px 8px 10px;
+		border-radius: 10px;
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+	}
+	.line.say {
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.at {
+		color: var(--accent-tint);
+		font-weight: 700;
+	}
+	.del {
+		position: absolute;
+		top: 0;
+		right: 0;
+		min-height: 24px;
+		width: 24px;
+		padding: 0;
+		border: 0;
+		color: var(--muted);
+		opacity: 0;
+	}
+	.line:hover .del,
+	.del:focus-visible {
+		opacity: 1;
+	}
+	@media (pointer: coarse) {
+		.del {
+			opacity: 1;
+		}
+	}
+	.conv,
+	.back,
+	.older {
+		justify-content: flex-start;
+		border: 0;
+		padding: 0 4px;
+		text-align: left;
+	}
+	.conv {
+		flex-shrink: 0;
+		overflow: hidden;
+		white-space: nowrap;
+	}
+	.conv .muted {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.on {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--ok);
+	}
+	.older {
+		align-self: center;
+		color: var(--muted);
+	}
+	.at-list {
+		padding: 6px;
+		border-radius: 12px;
+		background: var(--bg);
+		border: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.at-list button {
+		justify-content: flex-start;
+		border: 0;
+		border-radius: 8px;
+		padding: 0 10px;
+		font-size: 14px;
+	}
+	.at-list button[aria-selected='true'] {
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+	}
+	.chat > p {
+		margin: 0;
+		font-size: 13px;
+	}
+	form {
+		display: flex;
+		gap: 6px;
+	}
+	input {
+		flex: 1;
+		min-width: 0;
+		height: 44px;
+		box-sizing: border-box;
+		padding: 0 12px;
+		border-radius: 12px;
+		border: 1px solid var(--border);
+		background: var(--bg);
+		color: var(--text);
+		font: inherit;
+		font-size: 15px;
+	}
+	input:focus {
+		outline: none;
+		border-color: var(--accent);
+	}
+</style>

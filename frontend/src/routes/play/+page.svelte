@@ -9,6 +9,7 @@
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { gameName, played, sideName } from '#lib/names.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
+	import Chat from '#lib/Chat.svelte';
 
 	let canvas: HTMLCanvasElement;
 	let status = $state<'connecting' | 'playing' | 'restarting' | 'closed'>('connecting');
@@ -218,6 +219,7 @@
 	</div>
 
 	<aside class="side">
+		<Chat />
 		{#if progress}
 			<div class="trainer">
 				<span class="ring" style:--b={progress.badges}><span class="num">{progress.badges}</span></span>

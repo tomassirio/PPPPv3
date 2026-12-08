@@ -1,0 +1,11 @@
+{{- $name := printf "%s-brain-config" .Release.Name }}
+# The brain's tunables, as PPPP_* variables (backend/internal/platform/config), from values.yaml
+# brain.settings, loaded whole with envFrom. Secrets stay in brain.secretName.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+data:
+  {{- range $key, $value := .Values.brain.settings }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

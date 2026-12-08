@@ -12,6 +12,8 @@ spec:
   template:
     metadata:
       labels: { app: {{ $name }} }
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/brain-config.yaml") . | sha256sum }}  # new settings restart it
     spec:
       securityContext: { runAsNonRoot: true }
       containers:
@@ -31,15 +33,13 @@ spec:
               value: {{ .Values.brain.admins | quote }}
             - name: PPPP_DEV_LOGIN
               value: {{ .Values.brain.devLogin | quote }}
-            - name: PPPP_TURF_TICK
-              value: {{ .Values.brain.turfTick | quote }}
-            - name: PPPP_TURF_TZ
-              value: {{ .Values.brain.turfTZ | quote }}
             - name: PPPP_DATA_DIR
               value: /data
             - name: PPPP_WORKER_SECRET
               valueFrom: { secretKeyRef: { name: {{ .Release.Name }}-worker, key: secret } }
-          envFrom:  # PPPP_GOOGLE_CLIENT_ID/SECRET, from turing-pi-server (sops); absent = Google sign-in off
+          envFrom:
+            - configMapRef: { name: {{ .Release.Name }}-brain-config }  # tunables: values.yaml brain.settings
+            # PPPP_GOOGLE_CLIENT_ID/SECRET, from turing-pi-server (sops); absent = Google sign-in off
             - secretRef: { name: {{ .Values.brain.secretName }}, optional: true }
           ports: [{ containerPort: 8080, name: http }]
           volumeMounts:

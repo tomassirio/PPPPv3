@@ -8,8 +8,12 @@ brain:
   publicURL: https://pppp-v3.tomassir.io  # OAuth redirect and Secure cookies follow it
   admins: ""        # comma-separated emails made admins at start (CI: repo variable PPPP_ADMINS)
   devLogin: false   # /api/v1/auth/dev signs in as anyone: local only
-  turfTick: "21:00"                        # the daily turf tick, HH:MM...
-  turfTZ: America/Argentina/Buenos_Aires   # ...in this time zone
+  # Tunables as PPPP_* variables (backend/internal/platform/config), in the ConfigMap
+  # <release>-brain-config; a change restarts the brain. Each feature adds its keys with the code
+  # that reads them.
+  settings:
+    PPPP_TURF_TICK: "21:00"                          # the daily turf tick, HH:MM...
+    PPPP_TURF_TZ: America/Argentina/Buenos_Aires     # ...in this time zone
   secretName: ppppv3-backend-env
   resources:
     requests: { cpu: 100m, memory: 128Mi }

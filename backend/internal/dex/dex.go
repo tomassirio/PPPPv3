@@ -1,0 +1,284 @@
+// Package dex is the Pibs' Pokédex: one for the server, filled from every Pib's game (who saw and
+// who caught each species, and who was first), with what the cartridges say of each species: its
+// name, its front sprite and where it lives wild in each game. The brain's recorder hands it every
+// report (Record).
+package dex
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"image/png"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+)
+
+const (
+	species = 386
+	tornAt  = 10 // more new species than this in one report is a torn memory read (score's rule)
+)
+
+var (
+	ErrNoSpecies = errors.New("no such species")
+	ErrNoSprite  = errors.New("no cartridge to draw it from yet")
+)
+
+// games is the order a species' name and sprite are looked for, and its where-to-find shown.
+var games = []carts.Game{carts.GameEmerald, carts.GameRuby, carts.GameSapphire}
+
+// Tier is a species' tier letter and what it is worth (the Score's).
+type Tier struct {
+	Letter string
+	Points int
+}
+
+// First is a server-first catch: the first caught row of a species.
+type First struct {
+	Pib         int64
+	Name        string // the Pib's
+	Side        runs.Side
+	Species     uint16
+	SpeciesName string // "" before a cartridge is read
+}
+
+type Service struct {
+	db    *pgxpool.Pool
+	runs  *runs.Service
+	pibs  *pibs.Service
+	carts *carts.Service
+
+	Now func() time.Time // tests set a fixed clock
+	// Firsts is when a run's game first reported each species seen and caught (feed.Firsts): the
+	// times of a Pib's first report after 4b. Nil: none, every such row is "before records".
+	Firsts func(ctx context.Context, run int64) (seen, caught map[uint16]time.Time, err error)
+	// Tiers is every species' tier, by National Dex number (score.Tiers). Nil: none shown.
+	Tiers func(ctx context.Context) [387]Tier
+	// OnFirst, if set, is told each server-first catch, after it is stored.
+	OnFirst func(First)
+
+	mu      sync.Mutex
+	books   map[carts.Game]*book // once each game's cartridge is read
+	sprites map[uint16][]byte    // PNGs, from the first cartridge read
+}
+
+// book is what one game's cartridge says of the species.
+type book struct {
+	names []string               // National Dex order: names[0] is Bulbasaur
+	wild  map[uint16][]gen3.Slot // by species
+}
+
+func New(db *pgxpool.Pool, r *runs.Service, p *pibs.Service, c *carts.Service) *Service {
+	return &Service{db: db, runs: r, pibs: p, carts: c, Now: time.Now, books: map[carts.Game]*book{}}
+}
+
+// read reads every game's cartridge not read yet: names and wild slots, and the first time one is
+// read, every front sprite as a PNG. A game without a cartridge is tried again at the next call.
+//
+// ponytail: one lock over every read, so a first ask waits for the ROMs; once read, a game's book
+// stays until the brain restarts (a newer cartridge of the game too: every revision has the same species).
+func (s *Service) read(ctx context.Context) map[carts.Game]*book {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, g := range games {
+		if s.books[g] != nil {
+			continue
+		}
+		c, err := s.carts.ForGame(ctx, g)
+		if err != nil {
+			if !errors.Is(err, carts.ErrNotFound) {
+				slog.Error("dex: cartridge", "game", g, "err", err)
+			}
+			continue
+		}
+		rom, err := s.carts.Load(ctx, c.ID)
+		if err != nil {
+			slog.Error("dex: cartridge not loaded", "cartridge", c.ID, "err", err)
+			continue
+		}
+		words, ok1 := gen3.Words(rom)
+		slots, ok2 := gen3.Wild(rom)
+		if !ok1 || !ok2 {
+			slog.Error("dex: gen3 cannot read the cartridge", "cartridge", c.ID)
+			continue
+		}
+		b := &book{names: words.Pokemon, wild: map[uint16][]gen3.Slot{}}
+		for _, sl := range slots {
+			b.wild[sl.Dex] = append(b.wild[sl.Dex], sl)
+		}
+		s.books[g] = b
+		if s.sprites == nil {
+			s.sprites = sprites(rom)
+		}
+	}
+	out := make(map[carts.Game]*book, len(s.books))
+	for g, b := range s.books {
+		out[g] = b
+	}
+	return out
+}
+
+// sprites draws every species' front sprite as a PNG (a few hundred KB in all). Never written to
+// disk: ROM-derived art stays out of files and the repo.
+func sprites(rom []byte) map[uint16][]byte {
+	out := map[uint16][]byte{}
+	for dex := uint16(1); dex <= species; dex++ {
+		img, ok := gen3.FrontSprite(rom, dex)
+		if !ok {
+			continue
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err == nil {
+			out[dex] = buf.Bytes()
+		}
+	}
+	return out
+}
+
+// names is the species' names from the first game read; nil before any is.
+func names(books map[carts.Game]*book) []string {
+	for _, g := range games {
+		if b := books[g]; b != nil {
+			return b.names
+		}
+	}
+	return nil
+}
+
+// Sprite is species dex's front sprite as a PNG.
+func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
+	if dex < 1 || dex > species {
+		return nil, ErrNoSpecies
+	}
+	s.read(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b, ok := s.sprites[dex]; ok {
+		return b, nil
+	}
+	return nil, ErrNoSprite
+}
+
+func has(set [52]byte, dex uint16) bool { return set[(dex-1)/8]>>((dex-1)%8)&1 == 1 }
+
+type mark struct {
+	dex  uint16
+	kind string // seen, caught
+}
+
+// Record adds what a report's Pokédex shows that the Pib had not: each species seen and caught
+// (caught counts as seen too). A Pib's first report fills their rows with the times their run's
+// game events give, NULL where none does, and toasts nothing; later rows are timed now, and a
+// species' first caught row on the server is a server first (OnFirst). Reports must not be recorded
+// concurrently (the brain's recorder is one goroutine): that decides who was first. A report of an
+// inactive run, or with more than 10 new species after the first (a torn read), changes nothing.
+func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot) error {
+	r, err := s.runs.ByID(ctx, runID)
+	if err != nil {
+		return fmt.Errorf("dex: %w", err)
+	}
+	if !r.Active {
+		return nil
+	}
+	rows, err := s.db.Query(ctx, "SELECT species, kind FROM dex_owners WHERE pib_id = $1", r.PibID)
+	if err != nil {
+		return fmt.Errorf("dex: %w", err)
+	}
+	had := map[mark]bool{}
+	var m mark
+	if _, err := pgx.ForEachRow(rows, []any{&m.dex, &m.kind}, func() error { had[m] = true; return nil }); err != nil {
+		return fmt.Errorf("dex: %w", err)
+	}
+	var news []mark
+	for dex := uint16(1); dex <= species; dex++ {
+		caught := has(snap.Owned, dex)
+		if (caught || has(snap.Seen, dex)) && !had[mark{dex, "seen"}] {
+			news = append(news, mark{dex, "seen"})
+		}
+		if caught && !had[mark{dex, "caught"}] {
+			news = append(news, mark{dex, "caught"})
+		}
+	}
+	first, fresh := len(had) == 0, map[uint16]bool{}
+	for _, m := range news {
+		fresh[m.dex] = true
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+	if !first && len(fresh) > tornAt {
+		slog.Warn("dex: report dropped as a torn read", "run", runID, "species", len(fresh))
+		return nil
+	}
+	now := s.Now()
+	at := func(mark) *time.Time { return &now }
+	if first {
+		var seenAt, caughtAt map[uint16]time.Time
+		if s.Firsts != nil {
+			if seenAt, caughtAt, err = s.Firsts(ctx, runID); err != nil {
+				return fmt.Errorf("dex: first times: %w", err)
+			}
+		}
+		at = func(m mark) *time.Time {
+			t, ok := caughtAt[m.dex]
+			if m.kind == "seen" {
+				if st, ok2 := seenAt[m.dex]; ok2 && (!ok || st.Before(t)) {
+					t, ok = st, true
+				}
+			}
+			if !ok {
+				return nil // before records
+			}
+			return &t
+		}
+	}
+	var firsts []uint16
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		for _, m := range news {
+			if _, err := tx.Exec(ctx, `INSERT INTO dex_owners (pib_id, species, kind, at) VALUES ($1, $2, $3, $4)
+				ON CONFLICT DO NOTHING`, r.PibID, m.dex, m.kind, at(m)); err != nil {
+				return err
+			}
+			if first || m.kind != "caught" {
+				continue
+			}
+			var alone bool
+			if err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM dex_owners
+				WHERE species = $1 AND kind = 'caught' AND pib_id <> $2)`, m.dex, r.PibID).Scan(&alone); err != nil {
+				return err
+			}
+			if alone {
+				firsts = append(firsts, m.dex)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("dex: %w", err)
+	}
+	if len(firsts) == 0 || s.OnFirst == nil {
+		return nil
+	}
+	p, err := s.pibs.ByID(ctx, r.PibID)
+	if err != nil {
+		return fmt.Errorf("dex: first catch: %w", err)
+	}
+	n := names(s.read(ctx))
+	for _, dex := range firsts {
+		f := First{Pib: r.PibID, Name: p.Name, Side: r.Side, Species: dex}
+		if n != nil {
+			f.SpeciesName = n[dex-1]
+		}
+		s.OnFirst(f)
+	}
+	return nil
+}

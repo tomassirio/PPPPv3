@@ -135,8 +135,6 @@
 		</table>
 	{/if}
 	<button onclick={loadConsoles}>Refresh</button>
-
-	<p><a href="/">Back</a></p>
 </main>
 
 <style>

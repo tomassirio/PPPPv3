@@ -315,7 +315,10 @@ func (s *Service) mentioned(ctx context.Context, sender int64, side runs.Side, t
 		mass = ok && err == nil
 	}
 	for _, pib := range reach {
-		p := people[pib]
+		p, ok := people[pib]
+		if !ok { // the dev tools' ghosts are on the map but are nobody
+			continue
+		}
 		switch {
 		case mass && slices.Contains(hs, "all"):
 			add(pib)

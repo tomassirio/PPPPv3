@@ -101,3 +101,32 @@ func TestMarkDefected(t *testing.T) {
 		t.Fatal("not marked")
 	}
 }
+
+func TestEmailAlerts(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	a, _ := s.Ensure(ctx, "a@x.io", "A")
+	b, _ := s.Ensure(ctx, "b@x.io", "B")
+	if a.EmailAlerts {
+		t.Fatal("email alerts on by default")
+	}
+	if err := s.SetEmailAlerts(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetEmailAlerts(ctx, 999, true); !errors.Is(err, pibs.ErrNotFound) {
+		t.Fatalf("unknown pib: %v", err)
+	}
+	if p, _ := s.ByID(ctx, a.ID); !p.EmailAlerts {
+		t.Fatal("not stored")
+	}
+	m, err := s.Mailable(ctx)
+	if err != nil || len(m) != 1 || m[a.ID] != "a@x.io" {
+		t.Fatalf("mailable = %v %v", m, err)
+	}
+	if err := s.SetEmailAlerts(ctx, a.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if m, _ := s.Mailable(ctx); len(m) != 0 {
+		t.Fatalf("after off: %v (b %d never opted in)", m, b.ID)
+	}
+}

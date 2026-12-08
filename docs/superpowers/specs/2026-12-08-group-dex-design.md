@@ -143,7 +143,7 @@ All signed in. Never an email; no Pib's location.
   `.aqua` classes.
 - **Tabs** Hoenn (202, Hoenn order and numbers, default) and National (386): real `role="tab"` with
   one `tabpanel`, arrow keys switch. **Chips:** All, Caught (by anyone), Seen only, Missing, Mine
-  missing (not caught by me). **Search:** a name (case-blind, part of it) or the tab's number ("359",
+  missing (caught by some Pib, not by me). **Search:** a name (case-blind, part of it) or the tab's number ("359",
   "No. 359").
 - **Tiles** (slate panels): caught: the colour sprite and a thin stripe in the first catcher's
   side; seen only: the sprite as a silhouette (CSS `brightness(0)`), still named; missing: "???" and

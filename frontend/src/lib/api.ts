@@ -104,6 +104,31 @@ export type TrainerCard = ScoreRow & {
 	badgeFlags: number;
 	recent: { source: string; ref: number; points: number; at: string }[];
 };
+/** A Pib in the Pokédex; at is null "before records". */
+export type DexWho = { pib: number; name: string; side: Side; at: string | null };
+/** One species in the Pokédex grid. name is "" until a Pib has seen it; hoenn is 0 outside the Hoenn Dex. */
+export type DexEntry = {
+	n: number;
+	hoenn: number;
+	name: string;
+	tier: Tier | '';
+	points: number;
+	seen: Record<Side, number>;
+	caught: Record<Side, number>;
+	firstSeen: DexWho | null;
+	firstCaught: DexWho | null;
+	mine: 'caught' | 'seen' | '';
+};
+export type Dex = { species: DexEntry[]; leaders: { pib: number; name: string; side: Side; firsts: number }[] };
+/** Where a species lives wild: "Route 119 · Grass · Lv 12–14 · 12%". */
+export type DexSlot = { place: string; method: string; min: number; max: number; rate: number };
+/** A species' card. where is null while no Pib has seen it; a game with no slots: evolve, trade or an event. */
+export type DexCard = DexEntry & {
+	owners: Record<Side, DexWho[]>;
+	where: { game: Game; only: boolean; slots: DexSlot[] }[] | null;
+};
+/** /ws/live "dex_first": a Pib caught a species first on the server (sent to everyone). */
+export type DexFirst = { t: 'dex_first'; pib: number; name: string; side: Side; species: number; speciesName: string };
 export type Gender = 'brendan' | 'may';
 /** Another Pib on your map (/ws/live "here"). */
 export type Ghost = { pib: number; handle: string; side: Side; game: Game; gender: Gender; x: number; y: number };
@@ -243,6 +268,12 @@ export const scoreboard = (side: Side | '' = '', sort: ScoreSort = 'score') =>
 	api<ScoreRow[]>('GET', `/api/v1/scoreboard?side=${side}&sort=${sort}`);
 /** A Pib's trainer card; 404 before their first report. */
 export const trainer = (pib: number) => api<TrainerCard>('GET', `/api/v1/trainers/${pib}`);
+/** The Pibs' Pokédex: every species, National order. */
+export const dex = () => api<Dex>('GET', '/api/v1/dex');
+/** One species' card by National Dex number. */
+export const dexCard = (n: number) => api<DexCard>('GET', `/api/v1/dex/${n}`);
+/** A species' front sprite (64x64 PNG), drawn from a cartridge by the brain. */
+export const dexSprite = (n: number) => `/api/v1/dex/sprite/${n}.png`;
 /** Points the Pib earned since the last daily tick, against the daily cap. */
 export const today = () => api<Today>('GET', '/api/v1/turf/today');
 /** 50 lines of a channel before line id before (0: the newest), newest first; with: the other Pib of a DM. */
@@ -278,7 +309,7 @@ export const setEmailAlerts = (on: boolean) => api<void>('PUT', '/api/v1/me/emai
 
 /** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
 export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);
-/** The site-wide live socket: out only, text {"t": ...} (hello, here, line, del, alert, ground). */
+/** The site-wide live socket: out only, text {"t": ...} (hello, here, line, del, alert, ground, title, dex_first). */
 export const liveSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`);
 export const noteWords = () => api<NoteWords>('GET', '/api/v1/notes/words');
 /** Leaves a note where the brain last saw you stand free: 409 "stand somewhere first" or a taken tile. */

@@ -443,14 +443,11 @@ func (c *console) lifecycle() {
 		if len(c.viewers) == 0 {
 			alone = time.Since(c.alone)
 		}
-		pause := alone >= c.f.pauseAfter && !c.paused && c.conn != nil
-		if pause {
+		if alone >= c.f.pauseAfter && !c.paused && c.conn != nil {
 			c.paused = true
+			c.sendLocked(wire.Pause, nil) // under c.mu: a Watch's Resume cannot land before it
 		}
 		c.mu.Unlock()
-		if pause {
-			c.send(wire.Pause, nil)
-		}
 		if alone >= c.f.parkAfter {
 			c.park()
 			return

@@ -78,18 +78,22 @@
 	}
 
 	onMount(() => {
-		connect();
+		let gone = false;
 		loadToday();
 		loadProgress();
-		// No run yet: there is no Game Boy to play; pick a side first.
+		// No run yet: there is no Game Boy to play; pick a side first. Connect only once there is one.
 		brain.run().then((r) => {
-			if (r) run = r;
-			else goto('/start', { replaceState: true });
+			if (gone) return;
+			if (r) {
+				run = r;
+				connect();
+			} else goto('/start', { replaceState: true });
 		}, () => {});
 		const poll = setInterval(loadProgress, 30_000);
 		const offKeys = listenKeyboard(press);
 		const offPads = listenGamepads(press);
 		return () => {
+			gone = true;
 			clearInterval(poll);
 			offKeys();
 			offPads();
@@ -122,7 +126,7 @@
 <main class="play">
 	<div class="stage">
 		<div class="gba">
-			<span class="deco dpad" aria-hidden="true"></span>
+			<span class="deco deco-dpad" aria-hidden="true"></span>
 			<div class="bezel">
 				<!-- Stacking inside .screen (canvas, overlay, toasts, today) is shared with the turf tint layer: keep it. -->
 				<div class="screen">
@@ -151,10 +155,10 @@
 					{#if today}<p class="today">{Math.round(today.used)} of {today.cap} today</p>{/if}
 				</div>
 			</div>
-			<span class="deco ab" aria-hidden="true"><span></span><span></span></span>
+			<span class="deco deco-ab" aria-hidden="true"><span></span><span></span></span>
 		</div>
 
-		<div class="pad" aria-label="Game Boy buttons">
+		<div class="pad" role="group" aria-label="Game Boy buttons">
 			<div class="shoulders">
 				<button {@attach hold('l')}>L</button>
 				<button {@attach hold('r')}>R</button>
@@ -226,6 +230,11 @@
 		align-items: start;
 	}
 	.stage {
+		/* The screen is sized from this box (cqi), so a scrollbar or the rail can never push the page wider.
+		   --w: the Game Boy's width around the screen; --h: the height the page spends on everything else. */
+		container-type: inline-size;
+		--w: 328px; /* gba padding 64 + gaps 64 + drawn d-pad 84 + drawn A/B 84 + bezel 32 */
+		--h: 12rem;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
@@ -248,7 +257,7 @@
 		border-radius: 14px;
 		background: var(--raised);
 	}
-	.deco.dpad {
+	.deco-dpad {
 		flex-shrink: 0;
 		width: 84px;
 		height: 84px;
@@ -256,25 +265,25 @@
 			linear-gradient(var(--raised) 0 0) center / 28px 100% no-repeat,
 			linear-gradient(var(--raised) 0 0) center / 100% 28px no-repeat;
 	}
-	.deco.ab {
+	.deco-ab {
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
 		transform: rotate(-20deg);
 	}
-	.deco.ab span {
+	.deco-ab span {
 		width: 50px;
 		height: 50px;
 		border-radius: 50%;
 		background: var(--raised);
 	}
-	.deco.ab span:first-child {
+	.deco-ab span:first-child {
 		margin-left: 34px;
 	}
 	.screen {
 		position: relative;
 		/* 3:2, as wide as the space beside the rail and the side panel allows, never taller than the window. */
-		width: min(calc(100vw - 900px), calc((100dvh - 12rem) * 1.5));
+		width: min(calc(100cqi - var(--w)), calc((100dvh - var(--h)) * 1.5));
 		min-width: 240px;
 	}
 	canvas {
@@ -621,8 +630,8 @@
 		font-weight: 700;
 	}
 
-	/* Narrower: the side panel goes under the Game Boy and the drawn buttons go. */
-	@media (max-width: 1279px) {
+	/* Below 1440px (the screen would drop under 540px beside the panel): the side panel goes under the Game Boy and the drawn buttons go. */
+	@media (max-width: 1439px) {
 		.play {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -632,8 +641,9 @@
 		.gba {
 			padding: 1rem;
 		}
-		.screen {
-			width: min(calc(100vw - 72px - 9rem), calc((100dvh - 10rem) * 1.5));
+		.stage {
+			--w: 4rem; /* gba padding 32 + bezel 32 */
+			--h: 10rem;
 		}
 	}
 	@media (max-width: 767px) {
@@ -649,8 +659,9 @@
 		.play {
 			padding: 8px;
 		}
-		.screen {
-			width: min(calc(100vw - 2rem), calc((100dvh - 8.5rem) * 1.5));
+		.stage {
+			--w: 1rem; /* gba padding 16, no bezel */
+			--h: 8.5rem;
 		}
 	}
 	/* Touch: the pad under the screen, which leaves it less height. */
@@ -661,8 +672,8 @@
 		.pad {
 			display: grid;
 		}
-		.screen {
-			width: min(calc(100vw - 72px - 9rem), calc((100dvh - 26rem) * 1.5));
+		.stage {
+			--h: 26rem;
 		}
 	}
 	@media (pointer: coarse) and (max-width: 767px) {
@@ -674,8 +685,8 @@
 			gap: 10px;
 			padding-bottom: 12px;
 		}
-		.screen {
-			width: min(calc(100vw - 2rem), calc((100dvh - 23rem) * 1.5));
+		.stage {
+			--h: 23rem;
 		}
 	}
 </style>

@@ -30,6 +30,11 @@ export function sparkline(shares: number[], w: number, h: number): string {
 	return shares.map((s, i) => `${((i * w) / (shares.length - 1)).toFixed(1)},${y(s)}`).join(' ');
 }
 
+/** The turf map's weather mark for a zone ('' for none); U+FE0E keeps it a text glyph, not an emoji. */
+export function weatherMark(z: Zone | undefined): string {
+	return z?.weather === 'sun' ? '☀︎' : z?.weather === 'rain' ? '☂︎' : '';
+}
+
 /** Who leads a zone on points, as the lists say it: "Magma by 2", "Aqua by 9", "Tied". */
 export function lead(z: Pick<Zone, 'magma' | 'aqua'>): { side: Side | null; text: string } {
 	const d = Math.round(z.magma - z.aqua);

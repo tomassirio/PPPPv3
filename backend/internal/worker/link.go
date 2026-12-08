@@ -182,6 +182,13 @@ func (f *Fleet) serve(ctx context.Context, url, secret string, cur *atomic.Point
 			if v != nil && len(p) > 0 {
 				v.Press(string(p[1:]), p[0] == 1)
 			}
+		case wire.Looks:
+			var looks map[string]string
+			if err := json.Unmarshal(p, &looks); err != nil {
+				mu.Unlock()
+				return fmt.Errorf("looks: %w", err)
+			}
+			f.SetLooks(looks)
 		case wire.Admin:
 			var a AdminAsk
 			if err := json.Unmarshal(p, &a); err != nil {

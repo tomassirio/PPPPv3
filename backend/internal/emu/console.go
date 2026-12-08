@@ -101,6 +101,15 @@ func Run(conn io.ReadWriteCloser) error {
 						return err
 					}
 				}
+			case wire.Poke:
+				for p := m.Payload; len(p) >= 8; {
+					addr, n := binary.LittleEndian.Uint32(p), binary.LittleEndian.Uint32(p[4:])
+					if uint32(len(p)-8) < n {
+						break // a broken message: the writes before it stand
+					}
+					core.Poke(addr, p[8:8+n])
+					p = p[8+n:]
+				}
 			case wire.SaveState:
 				if err := wire.Write(w, wire.State, core.State()); err != nil {
 					return err

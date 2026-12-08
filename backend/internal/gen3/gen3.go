@@ -43,6 +43,7 @@ type Snapshot struct {
 	Captures    uint32 // the game's own counter: every catch, not only new species
 	TopLevel    uint8  // highest level in the party, eggs excluded
 	Trainers    []byte // bit n = trainer n beaten (flag 0x500+n)
+	Weather     uint8  // SaveBlock1's weather: the map's own, or turf weather once written
 }
 
 const (
@@ -97,6 +98,7 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	s.DexOwned = count(b2[0x28 : 0x28+52])
 	s.DexSeen = count(b2[0x5C : 0x5C+52])
 	s.MapGroup, s.MapNum = int8(b1[4]), int8(b1[5])
+	s.Weather = b1[savedWeather]
 	for i := range 8 {
 		f := firstBadge + i
 		if b1[flags+f/8]>>(f%8)&1 == 1 {

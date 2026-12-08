@@ -2,8 +2,9 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
-	import { playSocket, today as fetchToday, type Today } from '#lib/api.ts';
+	import { playSocket, today as fetchToday, type Today, type Side } from '#lib/api.ts';
 	import { Frames, W, H } from '#lib/screen.ts';
+	import { tintOf } from '#lib/tint.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { gameName, played, sideName } from '#lib/names.ts';
@@ -19,6 +20,8 @@
 	let run = $state<brain.Run | null>(null);
 	let progress = $state<brain.Progress | null>(null);
 	let toastId = 0;
+	let tint = $state<Side | null>(null);
+	let tintColour = $state<Side>('magma'); // the last one: a fade-out keeps its colour
 	const badgeNames = ['Stone', 'Knuckle', 'Dynamo', 'Heat', 'Balance', 'Feather', 'Mind', 'Rain'];
 
 	const loadToday = () => fetchToday().then((t) => (today = t), () => {});
@@ -49,6 +52,7 @@
 		const frames = new Frames();
 		let chain = Promise.resolve(); // frames are deltas: decode strictly in order
 		status = 'connecting';
+		tint = null;
 		ws = playSocket();
 		ws.binaryType = 'arraybuffer';
 		ws.onopen = () => ws?.send(JSON.stringify({ b: 'fast', d: false })); // the worker keeps keys across sockets
@@ -62,6 +66,11 @@
 				}
 				if (m.status === 'restarting') status = 'restarting';
 				if (m.toast) toast(m.toast);
+				const t = tintOf(m);
+				if (t !== undefined) {
+					tint = t;
+					if (t) tintColour = t;
+				}
 				return;
 			}
 			const msg = new Uint8Array(e.data);
@@ -153,6 +162,7 @@
 				<!-- Stacking inside .screen (canvas, overlay, toasts, today) is shared with the turf tint layer: keep it. -->
 				<div class="screen">
 					<canvas bind:this={canvas} width={W} height={H}></canvas>
+					<div class="tint {tintColour}" class:on={tint !== null} aria-hidden="true"></div>
 					{#if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
 					{#if status !== 'playing'}
 						<div class="overlay">
@@ -304,6 +314,7 @@
 		margin-left: 34px;
 	}
 	.screen {
+		--tint-strength: 0.18; /* how strongly the holder's colour washes over the game */
 		position: relative;
 		/* 3:2, as wide as the space beside the rail and the side panel allows, never taller than the window. */
 		width: min(calc(100cqi - var(--w)), calc((100dvh - var(--h)) * 1.5));
@@ -315,6 +326,30 @@
 		image-rendering: pixelated;
 		background: #000;
 		border-radius: 4px;
+	}
+	/* The holder's colour over the game (turf war): under the fast badge, overlay, toasts and today counter. */
+	.tint {
+		position: absolute;
+		inset: 0;
+		border-radius: 4px;
+		pointer-events: none;
+		mix-blend-mode: color;
+		opacity: 0;
+		transition: opacity 1s;
+	}
+	.tint.magma {
+		background: var(--magma);
+	}
+	.tint.aqua {
+		background: var(--aqua);
+	}
+	.tint.on {
+		opacity: var(--tint-strength);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tint {
+			transition: none;
+		}
 	}
 	.overlay {
 		position: absolute;

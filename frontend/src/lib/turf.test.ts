@@ -1,7 +1,7 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fightingOver, countdown, sparkline, lead, claimed, said } from './turf.ts';
+import { fightingOver, countdown, sparkline, lead, claimed, said, weatherMark } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -28,6 +28,13 @@ test('countdown', () => {
 test('sparkline', () => {
 	assert.equal(sparkline([1, 0.5, 0], 100, 40), '0.0,0.0 50.0,20.0 100.0,40.0');
 	assert.equal(sparkline([0.5], 100, 40), '0,20.0 100,20.0');
+});
+
+test('weather mark: sun for Magma, rain for Aqua, none otherwise', () => {
+	assert.equal(weatherMark({ ...zone('a', 1, 0), weather: 'sun' }), '☀︎');
+	assert.equal(weatherMark({ ...zone('b', 0, 1), weather: 'rain' }), '☂︎');
+	assert.equal(weatherMark(zone('c', 1, 1)), '');
+	assert.equal(weatherMark(undefined), '');
 });
 
 test('lead', () => {

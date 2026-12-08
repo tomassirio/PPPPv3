@@ -26,6 +26,7 @@ type ZoneView struct {
 	Share     float64 `json:"share"` // Magma's, 0–1; 0 with no points
 	Holder    *string `json:"holder"`
 	Contested bool    `json:"contested"`
+	Weather   string  `json:"weather,omitempty"` // "sun" or "rain": turf weather in the games (the last tick's look)
 }
 
 type Weeks struct {
@@ -108,9 +109,9 @@ func view(z gen3.Zone, t *tally) ZoneView {
 	return v
 }
 
-// zonesNow is every zone as the last tick left it, plus what was earned since (not decayed yet).
+// zonesNow is every zone as the last tick left it, plus (live) what was earned since (not decayed yet).
 // Holders change only at ticks.
-func (s *Service) zonesNow(ctx context.Context) (map[string]*tally, error) {
+func (s *Service) zonesNow(ctx context.Context, live bool) (map[string]*tally, error) {
 	z := map[string]*tally{}
 	for _, zone := range gen3.Zones {
 		z[zone.ID] = &tally{}
@@ -130,6 +131,9 @@ func (s *Service) zonesNow(ctx context.Context) (map[string]*tally, error) {
 	}); err != nil {
 		return nil, err
 	}
+	if !live {
+		return z, nil
+	}
 	rows, err = s.db.Query(ctx, "SELECT zone, side, sum(points) FROM turf_points WHERE tick IS NULL GROUP BY zone, side")
 	if err != nil {
 		return nil, err
@@ -145,14 +149,17 @@ func (s *Service) zonesNow(ctx context.Context) (map[string]*tally, error) {
 
 // Map is the whole of Hoenn: every zone, zones held, weeks won and when the next tick is.
 func (s *Service) Map(ctx context.Context) (Map, error) {
-	z, err := s.zonesNow(ctx)
+	z, err := s.zonesNow(ctx, true)
 	if err != nil {
 		return Map{}, fmt.Errorf("turf map: %w", err)
 	}
 	out := Map{Held: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, NextTick: NextTick(LastTick(s.Now())).UTC()}
+	looks := s.looksNow()
 	for _, zone := range gen3.Zones {
 		t := z[zone.ID]
-		out.Zones = append(out.Zones, view(zone, t))
+		v := view(zone, t)
+		v.Weather = weather(zone.ID, looks[zone.ID])
+		out.Zones = append(out.Zones, v)
 		if t.holder != "" {
 			out.Held[t.holder]++
 		}
@@ -184,7 +191,7 @@ func (s *Service) Zone(ctx context.Context, id string) (ZonePage, error) {
 	if !ok {
 		return ZonePage{}, ErrNoZone
 	}
-	z, err := s.zonesNow(ctx)
+	z, err := s.zonesNow(ctx, true)
 	if err != nil {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)
 	}
@@ -260,7 +267,7 @@ func (s *Service) Team(ctx context.Context, mine runs.Side) (Team, error) {
 	}
 	slices.SortFunc(t.Roster, func(a, b Member) int { return cmp.Compare(b.Strength, a.Strength) })
 
-	z, err := s.zonesNow(ctx)
+	z, err := s.zonesNow(ctx, true)
 	if err != nil {
 		return Team{}, fmt.Errorf("team: %w", err)
 	}

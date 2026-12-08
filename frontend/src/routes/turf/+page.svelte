@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
 	import { grid, townCells, W, H } from '#lib/hoenn.ts';
-	import { fightingOver, countdown, lead, claimed } from '#lib/turf.ts';
+	import { fightingOver, countdown, lead, claimed, weatherMark } from '#lib/turf.ts';
 	import { sideName } from '#lib/names.ts';
 
 	let turf = $state<brain.Turf | null>(null);
@@ -53,6 +53,8 @@
 				<span><i class="cell nobody"></i>Nobody yet</span>
 				<span><i class="cell nobody home-magma"></i>Magma ×1.15 on land</span>
 				<span><i class="cell nobody home-aqua"></i>Aqua ×1.3 at sea</span>
+				<span><i class="wx">☀︎</i>Magma's drought</span>
+				<span><i class="wx">☂︎</i>Aqua's rain</span>
 			</p>
 		</header>
 
@@ -63,7 +65,10 @@
 					{#each grid as row, y (y)}
 						{#each row as id, x (x)}
 							{#if id}
-								<a class={cellClass(id)} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1"></a>
+								{@const mark = weatherMark(byId.get(id))}
+								<a class={cellClass(id)} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1">
+									{#if mark}<span class="wx">{mark}</span>{/if}
+								</a>
 							{:else}
 								<span class="cell none"></span>
 							{/if}
@@ -119,6 +124,7 @@
 								{#if z.contested}<span class="chip contested">Contested</span>
 								{:else if z.holder}<span class={z.holder}>{sideName[z.holder]}</span>
 								{:else}<span class="muted">nobody</span>{/if}
+								{#if z.weather}<span class="muted">{z.weather === 'sun' ? 'drought' : 'rain'}</span>{/if}
 							</li>
 						{/each}
 					</ul>
@@ -174,6 +180,7 @@
 		gap: 2px;
 	}
 	.cell {
+		position: relative;
 		display: block;
 		aspect-ratio: 1;
 		border-radius: 22%;
@@ -215,6 +222,19 @@
 	}
 	.home-magma::after {
 		background: var(--magma);
+	}
+	/* Turf weather: bottom-right, so the home-ground dot (top-left) stays clear. */
+	.cell .wx {
+		position: absolute;
+		right: 6%;
+		bottom: 0;
+		font-size: 0.7rem;
+		line-height: 1;
+		color: var(--text);
+		text-shadow: 0 0 2px var(--bg);
+	}
+	.legend .wx {
+		font-style: normal;
 	}
 	.town {
 		position: absolute;

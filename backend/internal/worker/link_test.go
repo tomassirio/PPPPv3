@@ -65,6 +65,13 @@ func TestLink(t *testing.T) {
 	con := f.consoles[cart.PibID]
 	f.mu.Unlock()
 	eventually(t, "start held", func() bool { return con.keys == wire.Buttons["start"] }, con)
+	send(wire.Looks, []byte(`{"route-104":"magma"}`))
+	// Not eventually(): it holds con.mu, and looksNow takes f.mu (Watch and park lock the other way round).
+	for deadline := time.Now().Add(5 * time.Second); f.looksNow()["route-104"] != "magma"; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("looks not taken")
+		}
+	}
 	send(wire.Unwatch, nil)
 	eventually(t, "unwatched", func() bool { return len(con.viewers) == 0 }, con)
 

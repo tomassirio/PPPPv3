@@ -58,6 +58,7 @@ type Fleet struct {
 	dataDir, self string
 	mu            sync.Mutex
 	consoles      map[int64]*console // by Pib
+	looks         map[string]string  // zone → "magma"/"aqua", from the brain (SetLooks)
 	wg            sync.WaitGroup
 
 	pauseAfter, parkAfter, lifeEvery time.Duration
@@ -67,6 +68,20 @@ type Fleet struct {
 func New(dataDir, self string) *Fleet {
 	return &Fleet{dataDir: dataDir, self: self, consoles: map[int64]*console{},
 		pauseAfter: pauseAfter, parkAfter: parkAfter, lifeEvery: lifeEvery}
+}
+
+// SetLooks takes the zones' looks from the brain (zone id → "magma" or "aqua": held, not contested
+// at the last tick). Every console draws turf weather from them at its next read.
+func (f *Fleet) SetLooks(looks map[string]string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.looks = looks
+}
+
+func (f *Fleet) looksNow() map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.looks // replaced whole, never changed: safe to read after the lock
 }
 
 // Viewer gets a console's Video and Audio (and Restarting) on C. C closes when the viewer is
@@ -100,12 +115,11 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	v := &Viewer{C: ch, ch: ch, c: c}
 	c.mu.Lock()
 	c.viewers[v] = true
-	wasPaused := c.paused
+	if c.paused && !c.holding { // a turfWeather hold resumes it when done
+		c.sendLocked(wire.Resume, nil) // under c.mu: a hold's Pause cannot slip in before it
+	}
 	c.paused = false
 	c.mu.Unlock()
-	if wasPaused {
-		c.send(wire.Resume, nil)
-	}
 	c.send(wire.KeyFrame, nil) // the new viewer starts from a whole frame
 	return v
 }
@@ -181,6 +195,7 @@ type console struct {
 	viewers    map[*Viewer]bool
 	alone      time.Time // since when it has had no viewer
 	paused     bool
+	holding    bool // turfWeather paused it for a write (see unhold)
 	keys       uint16
 	pressed    time.Time // the last key down, for active
 	conn       net.Conn  // nil while (re)starting
@@ -239,9 +254,27 @@ func (c *console) send(k wire.Kind, p []byte) {
 		conn.Close()
 		return
 	}
+	c.write(conn, k, p)
+}
+
+// sendLocked is send for a caller holding c.mu (lock order c.mu, then wmu), so that the decision
+// and the message cannot be split by another sender.
+func (c *console) sendLocked(k wire.Kind, p []byte) {
+	if c.conn == nil {
+		return
+	}
+	c.write(c.conn, k, p)
+}
+
+// write sends one message. A console that has not read it within 2 s is stuck: closing its
+// socket makes the supervisor restart it (a half-written message would corrupt the stream).
+func (c *console) write(conn net.Conn, k wire.Kind, p []byte) {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	_ = wire.Write(conn, k, p)
+	_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+	if wire.Write(conn, k, p) != nil {
+		conn.Close()
+	}
 }
 
 func (c *console) broadcast(m wire.Msg) {
@@ -369,14 +402,13 @@ func (c *console) run() error {
 	_ = conn.SetDeadline(time.Time{})
 	c.mu.Lock()
 	c.conn, c.proc, c.up = conn, cmd.Process, time.Now()
-	keys, paused := c.keys, c.paused
+	c.sendLocked(wire.Keys, binary.LittleEndian.AppendUint16(nil, c.keys))
+	if c.paused || c.holding { // nobody watches, or a hold is mid-write (unhold resumes it)
+		c.sendLocked(wire.Pause, nil)
+	}
 	c.mu.Unlock()
 	if c.stopping() { // Stop came while it booted
 		return nil
-	}
-	c.send(wire.Keys, binary.LittleEndian.AppendUint16(nil, keys))
-	if paused { // restarted while nobody watched
-		c.send(wire.Pause, nil)
 	}
 
 	for {
@@ -417,14 +449,11 @@ func (c *console) lifecycle() {
 		if len(c.viewers) == 0 {
 			alone = time.Since(c.alone)
 		}
-		pause := alone >= c.f.pauseAfter && !c.paused && c.conn != nil
-		if pause {
+		if alone >= c.f.pauseAfter && !c.paused && c.conn != nil {
 			c.paused = true
+			c.sendLocked(wire.Pause, nil) // under c.mu: a Watch's Resume cannot land before it
 		}
 		c.mu.Unlock()
-		if pause {
-			c.send(wire.Pause, nil)
-		}
 		if alone >= c.f.parkAfter {
 			c.park()
 			return
@@ -477,12 +506,14 @@ func (c *console) peek(addr, n uint32) []byte {
 	}
 }
 
-// watchGame reads the game every readEvery and reports progress (see Fleet.OnProgress).
+// watchGame reads the game every readEvery, keeps turf weather on it and reports progress (see
+// Fleet.OnProgress).
 func (c *console) watchGame() {
 	tick := time.NewTicker(readEvery)
 	defer tick.Stop()
 	var last gen3.Snapshot
 	var have bool
+	var mine wrote // the turf weather last written; kept over restarts: a state holds it
 	var reported time.Time
 	for {
 		select {
@@ -509,6 +540,7 @@ func (c *console) watchGame() {
 			ev = gen3.Diff(last, s)
 		}
 		last, have = s, true
+		mine = c.turfWeather(s, c.f.looksNow(), mine)
 		if len(ev) > 0 || time.Since(reported) >= progressEvery {
 			c.f.OnProgress(c.cart.RunID, s, ev, c.active())
 			reported = time.Now()

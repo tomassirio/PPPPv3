@@ -47,6 +47,9 @@ static void pppp_free(struct mCore* c) { c->deinit(c); }
 static void pppp_peek(struct mCore* c, uint32_t addr, uint32_t n, uint8_t* out) {
 	for (uint32_t i = 0; i < n; i++) out[i] = c->busRead8(c, addr + i);
 }
+static void pppp_poke(struct mCore* c, uint32_t addr, uint32_t n, const uint8_t* in) {
+	for (uint32_t i = 0; i < n; i++) c->busWrite8(c, addr + i, in[i]);
+}
 */
 import "C"
 
@@ -143,6 +146,17 @@ func (k *Core) Peek(addr, n uint32) []byte {
 		C.pppp_peek(k.c, C.uint32_t(addr), C.uint32_t(n), (*C.uint8_t)(unsafe.Pointer(&b[0])))
 	}
 	return b
+}
+
+// Poke writes b into the GBA's work RAM at addr, as the CPU would. Anything outside EWRAM
+// (0x02000000, 256 KiB) or IWRAM (0x03000000, 32 KiB) is ignored: a wrong address must never reach
+// the IO registers or the save chip.
+func (k *Core) Poke(addr uint32, b []byte) {
+	end := uint64(addr) + uint64(len(b))
+	inRAM := func(base, size uint64) bool { return uint64(addr) >= base && end <= base+size }
+	if len(b) > 0 && (inRAM(0x02000000, 0x40000) || inRAM(0x03000000, 0x8000)) {
+		C.pppp_poke(k.c, C.uint32_t(addr), C.uint32_t(len(b)), (*C.uint8_t)(unsafe.Pointer(&b[0])))
+	}
 }
 
 func (k *Core) Close() {

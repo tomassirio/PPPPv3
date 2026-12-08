@@ -48,17 +48,25 @@ func TestConsole(t *testing.T) {
 	if video == 0 {
 		t.Fatal("no video")
 	}
+	// Two writes in one Poke, then a Peek over both.
+	poke := []byte{0x00, 0xFF, 0x03, 0x02, 2, 0, 0, 0, 7, 8, 0x10, 0xFF, 0x03, 0x02, 1, 0, 0, 0, 9}
+	_ = wire.Write(brain, wire.Poke, poke)
+	_ = wire.Write(brain, wire.Peek, []byte{0x00, 0xFF, 0x03, 0x02, 17, 0, 0, 0})
 	_ = wire.Write(brain, wire.Peek, []byte{0xA0, 0, 0, 0x08, 12, 0, 0, 0})
-	for {
+	for peeks := 0; peeks < 2; {
 		k, p, err := wire.Read(brain)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if k == wire.Peeked {
-			if string(p) != string(rom[0xA0:0xAC]) {
-				t.Fatalf("peeked %q", p)
-			}
-			break
+		if k != wire.Peeked {
+			continue
+		}
+		peeks++
+		if peeks == 1 && (len(p) != 17 || p[0] != 7 || p[1] != 8 || p[16] != 9) {
+			t.Fatalf("poked then peeked %v", p)
+		}
+		if peeks == 2 && string(p) != string(rom[0xA0:0xAC]) {
+			t.Fatalf("peeked %q", p)
 		}
 	}
 	_ = wire.Write(brain, wire.SaveState, nil)

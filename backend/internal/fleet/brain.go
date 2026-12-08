@@ -33,6 +33,8 @@ type Fleet struct {
 	mu       sync.Mutex
 	links    map[*link]bool
 	consoles map[int64]*console // by Pib: placed on a worker, for as long as its link lasts
+	looks    map[string]string  // zone → "magma"/"aqua" (SetLooks)
+	looksMsg []byte             // looks as a Looks message carries them; nil until SetLooks
 }
 
 func New() *Fleet {
@@ -61,6 +63,10 @@ type console struct {
 	pib     int64
 	l       *link
 	viewers map[*Viewer]bool
+	run     int64     // the run it plays, from the last Watch
+	game    gen3.Game // that run's game
+	zone    string    // where the Pib stands, from the last progress ("" = a map of no zone)
+	seen    bool      // a progress came since it was placed
 }
 
 // Viewer gets a console's Video and Audio (and wire.Restarting) on C. C closes when the viewer is
@@ -71,6 +77,7 @@ type Viewer struct {
 	f      *Fleet
 	c      *console
 	reason string // why C closed, for the player; set before it closes
+	look   string // the last look message it was sent
 }
 
 // Watch places the Pib's console if it is not placed (least-loaded worker: fewest consoles) and adds
@@ -85,6 +92,10 @@ func (f *Fleet) Watch(cart Cart) (*Viewer, error) {
 	if c == nil {
 		return nil, ErrNoWorker
 	}
+	if c.run != cart.RunID {
+		c.zone, c.seen = "", false
+	}
+	c.run, c.game = cart.RunID, cart.Game
 	if len(c.viewers) == 0 {
 		p, err := json.Marshal(cart)
 		if err != nil {
@@ -97,6 +108,9 @@ func (f *Fleet) Watch(cart Cart) (*Viewer, error) {
 	ch := make(chan wire.Msg, viewerBuffer)
 	v := &Viewer{C: ch, ch: ch, f: f, c: c}
 	c.viewers[v] = true
+	if c.seen {
+		f.showLook(c) // the zone is known: no wait for the next progress
+	}
 	return v, nil
 }
 
@@ -179,6 +193,9 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 	l := &link{out: make(chan []byte, 1024), kill: cancel, done: ctx.Done(), answers: make(chan []byte, 1)}
 	f.mu.Lock()
 	f.links[l] = true
+	if f.looksMsg != nil {
+		l.send(wire.Looks, 0, f.looksMsg)
+	}
 	f.mu.Unlock()
 	defer func() {
 		f.mu.Lock()
@@ -239,9 +256,12 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 			var pr worker.Progress
 			if err := json.Unmarshal(p, &pr); err != nil {
 				slog.Error("progress unreadable", "err", err)
-			} else if f.OnProgress != nil {
+				break
+			}
+			if f.OnProgress != nil {
 				f.OnProgress(pr.Run, pr.Snapshot, pr.Events, pr.Active)
 			}
+			f.progress(l, pr.Run, pr.Snapshot)
 		}
 	}
 }
@@ -281,4 +301,73 @@ func (f *Fleet) Notify(pib int64, text string) {
 		default:
 		}
 	}
+}
+
+// SetLooks takes every zone's look (zone id → "magma" or "aqua": held, not contested at the last
+// tick), passes them to every worker for turf weather and shows play sockets what changed. Workers
+// that link later get them as they link. It never blocks: link sends are queued, viewer sends skip.
+func (f *Fleet) SetLooks(looks map[string]string) {
+	p, _ := json.Marshal(looks)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.looks, f.looksMsg = looks, p
+	for l := range f.links {
+		l.send(wire.Looks, 0, p)
+	}
+	for _, c := range f.consoles {
+		if c.seen {
+			f.showLook(c)
+		}
+	}
+}
+
+// progress notes where a run's Pib stands and shows their play sockets the look if it changed.
+//
+// ponytail: a scan of the consoles per report; a map by run when there are hundreds.
+func (f *Fleet) progress(l *link, run int64, s gen3.Snapshot) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.consoles {
+		if c.l == l && c.run == run {
+			c.zone, _ = gen3.ZoneOf(c.game, s.MapGroup, s.MapNum)
+			c.seen = true
+			f.showLook(c)
+			return
+		}
+	}
+}
+
+// showLook sends the console's look message to each viewer that has not had it; f.mu held. A viewer
+// too far behind misses it and gets it at the next progress.
+func (f *Fleet) showLook(c *console) {
+	msg := lookMsg(c.zone, f.looks[c.zone])
+	for v := range c.viewers {
+		if v.look == string(msg) {
+			continue
+		}
+		select {
+		case v.ch <- wire.Msg{Kind: wire.Toast, Payload: msg}:
+			v.look = string(msg)
+		default:
+		}
+	}
+}
+
+// lookMsg is the play socket's look message: the zone the Pib stands in and who colours it.
+func lookMsg(zone, look string) []byte {
+	m := struct {
+		Zone string  `json:"zone"`
+		Name string  `json:"name"`
+		Look *string `json:"look"`
+	}{Zone: zone}
+	for _, z := range gen3.Zones {
+		if z.ID == zone {
+			m.Name = z.Name
+		}
+	}
+	if look != "" {
+		m.Look = &look
+	}
+	b, _ := json.Marshal(m)
+	return b
 }

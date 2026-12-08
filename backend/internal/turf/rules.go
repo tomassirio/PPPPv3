@@ -117,6 +117,20 @@ func handicap(mine, theirs float64) float64 {
 
 func round1(x float64) float64 { return math.Round(x*10) / 10 }
 
+// weather is the turf map's mark for a zone's look: Magma's drought sun, Aqua's rain; none where
+// the game's own story weather stays.
+func weather(zone, look string) string {
+	switch {
+	case gen3.StoryWeather(zone):
+		return ""
+	case look == string(runs.Magma):
+		return "sun"
+	case look == string(runs.Aqua):
+		return "rain"
+	}
+	return ""
+}
+
 func other(s runs.Side) runs.Side {
 	if s == runs.Magma {
 		return runs.Aqua

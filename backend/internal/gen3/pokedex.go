@@ -99,14 +99,18 @@ func lz77(src []byte) ([]byte, bool) {
 
 // palette16 is a 16-colour BGR555 palette, colour 0 transparent.
 func palette16(b []byte) color.Palette {
-	five := func(c uint16) uint8 { v := uint8(c & 31); return v<<3 | v>>2 }
 	p := make(color.Palette, 16)
 	p[0] = color.NRGBA{}
 	for i := 1; i < 16; i++ {
-		c := binary.LittleEndian.Uint16(b[2*i:])
-		p[i] = color.NRGBA{five(c), five(c >> 5), five(c >> 10), 255}
+		p[i] = bgr555(binary.LittleEndian.Uint16(b[2*i:]))
 	}
 	return p
+}
+
+// bgr555 is a GBA colour, opaque.
+func bgr555(c uint16) color.NRGBA {
+	five := func(c uint16) uint8 { v := uint8(c & 31); return v<<3 | v>>2 }
+	return color.NRGBA{five(c), five(c >> 5), five(c >> 10), 255}
 }
 
 // FrontSprite is National Dex species dex's front sprite, 64x64 in its normal palette, colour 0

@@ -29,12 +29,12 @@ the map below is where things go, not a list of empty folders to create.
 | `runs` | A Pib's runs (one per game, one active): side from the cartridge, strength guard, switching | `platform`, `pibs`, `carts` |
 | `carts` | ROM store, supported revisions, patch pipeline | `platform` |
 | `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets, zone looks to workers and play sockets, console admin over the link, ending a console after a switch | `platform`, `wire`, `gen3`, `worker` |
-| `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, turf weather writes, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
+| `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, turf weather writes, the replay ask on a blackout, admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |
 | `feed` | `game_events`, each run's progress (live fan-out later) | `platform`, `gen3` |
 | `turf` | Zones' points ledger, the daily tick (21:00 Buenos Aires by default; `PPPP_TURF_TICK`, `PPPP_TURF_TZ`) (decay, holders, the week), each zone's look at the tick, each side's strength and handicap, the turf and team APIs | `platform`, `gen3`, `runs`, `pibs` |
-| `ground` | What Pibs share on the map: positions (the consoles' `Where` stream, in memory), ghosts per map key, the ghosts' sprite sheets cut from the cartridges in memory, dev ghosts (`PPPP_DEV_TOOLS`), notes on tiles (Postgres) and their word lists from the cartridges; `OnEnter` hooks send each layer's part of the live `ground` message; later stains, footprints | `platform`, `gen3`, `runs`, `pibs`, `carts` |
-| `emu` | cgo libmgba wrapper and the console process loop | `wire` |
-| `wire` | Messages between console, worker and brain (Where: a watched player's position) | nothing |
+| `ground` | What Pibs share on the map: positions (the consoles' `Where` stream, in memory), ghosts per map key, the ghosts' sprite sheets cut from the cartridges in memory, dev ghosts (`PPPP_DEV_TOOLS`), notes on tiles (Postgres) and their word lists from the cartridges; bloodstains (Redis), their replay GIFs (files) and reactions, prints in the game and footprints on the turf map, going dark (Redis); `OnEnter` hooks send each layer's part of the live `ground` message | `platform`, `gen3`, `runs`, `pibs`, `carts` |
+| `emu` | cgo libmgba wrapper and the console process loop: frames out, the replay ring (the last 5 s) and its GIF | `wire` |
+| `wire` | Messages between console, worker and brain (Where: a watched player's position; Replay: a blackout's last 5 s as a GIF) | nothing |
 | `gen3` | Pure Gen 3 RAM, save and ROM reader; Hoenn zones, the map-to-zone and map key tables, turf weather, the player's position (Where), the per-revision ROM table (player sprite sheets, note words) | nothing |
 
 `backend/internal/arch_test.go` enforces the "may import" column for `platform`, `emu`, `wire`,
@@ -58,4 +58,5 @@ the map below is where things go, not a list of empty folders to create.
 - **Config** is flat `PPPP_*` environment variables read once in `platform/config`; the chart sets
   them. No feature flag before a feature needs one.
 - **Storage rule**: if losing it would hurt, it is in Postgres. Redis holds only what can be rebuilt
-  (sessions, presence, pub/sub, locks). Saves and states are files on the NAS.
+  or may be lost (sessions, presence, pub/sub, locks, stains, footprints). Saves, states and replay
+  GIFs (`<data>/replays`, the brain's) are files on the NAS.

@@ -67,13 +67,21 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	}
 	go turfSvc.Loop(ctx)
 	feedSvc := feed.New(db)
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify)
 	hub := live.New()
 	groundSvc := ground.New(hub.Send, cartsSvc)
 	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
 	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
+	marksSvc, err := ground.NewMarks(groundSvc, rdb, cfg.DataDir, ground.Limits{StainsFor: cfg.StainsFor, StainsPerPib: cfg.StainsPerPib,
+		FootprintsFor: cfg.FootprintsFor, StepsFor: cfg.StepsFor, StepsPerMap: cfg.StepsPerMap, DarkFor: cfg.DarkFor, DarkEvery: cfg.DarkEvery})
+	if err != nil {
+		return fmt.Errorf("marks: %w", err)
+	}
+	// marksSvc.OnAlert (a reaction to your stain): social plan 3's alerts, wired when it merges.
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID))
 	go groundSvc.Loop(ctx)
-	consoles.OnWhere = groundSvc.Move // ghosts: the consoles' positions, pushed on /ws/live
+	go marksSvc.Loop(ctx)
+	consoles.OnWhere = groundSvc.Move     // ghosts and prints: the consoles' positions, pushed on /ws/live
+	consoles.OnReplay = replays(marksSvc) // a blackout's last 5 s, on its stain
 	secret, local := cfg.WorkerSecret, make(chan error, 1)
 	if secret == "" { // local dev: one worker in this process, over the same link
 		secret = rand.Text()
@@ -122,8 +130,16 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			}
 			return cart, err
 		}, Secret: secret},
-		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc)),
-		ground: ground.Handlers{S: groundSvc, N: notesSvc, PibOf: pibOf, Admin: isAdmin},
+		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc)),
+		ground: ground.Handlers{S: groundSvc, N: notesSvc, M: marksSvc, PibOf: pibOf, Admin: isAdmin,
+			SideOf: func(ctx context.Context, pib int64) string {
+				r, err := runsSvc.Current(ctx, pib)
+				if err != nil {
+					return "" // no run (or a failed read): no footprints shown
+				}
+				return string(r.Side)
+			},
+		},
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)
@@ -166,8 +182,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 
 // recorder stores progress and pays turf points off the consoles' path: a game never waits on
 // Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
-// its events are lost). Earnings are toasted to the Pib's play sockets.
-func recorder(ctx context.Context, f *feed.Service, t *turf.Service, notify func(pib int64, text string)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
+// its events are lost). Earnings are toasted to the Pib's play sockets; then marks has the report
+// (stains, footprints).
+func recorder(ctx context.Context, f *feed.Service, t *turf.Service, notify func(pib int64, text string),
+	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		run    int64
 		snap   gen3.Snapshot
@@ -192,6 +210,7 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, notify func
 				for _, e := range earned {
 					notify(e.Pib, fmt.Sprintf("+%.1f %s", e.Points, e.ZoneName))
 				}
+				marks(wctx, u.run, u.snap, u.events, u.active)
 				cancel()
 			}
 		}

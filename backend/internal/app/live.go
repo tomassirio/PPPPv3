@@ -11,12 +11,18 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
-// hello is what a new /ws/live socket gets first: who the Pib is, then their map if they stand on
-// one, and what lies on it. Later plans add the chat limits, unread alerts and the mute and dark ends.
-func hello(rs *runs.Service, g *ground.Service) func(context.Context, int64) []any {
+// hello is what a new /ws/live socket gets first: who the Pib is (and when their dark hour ends,
+// null when not dark), then their map if they stand on one, and what lies on it. Later plans add the
+// chat limits, unread alerts and the mute end.
+func hello(rs *runs.Service, g *ground.Service, m *ground.Marks) func(context.Context, int64) []any {
 	return func(ctx context.Context, pib int64) []any {
 		p, _ := auth.Current(ctx)
-		me := map[string]any{"pib": pib, "handle": tagOf(p.Name), "side": nil}
+		me := map[string]any{"pib": pib, "handle": tagOf(p.Name), "side": nil, "dark_until": nil}
+		if until, err := m.DarkUntil(ctx, pib); err != nil {
+			slog.Warn("live hello: dark", "pib", pib, "err", err)
+		} else if until != nil {
+			me["dark_until"] = until
+		}
 		r, err := rs.Current(ctx, pib)
 		if err == nil {
 			me["side"] = r.Side

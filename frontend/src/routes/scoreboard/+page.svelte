@@ -190,7 +190,14 @@
 		color: var(--text);
 		text-decoration: none;
 	}
-	tr.away {
+	/* Away: greyed, not faded (opacity 0.6 took text under 4.5:1); the side bar and dots fade. */
+	tr.away td,
+	tr.away a,
+	tr.away .score {
+		color: var(--muted);
+	}
+	tr.away .side,
+	tr.away .dot {
 		opacity: 0.6;
 	}
 	tr.you {

@@ -269,7 +269,7 @@ File `0011_score_points.sql`. `score` reads no other module's tables: the run's 
   Points, Badges, Dex, Turf, Play time; a podium of the top 3 (rank, initials, name, title, the
   sorted value); the table: #, Pib (side bar, name, title), Where ("Route 110 · playing", "Route 110
   · 2h ago"), Party (dots coloured by tier), Badges, Dex, Turf, Score (or the sorted value);
-  offline rows at 0.6 opacity; your row highlighted. Phone: #, the Pib and their title, the score.
+  offline rows greyed (muted text, the side bar and dots faded: AA contrast); your row highlighted. Phone: #, the Pib and their title, the score.
   A name opens the trainer card. Nav: "Scores" after Team.
 - **`/trainer/[pib]`** (ProfileDesk, ProfilePhone): header in the side's colours (initials, name,
   "Team Magma · Emerald · #3", "Magma Ace Trainer · grade D", the where line), the Score (n of

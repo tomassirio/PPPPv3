@@ -1,19 +1,13 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fightingOver, countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows } from './turf.ts';
+import { countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
 	id, name: id, sea: false, magma, aqua,
 	share: magma + aqua ? magma / (magma + aqua) : 0,
 	holder: null, contested: false
-});
-
-test('fighting over: both sides present, closest to 50% first, at most n', () => {
-	const zs = [zone('a', 10, 0), zone('b', 6, 4), zone('c', 5, 5), zone('d', 1, 9), zone('e', 0, 0)];
-	assert.deepEqual(fightingOver(zs, 2).map((z) => z.id), ['c', 'b']);
-	assert.deepEqual(fightingOver(zs).map((z) => z.id), ['c', 'b', 'd']);
 });
 
 test('countdown', () => {

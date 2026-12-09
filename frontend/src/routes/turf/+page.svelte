@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
 	import { grid, townCells, W, H } from '#lib/hoenn.ts';
-	import { fightingOver, countdown, lead, claimed, weatherMark } from '#lib/turf.ts';
+	import { countdown, claimed, weatherMark, sparkline, trend, zoneRows, type ZoneFilter } from '#lib/turf.ts';
 	import { sideName } from '#lib/names.ts';
 	import { centreOf, turfOpacity } from '#lib/marks.ts';
 	import { ago } from '#lib/ground.ts';
@@ -13,6 +13,10 @@
 	let seen = $state<Record<string, string>>({}); // the other side's footprints: zone → last seen
 	let error = $state('');
 	let now = $state(Date.now());
+	let week = $state<brain.YourWeek | null>(null);
+	let here = $state<string | null>(null); // the zone you were last seen in: "Near me"
+	let filter = $state<ZoneFilter>('all');
+	brain.yourWeek().then((w) => (week = w), () => {});
 	$effect(() => {
 		const load = () => {
 			brain.turf().then((t) => ((turf = t), (error = '')), (e) => (error = e.message));
@@ -45,7 +49,20 @@
 	);
 	const contested = $derived(turf?.zones.filter((z) => z.contested).length ?? 0);
 	const untouched = $derived(turf?.zones.filter((z) => z.magma + z.aqua === 0).length ?? 0);
-	const week = $derived(turf ? turf.weeks.magma + turf.weeks.aqua + turf.weeks.draw + 1 : 0);
+	const weekNo = $derived(turf ? turf.weeks.magma + turf.weeks.aqua + turf.weeks.draw + 1 : 0);
+	const mySide = $derived(live.hello?.me.side ?? null);
+	$effect(() => {
+		const pib = live.hello?.me.pib;
+		if (pib) brain.trainer(pib).then((c) => (here = turf?.zones.find((z) => z.name === c.where.zone)?.id ?? null), () => {});
+	});
+	const filters: { key: ZoneFilter; label: string }[] = [
+		{ key: 'all', label: 'All' },
+		{ key: 'land', label: 'Land' },
+		{ key: 'sea', label: 'Sea' },
+		{ key: 'near', label: 'Near me' }
+	];
+	const arrow = { rising: '↗', falling: '↘', steady: '→' };
+	const list = (ids: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(ids.map((id) => byId.get(id)?.name ?? id));
 	const townLabel = (id: string) => {
 		const z = byId.get(id);
 		return {
@@ -61,7 +78,7 @@
 	{#if turf}
 		<header>
 			<div class="title">
-				<p class="label">WEEK {week} · NEXT COUNT IN {countdown(turf.nextTick, now).toUpperCase()}</p>
+				<p class="label">WEEK {weekNo} · NEXT COUNT IN {countdown(turf.nextTick, now).toUpperCase()}</p>
 				<h1>Who owns Hoenn?</h1>
 			</div>
 			<p class="legend">
@@ -69,14 +86,11 @@
 				<span><i class="cell" data-side="aqua"></i>Aqua</span>
 				<span><i class="cell contested"></i>Contested</span>
 				<span><i class="cell nobody"></i>Nobody yet</span>
-				<span><i class="cell nobody home-magma"></i>Magma ×1.15 on land</span>
-				<span><i class="cell nobody home-aqua"></i>Aqua ×1.3 at sea</span>
-				<span><i class="wx">☀︎</i>Magma's drought</span>
-				<span><i class="wx">☂︎</i>Aqua's rain</span>
 			</p>
 		</header>
 
 		<div class="body">
+			<div class="left">
 			<!-- Decorative: the zone lists carry the same information for screen readers. -->
 			<div class="map-wrap" aria-hidden="true">
 				<div class="map" class:pic style:--w={W}>
@@ -106,7 +120,27 @@
 					{/each}
 				</div>
 			</div>
-
+			<section class="win your-week" data-side={mySide ?? undefined}>
+				<span class="label">YOUR WEEK</span>
+				{#if week}
+					<div class="wk">
+						<p><b class="num ink" data-side={mySide ?? undefined}>+{week.added}</b> turf points added</p>
+						{#if week.days.some((d) => d > 0)}
+							<svg viewBox="0 0 140 32" width="140" height="32" role="img" aria-label="Your turf points by day this week">
+								<polyline points={sparkline(week.days.map((d) => d / Math.max(...week!.days)), 140, 30)} />
+							</svg>
+						{/if}
+					</div>
+					<p class="small">
+						{#if week.tipped.length && mySide}You tipped {list(week.tipped)} to {mySide === 'magma' ? 'Magma' : 'Aqua'}.
+						{:else if week.added}No zone tipped by your points yet this week.
+						{:else}Nothing yet this week: a catch in any zone counts.{/if}
+					</p>
+				{:else}
+					<p class="small">Your week shows once you have a run.</p>
+				{/if}
+			</section>
+			</div>
 			<div class="col">
 				<section class="win">
 					{#if share === null}
@@ -116,45 +150,56 @@
 						<span class="bar" style:--m={share}></span>
 					{/if}
 					<p class="small">
-						{contested} contested · {untouched} nobody has reached · weeks won: Magma {turf.weeks.magma}, Aqua {turf.weeks.aqua}{#if turf.weeks.draw}, {turf.weeks.draw} drawn{/if}
+						{contested} contested · {untouched} nobody has reached · weeks: Magma {turf.weeks.magma}, Aqua {turf.weeks.aqua}{#if turf.weeks.draw}, {turf.weeks.draw} drawn{/if}
 					</p>
-					<h2>Fighting over</h2>
-					<div class="rows">
-						{#each fightingOver(turf.zones) as z (z.id)}
-							{@const l = lead(z)}
-							<a href="/turf/{z.id}"><span>{z.name}</span><span class="lead ink" data-side={l.side}>{l.text}</span></a>
-						{:else}
-							<p class="small">Nowhere yet: no zone has points from both sides.</p>
-						{/each}
-					</div>
 				</section>
 
-				<section class="how">
-					<h2>How turf is won</h2>
+				<section class="win">
+					<h2>All zones <small class="muted">{turf.zones.length} zones</small></h2>
+					<div class="seg" role="group" aria-label="Show zones">
+						{#each filters as f (f.key)}
+							<button aria-pressed={filter === f.key} disabled={f.key === 'near' && !here} onclick={() => (filter = f.key)}>{f.label}</button>
+						{/each}
+					</div>
+					<table class="zones" aria-label="Zones, contested first">
+						<thead><tr><th>Zone</th><th>Holder</th><th>Split</th><th><abbr title="7-day trend{mySide ? ` for ${sideName[mySide]}` : ''}">7D</abbr></th></tr></thead>
+						<tbody>
+							{#each zoneRows(turf.zones, filter, here) as z (z.id)}
+								{@const pct = Math.round(z.share * 100)}
+								{@const tr = mySide ? trend(z, mySide) : 'steady'}
+								<tr>
+									<td>
+										<a href="/turf/{z.id}">{z.name}</a>
+										{#if enemy && seen[z.id]}<small class="muted">{sideName[enemy]} seen {ago(seen[z.id], now)}</small>{/if}
+									</td>
+									<td>
+										{#if z.contested}<span class="contested-t">Contested</span>
+										{:else if z.holder}<span class="ink" data-side={z.holder}>{z.holder === 'magma' ? 'Magma' : 'Aqua'}</span>
+										{:else}<span class="muted">Nobody</span>{/if}
+									</td>
+									<td>
+										{#if z.magma + z.aqua > 0}<span class="bar mini" style:--m={pct} role="img" aria-label="Magma {pct}%, Aqua {100 - pct}%"></span>
+										{:else}<span class="muted">—</span>{/if}
+									</td>
+									<td class="trend {tr}" aria-label={tr}>{arrow[tr]}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</section>
+
+				<details class="how">
+					<summary>How turf is won <small class="muted">points, multipliers, weather</small></summary>
 					<p>A zone goes to the side with the most points there; 55% holds it.</p>
 					<ul>
 						<li>a catch there: +1</li>
 						<li>a trainer beaten there: +2</li>
 						<li>a badge: +10 in its town</li>
 						<li>a blackout: +1 to the other side</li>
+						<li>Magma ×1.15 on land, Aqua ×1.3 at sea</li>
+						<li>☀︎ Magma's drought and ☂︎ Aqua's rain: a zone's holder sets its weather in the games</li>
 					</ul>
 					<p class="muted">The map is recounted every night. Sunday's count wins the week.</p>
-				</section>
-
-				<details>
-					<summary>All zones</summary>
-					<ul class="all">
-						{#each turf.zones as z (z.id)}
-							<li>
-								<a href="/turf/{z.id}">{z.name}</a>
-								{#if z.contested}<span class="chip contested">Contested</span>
-								{:else if z.holder}<span class="ink" data-side={z.holder}>{sideName[z.holder]}</span>
-								{:else}<span class="muted">nobody</span>{/if}
-								{#if z.weather}<span class="muted">{z.weather === 'sun' ? 'drought' : 'rain'}</span>{/if}
-								{#if enemy && seen[z.id]}<span class="muted">{sideName[enemy]} seen {ago(seen[z.id], now)}</span>{/if}
-							</li>
-						{/each}
-					</ul>
 				</details>
 			</div>
 		</div>
@@ -189,6 +234,74 @@
 	.legend .cell {
 		width: 16px;
 		border-radius: 4px;
+	}
+	.left {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		min-width: 0;
+	}
+	.wk {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+	.wk .num {
+		font-size: 1.5rem;
+	}
+	.wk polyline {
+		fill: none;
+		stroke: var(--accent);
+		stroke-width: 2;
+	}
+	.win h2 {
+		margin: 0;
+		font-size: 1rem;
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+	}
+	.zones {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.88rem;
+	}
+	.zones th {
+		text-align: left;
+		font-family: var(--font-label);
+		font-size: 0.72rem;
+		font-weight: 400;
+		color: var(--muted);
+		padding: 0 0 6px;
+	}
+	.zones td {
+		padding: 6px 6px 6px 0;
+		border-top: 1px solid var(--rule);
+	}
+	.zones td small {
+		display: block;
+		font-size: 0.75rem;
+	}
+	.zones abbr {
+		text-decoration: none;
+	}
+	.bar.mini {
+		width: 80px;
+		height: 6px;
+	}
+	.contested-t {
+		color: var(--contested);
+	}
+	.trend {
+		text-align: center;
+		color: var(--muted);
+	}
+	.trend.rising {
+		color: var(--ok);
+	}
+	.trend.falling {
+		color: var(--alert);
 	}
 	.body {
 		display: grid;
@@ -425,17 +538,6 @@
 		font-size: 0.85rem;
 		color: var(--muted);
 	}
-	.rows a {
-		display: flex;
-		justify-content: space-between;
-		gap: 1rem;
-		padding: 9px 0;
-		border-bottom: 1px solid var(--rule);
-		text-decoration: none;
-	}
-	.rows a:hover {
-		color: var(--accent-tint);
-	}
 	.how {
 		padding: 1.1rem 1.25rem;
 		border-radius: 14px;
@@ -458,19 +560,6 @@
 		display: flex;
 		align-items: center;
 		font-weight: 700;
-	}
-	.all {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	.all li {
-		display: flex;
-		justify-content: space-between;
-		gap: 1rem;
-		padding: 8px 0;
-		border-bottom: 1px solid var(--rule);
-		font-size: 0.9rem;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.cell {

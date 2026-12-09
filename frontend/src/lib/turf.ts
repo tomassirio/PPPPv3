@@ -2,14 +2,6 @@
 import type { Side, Zone } from './api.ts';
 import { grid } from './hoenn.ts';
 
-/** The n zones closest to flipping: points on both sides, nearest to 50% first. */
-export function fightingOver(zones: Zone[], n = 5): Zone[] {
-	return zones
-		.filter((z) => z.magma > 0 && z.aqua > 0)
-		.sort((a, b) => Math.abs(a.share - 0.5) - Math.abs(b.share - 0.5))
-		.slice(0, n);
-}
-
 /** Time left until `to`: "1d 2h", "3h 05m", "4m 09s"; "now" once it has passed. */
 export function countdown(to: string, now: number): string {
 	let s = Math.max(0, Math.floor((Date.parse(to) - now) / 1000));

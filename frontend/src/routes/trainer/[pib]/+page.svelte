@@ -5,6 +5,8 @@
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
+	import Empty from '#lib/Empty.svelte';
+	import { icons } from '#lib/icons.ts';
 	import { advice, badgeList, bars, byDay, nextTitle, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
 
 	let card = $state<brain.TrainerCard | null>(null);
@@ -53,7 +55,7 @@
 <main>
 	{#if error && !card}
 		{#if error.status === 404}
-			<p class="muted">No trainer card yet: it appears with the first report from the game.</p>
+			<Empty icon={icons.scores} title="No trainer card yet" line="It appears with the first report from the game." label="Back to Play" href="/play" />
 		{:else}
 			<p class="down" role="alert">{error.message}</p>
 		{/if}

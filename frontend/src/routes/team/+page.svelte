@@ -6,6 +6,8 @@
 	import { gameName, initials, sideName } from '#lib/names.ts';
 	import { ago } from '#lib/alerts.ts';
 	import { claimed, countdown, lead, needs, said } from '#lib/turf.ts';
+	import Empty from '#lib/Empty.svelte';
+	import { icons } from '#lib/icons.ts';
 	import { whereLine } from '#lib/score.ts';
 
 	const data = Promise.all([brain.team(), brain.turf(), brain.me()]).then(async ([t, turf, me]) => {
@@ -152,7 +154,7 @@
 		</div>
 	{:catch e}
 		{#if e instanceof brain.ApiError && e.status === 404}
-			<p class="muted">You have no team yet: <a href="/start">start a run</a>.</p>
+			<Empty icon={icons.team} title="No team yet" line="Your team is everyone on your side. Pick a cartridge to join one." label="Start a run" href="/start" />
 		{:else}
 			<p class="down" role="alert">{e.message}</p>
 		{/if}

@@ -1,0 +1,360 @@
+// Package report owns the daily report (4c): last night's facts for one Pib, the reward calendar,
+// the claims (daily_claims) and the gifts on their way into a Pib's PC (gifts). The facts come from
+// other modules through funcs app wires; the gifts go into the games through app too.
+package report
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+)
+
+var (
+	ErrNoTick  = errors.New("no tick has run yet")
+	ErrClaimed = errors.New("today's reward is claimed already")
+)
+
+// Zone is a zone in the report: its id, name and Magma's share (0–1) at the tick.
+type Zone struct {
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Share float64 `json:"share"`
+}
+
+// Flip is a zone that changed hands at the tick ("" is nobody).
+type Flip struct {
+	Zone string    `json:"zone"`
+	Name string    `json:"name"`
+	From runs.Side `json:"from"`
+	To   runs.Side `json:"to"`
+}
+
+// Who is a Pib in the report: never their email, never where they are.
+type Who struct {
+	Pib    int64     `json:"pib"`
+	Name   string    `json:"name"`
+	Side   runs.Side `json:"side"`
+	Points float64   `json:"points,omitempty"`
+}
+
+// First is a server-first catch on the tick's day.
+type First struct {
+	Pib         int64     `json:"pib"`
+	Name        string    `json:"name"`
+	Side        runs.Side `json:"side"`
+	Species     uint16    `json:"species"`
+	SpeciesName string    `json:"speciesName"`
+}
+
+type War struct {
+	Score      map[runs.Side]int `json:"score"` // zones held after the tick
+	Flips      []Flip            `json:"flips"`
+	Closest    *Zone             `json:"closest"`
+	WeekLeader runs.Side         `json:"weekLeader"` // "" a draw
+}
+
+// You is the Pib's own day; nil in the report when they earned nothing at the tick.
+type You struct {
+	Points    float64  `json:"points"`
+	Tipped    []string `json:"tipped"`    // zone names
+	Rank      int      `json:"rank"`      // on the scoreboard now; 0 without a Score
+	RankDelta int      `json:"rankDelta"` // places up since the last claim (down is negative)
+	Title     string   `json:"title"`     // a title new since the last claim; "" none
+}
+
+type Crowd struct {
+	MVP       map[runs.Side]*Who `json:"mvp"`
+	Firsts    []First            `json:"firsts"`
+	Newcomers []Who              `json:"newcomers"`
+}
+
+type Forecast struct {
+	Weather map[string]int `json:"weather"` // zones under each turf weather: "sun", "rain"
+	AtRisk  []Zone         `json:"atRisk"`
+	NeedYou []Zone         `json:"needYou"`
+}
+
+// Night is what turf knows of the latest tick for one Pib (app wires turf.Night to it).
+type Night struct {
+	Tick, Prev time.Time
+	War        War
+	Points     float64
+	Tipped     []string
+	MVP        map[runs.Side]*Who
+	Forecast   Forecast
+}
+
+// Reward is a calendar day's reward: its grant, the streak bonus, and whether it is claimed.
+type Reward struct {
+	Day     int    `json:"day"`
+	Grant          // item, name, qty
+	Bonus   *Grant `json:"bonus"`
+	Streak  int    `json:"streak"`
+	Claimed bool   `json:"claimed"`
+}
+
+// Report is the latest tick's report for one Pib.
+type Report struct {
+	Tick     time.Time `json:"tick"`
+	Side     runs.Side `json:"side"`
+	War      War       `json:"war"`
+	You      *You      `json:"you"`
+	Crowd    Crowd     `json:"crowd"`
+	Forecast Forecast  `json:"forecast"`
+	Reward   Reward    `json:"reward"`
+}
+
+// Preview is a dev tools reward: as if it were calendar day Day with streak Streak.
+type Preview struct{ Day, Streak int }
+
+// Gift is an item on its way into a Pib's PC.
+type Gift struct {
+	ID   int64
+	Pib  int64
+	Item uint16
+	Qty  uint16
+}
+
+type Service struct {
+	db   *pgxpool.Pool
+	runs *runs.Service
+	pibs *pibs.Service
+
+	// Tick is the latest tick (turf.Latest); ErrNoTick before the first.
+	Tick func(ctx context.Context) (time.Time, error)
+	// NextTick is the tick after t (turf.NextTick): a claim keeps the streak when the Pib's last
+	// claim was the tick before.
+	NextTick func(t time.Time) time.Time
+	// Night is the latest tick's facts for pib on side (turf.Night); ErrNoTick before the first.
+	Night func(ctx context.Context, pib int64, side runs.Side) (Night, error)
+	// Firsts is the server-first catches in [from, to) (dex.FirstsBetween). Nil: none.
+	Firsts func(ctx context.Context, from, to time.Time) ([]First, error)
+	// Standing is the Pib's scoreboard rank and title, with the side (score.Card); ok false without
+	// a Score. Nil: none.
+	Standing func(ctx context.Context, pib int64) (rank int, title string, ok bool)
+}
+
+func New(db *pgxpool.Pool, r *runs.Service, p *pibs.Service) *Service {
+	return &Service{db: db, runs: r, pibs: p}
+}
+
+// claim is a daily_claims row.
+type claim struct {
+	tick        time.Time
+	day, streak int
+	item, qty   int
+	bonus, bqty *int
+	rank        *int
+	title       string
+	ok          bool // the row exists
+}
+
+func (c claim) reward() Reward {
+	r := Reward{Day: c.day, Grant: grant(uint16(c.item), c.qty), Streak: c.streak, Claimed: true}
+	if c.bonus != nil {
+		b := grant(uint16(*c.bonus), *c.bqty)
+		r.Bonus = &b
+	}
+	return r
+}
+
+type querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// claimOf is the Pib's claim of tick (at true), or their latest before it.
+func claimOf(ctx context.Context, q querier, pib int64, tick time.Time, at bool) (claim, error) {
+	op := "<"
+	if at {
+		op = "="
+	}
+	var c claim
+	err := q.QueryRow(ctx, `SELECT tick, day_n, streak, item, qty, bonus_item, bonus_qty, rank, title FROM daily_claims
+		WHERE pib_id = $1 AND tick `+op+` $2 ORDER BY tick DESC LIMIT 1`, pib, tick).
+		Scan(&c.tick, &c.day, &c.streak, &c.item, &c.qty, &c.bonus, &c.bqty, &c.rank, &c.title)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, nil
+	}
+	c.ok = err == nil
+	return c, err
+}
+
+// next is the reward the Pib's claim of tick pays, after their last claim before it (last): the
+// next calendar day; the streak goes on if last was the tick before, else starts again. A preview
+// sets both.
+func (s *Service) next(last claim, tick time.Time, pv *Preview) Reward {
+	r := Reward{Day: 1, Streak: 1}
+	if last.ok {
+		r.Day = last.day + 1
+		if s.NextTick(last.tick).Equal(tick) {
+			r.Streak = last.streak + 1
+		}
+	}
+	if pv != nil {
+		r.Day, r.Streak = max(pv.Day, 1), max(pv.Streak, 1)
+	}
+	r.Grant, r.Bonus = rewardOf(r.Day, r.Streak)
+	return r
+}
+
+// Report is the latest tick's report for pib: runs.ErrNoRun without a run, ErrNoTick before the
+// first tick. pv (dev tools) previews an unclaimed reward.
+func (s *Service) Report(ctx context.Context, pib int64, pv *Preview) (Report, error) {
+	run, err := s.runs.Current(ctx, pib)
+	if err != nil {
+		return Report{}, err
+	}
+	n, err := s.Night(ctx, pib, run.Side)
+	if err != nil {
+		return Report{}, err
+	}
+	fail := func(err error) (Report, error) { return Report{}, fmt.Errorf("report: %w", err) }
+	r := Report{Tick: n.Tick.UTC(), Side: run.Side, War: n.War, Forecast: n.Forecast,
+		Crowd: Crowd{MVP: n.MVP, Firsts: []First{}, Newcomers: []Who{}}}
+	this, err := claimOf(ctx, s.db, pib, n.Tick, true)
+	if err != nil {
+		return fail(err)
+	}
+	last, err := claimOf(ctx, s.db, pib, n.Tick, false)
+	if err != nil {
+		return fail(err)
+	}
+	if r.Reward = s.next(last, n.Tick, pv); this.ok {
+		r.Reward = this.reward()
+	}
+	if n.Points > 0 {
+		r.You = &You{Points: n.Points, Tipped: n.Tipped}
+		if s.Standing != nil {
+			if rank, title, ok := s.Standing(ctx, pib); ok {
+				r.You.Rank = rank
+				if last.ok && last.rank != nil {
+					r.You.RankDelta = *last.rank - rank
+				}
+				if last.ok && last.title != "" && last.title != title {
+					r.You.Title = title
+				}
+			}
+		}
+	}
+	if s.Firsts != nil {
+		if r.Crowd.Firsts, err = s.Firsts(ctx, n.Prev, n.Tick); err != nil {
+			return fail(err)
+		}
+	}
+	joined, err := s.runs.Joined(ctx, n.Prev, n.Tick)
+	if err != nil {
+		return fail(err)
+	}
+	for _, j := range joined {
+		p, err := s.pibs.ByID(ctx, j.PibID)
+		if err != nil {
+			return fail(err)
+		}
+		r.Crowd.Newcomers = append(r.Crowd.Newcomers, Who{Pib: p.ID, Name: p.Name, Side: j.Side})
+	}
+	return r, nil
+}
+
+// Claim pays pib's reward for the latest tick: the claim and its gifts in one transaction, once
+// (ErrClaimed after). runs.ErrNoRun without a run, ErrNoTick before the first tick. pv (dev tools)
+// pays a previewed day.
+func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, error) {
+	if _, err := s.runs.Current(ctx, pib); err != nil {
+		return Reward{}, err
+	}
+	tick, err := s.Tick(ctx)
+	if err != nil {
+		return Reward{}, err
+	}
+	var rank *int
+	var title string
+	if s.Standing != nil {
+		if n, t, ok := s.Standing(ctx, pib); ok {
+			rank, title = &n, t
+		}
+	}
+	var r Reward
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		last, err := claimOf(ctx, tx, pib, tick, false)
+		if err != nil {
+			return err
+		}
+		r = s.next(last, tick, pv)
+		var bonus, bqty *int
+		gifts := []Grant{r.Grant}
+		if r.Bonus != nil {
+			b := int(r.Bonus.Item)
+			bonus, bqty = &b, &r.Bonus.Qty
+			gifts = append(gifts, *r.Bonus)
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO daily_claims (pib_id, tick, day_n, streak, item, qty, bonus_item, bonus_qty, rank, title)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
+			pib, tick, r.Day, r.Streak, r.Item, r.Qty, bonus, bqty, rank, title)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrClaimed
+		}
+		for _, g := range gifts {
+			if _, err := tx.Exec(ctx, "INSERT INTO gifts (pib_id, tick, item, qty) VALUES ($1, $2, $3, $4)", pib, tick, g.Item, g.Qty); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, ErrClaimed) {
+		return Reward{}, ErrClaimed
+	}
+	if err != nil {
+		return Reward{}, fmt.Errorf("claim: %w", err)
+	}
+	r.Claimed = true
+	return r, nil
+}
+
+// Reset (dev tools) forgets pib's claim of the latest tick and its gifts not delivered yet, so the
+// report plays again and Claim pays again.
+func (s *Service) Reset(ctx context.Context, pib int64) error {
+	tick, err := s.Tick(ctx)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "DELETE FROM daily_claims WHERE pib_id = $1 AND tick = $2", pib, tick); err != nil {
+			return fmt.Errorf("reset: %w", err)
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM gifts WHERE pib_id = $1 AND tick = $2 AND delivered_at IS NULL", pib, tick); err != nil {
+			return fmt.Errorf("reset: %w", err)
+		}
+		return nil
+	})
+}
+
+// Pending is pib's gifts not delivered yet, oldest first.
+func (s *Service) Pending(ctx context.Context, pib int64) ([]Gift, error) {
+	rows, err := s.db.Query(ctx, "SELECT id, pib_id, item, qty FROM gifts WHERE pib_id = $1 AND delivered_at IS NULL ORDER BY id", pib)
+	if err != nil {
+		return nil, fmt.Errorf("pending gifts: %w", err)
+	}
+	gs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Gift])
+	if err != nil {
+		return nil, fmt.Errorf("pending gifts: %w", err)
+	}
+	return gs, nil
+}
+
+// Delivered marks gift id as in its Pib's PC.
+func (s *Service) Delivered(ctx context.Context, id int64) error {
+	if _, err := s.db.Exec(ctx, "UPDATE gifts SET delivered_at = now() WHERE id = $1", id); err != nil {
+		return fmt.Errorf("gift delivered: %w", err)
+	}
+	return nil
+}

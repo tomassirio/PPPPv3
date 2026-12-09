@@ -98,7 +98,8 @@ func routes(h handlers) *http.ServeMux {
 
 	// The daily report (?day=N&streak=S previews a reward with PPPP_DEV_TOOLS)
 	signedIn("GET /api/v1/report", h.report.Report)       // the latest tick's facts and reward; 404 before the first tick
-	signedIn("POST /api/v1/report/claim", h.report.Claim) // the reward into the PC's queue; 409 once claimed
+	signedIn("POST /api/v1/report/claim", h.report.Claim) // the reward (and a season's prize) into the PC's queue; 409 once claimed
+	signedIn("POST /api/v1/report/pack", h.report.Pick)   // {"pack": id}: a Grand Champion's pack; 409 once picked, 404 without one
 
 	// The Pibs' Pokédex
 	signedIn("GET /api/v1/dex", h.dex.List)                 // every species, the firsts, the top first catchers

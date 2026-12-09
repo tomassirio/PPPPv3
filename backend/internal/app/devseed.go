@@ -125,6 +125,7 @@ func clearSeed(ctx context.Context, tx pgx.Tx) (int64, error) {
 		"DELETE FROM runs WHERE pib_id" + in,
 		"DELETE FROM zone_days WHERE tick IN (SELECT at FROM ticks WHERE ran_at = 'epoch')",
 		"DELETE FROM weeks WHERE tick IN (SELECT at FROM ticks WHERE ran_at = 'epoch')",
+		"DELETE FROM seasons WHERE last_tick IN (SELECT at FROM ticks WHERE ran_at = 'epoch')",
 		"DELETE FROM ticks WHERE ran_at = 'epoch'",
 		"DELETE FROM pibs WHERE email LIKE 'seed-%@seed.invalid'",
 	} {

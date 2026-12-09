@@ -11,8 +11,9 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
 )
 
-// TestGifts: pending gifts land in order and each is toasted; a full PC stops the queue and is told
-// once; "not now" waits quietly; delivered gifts are not written again.
+// TestGifts: pending gifts land in order and each is toasted (a prize Pokémon by name and level); a
+// full PC stops the queue and is told once; "not now" waits quietly; delivered gifts are not written
+// again.
 func TestGifts(t *testing.T) {
 	ctx := context.Background()
 	db := testkit.Postgres(t)
@@ -20,20 +21,21 @@ func TestGifts(t *testing.T) {
 	if err := db.QueryRow(ctx, "INSERT INTO pibs (email, name) VALUES ('ana@x.io', 'Ana') RETURNING id").Scan(&pib); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(ctx, "INSERT INTO gifts (pib_id, tick, item, qty) VALUES ($1, now(), 3, 3), ($1, now(), 110, 1)", pib); err != nil {
+	if _, err := db.Exec(ctx, `INSERT INTO gifts (pib_id, tick, kind, item, qty, species, level) VALUES ($1, now(), 'item', 3, 3, NULL, NULL),
+		($1, now(), 'item', 110, 1, NULL, NULL), ($1, now(), 'pokemon', 0, 1, 151, 5)`, pib); err != nil {
 		t.Fatal(err)
 	}
 	re := report.New(db, nil, nil)
 	var answer error
-	var wrote []uint16
+	var wrote []report.Gift
 	var sent []string
 	give := gifts(func(_ context.Context, run int64) (runs.Run, error) { return runs.Run{ID: run, PibID: pib}, nil }, re,
-		func(p int64, item, qty uint16) error {
+		func(p int64, g report.Gift) error {
 			if p != pib {
 				t.Fatalf("gift for pib %d", p)
 			}
 			if answer == nil {
-				wrote = append(wrote, item)
+				wrote = append(wrote, g)
 			}
 			return answer
 		},
@@ -53,13 +55,14 @@ func TestGifts(t *testing.T) {
 	if len(sent) != 1 || sent[0] != `{"full":true,"item":"Great Ball","qty":3,"t":"gift"}` {
 		t.Fatalf("full: sent %q", sent)
 	}
-	answer = nil // room made: both land, in order
+	answer = nil // room made: all three land, in order
 	give(7)
-	if len(wrote) != 2 || wrote[0] != 3 || wrote[1] != 110 || len(sent) != 3 || sent[2] != `{"item":"Nugget","qty":1,"t":"gift"}` {
+	if len(wrote) != 3 || wrote[0].Item != 3 || wrote[1].Item != 110 || wrote[2].Species != 151 || wrote[2].Level != 5 || len(sent) != 4 ||
+		sent[2] != `{"item":"Nugget","qty":1,"t":"gift"}` || sent[3] != `{"item":"Mew","level":5,"qty":1,"t":"gift"}` {
 		t.Fatalf("wrote %v, sent %q", wrote, sent)
 	}
 	give(7) // nothing left
-	if gs, _ := re.Pending(ctx, pib); len(wrote) != 2 || len(gs) != 0 {
+	if gs, _ := re.Pending(ctx, pib); len(wrote) != 3 || len(gs) != 0 {
 		t.Fatalf("again: wrote %v, %d pending", wrote, len(gs))
 	}
 }

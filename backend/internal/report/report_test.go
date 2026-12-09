@@ -44,6 +44,10 @@ func newWorld(t *testing.T, names ...string) *world {
 	}
 	ps := pibs.New(db)
 	rs := runs.New(db, cs, ps)
+	// Even sides, so three Ruby Pibs can all start.
+	rs.Strength = func(context.Context) (map[runs.Side]float64, error) {
+		return map[runs.Side]float64{runs.Magma: 1, runs.Aqua: 1}, nil
+	}
 	tick := day0
 	w := &world{s: report.New(db, rs, ps), db: db, tick: &tick, pib: map[string]int64{}, rank: 5}
 	w.s.Tick = func(context.Context) (time.Time, error) { return *w.tick, nil }
@@ -244,5 +248,140 @@ func TestHandlers(t *testing.T) {
 	w.s.Night = func(context.Context, int64, runs.Side) (report.Night, error) { return report.Night{}, report.ErrNoTick }
 	if code, _ := do(prod, get, ana, ""); code != 404 {
 		t.Errorf("no tick: %d", code)
+	}
+}
+
+// TestSeasonPrizes: the first report after a season closed opens with its finale; Claim pays the
+// winners' Pokémon with the day's reward, once; a draw pays Master Balls; under 1 point, the loser
+// and a season without prizes pay nothing; a Grand Champion's Pib picks one pack, once.
+func TestSeasonPrizes(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, "ana", "bo", "cy")
+	ana, bo, cy := w.pib["ana"], w.pib["bo"], w.pib["cy"]
+	type earn struct {
+		side runs.Side
+		pts  float64
+	}
+	earned := map[int64]earn{ana: {runs.Magma, 10}, bo: {runs.Aqua, 10}, cy: {runs.Magma, 0.5}}
+	var seasons []report.Season
+	w.s.Seasons = func(context.Context) ([]report.Season, error) { return seasons, nil }
+	w.s.Earned = func(_ context.Context, pib int64, _, _ time.Time) (runs.Side, float64, error) {
+		return earned[pib].side, earned[pib].pts, nil
+	}
+	w.s.MVPs = func(context.Context, time.Time, time.Time) (map[runs.Side]*report.Who, error) {
+		return map[runs.Side]*report.Who{runs.Magma: {Pib: ana, Name: "ana", Side: runs.Magma, Points: 10}}, nil
+	}
+	closed := func(n, pos int, winner runs.Side, grand string, prized bool) {
+		seasons = append([]report.Season{{N: n, Cycle: 1, Pos: pos, From: w.tick.AddDate(0, 0, -7), To: *w.tick,
+			Share: map[runs.Side]float64{runs.Magma: 0.4, runs.Aqua: 0.3}, Winner: winner, Grand: grand, Prized: prized,
+			CycleFrom: w.tick.AddDate(0, 0, -7*pos)}}, seasons...)
+	}
+	rep := func(pib int64) report.Report {
+		t.Helper()
+		r, err := w.s.Report(ctx, pib, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	mons := func(pib int64) (out []uint16) {
+		t.Helper()
+		gs, err := w.s.Pending(ctx, pib)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range gs {
+			if g.Species != 0 {
+				out = append(out, g.Species)
+				if g.Level != 5 || g.Qty != 1 {
+					t.Fatalf("prize gift %+v", g)
+				}
+			} else if g.Item == 1 {
+				out = append(out, 0) // a Master Ball
+			}
+		}
+		return
+	}
+
+	// No season closed yet: no finale.
+	if r := rep(ana); r.Finale != nil || r.Pack != nil || r.Reward.Prize != nil {
+		t.Fatalf("before any season: %+v %+v", r.Finale, r.Pack)
+	}
+	// Season 1 closes, Magma wins: Ana's prize is Mew; Bo lost; Cy earned under 1 point.
+	closed(1, 1, runs.Magma, "", true)
+	r := rep(ana)
+	if r.Finale == nil || r.Finale.Season.N != 1 || r.Finale.MVP[runs.Magma].Pib != ana || r.Finale.Prize == nil ||
+		r.Finale.Prize.Species != 151 || r.Finale.Prize.Name != "Mew" || r.Finale.Prize.Level != 5 || r.Reward.Prize == nil {
+		t.Fatalf("ana's finale = %+v", r.Finale)
+	}
+	if r := rep(bo); r.Finale == nil || r.Finale.Prize != nil {
+		t.Fatalf("bo's finale = %+v", r.Finale)
+	}
+	if r := rep(cy); r.Finale == nil || r.Finale.Prize != nil {
+		t.Fatalf("cy's finale = %+v", r.Finale)
+	}
+	for _, pib := range []int64{ana, bo, cy} {
+		if rw, err := w.s.Claim(ctx, pib, nil); err != nil || (rw.Prize != nil) != (pib == ana) {
+			t.Fatalf("claim %d = %+v %v", pib, rw, err)
+		}
+	}
+	if m := mons(ana); len(m) != 1 || m[0] != 151 {
+		t.Fatalf("ana's prizes %v", m)
+	}
+	if r := rep(ana); r.Finale == nil || !r.Reward.Claimed || r.Reward.Prize == nil { // the replay still shows it
+		t.Fatalf("replay = %+v", r.Finale)
+	}
+	// The next tick: the season is old news, and nothing pays twice.
+	*w.tick = w.tick.AddDate(0, 0, 1)
+	if r := rep(ana); r.Finale != nil {
+		t.Fatalf("a day later: %+v", r.Finale)
+	}
+	if rw, err := w.s.Claim(ctx, ana, nil); err != nil || rw.Prize != nil || len(mons(ana)) != 1 {
+		t.Fatalf("a day later: %+v %v", rw, err)
+	}
+
+	// Season 2 is a draw: a Master Ball for both sides' participants.
+	*w.tick = w.tick.AddDate(0, 0, 6)
+	closed(2, 2, "", "", true)
+	for _, pib := range []int64{ana, bo} {
+		if rw, err := w.s.Claim(ctx, pib, nil); err != nil || rw.Prize == nil || rw.Prize.Item != 1 || rw.Prize.Name != "Master Ball" {
+			t.Fatalf("draw claim %d = %+v %v", pib, rw.Prize, err)
+		}
+	}
+	if m := mons(bo); len(m) != 1 || m[0] != 0 {
+		t.Fatalf("bo's prizes %v", m)
+	}
+
+	// A season past the cycle pays nothing.
+	*w.tick = w.tick.AddDate(0, 0, 7)
+	closed(3, 3, runs.Magma, "", false)
+	if r := rep(ana); r.Finale == nil || r.Finale.Prize != nil {
+		t.Fatalf("unprized finale = %+v", r.Finale)
+	}
+
+	// Season 5 makes Magma Grand Champion: Ana picks one pack, once; Bo has none.
+	*w.tick = w.tick.AddDate(0, 0, 7)
+	closed(5, 5, runs.Magma, "magma", true)
+	if r := rep(ana); r.Pack == nil || r.Pack.Season != 5 || len(r.Pack.Packs) != 4 || r.Finale.Prize.Name != "Mewtwo" {
+		t.Fatalf("ana's pack = %+v, prize %+v", r.Pack, r.Finale.Prize)
+	}
+	if r := rep(bo); r.Pack != nil {
+		t.Fatalf("bo's pack = %+v", r.Pack)
+	}
+	if _, err := w.s.Pick(ctx, bo, "birds"); !errors.Is(err, report.ErrNoPack) {
+		t.Fatalf("bo picks: %v", err)
+	}
+	if _, err := w.s.Pick(ctx, ana, "pikachu"); !errors.Is(err, report.ErrBadPack) {
+		t.Fatalf("a bad pack: %v", err)
+	}
+	before := len(mons(ana))
+	if p, err := w.s.Pick(ctx, ana, "birds"); err != nil || len(p.Mons) != 3 || len(mons(ana)) != before+3 {
+		t.Fatalf("ana picks = %+v %v", p, err)
+	}
+	if _, err := w.s.Pick(ctx, ana, "dogs"); !errors.Is(err, report.ErrPicked) {
+		t.Fatalf("a second pick: %v", err)
+	}
+	if r := rep(ana); r.Pack != nil {
+		t.Fatalf("picked, still offered: %+v", r.Pack)
 	}
 }

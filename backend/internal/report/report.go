@@ -98,28 +98,34 @@ type Reward struct {
 	Bonus   *Grant `json:"bonus"`
 	Streak  int    `json:"streak"`
 	Claimed bool   `json:"claimed"`
+	Prize   *Prize `json:"prize"` // a season's prize, paid with this claim (4d); nil none
 }
 
 // Report is the latest tick's report for one Pib.
 type Report struct {
-	Tick     time.Time `json:"tick"`
-	Side     runs.Side `json:"side"`
-	War      War       `json:"war"`
-	You      *You      `json:"you"`
-	Crowd    Crowd     `json:"crowd"`
-	Forecast Forecast  `json:"forecast"`
-	Reward   Reward    `json:"reward"`
+	Tick     time.Time  `json:"tick"`
+	Side     runs.Side  `json:"side"`
+	War      War        `json:"war"`
+	You      *You       `json:"you"`
+	Crowd    Crowd      `json:"crowd"`
+	Forecast Forecast   `json:"forecast"`
+	Reward   Reward     `json:"reward"`
+	Finale   *Finale    `json:"finale"` // the first report after a season closed opens with it; nil otherwise
+	Pack     *PackOffer `json:"pack"`   // a Grand Champion pack waiting to be picked; nil none
 }
 
 // Preview is a dev tools reward: as if it were calendar day Day with streak Streak.
 type Preview struct{ Day, Streak int }
 
-// Gift is an item on its way into a Pib's PC.
+// Gift is an item on its way into a Pib's PC, or a Pokémon (Species, National Dex, at Level; 0 for
+// an item) on its way into the PC boxes.
 type Gift struct {
-	ID   int64
-	Pib  int64
-	Item uint16
-	Qty  uint16
+	ID      int64
+	Pib     int64
+	Item    uint16
+	Qty     uint16
+	Species uint16
+	Level   uint8
 }
 
 type Service struct {
@@ -139,6 +145,12 @@ type Service struct {
 	// Standing is the Pib's scoreboard rank and title, with the side (score.Card); ok false without
 	// a Score. Nil: none.
 	Standing func(ctx context.Context, pib int64) (rank int, title string, ok bool)
+	// Seasons is every closed season, the latest first (turf.Seasons). Nil: seasons off.
+	Seasons func(ctx context.Context) ([]Season, error)
+	// Earned is pib's turf points counted at the ticks after from up to to, and their side (turf.Earned).
+	Earned func(ctx context.Context, pib int64, from, to time.Time) (runs.Side, float64, error)
+	// MVPs is each side's Pib with the most turf points counted after from up to to (turf.MVPs).
+	MVPs func(ctx context.Context, from, to time.Time) (map[runs.Side]*Who, error)
 }
 
 func New(db *pgxpool.Pool, r *runs.Service, p *pibs.Service) *Service {
@@ -229,6 +241,19 @@ func (s *Service) Report(ctx context.Context, pib int64, pv *Preview) (Report, e
 	if r.Reward = s.next(last, n.Tick, pv); this.ok {
 		r.Reward = this.reward()
 	}
+	ss, err := s.seasons(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	if r.Finale, err = s.finale(ctx, pib, ss, last); err != nil {
+		return fail(err)
+	}
+	if r.Finale != nil {
+		r.Reward.Prize = r.Finale.Prize
+	}
+	if r.Pack, err = s.packOffer(ctx, pib, ss); err != nil {
+		return fail(err)
+	}
 	if n.Points > 0 {
 		r.You = &You{Points: n.Points, Tipped: n.Tipped}
 		if s.Standing != nil {
@@ -262,9 +287,9 @@ func (s *Service) Report(ctx context.Context, pib int64, pv *Preview) (Report, e
 	return r, nil
 }
 
-// Claim pays pib's reward for the latest tick: the claim and its gifts in one transaction, once
-// (ErrClaimed after). runs.ErrNoRun without a run, ErrNoTick before the first tick. pv (dev tools)
-// pays a previewed day.
+// Claim pays pib's reward for the latest tick: the claim and its gifts, with the prize of a season
+// that closed since their last claim, in one transaction, once (ErrClaimed after). runs.ErrNoRun
+// without a run, ErrNoTick before the first tick. pv (dev tools) pays a previewed day.
 func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, error) {
 	if _, err := s.runs.Current(ctx, pib); err != nil {
 		return Reward{}, err
@@ -280,6 +305,10 @@ func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, er
 			rank, title = &n, t
 		}
 	}
+	ss, err := s.seasons(ctx)
+	if err != nil {
+		return Reward{}, err
+	}
 	var r Reward
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		last, err := claimOf(ctx, tx, pib, tick, false)
@@ -287,6 +316,11 @@ func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, er
 			return err
 		}
 		r = s.next(last, tick, pv)
+		if x := news(ss, last); x != nil {
+			if r.Prize, err = s.prize(ctx, pib, *x); err != nil {
+				return err
+			}
+		}
 		var bonus, bqty *int
 		gifts := []Grant{r.Grant}
 		if r.Bonus != nil {
@@ -302,6 +336,13 @@ func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, er
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrClaimed
+		}
+		if p := r.Prize; p != nil && p.Species != 0 {
+			if err := giveMon(ctx, tx, pib, tick, p.Species); err != nil {
+				return err
+			}
+		} else if p != nil {
+			gifts = append(gifts, grant(p.Item, 1))
 		}
 		for _, g := range gifts {
 			if _, err := tx.Exec(ctx, "INSERT INTO gifts (pib_id, tick, item, qty) VALUES ($1, $2, $3, $4)", pib, tick, g.Item, g.Qty); err != nil {
@@ -340,7 +381,8 @@ func (s *Service) Reset(ctx context.Context, pib int64) error {
 
 // Pending is pib's gifts not delivered yet, oldest first.
 func (s *Service) Pending(ctx context.Context, pib int64) ([]Gift, error) {
-	rows, err := s.db.Query(ctx, "SELECT id, pib_id, item, qty FROM gifts WHERE pib_id = $1 AND delivered_at IS NULL ORDER BY id", pib)
+	rows, err := s.db.Query(ctx, `SELECT id, pib_id, item, qty, coalesce(species, 0), coalesce(level, 0) FROM gifts
+		WHERE pib_id = $1 AND delivered_at IS NULL ORDER BY id`, pib)
 	if err != nil {
 		return nil, fmt.Errorf("pending gifts: %w", err)
 	}

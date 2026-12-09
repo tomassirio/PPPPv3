@@ -2,6 +2,7 @@ package report
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -49,6 +50,21 @@ func (h Handlers) Claim(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, rw)
 }
 
+// Pick takes the Pib's Grand Champion pack, {"pack": "birds"}: the Pack; 409 once picked, 404 without one.
+func (h Handlers) Pick(w http.ResponseWriter, r *http.Request) {
+	var body struct{ Pack string }
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		web.Error(w, http.StatusBadRequest, "want {\"pack\": id}")
+		return
+	}
+	p, err := h.S.Pick(r.Context(), h.PibOf(r.Context()), body.Pack)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, p)
+}
+
 // Reset (dev tools) forgets the Pib's claim of the latest tick: the report plays again.
 func (h Handlers) Reset(w http.ResponseWriter, r *http.Request) {
 	if err := h.S.Reset(r.Context(), h.PibOf(r.Context())); err != nil {
@@ -60,9 +76,11 @@ func (h Handlers) Reset(w http.ResponseWriter, r *http.Request) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, ErrClaimed):
+	case errors.Is(err, ErrBadPack):
+		web.Error(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrClaimed), errors.Is(err, ErrPicked):
 		web.Error(w, http.StatusConflict, err.Error())
-	case errors.Is(err, ErrNoTick), errors.Is(err, runs.ErrNoRun):
+	case errors.Is(err, ErrNoTick), errors.Is(err, runs.ErrNoRun), errors.Is(err, ErrNoPack):
 		web.Error(w, http.StatusNotFound, err.Error())
 	default:
 		slog.Error("report", "err", err)

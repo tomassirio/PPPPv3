@@ -25,7 +25,8 @@ export type Progress = {
 	dexSeen: number;
 	dexOwned: number;
 	playSeconds: number;
-	party: { species: number; level: number; hp: number; maxHp: number; egg: boolean }[];
+	/** species is the game's internal index; dex the National Dex number. */
+	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean }[];
 	updatedAt: string;
 };
 export type Console = {

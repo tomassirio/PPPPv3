@@ -16,7 +16,7 @@
 	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
 	import { nextTitle, whereLine } from '#lib/score.ts';
-	import { claimed, direction, earnsHere, holderChip, lead, nearestAtRisk, stoodIn } from '#lib/turf.ts';
+	import { direction, earnsHere, holderChip, lead, mapShare, nearestAtRisk, stoodIn } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { onTile } from '#lib/ground.ts';
@@ -403,7 +403,8 @@
 				{/if}
 				{#if today}<span class="info-dim">Turf today <b class="num">{Math.round(today.used)}/{today.cap}</b></span>{/if}
 				{#if turf}
-					<span class="war-mini bar" style:--m={claimed(turf.held) ?? 50} role="img" aria-label="Hoenn war: Magma {turf.held.magma}, Aqua {turf.held.aqua}"></span>
+					{@const ms = mapShare(turf.share)}
+					<span class="war-mini bar share" style:--m={ms.magma} style:--a={ms.aqua} role="img" aria-label="Hoenn war, map share: {ms.text}"></span>
 				{/if}
 			</div>
 
@@ -431,6 +432,7 @@
 					<a class="s-row" href="/turf/{hereZone.id}">
 						<span class="holder-mark" data-side={chip.side} class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>
 						<b class="s-text">{hereZone.name}</b>
+						{#if hereZone.weight > 1}<span class="weight" data-side={chip.side}>×{hereZone.weight} map share</span>{/if}
 						{#if hereZone.magma + hereZone.aqua > 0}<span class="num"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
 						<span class="info-dim">You <b class="num">{share ? `${share.you}/${share.side}` : '…'}</b></span>
 					</a>
@@ -531,6 +533,7 @@
 					<a class="here-name" href="/turf/{hereZone.id}">{hereZone.name}</a>
 					<span class="holder-chip" data-side={chip.side} class:contested={chip.text === 'Contested'}>{chip.text}</span>
 				</div>
+				{#if hereZone.weight > 1}<p class="here-weight"><span class="weight" data-side={chip.side}>×{hereZone.weight} map share</span> worth {hereZone.weight} zones when the season closes</p>{/if}
 				{#if standing?.off}<p class="muted off-note">Not a turf zone · last in {hereZone.name}</p>{/if}
 				{#if hereZone.magma + hereZone.aqua > 0}
 					<div class="split-nums">
@@ -968,6 +971,11 @@
 		text-decoration: underline;
 	}
 	/* Off a turf zone: the last zone dimmed by colour, not opacity, so its text keeps AA contrast. */
+	.here-weight {
+		margin: 6px 0 0;
+		font-size: 0.8rem;
+		color: var(--text-2);
+	}
 	.here-card.off :is(.here-name, .split-nums span, .here-row, .here-row b, .earns li, .earns b) {
 		color: var(--muted);
 	}

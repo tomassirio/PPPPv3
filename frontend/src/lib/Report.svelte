@@ -2,8 +2,8 @@
 	// The daily report (4c): a full-screen overlay where Cinder (Magma) and Marlin (Aqua) read last
 	// night's tick, then hand over the day's reward. The bubble is a button: a tap, a click, Space or
 	// Enter advances (a native dialog: the game's keys ignore it). Skip is always there; Claim on the
-	// last line. Height from CSS dvh, never JS.
-	import { claimReward, type Report } from './api.ts';
+	// last line, after a Grand Champion's four pack buttons (4d). Height from CSS dvh, never JS.
+	import { claimReward, pickPack, type Report } from './api.ts';
 	import { hostName, lines, type Host } from './report.ts';
 	import { giftCard } from './alerts.ts';
 	import { live } from './live.svelte.ts';
@@ -13,6 +13,8 @@
 	const said = $derived(lines(report));
 	let i = $state(0);
 	let claiming = $state(false);
+	let picked = $state(''); // the pack picked here; a picked pack leaves the next report
+	let picking = $state(false);
 	let dialog: HTMLDialogElement | undefined = $state();
 	const line = $derived(said[i]);
 	const last = $derived(i === said.length - 1);
@@ -36,10 +38,24 @@
 			const w = await claimReward(preview);
 			live.bubble({ kind: 'gift', ...giftCard({ item: w.name, qty: w.qty }, false) });
 			if (w.bonus) live.bubble({ kind: 'gift', ...giftCard({ item: w.bonus.name, qty: w.bonus.qty }, false) });
+			if (w.prize) live.bubble({ kind: 'gift', ...giftCard({ item: w.prize.name, qty: 1, level: w.prize.level }, false) });
 		} catch {
 			// 409: claimed already (another tab): nothing to pay twice
 		}
 		close();
+	}
+
+	async function pick(id: string) {
+		if (picking) return;
+		picking = true;
+		try {
+			const p = await pickPack(id);
+			picked = p.id;
+			for (const m of p.mons) live.bubble({ kind: 'gift', ...giftCard({ item: m.name, qty: 1, level: 5 }, false) });
+		} catch {
+			picked = id; // 409: picked already (another tab)
+		}
+		picking = false;
 	}
 
 	// 10 × 10 pixel portraits, drawn here (no Nintendo art). A row per string; the salty face swaps
@@ -80,6 +96,16 @@
 			<span>{line.text}</span>
 			{#if !last}<small aria-hidden="true">▼</small>{/if}
 		</button>
+		{#if last && report.pack && !picked}
+			<div class="packs" role="group" aria-label="Grand Champion packs: pick one">
+				{#each report.pack.packs as p (p.id)}
+					<button type="button" class="pack" data-side={report.side} aria-disabled={picking} onclick={() => pick(p.id)}>
+						<b>{p.name}</b>
+						<small>{p.mons.map((m) => m.name).join(' · ')} · Lv 5</small>
+					</button>
+				{/each}
+			</div>
+		{/if}
 		<footer>
 			{#if line.href}<a class="button" href={line.href} onclick={close}>Open the map</a>{/if}
 			{#if last}
@@ -208,6 +234,32 @@
 	footer {
 		justify-content: flex-end;
 		min-height: 44px;
+	}
+	.packs {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+		gap: 8px;
+	}
+	.pack {
+		min-height: 64px;
+		padding: 10px 12px;
+		border-radius: 12px;
+		border: 2px solid var(--accent);
+		background: color-mix(in srgb, var(--accent) 14%, var(--raised));
+		color: var(--text);
+		text-align: left;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		cursor: pointer;
+	}
+	.pack b {
+		font-family: var(--font-label);
+		font-size: 12px;
+		color: var(--accent-tint);
+	}
+	.pack small {
+		color: var(--text-2);
 	}
 	.dots {
 		margin-right: auto;

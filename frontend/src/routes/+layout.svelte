@@ -8,7 +8,7 @@
 	import { gameName, initials, sideName } from '#lib/names.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { badge } from '#lib/alerts.ts';
-	import { claimed, countdown } from '#lib/turf.ts';
+	import { countdown, mapShare, seasonBanner } from '#lib/turf.ts';
 	import AlertBubbles from '#lib/AlertBubbles.svelte';
 	import Report from '#lib/Report.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
@@ -81,7 +81,8 @@
 		reportChecked = true;
 		untrack(() => loadReport(true));
 	});
-	const magmaShare = $derived(turf ? (claimed(turf.held) ?? 50) : 50);
+	// The war bar is map share (4d): Magma's fill from the left, Aqua's from the right, nobody's between.
+	const ms = $derived(turf ? mapShare(turf.share) : null);
 	const mainNav = [
 		{ href: '/play', label: 'Play', d: icons.play },
 		{ href: '/turf', label: 'Turf', d: icons.turf },
@@ -164,11 +165,11 @@
 			<button class="burger" aria-label="Menu" onclick={() => menu?.showModal()}>{@render icon(icons.menu)}</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
-			{#if playing && turf}
-				<a class="mini-war" href="/turf" aria-label="Hoenn war: Magma {turf.held.magma}, Aqua {turf.held.aqua}">
-					<span class="war-m num">{turf.held.magma}</span>
-					<span class="war-track"><span class="war-fill" style:width="{magmaShare}%"></span></span>
-					<span class="war-a num">{turf.held.aqua}</span>
+			{#if playing && turf && ms}
+				<a class="mini-war" href="/turf" aria-label="Hoenn war, map share: {ms.text}">
+					<span class="war-m num">{ms.magma}%</span>
+					<span class="war-track"><span class="war-fill" style:width="{ms.magma}%"></span><span class="war-fill a" style:width="{ms.aqua}%"></span></span>
+					<span class="war-a num">{ms.aqua}%</span>
 				</a>
 				<span class="grow"></span>
 			{/if}
@@ -221,13 +222,13 @@
 		</dialog>
 
 		<div class="content">
-			{#if turf}
+			{#if turf && ms}
 				<div class="war-strip">
-					<a class="war-pill" href="/turf" aria-label="Hoenn Turf War status">
-						<span class="war-label label">Hoenn War</span>
-						<span class="war-m num">Magma {turf.held.magma}</span>
-						<span class="war-track"><span class="war-fill" style:width="{magmaShare}%"></span></span>
-						<span class="war-a num">{turf.held.aqua} Aqua</span>
+					<a class="war-pill" href="/turf" aria-label="Hoenn Turf War, map share: {ms.text}">
+						<span class="war-label label" class:season={!!turf.season}>{turf.season ? seasonBanner(turf.season, now) : 'Hoenn War'}</span>
+						<span class="war-m num">Magma {ms.magma}%</span>
+						<span class="war-track"><span class="war-fill" style:width="{ms.magma}%"></span><span class="war-fill a" style:width="{ms.aqua}%"></span></span>
+						<span class="war-a num">{ms.aqua}% Aqua</span>
 						<span class="war-tick">{countdown(turf.nextTick, now)}</span>
 					</a>
 				</div>
@@ -457,10 +458,12 @@
 		color: var(--aqua-tint);
 	}
 	.war-track {
+		display: flex;
+		justify-content: space-between;
 		width: 84px;
 		height: 6px;
 		border-radius: 999px;
-		background: var(--aqua);
+		background: var(--border);
 		overflow: hidden;
 	}
 	.war-fill {
@@ -468,6 +471,9 @@
 		height: 100%;
 		background: var(--magma);
 		transition: width 300ms ease;
+	}
+	.war-fill.a {
+		background: var(--aqua);
 	}
 	.war-tick {
 		font-family: var(--font-label);
@@ -528,9 +534,22 @@
 			position: static;
 			padding: 6px 10px;
 		}
-		.war-label,
+		.war-label:not(.season),
 		.war-tick {
 			display: none;
+		}
+		.war-pill:has(.season) {
+			flex-wrap: wrap;
+			justify-content: center;
+			height: auto;
+			padding: 4px 0.85rem;
+			row-gap: 2px;
+		}
+		.war-label.season {
+			flex-basis: 100%;
+			text-align: center;
+			padding-right: 0;
+			border-right: 0;
 		}
 	}
 

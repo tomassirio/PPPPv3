@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
 	import { grid, townCells, W, H } from '#lib/hoenn.ts';
-	import { countdown, claimed, weatherMark, sparkline, trend, zoneRows, type ZoneFilter } from '#lib/turf.ts';
+	import { countdown, mapShare, seasonBanner, weatherMark, weightPill, sparkline, trend, zoneRows, type ZoneFilter } from '#lib/turf.ts';
 	import { sideName } from '#lib/names.ts';
 	import { centreOf, turfOpacity } from '#lib/marks.ts';
 	import { ago } from '#lib/ground.ts';
@@ -38,7 +38,14 @@
 		return { cls: `cell${z?.holder ? '' : ' nobody'}${home}`, side: z?.holder ?? undefined };
 	};
 	let pic = $state(false); // the region map loaded: draw the war over it
-	const share = $derived(turf ? claimed(turf.held) : null);
+	const ms = $derived(turf ? mapShare(turf.share) : null);
+	// The weight pills (4d): every zone of ×2 and up, at its middle cell, in its holder's colour.
+	const pills = $derived(
+		(turf?.zones ?? []).flatMap((z) => {
+			const c = weightPill(z) && centreOf(z.id);
+			return c ? [{ z, c, text: weightPill(z), side: z.contested ? undefined : (z.holder ?? undefined) }] : [];
+		})
+	);
 	// Footprints are the enemy's: drawn in their colour.
 	const enemy = $derived(live.hello?.me.side === 'magma' ? 'aqua' : live.hello?.me.side === 'aqua' ? 'magma' : null);
 	const prints = $derived(
@@ -78,7 +85,9 @@
 	{#if turf}
 		<header>
 			<div class="title">
-				<p class="label">WEEK {weekNo} · NEXT COUNT IN {countdown(turf.nextTick, now).toUpperCase()}</p>
+				<p class="label">
+					{turf.season ? seasonBanner(turf.season, now).toUpperCase() : `WEEK ${weekNo}`} · NEXT COUNT IN {countdown(turf.nextTick, now).toUpperCase()}
+				</p>
 				<h1>Who owns Hoenn?</h1>
 			</div>
 			<p class="legend">
@@ -113,6 +122,9 @@
 							<span class="foot" data-side={enemy} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%" style:opacity={p.o} title="seen {ago(p.at, now)}"><i></i><i></i></span>
 						{/each}
 					{/if}
+					{#each pills as p (p.z.id)}
+						<span class="weight pill w{p.z.weight}" data-side={p.side} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">{p.text}</span>
+					{/each}
 					{#each townCells as t (t.id)}
 						{@const l = townLabel(t.id)}
 						{@const flip = t.x > W - 6}
@@ -143,16 +155,32 @@
 			</div>
 			<div class="col">
 				<section class="win">
-					{#if share === null}
+					{#if !ms || ms.magma + ms.aqua === 0}
 						<p>Nobody holds a zone yet.</p>
 					{:else}
-						<div class="score"><span class="num m">{share}%</span><span class="label">OF CLAIMED LAND</span><span class="num a">{100 - share}%</span></div>
-						<span class="bar" style:--m={share}></span>
+						<div class="score"><span class="num m">{ms.magma}%</span><span class="label">MAP SHARE</span><span class="num a">{ms.aqua}%</span></div>
+						<span class="bar share" style:--m={ms.magma} style:--a={ms.aqua}></span>
 					{/if}
 					<p class="small">
-						{contested} contested · {untouched} nobody has reached · weeks: Magma {turf.weeks.magma}, Aqua {turf.weeks.aqua}{#if turf.weeks.draw}, {turf.weeks.draw} drawn{/if}
+						{contested} contested · {untouched} nobody has reached · {turf.season ? 'seasons' : 'weeks'}: Magma {turf.weeks.magma}, Aqua {turf.weeks.aqua}{#if turf.weeks.draw}, {turf.weeks.draw} drawn{/if}
 					</p>
 				</section>
+
+				{#if turf.champions.length}
+					<section class="win champions">
+						<h2>Past champions</h2>
+						<ol>
+							{#each turf.champions as c (c.n)}
+								<li>
+									<span class="label">SEASON {c.n}</span>
+									{#if c.winner}<b class="ink" data-side={c.winner}>{c.winner === 'magma' ? 'Magma' : 'Aqua'}</b>{:else}<b>Draw</b>{/if}
+									<span class="num muted">{Math.round(c.share.magma * 100)}% · {Math.round(c.share.aqua * 100)}%</span>
+									{#if c.grand}<span class="chip" data-side={c.grand === 'both' ? undefined : c.grand}>Grand Champion{c.grand === 'both' ? 's: both' : ''}</span>{/if}
+								</li>
+							{/each}
+						</ol>
+					</section>
+				{/if}
 
 				<section class="win">
 					<h2>All zones <small class="muted">{turf.zones.length} zones</small></h2>
@@ -171,6 +199,7 @@
 								<tr>
 									<td>
 										<a href="/turf/{z.id}">{z.name}</a>
+										{#if z.weight > 1}<span class="weight" data-side={z.contested ? undefined : (z.holder ?? undefined)}>×{z.weight}</span>{/if}
 										{#if enemy && seen[z.id]}<small class="muted">{sideName[enemy]} seen {ago(seen[z.id], now)}</small>{/if}
 									</td>
 									<td>
@@ -201,7 +230,10 @@
 						<li>Magma ×1.15 on land, Aqua ×1.3 at sea</li>
 						<li>☀︎ Magma's drought and ☂︎ Aqua's rain: a zone's holder sets its weather in the games</li>
 					</ul>
-					<p class="muted">The map is recounted every night. Sunday's count wins the week.</p>
+					<p class="muted">
+						{#if turf.season}The map is recounted every night. A season is a week: its last count, by map share (a town or
+							a landmark is worth ×2 to ×5), wins it, then the map starts empty.{:else}The map is recounted every night. Sunday's count wins the week.{/if}
+					</p>
 				</details>
 			</div>
 		</div>
@@ -476,6 +508,38 @@
 	}
 	.foot[data-side='aqua'] {
 		--c: var(--aqua);
+	}
+	/* Weight pills: ×2 small, ×3 bigger, ×5 the biggest. */
+	.pill {
+		position: absolute;
+		translate: -50% -50%;
+		pointer-events: none;
+		z-index: 1;
+		font-size: 9px;
+		box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+	}
+	.pill.w3 {
+		font-size: 11px;
+		padding: 1px 7px;
+	}
+	.pill.w5 {
+		font-size: 14px;
+		padding: 2px 9px;
+		font-weight: 700;
+	}
+	.champions ol {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.champions li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 10px;
 	}
 	.town {
 		position: absolute;

@@ -71,6 +71,7 @@
 			<div class="title">
 				<h1>{z.name}</h1>
 				<span class="chip {state === 'nobody' ? '' : state}">{chip[state]}</span>
+				<span class="weight" data-side={z.contested ? undefined : (z.holder ?? undefined)}>×{z.weight} map share</span>
 			</div>
 		</header>
 

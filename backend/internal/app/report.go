@@ -98,14 +98,7 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 			slog.Error("gifts: run", "run", run, "err", err)
 			return
 		}
-		gs, err := re.Pending(ctx, r.PibID)
-		if err != nil || len(gs) == 0 {
-			if err != nil {
-				slog.Error("gifts", "pib", r.PibID, "err", err)
-			}
-			return
-		}
-		mu.Lock()
+		mu.Lock() // before Pending: a list read while another delivery runs may hold a gift it lands
 		if busy[r.PibID] {
 			mu.Unlock()
 			return
@@ -117,6 +110,11 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 			delete(busy, r.PibID)
 			mu.Unlock()
 		}()
+		gs, err := re.Pending(ctx, r.PibID)
+		if err != nil {
+			slog.Error("gifts", "pib", r.PibID, "err", err)
+			return
+		}
 		for _, g := range gs {
 			msg := map[string]any{"t": "gift", "item": report.ItemName(g.Item), "qty": g.Qty}
 			err := gift(r.PibID, g.Item, g.Qty)

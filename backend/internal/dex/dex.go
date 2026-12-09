@@ -320,7 +320,7 @@ func (s *Service) FirstsBetween(ctx context.Context, from, to time.Time) ([]Firs
 			return nil, fmt.Errorf("firsts: %w", err)
 		}
 		r, err := s.runs.Current(ctx, out[i].Pib)
-		if err != nil {
+		if err != nil && !errors.Is(err, runs.ErrNoRun) { // archived since: no side, still the first
 			return nil, fmt.Errorf("firsts: %w", err)
 		}
 		out[i].Name, out[i].Side = p.Name, r.Side

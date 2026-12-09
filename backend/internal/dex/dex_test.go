@@ -139,6 +139,16 @@ func TestRecordAndList(t *testing.T) {
 	if fs, err := w.s.FirstsBetween(ctx, t0.Add(-time.Hour), t0.Add(time.Hour)); err != nil || len(fs) != 0 {
 		t.Fatalf("firsts around Bulbasaur = %+v %v", fs, err)
 	}
+	// b's run archived since: still the first, with no side.
+	if _, err := w.db.Exec(ctx, "UPDATE runs SET active = false WHERE id = $1", w.runs["b"].ID); err != nil {
+		t.Fatal(err)
+	}
+	if fs, err := w.s.FirstsBetween(ctx, absolAt.Add(-time.Hour), absolAt.Add(time.Hour)); err != nil || len(fs) != 1 || fs[0].Side != "" {
+		t.Fatalf("firsts of an archived run = %+v %v", fs, err)
+	}
+	if _, err := w.db.Exec(ctx, "UPDATE runs SET active = true WHERE id = $1", w.runs["b"].ID); err != nil {
+		t.Fatal(err)
+	}
 	// c's first report, then a torn one: 11 new species at once is dropped.
 	w.record(t, "c", set(1), set(1))
 	w.record(t, "c", set(1), set(1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13, 14))

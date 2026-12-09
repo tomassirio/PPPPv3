@@ -352,21 +352,15 @@
 	.more[aria-expanded='true'] {
 		opacity: 1;
 	}
+	/* In the flow under the line's words, so the list's edge never clips it. */
 	.menu {
-		position: absolute;
-		top: 24px;
-		right: 0;
-		z-index: 2;
-		padding: 4px;
-		border-radius: 10px;
-		background: var(--raised);
-		border: 1px solid var(--border);
-		box-shadow: 0 8px 20px rgb(0 0 0 / 0.45);
+		display: flex;
+		justify-content: flex-end;
+		margin-top: 4px;
 	}
 	.menu button {
-		min-height: 36px;
-		border: 0;
-		background: transparent;
+		border-color: var(--border);
+		background: var(--raised);
 		color: var(--alert);
 		font-size: 14px;
 	}

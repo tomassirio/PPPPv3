@@ -25,7 +25,12 @@
 		dialog?.close();
 	}
 
+	// Focus on whatever ends the report: a disabled bubble drops focus to the body, where the game's
+	// keys listen (input.ts ignores only keys inside the dialog).
+	const focus = (el: HTMLElement) => el.focus();
+
 	async function claim() {
+		if (claiming) return; // not disabled: that too would drop focus to the game
 		claiming = true;
 		try {
 			const w = await claimReward(preview);
@@ -79,10 +84,9 @@
 			{#if line.href}<a class="button" href={line.href} onclick={close}>Open the map</a>{/if}
 			{#if last}
 				{#if report.reward.claimed}
-					<button type="button" class="button" onclick={close}>Claimed. See you tomorrow</button>
+					<button type="button" class="button" onclick={close} {@attach focus}>Claimed. See you tomorrow</button>
 				{:else}
-					<!-- svelte-ignore a11y_autofocus -->
-					<button type="button" class="button primary" autofocus disabled={claiming} onclick={claim}>Claim</button>
+					<button type="button" class="button primary" aria-disabled={claiming} onclick={claim} {@attach focus}>Claim</button>
 				{/if}
 			{/if}
 			<span class="dots" aria-hidden="true">{i + 1} / {said.length}</span>

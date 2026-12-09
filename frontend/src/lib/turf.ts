@@ -38,7 +38,7 @@ export function lead(z: Pick<Zone, 'magma' | 'aqua'>): { side: Side | null; text
 /** Each side's map share as whole percents (the rest is nobody's): "Magma 46% · Aqua 41%". */
 export function mapShare(share: Record<Side, number>): { magma: number; aqua: number; text: string } {
 	const magma = Math.round(share.magma * 100);
-	const aqua = Math.round(share.aqua * 100);
+	const aqua = Math.min(Math.round(share.aqua * 100), 100 - magma); // two halves rounded up never pass 100
 	return { magma, aqua, text: `Magma ${magma}% · Aqua ${aqua}%` };
 }
 

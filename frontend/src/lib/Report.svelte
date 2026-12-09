@@ -3,6 +3,7 @@
 	// night's tick, then hand over the day's reward. The bubble is a button: a tap, a click, Space or
 	// Enter advances (a native dialog: the game's keys ignore it). Skip is always there; Claim on the
 	// last line, after a Grand Champion's four pack buttons (4d). Height from CSS dvh, never JS.
+	import { tick } from 'svelte';
 	import { claimReward, pickPack, type Report } from './api.ts';
 	import { hostName, lines, type Host } from './report.ts';
 	import { giftCard } from './alerts.ts';
@@ -56,6 +57,8 @@
 			picked = id; // 409: picked already (another tab)
 		}
 		picking = false;
+		await tick(); // the pack buttons are gone: focus the footer's button, not the body (the game's keys)
+		dialog?.querySelector<HTMLElement>('footer .button')?.focus();
 	}
 
 	// 10 × 10 pixel portraits, drawn here (no Nintendo art). A row per string; the salty face swaps

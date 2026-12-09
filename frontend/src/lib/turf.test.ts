@@ -123,6 +123,7 @@ test('needs: contested against us, then closest to flipping, then the nearest un
 
 test('map share, weight pills and the season banner', () => {
 	assert.deepEqual(mapShare({ magma: 0.463, aqua: 0.41 }), { magma: 46, aqua: 41, text: 'Magma 46% · Aqua 41%' });
+	assert.deepEqual(mapShare({ magma: 0.305, aqua: 0.695 }), { magma: 31, aqua: 69, text: 'Magma 31% · Aqua 69%' });
 	assert.equal(weightPill({ weight: 1 }), '');
 	assert.equal(weightPill({ weight: 3 }), '×3');
 	const s = { n: 3, from: '2026-12-28T03:00:00Z', to: '2027-01-04T03:00:00Z' };

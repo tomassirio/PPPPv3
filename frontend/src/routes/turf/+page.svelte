@@ -123,7 +123,7 @@
 						{/each}
 					{/if}
 					{#each pills as p (p.z.id)}
-						<span class="weight pill w{p.z.weight}" data-side={p.side} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">{p.text}</span>
+						<span class="weight pill w{p.z.weight}" class:edge={p.c.x > W - 3} data-side={p.side} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">{p.text}</span>
 					{/each}
 					{#each townCells as t (t.id)}
 						{@const l = townLabel(t.id)}
@@ -517,6 +517,9 @@
 		z-index: 1;
 		font-size: 9px;
 		box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+	}
+	.pill.edge {
+		translate: -100% -50%; /* Ever Grande's middle is the map's last column: keep the pill inside */
 	}
 	.pill.w3 {
 		font-size: 11px;

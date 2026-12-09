@@ -109,6 +109,9 @@ test('a draw has its own lines; a Grand Champion and the pack', () => {
 	assert.ok(fin.some((l) => /A draw!/.test(l.text)));
 	assert.ok(fin.every((l) => !l.salty));
 	assert.ok(fin.some((l) => l.text === 'Your prize: a Master Ball.'));
+	// Past the cycle with no new one, a draw pays nothing and says so.
+	const bare = lines(report({ finale: { season: season({ winner: '', prized: false }), mvp: {}, prize: null } }));
+	assert.ok(bare.every((l) => !/Master Ball/.test(l.text)));
 	const grand = lines(
 		report({
 			finale: { season: season({ n: 5, pos: 5, grand: 'aqua', winner: 'aqua' }), mvp: {}, prize: null },

@@ -83,7 +83,7 @@ export function lines(r: Report): Said[] {
 			sayF(other(won), pick([`Hmph. Enjoy the crown while it lasts.`, `Fine. Season ${s.n + 1} is ours.`], 8));
 		} else {
 			sayF('magma', `A draw! Nobody takes Season ${s.n}.`);
-			sayF('aqua', `Dead even. A Master Ball for everyone who fought.`);
+			sayF('aqua', s.prized ? 'Dead even. A Master Ball for everyone who fought.' : 'Dead even. The map is all we fought for this time.');
 		}
 		if (s.grand === 'both') sayF(first, 'And that closes the cycle: Magma and Aqua share the Grand Champion crown!');
 		else if (s.grand) sayF(s.grand, `And that closes the cycle: ${sideWord[s.grand]} is Grand Champion!`);

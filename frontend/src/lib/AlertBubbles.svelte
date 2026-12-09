@@ -16,7 +16,8 @@
 		points: icons.turf,
 		stain: icons.bell,
 		title: icons.scores,
-		dex: icons.dex
+		dex: icons.dex,
+		gift: icons.gift
 	};
 </script>
 

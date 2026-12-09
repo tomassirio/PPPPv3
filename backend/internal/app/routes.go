@@ -16,6 +16,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
+	"github.com/tomassirio/PPPPv3/backend/internal/report"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
@@ -45,6 +46,7 @@ type handlers struct {
 	chat   chat.Handlers
 	me     pibs.Handlers
 	alerts alerts.Handlers
+	report report.Handlers
 	system system
 
 	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
@@ -94,6 +96,10 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/trainers/{pib}", h.score.Card)          // a trainer card
 	signedIn("GET /api/v1/trainers/{pib}/points", h.score.Points) // ?before=<award id>: 20 older Recent points
 
+	// The daily report (?day=N&streak=S previews a reward with PPPP_DEV_TOOLS)
+	signedIn("GET /api/v1/report", h.report.Report)       // the latest tick's facts and reward; 404 before the first tick
+	signedIn("POST /api/v1/report/claim", h.report.Claim) // the reward into the PC's queue; 409 once claimed
+
 	// The Pibs' Pokédex
 	signedIn("GET /api/v1/dex", h.dex.List)                 // every species, the firsts, the top first catchers
 	signedIn("GET /api/v1/dex/{n}", h.dex.Card)             // one species by National Dex number
@@ -129,6 +135,7 @@ func routes(h handlers) *http.ServeMux {
 	if h.devTools {
 		signedIn("POST /api/v1/dev/ghosts", h.ground.AddBot) // {game, gender, side, group, num, x, y, gait, walk}
 		signedIn("DELETE /api/v1/dev/ghosts", h.ground.ClearBots)
+		signedIn("DELETE /api/v1/dev/report", h.report.Reset) // the latest tick's claim forgotten: the report plays again
 	}
 
 	// Chat (sending is HTTP; lines arrive on /ws/live)

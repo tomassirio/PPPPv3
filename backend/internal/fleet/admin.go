@@ -21,6 +21,8 @@ type (
 var (
 	ErrNotRunning = worker.ErrNotRunning
 	ErrNoSnapshot = worker.ErrNoSnapshot
+	ErrNotNow     = worker.ErrNotNow
+	ErrPCFull     = worker.ErrPCFull
 )
 
 // List is every console on every worker, by Pib, with the brain's viewers.
@@ -123,6 +125,10 @@ func (l *link) ask(pib int64, a worker.AdminAsk, out any) error {
 		return ErrNotRunning
 	case ErrNoSnapshot.Error():
 		return ErrNoSnapshot
+	case ErrNotNow.Error():
+		return ErrNotNow
+	case ErrPCFull.Error():
+		return ErrPCFull
 	default:
 		return errors.New(ans.Err)
 	}
@@ -142,4 +148,17 @@ func (f *Fleet) End(pib int64) error {
 		return nil
 	}
 	return c.l.ask(pib, worker.AdminAsk{Op: "end"}, nil)
+}
+
+// Gift puts qty of item into the PC of the Pib's console on its worker (worker.Fleet.Gift):
+// ErrNotRunning when it is not placed, ErrNotNow or ErrPCFull from the worker. It waits for the
+// worker's answer: never call it on a link's read loop.
+func (f *Fleet) Gift(pib int64, item, qty uint16) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "gift", Item: item, Qty: qty}, nil)
 }

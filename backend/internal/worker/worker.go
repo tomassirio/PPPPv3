@@ -120,7 +120,7 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	v := &Viewer{C: ch, ch: ch, c: c}
 	c.mu.Lock()
 	c.viewers[v] = true
-	if c.paused && !c.holding { // a turfWeather hold resumes it when done
+	if c.paused && !c.holding { // a hold resumes it when done
 		c.sendLocked(wire.Resume, nil) // under c.mu: a hold's Pause cannot slip in before it
 	}
 	c.paused = false
@@ -200,7 +200,7 @@ type console struct {
 	viewers    map[*Viewer]bool
 	alone      time.Time // since when it has had no viewer
 	paused     bool
-	holding    bool // turfWeather paused it for a write (see unhold)
+	holding    bool // a hold paused it for a write (see hold, unhold)
 	keys       uint16
 	pressed    time.Time // the last key down, for active
 	conn       net.Conn  // nil while (re)starting
@@ -209,6 +209,7 @@ type console struct {
 	crashes    []time.Time // the supervisor's, in the last minute when written
 	restarting bool        // an admin killed the process: not a crash
 
+	hmu    sync.Mutex // one hold at a time; taken before c.mu, never under it
 	wmu    sync.Mutex // one writer at a time on conn
 	states chan []byte
 	pmu    sync.Mutex // one Peek at a time; taken before c.mu, never under it

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
@@ -9,6 +10,7 @@
 	import { badge } from '#lib/alerts.ts';
 	import { claimed, countdown } from '#lib/turf.ts';
 	import AlertBubbles from '#lib/AlertBubbles.svelte';
+	import Report from '#lib/Report.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
 
 	let { children } = $props();
@@ -46,6 +48,38 @@
 			clearInterval(refresh);
 			clearInterval(tick);
 		};
+	});
+	// The daily report: once per tab, the first time the latest tick is unclaimed it plays by itself;
+	// the menu's "Today's report" replays it. In a dev build, ?day=7&streak=7 on the page previews a
+	// calendar day (the brain honours it only with PPPP_DEV_TOOLS).
+	let daily = $state<brain.Report | null>(null);
+	let showReport = $state(false);
+	let reportChecked = false;
+	const preview = $derived(
+		import.meta.env.DEV && page.url.searchParams.has('day')
+			? `?day=${page.url.searchParams.get('day')}&streak=${page.url.searchParams.get('streak') ?? 1}`
+			: ''
+	);
+	function loadReport(auto: boolean) {
+		menu?.close();
+		if (meMenu) meMenu.open = false;
+		brain.report(preview).then(
+			(r) => {
+				daily = r;
+				// Skipped once, it waits in the menu until the next tick instead of playing on every load.
+				showReport = !!r && (!auto || (!r.reward.claimed && localStorage.getItem('report-seen') !== String(r.tick)));
+			},
+			() => {}
+		);
+	}
+	async function resetReport() {
+		await brain.resetReport().catch(() => {});
+		loadReport(false);
+	}
+	$effect(() => {
+		if (!pib || reportChecked) return;
+		reportChecked = true;
+		untrack(() => loadReport(true));
 	});
 	const magmaShare = $derived(turf ? (claimed(turf.held) ?? 50) : 50);
 	const mainNav = [
@@ -117,6 +151,8 @@
 						</div>
 						<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
 						<a href="/settings">{@render icon(icons.settings)}Settings</a>
+						<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
+						{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
 						<hr />
 						<button onclick={signOut}>{@render icon(icons.signOut)}Sign out</button>
 					</div>
@@ -160,6 +196,10 @@
 				<nav class="rows" aria-label="Main">
 					{@render railLinks([...mainNav, ...utilNav])}
 				</nav>
+				<div class="rows">
+					<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
+					{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
+				</div>
 				{#if handheld.play}
 					{@const p = handheld.play}
 					<div class="rows">
@@ -195,6 +235,7 @@
 			{@render children()}
 		</div>
 		<AlertBubbles />
+		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
 	</div>
 {/if}
 

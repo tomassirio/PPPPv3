@@ -12,6 +12,8 @@ export const icons = {
 	signOut: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
 	menu: 'M4 7h16M4 12h16M4 17h16',
 	close: 'M6 6l12 12M18 6L6 18',
+	gift: 'M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-2-4-6-4-6-1.5S9 7 12 7zM12 7c2-4 6-4 6-1.5S15 7 12 7z',
+	report: 'M4 5h13v14H6a2 2 0 0 1-2-2V5zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5',
 	chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
 	fast: 'M4 6l7 6-7 6zM13 6l7 6-7 6z',
 	sound: 'M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12',

@@ -1,8 +1,8 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, type Alert, type Del, type DexFirst, type Ground, type Hello, type Here, type Line } from './api.ts';
-import { bubblesOn, card, stack, type Bubble } from './alerts.ts';
+import { alerts, liveSocket, type Alert, type Del, type DexFirst, type GiftNews, type Ground, type Hello, type Here, type Line } from './api.ts';
+import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { mergeGround } from './ground.ts';
 
@@ -90,6 +90,9 @@ class Live {
 				const f: DexFirst = m; // everyone hears it; no alert row
 				this.dexFirsts++;
 				this.bubble({ kind: 'dex', title: firstLine(f), line: '', action: 'Open Dex', href: `/dex?n=${f.species}`, side: f.side });
+			} else if (m?.t === 'gift') {
+				const g: GiftNews = m; // a claimed reward landed in your PC, or waits for room
+				this.bubble({ kind: 'gift', ...giftCard(g, !g.full) });
 			}
 		};
 		ws.onclose = () => {

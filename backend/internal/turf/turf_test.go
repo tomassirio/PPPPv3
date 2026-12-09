@@ -2,6 +2,7 @@ package turf_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -585,5 +586,64 @@ func TestFeedAndWeek(t *testing.T) {
 	}
 	if aqua, _ := s.Feed(ctx, "", runs.Aqua, 0); aqua[0].Zone != "route-103" {
 		t.Errorf("aqua's feed starts %+v", aqua[0])
+	}
+}
+
+func TestNight(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	if _, err := s.Night(ctx, 1, runs.Magma); !errors.Is(err, turf.ErrNoTick) {
+		t.Fatalf("before any tick: %v", err)
+	}
+	cami, cr := player(t, db, "cami", runs.Magma)
+	jo, jr := player(t, db, "jo", runs.Aqua)
+	// Monday's tick, as if it ran: Magma held Route 101 and 103, Aqua Route 102.
+	mon, tue := ams(2026, 11, 30, 21, 0), ams(2026, 12, 1, 21, 0)
+	if _, err := db.Exec(ctx, "INSERT INTO ticks (at) VALUES ($1)", mon); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO zone_days (zone, tick, magma, aqua, holder) VALUES
+		('route-101', $1, 10, 0, 'magma'), ('route-102', $1, 0, 5, 'aqua'), ('route-103', $1, 6, 4, 'magma')`, mon); err != nil {
+		t.Fatal(err)
+	}
+	add(t, db, cami, cr, runs.Magma, "route-102", 20, tue.Add(-time.Hour)) // Cami tips Route 102
+	add(t, db, jo, jr, runs.Aqua, "route-101", 30, tue.Add(-time.Hour))    // Jo takes Route 101
+	add(t, db, cami, cr, runs.Aqua, "route-101", 1, tue.Add(-time.Hour))   // Cami's blackout: Aqua's ink, not her night
+	s.Now = func() time.Time { return tue.Add(time.Minute) }
+	if err := s.RunDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := s.Night(ctx, cami, runs.Magma)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// After decay: Route 101 8.5/31 Aqua's, Route 102 20/4.25 Magma's, Route 103 5.1/3.4 Magma's.
+	spots := func(ss []turf.Spot) (ids []string) {
+		for _, s := range ss {
+			ids = append(ids, s.ID)
+		}
+		return
+	}
+	for _, c := range []struct{ name, got, want string }{
+		{"tick", fmt.Sprint(n.Tick.Equal(tue), n.Prev.Equal(mon)), "true true"},
+		{"held", fmt.Sprint(n.Held), "map[aqua:1 magma:2]"},
+		{"flips", fmt.Sprint(n.Flips), "[{route-101 Route 101 magma aqua} {route-102 Route 102 aqua magma}]"},
+		{"closest", n.Closest.ID, "route-103"},
+		{"week", string(n.WeekLeader), "aqua"},
+		{"points", fmt.Sprint(n.Points, n.Tipped), "20 [Route 102]"},
+		{"mvp", fmt.Sprintf("%s %v %s %v", n.MVP[runs.Magma].Name, n.MVP[runs.Magma].Points, n.MVP[runs.Aqua].Name, n.MVP[runs.Aqua].Points), "cami 20 jo 30"},
+		{"weather", fmt.Sprint(n.Weather), "map[rain:1 sun:2]"},
+		{"at risk", fmt.Sprint(spots(n.AtRisk)), "[route-103 route-102]"},
+		{"need you", fmt.Sprint(spots(n.NeedYou)), "[route-101]"},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %s, want %s", c.name, c.got, c.want)
+		}
+	}
+	// Jo's night, Aqua's view: she tipped Route 101; Magma's two zones are hers to take.
+	n, err = s.Night(ctx, jo, runs.Aqua)
+	if err != nil || n.Points != 30 || fmt.Sprint(n.Tipped) != "[Route 101]" || fmt.Sprint(spots(n.NeedYou)) != "[route-103 route-102]" {
+		t.Fatalf("jo's night = %+v %v", n, err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -156,6 +157,14 @@ func TestOnSide(t *testing.T) {
 	}
 	if old, err := s.Archived(ctx); err != nil || len(old) != 1 || old[0].PibID != a.ID || old[0].Active {
 		t.Fatalf("archived = %+v %v", old, err)
+	}
+	// Joined: active runs by when they started; a's archived run is not a newcomer.
+	if _, err := db.Exec(ctx, "UPDATE runs SET started_at = '2026-12-01T12:00:00Z' WHERE pib_id = $1", c.ID); err != nil {
+		t.Fatal(err)
+	}
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	if got, err := s.Joined(ctx, from, from.Add(24*time.Hour)); err != nil || len(got) != 1 || got[0].PibID != c.ID || got[0].Side != runs.Magma {
+		t.Fatalf("joined = %+v %v", got, err)
 	}
 }
 

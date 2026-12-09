@@ -10,10 +10,18 @@ export const badge = (n: number) => (n <= 0 ? '' : n > 9 ? '9+' : String(n));
 export type Card = { title: string; line: string; action: string; href: string | null; side?: Side };
 
 /** A bubble on screen (canvas SlateNotifyDesk): an alert, a new title (to the trainer card), a
- * server-first catch (to the Pokédex), an earnings toast (points, over the game) or a chat line
- * that pinged you (line, over the game). key: unique in the tab; lineId: a chat line's, so a delete
- * drops it. */
-export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line'; lineId?: number };
+ * server-first catch (to the Pokédex), an earnings toast (points, over the game), a chat line
+ * that pinged you (line, over the game) or a daily reward on its way to or in your PC (gift). key:
+ * unique in the tab; lineId: a chat line's, so a delete drops it. */
+export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift'; lineId?: number };
+
+/** A gift's bubble: claimed (on its way), landed in the PC, or waiting for room there. */
+export function giftCard(g: { item: string; qty: number; full?: boolean }, landed: boolean): Card {
+	const what = `${g.qty}× ${g.item}`;
+	if (g.full) return { title: 'PC full, make room', line: `${what} waits for a free slot in your PC.`, action: '', href: null };
+	if (landed) return { title: `${what} in your PC`, line: 'Withdraw it from any PC. Save the game to keep it.', action: '', href: null };
+	return { title: `${what} on its way`, line: 'It lands in your PC the next time you walk the overworld.', action: '', href: null };
+}
 
 /** Every bubble on screen with a new one: newest on top, at most max in total. A points toast only
  * replaces another points toast, so earnings never push an alert off the screen. */

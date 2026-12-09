@@ -38,7 +38,7 @@ const (
 	Dropped    Kind = 'D' // worker → brain: the worker stopped watching; payload: why, for the player (may be empty)
 	Progress   Kind = 'g' // worker → brain: {run, snapshot, events} JSON, pib 0
 	Where      Kind = 'X' // worker → brain: {Run, Where} JSON (worker.Where), pib: the console's; while watched
-	Admin      Kind = 'Z' // brain → worker: {op, run, stamp} JSON (op: list, restart, snapshots, restore, end)
+	Admin      Kind = 'Z' // brain → worker: {op, run, stamp, item, qty} JSON (op: list, restart, snapshots, restore, end, gift)
 	Answer     Kind = 'z' // worker → brain: {err, data} JSON, to the last Admin
 )
 

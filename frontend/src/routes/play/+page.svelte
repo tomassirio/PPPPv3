@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
@@ -10,10 +11,12 @@
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { codeToButton, formatKeyCode, loadPrefs, resolveShell, savePrefs, type Prefs } from '#lib/prefs.ts';
 	import { gameName, initials, played, sideName } from '#lib/names.ts';
-	import { ago, alertHref } from '#lib/alerts.ts';
+	import { ago, alertHref, badge as countBadge, stack } from '#lib/alerts.ts';
+	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
+	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
 	import { whereLine } from '#lib/score.ts';
-	import { direction, earnsHere, holderChip, lead, nearestAtRisk, stoodIn } from '#lib/turf.ts';
+	import { claimed, direction, earnsHere, holderChip, lead, nearestAtRisk, stoodIn } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { onTile } from '#lib/ground.ts';
@@ -55,12 +58,22 @@
 	let now = $state(Date.now());
 	let dockTab = $state<'scores' | 'activity' | 'chat'>('scores');
 	let chatUnread = $state(0);
-	// An alert's link (/play?chat=…) opens the chat dock where it points.
+	// On a phone the cards leave /play and chat opens in a bottom sheet from the pad (UX pass chunk 2).
+	const phone = new MediaQuery(HANDHELD);
+	let chatSheet: HTMLDialogElement | undefined = $state();
+	let sheetOpen = $state(false);
+	function openChat() {
+		sheetOpen = true;
+		chatUnread = 0;
+		if (!chatSheet?.open) chatSheet?.showModal();
+	}
+	// An alert's link (/play?chat=…) opens the chat dock (on a phone, the sheet) where it points.
 	const chatLink = $derived(chatAt(page.url.searchParams));
 	$effect(() => {
 		if (!chatLink) return;
 		dockTab = 'chat';
 		chatUnread = 0;
+		if (untrack(() => phone.current)) openChat();
 	});
 	let toastId = 0;
 	let tint = $state<Side | null>(null);
@@ -98,7 +111,7 @@
 	};
 	// A toast stays 8 s (its bubble's animation; hovering holds it) and leaves when the animation ends.
 	function toast(text: string) {
-		toasts.push({ id: ++toastId, text });
+		toasts = stack(toasts, { id: ++toastId, text }); // two at most, newest on top
 		loadToday();
 		// points may have landed: the Here card reads its zone again
 		brain.turf().then((t) => (turf = t), () => {});
@@ -219,7 +232,7 @@
 		loadProgress();
 		loadWorld();
 		const offChat = live.listen((m) => {
-			if (m.t === 'line' && dockTab !== 'chat') chatUnread++;
+			if (m.t === 'line' && !(sheetOpen || (dockTab === 'chat' && !phone.current))) chatUnread++;
 		});
 		brain.me().then((p) => (admin = p?.role === 'admin'), () => {});
 		// No run yet: there is no Game Boy to play; pick a side first. Connect only once there is one.
@@ -286,6 +299,11 @@
 		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 		else screenEl.requestFullscreen?.().catch(() => {});
 	}
+	// On a phone, Sound and Fullscreen live in the layout's menu.
+	$effect(() => {
+		handheld.play = { muted: prefs.muted, toggleMute, fullscreen: toggleFullscreen };
+		return () => (handheld.play = null);
+	});
 
 	const badgePaths = [
 		'M12 2 20 8 18 20 6 20 4 8Z', // Stone
@@ -303,6 +321,10 @@
 		return pct > 50 ? 'ok' : pct > 20 ? 'mid' : 'low';
 	}
 </script>
+
+{#snippet icon(d: string, size = 20)}
+	<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
+{/snippet}
 
 <main class="play">
 	<!-- Column 1: Game stage (location banner + recessed monitor with integrated bottom bar + compact keybar/pad) -->
@@ -375,6 +397,28 @@
 					<a class="m-btn" href="/settings">Controls</a>
 				</div>
 			</div>
+
+			<!-- Phones: one row for where you are, who is near and today's turf (the cards are gone). -->
+			<div class="info-row">
+				<span class="loc-pin">{@render icon(icons.pin, 16)}</span>
+				<b class="info-place">{locationLabel}</b>
+				{#if hereZone}
+					{@const chip = holderChip(hereZone)}
+					<span class="holder-mark" data-side={chip.side} class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>
+				{/if}
+				{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
+				<span class="grow"></span>
+				{#if live.here && live.here.pibs.length > 0}
+					<span class="faces" aria-hidden="true">
+						{#each live.here.pibs.slice(0, 3) as g (g.pib)}<span class="face" data-side={g.side}>{initials(g.handle)}</span>{/each}
+					</span>
+					<span class="info-dim">{live.here.pibs.length} nearby</span>
+				{/if}
+				{#if today}<span class="info-dim">Turf today <b class="num">{Math.round(today.used)}/{today.cap}</b></span>{/if}
+				{#if turf}
+					<span class="war-mini bar" style:--m={claimed(turf.held) ?? 50} role="img" aria-label="Hoenn war: Magma {turf.held.magma}, Aqua {turf.held.aqua}"></span>
+				{/if}
+			</div>
 		</div>
 
 		<div class="keybar" aria-label="Keyboard shortcuts">
@@ -412,6 +456,16 @@
 				<button {@attach hold('select')}>SELECT</button>
 				<button {@attach hold('start')}>START</button>
 			</div>
+		</div>
+		<!-- Phones: beside the pad, outside it (keys typed on these stay theirs). Landscape adds the menu. -->
+		<div class="extras">
+			<button type="button" class="x-menu" aria-label="Menu" onclick={() => handheld.openMenu()}>{@render icon(icons.menu)}</button>
+			<button type="button" class="x-chat" aria-label="Chat{chatUnread ? `, ${chatUnread} unread` : ''}" onclick={openChat}>
+				{@render icon(icons.chat)}<span class="x-label">Chat</span>{#if chatUnread}<b class="count">{countBadge(chatUnread)}</b>{/if}
+			</button>
+			<button type="button" class="x-fast" aria-label="Fast forward" aria-pressed={fast} onclick={() => setFast(!fast)}>
+				{@render icon(icons.fast)}<span class="x-label">FAST</span><small>4×</small>
+			</button>
 		</div>
 	</section>
 
@@ -616,6 +670,13 @@
 			<Chat at={chatLink} />
 		</div>
 	</aside>
+
+	<!-- Phones: chat as a bottom sheet over the game (canvas SlateChatPhone). Esc and the backdrop close it. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+	<dialog class="chat-sheet" bind:this={chatSheet} aria-label="Chat" onclose={() => (sheetOpen = false)} onclick={(e) => e.target === chatSheet && chatSheet.close()}>
+		<button type="button" class="sheet-x" aria-label="Close chat" onclick={() => chatSheet?.close()}>{@render icon(icons.close)}</button>
+		{#if sheetOpen}<Chat at={chatLink} />{/if}
+	</dialog>
 </main>
 
 <style>
@@ -1770,18 +1831,323 @@
 			--h: 26rem;
 		}
 	}
-	@media (pointer: coarse) and (max-width: 767px) {
-		/* Phone: top bar 56 + main 16 + gba 16 + gap 8 + pad ~260 = ~356px; 23rem leaves slack, so no scroll to reach the pad. */
+
+	/* The phone handheld (UX pass chunk 2; HANDHELD in handheld.svelte.ts; canvas SlatePlayPhone): one
+	   screen, the layout gives /play the rest of 100dvh under its slim top bar. The monitor card is a
+	   size container: the game takes what the info row and the pad leave, nothing measured in JS. */
+	.info-row,
+	.extras,
+	.chat-sheet {
+		display: none;
+	}
+	@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+		.play {
+			--info: 40px;
+			flex: 1;
+			min-height: 0;
+			height: auto;
+			display: flex;
+			padding: 8px 8px max(8px, env(safe-area-inset-bottom));
+		}
+		.mid-col,
+		.dock-col,
+		.loc-bar,
+		.monitor-bar,
+		.today {
+			display: none;
+		}
 		.stage-col {
+			flex: 1;
+			min-height: 0;
+			gap: 10px;
+		}
+		.monitor-card {
+			flex: 1;
+			min-height: 0;
+			container-type: size;
+			padding: 0;
+			gap: 4px;
+			background: none;
+			border: 0;
+			box-shadow: none;
+		}
+		.screen {
+			min-width: 0;
+			width: min(100cqw, (100cqh - var(--info) - 4px) * 1.5);
+		}
+		.info-row {
+			width: 100%;
+			height: var(--info);
+			flex-shrink: 0;
+			box-sizing: border-box;
+			padding: 0 8px;
+			display: flex;
+			align-items: center;
 			gap: 8px;
-			--h: 23rem;
+			font-size: 0.82rem;
+			border-bottom: 1px solid var(--rule);
+			white-space: nowrap;
+		}
+		.info-place {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		.info-dim {
+			color: var(--text-2);
+		}
+		.info-dim b {
+			color: var(--text);
+		}
+		.holder-mark {
+			flex-shrink: 0;
+			width: 10px;
+			height: 10px;
+			border-radius: 3px;
+			background: var(--nobody);
+		}
+		.holder-mark[data-side] {
+			background: var(--accent);
+		}
+		.holder-mark.contested {
+			background: var(--contested);
+		}
+		.grow {
+			flex: 1;
+		}
+		.faces {
+			display: inline-flex;
+		}
+		.face {
+			width: 24px;
+			height: 24px;
+			margin-left: -6px;
+			box-sizing: border-box;
+			border-radius: 50%;
+			display: grid;
+			place-items: center;
+			font-size: 9px;
+			font-weight: 700;
+			background: var(--accent-deep);
+			border: 2px solid var(--accent);
+			color: var(--accent-tint);
+		}
+		.face:first-child {
+			margin-left: 0;
+		}
+		.war-mini {
+			display: none;
+			width: 48px;
+			height: 6px;
 		}
 		.pad {
 			gap: 10px;
 			padding-bottom: 12px;
 		}
-		.stage {
-			--h: 23rem;
+		/* The pad's own touch-action and user-select do not reach its buttons once it dissolves (landscape). */
+		.pad button {
+			touch-action: none;
+			user-select: none;
+			-webkit-user-select: none;
+		}
+		.extras {
+			width: 100%;
+			max-width: 26rem;
+			display: flex;
+			justify-content: space-between;
+		}
+		.extras button {
+			position: relative;
+			min-height: 44px;
+			padding: 0 14px;
+			display: inline-flex;
+			align-items: center;
+			gap: 8px;
+			border-radius: 9px;
+			background: var(--panel);
+			border: 1px solid var(--border);
+			color: var(--text);
+			font-size: 14px;
+			font-weight: 600;
+		}
+		.extras small {
+			font-size: 12px;
+			color: var(--muted);
+		}
+		.x-fast[aria-pressed='true'] {
+			background: var(--accent-soft);
+			border-color: var(--accent);
+			color: var(--accent-tint);
+		}
+		.extras .x-menu {
+			display: none;
+		}
+		.count {
+			min-width: 22px;
+			height: 22px;
+			padding: 0 6px;
+			box-sizing: border-box;
+			border-radius: 999px;
+			background: var(--accent);
+			color: var(--accent-ink);
+			font-size: 12px;
+			display: inline-grid;
+			place-items: center;
+		}
+		/* The chat sheet, like the Dex card: the game stays in sight above it. */
+		.chat-sheet[open] {
+			display: flex;
+			flex-direction: column;
+			box-sizing: border-box;
+			margin: auto 0 0;
+			width: 100%;
+			max-width: none;
+			height: 65svh;
+			height: 65dvh;
+			max-height: none;
+			padding: 0 0 env(safe-area-inset-bottom);
+			border: 0;
+			border-top: 1px solid var(--border-strong);
+			border-radius: 16px 16px 0 0;
+			background: var(--panel);
+			color: var(--text);
+			animation: rise var(--in);
+		}
+		.chat-sheet::backdrop {
+			background: var(--scrim);
+		}
+		.chat-sheet :global(.chat) {
+			border: 0;
+			border-radius: 0;
+			height: 100%;
+		}
+		.chat-sheet :global(.chat .head) {
+			padding-right: 48px;
+		}
+		.sheet-x {
+			position: absolute;
+			top: 6px;
+			right: 6px;
+			width: 44px;
+			height: 44px;
+			min-height: 44px;
+			padding: 0;
+			display: grid;
+			place-items: center;
+			border: 0;
+			background: transparent;
+			color: var(--text-2);
+		}
+	}
+	@keyframes rise {
+		from {
+			transform: translateY(100%);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.chat-sheet[open] {
+			animation: none;
+		}
+	}
+
+	/* Landscape (canvas SlatePlayLand): the d-pad column, the game, the A/B column; the pad and its
+	   rows dissolve into one grid; the columns clear the notch and the home bar. */
+	@media (pointer: coarse) and (max-height: 500px) {
+		.play {
+			--info: 26px;
+			padding: 6px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+		}
+		.stage-col {
+			display: grid;
+			grid-template: 'tl game tr' auto 'l game r' auto 'dpad game ab' minmax(0, 1fr) 'sel game st' auto / 8rem minmax(0, 1fr) 8rem;
+			gap: 8px 10px;
+			align-items: center;
+		}
+		.monitor-card {
+			grid-area: game;
+			align-self: stretch;
+		}
+		.info-row {
+			justify-content: center;
+			border-bottom: 0;
+		}
+		.info-row .grow,
+		.faces {
+			display: none;
+		}
+		.war-mini {
+			display: block;
+		}
+		.pad,
+		.shoulders,
+		.menu,
+		.extras {
+			display: contents;
+		}
+		.shoulders button {
+			width: auto;
+		}
+		.shoulders button:first-child {
+			grid-area: l;
+		}
+		.shoulders button:last-child {
+			grid-area: r;
+		}
+		.dpad {
+			grid-area: dpad;
+			justify-self: center;
+			grid-template-columns: 38px 38px 38px;
+			grid-auto-rows: 38px;
+		}
+		.pad .dpad button {
+			min-width: 38px;
+			min-height: 38px;
+		}
+		.ab {
+			grid-area: ab;
+			justify-self: center;
+		}
+		.ab button {
+			width: 54px;
+			height: 54px;
+		}
+		.menu button:first-child {
+			grid-area: sel;
+		}
+		.menu button:last-child {
+			grid-area: st;
+		}
+		.extras .x-menu {
+			display: inline-flex;
+			grid-area: tl;
+			justify-self: start;
+		}
+		.x-chat {
+			grid-area: tl;
+			justify-self: end;
+		}
+		.x-chat .x-label {
+			display: none;
+		}
+		.chat-sheet[open] {
+			height: 90svh;
+			height: 90dvh;
+		}
+		.x-fast {
+			grid-area: tr;
+			justify-content: center;
+		}
+		.extras :is(.x-menu, .x-chat) {
+			width: 44px;
+			padding: 0;
+			justify-content: center;
+		}
+		.x-chat .count {
+			position: absolute;
+			top: -6px;
+			right: -6px;
+			min-width: 20px;
+			height: 20px;
 		}
 	}
 </style>

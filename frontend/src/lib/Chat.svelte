@@ -1,8 +1,9 @@
 <script lang="ts">
 	// The chat panel (social spec, "Chat"; canvas ChatPhone): tabs Team / Everyone / DMs, the history
 	// of the open one, live lines from /ws/live, an @ list while typing a mention, delete for your own
-	// lines (any line for an admin). The list's scroll sits at the newest line by CSS
-	// (column-reverse), never measured.
+	// lines (any line for an admin) in a line's menu (a ⋯ on hover or focus, a long press on touch).
+	// The list's scroll sits at the newest line by CSS (column-reverse), never measured; scrolling up
+	// to the top loads older lines.
 	import { onMount, untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
 	import { WaitError, type Conversation, type Line, type Person } from '#lib/api.ts';
@@ -24,6 +25,10 @@
 	let error = $state('');
 	let picked = $state(0); // the @ list's highlighted row
 	let hit = $state(0); // the line a link points at
+	let menu = $state(0); // the line whose menu is open
+	let busy = false; // an older page is on its way
+	let press: ReturnType<typeof setTimeout> | undefined; // a long press on a line
+	$effect(() => () => clearTimeout(press));
 
 	const me = $derived(live.hello?.me ?? null);
 	const maxLen = $derived(live.hello?.limits.chatMaxLen ?? 300);
@@ -33,8 +38,10 @@
 	brain.me().then((p) => (admin = p?.role === 'admin'), () => {});
 	brain.people().then((p) => (people = p), () => {});
 
-	// Loads the open view from the start; older pages come with "Older".
+	// Loads the open view from the start; older pages come by scrolling up (or "Load older").
 	async function load(older = false) {
+		if (older && busy) return;
+		busy = older;
 		const before = older ? (lines.at(-1)?.id ?? 0) : 0;
 		const [t, th] = [tab, thread]; // a slow answer for a tab left meanwhile is dropped
 		error = '';
@@ -48,11 +55,37 @@
 			// after); the brain answers "pick a side first".
 			const page = await brain.chatHistory(t, before, th?.pib ?? 0);
 			if (tab !== t || thread !== th) return;
-			lines = older ? [...lines, ...page] : page;
+			lines = older ? [...lines, ...page.filter((l) => !lines.some((x) => x.id === l.id))] : page;
 			more = page.length === 50;
 		} catch (e) {
 			if (tab === t && thread === th) error = (e as Error).message;
+		} finally {
+			if (older) busy = false;
 		}
+	}
+	// The "Load older" button at the top of the lines loads the next page whenever it scrolls into
+	// view; it looks again after each page (lines.length), in case the button is still in view.
+	function older(el: HTMLElement) {
+		void lines.length;
+		const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && load(true));
+		io.observe(el);
+		return () => io.disconnect();
+	}
+	// A line's menu: a long press (touch; scrolling cancels the pointer) opens it; Escape, a press or
+	// focus elsewhere closes it.
+	function hold(e: PointerEvent, id: number) {
+		clearTimeout(press);
+		if (e.pointerType === 'touch') press = setTimeout(() => (menu = id), 450);
+	}
+	const unhold = () => clearTimeout(press);
+	function closeMenu(e: KeyboardEvent & { currentTarget: HTMLElement }) {
+		if (e.key !== 'Escape') return;
+		e.preventDefault(); // not the chat sheet's Escape
+		menu = 0;
+		(e.currentTarget.previousElementSibling as HTMLElement | null)?.focus(); // back to its ⋯
+	}
+	function outside(e: Event) {
+		if (menu && !(e.target as Element).closest?.('.menu, .more')) menu = 0;
 	}
 	function open(t: Tab, with_: Person | null = null) {
 		tab = t;
@@ -130,6 +163,7 @@
 	}
 
 	async function remove(l: Line) {
+		menu = 0;
 		try {
 			await brain.deleteLine(l.id); // the del comes back on /ws/live
 		} catch (err) {
@@ -140,6 +174,8 @@
 		tab === 'dm' ? (thread ? `Message @${thread.handle}` : '/dm @handle to start one') : tab === 'team' ? 'Message your team' : 'Message everyone'
 	);
 </script>
+
+<svelte:window onpointerdown={outside} onfocusin={outside} />
 
 <section class="chat" aria-label="Chat">
 	<div class="head">
@@ -166,22 +202,34 @@
 		{#if thread}<button class="back" onclick={() => open('dm')}>‹ DMs · <b class="ink" data-side={thread.side}>{thread.handle}</b></button>{/if}
 		<div class="lines" aria-live="polite">
 			{#each lines as l (l.id)}
+				<!-- svelte-ignore a11y_no_static_element_interactions (the long press; the ⋯ button is the accessible way) -->
 				<div
 					class="line"
 					class:say={l.ch === 'say'}
 					class:me={me && namesMe(l.text, l.from.side, me)}
 					class:hit={l.id === hit}
 					{@attach l.id === hit && ((el: HTMLElement) => el.scrollIntoView({ block: 'center' }))}
+					onpointerdown={(e) => (l.from.pib === me?.pib || admin) && hold(e, l.id)}
+					onpointerup={unhold}
+					onpointercancel={unhold}
+					oncontextmenu={(e) => menu === l.id && e.preventDefault()}
 				>
 					<b class="ink" data-side={l.from.side}>{l.from.handle}</b>
 					{#if l.ch === 'say'}<span class="muted">nearby</span>{/if}
 					{#each segments(l.text) as s, i (i)}{#if s.at}<span class="at">{s.text}</span>{:else}{s.text}{/if}{/each}
-					{#if l.from.pib === me?.pib || admin}<button class="del" aria-label="Delete" onclick={() => remove(l)}>×</button>{/if}
+					{#if l.from.pib === me?.pib || admin}
+						<button class="more" aria-label="Line menu" aria-haspopup="menu" aria-expanded={menu === l.id} onclick={() => (menu = menu === l.id ? 0 : l.id)}>⋯</button>
+						{#if menu === l.id}
+							<div class="menu" role="menu" tabindex="-1" onkeydown={closeMenu} {@attach (el) => el.querySelector('button')?.focus()}>
+								<button role="menuitem" onclick={() => remove(l)}>Delete line</button>
+							</div>
+						{/if}
+					{/if}
 				</div>
 			{:else}
 				<p class="muted">Nothing said yet.</p>
 			{/each}
-			{#if more}<button class="older" onclick={() => load(true)}>Older</button>{/if}
+			{#if more}<button class="older" onclick={() => load(true)} {@attach older}>Load older</button>{/if}
 		</div>
 	{/if}
 
@@ -288,7 +336,7 @@
 		color: var(--accent-tint);
 		font-weight: 700;
 	}
-	.del {
+	.more {
 		position: absolute;
 		top: 0;
 		right: 0;
@@ -299,14 +347,22 @@
 		color: var(--muted);
 		opacity: 0;
 	}
-	.line:hover .del,
-	.del:focus-visible {
+	.line:hover .more,
+	.more:focus-visible,
+	.more[aria-expanded='true'] {
 		opacity: 1;
 	}
-	@media (pointer: coarse) {
-		.del {
-			opacity: 1;
-		}
+	/* In the flow under the line's words, so the list's edge never clips it. */
+	.menu {
+		display: flex;
+		justify-content: flex-end;
+		margin-top: 4px;
+	}
+	.menu button {
+		border-color: var(--border);
+		background: var(--raised);
+		color: var(--alert);
+		font-size: 14px;
 	}
 	.conv,
 	.back,

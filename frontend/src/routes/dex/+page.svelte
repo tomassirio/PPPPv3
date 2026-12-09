@@ -11,6 +11,8 @@
 	import { live } from '#lib/live.svelte.ts';
 	import { gameName } from '#lib/names.ts';
 	import { tierColour } from '#lib/score.ts';
+	import Empty from '#lib/Empty.svelte';
+	import { icons } from '#lib/icons.ts';
 	import { cardNumber, filters, inTab, numberOf, race, ranges, shown, slotLine, stateOf, tileLabel, totals, when, type DexFilter, type DexTab } from '#lib/dex.ts';
 
 	let data = $state<brain.Dex | null>(null);
@@ -188,7 +190,9 @@
 							</button>
 						</li>
 					{:else}
-						<li class="muted none">Nothing here.</li>
+						<li class="none">
+							<Empty icon={icons.dex} title="Nothing here" line="No Pokémon in this tab matches the filter or the search." label="Show all" onclick={() => ((filter = 'all'), (query = ''))} />
+						</li>
 					{/each}
 				</ul>
 			{/if}

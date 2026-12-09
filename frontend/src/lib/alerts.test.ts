@@ -1,7 +1,7 @@
 // node --test (npm test): the bell's pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { badge, stack, bubblesOn, ago, alertHref } from './alerts.ts';
+import { badge, stack, bubblesOn, ago, alertHref, card, group } from './alerts.ts';
 import type { Alert } from './api.ts';
 
 const alert = (id: number, kind: Alert['kind'] = 'flip'): Alert => ({ id, kind, text: `a${id}`, ref: '', at: '2026-12-08T12:00:00Z', read: false });
@@ -20,6 +20,41 @@ test('stack: newest on top, two at most', () => {
 	s = stack(s, alert(2));
 	s = stack(s, alert(3));
 	assert.deepEqual(s.map((a) => a.id), [3, 2]);
+});
+
+test('stack: a points toast only replaces a points toast', () => {
+	const b = (id: number, kind: string) => ({ id, kind });
+	let s = stack([], b(1, 'flip'));
+	s = stack(s, b(2, 'points'));
+	s = stack(s, b(3, 'points'));
+	assert.deepEqual(s.map((x) => x.id), [3, 1]); // the alert stays
+	s = stack(s, b(4, 'dex'));
+	assert.deepEqual(s.map((x) => x.id), [4, 3]); // anything else: newest wins, two in total
+});
+
+test('card: an alert as a title, one line and one action', () => {
+	assert.deepEqual(card({ kind: 'dm', text: 'ANA: rematch at 9?', ref: 'dm:7' }), {
+		title: 'DM from ANA', line: '“rematch at 9?”', action: 'Reply', href: '/play?chat=dm&with=7'
+	});
+	assert.deepEqual(card({ kind: 'mention', text: 'CAMI mentioned you in Team: @jo look: here', ref: 'team:42' }), {
+		title: 'CAMI mentioned you in Team', line: '“@jo look: here”', action: 'Reply', href: '/play?chat=team&line=42'
+	});
+	const flip = card({ kind: 'flip', text: 'Aqua took Route 104', ref: 'route-104' });
+	assert.equal(flip.side, 'aqua');
+	assert.equal(flip.action, 'Open zone');
+	assert.equal(card({ kind: 'flip', text: 'Magma lost Route 104', ref: 'route-104' }).side, 'magma');
+	const stain = card({ kind: 'stain', text: 'JO reacted 👍 where you blacked out', ref: '9' });
+	assert.deepEqual(stain, { title: 'JO reacted 👍 where you blacked out', line: '', action: '', href: null });
+	assert.equal(card({ kind: 'dm', text: 'hi', ref: '42' }).action, ''); // an old alert: nowhere to go
+});
+
+test('group: Now, Today, Earlier', () => {
+	const now = new Date(2026, 11, 8, 15, 0).getTime();
+	const at = (h: number, m = 0, d = 8) => new Date(2026, 11, d, h, m).toISOString();
+	assert.equal(group(at(14, 30), now), 'Now');
+	assert.equal(group(at(13, 59), now), 'Today');
+	assert.equal(group(at(0, 0), now), 'Today');
+	assert.equal(group(at(23, 59, 7), now), 'Earlier');
 });
 
 test('bubbles: DMs and mentions stay off /play (the chat shows them there)', () => {

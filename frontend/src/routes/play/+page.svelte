@@ -11,7 +11,7 @@
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { codeToButton, formatKeyCode, keysOnStart, loadPrefs, resolveShell, savePrefs, type Prefs } from '#lib/prefs.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
-	import { ago, alertHref, badge as countBadge, stack } from '#lib/alerts.ts';
+	import { ago, alertHref, badge as countBadge } from '#lib/alerts.ts';
 	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
@@ -47,7 +47,6 @@
 		speaker.setMuted(prefs.muted);
 	}
 
-	let toasts = $state<{ id: number; text: string }[]>([]);
 	let today = $state<Today | null>(null);
 	let run = $state<brain.Run | null>(null);
 	const shellStyle = $derived(resolveShell(prefs.shell, prefs.plastic, run?.side ?? null));
@@ -75,12 +74,14 @@
 		chatUnread = 0;
 		if (untrack(() => phone.current)) openChat();
 	});
-	let toastId = 0;
 	let tint = $state<Side | null>(null);
 	let tintColour = $state<Side>('magma'); // the last one: a fade-out keeps its colour
 	// The key legend shows by itself for the first five sessions, then behind "Keys and controls".
 	let keysOpen = $state(false);
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's (the Party card)
+	// The phone strip's chat row: the newest line you can see (team, everyone, then whatever comes live).
+	let lastLine = $state<brain.Line | null>(null);
+	const newer = (l: brain.Line | undefined) => l && (!lastLine || l.id > lastLine.id) && (lastLine = l);
 
 	const mePib = $derived(live.hello?.me.pib ?? null);
 	const myRow = $derived(mePib !== null ? (scores.find((r) => r.pib === mePib) ?? null) : null);
@@ -111,15 +112,15 @@
 		brain.scoreboard('', 'score').then((s) => (scores = s), () => {});
 		brain.alerts().then((a) => (activity = a.alerts), () => {});
 	};
-	// A toast stays 8 s (its bubble's animation; hovering holds it) and leaves when the animation ends.
+	// Earnings ("+1.5 Route 104") go on screen as a bubble (AlertBubbles), one at a time.
 	function toast(text: string) {
-		toasts = stack(toasts, { id: ++toastId, text }); // two at most, newest on top
+		const m = /^(\+\S+) (.*)$/.exec(text);
+		live.bubble({ kind: 'points', title: m ? `${m[1]} points` : text, line: m?.[2] ?? '', action: '', href: null, side: run?.side });
 		loadToday();
 		// points may have landed: the Here card reads its zone again
 		brain.turf().then((t) => (turf = t), () => {});
 		if (standing) loadShare(standing.zone);
 	}
-	const drop = (id: number) => (toasts = toasts.filter((t) => t.id !== id));
 
 	function send(b: Button, down: boolean) {
 		if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ b, d: down }));
@@ -235,7 +236,10 @@
 		loadToday();
 		loadProgress();
 		loadWorld();
+		for (const ch of ['team', 'all'] as const) brain.chatHistory(ch).then((p) => newer(p[0]), () => {});
 		const offChat = live.listen((m) => {
+			if (m.t === 'line') newer(m);
+			else if (m.id === lastLine?.id) lastLine = null; // ponytail: a deleted newest line hides the row until the next one
 			if (m.t === 'line' && !(sheetOpen || (dockTab === 'chat' && !phone.current))) chatUnread++;
 		});
 		brain.me().then((p) => (admin = p?.role === 'admin'), () => {});
@@ -341,7 +345,7 @@
 
 		<div class="monitor-card">
 			<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (prints, stains, note glows), ghosts, chat bubbles,
-			     the box, the composer, fast badge, overlay, toasts, today. Keep it. -->
+			     the box, the composer, fast badge, overlay, today. Keep it. -->
 			<div class="screen" bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
 				<div class="tint" data-side={tintColour} class:on={tint !== null} aria-hidden="true"></div>
@@ -369,16 +373,6 @@
 						{/if}
 					</div>
 				{/if}
-				<div class="toasts" aria-live="polite">
-					{#each toasts as t (t.id)}
-						{@const m = /^(\+\S+) (.*)$/.exec(t.text)}
-						<p class="bubble" onanimationend={(e) => e.target === e.currentTarget && drop(t.id)}>
-							{#if run}<img class="pi" src="/ui/{run.side}-16.png" alt="" width="32" height="32" />{/if}
-							{#if m}<span><b class="num">{m[1]}</b> {m[2]}</span>{:else}<span>{t.text}</span>{/if}
-							<span class="fuse"></span>
-						</p>
-					{/each}
-				</div>
 			</div>
 
 			<div class="monitor-bar">
@@ -410,6 +404,41 @@
 				{#if today}<span class="info-dim">Turf today <b class="num">{Math.round(today.used)}/{today.cap}</b></span>{/if}
 				{#if turf}
 					<span class="war-mini bar" style:--m={claimed(turf.held) ?? 50} role="img" aria-label="Hoenn war: Magma {turf.held.magma}, Aqua {turf.held.aqua}"></span>
+				{/if}
+			</div>
+
+			<!-- Phones in portrait: the band between the info row and the pad. Party, Here, the newest chat
+			     line; a row that does not fit wraps out of sight, the last first (CSS, nothing measured). -->
+			<div class="strip">
+				{#if progress?.party.length}
+					<ul class="s-party" aria-label="Party">
+						{#each progress.party as mon, i (i)}
+							{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
+							<li>
+								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
+								{:else}
+									<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />
+									<small class="num">Lv {mon.level}</small>
+									<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if hereZone}
+					{@const chip = holderChip(hereZone)}
+					{@const pct = Math.round(hereZone.share * 100)}
+					<a class="s-row" href="/turf/{hereZone.id}">
+						<span class="holder-mark" data-side={chip.side} class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>
+						<b class="s-text">{hereZone.name}</b>
+						{#if hereZone.magma + hereZone.aqua > 0}<span class="num"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
+						<span class="info-dim">You <b class="num">{share ? `${share.you}/${share.side}` : '…'}</b></span>
+					</a>
+				{/if}
+				{#if lastLine}
+					<button type="button" class="s-row" onclick={openChat}>
+						<span class="s-text"><b class="ink" data-side={lastLine.from.side}>{lastLine.from.handle}:</b> {lastLine.text}</span>
+					</button>
 				{/if}
 			</div>
 		</div>
@@ -837,7 +866,7 @@
 		background: #000;
 		border-radius: 4px;
 	}
-	/* The holder's colour over the game (turf war): under the fast badge, overlay, toasts and today counter. */
+	/* The holder's colour over the game (turf war): under the fast badge, overlay and today counter. */
 	.tint {
 		position: absolute;
 		inset: 0;
@@ -882,93 +911,6 @@
 		color: var(--muted);
 	}
 
-	/* Toasts: bubbles that pop from their tail corner, a fuse burning down over 8 s; hover holds them. */
-	.toasts {
-		position: absolute;
-		top: 1.75rem; /* under the today counter */
-		right: 0.5rem;
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 0.4rem;
-		pointer-events: none;
-	}
-	.bubble {
-		position: relative;
-		overflow: hidden;
-		margin: 0;
-		padding: 6px 12px 9px 8px;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
-		border-radius: 12px 12px 4px 12px;
-		background: rgb(26 34 40 / 0.95);
-		font-size: 0.85rem;
-		pointer-events: auto;
-		transform-origin: top right;
-		animation: bubble 8s both;
-	}
-	.bubble b {
-		color: var(--accent-tint);
-	}
-	.fuse {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: 3px;
-		background: var(--accent-tint);
-		transform-origin: left;
-		animation: fuse 8s linear both;
-	}
-	.bubble:hover,
-	.bubble:hover .fuse {
-		animation-play-state: paused;
-	}
-	@keyframes bubble {
-		0% {
-			opacity: 0;
-			transform: translateY(-12px) scale(0.7);
-			animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
-		}
-		3% {
-			opacity: 1;
-			transform: none;
-		}
-		94% {
-			opacity: 1;
-			transform: none;
-			animation-timing-function: ease-in;
-		}
-		100% {
-			opacity: 0;
-			transform: translateX(40px);
-		}
-	}
-	@keyframes fuse {
-		to {
-			transform: scaleX(0);
-		}
-	}
-	@keyframes fade {
-		0%,
-		100% {
-			opacity: 0;
-		}
-		3%,
-		94% {
-			opacity: 1;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.bubble {
-			animation-name: fade;
-		}
-		.fuse {
-			animation: none;
-		}
-	}
 	.fast {
 		position: absolute;
 		top: 6px;
@@ -1752,6 +1694,7 @@
 	   screen, the layout gives /play the rest of 100dvh under its slim top bar. The monitor card is a
 	   size container: the game takes what the info row and the pad leave, nothing measured in JS. */
 	.info-row,
+	.strip,
 	.extras,
 	.chat-sheet {
 		display: none;
@@ -1850,6 +1793,88 @@
 		}
 		.face:first-child {
 			margin-left: 0;
+		}
+		/* The strip takes what the game and the info row leave. Its rows wrap into a second column, out
+		   of sight, when they do not fit: chat goes first, then Here, then the party. */
+		.strip {
+			flex: 1;
+			min-height: 0;
+			width: 100%;
+			display: flex;
+			flex-flow: column wrap;
+			align-content: flex-start;
+			gap: 6px;
+			overflow: hidden;
+			overflow: clip; /* focus never scrolls a hidden row in */
+			container-type: size;
+		}
+		/* The first row never wraps away: too short for it whole, it hides (party 59px, a row 44px). */
+		@container (height < 59px) {
+			.s-party {
+				visibility: hidden;
+			}
+		}
+		@container (height < 44px) {
+			.strip > * {
+				visibility: hidden;
+			}
+		}
+		.strip > * {
+			width: 100%;
+			flex-shrink: 0;
+		}
+		.s-party {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+			display: grid;
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+			gap: 4px;
+		}
+		.s-party li {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 1px;
+			padding: 2px 4px 4px;
+			border-radius: 9px;
+			background: var(--sunk);
+			border: 1px solid var(--border);
+			font-size: 0.68rem;
+			color: var(--text-2);
+		}
+		.s-party img {
+			width: 34px;
+			height: 34px;
+		}
+		.s-party .egg {
+			margin: 6px 0;
+		}
+		.s-party .hp {
+			align-self: stretch;
+		}
+		.s-row {
+			min-height: 44px;
+			box-sizing: border-box;
+			padding: 0 10px;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			border-radius: 9px;
+			background: var(--panel);
+			border: 1px solid var(--border);
+			color: var(--text);
+			font: inherit;
+			font-size: 0.82rem;
+			text-align: left;
+			text-decoration: none;
+			white-space: nowrap;
+		}
+		.s-text {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 		.war-mini {
 			display: none;
@@ -1988,6 +2013,7 @@
 			border-bottom: 0;
 		}
 		.info-row .grow,
+		.strip,
 		.faces {
 			display: none;
 		}

@@ -109,7 +109,7 @@
 				<section class="win">
 					<span class="label">YOUR SHARE HERE THIS WEEK</span>
 					{#if mine}
-						<p><b class="num big ink" data-side={run.side}>{mine.weekYou}</b> of {sideWord}'s {mine.weekSide}{#if mine.weekSide} · {pct(mine.weekYou / mine.weekSide)}{/if}</p>
+						<p><b class="num big ink" data-side={run.side}>{mine.weekYou}</b> of {sideWord}'s {mine.weekSide}{mine.weekSide ? ` · ${pct(mine.weekYou / mine.weekSide)}` : ''}</p>
 						<p class="muted small">+{mine.you} today, of {sideWord}'s {mine.side}</p>
 					{:else}
 						<p class="muted">…</p>

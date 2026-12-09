@@ -549,7 +549,7 @@ func TestFeedAndWeek(t *testing.T) {
 	s.Now = func() time.Time { return ams(2026, 12, 8, 13, 0) }
 
 	w, err := s.Week(ctx, cami, runs.Magma)
-	if err != nil || w.Added != 32 || fmt.Sprint(w.Tipped) != "[route-101]" || w.Days != [7]float64{30, 2} {
+	if err != nil || w.Added != 32 || fmt.Sprint(w.Tipped) != "[route-101]" || fmt.Sprint(w.Days) != "[30 2]" {
 		t.Fatalf("week = %+v %v", w, err)
 	}
 	if w, _ := s.Week(ctx, jo, runs.Aqua); w.Added != 0 || len(w.Tipped) != 0 {

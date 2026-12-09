@@ -37,7 +37,8 @@
 {#snippet score(r: brain.ScoreRow, gap: string | null)}
 	<span class="score">
 		<b class="num">{r.score}</b>
-		<small class="num">+{r.week} this week{#if gap} · <b>{gap}</b>{/if}</small>
+		<small class="num">+{r.week} this week</small>
+		{#if gap}<small class="num"><b>{gap}</b></small>{/if}
 	</span>
 {/snippet}
 
@@ -98,7 +99,7 @@
 								<td><div class="trainer">{@render who(r, you)}</div></td>
 								<td>
 									<span class="party" role="img" aria-label="Party of {r.party.length}">
-										{#each r.party as m, i (i)}<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="26" height="26" loading="lazy" title="Lv {m.level} · {m.tier}" />{/each}
+										{#each r.party as m, i (i)}<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="26" height="26" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
 									</span>
 								</td>
 								<td class="num">{r.badges}</td>

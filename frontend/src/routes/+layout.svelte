@@ -253,7 +253,7 @@
 	.p3:hover {
 		filter: brightness(1.08);
 	}
-	.rail a:not(.p3):not(.avatar) {
+	.rail > a:not(.p3) {
 		position: relative;
 		width: 58px;
 		min-height: 0;
@@ -271,7 +271,7 @@
 		text-decoration: none;
 		transition: color 120ms ease, background 120ms ease;
 	}
-	.rail a:not(.p3):not(.avatar):hover {
+	.rail > a:not(.p3):hover {
 		color: var(--text);
 		background: rgb(255 255 255 / 0.04);
 	}
@@ -304,7 +304,7 @@
 	}
 	.menu {
 		position: absolute;
-		left: calc(100% + 12px);
+		left: calc(100% + 24px); /* past the rail's edge */
 		bottom: 0;
 		z-index: 40;
 		width: 220px;

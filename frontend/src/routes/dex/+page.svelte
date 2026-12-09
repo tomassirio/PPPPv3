@@ -323,7 +323,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
 		gap: 6px;
 	}
 	.grid li {

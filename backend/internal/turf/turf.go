@@ -238,17 +238,17 @@ type Shares struct {
 }
 
 // YourWeek is what a Pib did for their side this week: points added, the zones they helped tip to
-// it at this week's ticks, and their points per day (7, from the week's start).
+// it at this week's ticks, and their points per day from the week's start to today.
 type YourWeek struct {
-	Added  float64    `json:"added"`
-	Tipped []string   `json:"tipped"` // zone ids
-	Days   [7]float64 `json:"days"`
+	Added  float64   `json:"added"`
+	Tipped []string  `json:"tipped"` // zone ids
+	Days   []float64 `json:"days"`
 }
 
 // Week is pib's week for side. Blackouts are ink for the other side, not theirs: left out.
 func (s *Service) Week(ctx context.Context, pib int64, side runs.Side) (YourWeek, error) {
-	w := YourWeek{Tipped: []string{}}
 	start := WeekStart(s.Now())
+	w := YourWeek{Tipped: []string{}, Days: make([]float64, min(7, int(s.Now().Sub(start)/(24*time.Hour))+1))}
 	rows, err := s.db.Query(ctx, `SELECT least(6, floor(extract(epoch FROM at - $3) / 86400))::int, sum(points)
 		FROM turf_points WHERE pib_id = $1 AND side = $2 AND at >= $3 AND source <> 'blackout' GROUP BY 1`, pib, side, start)
 	if err != nil {
@@ -257,7 +257,9 @@ func (s *Service) Week(ctx context.Context, pib int64, side runs.Side) (YourWeek
 	var day int
 	var pts float64
 	if _, err := pgx.ForEachRow(rows, []any{&day, &pts}, func() error {
-		w.Days[day] = round1(pts)
+		if day < len(w.Days) { // an earning stamped ahead of the clock: counted, not drawn
+			w.Days[day] = round1(pts)
+		}
 		w.Added += pts
 		return nil
 	}); err != nil {

@@ -459,6 +459,7 @@
 		.grid {
 			display: flex;
 			flex-direction: column;
+			align-items: stretch;
 		}
 		.col {
 			display: contents;

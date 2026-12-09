@@ -80,7 +80,7 @@
 								<a class="need win" href="/turf/{n.zone.id}" data-side={n.zone.contested ? undefined : (l.side ?? undefined)}>
 									<b>{n.zone.name}</b>
 									<span class="muted">{n.why}</span>
-									<span class="small">{n.zone.magma + n.zone.aqua ? `Magma ${n.zone.magma.toFixed(0)}, Aqua ${n.zone.aqua.toFixed(0)} · ${l.text}` : 'Nobody yet'}</span>
+									<span class="small">{n.zone.magma + n.zone.aqua ? `Magma ${Math.round(n.zone.share * 100)}%, Aqua ${100 - Math.round(n.zone.share * 100)}%` : 'Nobody yet'}</span>
 									<span class="go">{n.zone.magma + n.zone.aqua ? 'Go →' : 'Claim →'}</span>
 								</a>
 							{/each}

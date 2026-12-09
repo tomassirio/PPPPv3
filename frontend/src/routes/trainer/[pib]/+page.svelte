@@ -401,11 +401,9 @@
 		.cols[data-tab='badges'] .party-col {
 			display: none;
 		}
-		.cols > section h2 {
-			display: none;
-		}
-		.recent-col h2 {
-			display: block;
+		.party-col h2,
+		.badges-col h2 {
+			display: none; /* the tabs name them */
 		}
 		.total b {
 			font-size: 2.25rem;

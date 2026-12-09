@@ -161,6 +161,7 @@
 							<button aria-pressed={filter === f.key} disabled={f.key === 'near' && !here} onclick={() => (filter = f.key)}>{f.label}</button>
 						{/each}
 					</div>
+					<div class="zones-scroll">
 					<table class="zones" aria-label="Zones, contested first">
 						<thead><tr><th>Zone</th><th>Holder</th><th>Split</th><th><abbr title="7-day trend{mySide ? ` for ${sideName[mySide]}` : ''}">7D</abbr></th></tr></thead>
 						<tbody>
@@ -186,6 +187,7 @@
 							{/each}
 						</tbody>
 					</table>
+					</div>
 				</section>
 
 				<details class="how">
@@ -262,6 +264,10 @@
 		justify-content: space-between;
 		align-items: baseline;
 	}
+	.zones-scroll {
+		max-height: 30rem;
+		overflow-y: auto;
+	}
 	.zones {
 		width: 100%;
 		border-collapse: collapse;
@@ -274,6 +280,9 @@
 		font-weight: 400;
 		color: var(--muted);
 		padding: 0 0 6px;
+		position: sticky;
+		top: 0;
+		background: var(--panel);
 	}
 	.zones td {
 		padding: 6px 6px 6px 0;
@@ -559,6 +568,7 @@
 		min-height: 44px;
 		display: flex;
 		align-items: center;
+		gap: 0.6rem;
 		font-weight: 700;
 	}
 	@media (prefers-reduced-motion: reduce) {

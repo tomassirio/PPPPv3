@@ -65,73 +65,14 @@ type flip struct {
 func (s *Service) tick(ctx context.Context, at time.Time) error {
 	var flips []flip
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		flips = nil
 		tag, err := tx.Exec(ctx, "INSERT INTO ticks (at) VALUES ($1) ON CONFLICT DO NOTHING", at)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err // already ran
 		}
-		z := map[string]*tally{}
-		for _, zone := range gen3.Zones {
-			z[zone.ID] = &tally{}
-		}
-		var id string
-		var m, a, p float64
-		var h, side runs.Side
-		rows, err := tx.Query(ctx, `SELECT zone, magma, aqua, coalesce(holder, '') FROM zone_days
-			WHERE tick = (SELECT max(at) FROM ticks WHERE at < $1)`, at)
-		if err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE turf_points SET tick = $1 WHERE tick IS NULL AND at < $1", at); err != nil {
 			return err
 		}
-		if _, err := pgx.ForEachRow(rows, []any{&id, &m, &a, &h}, func() error {
-			if t := z[id]; t != nil {
-				*t = tally{m * decay, a * decay, h}
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-		rows, err = tx.Query(ctx, "UPDATE turf_points SET tick = $1 WHERE tick IS NULL AND at < $1 RETURNING zone, side, points", at)
-		if err != nil {
-			return err
-		}
-		if _, err := pgx.ForEachRow(rows, []any{&id, &side, &p}, func() error {
-			if t := z[id]; t != nil {
-				t.add(side, p)
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-		held := map[runs.Side]int{}
-		for id, t := range z {
-			prev := t.holder
-			t.holder = holder(t.magma, t.aqua, t.holder)
-			if t.magma+t.aqua == 0 {
-				t.holder = "" // holder(0, 0, prev) keeps prev: an empty zone is nobody's
-			}
-			if prev != "" && t.holder != prev {
-				flips = append(flips, flip{id, prev, t.holder})
-			}
-			if t.holder != "" {
-				held[t.holder]++
-			}
-			if _, err := tx.Exec(ctx, "INSERT INTO zone_days (zone, tick, magma, aqua, holder) VALUES ($1, $2, $3, $4, $5)",
-				id, at, t.magma, t.aqua, sideOrNil(t.holder)); err != nil {
-				return err
-			}
-		}
-		if at.In(zone).Weekday() != time.Sunday {
-			return nil
-		}
-		var winner runs.Side
-		switch {
-		case held[runs.Magma] > held[runs.Aqua]:
-			winner = runs.Magma
-		case held[runs.Aqua] > held[runs.Magma]:
-			winner = runs.Aqua
-		}
-		_, err = tx.Exec(ctx, "INSERT INTO weeks (tick, magma, aqua, winner) VALUES ($1, $2, $3, $4)",
-			at, held[runs.Magma], held[runs.Aqua], sideOrNil(winner))
+		flips, err = settle(ctx, tx, at)
 		return err
 	})
 	if err != nil || s.OnFlip == nil {
@@ -139,6 +80,99 @@ func (s *Service) tick(ctx context.Context, at time.Time) error {
 	}
 	for _, f := range flips {
 		s.OnFlip(ctx, zones[f.zone], f.from, f.to)
+	}
+	return nil
+}
+
+// settle writes tick at's zone_days (the tick before's, decayed, plus the ledger rows at counted)
+// and, on Sunday, its week; it returns the zones that changed hands.
+func settle(ctx context.Context, tx pgx.Tx, at time.Time) ([]flip, error) {
+	var flips []flip
+	z := map[string]*tally{}
+	for _, zone := range gen3.Zones {
+		z[zone.ID] = &tally{}
+	}
+	var id string
+	var m, a, p float64
+	var h, side runs.Side
+	rows, err := tx.Query(ctx, `SELECT zone, magma, aqua, coalesce(holder, '') FROM zone_days
+		WHERE tick = (SELECT max(at) FROM ticks WHERE at < $1)`, at)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := pgx.ForEachRow(rows, []any{&id, &m, &a, &h}, func() error {
+		if t := z[id]; t != nil {
+			*t = tally{m * decay, a * decay, h}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	rows, err = tx.Query(ctx, "SELECT zone, side, points FROM turf_points WHERE tick = $1", at)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := pgx.ForEachRow(rows, []any{&id, &side, &p}, func() error {
+		if t := z[id]; t != nil {
+			t.add(side, p)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	held := map[runs.Side]int{}
+	for id, t := range z {
+		prev := t.holder
+		t.holder = holder(t.magma, t.aqua, t.holder)
+		if t.magma+t.aqua == 0 {
+			t.holder = "" // holder(0, 0, prev) keeps prev: an empty zone is nobody's
+		}
+		if prev != "" && t.holder != prev {
+			flips = append(flips, flip{id, prev, t.holder})
+		}
+		if t.holder != "" {
+			held[t.holder]++
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO zone_days (zone, tick, magma, aqua, holder) VALUES ($1, $2, $3, $4, $5)",
+			id, at, t.magma, t.aqua, sideOrNil(t.holder)); err != nil {
+			return nil, err
+		}
+	}
+	if at.In(zone).Weekday() != time.Sunday {
+		return flips, nil
+	}
+	var winner runs.Side
+	switch {
+	case held[runs.Magma] > held[runs.Aqua]:
+		winner = runs.Magma
+	case held[runs.Aqua] > held[runs.Magma]:
+		winner = runs.Aqua
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO weeks (tick, magma, aqua, winner) VALUES ($1, $2, $3, $4)",
+		at, held[runs.Magma], held[runs.Aqua], sideOrNil(winner))
+	return flips, err
+}
+
+// Rebuild derives every tick's zone_days and weeks again from the ledger, oldest first (each row
+// keeps the tick that counted it), without OnFlip: for dev-seed, whose rows go into past ticks.
+func Rebuild(ctx context.Context, tx pgx.Tx) error {
+	for _, q := range []string{"DELETE FROM zone_days", "DELETE FROM weeks"} {
+		if _, err := tx.Exec(ctx, q); err != nil {
+			return fmt.Errorf("rebuild: %w", err)
+		}
+	}
+	rows, err := tx.Query(ctx, "SELECT at FROM ticks ORDER BY at")
+	if err != nil {
+		return fmt.Errorf("rebuild: %w", err)
+	}
+	ticks, err := pgx.CollectRows(rows, pgx.RowTo[time.Time])
+	if err != nil {
+		return fmt.Errorf("rebuild: %w", err)
+	}
+	for _, at := range ticks {
+		if _, err := settle(ctx, tx, at); err != nil {
+			return fmt.Errorf("rebuild %s: %w", at, err)
+		}
 	}
 	return nil
 }

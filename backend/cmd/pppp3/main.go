@@ -6,6 +6,7 @@
 //	pppp3 import-v2 F  load PPPPv2 Trainer Scores ("email,trainer_score" lines; F "-" is stdin)
 //	pppp3 version   print the version
 //	pppp3 dev-save F GROUP NUM X Y  move a battery save so CONTINUE starts on that map and tile (dev)
+//	pppp3 dev-seed [-n 24] [-clear]  fill the database with seed Pibs, or remove them (PPPP_DEV_TOOLS=true)
 package main
 
 import (
@@ -57,6 +58,11 @@ func main() {
 		fmt.Println(version)
 	case "dev-save":
 		err = devSave(os.Args[2:])
+	case "dev-seed":
+		var cfg config.Config
+		if cfg, err = config.FromEnv(); err == nil {
+			err = app.DevSeed(ctx, cfg, os.Args[2:])
+		}
 	default:
 		err = fmt.Errorf("unknown role %q", os.Args[1])
 	}

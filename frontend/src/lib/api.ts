@@ -180,6 +180,33 @@ export class WaitError extends Error {
 /** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain. Also pushed live as {t: 'alert', ...}. */
 export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain'; text: string; ref: string; at: string; read: boolean };
 export type Alerts = { alerts: Alert[]; unread: number };
+/** The daily report (4c): the latest tick as you read it. A zone's share is Magma's (0–1). */
+export type ReportZone = { id: string; name: string; share: number };
+export type ReportWho = { pib: number; name: string; side: Side; points?: number };
+export type Grant = { item: number; name: string; qty: number };
+/** A calendar day's reward: its grant, the streak bonus (every 7th tick claimed in a row). */
+export type Reward = Grant & { day: number; bonus: Grant | null; streak: number; claimed: boolean };
+export type Report = {
+	tick: string;
+	side: Side;
+	war: {
+		score: Record<Side, number>;
+		flips: { zone: string; name: string; from: Side | ''; to: Side | '' }[];
+		closest: ReportZone | null;
+		weekLeader: Side | '';
+	};
+	/** null: you earned nothing at the tick. rankDelta: places up since your last claim; title: new since then. */
+	you: { points: number; tipped: string[]; rank: number; rankDelta: number; title: string } | null;
+	crowd: {
+		mvp: Partial<Record<Side, ReportWho>>;
+		firsts: (ReportWho & { species: number; speciesName: string })[];
+		newcomers: ReportWho[];
+	};
+	forecast: { weather: { sun: number; rain: number }; atRisk: ReportZone[]; needYou: ReportZone[] };
+	reward: Reward;
+};
+/** /ws/live "gift": a claimed reward landed in your PC, or (full) waits for room there. */
+export type GiftNews = { t: 'gift'; item: string; qty: number; full?: boolean };
 /** A note on a tile, as you read it. text is one or two lines, split by "\n". */
 export type NoteView = {
 	id: number;
@@ -297,6 +324,13 @@ export const dexSprite = (n: number) => `/api/v1/dex/sprite/${n}.png`;
 export const regionMap = '/api/v1/turf/region.png';
 /** Points the Pib earned since the last daily tick, against the daily cap. */
 export const today = () => api<Today>('GET', '/api/v1/turf/today');
+/** The latest tick's report, or null before the first tick (or a run). preview (dev tools only):
+ * "?day=7&streak=7", the reward as if it were that calendar day. */
+export const report = (preview = '') => api<Report | null>('GET', `/api/v1/report${preview}`, undefined, [404]);
+/** Claims the report's reward into your PC's queue; 409 once claimed. */
+export const claimReward = (preview = '') => api<Reward>('POST', `/api/v1/report/claim${preview}`);
+/** Dev tools: forgets your claim of the latest tick, so the report plays again. */
+export const resetReport = () => api<void>('DELETE', '/api/v1/dev/report');
 /** 50 lines of a channel before line id before (0: the newest), newest first; with: the other Pib of a DM. */
 export const chatHistory = (ch: 'team' | 'all' | 'dm', before = 0, withPib = 0) =>
 	api<Line[]>('GET', `/api/v1/chat?ch=${ch}&before=${before}${ch === 'dm' ? `&with=${withPib}` : ''}`);

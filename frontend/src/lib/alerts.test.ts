@@ -1,7 +1,7 @@
 // node --test (npm test): the bell's pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { badge, stack, bubblesOn, ago, alertHref, card, group } from './alerts.ts';
+import { badge, stack, bubblesOn, ago, alertHref, card, giftCard, group } from './alerts.ts';
 import type { Alert } from './api.ts';
 
 const alert = (id: number, kind: Alert['kind'] = 'flip'): Alert => ({ id, kind, text: `a${id}`, ref: '', at: '2026-12-08T12:00:00Z', read: false });
@@ -84,4 +84,11 @@ test('alertHref', () => {
 	assert.equal(href('mention', 'dm:7'), null);
 	assert.equal(href('dm', 'team:42'), null);
 	assert.equal(href('stain', '9'), null);
+});
+
+test('giftCard: on its way, landed, PC full', () => {
+	const g = { item: 'Great Ball', qty: 3 };
+	assert.equal(giftCard(g, false).title, '3× Great Ball on its way');
+	assert.equal(giftCard(g, true).title, '3× Great Ball in your PC');
+	assert.equal(giftCard({ ...g, full: true }, false).title, 'PC full, make room');
 });

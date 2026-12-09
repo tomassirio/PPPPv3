@@ -74,6 +74,7 @@
 	}
 	async function resetReport() {
 		await brain.resetReport().catch(() => {});
+		localStorage.removeItem('report-seen'); // a reset report plays by itself again
 		loadReport(false);
 	}
 	$effect(() => {

@@ -27,13 +27,13 @@
 		};
 	});
 	const byId = $derived(new Map(turf?.zones.map((z) => [z.id, z]) ?? []));
-	const cellClass = (id: string | undefined) => {
-		const z = id ? byId.get(id) : undefined;
-		if (!id) return 'cell none';
+	const cellState = (id: string) => {
+		const z = byId.get(id);
 		const home = z ? (z.sea ? ' home-aqua' : ' home-magma') : '';
-		if (z?.contested) return `cell contested${home}`;
-		return `cell ${z?.holder ?? 'nobody'}${home}`;
+		if (z?.contested) return { cls: `cell contested${home}`, side: undefined };
+		return { cls: `cell${z?.holder ? '' : ' nobody'}${home}`, side: z?.holder ?? undefined };
 	};
+	let pic = $state(false); // the region map loaded: draw the war over it
 	const share = $derived(turf ? claimed(turf.held) : null);
 	// Footprints are the enemy's: drawn in their colour.
 	const enemy = $derived(live.hello?.me.side === 'magma' ? 'aqua' : live.hello?.me.side === 'aqua' ? 'magma' : null);
@@ -64,8 +64,8 @@
 				<h1>Who owns Hoenn?</h1>
 			</div>
 			<p class="legend">
-				<span><i class="cell magma"></i>Magma</span>
-				<span><i class="cell aqua"></i>Aqua</span>
+				<span><i class="cell" data-side="magma"></i>Magma</span>
+				<span><i class="cell" data-side="aqua"></i>Aqua</span>
 				<span><i class="cell contested"></i>Contested</span>
 				<span><i class="cell nobody"></i>Nobody yet</span>
 				<span><i class="cell nobody home-magma"></i>Magma ×1.15 on land</span>
@@ -78,12 +78,14 @@
 		<div class="body">
 			<!-- Decorative: the zone lists carry the same information for screen readers. -->
 			<div class="map-wrap" aria-hidden="true">
-				<div class="map" style:--w={W}>
+				<div class="map" class:pic style:--w={W}>
+					<img class="region" src={brain.regionMap} alt="" onload={() => (pic = true)} onerror={() => (pic = false)} />
 					{#each grid as row, y (y)}
 						{#each row as id, x (x)}
 							{#if id}
 								{@const mark = weatherMark(byId.get(id))}
-								<a class={cellClass(id)} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1">
+								{@const c = cellState(id)}
+								<a class={c.cls} data-side={c.side} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1">
 									{#if mark}<span class="wx">{mark}</span>{/if}
 								</a>
 							{:else}
@@ -91,16 +93,17 @@
 							{/if}
 						{/each}
 					{/each}
-				</div>
-				{#if enemy}
-					{#each prints as p (p.zone)}
-						<span class="foot" data-side={enemy} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%" style:opacity={p.o} title="seen {ago(p.at, now)}"><i></i><i></i></span>
+					{#if enemy}
+						{#each prints as p (p.zone)}
+							<span class="foot" data-side={enemy} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%" style:opacity={p.o} title="seen {ago(p.at, now)}"><i></i><i></i></span>
+						{/each}
+					{/if}
+					{#each townCells as t (t.id)}
+						{@const l = townLabel(t.id)}
+						{@const flip = t.x > W - 6}
+						<span class="town" class:flip style:left={flip ? null : `${(t.x / W) * 100}%`} style:right={flip ? `${((W - t.x - 1) / W) * 100}%` : null} style:top="{(t.y / H) * 100}%"><i></i><span data-side={l.tone === 'magma' || l.tone === 'aqua' ? l.tone : undefined} class:nobody={l.tone === 'nobody'}>{l.name}</span></span>
 					{/each}
-				{/if}
-				{#each townCells as t (t.id)}
-					{@const l = townLabel(t.id)}
-					<span class="town" style:left="{(t.x / W) * 100}%" style:top="{(t.y / H) * 100}%"><i></i><span class={l.tone}>{l.name}</span></span>
-				{/each}
+				</div>
 			</div>
 
 			<div class="col">
@@ -202,9 +205,13 @@
 		border: 1px solid var(--border);
 	}
 	.map {
+		position: relative;
 		display: grid;
 		grid-template-columns: repeat(var(--w), 1fr);
 		gap: 3px;
+	}
+	.region {
+		display: none;
 	}
 	.cell {
 		position: relative;
@@ -232,14 +239,56 @@
 	.cell.nobody.home-magma {
 		background: #2f2825;
 	}
-	.cell.magma {
-		background: var(--magma);
-	}
-	.cell.aqua {
-		background: var(--aqua);
+	.cell[data-side] {
+		background: var(--accent);
 	}
 	.cell.contested {
 		background: repeating-linear-gradient(45deg, var(--magma) 0 3px, var(--aqua) 3px 6px);
+	}
+
+	/* Over the region map (once a cartridge is uploaded): Hoenn dimmed underneath, one cell a map
+	   section with no gaps so the cells sit on their routes and towns; the sides' cells translucent
+	   but still the strongest thing on the map, nobody's nearly clear. */
+	.map.pic {
+		gap: 0;
+		border-radius: 6px;
+		overflow: hidden;
+	}
+	.pic .region {
+		display: block;
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		image-rendering: pixelated;
+		filter: saturate(0.4) brightness(0.5);
+		pointer-events: none;
+	}
+	.pic .cell {
+		border: 1px solid transparent;
+		border-radius: 2px;
+		background-clip: padding-box;
+	}
+	.pic .cell.none {
+		background: none;
+	}
+	.pic .cell.nobody,
+	.pic .cell.nobody.home-aqua,
+	.pic .cell.nobody.home-magma {
+		background: rgb(255 255 255 / 0.03);
+		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+	}
+	.pic .cell[data-side] {
+		background: color-mix(in srgb, var(--accent) 78%, transparent);
+		box-shadow: inset 0 0 0 1px var(--accent-tint);
+	}
+	.pic .cell.contested {
+		background: repeating-linear-gradient(
+			45deg,
+			color-mix(in srgb, var(--magma) 75%, transparent) 0 3px,
+			color-mix(in srgb, var(--aqua) 75%, transparent) 3px 6px
+		);
+		box-shadow: inset 0 0 0 1px var(--contested);
 	}
 	/* Subtle home-ground indicator (replaces distracting polka dots): thin corner accent bar. */
 	.home-aqua,
@@ -331,6 +380,13 @@
 	.town .nobody {
 		color: var(--muted);
 	}
+	.town [data-side] {
+		color: var(--accent-tint);
+	}
+	.town.flip {
+		flex-direction: row-reverse;
+		transform: translate(-4px, 4px);
+	}
 
 	/* Right column: the one window, then plain text. */
 	.col {
@@ -417,6 +473,14 @@
 		border-bottom: 1px solid var(--rule);
 		font-size: 0.9rem;
 	}
+	@media (prefers-reduced-motion: reduce) {
+		.cell {
+			transition: none;
+		}
+		a.cell:hover {
+			transform: none;
+		}
+	}
 	@media (max-width: 1279px) {
 		.town {
 			display: none;
@@ -431,6 +495,20 @@
 		}
 		.map {
 			gap: 1px;
+		}
+		/* Cells too small for outlines and the home-ground dot: over the picture, land and sea show
+		   it anyway, and a side's cells read as one patch. */
+		.pic .home-aqua::after,
+		.pic .home-magma::after {
+			display: none;
+		}
+		.pic .cell {
+			border-width: 0;
+			border-radius: 0;
+		}
+		.pic .cell[data-side],
+		.pic .cell.nobody {
+			box-shadow: none;
 		}
 	}
 </style>

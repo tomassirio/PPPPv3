@@ -377,7 +377,7 @@ func TestHandlers(t *testing.T) {
 		want []string
 	}{
 		{"map", h.Map, "", 200, []string{
-			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false,"weather":"sun"}`,
+			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false,"weight":1,"weather":"sun"}`,
 			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-09T00:00:00Z"`}},
 		{"zone", h.Zone, "route-101", 200, []string{
 			fmt.Sprintf(`"top":[{"pib":%d,"name":"cami","side":"magma","points":12}]`, pib),
@@ -645,5 +645,109 @@ func TestNight(t *testing.T) {
 	n, err = s.Night(ctx, jo, runs.Aqua)
 	if err != nil || n.Points != 30 || fmt.Sprint(n.Tipped) != "[Route 101]" || fmt.Sprint(spots(n.NeedYou)) != "[route-103 route-102]" {
 		t.Fatalf("jo's night = %+v %v", n, err)
+	}
+}
+
+// TestSeasons runs two seasons of a 2-season cycle at 00:00 Buenos Aires from Monday 14 December 2026:
+// the opening tick empties the map, a closing tick writes its season once, map share by weight
+// decides it, the next season starts from nothing, and the cycle's last season names the Grand
+// Champion. A third season, past the cycle with no new one, pays nothing.
+func TestSeasons(t *testing.T) {
+	ctx := context.Background()
+	if err := turf.SetTick("00:00", "America/Argentina/Buenos_Aires"); err != nil {
+		t.Fatal(err)
+	}
+	if err := turf.SetSeasons(true, "2026-12-14", 7, 2, false); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = turf.SetTick("21:00", "America/Argentina/Buenos_Aires")
+		_ = turf.SetSeasons(false, "2026-12-14", 7, 5, false)
+	}()
+	s, db := setup(t)
+	pm, rm := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	pl, rl := player(t, db, "lurk", runs.Magma)
+	tick := func(d int) time.Time { return ams(2026, 12, d, 0, 0) }
+	runAt := func(now time.Time) {
+		t.Helper()
+		s.Now = func() time.Time { return now }
+		if err := s.RunDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(q string) (n int) {
+		t.Helper()
+		if err := db.QueryRow(ctx, q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	// Before Season 1: Magma inks Route 101; the opening tick counts it, then the map is empty.
+	add(t, db, pm, rm, runs.Magma, "route-101", 10, ams(2026, 12, 13, 12, 0))
+	runAt(tick(13).Add(time.Minute))
+	runAt(tick(14).Add(time.Minute))
+	m, err := s.Map(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Zones[0].Holder != nil || m.Held[runs.Magma] != 0 || m.Season == nil || m.Season.N != 1 || !m.Season.To.Equal(tick(21)) {
+		t.Fatalf("after the opening tick: held %v, season %+v", m.Held, m.Season)
+	}
+
+	// Season 1: Aqua holds Rustboro and Dewford (3 + 3), Magma Ever Grande (5): Aqua wins 6 to 5.
+	add(t, db, pa, ra, runs.Aqua, "rustboro", 10, ams(2026, 12, 15, 12, 0))
+	add(t, db, pa, ra, runs.Aqua, "dewford", 10, ams(2026, 12, 15, 12, 0))
+	add(t, db, pm, rm, runs.Magma, "ever-grande", 10, ams(2026, 12, 15, 12, 0))
+	add(t, db, pl, rl, runs.Magma, "rustboro", 0.5, ams(2026, 12, 15, 12, 0)) // under 1 point, in a zone Aqua holds
+	runAt(tick(21).Add(time.Minute))
+	runAt(tick(21).Add(2 * time.Minute)) // twice: the season closes once
+	if n := count("SELECT count(*) FROM seasons"); n != 1 {
+		t.Fatalf("seasons = %d", n)
+	}
+	if n := count("SELECT count(*) FROM weeks"); n != 0 {
+		t.Fatalf("weeks = %d: seasons replace the weekly close", n)
+	}
+	ss, err := s.Seasons(ctx)
+	if err != nil || len(ss) != 1 {
+		t.Fatalf("seasons = %+v %v", ss, err)
+	}
+	if x := ss[0]; x.N != 1 || x.Pos != 1 || x.Winner != runs.Aqua || x.Grand != "" || !x.Prized ||
+		x.Share[runs.Aqua] != 0.073 || x.Share[runs.Magma] != 0.061 || !x.From.Equal(tick(14)) || !x.To.Equal(tick(21)) {
+		t.Fatalf("season 1 = %+v", x)
+	}
+	if side, pts, err := s.Earned(ctx, pm, ss[0].From, ss[0].To); err != nil || side != runs.Magma || pts != 10 {
+		t.Fatalf("cami earned %v %v %v (the pre-season 10 is not Season 1's)", side, pts, err)
+	}
+	if _, pts, _ := s.Earned(ctx, pl, ss[0].From, ss[0].To); pts != 0.5 {
+		t.Fatalf("lurk earned %v", pts)
+	}
+	if mvp, err := s.MVPs(ctx, ss[0].From, ss[0].To); err != nil || mvp[runs.Magma].Pib != pm || mvp[runs.Aqua].Pib != pa {
+		t.Fatalf("mvps = %+v %v", mvp, err)
+	}
+	m, _ = s.Map(ctx)
+	if m.Held[runs.Aqua] != 0 || m.Share[runs.Aqua] != 0 || m.Season.N != 2 || len(m.Champions) != 1 || m.Weeks.Aqua != 1 {
+		t.Fatalf("after the close: %+v", m)
+	}
+
+	// Season 2 starts from nothing: Rustboro's points do not carry over. Magma takes Ever Grande.
+	add(t, db, pm, rm, runs.Magma, "ever-grande", 10, ams(2026, 12, 22, 12, 0))
+	add(t, db, pa, ra, runs.Aqua, "route-101", 10, ams(2026, 12, 22, 12, 0))
+	runAt(tick(28).Add(time.Minute))
+	var aqua float64
+	if err := db.QueryRow(ctx, "SELECT aqua FROM zone_days WHERE zone = 'rustboro' AND tick = $1", tick(22)).Scan(&aqua); err != nil || aqua != 0 {
+		t.Fatalf("rustboro on 22 Dec: aqua %v %v", aqua, err)
+	}
+	ss, _ = s.Seasons(ctx)
+	if x := ss[0]; x.N != 2 || x.Pos != 2 || x.Winner != runs.Magma || x.Grand != "both" || !x.CycleFrom.Equal(tick(14)) {
+		t.Fatalf("season 2 = %+v (one win each: both are Grand Champion)", x)
+	}
+
+	// Season 3: nobody plays, a draw; past the cycle without PPPP_SEASON_NEW_CYCLE, no prizes.
+	runAt(ams(2027, 1, 4, 0, 1))
+	ss, _ = s.Seasons(ctx)
+	if x := ss[0]; x.N != 3 || x.Winner != "" || x.Prized || x.Grand != "" {
+		t.Fatalf("season 3 = %+v", x)
 	}
 }

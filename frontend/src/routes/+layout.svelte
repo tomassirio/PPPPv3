@@ -9,6 +9,7 @@
 	import { badge } from '#lib/alerts.ts';
 	import { claimed, countdown } from '#lib/turf.ts';
 	import AlertBubbles from '#lib/AlertBubbles.svelte';
+	import { handheld } from '#lib/handheld.svelte.ts';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -17,6 +18,7 @@
 	let now = $state(Date.now());
 	let version = $state('');
 	let menu: HTMLDialogElement | undefined = $state();
+	handheld.openMenu = () => menu?.showModal();
 
 	brain.me().then((p) => (pib = p), () => (pib = null));
 	brain.status().then((s) => (version = s.version), () => {});
@@ -60,6 +62,8 @@
 	]);
 	// /turf/littleroot lights Turf too.
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
+	const playing = $derived(page.url.pathname === '/play');
 
 	async function signOut() {
 		await brain.signOut();
@@ -87,7 +91,7 @@
 {#if bare}
 	{@render children()}
 {:else}
-	<div class="shell" data-side={run?.side}>
+	<div class="shell" class:playing data-side={run?.side}>
 		<nav class="rail" aria-label="Main">
 			<a class="p3" href="/play" aria-label="PPPPv3">P3</a>
 			{@render railLinks(mainNav)}
@@ -102,6 +106,14 @@
 			<button class="burger" aria-label="Menu" onclick={() => menu?.showModal()}>{@render icon(icons.menu)}</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
+			{#if playing && turf}
+				<a class="mini-war" href="/turf" aria-label="Hoenn war: Magma {turf.held.magma}, Aqua {turf.held.aqua}">
+					<span class="war-m num">{turf.held.magma}</span>
+					<span class="war-track"><span class="war-fill" style:width="{magmaShare}%"></span></span>
+					<span class="war-a num">{turf.held.aqua}</span>
+				</a>
+				<span class="grow"></span>
+			{/if}
 			<a class="mob-bell" href="/alerts" aria-label="Alerts{live.unread ? `, ${live.unread} unread` : ''}">
 				{@render icon(icons.bell)}
 				{#if live.unread}<b class="badge">{badge(live.unread)}</b>{/if}
@@ -126,6 +138,18 @@
 				<nav class="rows" aria-label="Main">
 					{@render railLinks([...mainNav, ...utilNav])}
 				</nav>
+				{#if handheld.play}
+					{@const p = handheld.play}
+					<div class="rows">
+						<button aria-pressed={!p.muted} onclick={p.toggleMute}>{@render icon(p.muted ? icons.soundOff : icons.sound)}Sound: {p.muted ? 'off' : 'on'}</button>
+						<button
+							onclick={() => {
+								menu?.close();
+								p.fullscreen();
+							}}>{@render icon(icons.fullscreen)}Fullscreen</button
+						>
+					</div>
+				{/if}
 				<span class="grow"></span>
 				<footer>
 					<button class="link" onclick={signOut}>Sign out</button>
@@ -387,6 +411,44 @@
 		}
 	}
 
+	/* /play on a phone (UX pass chunk 2; HANDHELD in handheld.svelte.ts): one screen. Portrait: the war
+	   in the slim top bar, no strip, no bell. Landscape: no rail, no top bar; the pad has the menu. */
+	.mini-war {
+		display: none;
+	}
+	@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+		.shell.playing {
+			height: 100svh;
+			height: 100dvh;
+			grid-template-rows: auto minmax(0, 1fr);
+			overflow: hidden;
+		}
+		.playing .war-strip,
+		.playing .mob-bell {
+			display: none;
+		}
+		.mini-war {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			font-size: 12px;
+			text-decoration: none;
+		}
+		.mini-war .war-track {
+			width: 64px;
+		}
+	}
+	@media (pointer: coarse) and (max-height: 500px) {
+		.shell.playing {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: minmax(0, 1fr);
+		}
+		.playing .rail,
+		.playing .top {
+			display: none;
+		}
+	}
+
 	/* Drawer */
 	.drawer {
 		margin: 0;
@@ -400,6 +462,7 @@
 		border-right: 1px solid var(--border);
 		background: var(--bg);
 		color: var(--text);
+		overflow-y: auto; /* a landscape phone is shorter than the menu */
 	}
 	.drawer[open] {
 		animation: slide-in var(--in);
@@ -424,7 +487,7 @@
 	}
 	.drawer-in {
 		box-sizing: border-box;
-		height: 100%;
+		min-height: 100%;
 		padding: 16px 14px;
 		display: flex;
 		flex-direction: column;
@@ -460,7 +523,8 @@
 		flex-direction: column;
 		gap: 2px;
 	}
-	.rows a {
+	.rows a,
+	.rows button {
 		position: relative;
 		height: 42px;
 		padding: 0 12px;
@@ -472,6 +536,13 @@
 		text-decoration: none;
 		font-size: 14px;
 		font-weight: 600;
+	}
+	.rows button {
+		width: 100%;
+		min-height: 0;
+		justify-content: flex-start;
+		border: 0;
+		background: transparent;
 	}
 	.rows a.on {
 		background: color-mix(in srgb, var(--accent) 16%, transparent);

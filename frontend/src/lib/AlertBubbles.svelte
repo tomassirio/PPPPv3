@@ -61,4 +61,14 @@
 			top: 64px; /* under the top bar */
 		}
 	}
+	/* A landscape phone: over the top of the game in the middle, never over the pad's columns. */
+	@media (pointer: coarse) and (max-height: 500px) {
+		.bubbles {
+			top: 8px;
+			left: 50%;
+			right: auto;
+			translate: -50% 0;
+			width: min(320px, 50vw);
+		}
+	}
 </style>

@@ -87,8 +87,9 @@
 	<h1>Settings</h1>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 
+	<!-- Phones: shell, sound, you, alerts; the keyboard only with a mouse or trackpad (pointer: fine). -->
 	<div class="grid">
-		<div class="col">
+		<div class="col keyboard">
 			<section class="panel">
 				<div class="head">
 					<h2>Keyboard controls</h2>
@@ -108,9 +109,6 @@
 						</button>
 					{/each}
 				</div>
-			</section>
-
-			<section class="panel">
 				<h2>Controller</h2>
 				{#if gamepadName}
 					<p class="pad-live"><span class="dot"></span>{gamepadName}</p>
@@ -208,20 +206,23 @@
 				</div>
 			</section>
 
-			<section class="win"><HandleForm /></section>
+			<section class="win">
+				<HandleForm />
+				{#if pib}<p class="muted hint">Signed in as {pib.email}</p>{/if}
+			</section>
+
+			<section class="panel"><GoDark /></section>
 
 			{#if pib}
 				<section class="panel">
-					<h2>Email</h2>
+					<h2>Alerts</h2>
 					<label class="check">
 						<input type="checkbox" checked={pib.emailAlerts} onchange={toggleEmail} />
 						Email me my unread alerts
 					</label>
-					<p class="muted hint">To {pib.email}, at most once an hour. Alerts you read within 5 minutes are never mailed.</p>
+					<p class="muted hint">At most once an hour. Alerts you read within 5 minutes are never mailed.</p>
 				</section>
 			{/if}
-
-			<section class="panel"><GoDark /></section>
 		</div>
 	</div>
 </main>
@@ -438,9 +439,17 @@
 		height: 20px;
 		accent-color: var(--accent);
 	}
+	@media not (pointer: fine) {
+		.keyboard {
+			display: none;
+		}
+	}
 	@media (max-width: 860px) {
 		.grid {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.keyboard {
+			order: 1;
 		}
 		.keys {
 			grid-template-columns: minmax(0, 1fr);

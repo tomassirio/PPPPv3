@@ -1,7 +1,7 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fightingOver, countdown, sparkline, lead, claimed, said, weatherMark } from './turf.ts';
+import { fightingOver, countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -52,4 +52,57 @@ test('claimed', () => {
 test('said', () => {
 	assert.equal(said('trainer'), 'beat a trainer');
 	assert.equal(said('something new'), 'something new');
+});
+
+test('holder chip: contested first, then the holder, else nobody', () => {
+	assert.deepEqual(holderChip({ holder: 'magma', contested: true }), { side: null, text: 'Contested' });
+	assert.deepEqual(holderChip({ holder: 'aqua', contested: false }), { side: 'aqua', text: 'Aqua holds' });
+	assert.deepEqual(holderChip({ holder: null, contested: false }), { side: null, text: 'Nobody yet' });
+});
+
+test('earns here: a badge only in a gym town, the home bonus by side and ground', () => {
+	const rustboro = { id: 'rustboro', name: 'Rustboro City', sea: false };
+	assert.deepEqual(earnsHere(rustboro, 'magma'), {
+		lines: [
+			{ label: 'A catch here', pts: 1 },
+			{ label: 'A trainer beaten here', pts: 2 },
+			{ label: 'A badge (Rustboro Gym)', pts: 10 }
+		],
+		bonus: { label: 'Magma on land', mult: '×1.15' }
+	});
+	assert.equal(earnsHere(rustboro, 'aqua').bonus, null);
+	assert.deepEqual(earnsHere({ id: 'oldale', name: 'Oldale Town', sea: false }, 'aqua').lines[2], { label: 'A badge (Oldale has no gym)', pts: 0 });
+	const r105 = earnsHere({ id: 'route-105', name: 'Route 105', sea: true }, 'aqua');
+	assert.equal(r105.lines[2].pts, 0);
+	assert.deepEqual(r105.bonus, { label: 'Aqua at sea', mult: '×1.3' });
+});
+
+test('direction on the turf map', () => {
+	assert.equal(direction('oldale', 'route-103'), 'north-east'); // as the turf map draws it
+	assert.equal(direction('oldale', 'route-101'), 'south');
+	assert.equal(direction('petalburg', 'oldale'), 'east');
+	assert.equal(direction('oldale', 'nowhere'), '');
+});
+
+test('nearest at risk: our share 55% or less, contested first, then the nearest; never here', () => {
+	const c = (z: Zone) => ({ ...z, contested: z.share >= 0.45 && z.share <= 0.55 && z.magma > 0 && z.aqua > 0 });
+	const zs = [
+		c(zone('oldale', 1, 9)),
+		c(zone('route-103', 2, 8)), // Magma behind, next door
+		c(zone('route-101', 9, 1)), // safe for Magma
+		c(zone('ever-grande', 5, 5)), // contested, far
+		c(zone('littleroot', 0, 0)) // nobody's
+	];
+	assert.equal(nearestAtRisk(zs, 'oldale', 'magma')?.id, 'ever-grande');
+	assert.equal(nearestAtRisk(zs.slice(0, 3), 'oldale', 'magma')?.id, 'route-103');
+	assert.equal(nearestAtRisk(zs.slice(0, 3), 'oldale', 'aqua')?.id, 'route-101');
+	assert.equal(nearestAtRisk([zs[2]], 'oldale', 'magma'), null);
+});
+
+test('stood in: a zone moves the card, a map of no zone keeps the last one, off', () => {
+	assert.equal(stoodIn(null, ''), null);
+	const oldale = stoodIn(null, 'oldale');
+	assert.deepEqual(oldale, { zone: 'oldale', off: false });
+	assert.deepEqual(stoodIn(oldale, ''), { zone: 'oldale', off: true });
+	assert.deepEqual(stoodIn(stoodIn(oldale, ''), 'route-101'), { zone: 'route-101', off: false });
 });

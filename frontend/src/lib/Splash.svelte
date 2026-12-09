@@ -12,14 +12,14 @@
 			<span class="live-dot">LIVE BROADCAST</span>
 		</div>
 		<div class="clash">
-			<div class="fighter magma">
-				<span class="emb magma"></span>
+			<div class="fighter" data-side="magma">
+				<span class="emb" data-side="magma"></span>
 				<b>TEAM MAGMA</b>
 				<small>LAND ×1.15 · RUBY</small>
 			</div>
 			<div class="vs-badge"><span>VS</span></div>
-			<div class="fighter aqua">
-				<span class="emb aqua"></span>
+			<div class="fighter" data-side="aqua">
+				<span class="emb" data-side="aqua"></span>
 				<b>TEAM AQUA</b>
 				<small>SEA ×1.30 · SAPPHIRE</small>
 			</div>
@@ -99,11 +99,8 @@
 		font-weight: 700;
 		letter-spacing: 0.02em;
 	}
-	.fighter.magma b {
-		color: var(--magma-tint);
-	}
-	.fighter.aqua b {
-		color: var(--aqua-tint);
+	.fighter b {
+		color: var(--accent-tint);
 	}
 	.fighter small {
 		font-family: var(--font-label);

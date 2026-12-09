@@ -106,7 +106,7 @@
 				{@render icon(icons.bell)}
 				{#if live.unread}<b class="badge">{badge(live.unread)}</b>{/if}
 			</a>
-			{#if run}<span class="chip {run.side}">{run.side === 'magma' ? 'Magma' : 'Aqua'}</span>{/if}
+			{#if run}<span class="chip" data-side={run.side}>{run.side === 'magma' ? 'Magma' : 'Aqua'}</span>{/if}
 		</header>
 
 		<!-- Esc and the backdrop close it (native dialog); a click on the backdrop lands on the dialog itself. -->

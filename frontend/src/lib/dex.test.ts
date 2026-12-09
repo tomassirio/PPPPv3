@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DexEntry } from './api.ts';
-import { firstLine, inTab, numberOf, race, shown, slotLine, stateOf, tileLabel, totals, when } from './dex.ts';
+import { cardNumber, firstLine, inTab, numberOf, race, shown, slotLine, stateOf, tileLabel, totals, when } from './dex.ts';
 
 const who = { pib: 1, name: 'Ana', side: 'magma' as const, at: '2026-12-08T10:00:00Z' };
 const entry = (n: number, hoenn: number, name: string, s: 'caught' | 'seen' | 'missing', mine: DexEntry['mine'] = ''): DexEntry => ({
@@ -48,6 +48,13 @@ test('totals and the side race', () => {
 	const aquaAbsol = { ...absol, caught: { magma: 1, aqua: 2 } };
 	assert.deepEqual(totals([aquaAbsol, pikachu, mew]), { seen: 2, caught: 1, of: 3 });
 	assert.deepEqual(race([aquaAbsol, pikachu, treecko]), { magma: 2, aqua: 1 });
+	// a catch counts as seen even when no sighting was recorded first
+	assert.deepEqual(totals([{ ...absol, firstSeen: null }, pikachu, mew]), { seen: 2, caught: 1, of: 3 });
+});
+
+test('cardNumber', () => {
+	assert.equal(cardNumber({ n: 252, hoenn: 1 }), '#252 · H001');
+	assert.equal(cardNumber({ n: 151, hoenn: 0 }), '#151');
 });
 
 test('labels, times, slots and the toast', () => {

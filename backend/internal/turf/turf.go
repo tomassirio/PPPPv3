@@ -213,3 +213,10 @@ func (s *Service) Today(ctx context.Context, pib int64) (float64, error) {
 		pib, LastTick(s.Now())).Scan(&used)
 	return round1(used), err
 }
+
+// Share is what pib earned for side in zone since the last tick, and what all of side earned there.
+func (s *Service) Share(ctx context.Context, pib int64, side runs.Side, zone string) (you, all float64, err error) {
+	err = s.db.QueryRow(ctx, `SELECT coalesce(sum(points) FILTER (WHERE pib_id = $1), 0), coalesce(sum(points), 0)
+		FROM turf_points WHERE zone = $2 AND side = $3 AND at >= $4`, pib, zone, side, LastTick(s.Now())).Scan(&you, &all)
+	return round1(you), round1(all), err
+}

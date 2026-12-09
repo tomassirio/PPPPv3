@@ -2,7 +2,7 @@
 	// The bell: every alert, newest first. Opening it marks them all read.
 	import * as brain from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import { ago } from '#lib/alerts.ts';
+	import { ago, alertHref } from '#lib/alerts.ts';
 
 	const kindName: Record<brain.Alert['kind'], string> = { dm: 'DM', mention: 'Mention', flip: 'Turf', stain: 'Stain' };
 	let list = $state<brain.Alert[]>([]);
@@ -30,9 +30,10 @@
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	<ul>
 		{#each list as a (a.id)}
+			{@const href = alertHref(a)}
 			<li class:unread={!a.read}>
 				<span class="kind {a.kind}">{kindName[a.kind]}</span>
-				<span class="text">{a.text}</span>
+				{#if href}<a class="text" {href}>{a.text}</a>{:else}<span class="text">{a.text}</span>{/if}
 				<time class="muted" datetime={a.at}>{ago(a.at, Date.now())}</time>
 			</li>
 		{:else}
@@ -81,6 +82,12 @@
 	.text {
 		flex: 1;
 		overflow-wrap: anywhere;
+	}
+	a.text {
+		text-decoration: none;
+	}
+	a.text:hover {
+		text-decoration: underline;
 	}
 	time {
 		font-family: var(--font-num);

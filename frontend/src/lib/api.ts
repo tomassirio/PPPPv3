@@ -262,6 +262,8 @@ export const progress = () => api<Progress | null>('GET', '/api/v1/progress', un
 export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST', '/api/v1/run', { side: side ?? '', game });
 
 export const turf = () => api<Turf>('GET', '/api/v1/turf');
+/** Your points in a zone since the tick, and your side's there. */
+export const zoneToday = (id: string) => api<{ you: number; side: number }>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}/today`);
 export const zone = (id: string) => api<ZoneDetail>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}`);
 export const team = () => api<Team>('GET', '/api/v1/team');
 export const scoreboard = (side: Side | '' = '', sort: ScoreSort = 'score') =>
@@ -274,6 +276,8 @@ export const dex = () => api<Dex>('GET', '/api/v1/dex');
 export const dexCard = (n: number) => api<DexCard>('GET', `/api/v1/dex/${n}`);
 /** A species' front sprite (64x64 PNG), drawn from a cartridge by the brain. */
 export const dexSprite = (n: number) => `/api/v1/dex/sprite/${n}.png`;
+/** The region map (PNG, 8px a map section of hoenn.ts' grid), drawn from a cartridge by the brain; 404 before one is uploaded. */
+export const regionMap = '/api/v1/turf/region.png';
 /** Points the Pib earned since the last daily tick, against the daily cap. */
 export const today = () => api<Today>('GET', '/api/v1/turf/today');
 /** 50 lines of a channel before line id before (0: the newest), newest first; with: the other Pib of a DM. */

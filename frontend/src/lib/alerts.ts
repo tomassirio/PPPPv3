@@ -22,3 +22,13 @@ export function ago(at: string, now: number): string {
 	if (m < 24 * 60) return `${Math.floor(m / 60)}h`;
 	return `${Math.floor(m / (24 * 60))}d`;
 }
+
+/** Where an alert leads: a DM to its conversation, a mention to its line (a nearby line is never read
+ * back: to the team tab), a flip to its zone; null when its ref cannot say (stains, older alerts). */
+export function alertHref(a: Pick<Alert, 'kind' | 'ref'>): string | null {
+	if (a.kind === 'flip') return a.ref ? `/turf/${a.ref}` : null;
+	const m = /^(team|all|say|dm):(\d+)$/.exec(a.ref);
+	if (!m || (a.kind === 'dm') !== (m[1] === 'dm')) return null;
+	if (m[1] === 'dm') return `/play?chat=dm&with=${m[2]}`;
+	return m[1] === 'say' ? '/play?chat=team' : `/play?chat=${m[1]}&line=${m[2]}`;
+}

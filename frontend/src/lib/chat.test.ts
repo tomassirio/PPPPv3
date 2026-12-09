@@ -1,7 +1,7 @@
 // node --test (npm test): slash commands, mentions, the @ list and bubbles.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bubbleOf, complete, completions, namesMe, parseCommand, segments } from './chat.ts';
+import { bubbleOf, chatAt, complete, completions, namesMe, parseCommand, segments } from './chat.ts';
 
 test('commands', () => {
 	assert.deepEqual(parseCommand('hi all', 'team'), { ch: 'team', to: '', text: 'hi all' });
@@ -65,4 +65,13 @@ test('bubbles', () => {
 	assert.equal(bubbleOf(line('all', 2, null), 1), 'ghost');
 	assert.equal(bubbleOf(line('dm', 1, 2), 1), null);
 	assert.equal(bubbleOf(line('all', 1, null, [1]), 1), null);
+});
+
+test('chatAt', () => {
+	const at = (q: string) => chatAt(new URLSearchParams(q));
+	assert.equal(at(''), null);
+	assert.equal(at('chat=say'), null);
+	assert.deepEqual(at('chat=team&line=42'), { tab: 'team', with: 0, line: 42 });
+	assert.deepEqual(at('chat=dm&with=7'), { tab: 'dm', with: 7, line: 0 });
+	assert.deepEqual(at('chat=all&line=x'), { tab: 'all', with: 0, line: 0 });
 });

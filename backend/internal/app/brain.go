@@ -3,15 +3,18 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image/png"
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -125,10 +128,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
 		MassEvery: cfg.MassMentionEvery, Retention: cfg.ChatRetention})
 	chatSvc.Send, chatSvc.Online, chatSvc.Near = hub.Send, hub.Online, groundSvc.Near // lines out on /ws/live; say reaches the map
-	ping := mentionAlerts(alertsSvc)                                                  // DMs and mentions ring the bell
-	chatSvc.OnPing = func(ctx context.Context, pib int64, kind string, l chat.Line) {
-		ping(ctx, pib, kind, l.From.Handle, string(l.Ch), l.Text, l.ID)
-	}
+	chatSvc.OnPing = mentionAlerts(alertsSvc)                                         // DMs and mentions ring the bell
 	go chatSvc.Loop(ctx)
 	go marksSvc.Loop(ctx)
 	consoles.OnReplay = replays(marksSvc) // a blackout's last 5 s, on its stain
@@ -167,7 +167,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			r, err := runsSvc.Current(ctx, pibOf(ctx))
 			return r.ID, err == nil
 		}},
-		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf},
+		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf, Region: regionMap(cartsSvc)},
 		score: score.Handlers{S: scoreSvc},
 		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
@@ -300,6 +300,43 @@ func baseTotals(cs *carts.Service) func(context.Context) ([387]int, bool) {
 			}
 		}
 		return [387]int{}, false
+	}
+}
+
+// regionMap is the region map as a PNG from the newest cartridge, Emerald first (all three draw
+// the same one); ok false while none is uploaded. Kept in memory once drawn: never on disk.
+func regionMap(cs *carts.Service) func(context.Context) ([]byte, bool) {
+	var mu sync.Mutex
+	var cached []byte
+	return func(ctx context.Context) ([]byte, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		if cached != nil {
+			return cached, true
+		}
+		for _, g := range []carts.Game{carts.GameEmerald, carts.GameRuby, carts.GameSapphire} {
+			c, err := cs.ForGame(ctx, g)
+			if err != nil {
+				continue
+			}
+			rom, err := cs.Load(ctx, c.ID)
+			if err != nil {
+				slog.Error("cartridge not loaded for the region map", "cartridge", c.ID, "err", err)
+				continue
+			}
+			img, ok := gen3.RegionMap(rom)
+			if !ok {
+				continue
+			}
+			var b bytes.Buffer
+			if err := png.Encode(&b, img); err != nil {
+				slog.Error("region map", "err", err)
+				return nil, false
+			}
+			cached = b.Bytes()
+			return cached, true
+		}
+		return nil, false
 	}
 }
 

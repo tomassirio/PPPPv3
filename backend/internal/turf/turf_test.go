@@ -399,6 +399,41 @@ func TestHandlers(t *testing.T) {
 	}
 }
 
+func TestZoneToday(t *testing.T) {
+	s, db := setup(t)
+	cami, cr := player(t, db, "cami", runs.Magma)
+	ana, ar := player(t, db, "ana", runs.Magma)
+	jo, jr := player(t, db, "jo", runs.Aqua)
+	now := ams(2026, 12, 7, 22, 0)
+	s.Now = func() time.Time { return now }
+	add(t, db, cami, cr, runs.Magma, "route-101", 9, ams(2026, 12, 7, 20, 0)) // before the tick
+	add(t, db, cami, cr, runs.Magma, "route-101", 2.5, now)
+	add(t, db, cami, cr, runs.Magma, "route-102", 4, now) // another zone
+	add(t, db, ana, ar, runs.Magma, "route-101", 3, now)
+	add(t, db, jo, jr, runs.Aqua, "route-101", 7, now)   // the other side
+	add(t, db, cami, cr, runs.Aqua, "route-101", 1, now) // Cami's blackout: ink for Aqua
+	for _, c := range []struct {
+		pib  int64
+		id   string
+		code int
+		want string
+	}{
+		{cami, "route-101", 200, `{"side":5.5,"you":2.5}`},
+		{jo, "route-101", 200, `{"side":8,"you":7}`},
+		{cami, "route-103", 200, `{"side":0,"you":0}`},
+		{cami, "nowhere", 404, `"error"`},
+	} {
+		h := turf.Handlers{S: s, PibOf: func(context.Context) int64 { return c.pib }}
+		r := httptest.NewRequest("GET", "/", nil)
+		r.SetPathValue("id", c.id)
+		w := httptest.NewRecorder()
+		h.ZoneToday(w, r)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.want) {
+			t.Errorf("%d %s = %d %s, want %s", c.pib, c.id, w.Code, w.Body.String(), c.want)
+		}
+	}
+}
+
 func TestLooks(t *testing.T) {
 	ctx := context.Background()
 	s, db := setup(t)

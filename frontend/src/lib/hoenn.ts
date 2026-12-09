@@ -1,28 +1,31 @@
-// Hoenn as the turf map draws it: a 26×16 grid, one character per cell, '.' = no zone. Zone ids are
-// gen3.Zones' ids (backend/internal/gen3); towns are capitals, Routes 101–126 are a–z, 127–134 the
-// remaining capitals. Drawing only: the brain never sees cells.
+// Hoenn as the turf map draws it: the games' own region-map grid (pret region_map_layout.h, the
+// same in Ruby, Sapphire and Emerald), 28×15, one character per map section, '.' = no zone. The
+// brain's region map picture (GET /api/v1/turf/region.png) is cut to this grid, one cell a section.
+// Zone ids are gen3.Zones' ids (backend/internal/gen3); towns are capitals, Routes 101–126 are a–z,
+// 127–134 the remaining capitals. Mt Chimney is drawn as Route 112 and the Safari Zone as Route 121
+// (gen3.ZoneOf counts them there); Southern Island and the Battle Frontier earn nothing. Drawing
+// only: the brain never sees cells.
 
-export const W = 26;
-export const H = 16;
+export const W = 28;
+export const H = 15;
 
 // prettier-ignore
 export const rows = [
-	'..........................',
-	'....FFmmmmk..TTttt...xxxyy',
-	'...nn.....k.s..ttt.YYxxxyy',
-	'...nn..AA.k.s...uuuYYxxxyy',
-	'..oo....llk.s....vv...XX..',
-	'..oo....llk.swwwwvv...XX..',
-	'..RRpppV..k.s....zz..zBBBB',
-	'..RR...VqqMMrrr..zzZZzBBBB',
-	'.dd.......MM.....zzZZzGG..',
-	'.dd....ccc.j.....zzzzzGGEE',
-	'.ddPPbbO...j..........GGEE',
-	'.ee....a...j............EE',
-	'.ee....LL..SS..........HH.',
-	'.ff......iii......CJJIIHH.',
-	'.DDggghhhiii.QQNNKC.......',
-	'..........................'
+	'.nnFmmmmk..sTt..............',
+	'.n....llk..s.t..............',
+	'on....llk..s.t..u...........',
+	'o....Allk..s.tuuuuYYxxxxyy..',
+	'o.......k..s....v...xxxxyy..',
+	'Rpppp...k..s....v...xxxxXX..',
+	'R...VqqqMMrrwwwww...zzzBBB..',
+	'd.......j...........zZzBBB..',
+	'd...ccccj...........zzzBBB.E',
+	'dPbbO...j..............GGGGE',
+	'e...a...SQQQNNNKKCJJJIIIHH..',
+	'e...L...S...................',
+	'e.......i...................',
+	'fff.....i...................',
+	'..Dggghhi...................'
 ];
 
 const towns: Record<string, string> = {

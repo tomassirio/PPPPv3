@@ -15,6 +15,20 @@ import (
 type Handlers struct {
 	S     *Service
 	PibOf func(context.Context) int64
+	// Region is the region map as a PNG, from an uploaded cartridge; ok false while none is.
+	Region func(context.Context) ([]byte, bool)
+}
+
+// RegionPNG serves the picture of Hoenn the turf map is drawn on; 404 before any cartridge is.
+func (h Handlers) RegionPNG(w http.ResponseWriter, r *http.Request) {
+	b, ok := h.Region(r.Context())
+	if !ok {
+		web.Error(w, http.StatusNotFound, "no cartridge to draw it from yet")
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(b)
 }
 
 func (h Handlers) Map(w http.ResponseWriter, r *http.Request) {
@@ -67,6 +81,30 @@ func (h Handlers) Today(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.JSON(w, http.StatusOK, map[string]float64{"used": used, "cap": Cap})
+}
+
+// ZoneToday is the requesting Pib's points in /…/zones/{id} since the tick, and their side's there.
+func (h Handlers) ZoneToday(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := zones[id]; !ok {
+		web.Error(w, http.StatusNotFound, ErrNoZone.Error())
+		return
+	}
+	run, err := h.S.runs.Current(r.Context(), h.PibOf(r.Context()))
+	if errors.Is(err, runs.ErrNoRun) {
+		web.Error(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	you, side, err := h.S.Share(r.Context(), run.PibID, run.Side, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]float64{"you": you, "side": side})
 }
 
 func fail(w http.ResponseWriter, err error) {

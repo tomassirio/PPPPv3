@@ -1,15 +1,24 @@
-// The bell's pure logic: the badge, the two-bubble stack, where bubbles show, how long ago.
+// The bell's pure logic: the badge, the two-bubble stack, where bubbles show, how long ago, an
+// alert's words (title, line, action) and its group on /alerts.
 import type { Alert, Side } from './api.ts';
 
 /** The bell's badge: nothing at 0, the count up to 9, then 9+. */
 export const badge = (n: number) => (n <= 0 ? '' : n > 9 ? '9+' : String(n));
 
-/** A bubble: an alert (to the bell), a new title (to the Pib's trainer card) or a server-first catch
- * (to the species in the Pokédex, in the catcher's side colour). */
-export type Bubble = { id: number; kind: Alert['kind'] | 'title' | 'dex'; text: string; href: string; side?: Side };
+/** What a bubble or an /alerts row says: a title, one line, one action (a label and where it leads;
+ * none when there is nowhere to go) and the side of its mark (none: the viewer's). */
+export type Card = { title: string; line: string; action: string; href: string | null; side?: Side };
 
-/** The bubble stack with a new bubble: newest on top, at most max. */
-export const stack = <T>(bubbles: T[], a: T, max = 2) => [a, ...bubbles].slice(0, max);
+/** A bubble on screen (canvas SlateNotifyDesk): an alert, a new title (to the trainer card), a
+ * server-first catch (to the Pokédex), an earnings toast (points, over the game) or a chat line
+ * that pinged you (line, over the game). key: unique in the tab; lineId: a chat line's, so a delete
+ * drops it. */
+export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line'; lineId?: number };
+
+/** Every bubble on screen with a new one: newest on top, at most max in total. A points toast only
+ * replaces another points toast, so earnings never push an alert off the screen. */
+export const stack = <T extends { kind: string }>(bubbles: T[], b: T, max = 2) =>
+	[b, ...bubbles.filter((x) => b.kind !== 'points' || x.kind !== 'points')].slice(0, max);
 
 /** Whether an alert bubbles on this page: on /play, DMs and mentions are the chat's edge bubbles. */
 export const bubblesOn = (a: Pick<Bubble, 'kind'>, path: string) => !(path === '/play' && (a.kind === 'dm' || a.kind === 'mention'));
@@ -31,4 +40,29 @@ export function alertHref(a: Pick<Alert, 'kind' | 'ref'>): string | null {
 	if (!m || (a.kind === 'dm') !== (m[1] === 'dm')) return null;
 	if (m[1] === 'dm') return `/play?chat=dm&with=${m[2]}`;
 	return m[1] === 'say' ? '/play?chat=team' : `/play?chat=${m[1]}&line=${m[2]}`;
+}
+
+const sideOf: Record<string, Side> = { Magma: 'magma', Aqua: 'aqua' };
+
+/** An alert's words. DM "ANA: hi" → "DM from ANA", “hi”, Reply; mention "CAMI mentioned you in Team:
+ * hi" → "CAMI mentioned you in Team", “hi”, Reply; flip "Aqua took Route 104" → that, in Aqua's mark,
+ * Open zone; anything else (stains) → its text, no action. */
+export function card(a: Pick<Alert, 'kind' | 'text' | 'ref'>): Card {
+	const href = alertHref(a);
+	if (a.kind === 'flip') {
+		return { title: a.text, line: 'Your side held it until the tick.', action: href ? 'Open zone' : '', href, side: sideOf[a.text.split(' ')[0]] };
+	}
+	const i = a.text.indexOf(': ');
+	if ((a.kind === 'dm' || a.kind === 'mention') && i > 0) {
+		const who = a.text.slice(0, i);
+		return { title: a.kind === 'dm' ? `DM from ${who}` : who, line: `“${a.text.slice(i + 2)}”`, action: href ? 'Reply' : '', href };
+	}
+	return { title: a.text, line: '', action: '', href };
+}
+
+/** An alert's group on /alerts: Now (under an hour ago), Today (since local midnight), Earlier. */
+export function group(at: string, now: number): 'Now' | 'Today' | 'Earlier' {
+	const t = Date.parse(at);
+	if (now - t < 3_600_000) return 'Now';
+	return t >= new Date(now).setHours(0, 0, 0, 0) ? 'Today' : 'Earlier';
 }

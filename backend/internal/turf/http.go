@@ -15,6 +15,20 @@ import (
 type Handlers struct {
 	S     *Service
 	PibOf func(context.Context) int64
+	// Region is the region map as a PNG, from an uploaded cartridge; ok false while none is.
+	Region func(context.Context) ([]byte, bool)
+}
+
+// RegionPNG serves the picture of Hoenn the turf map is drawn on; 404 before any cartridge is.
+func (h Handlers) RegionPNG(w http.ResponseWriter, r *http.Request) {
+	b, ok := h.Region(r.Context())
+	if !ok {
+		web.Error(w, http.StatusNotFound, "no cartridge to draw it from yet")
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(b)
 }
 
 func (h Handlers) Map(w http.ResponseWriter, r *http.Request) {

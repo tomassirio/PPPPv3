@@ -295,3 +295,38 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot) e
 	}
 	return nil
 }
+
+// FirstsBetween is the server-first catches in [from, to), oldest first: species whose first caught
+// row has a time in it. A species someone caught before records has no first.
+func (s *Service) FirstsBetween(ctx context.Context, from, to time.Time) ([]First, error) {
+	rows, err := s.db.Query(ctx, `SELECT species, pib_id FROM (SELECT DISTINCT ON (species) species, pib_id, at
+			FROM dex_owners WHERE kind = 'caught' ORDER BY species, at NULLS FIRST, pib_id) f
+		WHERE at >= $1 AND at < $2 ORDER BY at, species`, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("firsts: %w", err)
+	}
+	out := []First{}
+	var f First
+	if _, err := pgx.ForEachRow(rows, []any{&f.Species, &f.Pib}, func() error { out = append(out, f); return nil }); err != nil {
+		return nil, fmt.Errorf("firsts: %w", err)
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	n := names(s.read(ctx))
+	for i := range out {
+		p, err := s.pibs.ByID(ctx, out[i].Pib)
+		if err != nil {
+			return nil, fmt.Errorf("firsts: %w", err)
+		}
+		r, err := s.runs.Current(ctx, out[i].Pib)
+		if err != nil {
+			return nil, fmt.Errorf("firsts: %w", err)
+		}
+		out[i].Name, out[i].Side = p.Name, r.Side
+		if n != nil {
+			out[i].SpeciesName = n[out[i].Species-1]
+		}
+	}
+	return out, nil
+}

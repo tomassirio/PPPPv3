@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The Pibs' Pokédex: one for the server. Tabs Hoenn (default) and National, chips and a search,
-	// a grid of tiles (caught in colour with the first catcher's side, seen as a silhouette, missing
-	// as a dim ball), the species card (a sticky panel on desktop, a bottom sheet on phones) and the
+	// jump links by fifty, a dense grid of sprite-only tiles (one label rule: caught, the sprite with the
+	// first catcher's side; seen, its silhouette; unknown, the number; the number on hover or focus,
+	// the name only in the card), the species card (a sticky panel on desktop, a bottom sheet on phones) and the
 	// top first catchers. ?n=359 opens a card. A server-first catch (live) reads it all again.
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -10,7 +11,7 @@
 	import { live } from '#lib/live.svelte.ts';
 	import { gameName } from '#lib/names.ts';
 	import { tierColour } from '#lib/score.ts';
-	import { cardNumber, filters, inTab, numberOf, race, shown, slotLine, stateOf, tileLabel, totals, when, type DexFilter, type DexTab } from '#lib/dex.ts';
+	import { cardNumber, filters, inTab, numberOf, race, ranges, shown, slotLine, stateOf, tileLabel, totals, when, type DexFilter, type DexTab } from '#lib/dex.ts';
 
 	let data = $state<brain.Dex | null>(null);
 	let error = $state('');
@@ -170,20 +171,20 @@
 			{:else if !data}
 				<p class="muted">Loading the Pokédex…</p>
 			{:else}
+				<nav class="jumps" aria-label="Jump to numbers">
+					{#each ranges(list.length) as r (r.from)}<a href="#dex-{r.from}">{r.label}</a>{/each}
+				</nav>
 				<ul class="grid">
 					{#each grid as e (e.n)}
 						{@const s = stateOf(e)}
-						<li>
-							<button class="tile {s}" class:on={picked === e.n} data-side={e.firstCaught?.side} aria-label={tileLabel(e, tab)} onclick={() => open(e.n)}>
+						{@const no = numberOf(e, tab)}
+						<li id={Number(no) % 50 === 1 ? `dex-${Number(no)}` : undefined}>
+							<button class="tile {s}" class:on={picked === e.n} class:mine={e.mine === 'caught'} data-side={e.firstCaught?.side} data-n={no} aria-label={tileLabel(e, tab)} onclick={() => open(e.n)}>
 								{#if s === 'missing'}
-									<span class="ball" aria-hidden="true"></span>
+									<span class="no num" aria-hidden="true">{no}</span>
 								{:else}
 									<img class="pi" class:sil={s === 'seen'} src={brain.dexSprite(e.n)} alt="" width="64" height="64" loading="lazy" />
 								{/if}
-								<span class="no num">{numberOf(e, tab)}</span>
-								<span class="nm">{s === 'missing' ? '???' : e.name || '—'}</span>
-								{#if s !== 'missing' && e.tier}<span class="tier corner" style:background={tierColour[e.tier]}>{e.tier}</span>{/if}
-								{#if e.mine === 'caught'}<span class="mine" aria-hidden="true">✓</span>{/if}
 							</button>
 						</li>
 					{:else}
@@ -307,46 +308,77 @@
 		gap: 1.25rem;
 		align-items: start;
 	}
+	.jumps {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.75rem;
+		margin-bottom: 0.75rem;
+		font-size: 0.8rem;
+	}
+	.jumps a {
+		color: var(--text-2);
+	}
 	.grid {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-		gap: 0.6rem;
+		grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+		gap: 6px;
+	}
+	.grid li {
+		scroll-margin-top: 4.5rem;
 	}
 	.tile {
 		position: relative;
 		width: 100%;
 		min-height: 0;
-		padding: 0.5rem 0.35rem 0.55rem;
-		border-radius: 12px;
+		aspect-ratio: 1;
+		padding: 0;
+		border-radius: 10px;
 		background: var(--panel);
 		border: 1px solid var(--border);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 2px;
-		font-weight: 600;
-		overflow: hidden;
+		display: grid;
+		place-items: center;
 	}
 	.tile.on {
 		border-color: var(--accent);
 		box-shadow: 0 0 0 1px var(--accent);
 	}
+	.tile.mine {
+		background: var(--raised);
+	}
 	.tile.caught::before {
 		content: '';
 		position: absolute;
 		left: 0;
-		top: 10px;
-		bottom: 10px;
+		top: 8px;
+		bottom: 8px;
 		width: 3px;
 		border-radius: 0 2px 2px 0;
 		background: var(--accent);
 	}
 	.tile img {
-		width: 64px;
-		height: 64px;
+		width: 100%;
+		max-width: 64px;
+		height: auto;
+	}
+	/* The number shows on hover or focus; the name only in the card. */
+	.tile:not(.missing):hover::after,
+	.tile:not(.missing):focus-visible::after {
+		content: attr(data-n);
+		position: absolute;
+		bottom: calc(100% + 4px);
+		left: 50%;
+		translate: -50% 0;
+		z-index: 3;
+		padding: 2px 6px;
+		border-radius: 6px;
+		background: var(--bg);
+		border: 1px solid var(--border-strong);
+		color: var(--text);
+		font: 700 0.75rem var(--font-num);
+		pointer-events: none;
 	}
 	.sil {
 		filter: brightness(0);
@@ -367,18 +399,7 @@
 		margin: 16px;
 	}
 	.no {
-		font-size: 0.7rem;
-		color: var(--muted);
-	}
-	.nm {
-		max-width: 100%;
-		font-size: 0.78rem;
-		color: var(--text-2);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.missing .nm {
+		font-size: 0.8rem;
 		color: var(--muted);
 	}
 	.tier {
@@ -388,20 +409,6 @@
 		color: var(--bg);
 		font-weight: 700;
 		font-size: 0.75rem;
-	}
-	.corner {
-		position: absolute;
-		top: 6px;
-		right: 6px;
-		padding: 0 0.3rem;
-		font-size: 0.65rem;
-	}
-	.mine {
-		position: absolute;
-		top: 6px;
-		left: 8px;
-		color: var(--ok);
-		font-size: 0.8rem;
 	}
 	.none {
 		grid-column: 1 / -1;
@@ -496,7 +503,8 @@
 			grid-template-columns: minmax(0, 1fr);
 		}
 		.grid {
-			grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+			gap: 4px;
 		}
 		aside {
 			position: static;

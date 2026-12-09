@@ -56,6 +56,9 @@ func DevSeed(ctx context.Context, cfg config.Config, args []string) error {
 	if err := turf.SetTick(cfg.TurfTick, cfg.TurfTZ); err != nil {
 		return err
 	}
+	if err := turf.SetSeasons(cfg.Seasons, cfg.SeasonStart, cfg.SeasonTicks, cfg.SeasonCycle, cfg.SeasonNewCycle); err != nil {
+		return err // Rebuild closes seasons (and empties the map) as the brain's ticks do
+	}
 	db, err := postgres.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err

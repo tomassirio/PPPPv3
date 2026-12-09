@@ -96,6 +96,9 @@ func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, 
 	}); err != nil {
 		return fail(err)
 	}
+	if resets(n.Prev) { // the map emptied after the tick before: nothing changed hands from it
+		clear(was)
+	}
 	other := other(side)
 	for _, z := range gen3.Zones {
 		t := now[z.ID]

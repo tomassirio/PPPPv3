@@ -731,6 +731,12 @@ func TestSeasons(t *testing.T) {
 		t.Fatalf("after the close: %+v", m)
 	}
 
+	// The night after the close: the map emptied, so no zone changed hands from the final map.
+	runAt(tick(22).Add(time.Minute))
+	if n, err := s.Night(ctx, pm, runs.Magma); err != nil || len(n.Flips) != 0 {
+		t.Fatalf("the night after the close: flips %+v %v", n.Flips, err)
+	}
+
 	// Season 2 starts from nothing: Rustboro's points do not carry over. Magma takes Ever Grande.
 	add(t, db, pm, rm, runs.Magma, "ever-grande", 10, ams(2026, 12, 22, 12, 0))
 	add(t, db, pa, ra, runs.Aqua, "route-101", 10, ams(2026, 12, 22, 12, 0))

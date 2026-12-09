@@ -66,7 +66,8 @@
 		brain.report(preview).then(
 			(r) => {
 				daily = r;
-				showReport = !!r && (!auto || !r.reward.claimed);
+				// Skipped once, it waits in the menu until the next tick instead of playing on every load.
+				showReport = !!r && (!auto || (!r.reward.claimed && localStorage.getItem('report-seen') !== String(r.tick)));
 			},
 			() => {}
 		);
@@ -234,7 +235,7 @@
 			{@render children()}
 		</div>
 		<AlertBubbles />
-		{#if showReport && daily}<Report report={daily} {preview} onclose={() => (showReport = false)} />{/if}
+		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
 	</div>
 {/if}
 

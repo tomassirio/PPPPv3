@@ -52,16 +52,38 @@ export type Zone = {
 	share: number;
 	holder: Side | null;
 	contested: boolean;
+	/** Its weight in the map share (4d): 1, 2, 3 or 5. */
+	weight: number;
 	/** Turf weather in the games: Magma's drought sun or Aqua's rain (held at the last tick, no story weather). */
 	weather?: 'sun' | 'rain';
 	/** Magma's share 7 counts back (the trend); missing before there were 7. */
 	weekAgo?: number;
 };
+/** A closed season (4d). share: each side's map share (0–1) at its close; winner '' a draw; grand: the
+ * cycle's Grand Champion at its last season ('both' on a tie, '' at any other). */
+export type Season = {
+	n: number;
+	cycle: number;
+	pos: number;
+	from: string;
+	to: string;
+	share: Record<Side, number>;
+	winner: Side | '';
+	grand: Side | 'both' | '';
+	prized: boolean;
+};
 export type Turf = {
 	zones: Zone[];
 	held: Record<Side, number>;
+	/** Map share: the zone weight each side holds ÷ 82 (0–1); the rest is nobody's. */
+	share: Record<Side, number>;
+	/** Weeks won; with seasons on, seasons won. */
 	weeks: { magma: number; aqua: number; draw: number };
 	nextTick: string;
+	/** The season running (Season 1 before it opens); null with seasons off. */
+	season: { n: number; from: string; to: string } | null;
+	/** Closed seasons, the latest first. */
+	champions: Season[];
 };
 /** An earning in a zone's Live or the team's activity; zone is '' for a dark Pib in the team's. */
 export type Earning = { id: number; zone: string; pib: number; name: string; side: Side; source: string; points: number; at: string };
@@ -184,8 +206,16 @@ export type Alerts = { alerts: Alert[]; unread: number };
 export type ReportZone = { id: string; name: string; share: number };
 export type ReportWho = { pib: number; name: string; side: Side; points?: number };
 export type Grant = { item: number; name: string; qty: number };
-/** A calendar day's reward: its grant, the streak bonus (every 7th tick claimed in a row). */
-export type Reward = Grant & { day: number; bonus: Grant | null; streak: number; claimed: boolean };
+/** A season's prize: a Pokémon (species, National Dex, at level) or an item (a draw's Master Ball). */
+export type Prize = { species?: number; level?: number; item?: number; name: string };
+export type PackMon = { species: number; name: string };
+/** A Grand Champion pack: Pokémon picked together. */
+export type Pack = { id: string; name: string; mons: PackMon[] };
+/** A calendar day's reward: its grant, the streak bonus (every 7th tick claimed in a row), and a
+ * season's prize paid with it. */
+export type Reward = Grant & { day: number; bonus: Grant | null; streak: number; claimed: boolean; prize: Prize | null };
+/** The first report after a season closed opens with it: the final shares, the MVPs, your prize. */
+export type Finale = { season: Season; mvp: Partial<Record<Side, ReportWho>>; prize: Prize | null };
 export type Report = {
 	tick: string;
 	side: Side;
@@ -204,9 +234,13 @@ export type Report = {
 	};
 	forecast: { weather: { sun: number; rain: number }; atRisk: ReportZone[]; needYou: ReportZone[] };
 	reward: Reward;
+	finale: Finale | null;
+	/** A Grand Champion pack waiting for you to pick it. */
+	pack: { season: number; packs: Pack[] } | null;
 };
-/** /ws/live "gift": a claimed reward landed in your PC, or (full) waits for room there. */
-export type GiftNews = { t: 'gift'; item: string; qty: number; full?: boolean };
+/** /ws/live "gift": a claimed reward landed in your PC, or (full) waits for room there. A Pokémon
+ * (a season's prize) has a level and lands in the PC's boxes. */
+export type GiftNews = { t: 'gift'; item: string; qty: number; level?: number; full?: boolean };
 /** A note on a tile, as you read it. text is one or two lines, split by "\n". */
 export type NoteView = {
 	id: number;
@@ -329,6 +363,8 @@ export const today = () => api<Today>('GET', '/api/v1/turf/today');
 export const report = (preview = '') => api<Report | null>('GET', `/api/v1/report${preview}`, undefined, [404]);
 /** Claims the report's reward into your PC's queue; 409 once claimed. */
 export const claimReward = (preview = '') => api<Reward>('POST', `/api/v1/report/claim${preview}`);
+/** Picks your Grand Champion pack (4d): its Pokémon into your PC's queue. 409 once picked. */
+export const pickPack = (pack: string) => api<Pack>('POST', '/api/v1/report/pack', { pack });
 /** Dev tools: forgets your claim of the latest tick, so the report plays again. */
 export const resetReport = () => api<void>('DELETE', '/api/v1/dev/report');
 /** 50 lines of a channel before line id before (0: the newest), newest first; with: the other Pib of a DM. */

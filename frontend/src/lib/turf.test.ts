@@ -1,13 +1,13 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows } from './turf.ts';
+import { countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
 	id, name: id, sea: false, magma, aqua,
 	share: magma + aqua ? magma / (magma + aqua) : 0,
-	holder: null, contested: false
+	holder: null, contested: false, weight: 1
 });
 
 test('countdown', () => {
@@ -115,6 +115,21 @@ test('needs: contested against us, then closest to flipping, then the nearest un
 	// Nothing touched: the unclaimed nearest Oldale.
 	assert.deepEqual(needs([open2, open1], 'magma', 'oldale').map((n) => n.zone.id), ['route-102', 'petalburg']);
 	assert.equal(needs([open2], 'magma', null)[0].why, 'Nearest unclaimed');
+	// Weight × closeness: Ever Grande (×5) at 90/10 outranks Route 101 at 40/60; an unclaimed ×3 town first.
+	const heavy = { ...far, weight: 5 };
+	assert.deepEqual(needs([close, heavy], 'aqua', null).map((n) => n.zone.id), ['ever-grande', 'route-101']);
+	assert.deepEqual(needs([open1, { ...open2, weight: 3 }], 'magma', 'oldale').map((n) => n.zone.id), ['petalburg', 'route-102']);
+});
+
+test('map share, weight pills and the season banner', () => {
+	assert.deepEqual(mapShare({ magma: 0.463, aqua: 0.41 }), { magma: 46, aqua: 41, text: 'Magma 46% · Aqua 41%' });
+	assert.equal(weightPill({ weight: 1 }), '');
+	assert.equal(weightPill({ weight: 3 }), '×3');
+	const s = { n: 3, from: '2026-12-28T03:00:00Z', to: '2027-01-04T03:00:00Z' };
+	assert.equal(seasonBanner(s, Date.parse('2026-12-30T12:00:00Z')), 'Season 3 · 4 days left');
+	assert.equal(seasonBanner(s, Date.parse('2027-01-02T12:00:00Z')), 'Season 3 · 1 day left');
+	assert.equal(seasonBanner(s, Date.parse('2027-01-03T22:00:00Z')), 'Season 3 · 5h 00m left');
+	assert.equal(seasonBanner(s, Date.parse('2026-12-26T03:00:00Z')), 'Season 3 starts in 2d 0h');
 });
 
 test('nearest, trend and the All zones table', () => {
@@ -129,4 +144,5 @@ test('nearest, trend and the All zones table', () => {
 	assert.deepEqual(zoneRows(zs, 'sea', null).map((z) => z.id), ['route-103']);
 	assert.deepEqual(zoneRows(zs, 'land', null).map((z) => z.id), ['ever-grande', 'route-101']);
 	assert.equal(zoneRows(zs, 'near', 'oldale').length, 3);
+	assert.deepEqual(zoneRows([...zs, { ...zone('sootopolis', 0, 0), weight: 5 }], 'all', null)[0].id, 'sootopolis'); // heaviest first
 });

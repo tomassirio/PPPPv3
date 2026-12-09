@@ -35,6 +35,23 @@ export function lead(z: Pick<Zone, 'magma' | 'aqua'>): { side: Side | null; text
 	return d > 0 ? { side: 'magma', text: `Magma by ${d}` } : { side: 'aqua', text: `Aqua by ${-d}` };
 }
 
+/** Each side's map share as whole percents (the rest is nobody's): "Magma 46% · Aqua 41%". */
+export function mapShare(share: Record<Side, number>): { magma: number; aqua: number; text: string } {
+	const magma = Math.round(share.magma * 100);
+	const aqua = Math.round(share.aqua * 100);
+	return { magma, aqua, text: `Magma ${magma}% · Aqua ${aqua}%` };
+}
+
+/** A zone's weight pill on the map: "×3"; none for ×1. */
+export const weightPill = (z: Pick<Zone, 'weight'> | undefined) => (z && z.weight > 1 ? `×${z.weight}` : '');
+
+/** The season banner: "Season 3 · 4 days left", "Season 3 · 5h 12m left", "Season 1 starts in 2d 4h". */
+export function seasonBanner(s: { n: number; from: string; to: string }, now: number): string {
+	if (Date.parse(s.from) > now) return `Season ${s.n} starts in ${countdown(s.from, now)}`;
+	const days = Math.floor((Date.parse(s.to) - now) / 86_400_000);
+	return `Season ${s.n} · ${days >= 1 ? `${days} day${days === 1 ? '' : 's'} left` : `${countdown(s.to, now)} left`}`;
+}
+
 /** Magma's share of the zones either side holds, 0–100; null while nobody holds any. */
 export function claimed(held: Record<Side, number>): number | null {
 	const all = held.magma + held.aqua;
@@ -130,23 +147,25 @@ export function nearest(zones: Zone[], here: string | null, n: number): Zone[] {
 }
 
 /** Where side is needed, three at most and never none while Hoenn has a zone: contested zones going
- * against us, then the zones closest to flipping, then the unclaimed nearest here. */
+ * against us, then the zones closest to flipping, each by weight × closeness (a ×5 zone at 70/30 before
+ * a ×1 at 50/50), then the unclaimed, heaviest and then nearest here first. */
 export function needs(zones: Zone[], side: Side, here: string | null): { zone: Zone; why: string }[] {
 	const ours = (z: Zone) => (side === 'magma' ? z.share : 1 - z.share);
+	const worth = (z: Zone) => z.weight * (1 - 2 * Math.abs(z.share - 0.5));
 	const out: { zone: Zone; why: string }[] = [];
 	const push = (zs: Zone[], why: string) => {
 		for (const z of zs) if (out.length < 3 && !out.some((o) => o.zone.id === z.id)) out.push({ zone: z, why });
 	};
 	push(
-		zones.filter((z) => z.contested && ours(z) < 0.5),
+		zones.filter((z) => z.contested && ours(z) < 0.5).toSorted((a, b) => worth(b) - worth(a)),
 		'Contested against us'
 	);
 	push(
-		zones.filter((z) => z.magma + z.aqua > 0).toSorted((a, b) => Math.abs(a.share - 0.5) - Math.abs(b.share - 0.5)),
+		zones.filter((z) => z.magma + z.aqua > 0).toSorted((a, b) => worth(b) - worth(a)),
 		'Closest to flipping'
 	);
 	const open = zones.filter((z) => z.magma + z.aqua === 0);
-	push(here ? open.toSorted((a, b) => dist(here, a.id) - dist(here, b.id)) : open, 'Nearest unclaimed');
+	push(open.toSorted((a, b) => b.weight - a.weight || (here ? dist(here, a.id) - dist(here, b.id) : 0)), 'Nearest unclaimed');
 	return out;
 }
 
@@ -159,10 +178,11 @@ export function trend(z: Zone, side: Side): 'rising' | 'falling' | 'steady' {
 
 export type ZoneFilter = 'all' | 'land' | 'sea' | 'near';
 
-/** The All zones table: filtered (near: the 8 nearest here), contested first, then the map's order. */
+/** The All zones table: filtered (near: the 8 nearest here), heaviest first, contested first among
+ * equals, then the map's order. */
 export function zoneRows(zones: Zone[], f: ZoneFilter, here: string | null): Zone[] {
 	const near = f === 'near' ? new Set(nearest(zones, here, 8).map((z) => z.id)) : null;
 	return zones
 		.filter((z) => (f === 'land' ? !z.sea : f === 'sea' ? z.sea : near ? near.has(z.id) : true))
-		.toSorted((a, b) => +b.contested - +a.contested);
+		.toSorted((a, b) => b.weight - a.weight || +b.contested - +a.contested);
 }

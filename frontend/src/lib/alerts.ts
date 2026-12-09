@@ -16,8 +16,9 @@ export type Card = { title: string; line: string; action: string; href: string |
 export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift'; lineId?: number };
 
 /** A gift's bubble: claimed (on its way), landed in the PC, or waiting for room there. */
-export function giftCard(g: { item: string; qty: number; full?: boolean }, landed: boolean): Card {
-	const what = `${g.qty}× ${g.item}`;
+export function giftCard(g: { item: string; qty: number; level?: number; full?: boolean }, landed: boolean): Card {
+	const what = g.level ? `${g.item} Lv ${g.level}` : `${g.qty}× ${g.item}`;
+	if (g.full && g.level) return { title: 'Boxes full, make room', line: `${what} waits for a free slot in your PC's boxes.`, action: '', href: null };
 	if (g.full) return { title: 'PC full, make room', line: `${what} waits for a free slot in your PC.`, action: '', href: null };
 	if (landed) return { title: `${what} in your PC`, line: 'Withdraw it from any PC. Save the game to keep it.', action: '', href: null };
 	return { title: `${what} on its way`, line: 'It lands in your PC the next time you walk the overworld.', action: '', href: null };

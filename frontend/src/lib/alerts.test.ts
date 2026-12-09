@@ -91,4 +91,7 @@ test('giftCard: on its way, landed, PC full', () => {
 	assert.equal(giftCard(g, false).title, '3× Great Ball on its way');
 	assert.equal(giftCard(g, true).title, '3× Great Ball in your PC');
 	assert.equal(giftCard({ ...g, full: true }, false).title, 'PC full, make room');
+	const mew = { item: 'Mew', qty: 1, level: 5 };
+	assert.equal(giftCard(mew, true).title, 'Mew Lv 5 in your PC');
+	assert.equal(giftCard({ ...mew, full: true }, false).title, 'Boxes full, make room');
 });

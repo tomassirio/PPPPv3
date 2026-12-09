@@ -1,7 +1,7 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fightingOver, countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn } from './turf.ts';
+import { fightingOver, countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -105,4 +105,34 @@ test('stood in: a zone moves the card, a map of no zone keeps the last one, off'
 	assert.deepEqual(oldale, { zone: 'oldale', off: false });
 	assert.deepEqual(stoodIn(oldale, ''), { zone: 'oldale', off: true });
 	assert.deepEqual(stoodIn(stoodIn(oldale, ''), 'route-101'), { zone: 'route-101', off: false });
+});
+
+test('needs: contested against us, then closest to flipping, then the nearest unclaimed; three at most', () => {
+	const c = { ...zone('route-103', 52, 48), contested: true }; // against Aqua
+	const close = zone('route-101', 40, 60);
+	const far = zone('ever-grande', 90, 10);
+	const open1 = zone('route-102', 0, 0);
+	const open2 = zone('petalburg', 0, 0);
+	assert.deepEqual(needs([far, close, c, open1, open2], 'aqua', 'oldale').map((n) => [n.zone.id, n.why]), [
+		['route-103', 'Contested against us'],
+		['route-101', 'Closest to flipping'],
+		['ever-grande', 'Closest to flipping']
+	]);
+	// Nothing touched: the unclaimed nearest Oldale.
+	assert.deepEqual(needs([open2, open1], 'magma', 'oldale').map((n) => n.zone.id), ['route-102', 'petalburg']);
+	assert.equal(needs([open2], 'magma', null)[0].why, 'Nearest unclaimed');
+});
+
+test('nearest, trend and the All zones table', () => {
+	const zs = [zone('ever-grande', 1, 0), zone('route-101', 1, 1), { ...zone('route-103', 5, 5), contested: true, sea: true }];
+	assert.deepEqual(nearest(zs, 'oldale', 2).map((z) => z.id), ['route-101', 'route-103']);
+	assert.deepEqual(nearest(zs, null, 2), []);
+	assert.equal(trend({ ...zone('x', 6, 4), weekAgo: 0.5 }, 'magma'), 'rising');
+	assert.equal(trend({ ...zone('x', 6, 4), weekAgo: 0.5 }, 'aqua'), 'falling');
+	assert.equal(trend({ ...zone('x', 6, 4), weekAgo: 0.59 }, 'aqua'), 'steady');
+	assert.equal(trend(zone('x', 6, 4), 'aqua'), 'steady');
+	assert.deepEqual(zoneRows(zs, 'all', null).map((z) => z.id), ['route-103', 'ever-grande', 'route-101']);
+	assert.deepEqual(zoneRows(zs, 'sea', null).map((z) => z.id), ['route-103']);
+	assert.deepEqual(zoneRows(zs, 'land', null).map((z) => z.id), ['ever-grande', 'route-101']);
+	assert.equal(zoneRows(zs, 'near', 'oldale').length, 3);
 });

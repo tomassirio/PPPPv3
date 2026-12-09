@@ -78,3 +78,9 @@ const sideWord: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
 /** The toast: "Magma Ana caught the first Absol" ("No. 359" before the brain knows names). */
 export const firstLine = (f: Pick<DexFirst, 'name' | 'side' | 'species' | 'speciesName'>) =>
 	`${sideWord[f.side]} ${f.name} caught the first ${f.speciesName || `No. ${f.species}`}`;
+
+/** Jump links over a tab's numbers, 50 a link: "001–050", "051–100", … */
+export function ranges(count: number): { from: number; label: string }[] {
+	const pad = (n: number) => String(n).padStart(3, '0');
+	return Array.from({ length: Math.ceil(count / 50) }, (_, i) => ({ from: i * 50 + 1, label: `${pad(i * 50 + 1)}–${pad(Math.min(count, i * 50 + 50))}` }));
+}

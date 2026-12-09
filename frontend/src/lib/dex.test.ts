@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { DexEntry } from './api.ts';
-import { cardNumber, firstLine, inTab, numberOf, race, shown, slotLine, stateOf, tileLabel, totals, when } from './dex.ts';
+import { cardNumber, firstLine, inTab, numberOf, race, shown, slotLine, stateOf, tileLabel, totals, when, ranges } from './dex.ts';
 
 const who = { pib: 1, name: 'Ana', side: 'magma' as const, at: '2026-12-08T10:00:00Z' };
 const entry = (n: number, hoenn: number, name: string, s: 'caught' | 'seen' | 'missing', mine: DexEntry['mine'] = ''): DexEntry => ({
@@ -69,4 +69,9 @@ test('labels, times, slots and the toast', () => {
 	assert.equal(slotLine({ place: 'Route 119', method: 'Feebas tiles', min: 20, max: 20, rate: 50 }), 'Route 119 · Feebas tiles · Lv 20 · 50%');
 	assert.equal(firstLine({ name: 'Ana', side: 'magma', species: 359, speciesName: 'Absol' }), 'Magma Ana caught the first Absol');
 	assert.equal(firstLine({ name: 'Bo', side: 'aqua', species: 359, speciesName: '' }), 'Aqua Bo caught the first No. 359');
+});
+
+test('ranges: jump links 50 numbers each', () => {
+	assert.deepEqual(ranges(202).map((r) => r.label), ['001–050', '051–100', '101–150', '151–200', '201–202']);
+	assert.equal(ranges(386)[7].from, 351);
 });

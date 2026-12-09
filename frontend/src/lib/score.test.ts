@@ -1,7 +1,8 @@
 // node --test (npm test): the scoreboard's and trainer card's pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { badgeList, bars, sourceLabel, tierColour, whereLine } from './score.ts';
+import { advice, badgeList, bars, byDay, gapAbove, nextTitle, sourceLabel, tierColour, whereLine } from './score.ts';
+import type { ScoreRow } from './api.ts';
 
 test('bars: each part as its share of 1000, clamped to its maximum', () => {
 	const b = bars({ story: 200, pokedex: 100, team: 0, keyItems: 50, side: 999, rarities: 25 });
@@ -24,4 +25,43 @@ test('labels, colours and badges', () => {
 	assert.equal(sourceLabel('club_win'), 'club_win');
 	assert.equal(tierColour.A, '#F2C94C');
 	assert.deepEqual(badgeList(0b101), [true, false, true, false, false, false, false, false]);
+});
+
+test('nextTitle: the next floor, what is left, and the Hall of Fame when it is missing', () => {
+	assert.equal(nextTitle(41, 'Magma Youngster')?.line, 'Bug Catcher at 100 · 59 to go');
+	assert.equal(nextTitle(498, 'Aqua Elite Four', false)?.line, 'Champion at 600 · 102 to go · needs the Hall of Fame');
+	assert.equal(nextTitle(498, 'Aqua Elite Four')?.line, 'Champion at 600 · 102 to go'); // unknown: not said yet
+	assert.equal(nextTitle(650, 'Aqua Elite Four')?.line, 'Champion at 600 · needs the Hall of Fame');
+	assert.equal(nextTitle(990, 'Magma Pokémon Master'), null);
+});
+
+test('advice: the two parts with most left, each with a hint', () => {
+	const a = advice({ story: 120, pokedex: 168, team: 110, keyItems: 55, side: 30, rarities: 15 }, 5, false);
+	assert.deepEqual(a.map((x) => [x.key, x.left]), [['pokedex', 232], ['story', 80]]);
+	assert.match(a[1].hint, /badge: \+15/);
+});
+
+const row = (pib: number, rank: number, score: number, week = 0) => ({ pib, rank, score, week, badges: 0, dex: 0, turf: 0 }) as ScoreRow;
+
+test('gapAbove: the gap to the row above in the sort, level on a tie, none at the top', () => {
+	const rows = [row(1, 1, 600), row(2, 2, 517), row(3, 3, 498, 190), row(4, 4, 498)];
+	assert.equal(gapAbove(rows, 3, 'score'), '19 to #2');
+	assert.equal(gapAbove(rows, 4, 'score'), 'level with #3');
+	assert.equal(gapAbove(rows, 1, 'score'), null);
+	assert.equal(gapAbove(rows, 9, 'score'), null);
+});
+
+test('byDay: today, yesterday, then the date; totals per day', () => {
+	const now = new Date(2026, 11, 9, 20, 0).getTime();
+	const at = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
+	const days = byDay(
+		[
+			{ id: 4, source: 'badge', ref: 1, points: 40, at: at(9, 18) },
+			{ id: 3, source: 'trainer', ref: 2, points: 12, at: at(9, 9) },
+			{ id: 2, source: 'trainer', ref: 3, points: 50, at: at(8, 9) },
+			{ id: 1, source: 'catch', ref: 4, points: 30, at: at(6, 9) }
+		],
+		now
+	);
+	assert.deepEqual(days.map((d) => [d.label, d.total, d.items.length]), [['Today', 52, 2], ['Yesterday', 50, 1], ['Sun 6 Dec', 30, 1]]);
 });

@@ -1,10 +1,11 @@
 <script lang="ts">
-	// The scoreboard (canvas ScoreDesk, ScorePhone): a podium, then everyone. Ranked by Score, then
-	// Points; the chips sort by one thing, the tabs show one side.
+	// The scoreboard (canvas SlateScoreDesk, SlateScorePhone): Trainer Score ranks, points this week
+	// show small and the sort can rank by them. Desktop: a half-height podium, then the table; phones:
+	// the compact list with your row pinned to the bottom.
 	import * as brain from '#lib/api.ts';
 	import type { ScoreSort, Side } from '#lib/api.ts';
-	import { initials, played } from '#lib/names.ts';
-	import { sorts, tierColour, whereLine } from '#lib/score.ts';
+	import { initials } from '#lib/names.ts';
+	import { gapAbove, sorts, whereLine } from '#lib/score.ts';
 
 	let side = $state<Side | ''>('');
 	let sort = $state<ScoreSort>('score');
@@ -15,87 +16,118 @@
 		{ key: 'magma', label: 'Magma' },
 		{ key: 'aqua', label: 'Aqua' }
 	];
-	const value = (r: brain.ScoreRow) =>
-		sort === 'points'
-			? `${r.points}`
-			: sort === 'badges'
-				? `${r.badges}`
-				: sort === 'dex'
-					? `${r.dex}`
-					: sort === 'turf'
-						? r.turf.toFixed(0)
-						: sort === 'time'
-							? played(r.playSeconds)
-							: `${r.score}`;
+	const phoneSorts: { key: ScoreSort; label: string }[] = [
+		{ key: 'score', label: 'Trainer Score' },
+		{ key: 'week', label: 'This week' }
+	];
+	const metals = ['metal-gold', 'metal-silver', 'metal-bronze'];
 </script>
+
+<svelte:head><title>Scores · PPPPv3</title></svelte:head>
+
+{#snippet who(r: brain.ScoreRow, mine: boolean)}
+	<span class="avatar" aria-hidden="true">{initials(r.name)}</span>
+	<span class="who">
+		<span class="name-line"><a href="/trainer/{r.pib}"><b>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}</span>
+		<small class="title-line">{r.title} · {r.grade}</small>
+		<small class="where" class:away={!r.where.online}>{whereLine(r.where, now)}</small>
+	</span>
+{/snippet}
+
+{#snippet score(r: brain.ScoreRow, gap: string | null)}
+	<span class="score">
+		<b class="num">{r.score}</b>
+		<small class="num">+{r.week} this week{#if gap} · <b>{gap}</b>{/if}</small>
+	</span>
+{/snippet}
 
 <main>
 	<header>
 		<div class="title">
-			<h1>Scoreboard</h1>
-			<p class="muted">Hoenn trainers ranked by score, progress, and territory.</p>
+			<h1>Scores</h1>
+			<p class="muted">Trainer Score ranks the season. Points this week break ties.</p>
 		</div>
 		<div class="controls">
-			<div class="seg" role="tablist" aria-label="Filter by team">
+			<div class="seg wide" role="tablist" aria-label="Filter by team">
 				{#each tabs as t (t.key)}
 					<button role="tab" aria-selected={side === t.key} onclick={() => (side = t.key)}>{t.label}</button>
 				{/each}
 			</div>
-			<div class="seg" role="group" aria-label="Sort by">
+			<div class="seg wide" role="group" aria-label="Sort by">
 				{#each sorts as s (s.key)}
 					<button aria-pressed={sort === s.key} onclick={() => (sort = s.key)}>{s.label}</button>
 				{/each}
 			</div>
+			<div class="seg narrow" role="group" aria-label="Sort by">
+				{#each phoneSorts as s (s.key)}
+					<button aria-pressed={sort === s.key} onclick={() => (sort = s.key)}>{s.label}</button>
+				{/each}
+			</div>
+			<a class="jump wide" href="#me">Jump to me</a>
 		</div>
 	</header>
 
 	{#await data then [rows, me]}
+		{@const mine = rows.find((r) => r.pib === me?.id)}
+		{@const gap = me ? gapAbove(rows, me.id, sort) : null}
 		{#if rows.length === 0}
 			<div class="win empty">
 				<p class="muted">No scores yet — trainers appear here after their first report from the game.</p>
 			</div>
 		{:else}
-			{@const metals = ['metal-gold', 'metal-silver', 'metal-bronze']}
-			<ol class="podium" class:three={rows.length >= 3}>
-				{#each rows.slice(0, 3) as r, idx (r.pib)}
-					<li data-side={r.side} class="pod-item rank-{idx + 1}" class:you={r.pib === me?.id}>
-						<a href="/trainer/{r.pib}" class="metal-frame {metals[idx]}">
-							<span class="rank-badge label">#{r.rank}</span>
-							<span class="avatar">{initials(r.name)}</span>
-							<b>{r.name}</b>
-							<small>{r.title} · {r.grade}</small>
-							<span class="num big">{value(r)}</span>
-						</a>
+			<ol class="podium wide" aria-label="Top three">
+				{#each rows.slice(0, 3) as r, i (r.pib)}
+					<li data-side={r.side} class="metal-frame {metals[i]}">
+						<span class="rank label">#{r.rank}</span>
+						{@render who(r, r.pib === me?.id)}
+						{@render score(r, null)}
 					</li>
 				{/each}
 			</ol>
 
-			<div class="table-wrap">
-				<table>
+			<div class="table-wrap wide">
+				<table aria-label="Ranking">
 					<thead>
-						<tr><th>#</th><th>Trainer</th><th class="wide">Where</th><th class="wide">Party</th><th>Badges</th><th>Dex</th><th>Turf</th><th>Score</th></tr>
+						<tr><th>#</th><th>Trainer</th><th>Party</th><th>Badges</th><th>Dex</th><th>Turf</th><th>Score</th></tr>
 					</thead>
 					<tbody>
 						{#each rows as r (r.pib)}
-							<tr data-side={r.side} class:you={r.pib === me?.id} class:away={!r.where.online}>
+							{@const you = r.pib === me?.id}
+							<tr data-side={r.side} class:you id={you ? 'me' : undefined}>
 								<td class="num muted">{r.rank}</td>
+								<td><div class="trainer">{@render who(r, you)}</div></td>
 								<td>
-									<a href="/trainer/{r.pib}"><i class="side"></i><b>{r.name}</b></a>
-									<small>{r.title}</small>
-								</td>
-								<td class="wide"><small>{whereLine(r.where, now)}</small></td>
-								<td class="wide">
-									{#each r.party as m, i (i)}<i class="dot" style:background={tierColour[m.tier]} title="No. {m.dex} · Lv {m.level} · {m.tier}"></i>{/each}
+									<span class="party" role="img" aria-label="Party of {r.party.length}">
+										{#each r.party as m, i (i)}<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="26" height="26" loading="lazy" title="Lv {m.level} · {m.tier}" />{/each}
+									</span>
 								</td>
 								<td class="num">{r.badges}</td>
 								<td class="num">{r.dex}</td>
 								<td class="num">{r.turf.toFixed(0)}</td>
-								<td class="num score">{sort === 'score' ? r.score : value(r)}</td>
+								<td>{@render score(r, you ? gap : null)}</td>
 							</tr>
 						{/each}
 					</tbody>
 				</table>
 			</div>
+
+			<!-- Phones: the compact list, your row pinned to the bottom while you scroll. -->
+			<ol class="list narrow">
+				{#each rows as r (r.pib)}
+					<li data-side={r.side} class:you={r.pib === me?.id}>
+						<span class="num muted rank-n">{r.rank}</span>
+						{@render who(r, r.pib === me?.id)}
+						{@render score(r, null)}
+					</li>
+				{/each}
+			</ol>
+			{#if mine}
+				<div class="pinned narrow" data-side={mine.side}>
+					<span class="num rank-n">{mine.rank}</span>
+					{@render who(mine, true)}
+					{@render score(mine, gap)}
+				</div>
+			{/if}
 		{/if}
 	{:catch e}
 		<p class="down" role="alert">{e.message}</p>
@@ -106,7 +138,7 @@
 	main {
 		display: flex;
 		flex-direction: column;
-		gap: 1.5rem;
+		gap: 1.25rem;
 	}
 	header {
 		display: flex;
@@ -125,6 +157,10 @@
 		gap: 0.6rem;
 		align-items: center;
 	}
+	.jump {
+		color: var(--accent-tint);
+		font-size: 0.85rem;
+	}
 	.empty {
 		text-align: center;
 		padding: 2.5rem 1.5rem;
@@ -132,70 +168,96 @@
 	.empty p {
 		margin: 0;
 	}
-	.podium {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 1rem;
-		align-items: end;
-	}
-	.podium.three {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 1fr);
-	}
-	.podium.three .rank-1 {
-		order: 2;
-	}
-	.podium.three .rank-2 {
-		order: 1;
-	}
-	.podium.three .rank-3 {
-		order: 3;
-	}
-	.podium a {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 0.45rem;
-		padding: 1.35rem 1rem;
-		border-radius: 14px;
-		color: var(--text);
-		text-decoration: none;
-		text-align: center;
-		transition: transform 140ms ease;
-	}
-	.podium.three .rank-1 a {
-		padding: 1.75rem 1.25rem;
-	}
-	.podium a:hover {
-		transform: translateY(-2px);
-	}
-	.podium b {
-		font-size: 1rem;
-	}
-	.podium small {
-		color: var(--muted);
-		font-size: 0.8rem;
-	}
-	.rank-badge {
-		color: var(--m-hi);
-	}
-	.big {
-		font-size: 1.85rem;
-		color: var(--accent-tint);
-	}
 	.avatar {
-		width: 48px;
-		height: 48px;
+		width: 32px;
+		height: 32px;
+		flex-shrink: 0;
 		border-radius: 50%;
 		display: grid;
 		place-items: center;
 		background: var(--accent);
 		color: var(--accent-ink);
 		font-weight: 700;
+		font-size: 12px;
 	}
+	.who {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.who a {
+		color: var(--text);
+		text-decoration: none;
+	}
+	.who a:hover {
+		text-decoration: underline;
+	}
+	.who small {
+		color: var(--muted);
+		font-size: 0.78rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.who .where:not(.away) {
+		color: var(--text-2);
+	}
+	.you-chip {
+		margin-left: 0.4rem;
+		padding: 0 0.35rem;
+		border-radius: 5px;
+		background: var(--accent);
+		color: var(--accent-ink);
+	}
+	.score {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		white-space: nowrap;
+	}
+	.score > b {
+		font-size: 1.15rem;
+		color: var(--accent-tint);
+	}
+	.score small {
+		color: var(--muted);
+		font-size: 0.75rem;
+	}
+	.score small b {
+		color: var(--text-2);
+	}
+
+	/* Half a podium: one row of three, 96px tall. */
+	.podium {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 1rem;
+	}
+	.podium li {
+		height: 96px;
+		box-sizing: border-box;
+		padding: 0 1rem;
+		border-radius: 14px;
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.podium .rank {
+		color: var(--m-hi);
+	}
+	.podium .avatar {
+		width: 48px;
+		height: 48px;
+		font-size: 15px;
+	}
+	.podium .score > b {
+		font-size: 1.6rem;
+	}
+
 	.table-wrap {
 		background: var(--panel);
 		border: 1px solid var(--border);
@@ -209,81 +271,87 @@
 	th {
 		text-align: left;
 		font-family: var(--font-label);
-		font-size: 0.7rem;
+		font-size: 0.72rem;
 		font-weight: 400;
 		text-transform: uppercase;
 		color: var(--muted);
-		padding: 0.75rem 0.9rem;
+		padding: 0.6rem 0.9rem;
 		background: var(--sunk);
 	}
+	th:last-child {
+		text-align: right;
+	}
 	td {
-		padding: 0.75rem 0.9rem;
+		padding: 0.5rem 0.9rem;
 		border-top: 1px solid var(--rule);
 		vertical-align: middle;
 	}
-	td small {
-		display: block;
-		color: var(--muted);
-		font-size: 0.8rem;
-	}
-	td a {
-		color: var(--text);
-		text-decoration: none;
-	}
-	td a:hover {
-		text-decoration: underline;
-	}
-	/* Away: greyed, not faded (opacity 0.6 took text under 4.5:1); the side bar and dots fade. */
-	tr.away td,
-	tr.away a,
-	tr.away .score {
-		color: var(--muted);
-	}
-	tr.away .side,
-	tr.away .dot {
-		opacity: 0.55;
-	}
 	tr.you {
 		background: var(--accent-soft);
+		scroll-margin-top: 4rem;
 	}
-	.side {
-		display: inline-block;
-		width: 4px;
-		height: 1em;
-		border-radius: 2px;
-		margin-right: 0.5rem;
-		vertical-align: middle;
-		background: var(--accent);
+	.trainer {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
 	}
-	.dot {
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		margin-right: 3px;
-		border-radius: 50%;
+	.party {
+		display: flex;
+		gap: 2px;
 	}
-	.score {
-		color: var(--accent-tint);
-		font-size: 1.05rem;
+	.party img {
+		width: 26px;
+		height: 26px;
+	}
+
+	.list {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.list li,
+	.pinned {
+		min-height: 60px;
+		box-sizing: border-box;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0 0.75rem;
+		border-bottom: 1px solid var(--rule);
+	}
+	.list .title-line,
+	.pinned .title-line {
+		display: none; /* the trainer card has it */
+	}
+	.list li {
+		display: flex;
+	}
+	.list li.you {
+		background: var(--accent-soft);
+	}
+	.rank-n {
+		width: 1.6rem;
+		text-align: right;
+	}
+	.pinned {
+		position: sticky;
+		bottom: 0;
+		min-height: 64px;
+		border-top: 2px solid var(--accent);
+		background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+	}
+	.narrow {
+		display: none !important;
 	}
 	@media (max-width: 767px) {
-		.podium,
-		.podium.three {
-			grid-template-columns: minmax(0, 1fr);
+		.wide {
+			display: none !important;
 		}
-		.podium.three .rank-1,
-		.podium.three .rank-2,
-		.podium.three .rank-3 {
-			order: 0;
+		.list.narrow {
+			display: block !important;
 		}
-		.wide,
-		th:nth-child(5),
-		th:nth-child(6),
-		th:nth-child(7),
-		td:nth-child(5),
-		td:nth-child(6),
-		td:nth-child(7) {
-			display: none;
+		.seg.narrow,
+		.pinned.narrow {
+			display: flex !important;
 		}
 	}
 </style>

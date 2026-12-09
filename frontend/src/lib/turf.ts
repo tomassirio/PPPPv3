@@ -130,3 +130,47 @@ export function nearestAtRisk(zones: Zone[], here: string | null, side: Side): Z
 export function stoodIn(prev: { zone: string; off: boolean } | null, zone: string): { zone: string; off: boolean } | null {
 	return zone ? { zone, off: false } : prev && { zone: prev.zone, off: true };
 }
+
+/** The n zones nearest here, here first (none when here is unknown). */
+export function nearest(zones: Zone[], here: string | null, n: number): Zone[] {
+	if (!here || !middles[here]) return [];
+	return zones.toSorted((a, b) => dist(here, a.id) - dist(here, b.id)).slice(0, n);
+}
+
+/** Where side is needed, three at most and never none while Hoenn has a zone: contested zones going
+ * against us, then the zones closest to flipping, then the unclaimed nearest here. */
+export function needs(zones: Zone[], side: Side, here: string | null): { zone: Zone; why: string }[] {
+	const ours = (z: Zone) => (side === 'magma' ? z.share : 1 - z.share);
+	const out: { zone: Zone; why: string }[] = [];
+	const push = (zs: Zone[], why: string) => {
+		for (const z of zs) if (out.length < 3 && !out.some((o) => o.zone.id === z.id)) out.push({ zone: z, why });
+	};
+	push(
+		zones.filter((z) => z.contested && ours(z) < 0.5),
+		'Contested against us'
+	);
+	push(
+		zones.filter((z) => z.magma + z.aqua > 0).toSorted((a, b) => Math.abs(a.share - 0.5) - Math.abs(b.share - 0.5)),
+		'Closest to flipping'
+	);
+	const open = zones.filter((z) => z.magma + z.aqua === 0);
+	push(here ? open.toSorted((a, b) => dist(here, a.id) - dist(here, b.id)) : open, 'Nearest unclaimed');
+	return out;
+}
+
+/** A zone's 7-day trend for side: its share up or down by more than 2 points since weekAgo. */
+export function trend(z: Zone, side: Side): 'rising' | 'falling' | 'steady' {
+	if (z.weekAgo === undefined) return 'steady';
+	const d = (z.share - z.weekAgo) * (side === 'magma' ? 1 : -1);
+	return d > 0.02 ? 'rising' : d < -0.02 ? 'falling' : 'steady';
+}
+
+export type ZoneFilter = 'all' | 'land' | 'sea' | 'near';
+
+/** The All zones table: filtered (near: the 8 nearest here), contested first, then the map's order. */
+export function zoneRows(zones: Zone[], f: ZoneFilter, here: string | null): Zone[] {
+	const near = f === 'near' ? new Set(nearest(zones, here, 8).map((z) => z.id)) : null;
+	return zones
+		.filter((z) => (f === 'land' ? !z.sea : f === 'sea' ? z.sea : near ? near.has(z.id) : true))
+		.toSorted((a, b) => +b.contested - +a.contested);
+}

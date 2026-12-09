@@ -156,3 +156,18 @@ export function resolveShell(
 	const spec = SHELLS.find((s) => s.id === shell) ?? SHELLS[1];
 	return { body: spec.body, shade: spec.shade, clear: plastic === 'clear' };
 }
+
+const SESSIONS_KEY = 'ppppv3:sessions';
+
+/** Counts a /play session and says whether the key legend shows by itself: the first five do,
+ * later ones keep it behind `?`. */
+export function keysOnStart(store: Pick<Storage, 'getItem' | 'setItem'> | undefined = globalThis.localStorage): boolean {
+	if (!store) return true;
+	const n = (Number(store.getItem(SESSIONS_KEY)) || 0) + 1;
+	try {
+		store.setItem(SESSIONS_KEY, String(n));
+	} catch {
+		// privacy mode: every session is a first one
+	}
+	return n <= 5;
+}

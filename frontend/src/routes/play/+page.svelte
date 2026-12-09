@@ -9,13 +9,13 @@
 	import { tintOf } from '#lib/tint.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
-	import { codeToButton, formatKeyCode, loadPrefs, resolveShell, savePrefs, type Prefs } from '#lib/prefs.ts';
-	import { gameName, initials, played, sideName } from '#lib/names.ts';
+	import { codeToButton, formatKeyCode, keysOnStart, loadPrefs, resolveShell, savePrefs, type Prefs } from '#lib/prefs.ts';
+	import { gameName, initials, sideName } from '#lib/names.ts';
 	import { ago, alertHref, badge as countBadge, stack } from '#lib/alerts.ts';
 	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
-	import { whereLine } from '#lib/score.ts';
+	import { nextTitle, whereLine } from '#lib/score.ts';
 	import { claimed, direction, earnsHere, holderChip, lead, nearestAtRisk, stoodIn } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
@@ -78,11 +78,13 @@
 	let toastId = 0;
 	let tint = $state<Side | null>(null);
 	let tintColour = $state<Side>('magma'); // the last one: a fade-out keeps its colour
-	const badgeNames = ['Stone', 'Knuckle', 'Dynamo', 'Heat', 'Balance', 'Feather', 'Mind', 'Rain'];
+	// The key legend shows by itself for the first five sessions, then behind "Keys and controls".
+	let keysOpen = $state(false);
+	let names = $state<string[]>([]); // species names, National order: the Pokédex's (the Party card)
 
 	const mePib = $derived(live.hello?.me.pib ?? null);
 	const myRow = $derived(mePib !== null ? (scores.find((r) => r.pib === mePib) ?? null) : null);
-	const nextAbove = $derived(myRow && myRow.rank > 1 ? (scores.find((r) => r.rank === myRow.rank - 1) ?? null) : null);
+	const next = $derived(myRow ? nextTitle(myRow.score, myRow.title) : null);
 	// The Here card: the zone you stand in, from the play socket's look message. On a map of no zone
 	// (inside a link room, the Battle Frontier) it keeps the last zone, marked off.
 	let standing = $state<{ zone: string; off: boolean } | null>(null);
@@ -228,6 +230,8 @@
 		let gone = false;
 		speaker.setMuted(prefs.muted);
 		speaker.setVolume(prefs.volume);
+		keysOpen = keysOnStart();
+		brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 		loadToday();
 		loadProgress();
 		loadWorld();
@@ -305,16 +309,6 @@
 		return () => (handheld.play = null);
 	});
 
-	const badgePaths = [
-		'M12 2 20 8 18 20 6 20 4 8Z', // Stone
-		'M5 10c0-3 3-5 7-5s7 2 7 5v5c0 3-3 5-7 5s-7-2-7-5Z', // Knuckle
-		'M13 2 5 13h6l-1 9 9-12h-6Z', // Dynamo
-		'M12 2c3 4 7 7 7 12a7 7 0 1 1-14 0c0-3 2-6 4-8 0 3 2 4 3 4 0-3-1-5 0-8Z', // Heat
-		'M12 3 21 12 12 21 3 12Z', // Balance
-		'M19 3C11 4 6 9 4 20c5-1 10-4 13-9-3 1-6 1-8 0 4-2 8-4 10-8Z', // Feather
-		'M12 3c4 0 8 4 8 9s-4 9-8 9-8-4-8-9 4-9 8-9Zm0 4a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z', // Mind
-		'M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0c0-4-4-8-7-13Z' // Rain
-	];
 	function hpClass(hp: number, maxHp: number): string {
 		if (!maxHp) return 'ok';
 		const pct = (hp / maxHp) * 100;
@@ -336,8 +330,12 @@
 				</svg>
 			</span>
 			<span class="loc-name">{locationLabel}</span>
-			{#if live.here && live.here.pibs.length > 0}
-				<span class="nearby-pill">{live.here.pibs.length} nearby</span>
+			{#if live.here && live.here.pibs.length > 0}<span class="muted">· {live.here.pibs.length} nearby</span>{/if}
+			{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
+			<span class="grow"></span>
+			{#if today}
+				<span class="today-turf">Turf today <b class="num">{Math.round(today.used)}</b>/{today.cap}</span>
+				<span class="today-track" role="img" aria-label="{Math.round(today.used)} of {today.cap} turf points today"><span style:width="{Math.min(100, (today.used / today.cap) * 100)}%"></span></span>
 			{/if}
 		</header>
 
@@ -381,21 +379,16 @@
 						</p>
 					{/each}
 				</div>
-				{#if today}<p class="today">{Math.round(today.used)} of {today.cap} today</p>{/if}
 			</div>
 
 			<div class="monitor-bar">
-				<div class="bar-left">
-					{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
-					<button type="button" class="m-btn" class:on={fast} onclick={() => setFast(!fast)}>▶▶ 4× Fast</button>
-				</div>
-				<div class="bar-right">
-					<button type="button" class="m-btn" class:on={!prefs.muted} onclick={toggleMute}>
-						{prefs.muted ? 'Muted' : 'Sound'}
-					</button>
-					<button type="button" class="m-btn" onclick={toggleFullscreen}>Fullscreen</button>
-					<a class="m-btn" href="/settings">Controls</a>
-				</div>
+				<button type="button" class="m-btn" class:on={fast} aria-pressed={fast} onclick={() => setFast(!fast)}>▶▶ 4× Fast</button>
+				<button type="button" class="m-btn" class:on={!prefs.muted} aria-label={prefs.muted ? 'Sound off' : 'Sound on'} onclick={toggleMute}>
+					{prefs.muted ? 'Muted' : 'Sound'}
+				</button>
+				<button type="button" class="m-btn" onclick={toggleFullscreen}>Fullscreen</button>
+				<span class="grow"></span>
+				<button type="button" class="m-btn" aria-expanded={keysOpen} aria-controls="play-keys" onclick={() => (keysOpen = !keysOpen)}>? Keys and controls</button>
 			</div>
 
 			<!-- Phones: one row for where you are, who is near and today's turf (the cards are gone). -->
@@ -421,14 +414,42 @@
 			</div>
 		</div>
 
-		<div class="keybar" aria-label="Keyboard shortcuts">
+		<div class="keybar" id="play-keys" aria-label="Keyboard shortcuts" hidden={!keysOpen}>
 			<span><kbd>{formatKeyCode(prefs.keymap.up)}{formatKeyCode(prefs.keymap.left)}{formatKeyCode(prefs.keymap.down)}{formatKeyCode(prefs.keymap.right)}</kbd> Move</span>
 			<span><kbd>{formatKeyCode(prefs.keymap.a)}</kbd> A</span>
 			<span><kbd>{formatKeyCode(prefs.keymap.b)}</kbd> B</span>
 			<span><kbd>{formatKeyCode(prefs.keymap.start)}</kbd> Start</span>
 			<span><kbd>Space</kbd> 4×</span>
 			<span><kbd>Hold {formatKeyCode(prefs.keymap.a)}</kbd> Note</span>
+			<a href="/settings">Change keys</a>
 		</div>
+
+		<!-- Desktop: the party, live from your game (phones keep it on the trainer card). -->
+		<section class="card party-card" aria-labelledby="party-h">
+			<div class="card-head">
+				<h2 id="party-h" class="card-title">Party</h2>
+				{#if run}<span class="muted small">{gameName[run.game]} · live from your game</span>{/if}
+			</div>
+			<ul class="party">
+				{#each progress?.party ?? [] as mon, i (i)}
+					{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
+					<li>
+						{#if mon.egg}
+							<span class="egg" aria-hidden="true"></span><b>Egg</b>
+						{:else}
+							<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />
+							<span class="mon">
+								<b>{names[mon.dex - 1] || `No. ${mon.dex}`}</b>
+								<small class="muted">Lv {mon.level}</small>
+								<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
+							</span>
+						{/if}
+					</li>
+				{:else}
+					<li class="muted none">{progress ? 'No Pokémon yet.' : 'Waiting for your game…'}</li>
+				{/each}
+			</ul>
+		</section>
 
 		<div
 			class="pad"
@@ -530,71 +551,25 @@
 		<div class="card run-card">
 			<div class="card-head">
 				<span class="card-title">YOUR RUN{#if run} · <span class="accent">{gameName[run.game]}</span>{/if}</span>
-				{#if progress}<span class="trainer-tag">{progress.trainer}</span>{/if}
-				{#if run}<span class="side-pill" data-side={run.side}>{sideName[run.side]}</span>{/if}
+				{#if myRow}<a class="run-rank num" href="/scoreboard#me">#{myRow.rank}</a>{/if}
 			</div>
-
-			<div class="hero-box">
-				<div class="hero-top">
-					<div class="hero-pts">
-						<span class="big-num num">{(myRow?.points ?? 0).toLocaleString()}</span>
-						<small>points</small>
+			{#if myRow}
+				<div class="run-score">
+					<span class="big-num num">{myRow.score}</span>
+					<span class="run-lines">
+						<b>{myRow.title} · {myRow.grade}</b>
+						<small class="num">+{myRow.week} this week</small>
+					</span>
+				</div>
+				{#if next}
+					<div class="score-track" role="img" aria-label="{myRow.score} of {next.at} to {next.name}">
+						<span style:width="{Math.min(100, (myRow.score / next.at) * 100)}%"></span>
 					</div>
-					{#if myRow}
-						<div class="hero-rank">
-							<div class="rank-meta">
-								<b>#{myRow.rank} of {scores.length}</b>
-								<small>{nextAbove ? `${nextAbove.points - myRow.points} to #${nextAbove.rank}` : 'Leading Hoenn'}</small>
-							</div>
-							<span class="rank-medal r{myRow.rank <= 3 ? myRow.rank : 0}">{myRow.rank}</span>
-						</div>
-					{/if}
-				</div>
-				<div class="hero-bar-head">
-					<span class="grade-chip">{myRow?.grade ?? '—'}</span>
-					<span class="rank-title">{myRow?.title ?? (progress ? `${progress.trainer}'s journey` : 'Starting journey')}</span>
-					<span class="num bar-cap">{myRow?.score ?? 0} / 1000</span>
-				</div>
-				<div class="score-track"><span style:width="{Math.min((myRow?.score ?? 0) / 10, 100)}%"></span></div>
-			</div>
-
-			<!-- ponytail: species numbers, not names or sprites; a species table comes with the Dex item. -->
-			<div class="party-strip" aria-label="Party">
-				{#each Array.from({ length: 6 }) as _, i (i)}
-					{@const mon = progress?.party[i]}
-					{#if mon}
-						<div class="slot filled">
-							<span class="slot-id num">{mon.egg ? 'Egg' : `#${mon.species}`}</span>
-							<small>{mon.egg ? '' : `Lv ${mon.level}`}</small>
-							<span class="hp"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{mon.maxHp ? (mon.hp / mon.maxHp) * 100 : 0}%"></span></span>
-						</div>
-					{:else}
-						<div class="slot empty" aria-hidden="true"></div>
-					{/if}
-				{/each}
-			</div>
-
-			<div class="meta-row">
-				<span class="meta-label">Hoenn badges</span>
-				<!-- ponytail: lights the first N; the save's badge flags say which, add them to progress when that matters. -->
-				<div class="badges-inline">
-					{#each badgeNames as name, i (name)}
-						<span class:got={progress ? i < progress.badges : false} title="{name} Badge" aria-label="{name} Badge">
-							<svg viewBox="0 0 24 24" aria-hidden="true"><path d={badgePaths[i]} fill="currentColor" /></svg>
-						</span>
-					{/each}
-				</div>
-			</div>
-
-			<div class="meta-row">
-				<span class="meta-label">Pokédex</span>
-				<span class="num meta-val">{progress ? `${progress.dexOwned} caught · ${progress.dexSeen} seen` : '0 caught'}</span>
-			</div>
-
-			<div class="meta-row">
-				<span class="meta-label">Time played</span>
-				<span class="num meta-val">{progress ? played(progress.playSeconds) : '0m'}</span>
-			</div>
+					<p class="muted small next-title">{next.line}</p>
+				{/if}
+			{:else}
+				<p class="muted">{progress ? `${progress.trainer}'s journey: the Score comes with the next report.` : 'Waiting for your game…'}</p>
+			{/if}
 		</div>
 	</section>
 
@@ -622,7 +597,10 @@
 
 		<div class="dock-pane" class:pane-off={dockTab !== 'scores'}>
 			<div class="score-list">
-				{#each scores.slice(0, 12) as row (row.pib)}
+				{#each myRow && myRow.rank > 6 ? [...scores.slice(0, 6), null, myRow] : scores.slice(0, 7) as row, i (row?.pib ?? `gap${i}`)}
+					{#if !row}
+						<p class="gap muted" aria-hidden="true">⋯</p>
+					{:else}
 					{@const isMe = row.pib === mePib}
 					<a class="score-row" class:me={isMe} href="/trainer/{row.pib}" data-side={row.side}>
 						<span class="s-rank r{row.rank <= 3 ? row.rank : 0}">{row.rank}</span>
@@ -638,15 +616,16 @@
 							</span>
 						</div>
 						<div class="s-right">
-							<span class="num s-pts">{row.points.toLocaleString()}</span>
-							<span class="grade-chip sm">{row.grade}</span>
+							<span class="num s-pts">{row.score}</span>
+							<small class="num s-week">+{row.week} this week</small>
 						</div>
 					</a>
+					{/if}
 				{:else}
 					<p class="muted empty-note">No trainers on the board yet.</p>
 				{/each}
 			</div>
-			<a class="dock-foot" href="/scoreboard">Full scoreboard · all {scores.length} Pibs →</a>
+			<a class="dock-foot" href="/scoreboard">Full scoreboard →</a>
 		</div>
 
 		<div class="dock-pane" class:pane-off={dockTab !== 'activity'}>
@@ -697,7 +676,7 @@
 	.stage-col {
 		container-type: inline-size;
 		--w: 18px;
-		--h: 11rem;
+		--h: 22rem; /* the status row, the control row, the key legend and the Party card */
 		min-width: 0;
 		min-height: 0;
 		display: flex;
@@ -732,16 +711,6 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-	.nearby-pill {
-		margin-left: auto;
-		padding: 2px 8px;
-		border-radius: 999px;
-		font-size: 0.7rem;
-		font-weight: 600;
-		background: color-mix(in srgb, var(--accent) 18%, var(--sunk));
-		color: var(--accent-tint);
-		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
 	}
 
 	/* Recessed monitor card with integrated bottom control bar (like V2) */
@@ -1000,20 +969,6 @@
 			animation: none;
 		}
 	}
-	.today {
-		/* over the screen's corner: takes no height, so the screen-size budgets stay right */
-		position: absolute;
-		top: 0.25rem;
-		right: 0.25rem;
-		margin: 0;
-		padding: 0.1rem 0.4rem;
-		font-family: var(--font-num);
-		font-size: 0.75rem;
-		color: #fff;
-		background: rgb(0 0 0 / 0.5);
-		border-radius: 4px;
-		pointer-events: none;
-	}
 	.fast {
 		position: absolute;
 		top: 6px;
@@ -1197,73 +1152,6 @@
 	.run-card {
 		flex: 1;
 	}
-	.trainer-tag {
-		margin-left: auto;
-		font-size: 0.78rem;
-		font-weight: 700;
-		color: var(--text);
-	}
-	.side-pill {
-		padding: 2px 8px;
-		border-radius: 999px;
-		font-size: 0.68rem;
-		font-weight: 700;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-	}
-	.side-pill {
-		color: var(--accent-tint);
-		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-	}
-	.hero-box {
-		padding: 12px 13px;
-		border-radius: 11px;
-		background: var(--sunk);
-		border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	.hero-top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
-	}
-	.hero-pts {
-		display: flex;
-		flex-direction: column;
-		line-height: 1.05;
-	}
-	.big-num {
-		font-size: 1.65rem;
-		font-weight: 800;
-		color: var(--text);
-	}
-	.hero-pts small {
-		font-size: 0.72rem;
-		color: var(--muted);
-	}
-	.hero-rank {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-	}
-	.rank-meta {
-		display: flex;
-		flex-direction: column;
-		text-align: right;
-		line-height: 1.2;
-	}
-	.rank-meta b {
-		font-size: 0.8rem;
-		color: var(--text);
-	}
-	.rank-meta small {
-		font-size: 0.7rem;
-		color: var(--muted);
-	}
-	.rank-medal,
 	.s-rank {
 		width: 28px;
 		height: 28px;
@@ -1278,56 +1166,20 @@
 		color: var(--muted);
 		border: 1px solid var(--border);
 	}
-	.rank-medal.r1,
 	.s-rank.r1 {
 		background: linear-gradient(145deg, #f8d878, #c48e1a);
 		color: #1a1202;
 		border-color: #ffe89e;
 	}
-	.rank-medal.r2,
 	.s-rank.r2 {
 		background: linear-gradient(145deg, #e2e8f0, #94a3b8);
 		color: #0f172a;
 		border-color: #f1f5f9;
 	}
-	.rank-medal.r3,
 	.s-rank.r3 {
 		background: linear-gradient(145deg, #e09f6d, #9b592c);
 		color: #1c0f06;
 		border-color: #f1bd93;
-	}
-	.hero-bar-head {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		font-size: 0.76rem;
-	}
-	.grade-chip {
-		padding: 1px 6px;
-		border-radius: 5px;
-		font-family: var(--font-num);
-		font-size: 0.7rem;
-		font-weight: 800;
-		background: color-mix(in srgb, var(--accent) 20%, var(--panel));
-		color: var(--accent-tint);
-		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-	}
-	.grade-chip.sm {
-		font-size: 0.64rem;
-		padding: 0 5px;
-	}
-	.rank-title {
-		font-weight: 600;
-		color: var(--text);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.bar-cap {
-		margin-left: auto;
-		font-size: 0.72rem;
-		color: var(--muted);
-		flex-shrink: 0;
 	}
 	.score-track {
 		height: 5px;
@@ -1343,76 +1195,6 @@
 	}
 
 	/* 6-slot party strip */
-	.party-strip {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 6px;
-	}
-	.slot {
-		min-height: 44px;
-		padding: 6px 8px;
-		border-radius: 8px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-		gap: 4px;
-		box-sizing: border-box;
-	}
-	.slot.empty {
-		border-style: dashed;
-		opacity: 0.45;
-	}
-	.slot-id {
-		font-size: 0.78rem;
-		font-weight: 700;
-	}
-	.slot small {
-		font-size: 0.68rem;
-		color: var(--muted);
-	}
-	.meta-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		font-size: 0.78rem;
-	}
-	.meta-label {
-		color: var(--muted);
-	}
-	.meta-val {
-		font-size: 0.8rem;
-		color: var(--text);
-	}
-	.badges-inline {
-		display: flex;
-		gap: 4px;
-	}
-	.badges-inline span {
-		width: 22px;
-		height: 22px;
-		border-radius: 6px;
-		display: grid;
-		place-items: center;
-		background: var(--sunk);
-		color: var(--muted);
-		border: 1px solid var(--border);
-	}
-	.badges-inline span svg {
-		width: 13px;
-		height: 13px;
-		opacity: 0.3;
-	}
-	.badges-inline .got {
-		background: color-mix(in srgb, var(--accent) 22%, var(--sunk));
-		color: var(--accent-tint);
-		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-	}
-	.badges-inline .got svg {
-		opacity: 1;
-	}
 	.hp {
 		height: 4px;
 		border-radius: 999px;
@@ -1431,6 +1213,140 @@
 	}
 	.hp .low {
 		background: var(--hp-low);
+	}
+
+	.grow {
+		flex: 1;
+	}
+	.small {
+		font-size: 0.78rem;
+	}
+	.today-turf {
+		font-size: 0.8rem;
+		color: var(--text-2);
+		white-space: nowrap;
+	}
+	.today-turf b {
+		color: var(--text);
+	}
+	.today-track {
+		width: 72px;
+		height: 6px;
+		flex-shrink: 0;
+		border-radius: 999px;
+		background: var(--bg);
+		overflow: hidden;
+	}
+	.today-track span {
+		display: block;
+		height: 100%;
+		background: var(--accent);
+	}
+	.keybar[hidden] {
+		display: none;
+	}
+	.keybar a {
+		color: var(--accent-tint);
+	}
+	/* The Party card (desktop): three by two, sprite, name, level, HP. */
+	.party-card {
+		width: 100%;
+		gap: 8px;
+	}
+	.party-card h2 {
+		margin: 0;
+	}
+	.party {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 6px;
+	}
+	.party li {
+		min-height: 52px;
+		box-sizing: border-box;
+		padding: 4px 8px 4px 4px;
+		border-radius: 9px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		font-size: 0.78rem;
+	}
+	.party li.none {
+		grid-column: 1 / -1;
+		justify-content: center;
+	}
+	.party img {
+		width: 40px;
+		height: 40px;
+		flex-shrink: 0;
+	}
+	.egg {
+		width: 22px;
+		height: 28px;
+		margin: 0 9px;
+		border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%;
+		background: #eee8d5;
+	}
+	.mon {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.mon b {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.mon small {
+		font-size: 0.7rem;
+	}
+	/* The Run card: the Score big, the title, this week, the next title. */
+	.run-rank {
+		margin-left: auto;
+		color: var(--accent-tint);
+		text-decoration: none;
+	}
+	.run-score {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.big-num {
+		font-size: 2.4rem;
+		font-weight: 800;
+		line-height: 1;
+		color: var(--accent-tint);
+	}
+	.run-lines {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.run-lines b {
+		font-size: 0.85rem;
+	}
+	.run-lines small {
+		font-size: 0.75rem;
+		color: var(--text-2);
+	}
+	.next-title {
+		margin: 0;
+	}
+	.s-week {
+		font-size: 0.68rem;
+		color: var(--muted);
+	}
+	.score-list .gap {
+		margin: 0;
+		text-align: center;
+		line-height: 1;
 	}
 
 	/* Column 3: Tabbed Multiplayer Dock */
@@ -1853,7 +1769,7 @@
 		.dock-col,
 		.loc-bar,
 		.monitor-bar,
-		.today {
+		.party-card {
 			display: none;
 		}
 		.stage-col {

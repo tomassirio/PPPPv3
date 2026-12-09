@@ -1,116 +1,176 @@
 <script lang="ts">
-	// A trainer card (canvas ProfileDesk, ProfilePhone): who, where, the Score and its parts, the
-	// party and badges, and the latest Points.
+	// A trainer card (canvas SlateTrainerDesk, SlateTrainerPhone): the Score big with this week's
+	// points beside it, four tiles, the parts with the next title and what to win next, then Party,
+	// Badges (tabs on phones) and Recent points by day with Load older.
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
-	import { ago } from '#lib/alerts.ts';
-	import { gameName, initials, played, sideName } from '#lib/names.ts';
-	import { badgeList, bars, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
+	import { gameName, initials, sideName } from '#lib/names.ts';
+	import { advice, badgeList, bars, byDay, nextTitle, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
 
-	const card = $derived(brain.trainer(Number(page.params.pib)));
+	let card = $state<brain.TrainerCard | null>(null);
+	let error = $state<{ status: number; message: string } | null>(null);
+	let recent = $state<brain.Award[]>([]);
+	let more = $state(false);
+	let loading = $state(false);
 	let tab = $state<'party' | 'badges'>('party');
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 	const now = Date.now();
+	const badgeNames = ['Stone', 'Knuckle', 'Dynamo', 'Heat', 'Balance', 'Feather', 'Mind', 'Rain'];
+
+	$effect(() => {
+		const pib = Number(page.params.pib);
+		card = null;
+		error = null;
+		brain.trainer(pib).then(
+			(c) => {
+				card = c;
+				recent = c.recent;
+				more = c.recent.length === 20;
+			},
+			(e) => (error = { status: e instanceof brain.ApiError ? e.status : 0, message: e.message })
+		);
+	});
+
+	async function older() {
+		if (!card || loading) return;
+		loading = true;
+		try {
+			const page = await brain.trainerPoints(card.pib, recent.at(-1)?.id ?? 0);
+			recent = [...recent, ...page];
+			more = page.length === 20;
+		} catch (e) {
+			error = { status: 0, message: (e as Error).message };
+		} finally {
+			loading = false;
+		}
+	}
+	const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 </script>
 
+<svelte:head><title>{card ? `${card.name} · ` : ''}Trainer card · PPPPv3</title></svelte:head>
+
 <main>
-	{#await card then c}
+	{#if error && !card}
+		{#if error.status === 404}
+			<p class="muted">No trainer card yet: it appears with the first report from the game.</p>
+		{:else}
+			<p class="down" role="alert">{error.message}</p>
+		{/if}
+	{:else if card}
+		{@const c = card}
+		{@const next = nextTitle(c.score, c.title, c.hallOfFame)}
 		<div class="card" data-side={c.side}>
-			<header>
+			<header class="win">
 				<span class="avatar">{initials(c.name)}</span>
 				<div class="name">
 					<h1>{c.name}</h1>
 					<p>{sideName[c.side]} · {gameName[c.game]} · #{c.rank}</p>
-					<p><b>{c.title}</b> · grade {c.grade}</p>
+					<p>{c.title} · grade {c.grade}</p>
 					<small class="muted">{whereLine(c.where, now)}</small>
 				</div>
-				<div class="total"><span class="num">{c.score}</span><small>of 1000</small></div>
+				<div class="total">
+					<span><b class="num">{c.score}</b><small class="muted"> / 1000</small></span>
+					<small class="num week">+{c.week} this week</small>
+				</div>
 			</header>
 
 			<div class="tiles">
-				<div><span class="num">{c.points}</span><small>Points</small></div>
-				<div><span class="num">{c.badges}</span><small>Badges</small></div>
-				<div><span class="num">{c.dex}</span><small>Dex</small></div>
-				<div><span class="num">{c.turf.toFixed(0)}</span><small>Turf</small></div>
-				<div><span class="num">{played(c.playSeconds)}</span><small>Play time</small></div>
+				<div><b class="num">{c.badges}</b><small class="label">BADGES</small></div>
+				<div><b class="num">{c.dex}</b><small class="label">DEX</small></div>
+				<div><b class="num">{c.turf.toFixed(0)}</b><small class="label">TURF</small></div>
+				<div><b class="num">+{c.week}</b><small class="label">WEEK</small></div>
 			</div>
 
-			<section>
-				<div class="parts" aria-label="The Score's parts">
+			<section class="win parts-card">
+				<div class="parts" role="img" aria-label="Score parts">
 					{#each bars(c.parts) as b (b.key)}<span class={b.key} style:width="{b.width}%" title="{b.label} {b.value} of {b.max}"></span>{/each}
 				</div>
 				<ul class="legend">
-					{#each bars(c.parts) as b (b.key)}<li><i class={b.key}></i>{b.label} <span class="num">{b.value}</span>/{b.max}</li>{/each}
+					{#each bars(c.parts) as b (b.key)}<li><i class={b.key}></i>{b.label} <b class="num">{b.value}</b>/{b.max}</li>{/each}
 				</ul>
+				{#if next}<p class="next">Next: {next.line}</p>{/if}
+				<div class="advice">
+					{#each advice(c.parts, c.badges, c.hallOfFame) as a (a.key)}
+						<div>
+							<p><b>{a.label} {a.value}/{a.max}</b> <span class="muted">{a.left} left to win</span></p>
+							<p class="muted">{a.hint}</p>
+						</div>
+					{/each}
+				</div>
 			</section>
 
-			<div class="cols">
-				<section>
-					<div class="seg" role="tablist">
-						<button role="tab" aria-selected={tab === 'party'} onclick={() => (tab = 'party')}>Party</button>
-						<button role="tab" aria-selected={tab === 'badges'} onclick={() => (tab = 'badges')}>Badges</button>
-					</div>
-					{#if tab === 'party'}
-						<div class="party">
-							{#each c.party as m, i (i)}
-								<a class="mon" href="/dex?n={m.dex}">
-									<span class="tier" style:background={tierColour[m.tier]}>{m.tier}</span>
-									<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="64" height="64" loading="lazy" />
-									<b>{names[m.dex - 1] || `No. ${m.dex}`}</b>
-									<small>Lv {m.level}</small>
-								</a>
-							{:else}
-								<p class="muted">No Pokémon yet.</p>
-							{/each}
-						</div>
-					{:else}
-						<div class="badges">
-							{#each badgeList(c.badgeFlags) as got, i (i)}<span class="badge" class:got>{i + 1}</span>{/each}
-						</div>
-						{#if c.hallOfFame}<p>In the Hall of Fame.</p>{/if}
-					{/if}
-				</section>
+			<div class="seg tabs" role="tablist" aria-label="Party or badges">
+				<button role="tab" aria-selected={tab === 'party'} onclick={() => (tab = 'party')}>Party</button>
+				<button role="tab" aria-selected={tab === 'badges'} onclick={() => (tab = 'badges')}>Badges</button>
+			</div>
 
-				<section>
-					<h2>Recent points</h2>
-					<ul class="recent">
-						{#each c.recent as p, i (i)}
-							<li><span>{sourceLabel(p.source)}</span><span class="num">+{p.points}</span><small class="muted">{ago(p.at, now)}</small></li>
+			<div class="cols" data-tab={tab}>
+				<section class="win party-col">
+					<h2>Party</h2>
+					<ul class="party">
+						{#each c.party as m, i (i)}
+							<li>
+								<a href="/dex?n={m.dex}">
+									<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="40" height="40" loading="lazy" />
+									<span><b>{names[m.dex - 1] || `No. ${m.dex}`}</b><small class="muted">Lv {m.level}</small></span>
+									<span class="tier" style:background={tierColour[m.tier]}>{m.tier}</span>
+								</a>
+							</li>
 						{:else}
-							<li class="muted">None yet.</li>
+							<li class="muted">No Pokémon yet.</li>
 						{/each}
 					</ul>
 				</section>
+
+				<section class="win badges-col">
+					<h2>Badges <small class="label">{c.badges} OF 8</small></h2>
+					<ul class="badges">
+						{#each badgeList(c.badgeFlags) as got, i (i)}
+							<li class:got><span class="medal" aria-hidden="true">{i + 1}</span>{badgeNames[i]}<span class="sr">{got ? ', won' : ', not yet'}</span></li>
+						{/each}
+					</ul>
+					{#if c.hallOfFame}<p>In the Hall of Fame.</p>{/if}
+				</section>
+
+				<section class="win recent-col">
+					<h2>Recent points</h2>
+					{#each byDay(recent, now) as d (d.label)}
+						<h3 class="label">{d.label.toUpperCase()} +{d.total}</h3>
+						<ul class="recent">
+							{#each d.items as p (p.id)}
+								<li><b class="num">+{p.points}</b><span>{sourceLabel(p.source)}</span><small class="muted num">{time(p.at)}</small></li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="muted">None yet.</p>
+					{/each}
+					{#if more}<button class="older" onclick={older} disabled={loading}>{loading ? 'Loading…' : 'Load older'}</button>{/if}
+					{#if error}<p class="down" role="alert">{error.message}</p>{/if}
+				</section>
 			</div>
 		</div>
-	{:catch e}
-		{#if e instanceof brain.ApiError && e.status === 404}
-			<p class="muted">No trainer card yet: it appears with the first report from the game.</p>
-		{:else}
-			<p class="down" role="alert">{e.message}</p>
-		{/if}
-	{/await}
+	{/if}
 </main>
 
 <style>
 	.card {
 		display: flex;
 		flex-direction: column;
-		gap: 1.5rem;
+		gap: 1rem;
 	}
 	p {
 		margin: 0;
+	}
+	h2 {
+		margin: 0 0 0.75rem;
+		font-size: 1rem;
 	}
 	header {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 1.25rem;
-		padding: 1.35rem 1.5rem;
-		border-radius: 14px;
-		background: var(--panel);
-		border: 1px solid var(--border);
 	}
 	.avatar {
 		width: 68px;
@@ -128,7 +188,7 @@
 		min-width: 14rem;
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: 3px;
 	}
 	.name h1 {
 		margin: 0;
@@ -139,30 +199,35 @@
 	.total {
 		display: flex;
 		flex-direction: column;
-		align-items: center;
+		align-items: flex-end;
 	}
-	.total .num {
-		font-size: 2.5rem;
+	.total b {
+		font-size: 2.75rem;
 		color: var(--accent-tint);
+	}
+	.week {
+		color: var(--text-2);
 	}
 	.tiles {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 0.75rem;
 	}
 	.tiles div {
-		padding: 0.9rem 1rem;
+		padding: 0.8rem 1rem;
 		border-radius: 12px;
 		background: var(--panel);
 		border: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
 	}
-	.tiles .num {
-		font-size: 1.5rem;
+	.tiles b {
+		font-size: 1.4rem;
 	}
-	.tiles small {
-		color: var(--muted);
+	.parts-card {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
 	}
 	.parts {
 		display: flex;
@@ -191,7 +256,7 @@
 	}
 	.legend {
 		list-style: none;
-		margin: 0.75rem 0 0;
+		margin: 0;
 		padding: 0;
 		display: flex;
 		flex-wrap: wrap;
@@ -205,85 +270,149 @@
 		margin-right: 6px;
 		border-radius: 50%;
 	}
-	.cols {
+	.advice {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 1.5rem;
-	}
-	.cols .seg {
-		margin-bottom: 1rem;
-	}
-	.party {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 0.75rem;
 	}
-	.mon {
-		padding: 0.75rem;
-		border-radius: 12px;
-		background: var(--panel);
+	.advice div {
+		padding: 0.75rem 0.9rem;
+		border-radius: 10px;
+		background: var(--sunk);
 		border: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-		text-decoration: none;
+		font-size: 0.88rem;
 	}
-	.mon:hover {
-		border-color: var(--border-strong);
-	}
-	.mon img {
-		align-self: center;
-		width: 64px;
-		height: 64px;
-	}
-	.tier {
+	.tabs {
+		display: none;
 		align-self: flex-start;
-		padding: 0 0.5rem;
-		border-radius: 6px;
-		color: var(--bg);
-		font-weight: 700;
-		font-size: 0.8rem;
 	}
-	.badges {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin-bottom: 1rem;
-	}
-	.badge {
-		width: 40px;
-		height: 40px;
-		border-radius: 50%;
+	.cols {
 		display: grid;
-		place-items: center;
-		background: var(--surface);
-		color: var(--muted);
+		grid-template-columns: 300px 260px minmax(0, 1fr);
+		gap: 1rem;
+		align-items: start;
 	}
-	.badge.got {
-		background: var(--accent);
-		color: var(--accent-ink);
-	}
-	.recent {
+	ul {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 	}
+	.party a {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		padding: 0.3rem 0;
+		color: var(--text);
+		text-decoration: none;
+	}
+	.party a > span:first-of-type {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+	}
+	.party img {
+		width: 40px;
+		height: 40px;
+	}
+	.tier {
+		padding: 0 0.45rem;
+		border-radius: 6px;
+		color: var(--bg);
+		font-weight: 700;
+		font-size: 0.75rem;
+	}
+	h2 small {
+		margin-left: 0.4rem;
+	}
+	.badges {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 0.5rem;
+		margin-bottom: 0.75rem;
+	}
+	.badges li {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.badges li.got {
+		color: var(--text);
+	}
+	.medal {
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: var(--surface);
+		font-size: 0.75rem;
+	}
+	.got .medal {
+		background: var(--gold);
+		color: var(--bg);
+		font-weight: 700;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	h3 {
+		margin: 0.75rem 0 0.25rem;
+		font-weight: 400;
+	}
 	.recent li {
 		display: grid;
-		grid-template-columns: 1fr auto 3rem;
+		grid-template-columns: 3.25rem 1fr auto;
 		gap: 0.75rem;
-		padding: 0.5rem 0;
+		padding: 0.45rem 0;
 		border-top: 1px solid var(--rule);
 	}
-	.recent small {
-		text-align: right;
+	.recent b {
+		color: var(--accent-tint);
+	}
+	.older {
+		margin-top: 0.75rem;
+	}
+	@media (max-width: 1100px) {
+		.cols {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.recent-col {
+			grid-column: 1 / -1;
+		}
 	}
 	@media (max-width: 767px) {
+		.advice,
 		.cols {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.party {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
+		.tabs {
+			display: inline-flex;
+		}
+		.cols[data-tab='party'] .badges-col,
+		.cols[data-tab='badges'] .party-col {
+			display: none;
+		}
+		.party-col h2,
+		.badges-col h2 {
+			display: none; /* the tabs name them */
+		}
+		.total b {
+			font-size: 2.25rem;
+		}
+		.tiles {
+			gap: 0.5rem;
+		}
+		.tiles div {
+			padding: 0.6rem;
 		}
 	}
 </style>

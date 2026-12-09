@@ -25,7 +25,8 @@ export type Progress = {
 	dexSeen: number;
 	dexOwned: number;
 	playSeconds: number;
-	party: { species: number; level: number; hp: number; maxHp: number; egg: boolean }[];
+	/** species is the game's internal index; dex the National Dex number. */
+	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean }[];
 	updatedAt: string;
 };
 export type Console = {
@@ -53,6 +54,8 @@ export type Zone = {
 	contested: boolean;
 	/** Turf weather in the games: Magma's drought sun or Aqua's rain (held at the last tick, no story weather). */
 	weather?: 'sun' | 'rain';
+	/** Magma's share 7 counts back (the trend); missing before there were 7. */
+	weekAgo?: number;
 };
 export type Turf = {
 	zones: Zone[];
@@ -60,7 +63,12 @@ export type Turf = {
 	weeks: { magma: number; aqua: number; draw: number };
 	nextTick: string;
 };
-export type Earning = { pib: number; name: string; side: Side; source: string; points: number; at: string };
+/** An earning in a zone's Live or the team's activity; zone is '' for a dark Pib in the team's. */
+export type Earning = { id: number; zone: string; pib: number; name: string; side: Side; source: string; points: number; at: string };
+/** Your week for your side: points added, zone ids you helped tip, points per day from the week's start. */
+export type YourWeek = { added: number; tipped: string[]; days: number[] };
+/** Your and your side's points in a zone since the tick and this week. */
+export type Shares = { you: number; side: number; weekYou: number; weekSide: number };
 export type ZoneDetail = {
 	zone: Zone;
 	days: { tick: string; share: number; holder: Side | null }[];
@@ -73,11 +81,10 @@ export type Team = {
 	strength: Record<Side, number>;
 	handicap: Record<Side, number>;
 	closed: Record<Side, boolean>;
-	needYou: { id: string; name: string; share: number }[];
 };
 export type Today = { used: number; cap: number };
 export type Tier = 'S+' | 'M' | 'S' | 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
-export type ScoreSort = 'score' | 'points' | 'badges' | 'dex' | 'turf' | 'time';
+export type ScoreSort = 'score' | 'week' | 'badges' | 'dex' | 'turf';
 /** A scoreboard row. title has the side ("Magma Ace Trainer"); where.zone is empty off the turf. */
 export type ScoreRow = {
 	rank: number;
@@ -89,6 +96,8 @@ export type ScoreRow = {
 	grade: string;
 	score: number;
 	points: number;
+	/** Points this week. */
+	week: number;
 	badges: number;
 	dex: number;
 	turf: number;
@@ -102,8 +111,9 @@ export type TrainerCard = ScoreRow & {
 	parts: Parts;
 	hallOfFame: boolean;
 	badgeFlags: number;
-	recent: { source: string; ref: number; points: number; at: string }[];
+	recent: Award[];
 };
+export type Award = { id: number; source: string; ref: number; points: number; at: string };
 /** A Pib in the Pokédex; at is null "before records". */
 export type DexWho = { pib: number; name: string; side: Side; at: string | null };
 /** One species in the Pokédex grid. name is "" until a Pib has seen it; hoenn is 0 outside the Hoenn Dex. */
@@ -263,13 +273,20 @@ export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST',
 
 export const turf = () => api<Turf>('GET', '/api/v1/turf');
 /** Your points in a zone since the tick, and your side's there. */
-export const zoneToday = (id: string) => api<{ you: number; side: number }>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}/today`);
+export const zoneToday = (id: string) => api<Shares>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}/today`);
+/** 50 Live lines of a zone before earning id before, newest first. */
+export const zoneFeed = (id: string, before: number) => api<Earning[]>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}/feed?before=${before}`);
+/** Your side's earnings, 50 before earning id before (0: the newest), newest first. */
+export const teamFeed = (before = 0) => api<Earning[]>('GET', `/api/v1/team/feed?before=${before}`);
+export const yourWeek = () => api<YourWeek>('GET', '/api/v1/turf/week');
 export const zone = (id: string) => api<ZoneDetail>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}`);
 export const team = () => api<Team>('GET', '/api/v1/team');
 export const scoreboard = (side: Side | '' = '', sort: ScoreSort = 'score') =>
 	api<ScoreRow[]>('GET', `/api/v1/scoreboard?side=${side}&sort=${sort}`);
 /** A Pib's trainer card; 404 before their first report. */
 export const trainer = (pib: number) => api<TrainerCard>('GET', `/api/v1/trainers/${pib}`);
+/** 20 of a trainer's Recent points before award id before, newest first. */
+export const trainerPoints = (pib: number, before: number) => api<Award[]>('GET', `/api/v1/trainers/${pib}/points?before=${before}`);
 /** The Pibs' Pokédex: every species, National order. */
 export const dex = () => api<Dex>('GET', '/api/v1/dex');
 /** One species' card by National Dex number. */

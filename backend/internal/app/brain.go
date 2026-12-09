@@ -77,7 +77,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	alertsSvc.Send, alertsSvc.Link, alertsSvc.Every, alertsSvc.Retention = mailer.Send, cfg.PublicURL, cfg.MailEvery, cfg.AlertsRetention
 	go alertsSvc.Loop(ctx)
 	scoreSvc := score.New(db, runsSvc, pibsSvc)
-	scoreSvc.DayStart, scoreSvc.Online = turf.LastTick, hub.Online // daily caps reset at the tick
+	scoreSvc.DayStart, scoreSvc.WeekStart, scoreSvc.Online = turf.LastTick, turf.WeekStart, hub.Online // daily caps reset at the tick
 	scoreSvc.BaseTotals = baseTotals(cartsSvc)
 	scoreSvc.OnTitle = func(pib int64, title, grade string) { // a toast on the Pib's open tabs
 		hub.Send(pib, map[string]string{"t": "title", "title": title, "grade": grade})
@@ -122,6 +122,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		dark, err := marksSvc.Dark(ctx, pib)
 		return err != nil || dark // unknown: hidden
 	}
+	turfSvc.Dark = scoreSvc.Dark // and so does the team's feed
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID))
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live

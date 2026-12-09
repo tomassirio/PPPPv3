@@ -1,14 +1,24 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
-	import { said, sparkline } from '#lib/turf.ts';
+	import { earnsHere, said, sparkline } from '#lib/turf.ts';
 
 	let detail = $state<brain.ZoneDetail | null>(null);
 	let error = $state('');
+	let mine = $state<brain.Shares | null>(null);
+	let run = $state<brain.Run | null>(null);
+	let older = $state<brain.Earning[]>([]); // Live lines paged in with Load older
+	let more = $state(true);
+	let loading = $state(false);
+	brain.run().then((r) => (run = r), () => {});
 	$effect(() => {
 		const id = page.params.zone ?? '';
 		detail = null;
 		error = '';
+		mine = null;
+		older = [];
+		more = true;
+		brain.zoneToday(id).then((m) => (mine = m), () => {});
 		let live = true; // a reply for the zone we just left is ignored
 		const load = () =>
 			brain.zone(id).then(
@@ -29,6 +39,22 @@
 		};
 	});
 	const pct = (share: number) => `${Math.round(share * 100)}%`;
+	// The newest page refreshes every 30 s; the older pages stay as they came.
+	const feed = $derived(detail ? [...detail.feed, ...older.filter((e) => !detail!.feed.some((f) => f.id === e.id))] : []);
+	async function loadOlder() {
+		const last = feed.at(-1);
+		if (!last || loading) return;
+		loading = true;
+		try {
+			const rows = await brain.zoneFeed(page.params.zone ?? '', last.id);
+			older = [...older, ...rows];
+			more = rows.length === 50;
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			loading = false;
+		}
+	}
 	const time = (at: string) => new Date(at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 	const chip = { contested: 'Contested', magma: 'Magma holds it', aqua: 'Aqua holds it', nobody: 'Nobody yet' };
 </script>
@@ -48,6 +74,7 @@
 			</div>
 		</header>
 
+		<div class="row1">
 		<!-- The frame takes the zone's state: Magma, Aqua, gold while contested. -->
 		<section class="share" data-state={state}>
 			{#if z.magma + z.aqua > 0}
@@ -75,6 +102,29 @@
 				</svg>
 			{/if}
 		</section>
+		{#if run}
+			{@const earns = earnsHere(z, run.side)}
+			{@const sideWord = run.side === 'magma' ? 'Magma' : 'Aqua'}
+			<div class="side-cards" data-side={run.side}>
+				<section class="win">
+					<span class="label">YOUR SHARE HERE THIS WEEK</span>
+					{#if mine}
+						<p><b class="num big ink" data-side={run.side}>{mine.weekYou}</b> of {sideWord}'s {mine.weekSide}{mine.weekSide ? ` · ${pct(mine.weekYou / mine.weekSide)}` : ''}</p>
+						<p class="muted small">+{mine.you} today, of {sideWord}'s {mine.side}</p>
+					{:else}
+						<p class="muted">…</p>
+					{/if}
+				</section>
+				<section class="win">
+					<span class="label">EARNS HERE</span>
+					<ul class="earns">
+						{#each earns.lines as e (e.label)}<li><span>{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>{/each}
+						{#if earns.bonus}<li><span>{earns.bonus.label}</span><b class="num ink" data-side={run.side}>{earns.bonus.mult}</b></li>{/if}
+					</ul>
+				</section>
+			</div>
+		{/if}
+		</div>
 
 		<div class="lists">
 			<section>
@@ -92,7 +142,7 @@
 			</section>
 			<section>
 				<h2>Live</h2>
-				{#each detail.feed as e, i (i)}
+				{#each feed as e (e.id)}
 					<div class="log">
 						<span class="num muted">{time(e.at)}</span>
 						<span><b class="ink" data-side={e.side}>{e.name}</b> {said(e.source)}</span>
@@ -101,6 +151,7 @@
 				{:else}
 					<p class="muted">Nothing yet.</p>
 				{/each}
+				{#if more && feed.length >= 50}<button class="older" onclick={loadOlder} disabled={loading}>{loading ? 'Loading…' : 'Load older'}</button>{/if}
 			</section>
 		</div>
 	{/if}
@@ -108,7 +159,7 @@
 
 <style>
 	main {
-		max-width: 64rem;
+		max-width: 80rem;
 		display: flex;
 		flex-direction: column;
 		gap: 1.25rem;
@@ -239,6 +290,46 @@
 		gap: 8px;
 		font-size: 0.85rem;
 		line-height: 1.4;
+	}
+	.row1 {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 360px;
+		gap: 1.25rem;
+		align-items: start;
+	}
+	.side-cards {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+	.side-cards .win {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.big {
+		font-size: 1.75rem;
+	}
+	.earns {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		font-size: 0.88rem;
+	}
+	.earns li {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		padding: 5px 0;
+		border-top: 1px solid var(--rule);
+	}
+	.older {
+		align-self: flex-start;
+	}
+	@media (max-width: 1023px) {
+		.row1 {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 	@media (max-width: 767px) {
 		.lists {

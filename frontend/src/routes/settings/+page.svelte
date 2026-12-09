@@ -2,6 +2,7 @@
 	// One section per setting. Email alerts: a digest of unread alerts,
 	// at most one an hour, to the sign-in address.
 	import { onMount } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import * as brain from '#lib/api.ts';
 	import HandleForm from '#lib/HandleForm.svelte';
 	import GoDark from '#lib/GoDark.svelte';
@@ -25,6 +26,7 @@
 	let prefs = $state<Prefs>(loadPrefs());
 	let listening = $state<BindableButton | null>(null);
 	let gamepadName = $state('');
+	const desktop = new MediaQuery('(min-width: 861px)'); // the shell picker starts collapsed there
 
 	brain.me().then((p) => (pib = p), (e) => (error = e.message));
 	brain.run().then((r) => (run = r), () => {});
@@ -87,10 +89,11 @@
 	<h1>Settings</h1>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 
-	<!-- Phones: shell, sound, you, alerts; the keyboard only with a mouse or trackpad (pointer: fine). -->
+	<!-- Desktop: keyboard and sound left; you, go dark, alerts and the shell (collapsed) right. Phones:
+	     shell, sound, you, alerts; the keyboard only with a mouse or trackpad (pointer: fine). -->
 	<div class="grid">
-		<div class="col keyboard">
-			<section class="panel">
+		<div class="col">
+			<section class="panel keyboard">
 				<div class="head">
 					<h2>Keyboard controls</h2>
 					<button type="button" class="reset" onclick={resetKeys}>Reset defaults</button>
@@ -117,11 +120,66 @@
 				{/if}
 				<p class="muted hint">D-Pad / Left Stick · Bottom = A · Right = B · LB / RB = L / R · Start / Select</p>
 			</section>
+
+			<section class="panel sound">
+				<h2>Sound</h2>
+				<div class="setting-row">
+					<span>Console audio</span>
+					<button
+						type="button"
+						role="switch"
+						aria-label="Console audio"
+						aria-checked={!prefs.muted}
+						class="toggle"
+						class:on={!prefs.muted}
+						onclick={() => update({ ...prefs, muted: !prefs.muted })}
+					>
+						<span class="knob"></span>
+					</button>
+				</div>
+				<div class="setting-row">
+					<label for="vol">Volume</label>
+					<div class="vol-wrap">
+						<input
+							id="vol"
+							type="range"
+							min="0"
+							max="100"
+							value={Math.round(prefs.volume * 100)}
+							disabled={prefs.muted}
+							oninput={(e) =>
+								update({
+									...prefs,
+									volume: Number((e.currentTarget as HTMLInputElement).value) / 100
+								})}
+						/>
+						<span class="num">{prefs.muted ? 'OFF' : `${Math.round(prefs.volume * 100)}%`}</span>
+					</div>
+				</div>
+			</section>
 		</div>
 
 		<div class="col">
-			<section class="panel">
-				<h2>Mobile controller shell</h2>
+			<section class="win you">
+				<HandleForm />
+				{#if pib}<p class="muted hint">Signed in as {pib.email}</p>{/if}
+			</section>
+
+			<section class="panel dark"><GoDark /></section>
+
+			{#if pib}
+				<section class="panel alerts">
+					<h2>Alerts</h2>
+					<label class="check">
+						<input type="checkbox" checked={pib.emailAlerts} onchange={toggleEmail} />
+						Email me my unread alerts
+					</label>
+					<p class="muted hint">At most once an hour. Alerts you read within 5 minutes are never mailed.</p>
+				</section>
+			{/if}
+
+			<details class="panel shell" open={!desktop.current}>
+				<summary><h2>Phone controller shell</h2></summary>
 				<p class="muted hint">Themes the handheld thumb controller on touch screens (desktop plays bezel-free).</p>
 				<div class="preview" style:--shell={shellPreview.body} style:--shade={shellPreview.shade}>
 					<div class="mini-gba" class:clear={shellPreview.clear}>
@@ -167,62 +225,7 @@
 						Clear
 					</button>
 				</div>
-			</section>
-
-			<section class="panel">
-				<h2>Sound</h2>
-				<div class="setting-row">
-					<span>Console audio</span>
-					<button
-						type="button"
-						role="switch"
-						aria-label="Console audio"
-						aria-checked={!prefs.muted}
-						class="toggle"
-						class:on={!prefs.muted}
-						onclick={() => update({ ...prefs, muted: !prefs.muted })}
-					>
-						<span class="knob"></span>
-					</button>
-				</div>
-				<div class="setting-row">
-					<label for="vol">Volume</label>
-					<div class="vol-wrap">
-						<input
-							id="vol"
-							type="range"
-							min="0"
-							max="100"
-							value={Math.round(prefs.volume * 100)}
-							disabled={prefs.muted}
-							oninput={(e) =>
-								update({
-									...prefs,
-									volume: Number((e.currentTarget as HTMLInputElement).value) / 100
-								})}
-						/>
-						<span class="num">{prefs.muted ? 'OFF' : `${Math.round(prefs.volume * 100)}%`}</span>
-					</div>
-				</div>
-			</section>
-
-			<section class="win">
-				<HandleForm />
-				{#if pib}<p class="muted hint">Signed in as {pib.email}</p>{/if}
-			</section>
-
-			<section class="panel"><GoDark /></section>
-
-			{#if pib}
-				<section class="panel">
-					<h2>Alerts</h2>
-					<label class="check">
-						<input type="checkbox" checked={pib.emailAlerts} onchange={toggleEmail} />
-						Email me my unread alerts
-					</label>
-					<p class="muted hint">At most once an hour. Alerts you read within 5 minutes are never mailed.</p>
-				</section>
-			{/if}
+			</details>
 		</div>
 	</div>
 </main>
@@ -439,17 +442,45 @@
 		height: 20px;
 		accent-color: var(--accent);
 	}
+	summary {
+		cursor: pointer;
+		list-style-position: inside;
+	}
+	summary h2 {
+		display: inline;
+		margin: 0;
+	}
 	@media not (pointer: fine) {
 		.keyboard {
-			display: none;
+			display: none !important;
 		}
 	}
 	@media (max-width: 860px) {
 		.grid {
-			grid-template-columns: minmax(0, 1fr);
+			display: flex;
+			flex-direction: column;
+			align-items: stretch;
+		}
+		.col {
+			display: contents;
+		}
+		.shell {
+			order: 1;
+		}
+		.sound {
+			order: 2;
+		}
+		.you {
+			order: 3;
+		}
+		.dark {
+			order: 4;
+		}
+		.alerts {
+			order: 5;
 		}
 		.keyboard {
-			order: 1;
+			order: 6;
 		}
 		.keys {
 			grid-template-columns: minmax(0, 1fr);

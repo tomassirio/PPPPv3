@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
@@ -56,13 +57,8 @@ func (h Handlers) Zone(w http.ResponseWriter, r *http.Request) {
 
 // Team is the requesting Pib's side; 404 before they have a run.
 func (h Handlers) Team(w http.ResponseWriter, r *http.Request) {
-	run, err := h.S.runs.Current(r.Context(), h.PibOf(r.Context()))
-	if errors.Is(err, runs.ErrNoRun) {
-		web.Error(w, http.StatusNotFound, err.Error())
-		return
-	}
-	if err != nil {
-		fail(w, err)
+	run, ok := h.run(w, r)
+	if !ok {
 		return
 	}
 	t, err := h.S.Team(r.Context(), run.Side)
@@ -90,21 +86,79 @@ func (h Handlers) ZoneToday(w http.ResponseWriter, r *http.Request) {
 		web.Error(w, http.StatusNotFound, ErrNoZone.Error())
 		return
 	}
+	run, ok := h.run(w, r)
+	if !ok {
+		return
+	}
+	sh, err := h.S.Share(r.Context(), run.PibID, run.Side, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, sh)
+}
+
+// ZoneFeed serves /…/zones/{id}/feed?before=<earning id>: the next page of the zone's Live.
+func (h Handlers) ZoneFeed(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := zones[id]; !ok {
+		web.Error(w, http.StatusNotFound, ErrNoZone.Error())
+		return
+	}
+	h.feed(w, r, id, "")
+}
+
+// TeamFeed serves ?before=<earning id>: a page of what the requesting Pib's side earned, newest first.
+func (h Handlers) TeamFeed(w http.ResponseWriter, r *http.Request) {
+	run, ok := h.run(w, r)
+	if ok {
+		h.feed(w, r, "", run.Side)
+	}
+}
+
+// YourWeek is the requesting Pib's week for their side.
+func (h Handlers) YourWeek(w http.ResponseWriter, r *http.Request) {
+	run, ok := h.run(w, r)
+	if !ok {
+		return
+	}
+	wk, err := h.S.Week(r.Context(), run.PibID, run.Side)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, wk)
+}
+
+// run is the requesting Pib's run; false (and a 404 or 500 written) without one.
+func (h Handlers) run(w http.ResponseWriter, r *http.Request) (runs.Run, bool) {
 	run, err := h.S.runs.Current(r.Context(), h.PibOf(r.Context()))
 	if errors.Is(err, runs.ErrNoRun) {
 		web.Error(w, http.StatusNotFound, err.Error())
-		return
+		return run, false
 	}
+	if err != nil {
+		fail(w, err)
+		return run, false
+	}
+	return run, true
+}
+
+func (h Handlers) feed(w http.ResponseWriter, r *http.Request, zone string, side runs.Side) {
+	var before int64
+	if b := r.URL.Query().Get("before"); b != "" {
+		var err error
+		if before, err = strconv.ParseInt(b, 10, 64); err != nil {
+			web.Error(w, http.StatusBadRequest, "before is an earning id")
+			return
+		}
+	}
+	es, err := h.S.Feed(r.Context(), zone, side, before)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	you, side, err := h.S.Share(r.Context(), run.PibID, run.Side, id)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	web.JSON(w, http.StatusOK, map[string]float64{"you": you, "side": side})
+	web.JSON(w, http.StatusOK, es)
 }
 
 func fail(w http.ResponseWriter, err error) {

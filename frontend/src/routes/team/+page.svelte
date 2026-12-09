@@ -1,25 +1,57 @@
 <script lang="ts">
+	// A side's page (canvas SlateTeamDesk): where we are needed (never empty), the team's activity
+	// and chat, this week's MVP and the roster by points this week.
 	import * as brain from '#lib/api.ts';
 	import type { Side } from '#lib/api.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
-	import { claimed, countdown } from '#lib/turf.ts';
+	import { ago } from '#lib/alerts.ts';
+	import { claimed, countdown, lead, needs, said } from '#lib/turf.ts';
+	import { whereLine } from '#lib/score.ts';
 
-	const data = Promise.all([brain.team(), brain.turf(), brain.me()]);
+	const data = Promise.all([brain.team(), brain.turf(), brain.me()]).then(async ([t, turf, me]) => {
+		const [board, feed] = await Promise.all([brain.scoreboard(t.side, 'week'), brain.teamFeed().catch(() => [])]);
+		return { t, turf, me, board, feed };
+	});
+	let lines = $state<brain.Line[]>([]);
+	let draft = $state('');
+	let chatError = $state('');
+	const loadChat = () => brain.chatHistory('team').then((l) => (lines = l.slice(0, 4).reverse()), () => {});
+	loadChat();
+	async function send(e: SubmitEvent) {
+		e.preventDefault();
+		const text = draft.trim();
+		if (!text) return;
+		chatError = '';
+		try {
+			await brain.postLine('team', '', text);
+			draft = '';
+			loadChat();
+		} catch (err) {
+			chatError = (err as Error).message;
+		}
+	}
 	const other = (s: Side): Side => (s === 'magma' ? 'aqua' : 'magma');
 	const short: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
-	const pct = (share: number) => `${Math.round(share * 100)}%`;
+	const now = Date.now();
 	const games = (t: brain.Team) =>
 		new Intl.ListFormat('en', { type: 'conjunction' }).format([...new Set(t.roster.map((p) => gameName[p.game]))]);
 </script>
 
+<svelte:head><title>Team · PPPPv3</title></svelte:head>
+
 <main>
-	{#await data then [t, turf, me]}
+	{#await data then { t, turf, me, board, feed }}
 		{@const share = claimed(turf.held)}
 		{@const ours = share === null ? null : t.side === 'magma' ? share : 100 - share}
-		{@const strongest = Math.max(1, ...t.roster.map((p) => p.strength))}
+		{@const byPib = new Map(board.map((r) => [r.pib, r]))}
+		{@const names = new Map(turf.zones.map((z) => [z.id, z.name]))}
+		{@const mine = me ? byPib.get(me.id) : undefined}
+		{@const here = turf.zones.find((z) => z.name === mine?.where.zone)?.id ?? null}
+		{@const mvp = board[0]?.week ? board[0] : null}
+		{@const roster = t.roster.toSorted((a, b) => (byPib.get(b.pib)?.week ?? 0) - (byPib.get(a.pib)?.week ?? 0))}
 		<div class="team" data-side={t.side}>
-			<header>
-				<img class="pi" src="/ui/{t.side}.png" alt="" width="96" height="96" />
+			<header class="win">
+				<span class="emb" data-side={t.side} aria-hidden="true"></span>
 				<div class="name">
 					<h1>{sideName[t.side]}</h1>
 					<p>
@@ -29,43 +61,93 @@
 				</div>
 				<div class="stats">
 					<div><span class="num accent">{ours === null ? '–' : `${ours}%`}</span><small>of claimed land</small></div>
-					<div><span class="num">{turf.weeks[t.side]} – {turf.weeks[other(t.side)]}</span><small>weeks won</small></div>
-					<div><span class="num">×{t.handicap[t.side].toFixed(2)}</span><small>your points count</small></div>
-					<div><span class="num">{countdown(turf.nextTick, Date.now())}</span><small>to the next count</small></div>
+					<div><span class="num">{turf.weeks[t.side]}–{turf.weeks[other(t.side)]}</span><small>weeks won</small></div>
+					{#if t.handicap[t.side].toFixed(2) !== '1.00'}
+						<div><span class="num">×{t.handicap[t.side].toFixed(2)}</span><small>your points count</small></div>
+					{/if}
+					<div><span class="num">{countdown(turf.nextTick, now)}</span><small>to the next count</small></div>
 				</div>
 			</header>
 			{#if t.closed[t.side]}<p class="muted">Your side is closed to newcomers: it is 15% or more stronger.</p>{/if}
 
-			<div class="cols">
-				<section>
-					<h2>Where {short[t.side]} needs you</h2>
-					{#each t.needYou as z (z.id)}
-						<a class="need" href="/turf/{z.id}">
-							<i data-side={other(t.side)}></i>
-							<b>{z.name}</b>
-							<span class="muted">{pct(t.side === 'magma' ? z.share : 1 - z.share)} ours</span>
-						</a>
-					{:else}
-						<p class="muted">Nowhere contested is going against us.</p>
-					{/each}
-				</section>
-
-				<!-- The screen's one window: the roster, your own row marked with the game's cursor. -->
-				<section class="win">
-					<h2>Roster</h2>
-					{#each t.roster as p (p.pib)}
-						<div class="pib" class:you={p.pib === me?.id} class:away={!p.active}>
-							<span class="cursor num" aria-hidden="true">{p.pib === me?.id ? '▶' : ''}</span>
-							<span class="avatar">{initials(p.name)}<i class:on={p.active}></i></span>
-							<span class="who">
-								<b>{p.name}</b>
-								<small>{gameName[p.game]}{#if p.pib === me?.id} · you{/if}{#if p.defector} · Defector{/if}{#if !p.active} · inactive{/if}</small>
-							</span>
-							<span class="track"><span style:width="{(p.strength / strongest) * 100}%"></span></span>
-							<span class="num">{p.strength.toFixed(0)}</span>
+			<div class="body">
+				<div class="left">
+					<section>
+						<h2>Where {short[t.side]} needs you</h2>
+						<div class="needs">
+							{#each needs(turf.zones, t.side, here) as n (n.zone.id)}
+								{@const l = lead(n.zone)}
+								<a class="need win" href="/turf/{n.zone.id}" data-side={n.zone.contested ? undefined : (l.side ?? undefined)}>
+									<b>{n.zone.name}</b>
+									<span class="muted">{n.why}</span>
+									<span class="small">{n.zone.magma + n.zone.aqua ? `Magma ${Math.round(n.zone.share * 100)}%, Aqua ${100 - Math.round(n.zone.share * 100)}%` : 'Nobody yet'}</span>
+									<span class="go">{n.zone.magma + n.zone.aqua ? 'Go →' : 'Claim →'}</span>
+								</a>
+							{/each}
 						</div>
-					{/each}
-				</section>
+					</section>
+
+					<div class="pair">
+						<section class="win">
+							<h2>Team activity <small class="label">LATEST</small></h2>
+							<ul class="feed">
+								{#each feed.slice(0, 8) as e (e.id)}
+									<li>
+										<span><b class="ink" data-side={e.side}>{e.name}</b> {said(e.source)}{e.zone ? ` in ${names.get(e.zone) ?? e.zone}` : ''}</span>
+										<b class="num">+{e.points.toFixed(1)}</b>
+										<small class="muted">{ago(e.at, now)}</small>
+									</li>
+								{:else}
+									<li class="muted">Nothing yet this week. The first catch counts.</li>
+								{/each}
+							</ul>
+						</section>
+
+						<section class="win chat">
+							<h2>Team chat <a href="/play?chat=team">Open chat</a></h2>
+							<ul>
+								{#each lines as l (l.id)}
+									<li><b class="ink" data-side={t.side}>{l.from.handle}</b> {l.text}</li>
+								{:else}
+									<li class="muted">Quiet so far.</li>
+								{/each}
+							</ul>
+							<form onsubmit={send}>
+								<input bind:value={draft} placeholder="Message {sideName[t.side]}" aria-label="Message {sideName[t.side]}" maxlength="500" />
+								<button type="submit">Send</button>
+							</form>
+							{#if chatError}<p class="down small" role="alert">{chatError}</p>{/if}
+						</section>
+					</div>
+				</div>
+
+				<div class="right">
+					{#if mvp}
+						<section class="win mvp">
+							<span class="label">MVP OF THE WEEK</span>
+							<div>
+								<span class="avatar">{initials(mvp.name)}</span>
+								<a href="/trainer/{mvp.pib}"><b>{mvp.name}</b></a>
+								<b class="num ink" data-side={t.side}>+{mvp.week}</b>
+							</div>
+						</section>
+					{/if}
+
+					<section class="win">
+						<h2>Roster <small class="label">POINTS THIS WEEK</small></h2>
+						{#each roster as p (p.pib)}
+							{@const r = byPib.get(p.pib)}
+							<div class="pib" class:you={p.pib === me?.id}>
+								<span class="avatar">{initials(p.name)}<i class:on={r?.where.online} role="img" aria-label={r?.where.online ? 'online' : 'offline'}></i></span>
+								<span class="who">
+									<span><a href="/trainer/{p.pib}"><b>{p.name}</b></a>{#if p.pib === me?.id}<span class="you-chip label">YOU</span>{/if}</span>
+									<small>{r ? whereLine(r.where, now) : gameName[p.game]}{#if p.defector} · Defector{/if}</small>
+								</span>
+								<b class="num ink" data-side={t.side}>+{r?.week ?? 0}</b>
+							</div>
+						{/each}
+					</section>
+				</div>
 			</div>
 		</div>
 	{:catch e}
@@ -81,20 +163,32 @@
 	.team {
 		display: flex;
 		flex-direction: column;
-		gap: 1.5rem;
+		gap: 1.25rem;
 	}
 	p {
 		margin: 0;
+	}
+	h2 {
+		margin: 0 0 0.75rem;
+		font-size: 1rem;
+		display: flex;
+		align-items: baseline;
+		gap: 0.6rem;
+	}
+	h2 a {
+		margin-left: auto;
+		font-size: 0.8rem;
+		font-weight: 400;
+		color: var(--accent-tint);
+	}
+	.small {
+		font-size: 0.8rem;
 	}
 	header {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 1.5rem;
-		padding: 1.35rem 1.5rem;
-		border-radius: 14px;
-		background: var(--panel);
-		border: 1px solid var(--border);
 	}
 	.name {
 		flex: 1;
@@ -102,6 +196,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
+	}
+	.name h1 {
+		margin: 0;
 	}
 	.name p {
 		font-size: 0.9rem;
@@ -122,7 +219,7 @@
 	}
 	.stats .num {
 		display: block;
-		font-size: 1.75rem;
+		font-size: 1.6rem;
 	}
 	.stats .accent {
 		color: var(--accent-tint);
@@ -131,57 +228,105 @@
 		font-size: 0.75rem;
 		color: var(--muted);
 	}
-	.cols {
+	.body {
 		display: grid;
-		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-		gap: 20px;
+		grid-template-columns: minmax(0, 1fr) 380px;
+		gap: 1.25rem;
 		align-items: start;
+	}
+	.left,
+	.right {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+		min-width: 0;
+	}
+	.needs {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.75rem;
 	}
 	.need {
 		display: flex;
-		align-items: center;
-		gap: 14px;
-		padding: 12px 14px;
-		margin-top: 8px;
-		border-radius: 10px;
-		background: var(--panel);
-		border: 1px solid var(--border);
+		flex-direction: column;
+		gap: 4px;
 		text-decoration: none;
-		transition: border-color 120ms ease, background 120ms ease;
+		border-top: 3px solid var(--contested);
+		font-size: 0.88rem;
+	}
+	.need[data-side] {
+		border-top-color: var(--accent);
 	}
 	.need:hover {
 		border-color: var(--border-strong);
-		background: var(--raised);
 	}
-	.need i {
-		width: 6px;
-		align-self: stretch;
-		border-radius: 4px;
-	}
-	.need i {
-		background: var(--accent);
-	}
-	.need b {
-		flex: 1;
-	}
-	.win h2 {
-		margin-bottom: 10px;
-		font-size: 0.95rem;
+	.go {
+		margin-top: 0.4rem;
+		color: var(--accent-tint);
 		font-weight: 700;
+	}
+	.pair {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 1.25rem;
+		align-items: start;
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.feed li {
+		display: grid;
+		grid-template-columns: 1fr auto 2.5rem;
+		gap: 0.5rem;
+		padding: 0.45rem 0;
+		border-top: 1px solid var(--rule);
+		font-size: 0.85rem;
+	}
+	.feed small {
+		text-align: right;
+	}
+	.chat li {
+		padding: 0.35rem 0;
+		font-size: 0.88rem;
+		overflow-wrap: anywhere;
+	}
+	.chat form {
+		display: flex;
+		gap: 0.5rem;
+		margin-top: 0.75rem;
+	}
+	.chat input {
+		flex: 1;
+		min-width: 0;
+		min-height: 40px;
+		padding: 0 0.75rem;
+		border-radius: 9px;
+		border: 1px solid var(--border);
+		background: var(--sunk);
+		color: var(--text);
+		font: inherit;
+	}
+	.mvp div {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		margin-top: 0.6rem;
+	}
+	.mvp a {
+		flex: 1;
+		color: var(--text);
+	}
+	.mvp .num {
+		font-size: 1.4rem;
 	}
 	.pib {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding: 10px 8px;
+		padding: 8px;
 		border-bottom: 1px solid var(--rule);
-	}
-	.away .who b {
-		color: var(--muted);
-	}
-	.cursor {
-		width: 14px;
-		color: var(--accent);
 	}
 	.avatar {
 		position: relative;
@@ -204,7 +349,7 @@
 		height: 10px;
 		border-radius: 50%;
 		background: #5e6170;
-		box-shadow: 0 0 0 2px var(--surface);
+		box-shadow: 0 0 0 2px var(--panel);
 	}
 	.avatar i.on {
 		background: var(--ok);
@@ -215,35 +360,33 @@
 		display: flex;
 		flex-direction: column;
 	}
+	.who a {
+		color: var(--text);
+		text-decoration: none;
+	}
 	.who small {
 		font-size: 0.75rem;
 		color: var(--muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-	.track {
-		width: 90px;
-		height: 6px;
-		border-radius: 999px;
-		background: var(--bg);
-		border: 1px solid var(--border);
-	}
-	.track span {
-		display: block;
-		height: 100%;
-		border-radius: 999px;
+	.you-chip {
+		margin-left: 0.4rem;
+		padding: 0 0.35rem;
+		border-radius: 5px;
 		background: var(--accent);
+		color: var(--accent-ink);
 	}
-	.pib > .num:last-child {
-		width: 3rem;
-		text-align: right;
-	}
-	@media (max-width: 1023px) {
-		.cols {
+	@media (max-width: 1100px) {
+		.body,
+		.pair {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 	@media (max-width: 767px) {
-		.track {
-			display: none;
+		.needs {
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 </style>

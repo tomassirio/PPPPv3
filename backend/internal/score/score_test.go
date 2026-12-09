@@ -200,7 +200,7 @@ func TestBoard(t *testing.T) {
 		sort string
 		want string
 	}{
-		{"", "score", "[b a c]"}, {"", "time", "[c a b]"}, {"", "turf", "[a b c]"},
+		{"", "score", "[b a c]"}, {"", "turf", "[a b c]"}, {"", "week", "[b a c]"},
 		{runs.Magma, "", "[a c]"}, {runs.Aqua, "badges", "[b]"},
 	} {
 		if got := rank(c.side, c.sort); fmtList(got) != c.want {
@@ -210,8 +210,10 @@ func TestBoard(t *testing.T) {
 	if _, err := w.s.Board(ctx, "rocket", ""); !errors.Is(err, score.ErrBadSide) {
 		t.Errorf("bad side: %v", err)
 	}
-	if _, err := w.s.Board(ctx, "", "luck"); !errors.Is(err, score.ErrBadSort) {
-		t.Errorf("bad sort: %v", err)
+	for _, bad := range []string{"luck", "time", "points"} { // play time is no sort any more
+		if _, err := w.s.Board(ctx, "", bad); !errors.Is(err, score.ErrBadSort) {
+			t.Errorf("sort %q: %v", bad, err)
+		}
 	}
 
 	card, err := w.s.Card(ctx, w.runs["b"].PibID)
@@ -235,6 +237,48 @@ func TestBoard(t *testing.T) {
 	}
 	if _, err := w.s.Card(ctx, 999); !errors.Is(err, score.ErrNoScore) {
 		t.Errorf("no card: %v", err)
+	}
+}
+
+func TestWeekAndHistory(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	now := time.Now()
+	w.s.WeekStart = func(time.Time) time.Time { return now.Add(-time.Hour) }
+	// 25 trainers last week, 3 this week: Week counts the 3 (2 points each).
+	w.s.Now = func() time.Time { return now.Add(-2 * time.Hour) }
+	for i := range 25 {
+		w.record(t, "a", gen3.Snapshot{}, ev("trainer", map[string]any{"trainer": float64(i)}))
+	}
+	w.s.Now = func() time.Time { return now }
+	w.record(t, "a", gen3.Snapshot{}, ev("trainer", map[string]any{"trainer": 100.0}), ev("trainer", map[string]any{"trainer": 101.0}),
+		ev("trainer", map[string]any{"trainer": 102.0}))
+	rows, err := w.s.Board(ctx, "", "")
+	if err != nil || len(rows) != 1 || rows[0].Points != 56 || rows[0].Week != 6 {
+		t.Fatalf("board = %+v %v, want Points 56 and Week 6", rows, err)
+	}
+
+	// The card has the newest page; History pages back from its last award without a gap.
+	c, err := w.s.Card(ctx, w.runs["a"].PibID)
+	if err != nil || len(c.Recent) != score.HistoryPage {
+		t.Fatalf("card recent = %d %v", len(c.Recent), err)
+	}
+	older, err := w.s.History(ctx, w.runs["a"].PibID, c.Recent[len(c.Recent)-1].ID)
+	if err != nil || len(older) != 28-score.HistoryPage {
+		t.Fatalf("older = %d %v, want %d", len(older), err, 28-score.HistoryPage)
+	}
+	seen := map[int64]bool{}
+	for _, r := range append(c.Recent, older...) {
+		if seen[r.ID] {
+			t.Errorf("award %d twice", r.ID)
+		}
+		seen[r.ID] = true
+	}
+	if !older[0].At.Before(c.Recent[len(c.Recent)-1].At) && older[0].ID > c.Recent[len(c.Recent)-1].ID {
+		t.Errorf("older page starts after the newest page ends")
+	}
+	if other, _ := w.s.History(ctx, w.runs["b"].PibID, 0); len(other) != 0 {
+		t.Errorf("b has %d awards", len(other))
 	}
 }
 

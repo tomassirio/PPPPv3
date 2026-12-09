@@ -32,8 +32,9 @@ type Where struct {
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
-	Op         string // list, restart, snapshots, restore, end
+	Op         string // list, restart, snapshots, restore, end, gift
 	Run, Stamp int64
+	Item, Qty  uint16 // gift
 }
 type AdminAnswer struct {
 	Err  string
@@ -54,6 +55,8 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		err = f.Restore(pib, a.Run, a.Stamp)
 	case "end":
 		f.End(pib, "You switched cartridge")
+	case "gift":
+		err = f.Gift(pib, a.Item, a.Qty)
 	default:
 		err = fmt.Errorf("unknown admin op %q", a.Op)
 	}

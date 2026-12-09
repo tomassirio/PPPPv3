@@ -48,38 +48,56 @@ func (c *console) turfWeather(s gen3.Snapshot, looks map[string]string, mine wro
 	if _, due := turfWant(g, s, looks, mine); !due {
 		return mine
 	}
+	c.hold(func() { // paused (nobody watches): the first read after Watch writes it
+		s, ok := gen3.Read(g, c.peek)
+		if !ok {
+			return
+		}
+		w, due := turfWant(g, s, looks, mine)
+		if !due {
+			return
+		}
+		ws, ok := gen3.SetWeather(g, c.peek, w)
+		if !ok {
+			return // the game is changing weather itself: the next read tries again
+		}
+		c.poke(ws) // not answered: a lost one shows at the next read and is written again
+		mine = wrote{s.MapGroup, s.MapNum, w}
+	})
+	return mine
+}
+
+// hold runs fn with the console paused, so fn's reads and writes see no frame in between, then
+// resumes it; false, fn not run, while the console is paused (nobody watches) or down. One hold at
+// a time (hmu): turf weather and gifts.
+func (c *console) hold(fn func()) bool {
+	c.hmu.Lock()
+	defer c.hmu.Unlock()
 	c.mu.Lock()
-	if c.paused { // nobody watches: the first read after Watch writes it
+	if c.paused || c.conn == nil {
 		c.mu.Unlock()
-		return mine
+		return false
 	}
 	c.holding = true
 	c.mu.Unlock()
 	c.send(wire.Pause, nil) // the console answers Peeks in order, after it, with no frame run
 	defer c.unhold()
-	s, ok := gen3.Read(g, c.peek)
-	if !ok {
-		return mine
-	}
-	w, due := turfWant(g, s, looks, mine)
-	if !due {
-		return mine
-	}
-	ws, ok := gen3.SetWeather(g, c.peek, w)
-	if !ok {
-		return mine // the game is changing weather itself: the next read tries again
-	}
+	fn()
+	return true
+}
+
+// poke sends writes as one Poke: the console applies them together, between two frames.
+func (c *console) poke(ws []gen3.Write) {
 	var p []byte
 	for _, x := range ws {
 		p = binary.LittleEndian.AppendUint32(p, x.Addr)
 		p = binary.LittleEndian.AppendUint32(p, uint32(len(x.Data)))
 		p = append(p, x.Data...)
 	}
-	c.send(wire.Poke, p) // not answered: a lost one shows at the next read and is written again
-	return wrote{s.MapGroup, s.MapNum, w}
+	c.send(wire.Poke, p)
 }
 
-// unhold ends turfWeather's pause: Resume, unless the lifecycle paused the console meanwhile. Sent
+// unhold ends a hold's pause: Resume, unless the lifecycle paused the console meanwhile. Sent
 // under c.mu so a lifecycle Pause cannot land before it; the console runs no frame while paused, so
 // it sends nothing that could block this write.
 func (c *console) unhold() {

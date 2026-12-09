@@ -215,7 +215,7 @@ export type Pack = { id: string; name: string; mons: PackMon[] };
  * season's prize paid with it. */
 export type Reward = Grant & { day: number; bonus: Grant | null; streak: number; claimed: boolean; prize: Prize | null };
 /** The first report after a season closed opens with it: the final shares, the MVPs, your prize. */
-export type Finale = { season: Season; mvp: Partial<Record<Side, ReportWho>>; prize: Prize | null };
+export type Finale = { season: Season; mvp: Partial<Record<Side, ReportWho>>; prize: Prize | null; earlier: Prize[] | null };
 export type Report = {
 	tick: string;
 	side: Side;

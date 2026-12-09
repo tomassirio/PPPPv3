@@ -287,8 +287,8 @@ func (s *Service) Report(ctx context.Context, pib int64, pv *Preview) (Report, e
 	return r, nil
 }
 
-// Claim pays pib's reward for the latest tick: the claim and its gifts, with the prize of a season
-// that closed since their last claim, in one transaction, once (ErrClaimed after). runs.ErrNoRun
+// Claim pays pib's reward for the latest tick: the claim and its gifts, with the prizes of every
+// season that closed since their last claim, in one transaction, once (ErrClaimed after). runs.ErrNoRun
 // without a run, ErrNoTick before the first tick. pv (dev tools) pays a previewed day.
 func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, error) {
 	if _, err := s.runs.Current(ctx, pib); err != nil {
@@ -321,6 +321,10 @@ func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, er
 				return err
 			}
 		}
+		owed, err := s.owed(ctx, pib, ss, last)
+		if err != nil {
+			return err
+		}
 		var bonus, bqty *int
 		gifts := []Grant{r.Grant}
 		if r.Bonus != nil {
@@ -337,12 +341,14 @@ func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, er
 		if tag.RowsAffected() == 0 {
 			return ErrClaimed
 		}
-		if p := r.Prize; p != nil && p.Species != 0 {
-			if err := giveMon(ctx, tx, pib, tick, p.Species); err != nil {
-				return err
+		for _, p := range owed { // the news season's prize (r.Prize) is the last of these
+			if p.Species != 0 {
+				if err := giveMon(ctx, tx, pib, tick, p.Species); err != nil {
+					return err
+				}
+			} else {
+				gifts = append(gifts, grant(p.Item, 1))
 			}
-		} else if p != nil {
-			gifts = append(gifts, grant(p.Item, 1))
 		}
 		for _, g := range gifts {
 			if _, err := tx.Exec(ctx, "INSERT INTO gifts (pib_id, tick, item, qty) VALUES ($1, $2, $3, $4)", pib, tick, g.Item, g.Qty); err != nil {

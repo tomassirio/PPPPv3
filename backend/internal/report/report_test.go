@@ -359,11 +359,22 @@ func TestSeasonPrizes(t *testing.T) {
 		t.Fatalf("unprized finale = %+v", r.Finale)
 	}
 
-	// Season 5 makes Magma Grand Champion: Ana picks one pack, once; Bo has none.
+	// Ana misses Season 4's report (Magma wins: Deoxys); Season 5 makes Magma Grand Champion. The
+	// finale owes her Deoxys too, and her claim pays both: being away loses no prize.
+	*w.tick = w.tick.AddDate(0, 0, 7)
+	closed(4, 4, runs.Magma, "", true)
 	*w.tick = w.tick.AddDate(0, 0, 7)
 	closed(5, 5, runs.Magma, "magma", true)
-	if r := rep(ana); r.Pack == nil || r.Pack.Season != 5 || len(r.Pack.Packs) != 4 || r.Finale.Prize.Name != "Mewtwo" {
-		t.Fatalf("ana's pack = %+v, prize %+v", r.Pack, r.Finale.Prize)
+	if r := rep(ana); r.Pack == nil || r.Pack.Season != 5 || len(r.Pack.Packs) != 4 || r.Finale.Prize.Name != "Mewtwo" ||
+		len(r.Finale.Earlier) != 1 || r.Finale.Earlier[0].Name != "Deoxys" {
+		t.Fatalf("ana's pack = %+v, prize %+v, earlier %+v", r.Pack, r.Finale.Prize, r.Finale.Earlier)
+	}
+	paid := len(mons(ana))
+	if _, err := w.s.Claim(ctx, ana, nil); err != nil {
+		t.Fatal(err)
+	}
+	if m := mons(ana); len(m) != paid+2 || m[len(m)-2] != 386 || m[len(m)-1] != 150 {
+		t.Fatalf("ana's prizes after being away %v", m)
 	}
 	if r := rep(bo); r.Pack != nil {
 		t.Fatalf("bo's pack = %+v", r.Pack)

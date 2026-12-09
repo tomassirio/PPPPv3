@@ -87,9 +87,10 @@ type Prize struct {
 // Finale is a closed season in the first report after it: the final map shares and winner (in
 // Season), each side's MVP and the Pib's prize (nil: none).
 type Finale struct {
-	Season Season             `json:"season"`
-	MVP    map[runs.Side]*Who `json:"mvp"`
-	Prize  *Prize             `json:"prize"`
+	Season  Season             `json:"season"`
+	MVP     map[runs.Side]*Who `json:"mvp"`
+	Prize   *Prize             `json:"prize"`
+	Earlier []Prize            `json:"earlier"` // prizes of seasons before it not paid yet, oldest first
 }
 
 // PackOffer is a Grand Champion pack waiting for the Pib to pick it.
@@ -112,7 +113,7 @@ func (s *Service) seasons(ctx context.Context) ([]Season, error) {
 
 // news is the latest closed season when it is news to a Pib whose latest claim before the report's
 // tick is last: they have claimed no tick since it closed. nil otherwise.
-// ponytail: a Pib away for a whole season hears only of the latest; the prize of the one before is lost.
+// A Pib away for several seasons hears of the latest; owed pays the ones before it too.
 func news(ss []Season, last claim) *Season {
 	if len(ss) == 0 || last.ok && !last.tick.Before(ss[0].To) {
 		return nil
@@ -141,6 +142,26 @@ func (s *Service) prize(ctx context.Context, pib int64, x Season) (*Prize, error
 	return nil, nil
 }
 
+// owed is every prize pib has not been paid yet, oldest first: one per prized season that closed
+// since their last claim (all closed seasons before their first). A claim pays them all, so a Pib
+// away for weeks loses none.
+func (s *Service) owed(ctx context.Context, pib int64, ss []Season, last claim) ([]Prize, error) {
+	var ps []Prize
+	for i := len(ss) - 1; i >= 0; i-- {
+		if last.ok && !last.tick.Before(ss[i].To) {
+			continue
+		}
+		p, err := s.prize(ctx, pib, ss[i])
+		if err != nil {
+			return nil, err
+		}
+		if p != nil {
+			ps = append(ps, *p)
+		}
+	}
+	return ps, nil
+}
+
 // finale is the news season's finale for pib; nil without news.
 func (s *Service) finale(ctx context.Context, pib int64, ss []Season, last claim) (*Finale, error) {
 	x := news(ss, last)
@@ -155,6 +176,14 @@ func (s *Service) finale(ctx context.Context, pib int64, ss []Season, last claim
 	if f.Prize, err = s.prize(ctx, pib, *x); err != nil {
 		return nil, fmt.Errorf("finale: %w", err)
 	}
+	owed, err := s.owed(ctx, pib, ss, last)
+	if err != nil {
+		return nil, fmt.Errorf("finale: %w", err)
+	}
+	if f.Prize != nil && len(owed) > 0 {
+		owed = owed[:len(owed)-1] // the news season's own prize is the last one owed
+	}
+	f.Earlier = owed
 	return f, nil
 }
 

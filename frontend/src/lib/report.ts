@@ -88,6 +88,7 @@ export function lines(r: Report): Said[] {
 		if (s.grand === 'both') sayF(first, 'And that closes the cycle: Magma and Aqua share the Grand Champion crown!');
 		else if (s.grand) sayF(s.grand, `And that closes the cycle: ${sideWord[s.grand]} is Grand Champion!`);
 		if (f.prize) sayF(r.side, `Your prize: ${prizeText(f.prize)}.`);
+		if (f.earlier?.length) sayF(r.side, `And from the seasons you missed: ${f.earlier.map(prizeText).join(', ')}.`);
 		if (r.pack) sayF(r.side, 'Grand Champion pick: choose one pack below.');
 		sayF(r.side, `Season ${s.n + 1} starts now: the map is empty.`);
 	}

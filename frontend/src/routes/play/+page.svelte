@@ -79,6 +79,9 @@
 	// The key legend shows by itself for the first five sessions, then behind "Keys and controls".
 	let keysOpen = $state(false);
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's (the Party card)
+	// The phone strip's chat row: the newest line you can see (team, everyone, then whatever comes live).
+	let lastLine = $state<brain.Line | null>(null);
+	const newer = (l: brain.Line | undefined) => l && (!lastLine || l.id > lastLine.id) && (lastLine = l);
 
 	const mePib = $derived(live.hello?.me.pib ?? null);
 	const myRow = $derived(mePib !== null ? (scores.find((r) => r.pib === mePib) ?? null) : null);
@@ -233,7 +236,10 @@
 		loadToday();
 		loadProgress();
 		loadWorld();
+		for (const ch of ['team', 'all'] as const) brain.chatHistory(ch).then((p) => newer(p[0]), () => {});
 		const offChat = live.listen((m) => {
+			if (m.t === 'line') newer(m);
+			else if (m.id === lastLine?.id) lastLine = null; // ponytail: a deleted newest line hides the row until the next one
 			if (m.t === 'line' && !(sheetOpen || (dockTab === 'chat' && !phone.current))) chatUnread++;
 		});
 		brain.me().then((p) => (admin = p?.role === 'admin'), () => {});
@@ -398,6 +404,41 @@
 				{#if today}<span class="info-dim">Turf today <b class="num">{Math.round(today.used)}/{today.cap}</b></span>{/if}
 				{#if turf}
 					<span class="war-mini bar" style:--m={claimed(turf.held) ?? 50} role="img" aria-label="Hoenn war: Magma {turf.held.magma}, Aqua {turf.held.aqua}"></span>
+				{/if}
+			</div>
+
+			<!-- Phones in portrait: the band between the info row and the pad. Party, Here, the newest chat
+			     line; a row that does not fit wraps out of sight, the last first (CSS, nothing measured). -->
+			<div class="strip">
+				{#if progress?.party.length}
+					<ul class="s-party" aria-label="Party">
+						{#each progress.party as mon, i (i)}
+							{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
+							<li>
+								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
+								{:else}
+									<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />
+									<small class="num">Lv {mon.level}</small>
+									<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if hereZone}
+					{@const chip = holderChip(hereZone)}
+					{@const pct = Math.round(hereZone.share * 100)}
+					<a class="s-row" href="/turf/{hereZone.id}">
+						<span class="holder-mark" data-side={chip.side} class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>
+						<b class="s-text">{hereZone.name}</b>
+						{#if hereZone.magma + hereZone.aqua > 0}<span class="num"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
+						<span class="info-dim">You <b class="num">{share ? `${share.you}/${share.side}` : '…'}</b></span>
+					</a>
+				{/if}
+				{#if lastLine}
+					<button type="button" class="s-row" onclick={openChat}>
+						<span class="s-text"><b class="ink" data-side={lastLine.from.side}>{lastLine.from.handle}:</b> {lastLine.text}</span>
+					</button>
 				{/if}
 			</div>
 		</div>
@@ -1653,6 +1694,7 @@
 	   screen, the layout gives /play the rest of 100dvh under its slim top bar. The monitor card is a
 	   size container: the game takes what the info row and the pad leave, nothing measured in JS. */
 	.info-row,
+	.strip,
 	.extras,
 	.chat-sheet {
 		display: none;
@@ -1751,6 +1793,88 @@
 		}
 		.face:first-child {
 			margin-left: 0;
+		}
+		/* The strip takes what the game and the info row leave. Its rows wrap into a second column, out
+		   of sight, when they do not fit: chat goes first, then Here, then the party. */
+		.strip {
+			flex: 1;
+			min-height: 0;
+			width: 100%;
+			display: flex;
+			flex-flow: column wrap;
+			align-content: flex-start;
+			gap: 6px;
+			overflow: hidden;
+			overflow: clip; /* focus never scrolls a hidden row in */
+			container-type: size;
+		}
+		/* The first row never wraps away: too short for it whole, it hides (party 59px, a row 44px). */
+		@container (height < 59px) {
+			.s-party {
+				visibility: hidden;
+			}
+		}
+		@container (height < 44px) {
+			.strip > * {
+				visibility: hidden;
+			}
+		}
+		.strip > * {
+			width: 100%;
+			flex-shrink: 0;
+		}
+		.s-party {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+			display: grid;
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+			gap: 4px;
+		}
+		.s-party li {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			gap: 1px;
+			padding: 2px 4px 4px;
+			border-radius: 9px;
+			background: var(--sunk);
+			border: 1px solid var(--border);
+			font-size: 0.68rem;
+			color: var(--text-2);
+		}
+		.s-party img {
+			width: 34px;
+			height: 34px;
+		}
+		.s-party .egg {
+			margin: 6px 0;
+		}
+		.s-party .hp {
+			align-self: stretch;
+		}
+		.s-row {
+			min-height: 44px;
+			box-sizing: border-box;
+			padding: 0 10px;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			border-radius: 9px;
+			background: var(--panel);
+			border: 1px solid var(--border);
+			color: var(--text);
+			font: inherit;
+			font-size: 0.82rem;
+			text-align: left;
+			text-decoration: none;
+			white-space: nowrap;
+		}
+		.s-text {
+			flex: 1;
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 		.war-mini {
 			display: none;
@@ -1889,6 +2013,7 @@
 			border-bottom: 0;
 		}
 		.info-row .grow,
+		.strip,
 		.faces {
 			display: none;
 		}

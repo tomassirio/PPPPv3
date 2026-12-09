@@ -11,5 +11,11 @@ export const icons = {
 	admin: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z',
 	signOut: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
 	menu: 'M4 7h16M4 12h16M4 17h16',
-	close: 'M6 6l12 12M18 6L6 18'
+	close: 'M6 6l12 12M18 6L6 18',
+	chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z',
+	fast: 'M4 6l7 6-7 6zM13 6l7 6-7 6z',
+	sound: 'M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12',
+	soundOff: 'M4 9v6h4l5 4V5L8 9H4zM17 9l5 6M22 9l-5 6',
+	fullscreen: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+	pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'
 };

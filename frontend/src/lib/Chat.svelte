@@ -3,11 +3,14 @@
 	// of the open one, live lines from /ws/live, an @ list while typing a mention, delete for your own
 	// lines (any line for an admin). The list's scroll sits at the newest line by CSS
 	// (column-reverse), never measured.
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
 	import { WaitError, type Conversation, type Line, type Person } from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import { complete, completions, namesMe, parseCommand, segments } from '#lib/chat.ts';
+	import { complete, completions, namesMe, parseCommand, segments, type ChatAt } from '#lib/chat.ts';
+
+	// at: a link's place to open (an alert's DM or mention); the line it names is shown and marked.
+	let { at = null }: { at?: ChatAt | null } = $props();
 
 	type Tab = 'team' | 'all' | 'dm';
 	let tab = $state<Tab>('team');
@@ -20,6 +23,7 @@
 	let text = $state('');
 	let error = $state('');
 	let picked = $state(0); // the @ list's highlighted row
+	let hit = $state(0); // the line a link points at
 
 	const me = $derived(live.hello?.me ?? null);
 	const maxLen = $derived(live.hello?.limits.chatMaxLen ?? 300);
@@ -56,8 +60,22 @@
 		lines = [];
 		load();
 	}
+	// Opens where at points, or the team tab; again whenever a new link comes (same page, new query).
+	$effect(() => {
+		const a = at;
+		untrack(() => (a ? go(a) : load()));
+	});
+	async function go(a: ChatAt) {
+		hit = a.line;
+		if (a.tab !== 'dm' || !a.with) return open(a.tab);
+		let p = people.find((x) => x.pib === a.with);
+		if (!p) {
+			people = await brain.people().catch(() => people);
+			p = people.find((x) => x.pib === a.with);
+		}
+		open('dm', p ?? null);
+	}
 	onMount(() => {
-		load();
 		return live.listen((m) => {
 			if (m.t === 'del') {
 				lines = lines.filter((l) => l.id !== m.id);
@@ -137,7 +155,7 @@
 		<div class="lines">
 			{#each convs as c (c.with.pib)}
 				<button class="conv" onclick={() => open('dm', c.with)}>
-					<b class={c.with.side}>{c.with.handle}</b>{#if c.with.online}<i class="on" aria-label="online"></i>{/if}
+					<b class="ink" data-side={c.with.side}>{c.with.handle}</b>{#if c.with.online}<i class="on" aria-label="online"></i>{/if}
 					<span class="muted">{c.last.text}</span>
 				</button>
 			{:else}
@@ -145,11 +163,17 @@
 			{/each}
 		</div>
 	{:else}
-		{#if thread}<button class="back" onclick={() => open('dm')}>‹ DMs · <b class={thread.side}>{thread.handle}</b></button>{/if}
+		{#if thread}<button class="back" onclick={() => open('dm')}>‹ DMs · <b class="ink" data-side={thread.side}>{thread.handle}</b></button>{/if}
 		<div class="lines" aria-live="polite">
 			{#each lines as l (l.id)}
-				<div class="line" class:say={l.ch === 'say'} class:me={me && namesMe(l.text, l.from.side, me)}>
-					<b class={l.from.side}>{l.from.handle}</b>
+				<div
+					class="line"
+					class:say={l.ch === 'say'}
+					class:me={me && namesMe(l.text, l.from.side, me)}
+					class:hit={l.id === hit}
+					{@attach l.id === hit && ((el: HTMLElement) => el.scrollIntoView({ block: 'center' }))}
+				>
+					<b class="ink" data-side={l.from.side}>{l.from.handle}</b>
 					{#if l.ch === 'say'}<span class="muted">nearby</span>{/if}
 					{#each segments(l.text) as s, i (i)}{#if s.at}<span class="at">{s.text}</span>{:else}{s.text}{/if}{/each}
 					{#if l.from.pib === me?.pib || admin}<button class="del" aria-label="Delete" onclick={() => remove(l)}>×</button>{/if}
@@ -246,6 +270,11 @@
 		padding: 8px 24px 8px 10px;
 		border-radius: 10px;
 		background: color-mix(in srgb, var(--accent) 14%, transparent);
+	}
+	.line.hit {
+		border-radius: 10px;
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
 	}
 	.line.say {
 		color: var(--muted);

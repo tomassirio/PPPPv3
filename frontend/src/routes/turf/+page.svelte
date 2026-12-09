@@ -50,7 +50,8 @@
 		const z = byId.get(id);
 		return {
 			name: (z?.name ?? id).replace(/ (City|Town)$/, '').toUpperCase(),
-			tone: z?.contested ? '' : (z?.holder ?? 'nobody')
+			side: z?.contested ? undefined : z?.holder,
+			nobody: !z?.contested && !z?.holder
 		};
 	};
 </script>
@@ -101,7 +102,7 @@
 					{#each townCells as t (t.id)}
 						{@const l = townLabel(t.id)}
 						{@const flip = t.x > W - 6}
-						<span class="town" class:flip style:left={flip ? null : `${(t.x / W) * 100}%`} style:right={flip ? `${((W - t.x - 1) / W) * 100}%` : null} style:top="{(t.y / H) * 100}%"><i></i><span data-side={l.tone === 'magma' || l.tone === 'aqua' ? l.tone : undefined} class:nobody={l.tone === 'nobody'}>{l.name}</span></span>
+						<span class="town" class:flip style:left={flip ? null : `${(t.x / W) * 100}%`} style:right={flip ? `${((W - t.x - 1) / W) * 100}%` : null} style:top="{(t.y / H) * 100}%"><i></i><span class="ink" class:nobody={l.nobody} data-side={l.side}>{l.name}</span></span>
 					{/each}
 				</div>
 			</div>
@@ -121,7 +122,7 @@
 					<div class="rows">
 						{#each fightingOver(turf.zones) as z (z.id)}
 							{@const l = lead(z)}
-							<a href="/turf/{z.id}"><span>{z.name}</span><span class="lead {l.side ?? ''}">{l.text}</span></a>
+							<a href="/turf/{z.id}"><span>{z.name}</span><span class="lead ink" data-side={l.side}>{l.text}</span></a>
 						{:else}
 							<p class="small">Nowhere yet: no zone has points from both sides.</p>
 						{/each}
@@ -147,7 +148,7 @@
 							<li>
 								<a href="/turf/{z.id}">{z.name}</a>
 								{#if z.contested}<span class="chip contested">Contested</span>
-								{:else if z.holder}<span class={z.holder}>{sideName[z.holder]}</span>
+								{:else if z.holder}<span class="ink" data-side={z.holder}>{sideName[z.holder]}</span>
 								{:else}<span class="muted">nobody</span>{/if}
 								{#if z.weather}<span class="muted">{z.weather === 'sun' ? 'drought' : 'rain'}</span>{/if}
 								{#if enemy && seen[z.id]}<span class="muted">{sideName[enemy]} seen {ago(seen[z.id], now)}</span>{/if}
@@ -414,12 +415,10 @@
 	.score .label {
 		color: var(--muted);
 	}
-	.m,
-	.lead.magma {
+	.m {
 		color: var(--magma-tint);
 	}
-	.a,
-	.lead.aqua {
+	.a {
 		color: var(--aqua-tint);
 	}
 	.small {

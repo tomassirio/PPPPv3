@@ -40,7 +40,7 @@
 {#snippet panel(s: Side, sides: Record<Side, brain.SideState>)}
 	{@const open = sides[s].open}
 	<section class="team" style:grid-area={s} data-side={s} class:picked={side === s} class:closed={!open}>
-		<span class="emb {s}"></span>
+		<span class="emb" data-side={s}></span>
 		<h2>{sideName[s]}</h2>
 		<p>Strength <b class="num">{Math.round(sides[s].strength)}</b> · {home[s]}</p>
 		{#if !open}<p>Full for now</p>{/if}

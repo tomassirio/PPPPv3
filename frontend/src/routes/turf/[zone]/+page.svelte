@@ -52,13 +52,13 @@
 		<section class="share" data-state={state}>
 			{#if z.magma + z.aqua > 0}
 				<div class="score">
-					<span class="num magma">{pct(z.share)}</span>
+					<span class="num ink" data-side="magma">{pct(z.share)}</span>
 					<span class="label">MAGMA {z.magma.toFixed(1)} · AQUA {z.aqua.toFixed(1)}</span>
-					<span class="num aqua">{pct(1 - z.share)}</span>
+					<span class="num ink" data-side="aqua">{pct(1 - z.share)}</span>
 				</div>
 				<span class="bar" style:--m={z.share * 100}></span>
 			{:else}
-				<div class="score"><span class="num magma">0%</span><span class="num aqua">0%</span></div>
+				<div class="score"><span class="num ink" data-side="magma">0%</span><span class="num ink" data-side="aqua">0%</span></div>
 				<span class="bar empty"></span>
 				<p class="muted">Nobody has played here yet. The first catch claims it.</p>
 			{/if}
@@ -81,8 +81,8 @@
 				<h2>Top this week</h2>
 				{#each detail.top as t (t.pib)}
 					<div class="top">
-						<span class="who {t.side}">{t.name}</span>
-						<span class="track"><span class={t.side} style:width="{(t.points / best) * 100}%"></span></span>
+						<span class="who ink" data-side={t.side}>{t.name}</span>
+						<span class="track"><span data-side={t.side} style:width="{(t.points / best) * 100}%"></span></span>
 						<span class="num">{t.points.toFixed(1)}</span>
 					</div>
 				{:else}
@@ -95,8 +95,8 @@
 				{#each detail.feed as e, i (i)}
 					<div class="log">
 						<span class="num muted">{time(e.at)}</span>
-						<span><b class={e.side}>{e.name}</b> {said(e.source)}</span>
-						<span class={e.side}>+{e.points.toFixed(1)}</span>
+						<span><b class="ink" data-side={e.side}>{e.name}</b> {said(e.source)}</span>
+						<span class="ink" data-side={e.side}>+{e.points.toFixed(1)}</span>
 					</div>
 				{:else}
 					<p class="muted">Nothing yet.</p>
@@ -223,11 +223,8 @@
 		display: block;
 		height: 100%;
 	}
-	.track .magma {
-		background: var(--magma);
-	}
-	.track .aqua {
-		background: var(--aqua);
+	.track span {
+		background: var(--accent);
 	}
 	.top .num {
 		text-align: right;

@@ -262,6 +262,8 @@ export const progress = () => api<Progress | null>('GET', '/api/v1/progress', un
 export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST', '/api/v1/run', { side: side ?? '', game });
 
 export const turf = () => api<Turf>('GET', '/api/v1/turf');
+/** Your points in a zone since the tick, and your side's there. */
+export const zoneToday = (id: string) => api<{ you: number; side: number }>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}/today`);
 export const zone = (id: string) => api<ZoneDetail>('GET', `/api/v1/turf/zones/${encodeURIComponent(id)}`);
 export const team = () => api<Team>('GET', '/api/v1/team');
 export const scoreboard = (side: Side | '' = '', sort: ScoreSort = 'score') =>

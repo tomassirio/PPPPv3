@@ -83,6 +83,30 @@ func (h Handlers) Today(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, map[string]float64{"used": used, "cap": Cap})
 }
 
+// ZoneToday is the requesting Pib's points in /…/zones/{id} since the tick, and their side's there.
+func (h Handlers) ZoneToday(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := zones[id]; !ok {
+		web.Error(w, http.StatusNotFound, ErrNoZone.Error())
+		return
+	}
+	run, err := h.S.runs.Current(r.Context(), h.PibOf(r.Context()))
+	if errors.Is(err, runs.ErrNoRun) {
+		web.Error(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	you, side, err := h.S.Share(r.Context(), run.PibID, run.Side, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]float64{"you": you, "side": side})
+}
+
 func fail(w http.ResponseWriter, err error) {
 	slog.Error("turf", "err", err)
 	web.Error(w, http.StatusInternalServerError, "something went wrong")

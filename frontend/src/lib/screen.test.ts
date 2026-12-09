@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
-import { Frames, W, H } from './screen.ts';
+import { Frames, W, H, STALE_MS, streamBadge } from './screen.ts';
 
 const frame = (key: boolean, xor: Uint16Array) =>
 	new Uint8Array([key ? 1 : 0, ...deflateRawSync(new Uint8Array(xor.buffer))]);
@@ -23,4 +23,13 @@ test('key frame, then a delta', async () => {
 
 	px = await f.apply(frame(true, new Uint16Array(W * H))); // key frame: black again
 	assert.deepEqual([...px.subarray(0, 4)], [0, 0, 0, 255]);
+});
+
+test('the stream badge shows only when something is wrong', () => {
+	assert.equal(streamBadge('playing', 0), null);
+	assert.equal(streamBadge('playing', STALE_MS), null);
+	assert.equal(streamBadge('playing', STALE_MS + 1), 'STALLED');
+	assert.equal(streamBadge('connecting', 0), 'CONNECTING');
+	assert.equal(streamBadge('restarting', 0), 'RESTARTING');
+	assert.equal(streamBadge('closed', 0), 'OFFLINE');
 });

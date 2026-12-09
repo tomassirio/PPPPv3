@@ -128,10 +128,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
 		MassEvery: cfg.MassMentionEvery, Retention: cfg.ChatRetention})
 	chatSvc.Send, chatSvc.Online, chatSvc.Near = hub.Send, hub.Online, groundSvc.Near // lines out on /ws/live; say reaches the map
-	ping := mentionAlerts(alertsSvc)                                                  // DMs and mentions ring the bell
-	chatSvc.OnPing = func(ctx context.Context, pib int64, kind string, l chat.Line) {
-		ping(ctx, pib, kind, l.From.Handle, string(l.Ch), l.Text, l.ID)
-	}
+	chatSvc.OnPing = mentionAlerts(alertsSvc)                                         // DMs and mentions ring the bell
 	go chatSvc.Loop(ctx)
 	go marksSvc.Loop(ctx)
 	consoles.OnReplay = replays(marksSvc) // a blackout's last 5 s, on its stain

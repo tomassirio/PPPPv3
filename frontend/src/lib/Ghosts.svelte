@@ -58,7 +58,7 @@
 <div class="ghosts" aria-hidden="true">
 	{#each ghosts as s (s.g.pib)}
 		{#if s.spot.on}
-			<div class="ghost {s.g.side}" style:left={left(s.spot.x)} style:top={top(s.spot.y)}>
+			<div class="ghost" data-side={s.g.side} style:left={left(s.spot.x)} style:top={top(s.spot.y)}>
 				<span
 					class="sprite"
 					class:flip={s.flip}
@@ -68,7 +68,7 @@
 				<span class="tag">{s.g.handle}</span>
 			</div>
 		{:else}
-			<div class="pin {s.g.side}" style:left={left(s.spot.x)} style:top={top(s.spot.y)}>
+			<div class="pin" data-side={s.g.side} style:left={left(s.spot.x)} style:top={top(s.spot.y)}>
 				<span class="arrow" style:rotate="{s.spot.angle}deg"></span>
 				<span class="tag">{s.g.handle}</span>
 			</div>
@@ -121,15 +121,10 @@
 		text-transform: uppercase;
 		white-space: nowrap;
 	}
-	.magma .tag {
-		background: color-mix(in srgb, var(--magma-deep) 85%, transparent);
-		color: var(--magma-tint);
-		border-color: var(--magma);
-	}
-	.aqua .tag {
-		background: color-mix(in srgb, var(--aqua-deep) 85%, transparent);
-		color: var(--aqua-tint);
-		border-color: var(--aqua);
+	[data-side] .tag {
+		background: color-mix(in srgb, var(--accent-deep) 85%, transparent);
+		color: var(--accent-tint);
+		border-color: var(--accent);
 	}
 	/* Off screen within 20 tiles: the tag at the edge, an arrow pointing at them. */
 	.pin {
@@ -159,11 +154,8 @@
 		height: calc(6 * var(--px));
 		clip-path: polygon(0 0, 100% 50%, 0 100%);
 	}
-	.magma .arrow::after {
-		background: var(--magma);
-	}
-	.aqua .arrow::after {
-		background: var(--aqua);
+	[data-side] .arrow::after {
+		background: var(--accent);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.ghost {

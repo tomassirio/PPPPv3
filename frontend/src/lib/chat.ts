@@ -73,3 +73,11 @@ export function bubbleOf(l: LineLike, me: number): 'edge' | 'ghost' | null {
 	if ((l.ch === 'dm' && l.to?.pib === me) || l.mentions.includes(me)) return 'edge';
 	return l.ch === 'dm' ? null : 'ghost';
 }
+
+/** Where a link opens the chat: /play?chat=team|all|dm, with= a DM's Pib, line= the line to show. */
+export type ChatAt = { tab: 'team' | 'all' | 'dm'; with: number; line: number };
+export function chatAt(q: Pick<URLSearchParams, 'get'>): ChatAt | null {
+	const tab = q.get('chat');
+	if (tab !== 'team' && tab !== 'all' && tab !== 'dm') return null;
+	return { tab, with: Number(q.get('with')) || 0, line: Number(q.get('line')) || 0 };
+}

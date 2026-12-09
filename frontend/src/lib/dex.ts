@@ -25,6 +25,10 @@ export const inTab = (all: DexEntry[], tab: DexTab) =>
 /** The tab's number for a species: No. 001 in its own order. */
 export const numberOf = (e: DexEntry, tab: DexTab) => String(tab === 'hoenn' ? e.hoenn : e.n).padStart(3, '0');
 
+/** The card's number line: "#252 · H001", or "#151" outside the Hoenn Dex. */
+export const cardNumber = (e: Pick<DexEntry, 'n' | 'hoenn'>) =>
+	`#${String(e.n).padStart(3, '0')}${e.hoenn ? ` · H${String(e.hoenn).padStart(3, '0')}` : ''}`;
+
 /** Whether a species shows under a chip and a search ("abs", "359", "No. 359"). A missing species
  * has no name to find it by. "Mine missing": some Pib has caught it and the asker has not. */
 export function shown(e: DexEntry, f: DexFilter, query: string, tab: DexTab): boolean {
@@ -39,9 +43,9 @@ export function shown(e: DexEntry, f: DexFilter, query: string, tab: DexTab): bo
 	return s !== 'missing' && e.name.toLowerCase().includes(q);
 }
 
-/** The header's totals over a tab: species seen (caught included) and caught, of how many. */
+/** The header's totals over a tab: species seen (caught included: a catch is a sighting) and caught, of how many. */
 export function totals(list: DexEntry[]) {
-	const seen = list.filter((e) => e.firstSeen).length;
+	const seen = list.filter((e) => e.firstSeen || e.firstCaught).length;
 	const caught = list.filter((e) => e.firstCaught).length;
 	return { seen, caught, of: list.length };
 }

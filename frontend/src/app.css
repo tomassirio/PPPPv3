@@ -209,11 +209,9 @@ button:disabled {
 .down {
 	color: var(--alert);
 }
-.magma {
-	color: var(--magma-tint);
-}
-.aqua {
-	color: var(--aqua-tint);
+/* Side-coloured text: the element carries its own data-side (a Pib's, a holder's). */
+.ink[data-side] {
+	color: var(--accent-tint);
 }
 .label {
 	font-family: var(--font-label);
@@ -309,15 +307,10 @@ button:disabled {
 	font-size: 0.78rem;
 	font-weight: 600;
 }
-.chip.magma {
-	background: color-mix(in srgb, var(--magma) 16%, var(--sunk));
-	border-color: color-mix(in srgb, var(--magma) 45%, transparent);
-	color: var(--magma-tint);
-}
-.chip.aqua {
-	background: color-mix(in srgb, var(--aqua) 16%, var(--sunk));
-	border-color: color-mix(in srgb, var(--aqua) 45%, transparent);
-	color: var(--aqua-tint);
+.chip[data-side] {
+	background: color-mix(in srgb, var(--accent) 16%, var(--sunk));
+	border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+	color: var(--accent-tint);
 }
 .chip.contested {
 	background: color-mix(in srgb, var(--contested) 14%, var(--sunk));
@@ -369,10 +362,10 @@ button:disabled {
 	image-rendering: pixelated;
 	animation: emb 1.2s steps(8) infinite;
 }
-.emb.magma {
+.emb[data-side='magma'] {
 	background-image: url('/ui/magma-sheet.png');
 }
-.emb.aqua {
+.emb[data-side='aqua'] {
 	background-image: url('/ui/aqua-sheet.png');
 }
 @keyframes emb {

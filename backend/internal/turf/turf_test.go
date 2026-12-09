@@ -384,7 +384,7 @@ func TestHandlers(t *testing.T) {
 		{"no zone", h.Zone, "nowhere", 404, []string{`"error"`}},
 		{"team", h.Team, "", 200, []string{`"side":"magma"`,
 			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","game":"emerald","strength":0,"active":false,"defector":false}]`, pib),
-			`"closed":{"aqua":false,"magma":false}`, `"needYou":[]`}},
+			`"closed":{"aqua":false,"magma":false}`}},
 		{"today", h.Today, "", 200, []string{`{"cap":60,"used":2}`}},
 	} {
 		code, body := get(c.f, c.id)
@@ -418,9 +418,9 @@ func TestZoneToday(t *testing.T) {
 		code int
 		want string
 	}{
-		{cami, "route-101", 200, `{"side":5.5,"you":2.5}`},
-		{jo, "route-101", 200, `{"side":8,"you":7}`},
-		{cami, "route-103", 200, `{"side":0,"you":0}`},
+		{cami, "route-101", 200, `{"you":2.5,"side":5.5,"weekYou":11.5,"weekSide":14.5}`},
+		{jo, "route-101", 200, `{"you":7,"side":8,"weekYou":7,"weekSide":8}`},
+		{cami, "route-103", 200, `{"you":0,"side":0,"weekYou":0,"weekSide":0}`},
 		{cami, "nowhere", 404, `"error"`},
 	} {
 		h := turf.Handlers{S: s, PibOf: func(context.Context) int64 { return c.pib }}
@@ -519,5 +519,71 @@ func TestFlip(t *testing.T) {
 	run(tue.Add(2 * time.Minute)) // the tick does not run again, nothing flips again
 	if len(got) != 2 {
 		t.Fatalf("flips after a re-run = %q", got)
+	}
+}
+
+func TestFeedAndWeek(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	cami, cr := player(t, db, "cami", runs.Magma)
+	jo, jr := player(t, db, "jo", runs.Aqua)
+	runAt := func(now time.Time) {
+		t.Helper()
+		s.Now = func() time.Time { return now }
+		if err := s.RunDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Last week Jo holds Route 101; Sunday's count is the week's start.
+	add(t, db, jo, jr, runs.Aqua, "route-101", 10, ams(2026, 11, 28, 12, 0))
+	runAt(ams(2026, 11, 28, 21, 1))
+	for d := 29; d <= 30; d++ { // eight ticks in all: the map's week-ago share is the first one's
+		runAt(ams(2026, 11, d, 21, 1))
+	}
+	runAt(ams(2026, 12, 6, 21, 1))
+	// This week Cami tips it on Monday, and adds to Route 102 on Tuesday, which nobody tipped.
+	add(t, db, cami, cr, runs.Magma, "route-101", 30, ams(2026, 12, 7, 12, 0))
+	runAt(ams(2026, 12, 7, 21, 1))
+	add(t, db, cami, cr, runs.Magma, "route-102", 2, ams(2026, 12, 8, 12, 0))
+	add(t, db, cami, cr, runs.Aqua, "route-102", 1, ams(2026, 12, 8, 12, 0)) // her blackout: Aqua's ink, not her week
+	s.Now = func() time.Time { return ams(2026, 12, 8, 13, 0) }
+
+	w, err := s.Week(ctx, cami, runs.Magma)
+	if err != nil || w.Added != 32 || fmt.Sprint(w.Tipped) != "[route-101]" || w.Days != [7]float64{30, 2} {
+		t.Fatalf("week = %+v %v", w, err)
+	}
+	if w, _ := s.Week(ctx, jo, runs.Aqua); w.Added != 0 || len(w.Tipped) != 0 {
+		t.Errorf("jo's week = %+v", w)
+	}
+
+	m, err := s.Map(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range m.Zones {
+		if z.ID == "route-101" && (z.WeekAgo == nil || *z.WeekAgo != 0) {
+			t.Errorf("route-101 a week ago = %v, want Aqua's (0)", z.WeekAgo)
+		}
+	}
+
+	// Feeds: newest first, paged without a gap; the team's hides a dark Pib's zone.
+	for i := range 60 {
+		add(t, db, jo, jr, runs.Aqua, "route-103", 1, ams(2026, 12, 8, 12, i))
+	}
+	page1, err := s.Feed(ctx, "route-103", "", 0)
+	if err != nil || len(page1) != turf.FeedPage || page1[0].At.Before(page1[1].At) {
+		t.Fatalf("page 1 = %d %v", len(page1), err)
+	}
+	page2, err := s.Feed(ctx, "route-103", "", page1[len(page1)-1].ID)
+	if err != nil || len(page2) != 60-turf.FeedPage || page2[0].ID == page1[len(page1)-1].ID {
+		t.Fatalf("page 2 = %d %v", len(page2), err)
+	}
+	s.Dark = func(_ context.Context, pib int64) bool { return pib == cami }
+	team, err := s.Feed(ctx, "", runs.Magma, 0)
+	if err != nil || len(team) != 2 || team[0].Zone != "" || team[0].Side != runs.Magma || team[0].Name != "cami" {
+		t.Fatalf("magma's feed = %+v %v", team, err)
+	}
+	if aqua, _ := s.Feed(ctx, "", runs.Aqua, 0); aqua[0].Zone != "route-103" {
+		t.Errorf("aqua's feed starts %+v", aqua[0])
 	}
 }

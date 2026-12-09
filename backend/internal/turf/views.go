@@ -27,6 +27,8 @@ type ZoneView struct {
 	Holder    *string `json:"holder"`
 	Contested bool    `json:"contested"`
 	Weather   string  `json:"weather,omitempty"` // "sun" or "rain": turf weather in the games (the last tick's look)
+	// WeekAgo is Magma's share 7 ticks back (the map's trend); null without a count then.
+	WeekAgo *float64 `json:"weekAgo,omitempty"`
 }
 
 type Weeks struct {
@@ -56,6 +58,8 @@ type Top struct {
 }
 
 type Entry struct {
+	ID     int64     `json:"id"`
+	Zone   string    `json:"zone"` // "" for a dark Pib in the team's feed
 	Pib    int64     `json:"pib"`
 	Name   string    `json:"name"`
 	Side   runs.Side `json:"side"`
@@ -68,7 +72,7 @@ type ZonePage struct {
 	Zone ZoneView `json:"zone"`
 	Days []Day    `json:"days"` // last 14 ticks, oldest first
 	Top  []Top    `json:"top"`  // this week, best first
-	Feed []Entry  `json:"feed"` // last 50, newest first
+	Feed []Entry  `json:"feed"` // a page of Feed: newest first
 }
 
 type Member struct {
@@ -80,19 +84,12 @@ type Member struct {
 	Defector bool    `json:"defector"`
 }
 
-type Need struct {
-	ID    string  `json:"id"`
-	Name  string  `json:"name"`
-	Share float64 `json:"share"`
-}
-
 type Team struct {
 	Side     runs.Side             `json:"side"`
 	Roster   []Member              `json:"roster"`
 	Strength map[runs.Side]float64 `json:"strength"`
 	Handicap map[runs.Side]float64 `json:"handicap"`
 	Closed   map[runs.Side]bool    `json:"closed"`
-	NeedYou  []Need                `json:"needYou"`
 }
 
 func share(m, a float64) float64 {
@@ -155,10 +152,24 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 	}
 	out := Map{Held: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, NextTick: NextTick(LastTick(s.Now())).UTC()}
 	looks := s.looksNow()
+	ago := map[string]float64{}
+	var id string
+	var m, a float64
+	rows, err := s.db.Query(ctx, `SELECT zone, magma, aqua FROM zone_days
+		WHERE tick = (SELECT at FROM ticks ORDER BY at DESC OFFSET 7 LIMIT 1)`)
+	if err != nil {
+		return Map{}, fmt.Errorf("turf map: %w", err)
+	}
+	if _, err := pgx.ForEachRow(rows, []any{&id, &m, &a}, func() error { ago[id] = share(m, a); return nil }); err != nil {
+		return Map{}, fmt.Errorf("turf map: %w", err)
+	}
 	for _, zone := range gen3.Zones {
 		t := z[zone.ID]
 		v := view(zone, t)
 		v.Weather = weather(zone.ID, looks[zone.ID])
+		if sh, ok := ago[zone.ID]; ok {
+			v.WeekAgo = &sh
+		}
 		out.Zones = append(out.Zones, v)
 		if t.holder != "" {
 			out.Held[t.holder]++
@@ -198,11 +209,10 @@ func (s *Service) Zone(ctx context.Context, id string) (ZonePage, error) {
 	p := ZonePage{Zone: view(zone, z[id]), Days: []Day{}, Top: []Top{}, Feed: []Entry{}}
 	names := s.namer(ctx)
 
-	var tick, at time.Time
+	var tick time.Time
 	var m, a, pts float64
 	var h, side runs.Side
 	var pib int64
-	var source string
 	rows, err := s.db.Query(ctx, "SELECT tick, magma, aqua, coalesce(holder, '') FROM zone_days WHERE zone = $1 ORDER BY tick DESC LIMIT 14", id)
 	if err != nil {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)
@@ -229,28 +239,56 @@ func (s *Service) Zone(ctx context.Context, id string) (ZonePage, error) {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)
 	}
 
-	rows, err = s.db.Query(ctx, "SELECT pib_id, side, source, points, at FROM turf_points WHERE zone = $1 ORDER BY at DESC, id DESC LIMIT 50", id)
-	if err != nil {
-		return ZonePage{}, fmt.Errorf("zone: %w", err)
-	}
-	if _, err := pgx.ForEachRow(rows, []any{&pib, &side, &source, &pts, &at}, func() error {
-		p.Feed = append(p.Feed, Entry{Pib: pib, Name: names(pib), Side: side, Source: source, Points: pts, At: at.UTC()})
-		return nil
-	}); err != nil {
+	if p.Feed, err = s.Feed(ctx, id, "", 0); err != nil {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)
 	}
 	return p, nil
 }
 
-// Team is a side's page: its roster, both sides' strength, handicaps, which side is closed, and
-// the contested zones where this side is behind.
+// FeedPage is how many earnings Feed gives at once.
+const FeedPage = 50
+
+// Feed is a page of earnings, newest first: in zone, or ("") everywhere by side's Pibs; the latest,
+// or those before earning id before. A dark Pib's earnings in side's feed keep no zone (Dark).
+func (s *Service) Feed(ctx context.Context, zone string, side runs.Side, before int64) ([]Entry, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, zone, pib_id, side, source, points, at FROM turf_points
+		WHERE ($1 = '' OR zone = $1) AND ($2 = '' OR side = $2)
+			AND ($3 = 0 OR (at, id) < (SELECT at, id FROM turf_points WHERE id = $3))
+		ORDER BY at DESC, id DESC LIMIT $4`, zone, string(side), before, FeedPage)
+	if err != nil {
+		return nil, fmt.Errorf("feed: %w", err)
+	}
+	out := []Entry{}
+	var e Entry
+	names := s.namer(ctx)
+	dark := map[int64]bool{}
+	_, err = pgx.ForEachRow(rows, []any{&e.ID, &e.Zone, &e.Pib, &e.Side, &e.Source, &e.Points, &e.At}, func() error {
+		e.Name, e.At = names(e.Pib), e.At.UTC()
+		if zone == "" && s.Dark != nil {
+			if _, ok := dark[e.Pib]; !ok {
+				dark[e.Pib] = s.Dark(ctx, e.Pib)
+			}
+			if dark[e.Pib] {
+				e.Zone = ""
+			}
+		}
+		out = append(out, e)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("feed: %w", err)
+	}
+	return out, nil
+}
+
+// Team is a side's page: its roster, both sides' strength, handicaps and which side is closed.
 func (s *Service) Team(ctx context.Context, mine runs.Side) (Team, error) {
 	ms, err := s.members(ctx)
 	if err != nil {
 		return Team{}, fmt.Errorf("team: %w", err)
 	}
 	st := sum(ms)
-	t := Team{Side: mine, Roster: []Member{}, NeedYou: []Need{}, Handicap: s.Handicaps(),
+	t := Team{Side: mine, Roster: []Member{}, Handicap: s.Handicaps(),
 		Strength: map[runs.Side]float64{runs.Magma: round1(st[runs.Magma]), runs.Aqua: round1(st[runs.Aqua])},
 		Closed: map[runs.Side]bool{runs.Magma: runs.Closed(st[runs.Magma], st[runs.Aqua]),
 			runs.Aqua: runs.Closed(st[runs.Aqua], st[runs.Magma])}}
@@ -267,19 +305,5 @@ func (s *Service) Team(ctx context.Context, mine runs.Side) (Team, error) {
 	}
 	slices.SortFunc(t.Roster, func(a, b Member) int { return cmp.Compare(b.Strength, a.Strength) })
 
-	z, err := s.zonesNow(ctx, true)
-	if err != nil {
-		return Team{}, fmt.Errorf("team: %w", err)
-	}
-	for _, zone := range gen3.Zones {
-		v := view(zone, z[zone.ID])
-		ours, theirs := v.Magma, v.Aqua
-		if mine == runs.Aqua {
-			ours, theirs = theirs, ours
-		}
-		if v.Contested && ours < theirs {
-			t.NeedYou = append(t.NeedYou, Need{ID: zone.ID, Name: zone.Name, Share: v.Share})
-		}
-	}
 	return t, nil
 }

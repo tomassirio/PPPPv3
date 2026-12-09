@@ -41,6 +41,8 @@ type Service struct {
 	OnFlip func(ctx context.Context, z gen3.Zone, from, to runs.Side)
 	// Scores gives each Pib's Trainer Score (score.Totals) for their strength. Nil: v2's only.
 	Scores func(ctx context.Context) (map[int64]int, error)
+	// Dark says whether a Pib went dark (ground.Marks.Dark): the team's feed hides their zones. Nil: nobody.
+	Dark func(ctx context.Context, pib int64) bool
 
 	mu       sync.Mutex
 	handicap map[runs.Side]float64
@@ -214,9 +216,65 @@ func (s *Service) Today(ctx context.Context, pib int64) (float64, error) {
 	return round1(used), err
 }
 
-// Share is what pib earned for side in zone since the last tick, and what all of side earned there.
-func (s *Service) Share(ctx context.Context, pib int64, side runs.Side, zone string) (you, all float64, err error) {
-	err = s.db.QueryRow(ctx, `SELECT coalesce(sum(points) FILTER (WHERE pib_id = $1), 0), coalesce(sum(points), 0)
-		FROM turf_points WHERE zone = $2 AND side = $3 AND at >= $4`, pib, zone, side, LastTick(s.Now())).Scan(&you, &all)
-	return round1(you), round1(all), err
+// Share is what pib earned for side in zone since the last tick and since the week's start, and
+// what all of side earned there in each.
+func (s *Service) Share(ctx context.Context, pib int64, side runs.Side, zone string) (Shares, error) {
+	var sh Shares
+	err := s.db.QueryRow(ctx, `SELECT coalesce(sum(points) FILTER (WHERE pib_id = $1 AND at >= $4), 0),
+			coalesce(sum(points) FILTER (WHERE at >= $4), 0),
+			coalesce(sum(points) FILTER (WHERE pib_id = $1), 0), coalesce(sum(points), 0)
+		FROM turf_points WHERE zone = $2 AND side = $3 AND at >= $5`, pib, zone, side, LastTick(s.Now()), WeekStart(s.Now())).
+		Scan(&sh.You, &sh.Side, &sh.WeekYou, &sh.WeekSide)
+	sh.You, sh.Side, sh.WeekYou, sh.WeekSide = round1(sh.You), round1(sh.Side), round1(sh.WeekYou), round1(sh.WeekSide)
+	return sh, err
+}
+
+// Shares is a Pib's and their side's points in a zone, today and this week.
+type Shares struct {
+	You      float64 `json:"you"`
+	Side     float64 `json:"side"`
+	WeekYou  float64 `json:"weekYou"`
+	WeekSide float64 `json:"weekSide"`
+}
+
+// YourWeek is what a Pib did for their side this week: points added, the zones they helped tip to
+// it at this week's ticks, and their points per day (7, from the week's start).
+type YourWeek struct {
+	Added  float64    `json:"added"`
+	Tipped []string   `json:"tipped"` // zone ids
+	Days   [7]float64 `json:"days"`
+}
+
+// Week is pib's week for side. Blackouts are ink for the other side, not theirs: left out.
+func (s *Service) Week(ctx context.Context, pib int64, side runs.Side) (YourWeek, error) {
+	w := YourWeek{Tipped: []string{}}
+	start := WeekStart(s.Now())
+	rows, err := s.db.Query(ctx, `SELECT least(6, floor(extract(epoch FROM at - $3) / 86400))::int, sum(points)
+		FROM turf_points WHERE pib_id = $1 AND side = $2 AND at >= $3 AND source <> 'blackout' GROUP BY 1`, pib, side, start)
+	if err != nil {
+		return w, fmt.Errorf("your week: %w", err)
+	}
+	var day int
+	var pts float64
+	if _, err := pgx.ForEachRow(rows, []any{&day, &pts}, func() error {
+		w.Days[day] = round1(pts)
+		w.Added += pts
+		return nil
+	}); err != nil {
+		return w, fmt.Errorf("your week: %w", err)
+	}
+	w.Added = round1(w.Added)
+	// Tipped: a tick this week gave side a zone it did not hold before, and pib's points were in that count.
+	rows, err = s.db.Query(ctx, `WITH d AS (SELECT zone, tick, holder, lag(holder) OVER (PARTITION BY zone ORDER BY tick) AS was
+			FROM zone_days)
+		SELECT DISTINCT zone FROM d WHERE tick >= $3 AND holder = $2 AND was IS DISTINCT FROM $2
+			AND EXISTS (SELECT 1 FROM turf_points t WHERE t.pib_id = $1 AND t.zone = d.zone AND t.side = $2 AND t.tick = d.tick)
+		ORDER BY zone`, pib, side, start)
+	if err != nil {
+		return w, fmt.Errorf("your week: %w", err)
+	}
+	if w.Tipped, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		return w, fmt.Errorf("your week: %w", err)
+	}
+	return w, nil
 }

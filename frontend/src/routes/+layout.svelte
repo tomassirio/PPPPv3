@@ -65,6 +65,13 @@
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
 
+	let meMenu: HTMLDetailsElement | undefined = $state();
+	let myCard = $state<brain.TrainerCard | null>(null);
+	const meToggled = () => {
+		if (meMenu?.open && pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
+	};
+	afterNavigate(() => meMenu && (meMenu.open = false));
+
 	async function signOut() {
 		await brain.signOut();
 		location.href = '/';
@@ -98,8 +105,23 @@
 			<!-- ponytail: Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 			<span class="grow"></span>
 			{@render railLinks(utilNav)}
-			<button class="out" onclick={signOut} title="Sign out">{@render icon(icons.signOut)}<span>Sign out</span></button>
-			{#if pib}<a class="avatar" href="/settings" title={pib.name}>{initials(pib.name)}</a>{/if}
+			{#if pib}
+				<!-- The avatar menu: who you are, your card, settings, sign out. Esc closes it. -->
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+				<details class="me-menu" bind:this={meMenu} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
+					<summary class="avatar" aria-label="Your menu">{initials(pib.name)}</summary>
+					<div class="menu">
+						<div class="menu-head">
+							<span class="avatar">{initials(pib.name)}</span>
+							<span><b>{pib.name}</b>{#if myCard}<small class="muted">{myCard.title} · {myCard.score}</small>{/if}</span>
+						</div>
+						<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
+						<a href="/settings">{@render icon(icons.settings)}Settings</a>
+						<hr />
+						<button onclick={signOut}>{@render icon(icons.signOut)}Sign out</button>
+					</div>
+				</details>
+			{/if}
 		</nav>
 
 		<header class="top">
@@ -231,8 +253,7 @@
 	.p3:hover {
 		filter: brightness(1.08);
 	}
-	.rail a:not(.p3):not(.avatar),
-	.out {
+	.rail a:not(.p3):not(.avatar) {
 		position: relative;
 		width: 58px;
 		min-height: 0;
@@ -250,8 +271,7 @@
 		text-decoration: none;
 		transition: color 120ms ease, background 120ms ease;
 	}
-	.rail a:not(.p3):not(.avatar):hover,
-	.out:hover {
+	.rail a:not(.p3):not(.avatar):hover {
 		color: var(--text);
 		background: rgb(255 255 255 / 0.04);
 	}
@@ -272,8 +292,70 @@
 		font-size: 12px;
 		text-decoration: none;
 	}
+	.me-menu {
+		position: relative;
+	}
+	.me-menu summary {
+		list-style: none;
+		cursor: pointer;
+	}
+	.me-menu summary::-webkit-details-marker {
+		display: none;
+	}
+	.menu {
+		position: absolute;
+		left: calc(100% + 12px);
+		bottom: 0;
+		z-index: 40;
+		width: 220px;
+		padding: 6px;
+		border-radius: 12px;
+		background: var(--panel);
+		border: 1px solid var(--border-strong);
+		box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+		display: flex;
+		flex-direction: column;
+	}
+	.menu-head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 8px;
+	}
+	.menu-head span:last-child {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.menu-head small {
+		font-size: 0.75rem;
+	}
+	.menu a,
+	.menu button {
+		min-height: 40px;
+		padding: 0 10px;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 10px;
+		color: var(--text);
+		font-size: 0.875rem;
+		text-decoration: none;
+	}
+	.menu a:hover,
+	.menu button:hover {
+		background: var(--raised);
+	}
+	.menu hr {
+		width: 100%;
+		margin: 4px 0;
+		border: 0;
+		border-top: 1px solid var(--rule);
+	}
 	.rail .avatar {
-		margin-top: 8px;
 		box-shadow:
 			0 0 0 2px var(--rail),
 			0 0 0 4px color-mix(in srgb, var(--accent) 75%, transparent);

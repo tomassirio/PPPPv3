@@ -87,8 +87,9 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/turf/region.png", h.turf.RegionPNG)       // the region map, from a cartridge
 	signedIn("GET /api/v1/turf/zones/{id}/today", h.turf.ZoneToday) // {"you": 2.8, "side": 46.4}: since the tick
 	signedIn("GET /api/v1/team", h.turf.Team)
-	signedIn("GET /api/v1/scoreboard", h.score.Board)    // ?side=magma|aqua&sort=score|points|badges|dex|turf|time
-	signedIn("GET /api/v1/trainers/{pib}", h.score.Card) // a trainer card
+	signedIn("GET /api/v1/scoreboard", h.score.Board)             // ?side=magma|aqua&sort=score|week|badges|dex|turf
+	signedIn("GET /api/v1/trainers/{pib}", h.score.Card)          // a trainer card
+	signedIn("GET /api/v1/trainers/{pib}/points", h.score.Points) // ?before=<award id>: 20 older Recent points
 
 	// The Pibs' Pokédex
 	signedIn("GET /api/v1/dex", h.dex.List)                 // every species, the firsts, the top first catchers

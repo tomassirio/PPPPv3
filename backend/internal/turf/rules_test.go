@@ -33,10 +33,10 @@ func TestTickTimes(t *testing.T) {
 	}
 	zone, tickHour, tickMin = prevZone, prevH, prevM
 	// 6 Dec 2026 is a Sunday: the week starts at its tick.
-	if got := weekStart(ams(2026, 12, 7, 12, 0)); !got.Equal(ams(2026, 12, 6, 21, 0)) {
+	if got := WeekStart(ams(2026, 12, 7, 12, 0)); !got.Equal(ams(2026, 12, 6, 21, 0)) {
 		t.Errorf("week start = %v", got)
 	}
-	if got := weekStart(ams(2026, 12, 6, 20, 0)); !got.Equal(ams(2026, 11, 29, 21, 0)) {
+	if got := WeekStart(ams(2026, 12, 6, 20, 0)); !got.Equal(ams(2026, 11, 29, 21, 0)) {
 		t.Errorf("week start before Sunday's tick = %v", got)
 	}
 }

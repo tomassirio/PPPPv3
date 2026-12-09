@@ -77,7 +77,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	alertsSvc.Send, alertsSvc.Link, alertsSvc.Every, alertsSvc.Retention = mailer.Send, cfg.PublicURL, cfg.MailEvery, cfg.AlertsRetention
 	go alertsSvc.Loop(ctx)
 	scoreSvc := score.New(db, runsSvc, pibsSvc)
-	scoreSvc.DayStart, scoreSvc.Online = turf.LastTick, hub.Online // daily caps reset at the tick
+	scoreSvc.DayStart, scoreSvc.WeekStart, scoreSvc.Online = turf.LastTick, turf.WeekStart, hub.Online // daily caps reset at the tick
 	scoreSvc.BaseTotals = baseTotals(cartsSvc)
 	scoreSvc.OnTitle = func(pib int64, title, grade string) { // a toast on the Pib's open tabs
 		hub.Send(pib, map[string]string{"t": "title", "title": title, "grade": grade})

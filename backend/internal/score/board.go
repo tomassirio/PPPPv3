@@ -16,12 +16,12 @@ import (
 
 var (
 	ErrNoScore = errors.New("no trainer score yet")
-	ErrBadSort = errors.New("sort by score, points, badges, dex, turf or time")
+	ErrBadSort = errors.New("sort by score, week, badges, dex or turf")
 	ErrBadSide = errors.New("side is magma or aqua")
 )
 
-// Sorts are the scoreboard's sort chips. "score" ranks by Score × 10000 + Points.
-var Sorts = []string{"score", "points", "badges", "dex", "turf", "time"}
+// Sorts are the scoreboard's sort chips. "score" ranks by Score × 10000 + Points; "week" by this week's Points, then Score.
+var Sorts = []string{"score", "week", "badges", "dex", "turf"}
 
 type Mon struct {
 	Dex   uint16 `json:"dex"`
@@ -45,6 +45,7 @@ type Row struct {
 	Grade       string    `json:"grade"`
 	Score       int       `json:"score"`
 	Points      int       `json:"points"`
+	Week        int       `json:"week"` // Points since this week's start (WeekStart)
 	Badges      int       `json:"badges"`
 	Dex         int       `json:"dex"`
 	Turf        float64   `json:"turf"`
@@ -56,6 +57,7 @@ type Row struct {
 }
 
 type Recent struct {
+	ID     int64     `json:"id"`
 	Source string    `json:"source"`
 	Ref    int64     `json:"ref"`
 	Points int       `json:"points"`
@@ -68,14 +70,15 @@ type Card struct {
 	Parts      Parts    `json:"parts"`
 	HallOfFame bool     `json:"hallOfFame"`
 	BadgeFlags int      `json:"badgeFlags"` // bit n-1 = badge n
-	Recent     []Recent `json:"recent"`     // the latest 20 awards
+	Recent     []Recent `json:"recent"`     // the latest awards, a page (History)
 }
 
 // rows reads every Pib's score row, unranked, with what the scoreboard shows beside it.
 func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, error) {
 	q := `SELECT s.pib_id, s.team_side, s.total, s.title, s.grade, s.reached_at, s.badges, s.dex_owned, s.play_seconds,
 			s.party, s.game, s.map_group, s.map_num, s.updated_at, s.story, s.pokedex, s.team, s.key_items, s.side_quests,
-			s.rarities, s.hall_of_fame, coalesce((SELECT sum(points) FROM trainer_points p WHERE p.pib_id = s.pib_id), 0)
+			s.rarities, s.hall_of_fame, coalesce((SELECT sum(points) FROM trainer_points p WHERE p.pib_id = s.pib_id), 0),
+			coalesce((SELECT sum(points) FROM trainer_points p WHERE p.pib_id = s.pib_id AND p.at >= $2), 0)
 		FROM scores s WHERE $1 = 0 OR s.pib_id = $1`
 	all, err := s.pibs.All(ctx)
 	if err != nil {
@@ -92,7 +95,7 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 		}
 	}
 	t := s.tiersNow(ctx)
-	rows, err := s.db.Query(ctx, q, pib)
+	rows, err := s.db.Query(ctx, q, pib, s.WeekStart(s.Now()))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -107,7 +110,7 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 		var badges int
 		if err := rows.Scan(&r.Pib, &r.Side, &r.Score, &r.Title, &r.Grade, &r.reached, &badges, &r.Dex, &r.PlaySeconds,
 			&party, &c.Game, &group, &num, &r.Where.At, &c.Parts.Story, &c.Parts.Pokedex, &c.Parts.Team, &c.Parts.KeyItems,
-			&c.Parts.Side, &c.Parts.Rarities, &c.HallOfFame, &r.Points); err != nil {
+			&c.Parts.Side, &c.Parts.Rarities, &c.HallOfFame, &r.Points, &r.Week); err != nil {
 			return nil, nil, err
 		}
 		r.Name, r.Handle = names[r.Pib][0], names[r.Pib][1]
@@ -156,16 +159,14 @@ func (s *Service) Board(ctx context.Context, side runs.Side, sort string) ([]Row
 	rows = slices.DeleteFunc(rows, func(r Row) bool { return side != "" && r.Side != side })
 	key := func(r Row) float64 {
 		switch sort {
-		case "points":
-			return float64(r.Points)
+		case "week":
+			return float64(r.Week)*10000 + float64(r.Score)
 		case "badges":
 			return float64(r.Badges)
 		case "dex":
 			return float64(r.Dex)
 		case "turf":
 			return r.Turf
-		case "time":
-			return float64(r.PlaySeconds)
 		}
 		return float64(r.Score)*10000 + float64(r.Points)
 	}
@@ -179,7 +180,7 @@ func (s *Service) Board(ctx context.Context, side runs.Side, sort string) ([]Row
 }
 
 // Card is a Pib's trainer card: their scoreboard row (ranked by Score among everyone), the parts,
-// and their latest awards.
+// and their latest awards (a page of History).
 func (s *Service) Card(ctx context.Context, pib int64) (Card, error) {
 	_, cards, err := s.rows(ctx, pib)
 	if err != nil {
@@ -198,14 +199,22 @@ func (s *Service) Card(ctx context.Context, pib int64) (Card, error) {
 			c.Row = r
 		}
 	}
-	rows, err := s.db.Query(ctx, `SELECT source, ref, points, at FROM trainer_points WHERE pib_id = $1
-		ORDER BY at DESC, id DESC LIMIT 20`, pib)
-	if err != nil {
-		return Card{}, fmt.Errorf("trainer card: %w", err)
-	}
-	c.Recent, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Recent])
-	if err != nil {
+	if c.Recent, err = s.History(ctx, pib, 0); err != nil {
 		return Card{}, fmt.Errorf("trainer card: %w", err)
 	}
 	return c, nil
+}
+
+// HistoryPage is how many awards History gives at once.
+const HistoryPage = 20
+
+// History is a page of a Pib's awards, newest first: the latest, or those before award id before.
+func (s *Service) History(ctx context.Context, pib, before int64) ([]Recent, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, source, ref, points, at FROM trainer_points
+		WHERE pib_id = $1 AND ($2 = 0 OR (at, id) < (SELECT at, id FROM trainer_points WHERE id = $2))
+		ORDER BY at DESC, id DESC LIMIT $3`, pib, before, HistoryPage)
+	if err != nil {
+		return nil, fmt.Errorf("awards: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Recent])
 }

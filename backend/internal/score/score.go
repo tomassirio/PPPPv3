@@ -35,6 +35,8 @@ type Service struct {
 	Now func() time.Time // tests set a fixed clock
 	// DayStart is when the day of t began: daily caps reset then. app: turf.LastTick (the tick).
 	DayStart func(t time.Time) time.Time
+	// WeekStart is when the week of t began: a Row's Week counts Points since then. app: turf.WeekStart.
+	WeekStart func(t time.Time) time.Time
 	// BaseTotals reads base-stat totals from a cartridge (gen3.BaseTotals); ok false while there is
 	// none. Nil, or until it answers: every species F but the legends.
 	BaseTotals func(ctx context.Context) ([387]int, bool)
@@ -54,7 +56,8 @@ type Service struct {
 
 func New(db *pgxpool.Pool, r *runs.Service, p *pibs.Service) *Service {
 	return &Service{db: db, runs: r, pibs: p, Now: time.Now,
-		DayStart: func(t time.Time) time.Time { return t.Truncate(24 * time.Hour) }}
+		DayStart:  func(t time.Time) time.Time { return t.Truncate(24 * time.Hour) },
+		WeekStart: func(t time.Time) time.Time { return t.Truncate(7 * 24 * time.Hour) }}
 }
 
 // Titled is a title as Pibs see it, with the side: "Magma Ace Trainer".

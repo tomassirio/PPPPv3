@@ -218,7 +218,7 @@ func (s *Service) Zone(ctx context.Context, id string) (ZonePage, error) {
 	// Blackouts are ink for the enemy, not a Pib's own push: they are not in the top.
 	rows, err = s.db.Query(ctx, `SELECT pib_id, side, sum(points) FROM turf_points
 		WHERE zone = $1 AND at >= $2 AND source <> 'blackout'
-		GROUP BY pib_id, side ORDER BY sum(points) DESC LIMIT 10`, id, weekStart(s.Now()))
+		GROUP BY pib_id, side ORDER BY sum(points) DESC LIMIT 10`, id, WeekStart(s.Now()))
 	if err != nil {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)
 	}

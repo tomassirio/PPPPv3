@@ -20,6 +20,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/chat"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
@@ -109,7 +110,8 @@ func clearSeed(ctx context.Context, tx pgx.Tx) (int64, error) {
 	runsIn := " IN (SELECT id FROM runs WHERE pib_id" + in + ")"
 	var gone int64
 	for _, q := range []string{
-		"DELETE FROM alerts WHERE pib" + in + " OR (kind IN ('dm', 'mention') AND ref IN (SELECT id::text FROM messages WHERE pib_id" + in + "))",
+		"DELETE FROM alerts WHERE pib" + in + " OR (kind IN ('dm', 'mention') AND ref IN (SELECT 'dm:' || pib_id FROM messages WHERE pib_id" + in +
+			" UNION ALL SELECT ch || ':' || id FROM messages WHERE pib_id" + in + "))",
 		"DELETE FROM note_goods WHERE pib_id" + in + " OR note_id IN (SELECT id FROM notes WHERE pib_id" + in + ")",
 		"DELETE FROM notes WHERE pib_id" + in,
 		"DELETE FROM messages WHERE pib_id" + in + " OR to_pib" + in,
@@ -663,20 +665,20 @@ func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pib
 		if err != nil {
 			return nil, err
 		}
-		k1, t1 := mentionText("dm", from.handle, "dm", text)
+		k1, t1, r1 := mentionAlert("dm", chat.Line{ID: id, Ch: "dm", From: chat.From{Pib: from.id, Handle: from.handle}, Text: text})
 		from2 := pibs[(k+4)%len(pibs)]
-		id2, err := line(from2, "all", nil, "@"+rp.Handle+" you coming to Mauville tonight?", at.Add(5*time.Minute))
+		text2 := "@" + rp.Handle + " you coming to Mauville tonight?"
+		id2, err := line(from2, "all", nil, text2, at.Add(5*time.Minute))
 		if err != nil {
 			return nil, err
 		}
-		k2, t2 := mentionText("mention", from2.handle, "all", "")
+		k2, t2, r2 := mentionAlert("mention", chat.Line{ID: id2, Ch: "all", From: chat.From{Pib: from2.id, Handle: from2.handle}, Text: text2})
 		for _, a := range []struct {
-			kind, text string
-			ref        int64
-			at         time.Time
-		}{{string(k1), t1, id, at}, {string(k2), t2, id2, at.Add(5 * time.Minute)}} {
+			kind, text, ref string
+			at              time.Time
+		}{{string(k1), t1, r1, at}, {string(k2), t2, r2, at.Add(5 * time.Minute)}} {
 			if _, err := tx.Exec(ctx, "INSERT INTO alerts (pib, kind, text, ref, at) VALUES ($1, $2, $3, $4, $5)",
-				rp.ID, a.kind, a.text, fmt.Sprint(a.ref), a.at); err != nil {
+				rp.ID, a.kind, a.text, a.ref, a.at); err != nil {
 				return nil, err
 			}
 		}

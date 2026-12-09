@@ -11,7 +11,7 @@
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { codeToButton, formatKeyCode, keysOnStart, loadPrefs, resolveShell, savePrefs, type Prefs } from '#lib/prefs.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
-	import { ago, alertHref, badge as countBadge, stack } from '#lib/alerts.ts';
+	import { ago, alertHref, badge as countBadge } from '#lib/alerts.ts';
 	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
@@ -47,7 +47,6 @@
 		speaker.setMuted(prefs.muted);
 	}
 
-	let toasts = $state<{ id: number; text: string }[]>([]);
 	let today = $state<Today | null>(null);
 	let run = $state<brain.Run | null>(null);
 	const shellStyle = $derived(resolveShell(prefs.shell, prefs.plastic, run?.side ?? null));
@@ -75,7 +74,6 @@
 		chatUnread = 0;
 		if (untrack(() => phone.current)) openChat();
 	});
-	let toastId = 0;
 	let tint = $state<Side | null>(null);
 	let tintColour = $state<Side>('magma'); // the last one: a fade-out keeps its colour
 	// The key legend shows by itself for the first five sessions, then behind "Keys and controls".
@@ -111,15 +109,15 @@
 		brain.scoreboard('', 'score').then((s) => (scores = s), () => {});
 		brain.alerts().then((a) => (activity = a.alerts), () => {});
 	};
-	// A toast stays 8 s (its bubble's animation; hovering holds it) and leaves when the animation ends.
+	// Earnings ("+1.5 Route 104") go on screen as a bubble (AlertBubbles), one at a time.
 	function toast(text: string) {
-		toasts = stack(toasts, { id: ++toastId, text }); // two at most, newest on top
+		const m = /^(\+\S+) (.*)$/.exec(text);
+		live.bubble({ kind: 'points', title: m ? `${m[1]} points` : text, line: m?.[2] ?? '', action: '', href: null, side: run?.side });
 		loadToday();
 		// points may have landed: the Here card reads its zone again
 		brain.turf().then((t) => (turf = t), () => {});
 		if (standing) loadShare(standing.zone);
 	}
-	const drop = (id: number) => (toasts = toasts.filter((t) => t.id !== id));
 
 	function send(b: Button, down: boolean) {
 		if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ b, d: down }));
@@ -341,7 +339,7 @@
 
 		<div class="monitor-card">
 			<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (prints, stains, note glows), ghosts, chat bubbles,
-			     the box, the composer, fast badge, overlay, toasts, today. Keep it. -->
+			     the box, the composer, fast badge, overlay, today. Keep it. -->
 			<div class="screen" bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
 				<div class="tint" data-side={tintColour} class:on={tint !== null} aria-hidden="true"></div>
@@ -369,16 +367,6 @@
 						{/if}
 					</div>
 				{/if}
-				<div class="toasts" aria-live="polite">
-					{#each toasts as t (t.id)}
-						{@const m = /^(\+\S+) (.*)$/.exec(t.text)}
-						<p class="bubble" onanimationend={(e) => e.target === e.currentTarget && drop(t.id)}>
-							{#if run}<img class="pi" src="/ui/{run.side}-16.png" alt="" width="32" height="32" />{/if}
-							{#if m}<span><b class="num">{m[1]}</b> {m[2]}</span>{:else}<span>{t.text}</span>{/if}
-							<span class="fuse"></span>
-						</p>
-					{/each}
-				</div>
 			</div>
 
 			<div class="monitor-bar">
@@ -837,7 +825,7 @@
 		background: #000;
 		border-radius: 4px;
 	}
-	/* The holder's colour over the game (turf war): under the fast badge, overlay, toasts and today counter. */
+	/* The holder's colour over the game (turf war): under the fast badge, overlay and today counter. */
 	.tint {
 		position: absolute;
 		inset: 0;
@@ -882,93 +870,6 @@
 		color: var(--muted);
 	}
 
-	/* Toasts: bubbles that pop from their tail corner, a fuse burning down over 8 s; hover holds them. */
-	.toasts {
-		position: absolute;
-		top: 1.75rem; /* under the today counter */
-		right: 0.5rem;
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 0.4rem;
-		pointer-events: none;
-	}
-	.bubble {
-		position: relative;
-		overflow: hidden;
-		margin: 0;
-		padding: 6px 12px 9px 8px;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
-		border-radius: 12px 12px 4px 12px;
-		background: rgb(26 34 40 / 0.95);
-		font-size: 0.85rem;
-		pointer-events: auto;
-		transform-origin: top right;
-		animation: bubble 8s both;
-	}
-	.bubble b {
-		color: var(--accent-tint);
-	}
-	.fuse {
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: 3px;
-		background: var(--accent-tint);
-		transform-origin: left;
-		animation: fuse 8s linear both;
-	}
-	.bubble:hover,
-	.bubble:hover .fuse {
-		animation-play-state: paused;
-	}
-	@keyframes bubble {
-		0% {
-			opacity: 0;
-			transform: translateY(-12px) scale(0.7);
-			animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
-		}
-		3% {
-			opacity: 1;
-			transform: none;
-		}
-		94% {
-			opacity: 1;
-			transform: none;
-			animation-timing-function: ease-in;
-		}
-		100% {
-			opacity: 0;
-			transform: translateX(40px);
-		}
-	}
-	@keyframes fuse {
-		to {
-			transform: scaleX(0);
-		}
-	}
-	@keyframes fade {
-		0%,
-		100% {
-			opacity: 0;
-		}
-		3%,
-		94% {
-			opacity: 1;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.bubble {
-			animation-name: fade;
-		}
-		.fuse {
-			animation: none;
-		}
-	}
 	.fast {
 		position: absolute;
 		top: 6px;

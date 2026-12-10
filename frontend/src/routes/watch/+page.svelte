@@ -191,6 +191,8 @@
 		gap: 8px;
 	}
 	.tile button {
+		display: block;
+		width: 100%;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -337,8 +339,9 @@
 	.chat {
 		position: sticky;
 		top: 1rem;
-		height: calc(100svh - 2rem);
-		height: calc(100dvh - 2rem);
+		height: calc(100svh - 10rem); /* level with the screens' top, clear of the bottom (the war strip and the title above) */
+		height: calc(100dvh - 10rem);
+		min-height: 420px;
 		max-height: 760px;
 		box-sizing: border-box;
 		padding: 0;

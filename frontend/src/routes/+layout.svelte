@@ -288,7 +288,7 @@
 		height: 100svh;
 		height: 100dvh;
 		box-sizing: border-box;
-		padding: 12px 6px 14px;
+		padding: 12px 6px 18px; /* the avatar's 4px ring clear of the edge */
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -354,6 +354,9 @@
 	}
 	.me-menu {
 		position: relative;
+	}
+	.rail .me-menu {
+		margin-top: 10px; /* the avatar's 4px ring clear of the active item above it */
 	}
 	.me-menu summary {
 		list-style: none;

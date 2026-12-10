@@ -123,6 +123,17 @@ func Run(conn io.ReadWriteCloser) error {
 				if err := w.Flush(); err != nil {
 					return err
 				}
+			case wire.Still:
+				b, err := Still(core.Pixels())
+				if err != nil {
+					b = nil
+				}
+				if err := wire.Write(w, wire.Still, b); err != nil {
+					return err
+				}
+				if err := w.Flush(); err != nil {
+					return err
+				}
 			case wire.Replay:
 				if !building { // a second ask meanwhile gets the same answer
 					building = true

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/binary"
+	"image/png"
 	"io"
 	"testing"
 
@@ -60,5 +61,22 @@ func TestEncoder(t *testing.T) {
 	d.apply(t, e.Encode(px, moved, true)) // a key frame alone rebuilds the screen
 	if got := binary.LittleEndian.Uint16(d.screen[200:]); got != 31|31<<10 {
 		t.Fatalf("after key frame pixel 100 = %#x", got)
+	}
+}
+
+// Still is the screen as a PNG, for the offline tile: the same colours the frames carry.
+func TestStill(t *testing.T) {
+	px := make([]uint32, Width*Height)
+	px[Width+2] = 0x00ff8000 // XBGR: blue ff, green 80, red 00
+	b, err := Still(px)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(b))
+	if err != nil || img.Bounds().Dx() != Width || img.Bounds().Dy() != Height {
+		t.Fatalf("png %v %v", img.Bounds(), err)
+	}
+	if r, g, bl, _ := img.At(2, 1).RGBA(); r>>8 != 0 || g>>8 != 0x80 || bl>>8 != 0xff {
+		t.Fatalf("pixel %x %x %x", r>>8, g>>8, bl>>8)
 	}
 }

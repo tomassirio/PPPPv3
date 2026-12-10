@@ -27,6 +27,7 @@ const (
 	Video     Kind = 'V' // console → brain: an encoded frame
 	Audio     Kind = 'A' // console → brain: s16le mono samples
 	Replay    Kind = 'Y' // worker → console: answer with the last 5 s as a GIF; console → worker → brain: that GIF (empty: none)
+	Still     Kind = 'I' // worker → console: answer with the screen as a PNG; console → worker → brain: that PNG (the watchers' offline tile)
 
 	// Link only (brain ⇄ worker), next to KeyFrame, Video and Audio:
 	Watch      Kind = 'W' // brain → worker: the cart (JSON, ROM included); the brain has a viewer

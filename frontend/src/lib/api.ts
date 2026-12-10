@@ -26,7 +26,7 @@ export type Progress = {
 	dexOwned: number;
 	playSeconds: number;
 	/** species is the game's internal index; dex the National Dex number. */
-	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean }[];
+	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean; shiny?: boolean }[];
 	updatedAt: string;
 };
 export type Console = {
@@ -402,6 +402,9 @@ export const dex = () => api<Dex>('GET', '/api/v1/dex');
 export const dexCard = (n: number) => api<DexCard>('GET', `/api/v1/dex/${n}`);
 /** A species' front sprite (64x64 PNG), drawn from a cartridge by the brain. */
 export const dexSprite = (n: number) => `/api/v1/dex/sprite/${n}.png`;
+/** Gym badge n (1 Stone .. 8 Rain), 16x16, drawn from a cartridge: Badge.svelte shows it. */
+// ?v: bump when the art changes, browsers keep a badge a day.
+export const badgeArt = (n: number) => `/api/v1/badge/${n}.png?v=2`;
 /** The region map (PNG, 8px a map section of hoenn.ts' grid), drawn from a cartridge by the brain; 404 before one is uploaded. */
 export const regionMap = '/api/v1/turf/region.png';
 /** Points the Pib earned since the last daily tick, against the daily cap. */
@@ -467,3 +470,25 @@ export const replayGif = (stain: string, n = 0) => `/api/v1/stains/${encodeURICo
 export const footprints = () => api<Record<string, string>>('GET', '/api/v1/footprints');
 /** Hides you from footprints for an hour; once a day (a 429 says when again). */
 export const goDark = () => api<{ until: string }>('POST', '/api/v1/me/dark');
+
+/** A screen on /watch: a teammate, or today's spy target (spy). Online: their player has it open. */
+export type WatchTile = { pib: number; handle: string; side: Side; game: Game; online: boolean; lastSeen: string | null; spy: boolean };
+/** A watched Pib's side panel: party, the zone they stand in, and since the latest tick. */
+export type Intel = {
+	progress: Progress | null;
+	/** bit n-1 = badge n */
+	badgeFlags: number;
+	score: { score: number; rank: number; title: string } | null;
+	/** holder: who holds the zone in the war (null: nobody). */
+	zone: { id: string; name: string; holder: Side | null; contested: boolean } | null;
+	today: { catches: number[]; badges: number[]; tipped: string[] };
+};
+/** Your teammates (you left out), then your side's spy target of the day. */
+export const watchWall = () => api<WatchTile[]>('GET', '/api/v1/watch');
+/** 403 for a Pib you may not watch. */
+export const watchIntel = (pib: number) => api<Intel>('GET', `/api/v1/watch/${pib}/intel`);
+/** The last frame kept when their player left (404 before one); n makes a new URL after a new one. */
+export const watchLast = (pib: number, n = 0) => `/api/v1/watch/${pib}/last.png?n=${n}`;
+/** A read-only stream: binary 'V' frames as /ws/play sends them, nothing else. Closes 4404 when
+ * nobody plays that console, 4403 when the tick picks another spy target. */
+export const watchSocket = (pib: number) => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/watch/${pib}`);

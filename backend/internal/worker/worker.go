@@ -59,6 +59,9 @@ type Fleet struct {
 	OnWhere func(pib, run int64, w gen3.Where)
 	// OnReplay, if set, gets a watched console's last 5 s as a GIF after a blackout (see replay).
 	OnReplay func(pib int64, gif []byte)
+	// OnStill, if set, gets a console's screen as a PNG once its last viewer has left: what watchers
+	// see while nobody plays it. It must not block for long.
+	OnStill func(pib int64, png []byte)
 
 	dataDir, self string
 	mu            sync.Mutex
@@ -158,13 +161,14 @@ func (v *Viewer) Close() {
 	v.c.drop(v)
 }
 
-// drop removes a viewer; c.mu held.
+// drop removes a viewer; c.mu held. The last one leaving asks the console for its screen (OnStill).
 func (c *console) drop(v *Viewer) {
 	if c.viewers[v] {
 		delete(c.viewers, v)
 		close(v.ch)
 		if len(c.viewers) == 0 {
 			c.alone = time.Now()
+			c.sendLocked(wire.Still, nil)
 		}
 	}
 }
@@ -444,6 +448,10 @@ func (c *console) run() error {
 			select {
 			case c.replays <- p:
 			default:
+			}
+		case wire.Still:
+			if c.f.OnStill != nil && len(p) > 0 {
+				go c.f.OnStill(c.cart.PibID, p)
 			}
 		}
 	}

@@ -4,6 +4,7 @@
 	// the compact list with your row pinned to the bottom.
 	// The Records view (4e): one record's board at a time, your row pinned below when outside the top.
 	import { page } from '$app/state';
+	import Badge from '#lib/Badge.svelte';
 	import * as brain from '#lib/api.ts';
 	import type { RecordId, ScoreSort, Side } from '#lib/api.ts';
 	import { initials, sideName } from '#lib/names.ts';
@@ -155,7 +156,7 @@
 										{#each r.party as m, i (i)}<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="26" height="26" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
 									</span>
 								</td>
-								<td class="num">{r.badges}</td>
+								<td class="num"><span class="bdg">{#if r.badges}<Badge n={Math.min(r.badges, 8)} size={16} />{/if}{r.badges}</span></td>
 								<td class="num">{r.dex}</td>
 								<td class="num">{r.turf.toFixed(0)}</td>
 								<td>{@render score(r, you ? gap : null)}</td>
@@ -190,6 +191,12 @@
 </main>
 
 <style>
+	/* Badges: the count, after the latest badge (they come in order). */
+	.bdg {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
 	main {
 		display: flex;
 		flex-direction: column;

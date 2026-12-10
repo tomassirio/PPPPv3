@@ -307,6 +307,26 @@ func (s *Service) Announce(ctx context.Context, pib int64, text string) error {
 	return nil
 }
 
+// AnnounceTeam posts a system line on side's team channel about pib (the daily spy: "Today's spy
+// target: JO (Aqua)"): only side reads it, live and in its history; no limits, no mentions.
+func (s *Service) AnnounceTeam(ctx context.Context, side runs.Side, pib int64, text string) error {
+	people, err := s.people(ctx)
+	if err != nil {
+		return err
+	}
+	line := Line{T: "line", Ch: Team, From: From{pib, people[pib].Handle, side}, Text: text, Mentions: []int64{}, System: true}
+	if err := s.db.QueryRow(ctx, `INSERT INTO messages (pib_id, ch, side, text, system) VALUES ($1, 'team', $2, $3, true) RETURNING id, at`,
+		pib, side, text).Scan(&line.ID, &line.At); err != nil {
+		return fmt.Errorf("announce to %s: %w", side, err)
+	}
+	for id, p := range people {
+		if p.Side == side {
+			s.Send(id, line)
+		}
+	}
+	return nil
+}
+
 func byHandle(people map[int64]Person, h string) (Person, bool) {
 	for _, p := range people {
 		if strings.EqualFold(p.Handle, h) {

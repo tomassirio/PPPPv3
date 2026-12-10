@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/flate"
 	"encoding/binary"
+	"image"
+	"image/png"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 )
@@ -74,4 +76,15 @@ func (e *Encoder) Encode(px []uint32, cam []byte, key bool) []byte {
 	_, _ = e.fw.Write(e.cur)
 	_ = e.fw.Close()
 	return bytes.Clone(e.buf.Bytes())
+}
+
+// Still is mGBA's XBGR8888 pixels as a PNG: the last frame watchers see while a console is offline.
+func Still(px []uint32) ([]byte, error) {
+	img := image.NewNRGBA(image.Rect(0, 0, Width, Height))
+	for i, p := range px {
+		copy(img.Pix[4*i:], []byte{byte(p), byte(p >> 8), byte(p >> 16), 0xff})
+	}
+	var b bytes.Buffer
+	err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&b, img)
+	return b.Bytes(), err
 }

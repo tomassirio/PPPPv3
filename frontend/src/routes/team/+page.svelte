@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A side's page (canvas SlateTeamDesk): where we are needed (never empty), the team's activity
 	// and chat, this week's MVP and the roster by points this week.
+	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
 	import type { Side } from '#lib/api.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
@@ -42,6 +43,10 @@
 <svelte:head><title>Team · PPPPv3</title></svelte:head>
 
 <main>
+	<nav class="seg tabs" aria-label="Team">
+		<a href="/team" aria-current={page.url.pathname === '/team' ? 'page' : undefined}>Members</a>
+		<a href="/team/watch" aria-current={page.url.pathname === '/team/watch' ? 'page' : undefined}>Watch</a>
+	</nav>
 	{#await data then { t, turf, me, board, feed }}
 		{@const share = claimed(turf.held)}
 		{@const ours = share === null ? null : t.side === 'magma' ? share : 100 - share}
@@ -162,6 +167,9 @@
 </main>
 
 <style>
+	.tabs {
+		margin-bottom: 1rem;
+	}
 	.team {
 		display: flex;
 		flex-direction: column;

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import Badge from '#lib/Badge.svelte';
 	import * as brain from '#lib/api.ts';
 	import { earnsHere, said, sparkline } from '#lib/turf.ts';
 
@@ -119,7 +120,7 @@
 				<section class="win">
 					<span class="label">EARNS HERE</span>
 					<ul class="earns">
-						{#each earns.lines as e (e.label)}<li><span>{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>{/each}
+						{#each earns.lines as e (e.label)}<li><span>{#if e.badge}<Badge n={e.badge} size={16} /> {/if}{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>{/each}
 						{#if earns.bonus}<li><span>{earns.bonus.label}</span><b class="num ink" data-side={run.side}>{earns.bonus.mult}</b></li>{/if}
 					</ul>
 				</section>

@@ -71,6 +71,13 @@ func TestSeasonSettings(t *testing.T) {
 	if c, err := FromEnv(); err != nil || c.Seasons || !c.SeasonNewCycle || c.SeasonCycle != 3 {
 		t.Fatalf("set: %+v %v", c, err)
 	}
+	if !c.Spy {
+		t.Fatal("the spy is on by default")
+	}
+	t.Setenv("PPPP_SPY", "false")
+	if c, _ := FromEnv(); c.Spy {
+		t.Fatal("PPPP_SPY=false left it on")
+	}
 	t.Setenv("PPPP_SEASON_TICKS", "0")
 	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "PPPP_SEASON_TICKS") {
 		t.Fatalf("bad ticks: %v", err)

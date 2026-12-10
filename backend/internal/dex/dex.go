@@ -31,6 +31,7 @@ const (
 var (
 	ErrNoSpecies = errors.New("no such species")
 	ErrNoSprite  = errors.New("no cartridge to draw it from yet")
+	ErrNoBadge   = errors.New("no such badge: 1 to 8")
 	ErrUnseen    = errors.New("no Pib has seen it yet") // its sprite would spoil it
 )
 
@@ -70,6 +71,7 @@ type Service struct {
 	mu      sync.Mutex
 	books   map[carts.Game]*book // once each game's cartridge is read
 	sprites map[uint16][]byte    // PNGs, from the first cartridge read
+	badges  [][]byte             // the 8 gym badges as PNGs, from the first cartridge read
 }
 
 // book is what one game's cartridge says of the species.
@@ -119,6 +121,7 @@ func (s *Service) read(ctx context.Context) map[carts.Game]*book {
 		s.books[g] = b
 		if s.sprites == nil {
 			s.sprites = sprites(rom)
+			s.badges = badges(rom)
 		}
 	}
 	out := make(map[carts.Game]*book, len(s.books))
@@ -141,6 +144,20 @@ func sprites(rom []byte) map[uint16][]byte {
 		if err := png.Encode(&buf, img); err == nil {
 			out[dex] = buf.Bytes()
 		}
+	}
+	return out
+}
+
+// badges draws the 8 gym badges as PNGs (gen3.Badge); like the sprites, never written to disk.
+func badges(rom []byte) [][]byte {
+	var out [][]byte
+	for n := 1; n <= 8; n++ {
+		img, ok := gen3.Badge(rom, n)
+		var buf bytes.Buffer
+		if !ok || png.Encode(&buf, img) != nil {
+			return nil
+		}
+		out = append(out, buf.Bytes())
 	}
 	return out
 }
@@ -179,6 +196,25 @@ func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
 		return b, nil
 	}
 	return nil, ErrNoSprite
+}
+
+// Badge is gym badge n (1 Stone .. 8 Rain) as a PNG, 16x16, drawn from a cartridge as the sprites are.
+func (s *Service) Badge(ctx context.Context, n int) ([]byte, error) {
+	if n < 1 || n > 8 {
+		return nil, ErrNoBadge
+	}
+	s.mu.Lock()
+	drawn := s.badges != nil
+	s.mu.Unlock()
+	if !drawn {
+		s.read(ctx)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.badges == nil {
+		return nil, ErrNoSprite
+	}
+	return s.badges[n-1], nil
 }
 
 func has(set [52]byte, dex uint16) bool { return set[(dex-1)/8]>>((dex-1)%8)&1 == 1 }

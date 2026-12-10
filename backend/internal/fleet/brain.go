@@ -35,6 +35,9 @@ type Fleet struct {
 	// OnReplay, if set, gets a Pib's replay GIF after a blackout (worker.Fleet.OnReplay), from the
 	// worker their console is placed on. It runs on the link's read loop: it must not block.
 	OnReplay func(pib int64, gif []byte)
+	// OnStill, if set, gets a Pib's screen as a PNG once their player left (worker.Fleet.OnStill):
+	// the watchers' offline tile. It runs on the link's read loop: it must not block.
+	OnStill func(pib int64, png []byte)
 
 	mu       sync.Mutex
 	links    map[*link]bool
@@ -66,13 +69,14 @@ func (l *link) send(k wire.Kind, pib int64, p []byte) {
 }
 
 type console struct {
-	pib     int64
-	l       *link
-	viewers map[*Viewer]bool
-	run     int64     // the run it plays, from the last Watch
-	game    gen3.Game // that run's game
-	zone    string    // where the Pib stands, from the last progress ("" = a map of no zone)
-	seen    bool      // a progress came since it was placed
+	pib      int64
+	l        *link
+	viewers  map[*Viewer]bool // the player's: they keep the console placed and running
+	watchers map[*Viewer]bool // read only (Spectate): never counted for keep-alive
+	run      int64            // the run it plays, from the last Watch
+	game     gen3.Game        // that run's game
+	zone     string           // where the Pib stands, from the last progress ("" = a map of no zone)
+	seen     bool             // a progress came since it was placed
 }
 
 // Viewer gets a console's Video and Audio (and wire.Restarting) on C. C closes when the viewer is
@@ -84,6 +88,57 @@ type Viewer struct {
 	c      *console
 	reason string // why C closed, for the player; set before it closes
 	look   string // the last look message it was sent
+
+	watch bool // a watcher (Spectate): Video only, from a key frame on
+	spy   bool // watching today's spy target: EndSpies drops it
+	keyed bool // a watcher has had a key frame: deltas may follow
+	code  int  // why a watcher's C closed: StatusOffline or StatusSpyOver
+}
+
+// Close codes of a watch socket.
+const (
+	StatusOffline = 4404 // nobody plays that console (now, or any more)
+	StatusSpyOver = 4403 // the daily tick picked another spy target
+)
+
+// Spectate adds a read-only watcher to the Pib's console, only while their player has it open: it
+// never places, boots, resumes or keeps a console (ok false: offline). The worker is asked for a key
+// frame, nothing else. Every watcher is dropped when the player's last viewer goes.
+func (f *Fleet) Spectate(pib int64, spy bool) (v *Viewer, ok bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.consoles[pib]
+	if c == nil || len(c.viewers) == 0 {
+		return nil, false
+	}
+	ch := make(chan wire.Msg, viewerBuffer)
+	v = &Viewer{C: ch, ch: ch, f: f, c: c, watch: true, spy: spy}
+	c.watchers[v] = true
+	c.l.send(wire.KeyFrame, pib, nil)
+	return v, true
+}
+
+// Playing says whether the Pib's player has their console open (a watcher would see it live).
+func (f *Fleet) Playing(pib int64) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.consoles[pib]
+	return c != nil && len(c.viewers) > 0
+}
+
+// EndSpies drops every watcher of a spy target: after the tick, each opens again and is checked
+// against the new target.
+func (f *Fleet) EndSpies() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.consoles {
+		for w := range c.watchers {
+			if w.spy {
+				w.code = StatusSpyOver
+				f.drop(w)
+			}
+		}
+	}
 }
 
 // Watch places the Pib's console if it is not placed (least-loaded worker: fewest consoles) and adds
@@ -141,7 +196,7 @@ func (f *Fleet) place(pib int64) *console {
 	if best == nil {
 		return nil
 	}
-	c := &console{pib: pib, l: best, viewers: map[*Viewer]bool{}}
+	c := &console{pib: pib, l: best, viewers: map[*Viewer]bool{}, watchers: map[*Viewer]bool{}}
 	f.consoles[pib] = c
 	return c
 }
@@ -169,9 +224,17 @@ func (v *Viewer) Close() {
 	v.f.drop(v)
 }
 
-// drop removes a viewer and tells the worker when it was the last; f.mu held.
+// drop removes a viewer and tells the worker when it was the last, whose watchers go with it
+// (offline); f.mu held.
 func (f *Fleet) drop(v *Viewer) {
 	c := v.c
+	if v.watch {
+		if c.watchers[v] {
+			delete(c.watchers, v)
+			close(v.ch)
+		}
+		return
+	}
 	if !c.viewers[v] {
 		return
 	}
@@ -179,6 +242,10 @@ func (f *Fleet) drop(v *Viewer) {
 	close(v.ch)
 	if len(c.viewers) == 0 {
 		c.l.send(wire.Unwatch, c.pib, nil)
+		for w := range c.watchers {
+			w.code = StatusOffline
+			f.drop(w)
+		}
 	}
 }
 
@@ -281,6 +348,14 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 			if ours && f.OnWhere != nil {
 				f.OnWhere(pib, m.Where)
 			}
+		case wire.Still:
+			f.mu.Lock()
+			c := f.consoles[pib]
+			ours := c != nil && c.l == l
+			f.mu.Unlock()
+			if ours && f.OnStill != nil {
+				f.OnStill(pib, p)
+			}
 		case wire.Replay:
 			f.mu.Lock()
 			c := f.consoles[pib]
@@ -308,6 +383,21 @@ func (f *Fleet) broadcast(l *link, pib int64, m wire.Msg) {
 		case v.ch <- m:
 		default: // too far behind: a skipped delta would garble the screen, so drop it
 			f.drop(v)
+		}
+	}
+	if m.Kind != wire.Video {
+		return // watchers get frames only: no audio, no status
+	}
+	for w := range c.watchers {
+		if !w.keyed && (len(m.Payload) == 0 || m.Payload[0] != 1) {
+			continue // a delta before its first key frame would garble the screen
+		}
+		w.keyed = true
+		select {
+		case w.ch <- m:
+		default:
+			w.code = StatusOffline // ponytail: a slow watcher reconnects as if offline
+			f.drop(w)
 		}
 	}
 }

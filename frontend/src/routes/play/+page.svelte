@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import Badge from '#lib/Badge.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -30,6 +31,7 @@
 	import Composer from '#lib/Composer.svelte';
 	import Chat from '#lib/Chat.svelte';
 	import Bubbles from '#lib/Bubbles.svelte';
+	import Party from '#lib/Party.svelte';
 
 	let canvas: HTMLCanvasElement;
 	let status = $state<Status>('connecting');
@@ -481,25 +483,7 @@
 				<h2 id="party-h" class="card-title">Party</h2>
 				{#if run}<span class="muted small">{gameName[run.game]} · live from your game</span>{/if}
 			</div>
-			<ul class="party">
-				{#each progress?.party ?? [] as mon, i (i)}
-					{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
-					<li>
-						{#if mon.egg}
-							<span class="egg" aria-hidden="true"></span><b>Egg</b>
-						{:else}
-							{#key names[mon.dex - 1]}<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
-							<span class="mon">
-								<b>{names[mon.dex - 1] || `No. ${mon.dex}`}</b>
-								<small class="muted">Lv {mon.level}</small>
-								<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
-							</span>
-						{/if}
-					</li>
-				{:else}
-					<li class="muted none">{progress ? 'No Pokémon yet.' : 'Waiting for your game…'}</li>
-				{/each}
-			</ul>
+			<Party party={progress?.party ?? []} {names} empty={progress ? 'No Pokémon yet.' : 'Waiting for your game…'} />
 		</section>
 
 		<div
@@ -573,7 +557,7 @@
 				</div>
 				<ul class="earns">
 					{#each earns.lines as e (e.label)}
-						<li><span>{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>
+						<li><span>{#if e.badge}<Badge n={e.badge} size={16} /> {/if}{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>
 					{/each}
 					{#if earns.bonus}<li><span>{earns.bonus.label}: every point</span><b class="num ink" data-side={run.side}>{earns.bonus.mult}</b></li>{/if}
 				</ul>
@@ -1243,56 +1227,12 @@
 	.party-card h2 {
 		margin: 0;
 	}
-	.party {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 6px;
-	}
-	.party li {
-		min-height: 52px;
-		box-sizing: border-box;
-		padding: 4px 8px 4px 4px;
-		border-radius: 9px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 0.78rem;
-	}
-	.party li.none {
-		grid-column: 1 / -1;
-		justify-content: center;
-	}
-	.party img {
-		width: 40px;
-		height: 40px;
-		flex-shrink: 0;
-	}
 	.egg {
 		width: 22px;
 		height: 28px;
 		margin: 0 9px;
 		border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%;
 		background: #eee8d5;
-	}
-	.mon {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.mon b {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.mon small {
-		font-size: 0.7rem;
 	}
 	/* The Run card: the Score big, the title, this week, the next title. */
 	.run-rank {

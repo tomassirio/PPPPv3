@@ -82,18 +82,18 @@ export function holderChip(z: Pick<Zone, 'holder' | 'contested'>): { side: Side 
 
 const gyms = ['rustboro', 'dewford', 'mauville', 'lavaridge', 'petalburg', 'fortree', 'mossdeep', 'sootopolis']; // gen3.BadgeTown
 
-/** What earns points in a zone: base points per line (0: none here), and side's home bonus there (×1.15
+/** What earns points in a zone: base points per line (0: none here; badge: the gym's badge number), and side's home bonus there (×1.15
  * Magma on land, ×1.3 Aqua at sea), null when it does not apply. */
 export function earnsHere(
 	z: Pick<Zone, 'id' | 'name' | 'sea'>,
 	side: Side
-): { lines: { label: string; pts: number }[]; bonus: { label: string; mult: string } | null } {
+): { lines: { label: string; pts: number; badge?: number }[]; bonus: { label: string; mult: string } | null } {
 	const town = z.name.replace(/ (Town|City)$/, '');
 	const lines = [
 		{ label: 'A catch here', pts: 1 },
 		{ label: 'A trainer beaten here', pts: 2 },
 		gyms.includes(z.id)
-			? { label: `A badge (${town} Gym)`, pts: 10 }
+			? { label: `A badge (${town} Gym)`, pts: 10, badge: gyms.indexOf(z.id) + 1 }
 			: { label: z.id.startsWith('route-') ? 'A badge (no gym on a route)' : `A badge (${town} has no gym)`, pts: 0 }
 	];
 	const bonus =

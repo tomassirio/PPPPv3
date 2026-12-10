@@ -195,8 +195,23 @@ button:disabled {
 	color: var(--text);
 	background: transparent;
 }
+/* Tabs that are links (the Team page's Members | Watch) */
+.seg a {
+	min-height: 30px;
+	padding: 0 0.75rem;
+	border-radius: 7px;
+	display: inline-flex;
+	align-items: center;
+	color: var(--muted);
+	font-size: 0.8rem;
+	text-decoration: none;
+}
+.seg a:hover {
+	color: var(--text);
+}
 .seg button[aria-selected='true'],
-.seg button[aria-pressed='true'] {
+.seg button[aria-pressed='true'],
+.seg a[aria-current='page'] {
 	background: var(--panel);
 	color: var(--text);
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);

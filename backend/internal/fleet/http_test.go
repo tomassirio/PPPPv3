@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,9 +25,11 @@ import (
 func setup(t *testing.T) (*Fleet, string, Cart) {
 	f := New()
 	cart := Cart{RunID: 7, PibID: 3, Game: gen3.Emerald, ROM: []byte("rom"), SHA1: "sha"}
-	h := Handlers{F: f, Secret: "s3cret", CartOf: func(context.Context) (Cart, error) { return cart, nil }}
+	h := Handlers{F: f, Secret: "s3cret", CartOf: func(context.Context) (Cart, error) { return cart, nil },
+		MayWatch: func(_ context.Context, pib int64) (bool, bool, error) { return pib == 3 || pib == 5, pib == 5, nil }}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/play", h.Play)
+	mux.HandleFunc("GET /watch/{pib}", h.Watch)
 	mux.HandleFunc("/worker", h.Worker)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -494,4 +497,89 @@ func TestReplay(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no Replay")
 	}
+}
+
+// Watchers: refused unless MayWatch says so; never place, boot or keep a console; frames only, from
+// a key frame on; input ignored; gone when the player goes; spies gone at EndSpies.
+func TestWatch(t *testing.T) {
+	f, url, cart := setup(t)
+	stills := make(chan string, 1)
+	f.OnStill = func(pib int64, png []byte) { stills <- fmt.Sprint(pib, string(png)) }
+	w := linkWorker(t, f, url, 1)
+	w.SetReadLimit(1 << 20)
+
+	if _, resp, err := websocket.Dial(ctx(t), url+"/watch/4", nil); err == nil || resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("not yours: %v", err)
+	}
+	closed := func(ws *websocket.Conn, code websocket.StatusCode) {
+		t.Helper()
+		for {
+			if _, _, err := ws.Read(ctx(t)); err != nil {
+				if websocket.CloseStatus(err) != code {
+					t.Fatalf("closed with %v, want %d", err, code)
+				}
+				return
+			}
+		}
+	}
+	dial := func(pib string) *websocket.Conn {
+		t.Helper()
+		ws, _, err := websocket.Dial(ctx(t), url+"/watch/"+pib, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ws.CloseNow() })
+		return ws
+	}
+	closed(dial("3"), StatusOffline) // nobody plays it: offline, and the worker hears nothing (the next message is the player's Watch)
+	if f.Playing(3) {
+		t.Fatal("playing with no player")
+	}
+
+	p, _, err := websocket.Dial(ctx(t), url+"/play", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.CloseNow()
+	expect(t, w, wire.Watch)
+	if !f.Playing(3) {
+		t.Fatal("not playing with a player")
+	}
+	mate := dial("3")
+	expect(t, w, wire.KeyFrame) // the watcher starts from a whole frame
+	send(t, w, wire.Video, cart.PibID, []byte("\x00delta"))
+	send(t, w, wire.Audio, cart.PibID, []byte("pcm"))
+	send(t, w, wire.Video, cart.PibID, []byte("\x01key"))
+	for _, want := range []string{"V\x00delta", "Apcm", "V\x01key"} {
+		if _, b, err := p.Read(ctx(t)); err != nil || string(b) != want {
+			t.Fatalf("player got %q %v, want %q", b, err, want)
+		}
+	}
+	if _, b, err := mate.Read(ctx(t)); err != nil || string(b) != "V\x01key" {
+		t.Fatalf("watcher got %q %v: want the key frame only", b, err)
+	}
+	if err := mate.Write(ctx(t), websocket.MessageText, []byte(`{"b":"start","d":true}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	cart.PibID = 5 // the spy's target, played on the same worker
+	spyP, err := f.Watch(cart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, w, wire.Watch)
+	spy := dial("5")
+	expect(t, w, wire.KeyFrame) // no Press came before it: the watcher's input went nowhere
+	f.EndSpies()
+	closed(spy, StatusSpyOver)
+	spyP.Close()
+	expect(t, w, wire.Unwatch)
+
+	send(t, w, wire.Still, 3, []byte("PNG"))
+	if got := <-stills; got != "3PNG" {
+		t.Fatalf("still %q", got)
+	}
+	p.Close(websocket.StatusNormalClosure, "")
+	expect(t, w, wire.Unwatch) // watchers never kept it: the player was the last viewer
+	closed(mate, StatusOffline)
 }

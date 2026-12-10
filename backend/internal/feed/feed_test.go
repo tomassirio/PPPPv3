@@ -77,3 +77,34 @@ func TestRecordAndProgress(t *testing.T) {
 		t.Fatalf("no run = %d", w.Code)
 	}
 }
+
+// Played is the runs that reported since a time; Since a run's events of some kinds since a time.
+func TestPlayedAndSince(t *testing.T) {
+	ctx := context.Background()
+	db := testkit.Postgres(t)
+	var run int64
+	if err := db.QueryRow(ctx, `WITH p AS (INSERT INTO pibs (email, name) VALUES ('a@x.io', 'a') RETURNING id),
+		c AS (INSERT INTO cartridges (game, revision, sha1) VALUES ('emerald', '1.0', 'x') RETURNING id)
+		INSERT INTO runs (pib_id, cartridge_id, game, side) SELECT p.id, c.id, 'emerald', 'aqua' FROM p, c RETURNING id`).Scan(&run); err != nil {
+		t.Fatal(err)
+	}
+	s := feed.New(db)
+	start := time.Now().Add(-time.Second)
+	if err := s.Record(ctx, run, gen3.Snapshot{}, []gen3.Event{{Kind: "badge", Data: map[string]any{"badge": 1}},
+		{Kind: "catch", Data: map[string]any{"dex": 25}}, {Kind: "seen", Data: map[string]any{"dex": 26}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Played(ctx, start); err != nil || len(got) != 1 || got[0] != run {
+		t.Fatalf("played = %v %v", got, err)
+	}
+	if got, err := s.Played(ctx, time.Now().Add(time.Minute)); err != nil || len(got) != 0 {
+		t.Fatalf("played later = %v %v", got, err)
+	}
+	ev, err := s.Since(ctx, run, start, "badge", "catch")
+	if err != nil || len(ev) != 2 || ev[0].Kind != "badge" || ev[1].Kind != "catch" {
+		t.Fatalf("since = %+v %v", ev, err)
+	}
+	if ev, err := s.Since(ctx, run, time.Now().Add(time.Minute), "badge"); err != nil || len(ev) != 0 {
+		t.Fatalf("since later = %+v %v", ev, err)
+	}
+}

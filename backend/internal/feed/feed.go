@@ -79,6 +79,28 @@ func (s *Service) Events(ctx context.Context, runID int64) ([]gen3.Event, error)
 	})
 }
 
+// Since is a run's events of the given kinds at or after t, oldest first (team watch: today's).
+func (s *Service) Since(ctx context.Context, runID int64, t time.Time, kinds ...string) ([]gen3.Event, error) {
+	rows, err := s.db.Query(ctx, "SELECT kind, payload FROM game_events WHERE run_id = $1 AND at >= $2 AND kind = ANY($3) ORDER BY at, id",
+		runID, t, kinds)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (gen3.Event, error) {
+		var e gen3.Event
+		return e, r.Scan(&e.Kind, &e.Data)
+	})
+}
+
+// Played is every run whose game reported at or after t (a running console reports every 30 s).
+func (s *Service) Played(ctx context.Context, t time.Time) ([]int64, error) {
+	rows, err := s.db.Query(ctx, "SELECT run_id FROM progress WHERE updated_at >= $1 ORDER BY run_id", t)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
 // Count is how many events of kind a run had (achievements: blackouts).
 func (s *Service) Count(ctx context.Context, runID int64, kind string) (int, error) {
 	var n int

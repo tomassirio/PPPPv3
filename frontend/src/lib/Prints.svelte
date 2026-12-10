@@ -3,7 +3,7 @@
 	// hour, in their side's colour, turned the way they went, fading from 0.6 to 0.1. Under the stains,
 	// no motion. Drawn as small CSS shapes in GBA pixels on the 240x160 screen; nothing is measured in JS.
 	import { live } from '#lib/live.svelte.ts';
-	import { tileAt } from '#lib/ground.ts';
+	import { camOn, tileAt } from '#lib/ground.ts';
 	import { printOpacity, STEPS_WINDOW, turn } from '#lib/marks.ts';
 	import { SCREEN_H, SCREEN_W } from '#lib/ghosts.ts';
 
@@ -13,10 +13,10 @@
 		return () => clearInterval(t);
 	});
 	const prints = $derived.by(() => {
-		const you = live.here?.you;
-		if (!you?.ow) return [];
+		const cam = camOn(live.cam, live.here);
+		if (!cam) return [];
 		return (live.ground.steps ?? []).flatMap((s) => {
-			const at = tileAt(s.x - you.x, s.y - you.y);
+			const at = tileAt(s.x, s.y, cam);
 			const o = printOpacity(now - s.at, STEPS_WINDOW);
 			return at && o > 0 ? [{ s, at, o }] : [];
 		});

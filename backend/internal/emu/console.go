@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 )
 
@@ -67,6 +68,7 @@ func Run(conn io.ReadWriteCloser) error {
 		}
 	}()
 
+	game, known := gen3.Identify(boot[0])
 	enc := NewEncoder()
 	audio := make([]int16, 2048)
 	pcm := make([]byte, 0, 4096)
@@ -154,7 +156,11 @@ func Run(conn io.ReadWriteCloser) error {
 		}
 		// Audio is drained every frame so it cannot pile up, but only the last frame's is sent.
 		// ponytail: fast-forward audio is the last frame only (choppy); resample it if players mind.
+		var cam []byte
 		for i := 0; i < n; i++ {
+			if i == n-1 { // the frame about to run shows the camera the last one left
+				cam = camera(core, game, known)
+			}
 			core.RunFrame()
 			if frames++; frames%ReplayEvery == 0 && !building {
 				ring.Add(core.Pixels())
@@ -164,7 +170,7 @@ func Run(conn io.ReadWriteCloser) error {
 				pcm = binary.LittleEndian.AppendUint16(pcm, uint16(s))
 			}
 		}
-		if v := enc.Encode(core.Pixels(), key); v != nil {
+		if v := enc.Encode(core.Pixels(), cam, key); v != nil {
 			if err := wire.Write(w, wire.Video, v); err != nil {
 				return err
 			}
@@ -180,4 +186,16 @@ func Run(conn io.ReadWriteCloser) error {
 			return err
 		}
 	}
+}
+
+// camera is the Video payload's camera (camBytes) as RAM holds it now: the overworld's next frame
+// draws it. A game gen3 does not know has none.
+//
+// ponytail: four Peeks a frame (five on Emerald) on the Pi's console loop, cheap next to the encode; a cached
+// SaveBlock1 pointer saves one if it ever shows.
+func camera(core *Core, r gen3.ROM, known bool) []byte {
+	if !known {
+		return camBytes(gen3.Camera{}, false)
+	}
+	return camBytes(gen3.ReadCamera(r, core.Peek))
 }

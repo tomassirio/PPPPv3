@@ -1,8 +1,8 @@
 // node --test (npm test): the scoreboard's and trainer card's pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advice, badgeList, bars, byDay, gapAbove, nextTitle, sourceLabel, tierColour, whereLine } from './score.ts';
-import type { ScoreRow } from './api.ts';
+import { achievementGroups, advice, badgeList, bars, byDay, gapAbove, nextTitle, progressOf, rarest, sourceLabel, tierColour, whereLine } from './score.ts';
+import type { Achievement, AchievementTier, ScoreRow } from './api.ts';
 
 test('bars: each part as its share of 1000, clamped to its maximum', () => {
 	const b = bars({ story: 200, pokedex: 100, team: 0, keyItems: 50, side: 999, rarities: 25 });
@@ -64,4 +64,27 @@ test('byDay: today, yesterday, then the date; totals per day', () => {
 		now
 	);
 	assert.deepEqual(days.map((d) => [d.label, d.total, d.items.length]), [['Today', 52, 2], ['Yesterday', 50, 1], ['Sun 6 Dec', 30, 1]]);
+});
+
+test('achievements: grouped in order, the rarest three unlocked, progress on locked ones', () => {
+	const a = (id: string, tier: AchievementTier, group: Achievement['group'], at: string | null, pibs: number, have = 0, goal = 1): Achievement => ({
+		id, name: id, hint: '', tier, group, goal, have, at, pibs
+	});
+	const list = [
+		a('badge1', 'bronze', 'Journey', '2026-12-09T10:00:00Z', 9),
+		a('champion', 'gold', 'Journey', '2026-12-10T10:00:00Z', 3),
+		a('own100', 'silver', 'Collector', null, 0, 63, 100),
+		a('shiny', 'gold', 'Collector', '2026-12-10T11:00:00Z', 1),
+		a('zone1', 'bronze', 'Turf', '2026-12-10T11:00:00Z', 2),
+		a('streak7', 'silver', 'Habits', '2026-12-10T11:00:00Z', 4)
+	];
+	assert.deepEqual(
+		achievementGroups(list).map((g) => [g.group, g.items.map((x) => x.id), g.got]),
+		[['Journey', ['badge1', 'champion'], 2], ['Collector', ['own100', 'shiny'], 1], ['Turf', ['zone1'], 1], ['Habits', ['streak7'], 1]]
+	);
+	assert.deepEqual(rarest(list).map((x) => x.id), ['shiny', 'champion', 'streak7']);
+	assert.equal(progressOf(list[2]), '63/100');
+	assert.equal(progressOf(list[1]), '');
+	assert.equal(progressOf(a('shiny', 'gold', 'Collector', null, 0)), '');
+	assert.equal(sourceLabel('achievement'), 'Achievement');
 });

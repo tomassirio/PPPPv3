@@ -42,9 +42,13 @@ export function ago(at: string, now: number): string {
 }
 
 /** Where an alert leads: a DM to its conversation, a mention to its line (a nearby line is never read
- * back: to the team tab), a flip to its zone; null when its ref cannot say (stains, older alerts). */
+ * back: to the team tab), a flip to its zone, an achievement to the trainer card; null when its ref cannot say (stains, older alerts). */
 export function alertHref(a: Pick<Alert, 'kind' | 'ref'>): string | null {
 	if (a.kind === 'flip') return a.ref ? `/turf/${a.ref}` : null;
+	if (a.kind === 'achievement') {
+		const pib = /^(\d+):/.exec(a.ref)?.[1];
+		return pib ? `/trainer/${pib}#achievements` : null;
+	}
 	const m = /^(team|all|say|dm):(\d+)$/.exec(a.ref);
 	if (!m || (a.kind === 'dm') !== (m[1] === 'dm')) return null;
 	if (m[1] === 'dm') return `/play?chat=dm&with=${m[2]}`;
@@ -61,6 +65,7 @@ export function card(a: Pick<Alert, 'kind' | 'text' | 'ref'>): Card {
 	if (a.kind === 'flip') {
 		return { title: a.text, line: 'Your side held it until the tick.', action: href ? 'Open zone' : '', href, side: sideOf[a.text.split(' ')[0]] };
 	}
+	if (a.kind === 'achievement') return { title: a.text, line: 'Your trainer card has it.', action: href ? 'Open card' : '', href };
 	const i = a.text.indexOf(': ');
 	if ((a.kind === 'dm' || a.kind === 'mention') && i > 0) {
 		const who = a.text.slice(0, i);

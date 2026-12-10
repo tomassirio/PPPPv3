@@ -1,6 +1,6 @@
 // The scoreboard's and trainer card's pure logic: tier colours, the Score's parts as a bar, where
 // a Pib is, and what each Points source is called.
-import type { Award, Parts, ScoreRow, ScoreSort, Tier } from './api.ts';
+import type { Achievement, AchievementTier, Award, Parts, ScoreRow, ScoreSort, Tier } from './api.ts';
 import { ago } from './alerts.ts';
 
 /** A species tier's colour (the canvas's ProfileDesk; S+, M, S and E added in its scale). */
@@ -65,7 +65,8 @@ const labels: Record<string, string> = {
 	frontier: 'Frontier symbol',
 	base: 'Set up a secret base',
 	plant: 'Planted a berry',
-	pick: 'Picked berries'
+	pick: 'Picked berries',
+	achievement: 'Achievement'
 };
 
 /** What a Points source is called on the card; an unknown one (a later item's) shows as is. */
@@ -151,3 +152,29 @@ export function byDay(awards: Award[], now: number) {
 	}
 	return out;
 }
+
+/** An achievement tier's colour. */
+export const achievementColour: Record<AchievementTier, string> = { gold: '#F2C94C', silver: '#C9CED8', bronze: '#D69560' };
+
+const groupOrder: Achievement['group'][] = ['Journey', 'Collector', 'Battler', 'Turf', 'Habits'];
+
+/** Achievements by group, in the card's order, each with how many are unlocked. */
+export const achievementGroups = (list: Achievement[]) =>
+	groupOrder
+		.map((group) => {
+			const items = list.filter((a) => a.group === group);
+			return { group, items, got: items.filter((a) => a.at).length };
+		})
+		.filter((g) => g.items.length > 0);
+
+const tierRank: Record<AchievementTier, number> = { gold: 0, silver: 1, bronze: 2 };
+
+/** The n rarest unlocked: gold before silver before bronze, then the fewest Pibs. */
+export const rarest = (list: Achievement[], n = 3) =>
+	list
+		.filter((a) => a.at)
+		.sort((a, b) => tierRank[a.tier] - tierRank[b.tier] || a.pibs - b.pibs)
+		.slice(0, n);
+
+/** A locked achievement's progress, "63/100"; '' for an unlocked or a yes/no one. */
+export const progressOf = (a: Achievement) => (a.at || a.goal <= 1 ? '' : `${a.have}/${a.goal}`);

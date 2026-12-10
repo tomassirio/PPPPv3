@@ -48,7 +48,7 @@ func unlockAlert(e score.Entry) string {
 func unlocks(ps *pibs.Service, as *alerts.Service, cs *chat.Service) func(context.Context, int64, []score.Entry) {
 	return func(ctx context.Context, pib int64, es []score.Entry) {
 		for _, e := range es {
-			if _, err := as.Add(ctx, pib, alerts.Achieve, unlockAlert(e), e.ID); err != nil {
+			if _, err := as.Add(ctx, pib, alerts.Achieve, unlockAlert(e), fmt.Sprintf("%d:%s", pib, e.ID)); err != nil {
 				slog.Error("achievement alert", "pib", pib, "id", e.ID, "err", err)
 			}
 			if e.Tier != "gold" {

@@ -7,7 +7,7 @@
 	import { gameName, initials, sideName } from '#lib/names.ts';
 	import Empty from '#lib/Empty.svelte';
 	import { icons } from '#lib/icons.ts';
-	import { advice, badgeList, bars, byDay, nextTitle, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
+	import { achievementColour, achievementGroups, advice, badgeList, bars, byDay, nextTitle, progressOf, rarest, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
 
 	let card = $state<brain.TrainerCard | null>(null);
 	let error = $state<{ status: number; message: string } | null>(null);
@@ -15,6 +15,7 @@
 	let more = $state(false);
 	let loading = $state(false);
 	let tab = $state<'party' | 'badges'>('party');
+	let achs = $state<brain.Achievement[]>([]);
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 	const now = Date.now();
@@ -24,6 +25,8 @@
 		const pib = Number(page.params.pib);
 		card = null;
 		error = null;
+		achs = [];
+		brain.achievements(pib).then((a) => (achs = a), () => {}); // the card stands without them
 		brain.trainer(pib).then(
 			(c) => {
 				card = c;
@@ -47,6 +50,7 @@
 			loading = false;
 		}
 	}
+	const day = (at: string) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' });
 	const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 </script>
 
@@ -70,6 +74,11 @@
 					<p>{sideName[c.side]} · {gameName[c.game]} · #{c.rank}</p>
 					<p>{c.title} · grade {c.grade}</p>
 					<small class="muted">{whereLine(c.where, now)}</small>
+					{#if rarest(achs).length}
+						<ul class="pills" aria-label="Rarest achievements">
+							{#each rarest(achs) as a (a.id)}<li style:--tier={achievementColour[a.tier]} title={a.hint}>{a.name}</li>{/each}
+						</ul>
+					{/if}
 				</div>
 				<div class="total">
 					<span><b class="num">{c.score}</b><small class="muted"> / 1000</small></span>
@@ -151,6 +160,33 @@
 					{#if error}<p class="down" role="alert">{error.message}</p>{/if}
 				</section>
 			</div>
+
+			{#if achs.length}
+				{@const got = achs.filter((a) => a.at).length}
+				<section class="win achs" id="achievements">
+					<h2>Achievements <small class="label">{got} OF {achs.length}</small></h2>
+					{#each achievementGroups(achs) as g (g.group)}
+						<h3 class="label">{g.group.toUpperCase()} <span class="muted">{g.got}/{g.items.length}</span></h3>
+						<ul class="ach-grid">
+							{#each g.items as a (a.id)}
+								{@const p = progressOf(a)}
+								<li class:got={a.at} style:--tier={achievementColour[a.tier]}>
+									<span class="medal" aria-hidden="true">★</span>
+									<span class="ach-text">
+										<b>{a.name}</b>
+										<small class="muted">{a.hint}</small>
+										<small class="muted">
+											{#if a.at}{a.tier} · {day(a.at)}{:else}{a.tier}{#if p} · {p}{/if}{/if} · {a.pibs} {a.pibs === 1 ? 'Pib' : 'Pibs'}
+										</small>
+										{#if p}<span class="bar" aria-hidden="true"><i style:width="{(100 * a.have) / a.goal}%"></i></span>{/if}
+									</span>
+									<span class="sr">{a.at ? ', unlocked' : ', locked'}</span>
+								</li>
+							{/each}
+						</ul>
+					{/each}
+				</section>
+			{/if}
 		</div>
 	{/if}
 </main>
@@ -382,6 +418,83 @@
 	}
 	.older {
 		margin-top: 0.75rem;
+	}
+	.pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin-top: 0.35rem;
+	}
+	.pills li {
+		padding: 0.1rem 0.6rem;
+		border-radius: 999px;
+		border: 1px solid var(--tier);
+		color: var(--tier);
+		font-size: 0.78rem;
+		font-weight: 600;
+	}
+	.achs h3 {
+		margin-top: 1rem;
+	}
+	.achs h3:first-of-type {
+		margin-top: 0;
+	}
+	.ach-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+		gap: 0.6rem;
+	}
+	.ach-grid li {
+		display: flex;
+		gap: 0.65rem;
+		align-items: flex-start;
+		padding: 0.65rem 0.75rem;
+		border-radius: 10px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+	}
+	.ach-grid li.got {
+		border-color: var(--tier);
+	}
+	.ach-grid .medal {
+		flex: none;
+		width: 32px;
+		height: 32px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: var(--surface);
+		color: var(--muted);
+	}
+	.ach-grid .got .medal {
+		background: var(--tier);
+		color: var(--bg);
+	}
+	.ach-grid li:not(.got) b {
+		color: var(--text-2);
+	}
+	.ach-text {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.ach-text small:last-of-type {
+		text-transform: capitalize;
+		font-size: 0.75rem;
+	}
+	.bar {
+		height: 4px;
+		margin-top: 4px;
+		border-radius: 999px;
+		background: var(--surface);
+		overflow: hidden;
+	}
+	.bar i {
+		display: block;
+		height: 100%;
+		background: var(--text-2);
 	}
 	@media (max-width: 1100px) {
 		.cols {

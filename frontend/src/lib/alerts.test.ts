@@ -46,6 +46,9 @@ test('card: an alert as a title, one line and one action', () => {
 	const stain = card({ kind: 'stain', text: 'JO reacted 👍 where you blacked out', ref: '9' });
 	assert.deepEqual(stain, { title: 'JO reacted 👍 where you blacked out', line: '', action: '', href: null });
 	assert.equal(card({ kind: 'dm', text: 'hi', ref: '42' }).action, ''); // an old alert: nowhere to go
+	assert.deepEqual(card({ kind: 'achievement', text: 'Champion unlocked · +40 points', ref: '7:champion' }), {
+		title: 'Champion unlocked · +40 points', line: 'Your trainer card has it.', action: 'Open card', href: '/trainer/7#achievements'
+	});
 });
 
 test('group: Now, Today, Earlier', () => {
@@ -84,6 +87,8 @@ test('alertHref', () => {
 	assert.equal(href('mention', 'dm:7'), null);
 	assert.equal(href('dm', 'team:42'), null);
 	assert.equal(href('stain', '9'), null);
+	assert.equal(href('achievement', '7:champion'), '/trainer/7#achievements');
+	assert.equal(href('achievement', 'champion'), null);
 });
 
 test('giftCard: on its way, landed, PC full', () => {

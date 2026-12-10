@@ -53,7 +53,7 @@ func TestGhosts(t *testing.T) {
 	s.Playing(3, Who{"LU", "aqua", gen3.Sapphire})
 
 	s.move(1, route101, now)
-	if h := o.last(t, 1); h.T != "here" || h.Map != "MAP_ROUTE101" || len(h.Pibs) != 0 || h.You != (You{5, 7, true, true}) {
+	if h := o.last(t, 1); h.T != "here" || h.Map != "MAP_ROUTE101" || len(h.Pibs) != 0 || h.You != (You{5, 7, true, true, 0, 16}) {
 		t.Fatalf("alone: %+v", h)
 	}
 	jo := route101

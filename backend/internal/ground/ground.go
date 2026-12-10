@@ -38,12 +38,15 @@ type Ghost struct {
 	Y      int16     `json:"y"`
 }
 
-// You is where you stand, for your own overlay.
+// You is where you stand, for your own overlay. Group and Num are the map's, to match the camera
+// each video frame carries (emu.CamLen) against this map's ground.
 type You struct {
-	X    int16 `json:"x"`
-	Y    int16 `json:"y"`
-	OW   bool  `json:"ow"`
-	Free bool  `json:"free"`
+	X     int16 `json:"x"`
+	Y     int16 `json:"y"`
+	OW    bool  `json:"ow"`
+	Free  bool  `json:"free"`
+	Group int8  `json:"group"`
+	Num   int8  `json:"num"`
 }
 
 // Here is the live socket's "here": who is on your map. Map is "" on a map with no key.
@@ -200,7 +203,7 @@ func (s *Service) push(key string) {
 // here builds pib's "here"; s.mu held, pib has a spot.
 func (s *Service) here(pib int64) Here {
 	me := s.at[pib]
-	h := Here{T: "here", Map: me.key, You: You{me.w.X, me.w.Y, me.w.OW, me.w.Free}, Pibs: []Ghost{}}
+	h := Here{T: "here", Map: me.key, You: You{me.w.X, me.w.Y, me.w.OW, me.w.Free, me.w.Group, me.w.Num}, Pibs: []Ghost{}}
 	if me.key == "" {
 		return h
 	}

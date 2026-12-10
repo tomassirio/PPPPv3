@@ -1,8 +1,22 @@
-// Decodes the console's frames (backend/internal/emu/encode.go): [key flag] + raw deflate of the
-// RGB555 XOR against the previous frame (against black on a key frame).
+// Decodes the console's frames (backend/internal/emu/encode.go): [key flag] + the camera + raw
+// deflate of the RGB555 XOR against the previous frame (against black on a key frame).
 
 export const W = 240;
 export const H = 160;
+
+/** The camera's bytes in a frame, after the key flag (emu.CamLen). */
+export const CAM_LEN = 10;
+/** What of the map a frame shows (gen3.Camera): map group and number, the camera's tile, and how
+ * far right and down of that tile the picture is, in GBA pixels (mid-step, a screen shake). */
+export type Cam = { group: number; num: number; x: number; y: number; dx: number; dy: number };
+
+/** The camera frame msg shows; null off the overworld (map group -1). */
+export function camOf(msg: Uint8Array): Cam | null {
+	const v = new DataView(msg.buffer, msg.byteOffset + 1, CAM_LEN);
+	const group = v.getInt8(0);
+	if (group < 0) return null;
+	return { group, num: v.getInt8(1), x: v.getInt16(2, true), y: v.getInt16(4, true), dx: v.getInt16(6, true), dy: v.getInt16(8, true) };
+}
 
 export class Frames {
 	private screen = new Uint16Array(W * H);
@@ -10,7 +24,7 @@ export class Frames {
 
 	/** Applies one frame and returns the picture. Frames must be applied in the order they came. */
 	async apply(msg: Uint8Array): Promise<Uint8ClampedArray> {
-		const raw = new Uint16Array(await inflate(msg.subarray(1)));
+		const raw = new Uint16Array(await inflate(msg.subarray(1 + CAM_LEN)));
 		if (msg[0] === 1) this.screen.fill(0);
 		const s = this.screen;
 		const px = this.rgba;

@@ -3,12 +3,23 @@
 // (notes here, stains in social plan 5). Pure, so node --test checks it.
 import { ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from './ghosts.ts';
 import type { Ground, Here } from './api.ts';
+import type { Cam } from './screen.ts';
 
-/** The top-left of the tile dx, dy tiles from yours, in GBA pixels; null when off screen. */
-export function tileAt(dx: number, dy: number): { x: number; y: number } | null {
-	const x = ME_X + dx * TILE;
-	const y = ME_Y + dy * TILE;
-	return x + TILE > 0 && x < SCREEN_W && y + TILE > 0 && y < SCREEN_H ? { x, y } : null;
+/** The camera to draw here's ground with: the frame's on screen, while it shows here's map. The
+ * layers follow it, not here.you, which comes 4 times a second and leads the picture mid-step. */
+export const camOn = (cam: Cam | null, here: Here | null): Cam | null =>
+	cam && here && cam.group === here.you.group && cam.num === here.you.num ? cam : null;
+
+/** How far the picture under cam is from the map's origin, in GBA pixels: a layer drawn in map
+ * pixels (tile x at ME_X + x * TILE) and shifted back by this sits on the picture. */
+export const camShift = (cam: Cam) => ({ x: cam.x * TILE + cam.dx, y: cam.y * TILE + cam.dy });
+
+/** The top-left of map tile x, y on the picture under cam, in GBA pixels; null when off screen. */
+export function tileAt(x: number, y: number, cam: Cam): { x: number; y: number } | null {
+	const s = camShift(cam);
+	const sx = ME_X + x * TILE - s.x;
+	const sy = ME_Y + y * TILE - s.y;
+	return sx + TILE > 0 && sx < SCREEN_W && sy + TILE > 0 && sy < SCREEN_H ? { x: sx, y: sy } : null;
 }
 
 /** What of list lies on the tile you stand on. */

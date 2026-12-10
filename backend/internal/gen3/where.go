@@ -110,3 +110,72 @@ func gaitOf(flags, acro, speed uint8) Gait {
 	}
 	return GaitWalk
 }
+
+// RAM the camera read needs, from pret's .sym files (every R/S revision agrees).
+const (
+	rsCamera, eCamera = 0x03004880, 0x03005DD0 // gFieldCamera: curMovementOffsetX, Y (s32) at +0x10
+	rsPan, ePan       = 0x03000598, 0x03000E28 // sHorizontalCameraPan, sVerticalCameraPan (s16 each)
+	panY              = 32                     // sVerticalCameraPan at rest (InstallCameraPanAheadCallback)
+)
+
+// Camera is the map spot the picture shows. SaveBlock1.pos moves at the start of a step and the
+// screen then scrolls over the step's frames (src/field_camera.c, CameraUpdate), so pos alone leads
+// the picture by up to 15 px; DX, DY put it back.
+type Camera struct {
+	Group, Num int8
+	X, Y       int16 // SaveBlock1.pos: the camera's tile, the one ME_X, ME_Y show at rest
+	// DX, DY: how far right and down of pos's tile the picture is, in pixels: the step still to
+	// scroll (-15..15), plus the pan of a screen shake.
+	DX, DY int16
+}
+
+// ReadCamera reads where the camera is now. The picture of the next frame shows this: the game
+// writes the scroll registers in VBlank from what this frame computed (TestCameraFollowsPicture).
+// ok is false off the overworld or before Emerald's SaveBlock1 pointer is set. Unlike ReadWhere it
+// has no torn-read check: it runs between two frames, in the console process.
+func ReadCamera(r ROM, read func(addr, n uint32) []byte) (Camera, bool) {
+	le := binary.LittleEndian
+	save1, main, cam, pan := uint32(rsSave1), uint32(rsMain), uint32(rsCamera), uint32(rsPan)
+	if r.Game == Emerald {
+		p := read(eSave1, 4)
+		if len(p) != 4 {
+			return Camera{}, false
+		}
+		save1, main, cam, pan = le.Uint32(p), eMain, eCamera, ePan
+		if !inEWRAM(save1, save1Len) {
+			return Camera{}, false
+		}
+	}
+	if b := read(main+4, 4); len(b) != 4 || le.Uint32(b)&^1 != r.overworld {
+		return Camera{}, false
+	}
+	var c Camera
+	b := read(save1, 6)
+	if len(b) != 6 {
+		return Camera{}, false
+	}
+	c.X, c.Y, c.Group, c.Num = int16(le.Uint16(b)), int16(le.Uint16(b[2:])), int8(b[4]), int8(b[5])
+	if b = read(cam+0x10, 8); len(b) != 8 {
+		return Camera{}, false
+	}
+	c.DX, c.DY = behind(int32(le.Uint32(b))), behind(int32(le.Uint32(b[4:])))
+	if b = read(pan, 4); len(b) != 4 {
+		return Camera{}, false
+	}
+	c.DX += int16(le.Uint16(b))
+	c.DY += int16(le.Uint16(b[2:])) - panY
+	return c, true
+}
+
+// behind is how far the picture is from pos's tile along one axis, from the camera's offset into
+// the step (curMovementOffset, -15..15): pos moved a whole tile when the step began, the picture
+// only cur pixels of it.
+func behind(cur int32) int16 {
+	switch {
+	case cur > 0:
+		return int16(cur - 16)
+	case cur < 0:
+		return int16(cur + 16)
+	}
+	return 0
+}

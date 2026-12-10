@@ -6,7 +6,8 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { live } from '#lib/live.svelte.ts';
 	import { spriteSheet, type Ghost } from '#lib/api.ts';
-	import { facingOf, frameOf, place, SCREEN_H, SCREEN_W, type Facing, type Spot } from '#lib/ghosts.ts';
+	import { camOn, camShift } from '#lib/ground.ts';
+	import { facingOf, frameOf, ME_X, ME_Y, place, SCREEN_H, SCREEN_W, TILE, type Facing, type Spot } from '#lib/ghosts.ts';
 
 	type Walk = { x: number; y: number; facing: Facing; step: number; walking: boolean };
 	let walks = $state<Record<number, Walk>>({});
@@ -40,12 +41,12 @@
 	onDestroy(() => timers.forEach(clearTimeout));
 
 	// Your own overlay hides while the overworld is not running (a battle, a menu screen).
+	const cam = $derived(camOn(live.cam, live.here));
 	function shown(): { g: Ghost; spot: Spot; frame: number; flip: boolean }[] {
 		const here = live.here;
-		if (!here?.you.ow) return [];
-		const me = here.you;
+		if (!here || !cam) return [];
 		return here.pibs.flatMap((g) => {
-			const spot = place(g.x - me.x, g.y - me.y);
+			const spot = place(g.x - cam.x, g.y - cam.y);
 			const w = walks[g.pib];
 			return spot ? [{ g, spot, ...frameOf(w?.facing ?? 'down', (w?.walking ?? false) && !prefersReducedMotion.current, w?.step ?? 0) }] : [];
 		});
@@ -53,21 +54,29 @@
 	const ghosts = $derived(shown());
 	const left = (x: number) => `${(x / SCREEN_W) * 100}%`;
 	const top = (y: number) => `${(y / SCREEN_H) * 100}%`;
+	// On screen, a ghost sits in map pixels in .world, which the frame's camera shifts with no delay:
+	// the ghost's own 200 ms walk between its reads never smears the picture's scroll.
+	const shift = $derived(cam ? camShift(cam) : { x: 0, y: 0 });
 </script>
 
 <div class="ghosts" aria-hidden="true">
+	<div class="world" style:translate="{left(-shift.x)} {top(-shift.y)}">
+		{#each ghosts as s (s.g.pib)}
+			{#if s.spot.on}
+				<div class="ghost" data-side={s.g.side} style:left={left(ME_X + s.g.x * TILE)} style:top={top(ME_Y + (s.g.y - 1) * TILE)}>
+					<span
+						class="sprite"
+						class:flip={s.flip}
+						style:background-image="url({spriteSheet(s.g.game, s.g.gender)})"
+						style:background-position="{(s.frame / 8) * 100}% 0"
+					></span>
+					<span class="tag">{s.g.handle}</span>
+				</div>
+			{/if}
+		{/each}
+	</div>
 	{#each ghosts as s (s.g.pib)}
-		{#if s.spot.on}
-			<div class="ghost" data-side={s.g.side} style:left={left(s.spot.x)} style:top={top(s.spot.y)}>
-				<span
-					class="sprite"
-					class:flip={s.flip}
-					style:background-image="url({spriteSheet(s.g.game, s.g.gender)})"
-					style:background-position="{(s.frame / 8) * 100}% 0"
-				></span>
-				<span class="tag">{s.g.handle}</span>
-			</div>
-		{:else}
+		{#if !s.spot.on}
 			<div class="pin" data-side={s.g.side} style:left={left(s.spot.x)} style:top={top(s.spot.y)}>
 				<span class="arrow" style:rotate="{s.spot.angle}deg"></span>
 				<span class="tag">{s.g.handle}</span>
@@ -86,6 +95,10 @@
 		overflow: hidden;
 		border-radius: 4px;
 		pointer-events: none;
+	}
+	.world {
+		position: absolute;
+		inset: 0;
 	}
 	.ghost {
 		position: absolute;

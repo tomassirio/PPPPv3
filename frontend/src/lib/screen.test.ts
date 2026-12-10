@@ -2,10 +2,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
-import { Frames, W, H, STALE_MS, streamBadge } from './screen.ts';
+import { camOf, Frames, W, H, STALE_MS, streamBadge } from './screen.ts';
 
+// The camera bytes TestEncoder pins: map 0.9, tile (12, -1), the picture 15 px left of it, 3 down.
+const cam = [0, 9, 12, 0, 0xff, 0xff, 0xf1, 0xff, 3, 0];
 const frame = (key: boolean, xor: Uint16Array) =>
-	new Uint8Array([key ? 1 : 0, ...deflateRawSync(new Uint8Array(xor.buffer))]);
+	new Uint8Array([key ? 1 : 0, ...cam, ...deflateRawSync(new Uint8Array(xor.buffer))]);
+
+test('the camera a frame shows', () => {
+	assert.deepEqual(camOf(frame(false, new Uint16Array(1))), { group: 0, num: 9, x: 12, y: -1, dx: -15, dy: 3 });
+	assert.equal(camOf(new Uint8Array([0, 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0])), null); // off the overworld
+});
 
 test('key frame, then a delta', async () => {
 	const f = new Frames();

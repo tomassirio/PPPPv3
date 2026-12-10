@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
 	import { playSocket, today as fetchToday, type Today, type Side } from '#lib/api.ts';
-	import { Frames, W, H, streamBadge, type Status } from '#lib/screen.ts';
+	import { camOf, CAM_LEN, Frames, W, H, streamBadge, type Status } from '#lib/screen.ts';
 	import { tintOf } from '#lib/tint.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
@@ -179,6 +179,7 @@
 		const image = ctx.createImageData(W, H);
 		const frames = new Frames();
 		let chain = Promise.resolve(); // frames are deltas: decode strictly in order
+		let camKey = ''; // the last frame's camera bytes: live.cam changes only when they do
 		status = 'connecting';
 		tint = null;
 		ws = playSocket();
@@ -207,11 +208,17 @@
 			if (quiet) quiet = 0;
 			if (msg[0] === 0x56 /* V */) {
 				status = 'playing';
+				const v = msg.subarray(1);
 				chain = chain
-					.then(() => frames.apply(msg.subarray(1)))
+					.then(() => frames.apply(v))
 					.then((px) => {
 						image.data.set(px);
 						ctx.putImageData(image, 0, 0);
+						const k = v.subarray(1, 1 + CAM_LEN).join();
+						if (k !== camKey) {
+							camKey = k;
+							live.cam = camOf(v); // with the picture: the ground layers redraw in the same paint
+						}
 					});
 			} else if (msg[0] === 0x41 /* A */) {
 				speaker.push(e.data.slice(1));
@@ -219,6 +226,7 @@
 		};
 		ws.onclose = (e) => {
 			fast = false;
+			live.cam = null;
 			status = 'closed';
 			closed =
 				e.code === 1006

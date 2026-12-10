@@ -13,7 +13,9 @@ import (
 
 // TestWhere reads the player from a real game: standing free in the overworld on the map gen3.Read
 // sees, a step moves pos one tile the way it went, the start menu holds the player. It checks
-// CB2_Overworld, sLockFieldControls, gPlayerAvatar and SaveBlock1.pos on real ROMs. Needs
+// CB2_Overworld, sLockFieldControls, gPlayerAvatar and SaveBlock1.pos on real ROMs. On every frame
+// the camera (gen3.ReadCamera, read before the frame runs, as Run sends it) is where the picture
+// scrolled to, pixel for pixel, mid-step too: pos alone leads the picture by up to 15 px. Needs
 // "<rom>.sav" (a game saved in the overworld) next to a ROM in $PPPP_TEST_ROMS; others are skipped.
 func TestWhere(t *testing.T) {
 	paths, _ := filepath.Glob(filepath.Join(os.Getenv("PPPP_TEST_ROMS"), "*.gba"))
@@ -56,10 +58,42 @@ func TestWhere(t *testing.T) {
 				}
 				return w
 			}
+			// The picture's own scroll, measured from its pixels, against the camera sent with it.
+			var (
+				measure  bool // after the fade-in: a fade's colours can pass for a scroll
+				prev     []uint32
+				base     gen3.Camera // the camera the measure started from: its map
+				picX     int         // the picture's left edge in map pixels, measured
+				picY     int
+				checked  int
+				posAhead int // frames where pos*16, the old overlay anchor, was off the picture
+			)
+			frame := func() {
+				c, ok := gen3.ReadCamera(r, read)
+				k.RunFrame()
+				cur := slices.Clone(k.Pixels())
+				camX, camY := int(c.X)*16+int(c.DX), int(c.Y)*16+int(c.DY)
+				switch {
+				case !measure:
+				case !ok || prev == nil || c.Group != base.Group || c.Num != base.Num:
+					base, picX, picY = c, camX, camY // start measuring again: a new map, or no overworld
+				default:
+					sx, sy := shiftOf(prev, cur)
+					picX, picY = picX+sx, picY+sy
+					if camX != picX || camY != picY {
+						t.Fatalf("frame %d: the camera says (%d, %d) px, the picture scrolled to (%d, %d) (%+v)", checked, camX, camY, picX, picY, c)
+					}
+					checked++
+					if int(c.X)*16 != picX || int(c.Y)*16 != picY {
+						posAhead++
+					}
+				}
+				prev = cur
+			}
 			hold := func(keys uint16, n int) {
 				k.SetKeys(keys)
 				for range n {
-					k.RunFrame()
+					frame()
 				}
 				k.SetKeys(0)
 			}
@@ -79,6 +113,7 @@ func TestWhere(t *testing.T) {
 				k.RunFrame()
 			}
 			hold(0, 300) // the map fades in
+			measure = true
 
 			w := where()
 			s, ok := gen3.Read(r.Game, read)
@@ -118,7 +153,7 @@ func TestWhere(t *testing.T) {
 			for _, d := range []struct {
 				key    uint16
 				dx, dy int16
-			}{{KeyDown, 0, 1}, {KeyUp, 0, -1}, {KeyLeft, -1, 0}, {KeyRight, 1, 0}} {
+			}{{KeyDown, 0, 1}, {KeyUp, 0, -1}, {KeyLeft, -1, 0}, {KeyRight, 1, 0}, {KeyB | KeyLeft, -1, 0}, {KeyB | KeyRight, 1, 0}} {
 				before := where()
 				hold(d.key, 24) // turn, then a step (16 frames walking)
 				hold(0, 30)
@@ -138,6 +173,10 @@ func TestWhere(t *testing.T) {
 			if !moved {
 				t.Fatal("no direction moved the player: saved somewhere walled in?")
 			}
+			if posAhead == 0 {
+				t.Fatalf("pos never left the picture's tile in %d frames: the walk did not scroll?", checked)
+			}
+			t.Logf("camera on the picture for %d frames; pos alone was off it in %d", checked, posAhead)
 
 			hold(KeyStart, 4)
 			hold(0, 60)
@@ -151,4 +190,33 @@ func TestWhere(t *testing.T) {
 	if ran == 0 {
 		t.Skipf("no saved game next to a ROM; missing: %s", strings.Join(missing, ", "))
 	}
+}
+
+// shiftOf is how far the picture scrolled from a to b, in pixels (positive: the camera went right,
+// down): the (sx, sy) in -8..8 with b[y][x] == a[y+sy][x+sx] on most pixels, away from the middle
+// where the player walks. A tie is no scroll.
+func shiftOf(a, b []uint32) (int, int) {
+	bad := func(sx, sy int) int {
+		n := 0
+		for y := 8; y < Height-8; y++ {
+			if y > 40 && y < 120 {
+				continue
+			}
+			for x := 8; x < Width-8; x++ {
+				if b[y*Width+x] != a[(y+sy)*Width+x+sx] {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	best, bx, by := bad(0, 0), 0, 0
+	for sy := -8; sy <= 8; sy++ {
+		for sx := -8; sx <= 8; sx++ {
+			if n := bad(sx, sy); n < best {
+				best, bx, by = n, sx, sy
+			}
+		}
+	}
+	return bx, by
 }

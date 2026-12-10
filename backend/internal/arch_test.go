@@ -18,7 +18,7 @@ var rules = []struct {
 	{"internal/platform/", []string{"internal/platform/"}},
 	// Leaves: pure, testable with nothing else around.
 	{"internal/gen3", nil},
-	{"internal/emu", []string{"internal/wire"}},
+	{"internal/emu", []string{"internal/wire", "internal/gen3"}},
 	{"internal/wire", nil},
 	{"internal/worker", []string{"internal/platform/", "internal/wire", "internal/gen3"}},
 	{"internal/fleet", []string{"internal/platform/", "internal/wire", "internal/gen3", "internal/worker"}},

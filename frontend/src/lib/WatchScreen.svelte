@@ -53,7 +53,7 @@
 	{#if !live}
 		<div class="still">
 			{#if lastSeen}<img src={brain.watchLast(pib, Date.parse(lastSeen))} alt="Last frame" width={W} height={H} />{/if}
-			<span class="seen">{online ? 'Connecting…' : seen ? `Last seen ${seen === 'now' ? 'just now' : `${seen} ago`}` : 'Offline'}</span>
+			<span class="seen">{online ? 'Connecting…' : seen ? `Offline · seen ${seen === 'now' ? 'just now' : `${seen} ago`}` : 'Offline'}</span>
 		</div>
 	{/if}
 </div>

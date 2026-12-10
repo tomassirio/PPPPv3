@@ -1,10 +1,10 @@
 <script lang="ts">
 	// Team watch (spec 2026-12-10-team-watch), the Team page's Watch tab (/watch leads here). The page
 	// never scrolls (only the chat's lines do): the live screens fill the wall and shrink to fit,
-	// however many (tileWidth); offline teammates are small cards below them; today's spy target is
-	// always there, live or as a card in the other side's colour; the chat runs the full height.
-	// Picking a screen or a card opens it in the wall's place with their party, where they are and
-	// what they did since the tick. Phones: a strip to switch, one screen, then the chat or the intel.
+	// however many (tileWidth): every teammate at once, live or their last frame greyed, today's spy
+	// target first in the other side's colour; the chat runs the full height. Picking a screen
+	// enlarges it with their party, where they are and what they did since the tick, the others
+	// tiled small below. Phones: a strip to switch, one screen, then the chat or the intel.
 	// All heights from CSS. No sound plays from a watched screen.
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -36,8 +36,9 @@
 	const away = $derived((tiles?.filter((t) => !t.online) ?? []).toSorted((a, b) => +b.spy - +a.spy));
 	// Phones always show one screen: the picked one, else the first live, else the first.
 	const focus = $derived(tiles?.find((t) => t.pib === picked) ?? (phone.current ? (live[0] ?? away[0]) : undefined) ?? null);
-	// Under a focused screen, everyone else as a card (the live ones too), the spy target first.
-	const cards = $derived(focus ? [...live, ...away].filter((t) => t.pib !== focus.pib).toSorted((a, b) => +b.spy - +a.spy) : away);
+	// The wall: every screen at once, the spy target first, then who plays, then the rest. Under a
+	// focused screen, everyone else.
+	const wall = $derived([...live, ...away].toSorted((a, b) => +b.spy - +a.spy).filter((t) => t.pib !== focus?.pib));
 	const zoneAt = $derived(intel?.zone ? centreOf(intel.zone.id) : undefined);
 
 	const loadWall = () => brain.watchWall().then((t) => (tiles = t), () => {});
@@ -77,16 +78,6 @@
 	<i class="dot" class:on={t.online} aria-hidden="true"></i>
 	<b class="ink" data-side={t.side}>{t.handle}</b>
 	{#if t.spy}<span class="spy-tag" data-side={t.side}>Spy</span>{/if}
-{/snippet}
-
-{#snippet card(t: brain.WatchTile)}
-	<button type="button" class="card" class:spy={t.spy} class:on={focus?.pib === t.pib} data-side={t.spy ? t.side : null} onclick={() => (picked = t.pib)}>
-		<span class="thumb">{#if t.lastSeen}<img src={brain.watchLast(t.pib, Date.parse(t.lastSeen))} alt="" />{/if}</span>
-		<span class="card-text">
-			<span class="who">{@render tag(t)}</span>
-			<small class="muted">{gameName[t.game]} · {seen(t)}</small>
-		</span>
-	</button>
 {/snippet}
 
 {#snippet intelPanel(t: brain.WatchTile)}
@@ -184,9 +175,10 @@
 							</div>
 							{@render intelPanel(t)}
 						</article>
-					{:else if live.length}
-						<ul class="wall" style:--tw="calc({tileWidth(live.length, GAP)} - 1px)" style:--gap="{GAP}px">
-							{#each live as t (t.pib)}
+					{/if}
+					{#if wall.length}
+						<ul class="wall" class:rest={focus} style:--tw="calc({tileWidth(wall.length, GAP)} - 1px)" style:--gap="{GAP}px">
+							{#each wall as t (t.pib)}
 								<li class="tile" class:spy={t.spy} data-side={t.spy ? t.side : null}>
 									<button type="button" onclick={() => (picked = t.pib)} aria-label="Watch {t.handle}">
 										<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />
@@ -194,13 +186,6 @@
 									<span class="over">{@render tag(t)}<small>{gameName[t.game]}</small></span>
 								</li>
 							{/each}
-						</ul>
-					{:else}
-						<p class="quiet muted">Nobody on your side is playing right now. Their last frames are below.</p>
-					{/if}
-					{#if cards.length}
-						<ul class="away" aria-label={focus ? 'Everyone else' : 'Not playing'}>
-							{#each cards as t (t.pib)}<li>{@render card(t)}</li>{/each}
 						</ul>
 					{/if}
 				</section>
@@ -269,6 +254,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-content: center;
+		align-items: flex-start;
 		justify-content: center;
 		gap: var(--gap);
 	}
@@ -308,69 +294,6 @@
 		color: #cfd3d8;
 		font-size: 0.72rem;
 	}
-	.quiet {
-		flex: 1;
-		display: grid;
-		place-items: center;
-		margin: 0;
-	}
-	/* Not playing: small cards, wrapped; a thumbnail of the last frame.
-	   ponytail: every card shown, the wall shrinks for them; past ~40 teammates they need a fold. */
-	.away {
-		flex: none;
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-		gap: 6px;
-	}
-	.card {
-		width: 100%;
-		display: flex;
-		justify-content: flex-start;
-		align-items: center;
-		gap: 8px;
-		padding: 4px 8px 4px 4px;
-		border: 1px solid var(--border);
-		border-radius: 9px;
-		background: var(--panel);
-		color: var(--text);
-		font: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
-	.card:hover,
-	.card.on {
-		border-color: var(--accent-tint);
-	}
-	.thumb {
-		flex: none;
-		width: 48px;
-		height: 32px;
-		border-radius: 4px;
-		overflow: hidden;
-		background: #0b0d12;
-	}
-	.thumb img {
-		width: 100%;
-		height: 100%;
-		display: block;
-		image-rendering: pixelated;
-		filter: grayscale(1) brightness(0.6);
-	}
-	.card-text {
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		font-size: 0.82rem;
-	}
-	.card-text small {
-		font-size: 0.7rem;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
 	.who {
 		display: inline-flex;
 		align-items: center;
@@ -379,7 +302,6 @@
 	}
 	/* The spy target: framed in the other side's colour. */
 	.tile.spy,
-	.card.spy,
 	.focus.spy,
 	.one.spy {
 		outline: 2px solid var(--accent);
@@ -413,8 +335,9 @@
 		outline-offset: 2px;
 	}
 	/* The focus: the screen as big as the space beside the intel allows, both in the wall's place. */
+	/* Focused: the big screen and its intel take most of the height, everyone else tiles below. */
 	.focus {
-		flex: 1;
+		flex: 0 0 64%;
 		min-height: 0;
 		padding: 12px;
 		display: grid;

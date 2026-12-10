@@ -129,8 +129,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	reportSvc := report.New(db, runsSvc, pibsSvc)
 	reportSvc.Tick, reportSvc.NextTick, reportSvc.Night = turfSvc.Latest, turf.NextTick, night(turfSvc)
 	reportSvc.Firsts, reportSvc.Standing = firsts(dexSvc), standing(scoreSvc)
-	reportSvc.Seasons, reportSvc.Earned, reportSvc.MVPs = seasonsOf(turfSvc), turfSvc.Earned, mvps(turfSvc) // the season finale and prizes
-	give := gifts(runsSvc.ByID, reportSvc, giftInto(consoles), hub.Send)                                    // claimed rewards and prizes into the PCs
+	reportSvc.Seasons, reportSvc.Earned, reportSvc.MVPs = seasonsOf(turfSvc), turfSvc.Earned, mvps(turfSvc)                  // the season finale and prizes
+	reportSvc.Podium, reportSvc.ServerFirsts, reportSvc.Holders = podium(turfSvc), serverFirsts(scoreSvc), holders(scoreSvc) // the Hall of Fame
+	give := gifts(runsSvc.ByID, reportSvc, giftInto(consoles), hub.Send)                                                     // claimed rewards and prizes into the PCs
 	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
 		MassEvery: cfg.MassMentionEvery, Retention: cfg.ChatRetention})
 	chatSvc.Send, chatSvc.Online, chatSvc.Near = hub.Send, hub.Online, groundSvc.Near // lines out on /ws/live; say reaches the map
@@ -192,7 +193,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			return r.ID, err == nil
 		}},
 		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf, Region: regionMap(cartsSvc)},
-		score: score.Handlers{S: scoreSvc},
+		score: score.Handlers{S: scoreSvc, PibOf: pibOf},
 		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))

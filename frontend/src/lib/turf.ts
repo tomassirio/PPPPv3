@@ -16,6 +16,15 @@ export function countdown(to: string, now: number): string {
 	return `${m}m ${two(s)}s`;
 }
 
+/** A ticking countdown to the second: "3d 04:05:06", "04:05:06"; "now" once past (the launch page). */
+export function clock(to: string, now: number): string {
+	const s = Math.max(0, Math.floor((Date.parse(to) - now) / 1000));
+	if (s === 0) return 'now';
+	const two = (n: number) => String(n).padStart(2, '0');
+	const hms = `${two(Math.floor(s / 3600) % 24)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+	return s >= 86400 ? `${Math.floor(s / 86400)}d ${hms}` : hms;
+}
+
 /** SVG polyline points for Magma's shares (0–1) across a w×h box, 100% at the top. */
 export function sparkline(shares: number[], w: number, h: number): string {
 	const y = (s: number) => ((1 - s) * h).toFixed(1);

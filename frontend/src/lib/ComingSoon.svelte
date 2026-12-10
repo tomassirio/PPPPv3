@@ -2,7 +2,7 @@
 	// The launch gate's page: every route shows it while the gate is closed and you are not an admin.
 	import Splash from '#lib/Splash.svelte';
 	import SignIn from '#lib/SignIn.svelte';
-	import { countdown } from '#lib/turf.ts';
+	import { clock } from '#lib/turf.ts';
 
 	let { launchAt }: { launchAt: string | null } = $props();
 	let now = $state(Date.now());
@@ -17,7 +17,7 @@
 		const t = setTimeout(() => location.reload(), Math.max(0, Date.parse(launchAt) - Date.now()) + 3000);
 		return () => clearTimeout(t);
 	});
-	const left = $derived(launchAt ? countdown(launchAt, now) : '');
+	const left = $derived(launchAt ? clock(launchAt, now) : '');
 </script>
 
 <Splash>

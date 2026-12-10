@@ -2,7 +2,10 @@ package score_test
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -81,6 +84,21 @@ func TestAchievements(t *testing.T) {
 			if x.Pibs != 2 || x.At == nil {
 				t.Errorf("badge1 %+v, want unlocked, 2 Pibs", x)
 			}
+		}
+	}
+}
+
+func TestAchievementsHandler(t *testing.T) {
+	w := newWorld(t)
+	h := score.Handlers{S: w.s}
+	for q, want := range map[string]int{"pib=x": http.StatusBadRequest, "pib=1": http.StatusOK} {
+		rec := httptest.NewRecorder()
+		h.Achievements(rec, httptest.NewRequest("GET", "/api/v1/achievements?"+q, nil))
+		if rec.Code != want {
+			t.Errorf("%s: %d, want %d", q, rec.Code, want)
+		}
+		if want == http.StatusOK && !strings.Contains(rec.Body.String(), `"id":"badge1","name":"First Badge"`) {
+			t.Errorf("%s: %s", q, rec.Body)
 		}
 	}
 }

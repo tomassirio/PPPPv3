@@ -91,8 +91,8 @@ func yes(b bool) int {
 	return 0
 }
 
-// snapHave is each snapshot achievement's value.
-func snapHave(s gen3.Snapshot) map[string]int {
+// SnapHave is each snapshot achievement's value, as achievement_checks keeps it.
+func SnapHave(s gen3.Snapshot) map[string]int {
 	b, trainers := bits.OnesCount8(s.Badges), 0
 	for _, x := range s.Trainers {
 		trainers += bits.OnesCount8(x)
@@ -111,7 +111,7 @@ func snapHave(s gen3.Snapshot) map[string]int {
 func (s *Service) progress(ctx context.Context, pib int64, snap *gen3.Snapshot) (map[string]int, error) {
 	have := map[string]int{}
 	if snap != nil {
-		have = snapHave(*snap)
+		have = SnapHave(*snap)
 	} else if err := s.db.QueryRow(ctx, "SELECT have FROM achievement_checks WHERE pib_id = $1", pib).Scan(&have); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
@@ -169,7 +169,7 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 		}
 		if snap != nil {
 			if _, err := tx.Exec(ctx, `INSERT INTO achievement_checks (pib_id, have, at) VALUES ($1, $2, $3)
-				ON CONFLICT (pib_id) DO UPDATE SET have = EXCLUDED.have, at = EXCLUDED.at`, pib, snapHave(*snap), now); err != nil {
+				ON CONFLICT (pib_id) DO UPDATE SET have = EXCLUDED.have, at = EXCLUDED.at`, pib, SnapHave(*snap), now); err != nil {
 				return err
 			}
 		}

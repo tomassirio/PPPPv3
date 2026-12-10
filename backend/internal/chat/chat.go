@@ -62,6 +62,7 @@ type Line struct {
 	Text     string    `json:"text"`
 	Mentions []int64   `json:"mentions"` // the Pibs this line pinged (live only; history has none)
 	At       time.Time `json:"at"`
+	System   bool      `json:"system,omitempty"` // the server posted it (Announce): From is who it is about
 }
 
 // Del is the live socket's "del": a line was deleted.
@@ -285,6 +286,25 @@ func (s *Service) Post(ctx context.Context, from pibs.Pib, ch Channel, to, text 
 		}
 	}
 	return line, nil
+}
+
+// Announce posts a system line on Everyone about pib ("TOMAS unlocked Champion!"): no limits, no
+// mentions.
+func (s *Service) Announce(ctx context.Context, pib int64, text string) error {
+	people, err := s.people(ctx)
+	if err != nil {
+		return err
+	}
+	me := people[pib]
+	line := Line{T: "line", Ch: All, From: From{pib, me.Handle, me.Side}, Text: text, Mentions: []int64{}, System: true}
+	if err := s.db.QueryRow(ctx, `INSERT INTO messages (pib_id, ch, text, system) VALUES ($1, 'all', $2, true) RETURNING id, at`,
+		pib, text).Scan(&line.ID, &line.At); err != nil {
+		return fmt.Errorf("announce: %w", err)
+	}
+	for id := range people {
+		s.Send(id, line)
+	}
+	return nil
 }
 
 func byHandle(people map[int64]Person, h string) (Person, bool) {

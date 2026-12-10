@@ -304,3 +304,18 @@ func TestDeleteAndPrune(t *testing.T) {
 		t.Fatalf("retention 0 prunes nothing: %d %v", n, err)
 	}
 }
+
+func TestAnnounce(t *testing.T) {
+	w := newWorld(t, limits)
+	ana, jo := w.pib("ana", runs.Magma), w.pib("jo", "")
+	if err := w.s.Announce(context.Background(), ana.ID, "ana unlocked Champion!"); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.got(ana.ID)) != 1 || len(w.got(jo.ID)) != 1 || len(w.pings) != 0 {
+		t.Fatalf("announce reached %v, pinged %v", w.sent, w.pings)
+	}
+	h, err := w.s.History(context.Background(), jo.ID, chat.All, 0, 0)
+	if err != nil || len(h) != 1 || !h[0].System || h[0].From.Pib != ana.ID || h[0].Text != "ana unlocked Champion!" {
+		t.Fatalf("history = %+v %v", h, err)
+	}
+}

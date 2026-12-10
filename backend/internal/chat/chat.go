@@ -62,6 +62,7 @@ type Line struct {
 	Text     string    `json:"text"`
 	Mentions []int64   `json:"mentions"` // the Pibs this line pinged (live only; history has none)
 	At       time.Time `json:"at"`
+	System   bool      `json:"system,omitempty"` // the server posted it (Announce): From is who it is about
 }
 
 // Del is the live socket's "del": a line was deleted.
@@ -287,6 +288,25 @@ func (s *Service) Post(ctx context.Context, from pibs.Pib, ch Channel, to, text 
 	return line, nil
 }
 
+// Announce posts a system line on Everyone about pib ("TOMAS unlocked Champion!"): no limits, no
+// mentions.
+func (s *Service) Announce(ctx context.Context, pib int64, text string) error {
+	people, err := s.people(ctx)
+	if err != nil {
+		return err
+	}
+	me := people[pib]
+	line := Line{T: "line", Ch: All, From: From{pib, me.Handle, me.Side}, Text: text, Mentions: []int64{}, System: true}
+	if err := s.db.QueryRow(ctx, `INSERT INTO messages (pib_id, ch, text, system) VALUES ($1, 'all', $2, true) RETURNING id, at`,
+		pib, text).Scan(&line.ID, &line.At); err != nil {
+		return fmt.Errorf("announce: %w", err)
+	}
+	for id := range people {
+		s.Send(id, line)
+	}
+	return nil
+}
+
 func byHandle(people map[int64]Person, h string) (Person, bool) {
 	for _, p := range people {
 		if strings.EqualFold(p.Handle, h) {
@@ -345,18 +365,19 @@ func (s *Service) slot(ctx context.Context, prefix string, pib int64, every time
 	return time.Now().Add(max(left, 0)), false, err
 }
 
-// Delete soft-deletes a line: its sender's own, or any by an admin. Everyone with the site open is
+// Delete soft-deletes a line: its sender's own (a system line is nobody's), or any by an admin. Everyone with the site open is
 // told (the id means nothing to those who never got the line).
 func (s *Service) Delete(ctx context.Context, by pibs.Pib, id int64) error {
 	var owner int64
-	err := s.db.QueryRow(ctx, "SELECT pib_id FROM messages WHERE id = $1 AND deleted_at IS NULL", id).Scan(&owner)
+	var system bool // a server line is about its pib_id, not theirs: only an admin deletes it
+	err := s.db.QueryRow(ctx, "SELECT pib_id, system FROM messages WHERE id = $1 AND deleted_at IS NULL", id).Scan(&owner, &system)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("delete: %w", err)
 	}
-	if owner != by.ID && by.Role != pibs.RoleAdmin {
+	if (owner != by.ID || system) && by.Role != pibs.RoleAdmin {
 		return ErrNotYours
 	}
 	if _, err := s.db.Exec(ctx, "UPDATE messages SET deleted_at = now(), deleted_by = $2 WHERE id = $1", id, by.ID); err != nil {

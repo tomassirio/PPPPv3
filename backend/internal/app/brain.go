@@ -95,7 +95,6 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err := turfSvc.Refresh(ctx); err != nil {
 		return fmt.Errorf("turf: %w", err)
 	}
-	go turfSvc.Loop(ctx)
 	feedSvc := feed.New(db)
 	dexSvc := dex.New(db, runsSvc, pibsSvc, cartsSvc)
 	dexSvc.Firsts = feedSvc.Firsts // a Pib's first report: times from their game's events
@@ -132,13 +131,28 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	reportSvc.Firsts, reportSvc.Standing = firsts(dexSvc), standing(scoreSvc)
 	reportSvc.Seasons, reportSvc.Earned, reportSvc.MVPs = seasonsOf(turfSvc), turfSvc.Earned, mvps(turfSvc) // the season finale and prizes
 	give := gifts(runsSvc.ByID, reportSvc, giftInto(consoles), hub.Send)                                    // claimed rewards and prizes into the PCs
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), give)
-	go groundSvc.Loop(ctx)
-	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
 		MassEvery: cfg.MassMentionEvery, Retention: cfg.ChatRetention})
 	chatSvc.Send, chatSvc.Online, chatSvc.Near = hub.Send, hub.Online, groundSvc.Near // lines out on /ws/live; say reaches the map
 	chatSvc.OnPing = mentionAlerts(alertsSvc)                                         // DMs and mentions ring the bell
+	// Achievements: counted from every module, checked after each report (score.Record), the tick
+	// and a good note; unlocks ring the bell, gold ones post on Everyone.
+	scoreSvc.Counts = counts(runsSvc, feedSvc, turfSvc, reportSvc, notesSvc)
+	scoreSvc.OnUnlock = unlocks(pibsSvc, alertsSvc, chatSvc)
+	turfSvc.OnTick = func(ctx context.Context) {
+		if err := scoreSvc.AchieveAll(ctx); err != nil {
+			slog.Error("achievements after the tick", "err", err)
+		}
+	}
+	notesSvc.OnGood = func(ctx context.Context, author int64) {
+		if err := scoreSvc.Achieve(ctx, author, nil); err != nil {
+			slog.Error("achievements after a good", "pib", author, "err", err)
+		}
+	}
+	go turfSvc.Loop(ctx)
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), give)
+	go groundSvc.Loop(ctx)
+	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	go chatSvc.Loop(ctx)
 	go marksSvc.Loop(ctx)
 	consoles.OnReplay = replays(marksSvc) // a blackout's last 5 s, on its stain

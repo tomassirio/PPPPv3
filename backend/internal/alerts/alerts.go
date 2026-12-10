@@ -21,10 +21,11 @@ import (
 type Kind string
 
 const (
-	DM      Kind = "dm"      // ref: "dm:<sender's pib>" (before 2026-12: the message id)
-	Mention Kind = "mention" // ref: "<channel>:<message id>" (before 2026-12: the message id)
-	Flip    Kind = "flip"    // ref: the zone id
-	Stain   Kind = "stain"   // ref: the stain id
+	DM      Kind = "dm"          // ref: "dm:<sender's pib>" (before 2026-12: the message id)
+	Mention Kind = "mention"     // ref: "<channel>:<message id>" (before 2026-12: the message id)
+	Flip    Kind = "flip"        // ref: the zone id
+	Stain   Kind = "stain"       // ref: the stain id
+	Achieve Kind = "achievement" // ref: "<pib>:<achievement id>" (the card it is on)
 )
 
 type Alert struct {

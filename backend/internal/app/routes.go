@@ -95,6 +95,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/scoreboard", h.score.Board)             // ?side=magma|aqua&sort=score|week|badges|dex|turf
 	signedIn("GET /api/v1/trainers/{pib}", h.score.Card)          // a trainer card
 	signedIn("GET /api/v1/trainers/{pib}/points", h.score.Points) // ?before=<award id>: 20 older Recent points
+	signedIn("GET /api/v1/achievements", h.score.Achievements)    // ?pib=: every achievement as that Pib has it
 
 	// The daily report (?day=N&streak=S previews a reward with PPPP_DEV_TOOLS)
 	signedIn("GET /api/v1/report", h.report.Report)       // the latest tick's facts and reward; 404 before the first tick

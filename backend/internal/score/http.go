@@ -54,6 +54,21 @@ func (h Handlers) Points(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, rs)
 }
 
+// Achievements serves ?pib=: every achievement as that Pib has it, with how many Pibs have each.
+func (h Handlers) Achievements(w http.ResponseWriter, r *http.Request) {
+	pib, err := strconv.ParseInt(r.URL.Query().Get("pib"), 10, 64)
+	if err != nil {
+		web.Error(w, http.StatusBadRequest, "pib is a Pib id")
+		return
+	}
+	as, err := h.S.Achievements(r.Context(), pib)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, as)
+}
+
 func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrBadSide), errors.Is(err, ErrBadSort):

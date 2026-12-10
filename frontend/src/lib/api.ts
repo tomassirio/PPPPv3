@@ -135,7 +135,22 @@ export type TrainerCard = ScoreRow & {
 	badgeFlags: number;
 	recent: Award[];
 };
-export type Award = { id: number; source: string; ref: number; points: number; at: string };
+export type AchievementTier = 'bronze' | 'silver' | 'gold';
+/** An achievement as one Pib has it: have toward goal (1 for a yes/no one), at null while locked,
+ * pibs how many Pibs unlocked it. */
+export type Achievement = {
+	id: string;
+	name: string;
+	hint: string;
+	tier: AchievementTier;
+	group: 'Journey' | 'Collector' | 'Battler' | 'Turf' | 'Habits';
+	goal: number;
+	have: number;
+	at: string | null;
+	pibs: number;
+};
+/** A Points award; name: an achievement's. */
+export type Award = { id: number; source: string; ref: number; points: number; at: string; name?: string };
 /** A Pib in the Pokédex; at is null "before records". */
 export type DexWho = { pib: number; name: string; side: Side; at: string | null };
 /** One species in the Pokédex grid. name is "" until a Pib has seen it; hoenn is 0 outside the Hoenn Dex. */
@@ -183,6 +198,8 @@ export type Line = {
 	text: string;
 	mentions: number[];
 	at: string;
+	/** The server posted it (a gold achievement): from is who it is about, the text says it all. */
+	system?: boolean;
 };
 /** /ws/live "del": a line was deleted. */
 export type Del = { t: 'del'; id: number };
@@ -199,8 +216,9 @@ export class WaitError extends Error {
 		super(message);
 	}
 }
-/** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain. Also pushed live as {t: 'alert', ...}. */
-export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain'; text: string; ref: string; at: string; read: boolean };
+/** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain, an achievement
+ * (ref "<pib>:<id>"). Also pushed live as {t: 'alert', ...}. */
+export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement'; text: string; ref: string; at: string; read: boolean };
 export type Alerts = { alerts: Alert[]; unread: number };
 /** The daily report (4c): the latest tick as you read it. A zone's share is Magma's (0–1). */
 export type ReportZone = { id: string; name: string; share: number };
@@ -346,6 +364,8 @@ export const scoreboard = (side: Side | '' = '', sort: ScoreSort = 'score') =>
 	api<ScoreRow[]>('GET', `/api/v1/scoreboard?side=${side}&sort=${sort}`);
 /** A Pib's trainer card; 404 before their first report. */
 export const trainer = (pib: number) => api<TrainerCard>('GET', `/api/v1/trainers/${pib}`);
+/** Every achievement as that Pib has it. */
+export const achievements = (pib: number) => api<Achievement[]>('GET', `/api/v1/achievements?pib=${pib}`);
 /** 20 of a trainer's Recent points before award id before, newest first. */
 export const trainerPoints = (pib: number, before: number) => api<Award[]>('GET', `/api/v1/trainers/${pib}/points?before=${before}`);
 /** The Pibs' Pokédex: every species, National order. */

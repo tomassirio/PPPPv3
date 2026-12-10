@@ -47,10 +47,13 @@ func (s *Service) RunDue(ctx context.Context) error {
 		}
 		ran = true
 	}
-	if ran {
-		return s.Refresh(ctx)
+	if !ran {
+		return nil
 	}
-	return nil
+	if s.OnTick != nil {
+		defer s.OnTick(ctx)
+	}
+	return s.Refresh(ctx)
 }
 
 // flip is a zone that changed hands at a tick, for OnFlip.

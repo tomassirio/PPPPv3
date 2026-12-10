@@ -556,6 +556,16 @@ func TestFeedAndWeek(t *testing.T) {
 	if w, _ := s.Week(ctx, jo, runs.Aqua); w.Added != 0 || len(w.Tipped) != 0 {
 		t.Errorf("jo's week = %+v", w)
 	}
+	// Captures, all time: Jo took Route 101 from nobody last week, Cami from Jo this week.
+	for _, c := range []struct {
+		pib  int64
+		want string
+	}{{cami, "1 1"}, {jo, "1 1"}} {
+		n, heaviest, err := s.Captures(ctx, c.pib)
+		if got := fmt.Sprint(n, heaviest); err != nil || got != c.want {
+			t.Errorf("captures of %d = %s %v, want %s", c.pib, got, err, c.want)
+		}
+	}
 
 	m, err := s.Map(ctx)
 	if err != nil {

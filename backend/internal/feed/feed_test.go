@@ -45,6 +45,9 @@ func TestRecordAndProgress(t *testing.T) {
 	if es, err := s.Events(ctx, run); err != nil || len(es) != 1 || es[0].Kind != "badge" {
 		t.Fatalf("events = %+v %v", es, err)
 	}
+	if n, err := s.Count(ctx, run, "badge"); err != nil || n != 1 {
+		t.Fatalf("badge count = %d %v", n, err)
+	}
 	catch := []gen3.Event{{Kind: "seen", Data: map[string]any{"dex": 25}}, {Kind: "catch", Data: map[string]any{"dex": 25}}}
 	if err := s.Record(ctx, run, snap, catch); err != nil {
 		t.Fatal(err)

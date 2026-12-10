@@ -209,15 +209,19 @@
 					class:me={me && namesMe(l.text, l.from.side, me)}
 					class:hit={l.id === hit}
 					{@attach l.id === hit && ((el: HTMLElement) => el.scrollIntoView({ block: 'center' }))}
-					onpointerdown={(e) => (l.from.pib === me?.pib || admin) && hold(e, l.id)}
+					onpointerdown={(e) => (admin || (l.from.pib === me?.pib && !l.system)) && hold(e, l.id)}
 					onpointerup={unhold}
 					onpointercancel={unhold}
 					oncontextmenu={(e) => menu === l.id && e.preventDefault()}
 				>
-					<b class="ink" data-side={l.from.side}>{l.from.handle}</b>
-					{#if l.ch === 'say'}<span class="muted">nearby</span>{/if}
-					{#each segments(l.text) as s, i (i)}{#if s.at}<span class="at">{s.text}</span>{:else}{s.text}{/if}{/each}
-					{#if l.from.pib === me?.pib || admin}
+					{#if l.system}
+						<span class="sys">★ {l.text}</span>
+					{:else}
+						<b class="ink" data-side={l.from.side}>{l.from.handle}</b>
+						{#if l.ch === 'say'}<span class="muted">nearby</span>{/if}
+						{#each segments(l.text) as s, i (i)}{#if s.at}<span class="at">{s.text}</span>{:else}{s.text}{/if}{/each}
+					{/if}
+					{#if admin || (l.from.pib === me?.pib && !l.system)}
 						<button class="more" aria-label="Line menu" aria-haspopup="menu" aria-expanded={menu === l.id} onclick={() => (menu = menu === l.id ? 0 : l.id)}>⋯</button>
 						{#if menu === l.id}
 							<div class="menu" role="menu" tabindex="-1" onkeydown={closeMenu} {@attach (el) => el.querySelector('button')?.focus()}>
@@ -323,6 +327,10 @@
 		border-radius: 10px;
 		outline: 2px solid var(--accent);
 		outline-offset: -2px;
+	}
+	.sys {
+		color: var(--gold);
+		font-style: italic;
 	}
 	.line.say {
 		color: var(--muted);

@@ -79,6 +79,13 @@ func (s *Service) Events(ctx context.Context, runID int64) ([]gen3.Event, error)
 	})
 }
 
+// Count is how many events of kind a run had (achievements: blackouts).
+func (s *Service) Count(ctx context.Context, runID int64, kind string) (int, error) {
+	var n int
+	err := s.db.QueryRow(ctx, "SELECT count(*) FROM game_events WHERE run_id = $1 AND kind = $2", runID, kind).Scan(&n)
+	return n, err
+}
+
 // Firsts is when a run's game first reported each species seen and caught (its "seen" and "catch"
 // events), by National Dex number: the Pokédex's times from before it kept its own.
 func (s *Service) Firsts(ctx context.Context, runID int64) (seen, caught map[uint16]time.Time, err error) {

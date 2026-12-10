@@ -19,7 +19,7 @@ type Conversation struct {
 	Last Line   `json:"last"`
 }
 
-const lineCols = "id, pib_id, ch, side, to_pib, text, at"
+const lineCols = "id, pib_id, ch, side, to_pib, text, at, system"
 
 // lines reads lineCols rows into Lines, naming Pibs by their handle now.
 func lines(rows pgx.Rows, people map[int64]Person) ([]Line, error) {
@@ -28,7 +28,7 @@ func lines(rows pgx.Rows, people map[int64]Person) ([]Line, error) {
 		var l Line
 		var side *string
 		var to *int64
-		if err := rows.Scan(&l.ID, &l.From.Pib, &l.Ch, &side, &to, &l.Text, &l.At); err != nil {
+		if err := rows.Scan(&l.ID, &l.From.Pib, &l.Ch, &side, &to, &l.Text, &l.At, &l.System); err != nil {
 			return nil, err
 		}
 		l.T, l.Mentions, l.From.Handle = "line", []int64{}, people[l.From.Pib].Handle

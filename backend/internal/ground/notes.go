@@ -113,6 +113,9 @@ type Notes struct {
 	perPib int
 	keep   time.Duration
 
+	// OnGood, if set, is told the author of a note someone found good (achievements).
+	OnGood func(ctx context.Context, author int64)
+
 	wmu      sync.Mutex
 	wordsSHA string // the cartridge the cached lists came from
 	words    gen3.WordLists
@@ -229,6 +232,10 @@ func (n *Notes) Leave(ctx context.Context, pib int64, d Draft) (Note, error) {
 		if err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `INSERT INTO notes_left (pib_id, n) VALUES ($1, 1)
+			ON CONFLICT (pib_id) DO UPDATE SET n = notes_left.n + 1`, pib); err != nil {
+			return err
+		}
 		return gone(ctx, tx, maps, `DELETE FROM notes WHERE pib_id = $1 AND id NOT IN
 			(SELECT id FROM notes WHERE pib_id = $1 ORDER BY id DESC LIMIT $2) RETURNING map`, pib, n.perPib)
 	})
@@ -275,7 +282,22 @@ func (n *Notes) Good(ctx context.Context, pib, id int64) error {
 		return err
 	}
 	n.push(key)
+	if n.OnGood != nil {
+		n.OnGood(ctx, author)
+	}
 	return nil
+}
+
+// Feats is what achievements read from the notes: how many pib ever left, and the most Pibs who
+// found one of their notes on the map good.
+func (n *Notes) Feats(ctx context.Context, pib int64) (left, best int, err error) {
+	err = n.db.QueryRow(ctx, `SELECT coalesce((SELECT n FROM notes_left WHERE pib_id = $1), 0),
+		coalesce((SELECT max(c) FROM (SELECT count(*) AS c FROM note_goods g JOIN notes x ON x.id = g.note_id
+			WHERE x.pib_id = $1 GROUP BY g.note_id) m), 0)`, pib).Scan(&left, &best)
+	if err != nil {
+		return 0, 0, fmt.Errorf("note feats: %w", err)
+	}
+	return left, best, nil
 }
 
 // Remove deletes a note: its author's, or any by an admin.

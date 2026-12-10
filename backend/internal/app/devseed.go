@@ -21,10 +21,13 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
+	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
+	"github.com/tomassirio/PPPPv3/backend/internal/report"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
@@ -91,9 +94,32 @@ func DevSeed(ctx context.Context, cfg config.Config, args []string) error {
 	if err != nil {
 		return err
 	}
+	// Achievements, as the brain's checks would unlock them (now).
+	ps := pibs.New(db)
+	rs := runs.New(db, cs, ps)
+	g := ground.New(func(int64, any) {}, cs)
+	sc = score.New(db, rs, ps)
+	re := report.New(db, rs, ps)
+	ts := turf.New(db, rs, ps)
+	re.Seasons, re.Earned = seasonsOf(ts), ts.Earned
+	sc.Counts = counts(rs, feed.New(db), ts, re, ground.NewNotes(db, g, cs, cfg.NotesPerPib, cfg.NotesRetention))
+	if _, err := db.Exec(ctx, "INSERT INTO notes_left (pib_id, n) SELECT pib_id, count(*) FROM notes WHERE pib_id IN ("+seedPibs+
+		") GROUP BY pib_id ON CONFLICT DO NOTHING"); err != nil {
+		return err
+	}
+	rows, _ := db.Query(ctx, seedPibs)
+	seeded, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return err
+	}
+	for _, p := range seeded {
+		if err := sc.Achieve(ctx, p, nil); err != nil {
+			return fmt.Errorf("dev-seed: %w", err)
+		}
+	}
 	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
 	defer rdb.Close()
-	marks, err := ground.NewMarks(ground.New(func(int64, any) {}, cs), rdb, cfg.DataDir, ground.Limits{DarkFor: cfg.DarkFor, DarkEvery: cfg.DarkEvery})
+	marks, err := ground.NewMarks(g, rdb, cfg.DataDir, ground.Limits{DarkFor: cfg.DarkFor, DarkEvery: cfg.DarkEvery})
 	if err != nil {
 		return err
 	}
@@ -120,6 +146,9 @@ func clearSeed(ctx context.Context, tx pgx.Tx) (int64, error) {
 		"DELETE FROM messages WHERE pib_id" + in + " OR to_pib" + in,
 		"DELETE FROM dex_owners WHERE pib_id" + in,
 		"DELETE FROM trainer_points WHERE pib_id" + in,
+		"DELETE FROM achievements WHERE pib_id" + in,
+		"DELETE FROM achievement_checks WHERE pib_id" + in,
+		"DELETE FROM notes_left WHERE pib_id" + in,
 		"DELETE FROM scores WHERE pib_id" + in,
 		"DELETE FROM turf_pibs WHERE pib_id" + in,
 		"DELETE FROM turf_points WHERE pib_id" + in,
@@ -565,6 +594,10 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 			p.run, p.id, p.side, parts.Story, parts.Pokedex, parts.Team, parts.KeyItems, parts.Side, parts.Rarities, parts.Total(),
 			title, grade, p.hof, full, reached, p.game, int(snap.Badges), snap.DexOwned, play, dj,
 			group, num, p.last); err != nil {
+			return nil, err
+		}
+		have, _ := json.Marshal(score.SnapHave(snap)) // the report's part of achievements; DevSeed checks them after
+		if _, err := tx.Exec(ctx, "INSERT INTO achievement_checks (pib_id, have, at) VALUES ($1, $2, $3)", p.id, have, p.last); err != nil {
 			return nil, err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level, updated_at)

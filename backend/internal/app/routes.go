@@ -113,6 +113,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/dex", h.dex.List)                 // every species, the firsts, the top first catchers
 	signedIn("GET /api/v1/dex/{n}", h.dex.Card)             // one species by National Dex number
 	signedIn("GET /api/v1/dex/sprite/{file}", h.dex.Sprite) // {file}: 359.png
+	signedIn("GET /api/v1/badge/{file}", h.dex.Badge)       // {file}: 1.png .. 8.png
 
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)

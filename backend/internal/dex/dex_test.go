@@ -242,7 +242,7 @@ func TestRecordAndList(t *testing.T) {
 	}
 }
 
-// TestCartridgeROMs reads names, sprites and where to find from the three ROMs in $PPPP_TEST_ROMS
+// TestCartridgeROMs reads names, sprites, the gym badges and where to find from the three ROMs in $PPPP_TEST_ROMS
 // (never committed). Skips without all three.
 func TestCartridgeROMs(t *testing.T) {
 	paths, _ := filepath.Glob(filepath.Join(os.Getenv("PPPP_TEST_ROMS"), "*.gba"))
@@ -290,5 +290,17 @@ func TestCartridgeROMs(t *testing.T) {
 	}
 	if _, err := w.s.Sprite(ctx, 150); !errors.Is(err, dex.ErrUnseen) { // Mewtwo: nobody has seen it
 		t.Fatalf("an unseen species' sprite: %v", err)
+	}
+	for n := 1; n <= 8; n++ { // the gym badges, 16x16 each
+		b, err := w.s.Badge(ctx, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img, err := png.Decode(bytes.NewReader(b)); err != nil || img.Bounds().Dx() != 16 || img.Bounds().Dy() != 16 {
+			t.Fatalf("badge %d: %v", n, err)
+		}
+	}
+	if _, err := w.s.Badge(ctx, 9); !errors.Is(err, dex.ErrNoBadge) {
+		t.Fatalf("badge 9: %v", err)
 	}
 }

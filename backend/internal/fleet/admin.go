@@ -23,6 +23,7 @@ var (
 	ErrNoSnapshot = worker.ErrNoSnapshot
 	ErrNotNow     = worker.ErrNotNow
 	ErrPCFull     = worker.ErrPCFull
+	ErrBoxesFull  = worker.ErrBoxesFull
 )
 
 // List is every console on every worker, by Pib, with the brain's viewers.
@@ -129,6 +130,8 @@ func (l *link) ask(pib int64, a worker.AdminAsk, out any) error {
 		return ErrNotNow
 	case ErrPCFull.Error():
 		return ErrPCFull
+	case ErrBoxesFull.Error():
+		return ErrBoxesFull
 	default:
 		return errors.New(ans.Err)
 	}
@@ -161,4 +164,17 @@ func (f *Fleet) Gift(pib int64, item, qty uint16) error {
 		return ErrNotRunning
 	}
 	return c.l.ask(pib, worker.AdminAsk{Op: "gift", Item: item, Qty: qty}, nil)
+}
+
+// GiftMon puts a new Pokémon, National Dex number dex at level, into the PC boxes of the Pib's console
+// on its worker (worker.Fleet.GiftMon): ErrNotRunning when it is not placed, ErrNotNow or
+// ErrBoxesFull from the worker. It waits for the worker's answer: never call it on a link's read loop.
+func (f *Fleet) GiftMon(pib int64, dex uint16, level uint8) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "mon", Species: dex, Level: level}, nil)
 }

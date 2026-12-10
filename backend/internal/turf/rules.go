@@ -77,8 +77,12 @@ func NextTick(t time.Time) time.Time {
 	return tickAt(y, m, d+1)
 }
 
-// WeekStart is the last Sunday tick at or before now: the week runs Sunday tick to Sunday tick.
+// WeekStart is the last Sunday tick at or before now: the week runs Sunday tick to Sunday tick. With
+// seasons on, it is the tick that opened the season running ("this season"), once Season 1 has.
 func WeekStart(now time.Time) time.Time {
+	if _, from, _ := seasonAt(now); seasons.on && !from.After(now) {
+		return from
+	}
 	t := LastTick(now)
 	for t.In(zone).Weekday() != time.Sunday {
 		y, m, d := t.In(zone).Date()

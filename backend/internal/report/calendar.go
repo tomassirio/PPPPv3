@@ -4,6 +4,7 @@ import "math/rand/v2"
 
 // Item ids from pret's include/constants/items.h: the same numbers in Ruby, Sapphire and Emerald.
 const (
+	masterBall   = 1 // a season's prize in a draw (4d), never in the calendar
 	ultraBall    = 2
 	greatBall    = 3
 	pokeBall     = 4
@@ -31,7 +32,7 @@ const (
 // ItemName is an item of the calendar by name ("Great Ball"); "" for any other id.
 func ItemName(id uint16) string { return itemNames[id] }
 
-var itemNames = map[uint16]string{ultraBall: "Ultra Ball", greatBall: "Great Ball", pokeBall: "Poké Ball",
+var itemNames = map[uint16]string{masterBall: "Master Ball", ultraBall: "Ultra Ball", greatBall: "Great Ball", pokeBall: "Poké Ball",
 	fullRestore: "Full Restore", hyperPotion: "Hyper Potion", superPotion: "Super Potion", revive: "Revive",
 	maxRevive: "Max Revive", moomooMilk: "Moomoo Milk", rareCandy: "Rare Candy", ppUp: "PP Up", ppMax: "PP Max",
 	maxRepel: "Max Repel", sunStone: "Sun Stone", moonStone: "Moon Stone", fireStone: "Fire Stone",

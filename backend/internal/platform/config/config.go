@@ -25,6 +25,11 @@ type Config struct {
 	WorkerSecret       string   // PPPP_WORKER_SECRET, the workers' key to the brain; empty: the brain runs its own
 	TurfTick           string   // PPPP_TURF_TICK, the daily turf tick's time of day (HH:MM)
 	TurfTZ             string   // PPPP_TURF_TZ, the time zone it is in
+	Seasons            bool     // PPPP_SEASONS=true: the war runs in seasons (4d); false, the old endless weekly war
+	SeasonStart        string   // PPPP_SEASON_START, the date (YYYY-MM-DD) whose tick opens Season 1
+	SeasonTicks        int      // PPPP_SEASON_TICKS, a season's length in ticks
+	SeasonCycle        int      // PPPP_SEASON_CYCLE, seasons per cycle: prizes, then the Grand Champion
+	SeasonNewCycle     bool     // PPPP_SEASON_NEW_CYCLE=true: after a Grand Champion, start over at the first prize
 	BrainURL           string   // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
 
 	// Chat (social plan 2)
@@ -70,8 +75,11 @@ func FromEnv() (Config, error) {
 		DevTools:           os.Getenv("PPPP_DEV_TOOLS") == "true",
 		DataDir:            env("PPPP_DATA_DIR", "data"),
 		WorkerSecret:       os.Getenv("PPPP_WORKER_SECRET"),
-		TurfTick:           env("PPPP_TURF_TICK", "21:00"),
+		TurfTick:           env("PPPP_TURF_TICK", "00:00"),
 		TurfTZ:             env("PPPP_TURF_TZ", "America/Argentina/Buenos_Aires"),
+		Seasons:            env("PPPP_SEASONS", "true") == "true",
+		SeasonStart:        env("PPPP_SEASON_START", "2026-12-14"),
+		SeasonNewCycle:     os.Getenv("PPPP_SEASON_NEW_CYCLE") == "true",
 		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
 		MailEnabled:        os.Getenv("PPPP_MAIL_ENABLED") == "true",
 		MailHost:           env("PPPP_MAIL_HOST", "smtp-relay.brevo.com"),
@@ -95,6 +103,8 @@ func FromEnv() (Config, error) {
 		}
 		return d
 	}
+	c.SeasonTicks = num("PPPP_SEASON_TICKS", 7)
+	c.SeasonCycle = num("PPPP_SEASON_CYCLE", 5)
 	c.ChatMaxLen = num("PPPP_CHAT_MAX_LEN", 300)
 	c.ChatEvery = dur("PPPP_CHAT_EVERY", time.Second)
 	c.MassMentionEvery = dur("PPPP_MASS_MENTION_EVERY", 10*time.Minute)

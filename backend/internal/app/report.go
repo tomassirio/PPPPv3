@@ -78,8 +78,8 @@ func standing(sc *score.Service) func(context.Context, int64) (int, string, bool
 }
 
 // gifts delivers a run's Pib's pending gifts into their running game, oldest first, and tells the
-// Pib on the live socket: {"t": "gift", "item": "Great Ball", "qty": 3}, or once with "full": true
-// while the PC is full. The recorder calls it (in its own goroutine) with every report's run, so a
+// Pib on the live socket: {"t": "gift", "item": "Great Ball", "qty": 3} (a Pokémon: {"item": "Mew",
+// "qty": 1, "level": 5}), or once with "full": true while the PC (or its boxes) is full. The recorder calls it (in its own goroutine) with every report's run, so a
 // gift waiting for a free overworld is tried again at the next report. One delivery per Pib at a
 // time: two writes of the same gift would pay it twice.
 //
@@ -87,7 +87,7 @@ func standing(sc *score.Service) func(context.Context, int64) (int, string, bool
 // and is written again: the Pib gets it twice. Rare; an id in the game's memory would stop it.
 // ponytail: two queries per report per running console; an in-memory set of Pibs with gifts when
 // it shows.
-func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Service, gift func(pib int64, item, qty uint16) error, send func(pib int64, v any)) func(run int64) {
+func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Service, gift func(pib int64, g report.Gift) error, send func(pib int64, v any)) func(run int64) {
 	var mu sync.Mutex
 	busy, full := map[int64]bool{}, map[int64]bool{} // full: told already, until a gift lands
 	return func(run int64) {
@@ -117,7 +117,10 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 		}
 		for _, g := range gs {
 			msg := map[string]any{"t": "gift", "item": report.ItemName(g.Item), "qty": g.Qty}
-			err := gift(r.PibID, g.Item, g.Qty)
+			if g.Species != 0 {
+				msg["item"], msg["level"] = report.MonName(g.Species), g.Level
+			}
+			err := gift(r.PibID, g)
 			switch {
 			case err == nil:
 				if err := re.Delivered(ctx, g.ID); err != nil {
@@ -128,7 +131,7 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 				delete(full, r.PibID)
 				mu.Unlock()
 				send(r.PibID, msg)
-			case errors.Is(err, fleet.ErrPCFull):
+			case errors.Is(err, fleet.ErrPCFull), errors.Is(err, fleet.ErrBoxesFull):
 				mu.Lock()
 				told := full[r.PibID]
 				full[r.PibID] = true
@@ -142,5 +145,40 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 				return
 			}
 		}
+	}
+}
+
+// seasonsOf is report.Service.Seasons: turf's closed seasons in the report's words.
+func seasonsOf(t *turf.Service) func(context.Context) ([]report.Season, error) {
+	return func(ctx context.Context) ([]report.Season, error) {
+		ss, err := t.Seasons(ctx)
+		out := make([]report.Season, 0, len(ss))
+		for _, x := range ss {
+			out = append(out, report.Season(x))
+		}
+		return out, err
+	}
+}
+
+// mvps is report.Service.MVPs: turf's top Pibs in the report's words.
+func mvps(t *turf.Service) func(context.Context, time.Time, time.Time) (map[runs.Side]*report.Who, error) {
+	return func(ctx context.Context, from, to time.Time) (map[runs.Side]*report.Who, error) {
+		m, err := t.MVPs(ctx, from, to)
+		out := map[runs.Side]*report.Who{}
+		for side, top := range m {
+			w := report.Who(*top)
+			out[side] = &w
+		}
+		return out, err
+	}
+}
+
+// giftInto is gifts' gift: an item into the PC, a Pokémon into its boxes, on the Pib's console.
+func giftInto(f *fleet.Fleet) func(int64, report.Gift) error {
+	return func(pib int64, g report.Gift) error {
+		if g.Species != 0 {
+			return f.GiftMon(pib, g.Species, g.Level)
+		}
+		return f.Gift(pib, g.Item, g.Qty)
 	}
 }

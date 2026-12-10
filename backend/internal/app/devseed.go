@@ -56,6 +56,9 @@ func DevSeed(ctx context.Context, cfg config.Config, args []string) error {
 	if err := turf.SetTick(cfg.TurfTick, cfg.TurfTZ); err != nil {
 		return err
 	}
+	if err := turf.SetSeasons(cfg.Seasons, cfg.SeasonStart, cfg.SeasonTicks, cfg.SeasonCycle, cfg.SeasonNewCycle); err != nil {
+		return err // Rebuild closes seasons (and empties the map) as the brain's ticks do
+	}
 	db, err := postgres.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
@@ -125,6 +128,7 @@ func clearSeed(ctx context.Context, tx pgx.Tx) (int64, error) {
 		"DELETE FROM runs WHERE pib_id" + in,
 		"DELETE FROM zone_days WHERE tick IN (SELECT at FROM ticks WHERE ran_at = 'epoch')",
 		"DELETE FROM weeks WHERE tick IN (SELECT at FROM ticks WHERE ran_at = 'epoch')",
+		"DELETE FROM seasons WHERE last_tick IN (SELECT at FROM ticks WHERE ran_at = 'epoch')",
 		"DELETE FROM ticks WHERE ran_at = 'epoch'",
 		"DELETE FROM pibs WHERE email LIKE 'seed-%@seed.invalid'",
 	} {

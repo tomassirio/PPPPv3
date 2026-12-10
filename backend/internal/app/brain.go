@@ -70,6 +70,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err := turf.SetTick(cfg.TurfTick, cfg.TurfTZ); err != nil {
 		return err
 	}
+	if err := turf.SetSeasons(cfg.Seasons, cfg.SeasonStart, cfg.SeasonTicks, cfg.SeasonCycle, cfg.SeasonNewCycle); err != nil {
+		return err
+	}
 	hub := live.New()
 	mailer := alerts.Mailer{On: cfg.MailEnabled, Host: cfg.MailHost, Port: cfg.MailPort,
 		Username: cfg.MailUsername, Password: cfg.MailPassword, From: cfg.MailFrom}
@@ -127,7 +130,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	reportSvc := report.New(db, runsSvc, pibsSvc)
 	reportSvc.Tick, reportSvc.NextTick, reportSvc.Night = turfSvc.Latest, turf.NextTick, night(turfSvc)
 	reportSvc.Firsts, reportSvc.Standing = firsts(dexSvc), standing(scoreSvc)
-	give := gifts(runsSvc.ByID, reportSvc, consoles.Gift, hub.Send) // claimed rewards into the PCs
+	reportSvc.Seasons, reportSvc.Earned, reportSvc.MVPs = seasonsOf(turfSvc), turfSvc.Earned, mvps(turfSvc) // the season finale and prizes
+	give := gifts(runsSvc.ByID, reportSvc, giftInto(consoles), hub.Send)                                    // claimed rewards and prizes into the PCs
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), give)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live

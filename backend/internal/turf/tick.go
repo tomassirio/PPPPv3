@@ -84,8 +84,9 @@ func (s *Service) tick(ctx context.Context, at time.Time) error {
 	return nil
 }
 
-// settle writes tick at's zone_days (the tick before's, decayed, plus the ledger rows at counted)
-// and, on Sunday, its week; it returns the zones that changed hands.
+// settle writes tick at's zone_days (the tick before's, decayed, plus the ledger rows at counted;
+// nothing of the tick before when that one emptied the map) and, at a season's close, its seasons
+// row, or with seasons off, on Sunday, its week; it returns the zones that changed hands.
 func settle(ctx context.Context, tx pgx.Tx, at time.Time) ([]flip, error) {
 	var flips []flip
 	z := map[string]*tally{}
@@ -95,20 +96,25 @@ func settle(ctx context.Context, tx pgx.Tx, at time.Time) ([]flip, error) {
 	var id string
 	var m, a, p float64
 	var h, side runs.Side
-	rows, err := tx.Query(ctx, `SELECT zone, magma, aqua, coalesce(holder, '') FROM zone_days
-		WHERE tick = (SELECT max(at) FROM ticks WHERE at < $1)`, at)
-	if err != nil {
+	var prev *time.Time
+	if err := tx.QueryRow(ctx, "SELECT max(at) FROM ticks WHERE at < $1", at).Scan(&prev); err != nil {
 		return nil, err
 	}
-	if _, err := pgx.ForEachRow(rows, []any{&id, &m, &a, &h}, func() error {
-		if t := z[id]; t != nil {
-			*t = tally{m * decay, a * decay, h}
+	if prev != nil && !resets(*prev) { // after a season's close the map starts empty
+		rows, err := tx.Query(ctx, "SELECT zone, magma, aqua, coalesce(holder, '') FROM zone_days WHERE tick = $1", *prev)
+		if err != nil {
+			return nil, err
 		}
-		return nil
-	}); err != nil {
-		return nil, err
+		if _, err := pgx.ForEachRow(rows, []any{&id, &m, &a, &h}, func() error {
+			if t := z[id]; t != nil {
+				*t = tally{m * decay, a * decay, h}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
 	}
-	rows, err = tx.Query(ctx, "SELECT zone, side, points FROM turf_points WHERE tick = $1", at)
+	rows, err := tx.Query(ctx, "SELECT zone, side, points FROM turf_points WHERE tick = $1", at)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +144,10 @@ func settle(ctx context.Context, tx pgx.Tx, at time.Time) ([]flip, error) {
 			return nil, err
 		}
 	}
-	if at.In(zone).Weekday() != time.Sunday {
+	if n := closes(at); n > 0 {
+		return flips, closeSeason(ctx, tx, n, at, z)
+	}
+	if seasons.on || at.In(zone).Weekday() != time.Sunday { // seasons replace the weekly close
 		return flips, nil
 	}
 	var winner runs.Side
@@ -153,10 +162,10 @@ func settle(ctx context.Context, tx pgx.Tx, at time.Time) ([]flip, error) {
 	return flips, err
 }
 
-// Rebuild derives every tick's zone_days and weeks again from the ledger, oldest first (each row
+// Rebuild derives every tick's zone_days, weeks and seasons again from the ledger, oldest first (each row
 // keeps the tick that counted it), without OnFlip: for dev-seed, whose rows go into past ticks.
 func Rebuild(ctx context.Context, tx pgx.Tx) error {
-	for _, q := range []string{"DELETE FROM zone_days", "DELETE FROM weeks"} {
+	for _, q := range []string{"DELETE FROM zone_days", "DELETE FROM weeks", "DELETE FROM seasons"} {
 		if _, err := tx.Exec(ctx, q); err != nil {
 			return fmt.Errorf("rebuild: %w", err)
 		}

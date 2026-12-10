@@ -1,0 +1,190 @@
+package gen3
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"math/rand/v2"
+)
+
+// New Pokémon into the PC boxes (4d: the season prizes), built the way the games' own CreateBoxMon
+// and GiveBoxMonInitialMoveset do (pret src/pokemon.c; include/pokemon.h struct BoxPokemon and
+// PokemonSubstruct0–3, the same in pokeruby and pokeemerald).
+
+var (
+	ErrBoxesFull = errors.New("boxes full, make room")
+	ErrNoSpecies = errors.New("no such species in this cartridge")
+)
+
+const (
+	nameLen     = 10      // POKEMON_NAME_LENGTH: a nickname; gSpeciesNames rows are 11 with the terminator
+	english     = 2       // LANGUAGE_ENGLISH: every US cartridge
+	hasSpecies  = 1 << 1  // BoxPokemon +0x13: isBadEgg, hasSpecies, isEgg
+	fatefulMet  = 0xFF    // METLOC_FATEFUL_ENCOUNTER: "met in a fateful encounter"
+	pokeBall    = 4       // ITEM_POKE_BALL
+	fatefulFlag = 1 << 31 // the ribbons word's top bit (pokeruby eventLegal, pokeemerald modernFatefulEncounter): Mew and Deoxys obey
+	maxLevel    = 100
+)
+
+// origin is each game's VERSION_* (include/constants/global.h): a Pokémon's origin game.
+var origin = map[Game]uint16{Sapphire: 1, Ruby: 2, Emerald: 3}
+
+// trainer is the player as a Pokémon's original trainer: SaveBlock2's playerName (7 bytes),
+// playerGender and playerTrainerId (trainer id and secret id).
+type trainer struct {
+	name   [7]byte
+	gender byte
+	id     uint32
+}
+
+// BoxMon is the write that puts a new Pokémon, National Dex number dex at level, into the first empty
+// slot of the PC boxes (box 1 slot 1 first) of the game rom runs: a random personality that is not
+// shiny, random IVs, the player as its original trainer, a Poké Ball, met in a fateful encounter at
+// level in the player's game, its four latest level-up moves. ErrBoxesFull when every slot holds a
+// Pokémon, ErrNoGame when memory holds no game (Emerald's pointers not set, a short read) or rom is
+// not a known revision, ErrNoSpecies for a dex number the cartridge lacks. Apply it between two
+// frames, on the overworld: Emerald moves its blocks at map loads and battle starts.
+func BoxMon(rom []byte, read func(addr, n uint32) []byte, dex uint16, level uint8) ([]Write, error) {
+	r, ok := Identify(rom)
+	if !ok {
+		return nil, ErrNoGame
+	}
+	le := binary.LittleEndian
+	save2, storage := uint32(rsSave2), rsFamily.storage
+	if r.Game == Emerald {
+		p, s := read(eSave2, 4), read(eFamily.storage, 4)
+		if len(p) != 4 || len(s) != 4 {
+			return nil, ErrNoGame
+		}
+		save2, storage = le.Uint32(p), le.Uint32(s)
+		if !inEWRAM(save2, save2Len) || !inEWRAM(storage, 4+boxesLen) {
+			return nil, ErrNoGame
+		}
+	}
+	b2 := read(save2, 0x0E)
+	if len(b2) != 0x0E {
+		return nil, ErrNoGame
+	}
+	var t trainer
+	copy(t.name[:], b2) // decoded before the next read: read may hand back memory it reuses
+	t.gender, t.id = b2[8]&1, le.Uint32(b2[0x0A:])
+	boxes := read(storage+4, boxesLen)
+	if len(boxes) != boxesLen {
+		return nil, ErrNoGame
+	}
+	slot := -1
+	empty := make([]byte, boxMonLen)
+	for i := 0; i < boxesLen; i += boxMonLen {
+		if bytes.Equal(boxes[i:i+boxMonLen], empty) { // the games zero a slot a Pokémon leaves (ZeroBoxMonData)
+			slot = i
+			break
+		}
+	}
+	if slot < 0 {
+		return nil, ErrBoxesFull
+	}
+	pid := rand.Uint32()
+	for shiny(t.id, pid) {
+		pid = rand.Uint32()
+	}
+	mon, err := newMon(r, rom, dex, level, pid, rand.Uint32(), t)
+	if err != nil {
+		return nil, err
+	}
+	return []Write{{storage + 4 + uint32(slot), mon}}, nil
+}
+
+// shiny is the games' rule: trainer id and secret id against the personality's halves.
+func shiny(otid, pid uint32) bool {
+	return uint16(otid>>16)^uint16(otid)^uint16(pid>>16)^uint16(pid) < 8
+}
+
+// newMon is the 80-byte BoxPokemon: the four 12-byte substructures in the order personality % 24
+// sets (GetSubstruct), its checksum (the u16 sum of the 48 plain bytes) and then encrypted, every
+// u32 XORed with personality ^ otId (EncryptBoxMon). ivs' low 30 bits are the six IVs.
+func newMon(r ROM, rom []byte, dex uint16, level uint8, pid, ivs uint32, t trainer) ([]byte, error) {
+	le := binary.LittleEndian
+	sp := internal(dex)
+	if sp == 0 || level < 1 || level > maxLevel {
+		return nil, ErrNoSpecies
+	}
+	// struct BaseStats (28 bytes): friendship at 18, growthRate at 19.
+	base, ok1 := span(rom, r.baseStats+28*uint32(sp), 28)
+	name, ok2 := span(rom, r.speciesNames+11*uint32(sp), nameLen)
+	if !ok1 || !ok2 {
+		return nil, ErrNoSpecies
+	}
+	exp, ok1 := span(rom, r.expTables+4*(uint32(base[19])*(maxLevel+1)+uint32(level)), 4)
+	moves, ok2 := learned(r, rom, sp, level)
+	if !ok1 || !ok2 {
+		return nil, ErrNoSpecies
+	}
+	var data [48]byte
+	o := orders[pid%24]
+	growth, attacks, misc := data[12*o[0]:], data[12*o[1]:], data[12*o[3]:] // EVs and condition stay 0
+	le.PutUint16(growth, sp)
+	copy(growth[4:8], exp)
+	growth[9] = base[18]
+	for i, m := range moves {
+		pp, ok := span(rom, r.battleMoves+12*uint32(m)+4, 1) // struct BattleMove: pp at 4
+		if !ok {
+			return nil, ErrNoSpecies
+		}
+		le.PutUint16(attacks[2*i:], m)
+		attacks[8+i] = pp[0]
+	}
+	misc[1] = fatefulMet
+	le.PutUint16(misc[2:], uint16(level)|origin[r.Game]<<7|pokeBall<<11|uint16(t.gender)<<15)
+	le.PutUint32(misc[4:], ivs&(1<<30-1)) // not an egg, the first ability
+	le.PutUint32(misc[8:], fatefulFlag)
+	var sum uint16
+	for i := 0; i < 48; i += 2 {
+		sum += le.Uint16(data[i:])
+	}
+	b := make([]byte, boxMonLen)
+	le.PutUint32(b, pid)
+	le.PutUint32(b[4:], t.id)
+	copy(b[8:8+nameLen], name)
+	b[0x12], b[0x13] = english, hasSpecies
+	copy(b[0x14:0x1B], t.name[:])
+	le.PutUint16(b[0x1C:], sum)
+	key := pid ^ t.id
+	for i := 0; i < 48; i += 4 {
+		le.PutUint32(b[0x20+i:], le.Uint32(data[i:])^key)
+	}
+	return b, nil
+}
+
+// learned is the moves internal species sp knows at level, as GiveBoxMonInitialMoveset gives them:
+// every level-up move at or below level, in order, a known one skipped, the oldest pushed out past
+// four. gLevelUpLearnsets[sp] points to u16s of level << 9 | move, ended by 0xFFFF.
+func learned(r ROM, rom []byte, sp uint16, level uint8) ([]uint16, bool) {
+	at, ok := pointer(rom, r.learnsets, int(sp))
+	if !ok {
+		return nil, false
+	}
+	var moves []uint16
+	for i := uint32(0); i < 64; i++ { // no learnset is that long: a bad pointer stops here
+		b, ok := span(rom, at+2*i, 2)
+		if !ok {
+			return nil, false
+		}
+		v := binary.LittleEndian.Uint16(b)
+		if v == 0xFFFF || uint8(v>>9) > level {
+			return moves, true
+		}
+		m := v & 0x1FF
+		known := false
+		for _, k := range moves {
+			known = known || k == m
+		}
+		if known {
+			continue
+		}
+		if len(moves) == 4 {
+			moves = moves[1:]
+		}
+		moves = append(moves, m)
+	}
+	return moves, true
+}

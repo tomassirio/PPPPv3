@@ -63,7 +63,7 @@
 				</div>
 				<div class="stats">
 					<div><span class="num accent">{ours === null ? '–' : `${ours}%`}</span><small>of claimed land</small></div>
-					<div><span class="num">{turf.weeks[t.side]}–{turf.weeks[other(t.side)]}</span><small>weeks won</small></div>
+					<div><span class="num">{turf.weeks[t.side]}–{turf.weeks[other(t.side)]}</span><small>{turf.season ? 'seasons' : 'weeks'} won</small></div>
 					{#if t.handicap[t.side].toFixed(2) !== '1.00'}
 						<div><span class="num">×{t.handicap[t.side].toFixed(2)}</span><small>your points count</small></div>
 					{/if}

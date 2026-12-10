@@ -325,6 +325,28 @@ button:disabled {
 	border-radius: 999px;
 	background: linear-gradient(90deg, var(--magma) calc(var(--m) * 1%), var(--aqua) 0);
 }
+/* Map share (4d): Magma's --m from the left, Aqua's --a from the right, nobody's between. */
+.bar.share {
+	background: linear-gradient(90deg, var(--magma) calc(var(--m) * 1%), var(--border) 0 calc(100% - var(--a) * 1%), var(--aqua) 0);
+}
+/* A zone's weight in the map share (4d), in its holder's colour (data-side); nobody's is plain. */
+.weight {
+	display: inline-block;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: var(--sunk);
+	border: 1px solid var(--border-strong);
+	color: var(--text);
+	font-family: var(--font-label);
+	font-size: 10px;
+	line-height: 1.4;
+	white-space: nowrap;
+}
+.weight[data-side] {
+	background: var(--accent);
+	border-color: var(--accent-tint);
+	color: var(--accent-ink);
+}
 
 /* Clean V2-inspired primary card surface. */
 .win {

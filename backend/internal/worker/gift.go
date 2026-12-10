@@ -10,26 +10,49 @@ import (
 var (
 	// ErrNotNow: the console is paused (nobody watches) or its player is not free on the overworld
 	// (a battle, a menu, a script, the PC itself): the gift waits for a later report.
-	ErrNotNow = errors.New("not now: the player is not free on the overworld")
-	ErrPCFull = gen3.ErrPCFull
+	ErrNotNow    = errors.New("not now: the player is not free on the overworld")
+	ErrPCFull    = gen3.ErrPCFull
+	ErrBoxesFull = gen3.ErrBoxesFull
 )
 
 // Gift puts qty of item into the PC of the Pib's running console (gen3.PCItems), while the player
 // stands free on the overworld; ErrNotRunning, ErrNotNow or ErrPCFull otherwise. The item lives in
 // RAM until the game saves; the console's states keep it meanwhile.
 func (f *Fleet) Gift(pib int64, item, qty uint16) error {
+	return f.give(pib, items(item, qty))
+}
+
+// GiftMon puts a new Pokémon, National Dex number dex at level, into the first empty slot of the PC
+// boxes of the Pib's running console (gen3.BoxMon), the same way: ErrNotRunning, ErrNotNow or
+// ErrBoxesFull otherwise.
+func (f *Fleet) GiftMon(pib int64, dex uint16, level uint8) error {
+	return f.give(pib, mon(dex, level))
+}
+
+// build is the writes of one gift, made inside the hold.
+type build func(gen3.ROM, *console) ([]gen3.Write, error)
+
+func items(item, qty uint16) build {
+	return func(r gen3.ROM, c *console) ([]gen3.Write, error) { return gen3.PCItems(r.Game, c.peek, item, qty) }
+}
+
+func mon(dex uint16, level uint8) build {
+	return func(_ gen3.ROM, c *console) ([]gen3.Write, error) { return gen3.BoxMon(c.cart.ROM, c.peek, dex, level) }
+}
+
+func (f *Fleet) give(pib int64, b build) error {
 	f.mu.Lock()
 	c := f.consoles[pib]
 	f.mu.Unlock()
 	if c == nil {
 		return ErrNotRunning
 	}
-	return c.gift(item, qty)
+	return c.give(b)
 }
 
-// gift reads, writes and reads the write back in one hold: Emerald moves SaveBlock1 at map loads and
+// give reads, writes and reads the write back in one hold: Emerald moves its blocks at map loads and
 // battle starts, and a Poke is not answered, so the read back is the proof it landed.
-func (c *console) gift(item, qty uint16) error {
+func (c *console) give(build build) error {
 	r, known := gen3.Identify(c.cart.ROM)
 	if !known {
 		return ErrNotNow
@@ -39,10 +62,10 @@ func (c *console) gift(item, qty uint16) error {
 		if w, ok := gen3.ReadWhere(r, c.peek); !ok || !w.Free {
 			return
 		}
-		ws, werr := gen3.PCItems(r.Game, c.peek, item, qty)
+		ws, werr := build(r, c)
 		if werr != nil {
-			if errors.Is(werr, ErrPCFull) {
-				err = ErrPCFull
+			if errors.Is(werr, ErrPCFull) || errors.Is(werr, ErrBoxesFull) {
+				err = werr
 			}
 			return
 		}

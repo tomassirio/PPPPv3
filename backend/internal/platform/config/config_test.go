@@ -59,3 +59,20 @@ func TestDurations(t *testing.T) {
 		t.Fatalf("bad duration: %v", err)
 	}
 }
+
+func TestSeasonSettings(t *testing.T) {
+	c, err := FromEnv()
+	if err != nil || c.TurfTick != "00:00" || !c.Seasons || c.SeasonStart != "2026-12-14" || c.SeasonTicks != 7 || c.SeasonCycle != 5 || c.SeasonNewCycle {
+		t.Fatalf("defaults: %+v %v", c, err)
+	}
+	t.Setenv("PPPP_SEASONS", "false")
+	t.Setenv("PPPP_SEASON_NEW_CYCLE", "true")
+	t.Setenv("PPPP_SEASON_CYCLE", "3")
+	if c, err := FromEnv(); err != nil || c.Seasons || !c.SeasonNewCycle || c.SeasonCycle != 3 {
+		t.Fatalf("set: %+v %v", c, err)
+	}
+	t.Setenv("PPPP_SEASON_TICKS", "0")
+	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "PPPP_SEASON_TICKS") {
+		t.Fatalf("bad ticks: %v", err)
+	}
+}

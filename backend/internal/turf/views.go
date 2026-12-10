@@ -26,6 +26,7 @@ type ZoneView struct {
 	Share     float64 `json:"share"` // Magma's, 0–1; 0 with no points
 	Holder    *string `json:"holder"`
 	Contested bool    `json:"contested"`
+	Weight    int     `json:"weight"`            // its weight in the map share: 1, 2, 3 or 5
 	Weather   string  `json:"weather,omitempty"` // "sun" or "rain": turf weather in the games (the last tick's look)
 	// WeekAgo is Magma's share 7 ticks back (the map's trend); null without a count then.
 	WeekAgo *float64 `json:"weekAgo,omitempty"`
@@ -38,10 +39,13 @@ type Weeks struct {
 }
 
 type Map struct {
-	Zones    []ZoneView        `json:"zones"`
-	Held     map[runs.Side]int `json:"held"`
-	Weeks    Weeks             `json:"weeks"`
-	NextTick time.Time         `json:"nextTick"`
+	Zones     []ZoneView            `json:"zones"`
+	Held      map[runs.Side]int     `json:"held"`
+	Share     map[runs.Side]float64 `json:"share"` // map share: the zone weight each side holds ÷ 82
+	Weeks     Weeks                 `json:"weeks"` // weeks won; with seasons on, seasons won
+	NextTick  time.Time             `json:"nextTick"`
+	Season    *SeasonNow            `json:"season"`    // the season running; null with seasons off
+	Champions []Season              `json:"champions"` // closed seasons, the latest first
 }
 
 type Day struct {
@@ -101,13 +105,13 @@ func share(m, a float64) float64 {
 
 func view(z gen3.Zone, t *tally) ZoneView {
 	v := ZoneView{ID: z.ID, Name: z.Name, Sea: z.Sea, Magma: round1(t.magma), Aqua: round1(t.aqua),
-		Share: share(t.magma, t.aqua), Holder: sideOrNil(t.holder)}
+		Share: share(t.magma, t.aqua), Holder: sideOrNil(t.holder), Weight: weight(z.ID)}
 	v.Contested = t.magma > 0 && t.aqua > 0 && v.Share >= 0.45 && v.Share <= 0.55
 	return v
 }
 
-// zonesNow is every zone as the last tick left it, plus (live) what was earned since (not decayed yet).
-// Holders change only at ticks.
+// zonesNow is every zone as the last tick left it (empty after a tick that emptied the map), plus
+// (live) what was earned since (not decayed yet). Holders change only at ticks.
 func (s *Service) zonesNow(ctx context.Context, live bool) (map[string]*tally, error) {
 	z := map[string]*tally{}
 	for _, zone := range gen3.Zones {
@@ -116,22 +120,28 @@ func (s *Service) zonesNow(ctx context.Context, live bool) (map[string]*tally, e
 	var id string
 	var m, a, p float64
 	var h, side runs.Side
-	rows, err := s.db.Query(ctx, "SELECT zone, magma, aqua, coalesce(holder, '') FROM zone_days WHERE tick = (SELECT max(at) FROM ticks)")
-	if err != nil {
+	var last *time.Time
+	if err := s.db.QueryRow(ctx, "SELECT max(at) FROM ticks").Scan(&last); err != nil {
 		return nil, err
 	}
-	if _, err := pgx.ForEachRow(rows, []any{&id, &m, &a, &h}, func() error {
-		if t := z[id]; t != nil {
-			*t = tally{m, a, h}
+	if last != nil && !resets(*last) {
+		rows, err := s.db.Query(ctx, "SELECT zone, magma, aqua, coalesce(holder, '') FROM zone_days WHERE tick = $1", *last)
+		if err != nil {
+			return nil, err
 		}
-		return nil
-	}); err != nil {
-		return nil, err
+		if _, err := pgx.ForEachRow(rows, []any{&id, &m, &a, &h}, func() error {
+			if t := z[id]; t != nil {
+				*t = tally{m, a, h}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
 	}
 	if !live {
 		return z, nil
 	}
-	rows, err = s.db.Query(ctx, "SELECT zone, side, sum(points) FROM turf_points WHERE tick IS NULL GROUP BY zone, side")
+	rows, err := s.db.Query(ctx, "SELECT zone, side, sum(points) FROM turf_points WHERE tick IS NULL GROUP BY zone, side")
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +154,8 @@ func (s *Service) zonesNow(ctx context.Context, live bool) (map[string]*tally, e
 	return z, err
 }
 
-// Map is the whole of Hoenn: every zone, zones held, weeks won and when the next tick is.
+// Map is the whole of Hoenn: every zone, zones held and map share, weeks (or seasons) won, when the
+// next tick is, the season running and the past champions.
 func (s *Service) Map(ctx context.Context) (Map, error) {
 	z, err := s.zonesNow(ctx, true)
 	if err != nil {
@@ -174,6 +185,24 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 		if t.holder != "" {
 			out.Held[t.holder]++
 		}
+	}
+	out.Share = mapShares(weighed(z))
+	if out.Champions, err = s.Seasons(ctx); err != nil {
+		return Map{}, fmt.Errorf("turf map: %w", err)
+	}
+	if n, from, to := seasonAt(s.Now()); n > 0 {
+		out.Season = &SeasonNow{N: n, From: from.UTC(), To: to.UTC()}
+		for _, c := range out.Champions {
+			switch c.Winner {
+			case runs.Magma:
+				out.Weeks.Magma++
+			case runs.Aqua:
+				out.Weeks.Aqua++
+			default:
+				out.Weeks.Draw++
+			}
+		}
+		return out, nil
 	}
 	err = s.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE winner = 'magma'), count(*) FILTER (WHERE winner = 'aqua'),
 		count(*) FILTER (WHERE winner IS NULL) FROM weeks`).Scan(&out.Weeks.Magma, &out.Weeks.Aqua, &out.Weeks.Draw)

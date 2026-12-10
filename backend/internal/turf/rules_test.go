@@ -78,3 +78,75 @@ func TestRules(t *testing.T) {
 		t.Errorf("zones = %d", len(zones))
 	}
 }
+
+func TestSeasonMaths(t *testing.T) {
+	prevZone, prevH, prevM := zone, tickHour, tickMin
+	defer func() {
+		zone, tickHour, tickMin = prevZone, prevH, prevM
+		if err := SetSeasons(false, "2026-12-14", 7, 5, false); err != nil {
+			t.Fatal(err)
+		}
+	}()
+	if err := SetTick("00:00", "America/Argentina/Buenos_Aires"); err != nil {
+		t.Fatal(err)
+	}
+	day := func(m time.Month, d int) time.Time { return tickAt(2026, m, d) }
+	// Off: no season, no reset, the Sunday week.
+	if n, _, _ := seasonAt(day(12, 20)); n != 0 || resets(day(12, 14)) || !WeekStart(day(12, 16)).Equal(day(12, 13)) {
+		t.Fatalf("seasons off: season %d, reset %v, week %v", n, resets(day(12, 14)), WeekStart(day(12, 16)))
+	}
+	if SetSeasons(true, "14/12/2026", 7, 5, false) == nil || SetSeasons(true, "2026-12-14", 0, 5, false) == nil {
+		t.Fatal("bad season settings accepted")
+	}
+	if err := SetSeasons(true, "2026-12-14", 7, 5, false); err != nil {
+		t.Fatal(err)
+	}
+	// 14 Dec 2026 is a Monday: its 00:00 tick opens Season 1 (and empties the map), the next
+	// Monday's closes it and opens Season 2.
+	for _, c := range []struct {
+		tick          time.Time
+		resets        bool
+		closes        int
+		running       int
+		from, to, wks time.Time
+	}{
+		{day(12, 13), false, 0, 1, day(12, 14), day(12, 21), day(12, 13)}, // before Season 1: the Sunday week
+		{day(12, 14), true, 0, 1, day(12, 14), day(12, 21), day(12, 14)},
+		{day(12, 20), false, 0, 1, day(12, 14), day(12, 21), day(12, 14)},
+		{day(12, 21), true, 1, 2, day(12, 21), day(12, 28), day(12, 21)},
+		{day(12, 28), true, 2, 3, day(12, 28), tickAt(2027, 1, 4), day(12, 28)},
+	} {
+		n, from, to := seasonAt(c.tick.Add(time.Hour))
+		if resets(c.tick) != c.resets || closes(c.tick) != c.closes || n != c.running || !from.Equal(c.from) || !to.Equal(c.to) ||
+			!WeekStart(c.tick.Add(time.Hour)).Equal(c.wks) {
+			t.Errorf("%v: resets %v, closes %d, season %d %v–%v, week from %v", c.tick, resets(c.tick), closes(c.tick), n, from, to, WeekStart(c.tick.Add(time.Hour)))
+		}
+	}
+	// Cycles of 5: Season 5 is the Grand Champion's; Season 6 pays nothing unless a new cycle starts.
+	if c, p := cycleOf(5); c != 1 || p != 5 {
+		t.Errorf("season 5: cycle %d pos %d", c, p)
+	}
+	if c, p := cycleOf(6); c != 2 || p != 1 || prized(6) || !prized(5) {
+		t.Errorf("season 6: cycle %d pos %d prized %v", c, p, prized(6))
+	}
+	if err := SetSeasons(true, "2026-12-14", 7, 5, true); err != nil || !prized(6) {
+		t.Errorf("new cycle: season 6 prized %v %v", prized(6), err)
+	}
+}
+
+func TestMapShare(t *testing.T) {
+	if mapWeight != 82 {
+		t.Fatalf("the map weighs %d, want 82", mapWeight)
+	}
+	n := map[int]int{}
+	for _, z := range gen3.Zones {
+		n[weight(z.ID)]++
+	}
+	if n[5] != 2 || n[3] != 7 || n[2] != 10 || n[1] != 31 {
+		t.Fatalf("zones by weight: %v", n)
+	}
+	z := map[string]*tally{"sootopolis": {holder: runs.Aqua}, "route-101": {holder: runs.Magma}, "rustboro": {holder: runs.Magma}, "route-102": {}}
+	if sh := mapShares(weighed(z)); sh[runs.Magma] != 0.049 || sh[runs.Aqua] != 0.061 {
+		t.Fatalf("shares = %v", sh)
+	}
+}

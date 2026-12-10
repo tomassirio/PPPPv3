@@ -96,6 +96,9 @@ func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, 
 	}); err != nil {
 		return fail(err)
 	}
+	if resets(n.Prev) { // the map emptied after the tick before: nothing changed hands from it
+		clear(was)
+	}
 	other := other(side)
 	for _, z := range gen3.Zones {
 		t := now[z.ID]
@@ -112,6 +115,9 @@ func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, 
 		}
 		if t.magma > 0 && t.aqua > 0 && (n.Closest == nil || margin(v.Share) < margin(n.Closest.Share)) {
 			n.Closest = &spot
+		}
+		if resets(n.Tick) { // the map emptied after it: nothing held to forecast
+			continue
 		}
 		if t.holder != "" && !v.Contested {
 			if wx := weather(z.ID, string(t.holder)); wx != "" {
@@ -169,17 +175,7 @@ func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, 
 		}
 	}
 
-	names := s.namer(ctx)
-	var who int64
-	rows, err = s.db.Query(ctx, `SELECT DISTINCT ON (side) side, pib_id, sum(points) FROM turf_points
-		WHERE tick = $1 AND source <> 'blackout' GROUP BY side, pib_id ORDER BY side, sum(points) DESC, pib_id`, n.Tick)
-	if err != nil {
-		return fail(err)
-	}
-	if _, err := pgx.ForEachRow(rows, []any{&h, &who, &pts}, func() error {
-		n.MVP[h] = &Top{Pib: who, Name: names(who), Side: h, Points: round1(pts)}
-		return nil
-	}); err != nil {
+	if n.MVP, err = s.MVPs(ctx, n.Prev, n.Tick); err != nil {
 		return fail(err)
 	}
 	return n, nil

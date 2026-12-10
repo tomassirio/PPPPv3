@@ -73,7 +73,7 @@
 <main class="watch">
 	<header>
 		<h1>Watch</h1>
-		<p class="muted">Your side live, read only{#if tiles?.some((t) => t.spy)}, and today's spy target{/if}. The chat is beside it.</p>
+		<p class="muted">Your side's screens, live and read only{#if tiles?.some((t) => t.spy)}, and today's spy target{/if}.</p>
 	</header>
 
 	{#if run === null}

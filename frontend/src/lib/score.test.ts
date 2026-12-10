@@ -87,4 +87,5 @@ test('achievements: grouped in order, the rarest three unlocked, progress on loc
 	assert.equal(progressOf(list[1]), '');
 	assert.equal(progressOf(a('shiny', 'gold', 'Collector', null, 0)), '');
 	assert.equal(sourceLabel('achievement'), 'Achievement');
+	assert.equal(sourceLabel('achievement_backfill'), 'Achievement (earlier)');
 });

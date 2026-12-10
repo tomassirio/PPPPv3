@@ -87,10 +87,9 @@
 			</header>
 
 			<div class="tiles">
-				<div><b class="num">{c.badges}</b><small class="label">BADGES</small></div>
-				<div><b class="num">{c.dex}</b><small class="label">DEX</small></div>
-				<div><b class="num">{c.turf.toFixed(0)}</b><small class="label">TURF</small></div>
-				<div><b class="num">+{c.week}</b><small class="label">WEEK</small></div>
+				{#each [[`${c.badges}`, 'BADGES'], [`${c.dex}`, 'DEX'], [c.turf.toFixed(0), 'TURF'], [`+${c.week}`, 'WEEK']] as [v, label] (label)}
+					<div><b class="num" style:--n={v.length}>{v}</b><small class="label">{label}</small></div>
+				{/each}
 			</div>
 
 			<section class="win parts-card">
@@ -250,6 +249,7 @@
 		gap: 0.75rem;
 	}
 	.tiles div {
+		container-type: inline-size;
 		padding: 0.8rem 1rem;
 		border-radius: 12px;
 		background: var(--panel);
@@ -257,8 +257,10 @@
 		display: flex;
 		flex-direction: column;
 	}
+	/* A long number ("+2455" on a phone's quarter tile) shrinks to fit its tile: n is its length. */
 	.tiles b {
-		font-size: 1.4rem;
+		font-size: min(1.4rem, calc(150cqi / var(--n)));
+		white-space: nowrap;
 	}
 	.parts-card {
 		display: flex;

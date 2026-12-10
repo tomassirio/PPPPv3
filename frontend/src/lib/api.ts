@@ -134,6 +134,25 @@ export type TrainerCard = ScoreRow & {
 	hallOfFame: boolean;
 	badgeFlags: number;
 	recent: Award[];
+	/** Every record as the Pib holds it, ranked among everyone. */
+	records: PibRecord[];
+};
+export type RecordId = 'playtime' | 'owned' | 'catches' | 'shinies' | 'toplevel' | 'tower' | 'trainers' | 'ribbons' | 'badges8' | 'champion' | 'turf' | 'streak';
+/** A record (4e): low ones are speed records (seconds on the play clock), lower is better. */
+export type RecordKind = { id: RecordId; name: string; low: boolean };
+/** A record as one Pib holds it: at null (rank 0) until set; rank among everyone. */
+export type PibRecord = RecordKind & { value: number; at: string | null; rank: number };
+export type RecordRow = { rank: number; pib: number; name: string; handle: string; side: Side; value: number; at: string };
+/** One record's board: the top 50, and your row (me) when it is below them. */
+export type RecordBoard = { record: RecordKind; rows: RecordRow[]; me: RecordRow | null };
+export type HallWho = { pib: number; name: string; side: Side; points?: number };
+/** The Hall of Fame, newest first. A season's prize is '' when it paid none; its podium is the
+ * winner's top three turf earners (none in a draw). */
+export type Hall = {
+	seasons: (Season & { prize: string; podium: HallWho[] })[];
+	grands: { season: number; cycle: number; side: Side | 'both'; at: string; picks: (HallWho & { pack: string; at: string })[] }[];
+	firsts: { what: string; hint: string; pib: number; name: string; side: Side | ''; at: string }[];
+	holders: { id: RecordId; record: string; low: boolean; pib: number; name: string; side: Side; value: number; at: string }[];
 };
 export type AchievementTier = 'bronze' | 'silver' | 'gold';
 /** An achievement as one Pib has it: have toward goal (1 for a yes/no one), at null while locked,
@@ -366,6 +385,10 @@ export const scoreboard = (side: Side | '' = '', sort: ScoreSort = 'score') =>
 export const trainer = (pib: number) => api<TrainerCard>('GET', `/api/v1/trainers/${pib}`);
 /** Every achievement as that Pib has it. */
 export const achievements = (pib: number) => api<Achievement[]>('GET', `/api/v1/achievements?pib=${pib}`);
+/** A record's board, everyone's or one side's. */
+export const recordBoard = (id: RecordId, side: Side | '' = '') => api<RecordBoard>('GET', `/api/v1/records/board?id=${id}&side=${side}`);
+/** The Hall of Fame. */
+export const hall = () => api<Hall>('GET', '/api/v1/hall');
 /** 20 of a trainer's Recent points before award id before, newest first. */
 export const trainerPoints = (pib: number, before: number) => api<Award[]>('GET', `/api/v1/trainers/${pib}/points?before=${before}`);
 /** The Pibs' Pokédex: every species, National order. */

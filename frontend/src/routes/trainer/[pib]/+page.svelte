@@ -7,7 +7,7 @@
 	import { gameName, initials, sideName } from '#lib/names.ts';
 	import Empty from '#lib/Empty.svelte';
 	import { icons } from '#lib/icons.ts';
-	import { achievementColour, achievementGroups, advice, badgeList, bars, byDay, nextTitle, progressOf, rarest, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
+	import { achievementColour, achievementGroups, advice, badgeList, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
 
 	let card = $state<brain.TrainerCard | null>(null);
 	let error = $state<{ status: number; message: string } | null>(null);
@@ -159,6 +159,21 @@
 					{#if error}<p class="down" role="alert">{error.message}</p>{/if}
 				</section>
 			</div>
+
+			{#if c.records?.length}
+				<section class="win recs" id="records">
+					<h2>Records <a class="label" href="/scoreboard?view=records">BOARDS</a></h2>
+					<ul class="rec-grid">
+						{#each c.records as r (r.id)}
+							<li class:set={r.at} class:top={r.rank === 1}>
+								<small class="muted">{r.name}</small>
+								<b class="num">{r.at ? recordValue(r.id, r.value) : '—'}</b>
+								<small class="muted">{r.at ? `#${r.rank} · ${day(r.at)}` : r.low ? 'Not reached yet' : 'Not set yet'}</small>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 
 			{#if achs.length}
 				{@const got = achs.filter((a) => a.at).length}
@@ -433,6 +448,42 @@
 		font-size: 0.78rem;
 		font-weight: 600;
 	}
+	.recs h2 a {
+		margin-left: 0.5rem;
+		color: var(--accent-tint);
+		text-decoration: none;
+	}
+	.rec-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+		gap: 0.6rem;
+	}
+	.rec-grid li {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 0.6rem 0.75rem;
+		border-radius: 10px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		min-width: 0;
+	}
+	.rec-grid b {
+		font-size: 1.2rem;
+		color: var(--text-2);
+	}
+	.rec-grid .set b {
+		color: var(--accent-tint);
+	}
+	.rec-grid .top {
+		border-color: var(--gold);
+	}
+	.rec-grid small {
+		font-size: 0.75rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 	.achs h3 {
 		margin-top: 1rem;
 	}
@@ -528,6 +579,10 @@
 		}
 		.tiles div {
 			padding: 0.6rem;
+		}
+		.rec-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 0.45rem;
 		}
 		.ach-grid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));

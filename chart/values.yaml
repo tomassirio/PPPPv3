@@ -15,10 +15,12 @@ brain:
     PPPP_TURF_TICK: "00:00"                          # the daily turf tick, HH:MM...
     PPPP_TURF_TZ: America/Argentina/Buenos_Aires     # ...in this time zone
     PPPP_SEASONS: "true"                             # seasons (4d); "false": the old endless weekly war
-    PPPP_SEASON_START: "2026-12-14"                  # the 00:00 tick that opens Season 1
+    PPPP_SEASON_START: "2027-02-15"                  # the 00:00 tick that opens Season 1
     PPPP_SEASON_TICKS: "7"                           # season length in ticks
     PPPP_SEASON_CYCLE: "5"                           # seasons per cycle: prizes, then the Grand Champion
     PPPP_SEASON_NEW_CYCLE: "false"                   # after the Grand Champion: start over at Mew?
+    PPPP_COMING_SOON: "true"                         # the launch gate: "Coming soon" for all but admins
+    PPPP_LAUNCH_AT: "2027-02-15T00:00"                         # 2006-01-02T15:04 in PPPP_TURF_TZ: the gate opens by itself then; "" only the flag
     PPPP_CHAT_MAX_LEN: "300"                         # the longest chat line, in runes
     PPPP_CHAT_EVERY: 1s                              # one line per Pib this often
     PPPP_MASS_MENTION_EVERY: 10m                     # one @team or @all per Pib this often

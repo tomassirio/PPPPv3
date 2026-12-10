@@ -48,6 +48,7 @@ type handlers struct {
 	alerts alerts.Handlers
 	report report.Handlers
 	system system
+	gate   gate
 
 	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
 }
@@ -57,7 +58,8 @@ type handlers struct {
 func routes(h handlers) *http.ServeMux {
 	mux := http.NewServeMux()
 	open := func(pattern string, f http.HandlerFunc) { mux.HandleFunc(pattern, f) }
-	signedIn := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, h.auth.Required(f)) }
+	// While the launch gate is closed, signed-in routes (sockets too) are admins only (gate.go).
+	signedIn := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, h.gate.guard(h.auth.Required(f))) }
 	admin := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, h.auth.Admin(f)) }
 
 	// Probes and metrics: in-cluster only, nginx proxies just /api and /ws.
@@ -66,6 +68,7 @@ func routes(h handlers) *http.ServeMux {
 	mux.Handle("GET /metrics", promhttp.Handler())
 
 	open("GET /api/v1/status", h.system.Status)
+	open("GET /api/v1/gate", h.gate.Status) // {closed, launch_at}: the Coming soon page
 
 	// Signing in and out
 	open("GET /api/v1/auth/options", h.signIn.Options)

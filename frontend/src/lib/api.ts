@@ -337,6 +337,9 @@ export const googleSignIn = '/api/v1/auth/google';
 export const devSignIn = '/api/v1/auth/dev'; // GET ?email=&admin=true; 404 unless PPPP_DEV_LOGIN
 
 export const status = () => api<Status>('GET', '/api/v1/status');
+/** The launch gate: while closed, only admins get past the Coming soon page. launch_at: when it opens by itself. */
+export type Gate = { closed: boolean; launch_at: string | null };
+export const gate = () => api<Gate>('GET', '/api/v1/gate');
 export const signInOptions = () => api<{ google: boolean; dev: boolean }>('GET', '/api/v1/auth/options');
 export const signOut = () => api<void>('POST', '/api/v1/auth/logout');
 /** The signed-in Pib, or null. */

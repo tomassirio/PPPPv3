@@ -96,6 +96,7 @@
 		{ href: '/turf', label: 'Turf', d: icons.turf },
 		{ href: '/team', label: 'Team', d: icons.team },
 		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
+		{ href: '/hall', label: 'Hall', d: icons.hall },
 		{ href: '/dex', label: 'Dex', d: icons.dex }
 	];
 	const utilNav = $derived([

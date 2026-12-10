@@ -40,6 +40,9 @@ func counts(rs *runs.Service, f *feed.Service, t *turf.Service, re *report.Servi
 		if c.Zones, c.Heaviest, err = t.Captures(ctx, pib); err != nil {
 			return c, err
 		}
+		if c.SeasonTurf, err = t.SeasonBest(ctx, pib); err != nil {
+			return c, err
+		}
 		c.Season, c.Grand, err = re.Feats(ctx, pib)
 		return c, err
 	}

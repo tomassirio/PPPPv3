@@ -117,6 +117,29 @@ func DevSeed(ctx context.Context, cfg config.Config, args []string) error {
 			return fmt.Errorf("dev-seed: %w", err)
 		}
 	}
+	// Each Grand Champion's top turf earner picked a pack (the Hall shows them).
+	ss, err := ts.Seasons(ctx)
+	if err != nil {
+		return err
+	}
+	for i, x := range ss {
+		if x.Grand == "" {
+			continue
+		}
+		mvp, err := ts.MVPs(ctx, x.CycleFrom, x.To)
+		if err != nil {
+			return err
+		}
+		for side, m := range mvp {
+			if x.Grand == "both" || x.Grand == string(side) {
+				pack := []string{"birds", "towers", "dogs", "eon"}[(i+int(m.Pib))%4]
+				if _, err := db.Exec(ctx, "INSERT INTO pack_picks (pib_id, season_n, pack, picked_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+					m.Pib, x.N, pack, x.To.Add(3*time.Hour)); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
 	defer rdb.Close()
 	marks, err := ground.NewMarks(g, rdb, cfg.DataDir, ground.Limits{DarkFor: cfg.DarkFor, DarkEvery: cfg.DarkEvery})
@@ -147,6 +170,8 @@ func clearSeed(ctx context.Context, tx pgx.Tx) (int64, error) {
 		"DELETE FROM dex_owners WHERE pib_id" + in,
 		"DELETE FROM trainer_points WHERE pib_id" + in,
 		"DELETE FROM achievements WHERE pib_id" + in,
+		"DELETE FROM records WHERE pib_id" + in,
+		"DELETE FROM pack_picks WHERE pib_id" + in,
 		"DELETE FROM achievement_checks WHERE pib_id" + in,
 		"DELETE FROM notes_left WHERE pib_id" + in,
 		"DELETE FROM scores WHERE pib_id" + in,
@@ -596,9 +621,37 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 			group, num, p.last); err != nil {
 			return nil, err
 		}
-		have, _ := json.Marshal(score.SnapHave(snap)) // the report's part of achievements; DevSeed checks them after
+		sh := score.SnapHave(snap)
+		have, _ := json.Marshal(sh) // the report's part of achievements; DevSeed checks them after
 		if _, err := tx.Exec(ctx, "INSERT INTO achievement_checks (pib_id, have, at) VALUES ($1, $2, $3)", p.id, have, p.last); err != nil {
 			return nil, err
+		}
+		// Records the reports would have set (turf and streak: DevSeed's checks). Speed ones: the play
+		// clock at the 8th badge, the Champion's a little later.
+		recs := map[string]float64{"owned": float64(sh["own50"]), "catches": float64(sh["catch100"]), "shinies": float64(len(snap.Shinies)),
+			"toplevel": float64(sh["lv50"]), "tower": float64(sh["tower21"]), "trainers": float64(sh["trainers50"]), "ribbons": float64(sh["ribbons10"])}
+		recs["catches"] = float64(max(sh["catch100"], caught+extra)) // the seed's snapshots have no capture count
+		recs["trainers"] = float64(max(sh["trainers50"], len(trainerIDs)))
+		recs["streak"] = float64(between(1, 9)) // as if they had claimed reports (the seed makes no claims)
+		recAt := map[string]time.Time{}
+		if len(p.badgeAt) == 8 {
+			t := p.badgeAt[7]
+			recs["badges8"] = math.Round(float64(play) * float64(t.Sub(p.start)) / float64(p.last.Sub(p.start)))
+			recAt["badges8"] = t
+			if p.hof {
+				recs["champion"], recAt["champion"] = math.Round(recs["badges8"]*1.08)+float64(between(600, 5400)), t.Add(hours(1, 6))
+			}
+		}
+		for id, v := range recs {
+			when, ok := recAt[id]
+			if !ok || when.After(p.last) {
+				when = p.last
+			}
+			if v > 0 {
+				if _, err := tx.Exec(ctx, "INSERT INTO records (pib_id, id, value, at) VALUES ($1, $2, $3, $4)", p.id, id, v, when); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)`, p.id, p.run, p.side, p.game, bits.OnesCount8(snap.Badges), topLv, p.last); err != nil {

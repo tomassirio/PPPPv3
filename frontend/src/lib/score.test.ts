@@ -1,7 +1,7 @@
 // node --test (npm test): the scoreboard's and trainer card's pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { achievementGroups, advice, badgeList, bars, byDay, gapAbove, nextTitle, progressOf, rarest, sourceLabel, tierColour, whereLine } from './score.ts';
+import { achievementGroups, clock, recordValue, advice, badgeList, bars, byDay, gapAbove, nextTitle, progressOf, rarest, sourceLabel, tierColour, whereLine } from './score.ts';
 import type { Achievement, AchievementTier, ScoreRow } from './api.ts';
 
 test('bars: each part as its share of 1000, clamped to its maximum', () => {
@@ -87,4 +87,15 @@ test('achievements: grouped in order, the rarest three unlocked, progress on loc
 	assert.equal(progressOf(list[1]), '');
 	assert.equal(progressOf(a('shiny', 'gold', 'Collector', null, 0)), '');
 	assert.equal(sourceLabel('achievement'), 'Achievement');
+});
+
+test('recordValue: clocks, levels, days and turf to one place', () => {
+	assert.equal(clock(12 * 3600 + 5 * 60 + 59), '12h 05m');
+	assert.equal(recordValue('badges8', 3600), '1h 00m');
+	assert.equal(recordValue('toplevel', 54), 'Lv 54');
+	assert.equal(recordValue('streak', 1), '1 day');
+	assert.equal(recordValue('streak', 7), '7 days');
+	assert.equal(recordValue('turf', 120.5), '120.5');
+	assert.equal(recordValue('turf', 120), '120');
+	assert.equal(recordValue('owned', 63), '63');
 });

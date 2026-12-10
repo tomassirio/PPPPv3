@@ -228,22 +228,69 @@ func (s *Service) Earned(ctx context.Context, pib int64, from, to time.Time) (ru
 
 // MVPs is each side's Pib with the most turf points counted at the ticks after from up to to.
 func (s *Service) MVPs(ctx context.Context, from, to time.Time) (map[runs.Side]*Top, error) {
+	p, err := s.Podium(ctx, from, to, 1)
+	if err != nil {
+		return nil, fmt.Errorf("mvps: %w", err)
+	}
 	out := map[runs.Side]*Top{}
+	for side, ts := range p {
+		out[side] = &ts[0]
+	}
+	return out, nil
+}
+
+// Podium is each side's n Pibs with the most turf points counted at the ticks after from up to to,
+// the most first (ties to the lower id).
+func (s *Service) Podium(ctx context.Context, from, to time.Time, n int) (map[runs.Side][]Top, error) {
+	out := map[runs.Side][]Top{}
 	names := s.namer(ctx)
 	var side runs.Side
 	var who int64
 	var pts float64
-	rows, err := s.db.Query(ctx, `SELECT DISTINCT ON (side) side, pib_id, sum(points) FROM turf_points
-		WHERE tick > $1 AND tick <= $2 AND source <> 'blackout' GROUP BY side, pib_id ORDER BY side, sum(points) DESC, pib_id`, from, to)
+	rows, err := s.db.Query(ctx, `SELECT side, pib_id, pts FROM (SELECT side, pib_id, sum(points) AS pts,
+			row_number() OVER (PARTITION BY side ORDER BY sum(points) DESC, pib_id) AS k
+		FROM turf_points WHERE tick > $1 AND tick <= $2 AND source <> 'blackout' GROUP BY side, pib_id) x
+		WHERE k <= $3 ORDER BY side, k`, from, to, n)
 	if err != nil {
-		return nil, fmt.Errorf("mvps: %w", err)
+		return nil, fmt.Errorf("podium: %w", err)
 	}
 	_, err = pgx.ForEachRow(rows, []any{&side, &who, &pts}, func() error {
-		out[side] = &Top{Pib: who, Name: names(who), Side: side, Points: round1(pts)}
+		out[side] = append(out[side], Top{Pib: who, Name: names(who), Side: side, Points: round1(pts)})
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("mvps: %w", err)
+		return nil, fmt.Errorf("podium: %w", err)
 	}
 	return out, nil
+}
+
+// SeasonBest is the most turf points pib earned in one season, the running one too (a record).
+// ponytail: with seasons off the whole war is one season; weeks if seasons are ever off for long.
+func (s *Service) SeasonBest(ctx context.Context, pib int64) (float64, error) {
+	rows, err := s.db.Query(ctx, `SELECT tick, sum(points) FROM turf_points
+		WHERE pib_id = $1 AND tick IS NOT NULL AND source <> 'blackout' GROUP BY tick`, pib)
+	if err != nil {
+		return 0, fmt.Errorf("season best: %w", err)
+	}
+	per := map[int]float64{}
+	var tick time.Time
+	var pts float64
+	if _, err := pgx.ForEachRow(rows, []any{&tick, &pts}, func() error { per[seasonOf(tick)] += pts; return nil }); err != nil {
+		return 0, fmt.Errorf("season best: %w", err)
+	}
+	best := 0.0
+	for _, v := range per {
+		best = max(best, v)
+	}
+	return round1(best), nil
+}
+
+// seasonOf is the season whose points tick t counts: n with bound(n-1) < t <= bound(n); 0 before
+// Season 1 opens, and always with seasons off.
+func seasonOf(t time.Time) int {
+	d := dayOf(t) - seasons.open
+	if !seasons.on || d <= 0 {
+		return 0
+	}
+	return (d + seasons.ticks - 1) / seasons.ticks
 }

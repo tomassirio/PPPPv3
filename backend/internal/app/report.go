@@ -182,3 +182,41 @@ func giftInto(f *fleet.Fleet) func(int64, report.Gift) error {
 		return f.Gift(pib, g.Item, g.Qty)
 	}
 }
+
+// podium is report.Service.Podium: turf's podium in the report's words.
+func podium(t *turf.Service) func(context.Context, time.Time, time.Time, int) (map[runs.Side][]report.Who, error) {
+	return func(ctx context.Context, from, to time.Time, n int) (map[runs.Side][]report.Who, error) {
+		p, err := t.Podium(ctx, from, to, n)
+		out := map[runs.Side][]report.Who{}
+		for side, ts := range p {
+			for _, x := range ts {
+				out[side] = append(out[side], report.Who(x))
+			}
+		}
+		return out, err
+	}
+}
+
+// serverFirsts is report.Service.ServerFirsts: score's firsts.
+func serverFirsts(s *score.Service) func(context.Context) ([]report.Feat, error) {
+	return func(ctx context.Context) ([]report.Feat, error) {
+		fs, err := s.Firsts(ctx)
+		out := make([]report.Feat, 0, len(fs))
+		for _, f := range fs {
+			out = append(out, report.Feat(f))
+		}
+		return out, err
+	}
+}
+
+// holders is report.Service.Holders: score's record holders.
+func holders(s *score.Service) func(context.Context) ([]report.Holder, error) {
+	return func(ctx context.Context) ([]report.Holder, error) {
+		hs, err := s.Holders(ctx)
+		out := make([]report.Holder, 0, len(hs))
+		for _, h := range hs {
+			out = append(out, report.Holder(h))
+		}
+		return out, err
+	}
+}

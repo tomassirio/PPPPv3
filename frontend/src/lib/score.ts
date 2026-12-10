@@ -1,6 +1,6 @@
 // The scoreboard's and trainer card's pure logic: tier colours, the Score's parts as a bar, where
 // a Pib is, and what each Points source is called.
-import type { Achievement, AchievementTier, Award, Parts, ScoreRow, ScoreSort, Tier } from './api.ts';
+import type { Achievement, AchievementTier, Award, Parts, RecordId, ScoreRow, ScoreSort, Tier } from './api.ts';
 import { ago } from './alerts.ts';
 
 /** A species tier's colour (the canvas's ProfileDesk; S+, M, S and E added in its scale). */
@@ -178,3 +178,39 @@ export const rarest = (list: Achievement[], n = 3) =>
 
 /** A locked achievement's progress, "63/100"; '' for an unlocked or a yes/no one. */
 export const progressOf = (a: Achievement) => (a.at || a.goal <= 1 ? '' : `${a.have}/${a.goal}`);
+
+/** The records in the board's picker, short names. */
+export const recordChips: { id: RecordId; label: string }[] = [
+	{ id: 'playtime', label: 'Playtime' },
+	{ id: 'owned', label: 'Dex owned' },
+	{ id: 'catches', label: 'Catches' },
+	{ id: 'shinies', label: 'Shinies' },
+	{ id: 'toplevel', label: 'Top level' },
+	{ id: 'tower', label: 'Tower' },
+	{ id: 'trainers', label: 'Trainers' },
+	{ id: 'ribbons', label: 'Ribbons' },
+	{ id: 'badges8', label: '8 badges' },
+	{ id: 'champion', label: 'Champion' },
+	{ id: 'turf', label: 'Turf season' },
+	{ id: 'streak', label: 'Streak' }
+];
+
+/** A play-clock time: "12h 05m". */
+export const clock = (s: number) => `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
+
+/** A record's value as shown: clocks for playtime and the speed records, "Lv 54", "7 days", turf to one place. */
+export function recordValue(id: RecordId, v: number): string {
+	switch (id) {
+		case 'playtime':
+		case 'badges8':
+		case 'champion':
+			return clock(v);
+		case 'toplevel':
+			return `Lv ${v}`;
+		case 'streak':
+			return `${v} ${v === 1 ? 'day' : 'days'}`;
+		case 'turf':
+			return Number.isInteger(v) ? `${v}` : v.toFixed(1);
+	}
+	return `${v}`;
+}

@@ -87,3 +87,13 @@ func fail(w http.ResponseWriter, err error) {
 		web.Error(w, http.StatusInternalServerError, "something went wrong")
 	}
 }
+
+// Hall serves the Hall of Fame.
+func (h Handlers) Hall(w http.ResponseWriter, r *http.Request) {
+	hall, err := h.S.Hall(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, hall)
+}

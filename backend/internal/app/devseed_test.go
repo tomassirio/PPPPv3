@@ -128,6 +128,12 @@ func TestDevSeed(t *testing.T) {
 	if n := q("SELECT count(*) FROM trainer_points WHERE source LIKE 'first_%' AND pib_id" + seeded); n == 0 {
 		t.Error("no server firsts")
 	}
+	if n := q("SELECT count(DISTINCT pib_id) FROM records WHERE id = 'owned' AND pib_id" + seeded); n != 24 {
+		t.Errorf("%d seed Pibs with an owned record, want 24", n)
+	}
+	if n := q(`SELECT count(*) FROM records r JOIN scores s USING (pib_id) WHERE r.id IN ('badges8', 'champion') AND r.value > s.play_seconds`); n != 0 {
+		t.Errorf("%d speed records slower than the whole play clock", n)
+	}
 	if n := q("SELECT count(*) FROM trainer_points WHERE source = 'first_catch' AND ref = 252"); n != 0 {
 		t.Error("a seed Pib took a first the real Pib had")
 	}

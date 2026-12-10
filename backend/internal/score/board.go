@@ -72,6 +72,7 @@ type Card struct {
 	HallOfFame bool     `json:"hallOfFame"`
 	BadgeFlags int      `json:"badgeFlags"` // bit n-1 = badge n
 	Recent     []Recent `json:"recent"`     // the latest awards, a page (History)
+	Records    []Record `json:"records"`    // every record as the Pib holds it, ranked among everyone
 }
 
 // rows reads every Pib's score row, unranked, with what the scoreboard shows beside it.
@@ -201,6 +202,9 @@ func (s *Service) Card(ctx context.Context, pib int64) (Card, error) {
 		}
 	}
 	if c.Recent, err = s.History(ctx, pib, 0); err != nil {
+		return Card{}, fmt.Errorf("trainer card: %w", err)
+	}
+	if c.Records, err = s.Records(ctx, pib); err != nil {
 		return Card{}, fmt.Errorf("trainer card: %w", err)
 	}
 	return c, nil

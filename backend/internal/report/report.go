@@ -151,6 +151,12 @@ type Service struct {
 	Earned func(ctx context.Context, pib int64, from, to time.Time) (runs.Side, float64, error)
 	// MVPs is each side's Pib with the most turf points counted after from up to to (turf.MVPs).
 	MVPs func(ctx context.Context, from, to time.Time) (map[runs.Side]*Who, error)
+	// Podium is each side's n Pibs with the most turf points after from up to to (turf.Podium). Nil: none.
+	Podium func(ctx context.Context, from, to time.Time, n int) (map[runs.Side][]Who, error)
+	// ServerFirsts is every server first, newest first (score.Firsts); Holders each record's #1
+	// (score.Holders). Nil: none.
+	ServerFirsts func(ctx context.Context) ([]Feat, error)
+	Holders      func(ctx context.Context) ([]Holder, error)
 }
 
 func New(db *pgxpool.Pool, r *runs.Service, p *pibs.Service) *Service {

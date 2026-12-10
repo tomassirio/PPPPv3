@@ -2,14 +2,20 @@
 	// The scoreboard (canvas SlateScoreDesk, SlateScorePhone): Trainer Score ranks, points this week
 	// show small and the sort can rank by them. Desktop: a half-height podium, then the table; phones:
 	// the compact list with your row pinned to the bottom.
+	// The Records view (4e): one record's board at a time, your row pinned below when outside the top.
+	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
-	import type { ScoreSort, Side } from '#lib/api.ts';
-	import { initials } from '#lib/names.ts';
-	import { gapAbove, sorts, whereLine } from '#lib/score.ts';
+	import type { RecordId, ScoreSort, Side } from '#lib/api.ts';
+	import { initials, sideName } from '#lib/names.ts';
+	import { gapAbove, recordChips, recordValue, sorts, whereLine } from '#lib/score.ts';
 
 	let side = $state<Side | ''>('');
 	let sort = $state<ScoreSort>('score');
-	const data = $derived(Promise.all([brain.scoreboard(side, sort), brain.me()]));
+	let view = $state<'score' | 'records'>(page.url.searchParams.get('view') === 'records' ? 'records' : 'score');
+	let record = $state<RecordId>('owned');
+	const data = $derived(view === 'score' ? Promise.all([brain.scoreboard(side, sort), brain.me()]) : null);
+	const recs = $derived(view === 'records' ? Promise.all([brain.recordBoard(record, side), brain.me()]) : null);
+	const day = (at: string) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' });
 	const now = Date.now();
 	const tabs: { key: Side | ''; label: string }[] = [
 		{ key: '', label: 'Everyone' },
@@ -46,14 +52,25 @@
 	<header>
 		<div class="title">
 			<h1>Scores</h1>
-			<p class="muted">Trainer Score ranks the season. Points this week break ties.</p>
+			<p class="muted">
+				{view === 'score' ? 'Trainer Score ranks the season. Points this week break ties.' : 'Personal bests since the world began. Speed records rank the fastest first.'}
+			</p>
 		</div>
 		<div class="controls">
-			<div class="seg wide" role="tablist" aria-label="Filter by team">
+			<div class="seg" role="tablist" aria-label="View">
+				<button role="tab" aria-selected={view === 'score'} onclick={() => (view = 'score')}>Ranking</button>
+				<button role="tab" aria-selected={view === 'records'} onclick={() => (view = 'records')}>Records</button>
+			</div>
+			<div class="seg" class:wide={view === 'score'} role="tablist" aria-label="Filter by team">
 				{#each tabs as t (t.key)}
 					<button role="tab" aria-selected={side === t.key} onclick={() => (side = t.key)}>{t.label}</button>
 				{/each}
 			</div>
+			{#if view === 'records'}
+				<select class="narrow rec-pick" aria-label="Record" bind:value={record}>
+					{#each recordChips as r (r.id)}<option value={r.id}>{r.label}</option>{/each}
+				</select>
+			{:else}
 			<div class="seg wide" role="group" aria-label="Sort by">
 				{#each sorts as s (s.key)}
 					<button aria-pressed={sort === s.key} onclick={() => (sort = s.key)}>{s.label}</button>
@@ -65,9 +82,45 @@
 				{/each}
 			</div>
 			<a class="jump wide" href="#me">Jump to me</a>
+			{/if}
 		</div>
 	</header>
 
+	{#snippet recRow(r: brain.RecordRow, you: boolean)}
+		<li data-side={r.side} class:you class:gold={r.rank === 1} id={you ? 'me' : undefined}>
+			<span class="num muted rank-n">{r.rank}</span>
+			<span class="avatar" aria-hidden="true">{initials(r.name)}</span>
+			<span class="who">
+				<span class="name-line"><a href="/trainer/{r.pib}"><b>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}</span>
+				<small>{sideName[r.side]} · set {day(r.at)}</small>
+			</span>
+			<b class="num rec-v">{recordValue(record, r.value)}</b>
+		</li>
+	{/snippet}
+
+	{#if recs}
+		<div class="chips wide" role="group" aria-label="Record">
+			{#each recordChips as r (r.id)}
+				<button aria-pressed={record === r.id} onclick={() => (record = r.id)}>{r.label}</button>
+			{/each}
+		</div>
+		{#await recs then [b, me]}
+			{#if b.rows.length === 0}
+				<div class="win empty"><p class="muted">Nobody holds this record yet.</p></div>
+			{:else}
+				<ol class="recs" aria-label={b.record.name}>
+					{#each b.rows as r (r.pib)}{@render recRow(r, r.pib === me?.id)}{/each}
+				</ol>
+				{#if b.me}
+					<ol class="recs pin" aria-label="Your row">{@render recRow(b.me, true)}</ol>
+				{/if}
+			{/if}
+		{:catch e}
+			<p class="down" role="alert">{e.message}</p>
+		{/await}
+	{/if}
+
+	{#if data}
 	{#await data then [rows, me]}
 		{@const mine = rows.find((r) => r.pib === me?.id)}
 		{@const gap = me ? gapAbove(rows, me.id, sort) : null}
@@ -133,6 +186,7 @@
 	{:catch e}
 		<p class="down" role="alert">{e.message}</p>
 	{/await}
+	{/if}
 </main>
 
 <style>
@@ -340,6 +394,69 @@
 		border-top: 2px solid var(--accent);
 		background: color-mix(in srgb, var(--accent) 14%, var(--panel));
 	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.chips button {
+		padding: 0.3rem 0.75rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--panel);
+		color: var(--text-2);
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+	.chips button[aria-pressed='true'] {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--accent-ink);
+	}
+	.rec-pick {
+		padding: 0.35rem 0.6rem;
+		border-radius: 8px;
+		background: var(--panel);
+		color: var(--text);
+		border: 1px solid var(--border);
+	}
+	.recs {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		background: var(--panel);
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		overflow: hidden;
+	}
+	.recs li {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		min-height: 58px;
+		padding: 0 0.9rem;
+	}
+	.recs li + li {
+		border-top: 1px solid var(--rule);
+	}
+	.recs li.gold .rank-n {
+		color: var(--gold);
+		font-weight: 700;
+	}
+	.recs li.you {
+		background: var(--accent-soft);
+	}
+	.rec-v {
+		font-size: 1.15rem;
+		color: var(--accent-tint);
+		white-space: nowrap;
+	}
+	.recs.pin {
+		position: sticky;
+		bottom: 0;
+		border: 2px solid var(--accent);
+		background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+	}
 	.narrow {
 		display: none !important;
 	}
@@ -353,6 +470,9 @@
 		.seg.narrow,
 		.pinned.narrow {
 			display: flex !important;
+		}
+		select.narrow {
+			display: block !important;
 		}
 	}
 </style>

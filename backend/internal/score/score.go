@@ -48,6 +48,10 @@ type Service struct {
 	Dark func(ctx context.Context, pib int64) bool
 	// OnTitle, if set, is told a Pib's new title ("Magma Ace Trainer") when it changes.
 	OnTitle func(pib int64, title, grade string)
+	// Counts gives what achievements read from other modules. Nil: all 0.
+	Counts func(ctx context.Context, pib int64) (Counts, error)
+	// OnUnlock, if set, hears of a Pib's achievements unlocked by a check (never the quiet first one).
+	OnUnlock func(ctx context.Context, pib int64, unlocked []Entry)
 
 	mu     sync.Mutex
 	tiers  *Tiers // once BaseTotals answers
@@ -185,7 +189,9 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	if was != "" && was != title && s.OnTitle != nil {
 		s.OnTitle(r.PibID, Titled(r.Side, title), grade)
 	}
-	return nil
+	// ponytail: a check on every report (every 30 s per player): a few small queries; skip reports
+	// without events if it ever shows.
+	return s.Achieve(ctx, r.PibID, &snap)
 }
 
 // pay inserts a report's awards: each (pib, source, ref) once, a server first once on the server,

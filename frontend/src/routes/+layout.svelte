@@ -95,6 +95,7 @@
 		{ href: '/play', label: 'Play', d: icons.play },
 		{ href: '/turf', label: 'Turf', d: icons.turf },
 		{ href: '/team', label: 'Team', d: icons.team },
+		{ href: '/watch', label: 'Watch', d: icons.watch },
 		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
 		{ href: '/hall', label: 'Hall', d: icons.hall },
 		{ href: '/dex', label: 'Dex', d: icons.dex }

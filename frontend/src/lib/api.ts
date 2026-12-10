@@ -467,3 +467,21 @@ export const replayGif = (stain: string, n = 0) => `/api/v1/stains/${encodeURICo
 export const footprints = () => api<Record<string, string>>('GET', '/api/v1/footprints');
 /** Hides you from footprints for an hour; once a day (a 429 says when again). */
 export const goDark = () => api<{ until: string }>('POST', '/api/v1/me/dark');
+
+/** A screen on /watch: a teammate, or today's spy target (spy). Online: their player has it open. */
+export type WatchTile = { pib: number; handle: string; side: Side; game: Game; online: boolean; lastSeen: string | null; spy: boolean };
+/** A watched Pib's side panel: party, the zone they stand in, and since the latest tick. */
+export type Intel = {
+	progress: Progress | null;
+	zone: { id: string; name: string } | null;
+	today: { catches: number[]; badges: number[]; tipped: string[] };
+};
+/** Your teammates (you left out), then your side's spy target of the day. */
+export const watchWall = () => api<WatchTile[]>('GET', '/api/v1/watch');
+/** 403 for a Pib you may not watch. */
+export const watchIntel = (pib: number) => api<Intel>('GET', `/api/v1/watch/${pib}/intel`);
+/** The last frame kept when their player left (404 before one); n makes a new URL after a new one. */
+export const watchLast = (pib: number, n = 0) => `/api/v1/watch/${pib}/last.png?n=${n}`;
+/** A read-only stream: binary 'V' frames as /ws/play sends them, nothing else. Closes 4404 when
+ * nobody plays that console, 4403 when the tick picks another spy target. */
+export const watchSocket = (pib: number) => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/watch/${pib}`);

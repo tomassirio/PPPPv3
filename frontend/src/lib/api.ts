@@ -402,6 +402,8 @@ export const dex = () => api<Dex>('GET', '/api/v1/dex');
 export const dexCard = (n: number) => api<DexCard>('GET', `/api/v1/dex/${n}`);
 /** A species' front sprite (64x64 PNG), drawn from a cartridge by the brain. */
 export const dexSprite = (n: number) => `/api/v1/dex/sprite/${n}.png`;
+/** Gym badge n (1 Stone .. 8 Rain), 16x16, drawn from a cartridge: Badge.svelte shows it. */
+export const badgeArt = (n: number) => `/api/v1/badge/${n}.png`;
 /** The region map (PNG, 8px a map section of hoenn.ts' grid), drawn from a cartridge by the brain; 404 before one is uploaded. */
 export const regionMap = '/api/v1/turf/region.png';
 /** Points the Pib earned since the last daily tick, against the daily cap. */

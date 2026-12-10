@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import Badge from '#lib/Badge.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -556,7 +557,7 @@
 				</div>
 				<ul class="earns">
 					{#each earns.lines as e (e.label)}
-						<li><span>{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>
+						<li><span>{#if e.badge}<Badge n={e.badge} size={16} /> {/if}{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>
 					{/each}
 					{#if earns.bonus}<li><span>{earns.bonus.label}: every point</span><b class="num ink" data-side={run.side}>{earns.bonus.mult}</b></li>{/if}
 				</ul>

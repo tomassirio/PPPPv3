@@ -11,7 +11,8 @@
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
 	import { gameName, played, sideName } from '#lib/names.ts';
-	import { badgeList } from '#lib/score.ts';
+	import { badgeList, badgeNames } from '#lib/score.ts';
+	import Badge from '#lib/Badge.svelte';
 	import { ago } from '#lib/alerts.ts';
 	import { centreOf } from '#lib/marks.ts';
 	import { W as MW, H as MH } from '#lib/hoenn.ts';
@@ -23,7 +24,6 @@
 	import WatchScreen from '#lib/WatchScreen.svelte';
 
 	const GAP = 10;
-	const badgeNames = ['Stone', 'Knuckle', 'Dynamo', 'Heat', 'Balance', 'Feather', 'Mind', 'Rain'];
 	const phone = new MediaQuery('(max-width: 767px)');
 	let tiles = $state<brain.WatchTile[] | null>(null);
 	let run = $state<brain.Run | null | undefined>(undefined);
@@ -92,8 +92,8 @@
 	<div class="intel">
 		<section class="trainer" aria-label="Trainer">
 			<b class="tname">{p?.trainer || t.handle}</b>
-			<span class="badges" title="Badges {p?.badges ?? 0} of 8">
-				{#each badgeList(intel?.badgeFlags ?? 0) as got, i (i)}<i class:got title="{badgeNames[i]} Badge{got ? '' : ': not yet'}">{i + 1}</i>{/each}
+			<span class="badges" role="group" aria-label="Badges {p?.badges ?? 0} of 8">
+				{#each badgeList(intel?.badgeFlags ?? 0) as got, i (i)}<Badge n={i + 1} earned={got} size={32} />{/each}
 			</span>
 			{#if p}
 				<span><small class="label">Dex</small> <b class="num">{p.dexOwned}</b> <span class="muted">owned · {p.dexSeen} seen</span></span>
@@ -138,7 +138,7 @@
 								<span class="mons">{#each d.catches as n, i (i)}<img src={brain.dexSprite(n)} alt={names[n - 1] || `No. ${n}`} title={names[n - 1] || `No. ${n}`} width="36" height="36" />{/each}</span>
 							</li>
 						{/if}
-						{#if d.badges.length}<li><span class="label">Badges</span><span class="chips">{#each d.badges as b (b)}<span class="chip">{badgeNames[b - 1]} Badge</span>{/each}</span></li>{/if}
+						{#if d.badges.length}<li><span class="label">Badges</span><span class="chips">{#each d.badges as b (b)}<span class="chip badge-chip"><Badge n={b} size={20} />{badgeNames[b - 1]} Badge</span>{/each}</span></li>{/if}
 						{#if d.tipped.length}<li><span class="label">Tipped</span><span class="chips">{#each d.tipped as z (z)}<span class="chip" data-side={t.side}>{z}</span>{/each}</span></li>{/if}
 					</ul>
 				{/if}
@@ -479,27 +479,14 @@
 	}
 	.badges {
 		display: inline-flex;
-		gap: 3px;
+		align-items: center;
+		gap: 2px;
 	}
-	.badges i {
-		width: 20px;
-		height: 20px;
-		display: grid;
-		place-items: center;
-		border-radius: 50%;
-		font-size: 11px;
-		font-style: normal;
-		font-weight: 800;
-		background: var(--bg);
-		color: var(--muted);
-		border: 1px solid var(--border);
-		opacity: 0.55;
-	}
-	.badges i.got {
-		background: var(--accent);
-		color: var(--accent-ink, #111);
-		border-color: var(--accent);
-		opacity: 1;
+	.badge-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding-left: 4px;
 	}
 	.where {
 		display: flex;

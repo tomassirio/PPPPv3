@@ -6,8 +6,9 @@
 	import * as brain from '#lib/api.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
 	import Empty from '#lib/Empty.svelte';
+	import Badge from '#lib/Badge.svelte';
 	import { icons } from '#lib/icons.ts';
-	import { achievementColour, achievementGroups, advice, badgeList, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
+	import { achievementColour, achievementGroups, advice, badgeList, badgeNames, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
 
 	let card = $state<brain.TrainerCard | null>(null);
 	let error = $state<{ status: number; message: string } | null>(null);
@@ -19,7 +20,6 @@
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 	const now = Date.now();
-	const badgeNames = ['Stone', 'Knuckle', 'Dynamo', 'Heat', 'Balance', 'Feather', 'Mind', 'Rain'];
 
 	$effect(() => {
 		const pib = Number(page.params.pib);
@@ -137,7 +137,7 @@
 					<h2>Badges <small class="label">{c.badges} OF 8</small></h2>
 					<ul class="badges">
 						{#each badgeList(c.badgeFlags) as got, i (i)}
-							<li class:got><span class="medal" aria-hidden="true">{i + 1}</span>{badgeNames[i]}<span class="sr">{got ? ', won' : ', not yet'}</span></li>
+							<li class:got><Badge n={i + 1} earned={got} size={32} />{badgeNames[i]}<span class="sr">{got ? ', won' : ', not yet'}</span></li>
 						{/each}
 					</ul>
 					{#if c.hallOfFame}<p>In the Hall of Fame.</p>{/if}
@@ -149,7 +149,7 @@
 						<h3 class="label">{d.label.toUpperCase()} +{d.total}</h3>
 						<ul class="recent">
 							{#each d.items as p (p.id)}
-								<li><b class="num">+{p.points}</b><span>{p.name ? `${sourceLabel(p.source)}: ${p.name}` : sourceLabel(p.source)}</span><small class="muted num">{time(p.at)}</small></li>
+								<li><b class="num">+{p.points}</b><span>{#if (p.source === 'badge' || p.source === 'first_badge') && p.ref >= 1 && p.ref <= 8}<Badge n={p.ref} size={16} /> {/if}{p.name ? `${sourceLabel(p.source)}: ${p.name}` : sourceLabel(p.source)}</span><small class="muted num">{time(p.at)}</small></li>
 							{/each}
 						</ul>
 					{:else}
@@ -396,20 +396,6 @@
 	.badges li.got {
 		color: var(--text);
 	}
-	.medal {
-		width: 28px;
-		height: 28px;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		background: var(--surface);
-		font-size: 0.75rem;
-	}
-	.got .medal {
-		background: var(--gold);
-		color: var(--bg);
-		font-weight: 700;
-	}
 	.sr {
 		position: absolute;
 		width: 1px;
@@ -513,6 +499,7 @@
 		place-items: center;
 		background: var(--surface);
 		color: var(--muted);
+		font-size: 0.75rem;
 	}
 	.ach-grid .got .medal {
 		background: var(--tier);

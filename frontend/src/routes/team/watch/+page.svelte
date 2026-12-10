@@ -38,8 +38,8 @@
 	// teammate who plays, else the spy target, else the first.
 	const spyT = $derived(tiles?.find((t) => t.spy));
 	const focus = $derived(tiles?.find((t) => t.pib === picked) ?? (spyT?.online ? spyT : (live[0] ?? spyT ?? tiles?.[0])) ?? null);
-	// Everyone else, smaller: who plays first, the spy target first in each.
-	const wall = $derived([...live, ...away].filter((t) => t.pib !== focus?.pib).toSorted((a, b) => +b.online - +a.online || +b.spy - +a.spy));
+	// Everyone else, smaller: the spy target first, then who plays, then the rest.
+	const wall = $derived([...live, ...away].filter((t) => t.pib !== focus?.pib).toSorted((a, b) => +b.spy - +a.spy || +b.online - +a.online));
 	const zoneAt = $derived(intel?.zone ? centreOf(intel.zone.id) : undefined);
 
 	const loadWall = () => brain.watchWall().then((t) => (tiles = t), () => {});
@@ -75,10 +75,14 @@
 
 <svelte:head><title>Watch · Team · PPPPv3</title></svelte:head>
 
+{#snippet badge()}
+	<span class="spy-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.watch} /></svg>Spy</span>
+{/snippet}
+
 {#snippet tag(t: brain.WatchTile)}
 	<i class="dot" class:on={t.online} aria-hidden="true"></i>
 	<b class="ink" data-side={t.side}>{t.handle}</b>
-	{#if t.spy}<span class="spy-tag" data-side={t.side}>Spy</span>{/if}
+	{#if t.spy}{@render badge()}{/if}
 {/snippet}
 
 {#snippet intelPanel(t: brain.WatchTile)}
@@ -143,7 +147,7 @@
 					<div class="strip" role="tablist" aria-label="Pick a screen">
 						{#each [...live, ...away].toSorted((a, b) => +b.spy - +a.spy) as t (t.pib)}
 							<button role="tab" aria-selected={focus?.pib === t.pib} class:spy={t.spy} data-side={t.spy ? t.side : null} onclick={() => (picked = t.pib)}>
-								<i class="dot" class:on={t.online} aria-hidden="true"></i>{t.handle}{#if t.spy}<small>Spy</small>{/if}
+								<i class="dot" class:on={t.online} aria-hidden="true"></i>{t.handle}{#if t.spy}{@render badge()}{/if}
 							</button>
 						{/each}
 					</div>
@@ -181,7 +185,8 @@
 									<button type="button" onclick={() => (picked = t.pib)} aria-label="Watch {t.handle}">
 										<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />
 									</button>
-									<span class="over">{@render tag(t)}<small>{gameName[t.game]}</small></span>
+									{#if t.spy}<span class="corner">{@render badge()}</span>{/if}
+									<span class="over"><i class="dot" class:on={t.online} aria-hidden="true"></i><b class="ink" data-side={t.side}>{t.handle}</b><small>{t.spy ? 'Spy target' : gameName[t.game]}</small></span>
 								</li>
 							{/each}
 						</ul>
@@ -306,23 +311,51 @@
 		gap: 6px;
 		min-width: 0;
 	}
-	/* The spy target: framed in the other side's colour. */
+	/* The spy target: a thick frame in their side's colour with a glow, live or not, and an eye
+	   badge (px sizes: it reads the same on a 120px tile as on the spotlight). */
 	.tile.spy,
 	.spot.spy,
 	.one.spy {
-		outline: 2px solid var(--accent);
+		outline: 4px solid var(--accent);
+		outline-offset: 0;
 		border-color: var(--accent);
-		box-shadow: 0 8px 24px -12px color-mix(in srgb, var(--accent) 60%, transparent);
+		box-shadow: 0 0 22px 4px color-mix(in srgb, var(--accent) 55%, transparent);
 	}
-	.spy-tag {
-		padding: 1px 7px;
+	.tile.spy {
+		z-index: 1;
+	}
+	.spy-badge {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 8px 2px 6px;
 		border-radius: 999px;
 		background: var(--accent);
 		color: var(--accent-ink, #111);
-		font-size: 0.66rem;
+		font-size: 12px;
+		line-height: 16px;
 		font-weight: 800;
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		letter-spacing: 0.05em;
+		box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+	}
+	.spy-badge svg {
+		width: 15px;
+		height: 15px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.4;
+	}
+	.corner {
+		position: absolute;
+		top: 6px;
+		left: 6px;
+		pointer-events: none;
+	}
+	.tile.spy .over small {
+		color: var(--accent);
+		font-weight: 700;
 	}
 	.dot {
 		flex: none;
@@ -506,13 +539,9 @@
 			background: var(--accent-soft, var(--sunk));
 		}
 		.strip button.spy {
-			border-color: var(--accent);
-		}
-		.strip small {
+			border: 2px solid var(--accent);
 			color: var(--accent);
-			font-size: 0.65rem;
-			font-weight: 800;
-			text-transform: uppercase;
+			box-shadow: 0 0 10px 1px color-mix(in srgb, var(--accent) 45%, transparent);
 		}
 		.one {
 			position: relative;

@@ -39,6 +39,14 @@ func TestBadgeROMs(t *testing.T) {
 						t.Errorf("badges %d and %d are the same", i+1, n)
 					}
 				}
+				coloured := false
+				for _, i := range img.Pix {
+					r, g, b, _ := img.Palette[i].RGBA()
+					coloured = coloured || r != g || g != b
+				}
+				if !coloured {
+					t.Errorf("badge %d is not tinted", n)
+				}
 				all = append(all, img.Pix)
 			}
 			if first == nil {

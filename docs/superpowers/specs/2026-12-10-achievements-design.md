@@ -6,8 +6,8 @@ Achievements are badges a Pib unlocks for milestones, in three tiers, worth Trai
 ## Decisions (user)
 
 - Reward: Trainer Score points through the existing ledger: bronze 5, silver 15, gold 40.
-- Launch: retroactive. A Pib's first check after launch unlocks everything already reached quietly
-  (no bubble, no alert, no chat). After that every unlock is announced.
+- Launch: none. The whole world is wiped before launch, so there is no prior progress to backfill;
+  every unlock is announced.
 - Announce: the Pib always gets an in-game bubble and an alert; gold also posts one line in public
   chat ("TOMAS unlocked Champion!").
 
@@ -68,9 +68,6 @@ the spec's list says so in a comment.
   seasons, streaks). Notes "good" counts are checked when a good is given.
 - Postgres: `achievements (pib_id, id, unlocked_at, PRIMARY KEY (pib_id, id))`. Points: ledger rows
   with source `achievement`, paid once per (pib, id) like the other once-only sources.
-- Quiet backfill: a Pib with no achievement check recorded yet unlocks silently on their first check.
-  Its points are ledger source `achievement_backfill`: in the Pib's Points, not in this week's (no
-  launch-day jump on the weekly sort).
 - Announce through what exists: the bubble/alert path the gifts and mentions use, and the chat
   system line the server already posts for server firsts (if there is one; otherwise a plain public
   chat line from the system).

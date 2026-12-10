@@ -45,7 +45,7 @@ type Row struct {
 	Grade       string    `json:"grade"`
 	Score       int       `json:"score"`
 	Points      int       `json:"points"`
-	Week        int       `json:"week"` // Points since this week's start (WeekStart), the achievements' backfill left out
+	Week        int       `json:"week"` // Points since this week's start (WeekStart)
 	Badges      int       `json:"badges"`
 	Dex         int       `json:"dex"`
 	Turf        float64   `json:"turf"`
@@ -79,8 +79,7 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 	q := `SELECT s.pib_id, s.team_side, s.total, s.title, s.grade, s.reached_at, s.badges, s.dex_owned, s.play_seconds,
 			s.party, s.game, s.map_group, s.map_num, s.updated_at, s.story, s.pokedex, s.team, s.key_items, s.side_quests,
 			s.rarities, s.hall_of_fame, coalesce((SELECT sum(points) FROM trainer_points p WHERE p.pib_id = s.pib_id), 0),
-			coalesce((SELECT sum(points) FROM trainer_points p WHERE p.pib_id = s.pib_id AND p.at >= $2
-				AND p.source <> 'achievement_backfill'), 0)
+			coalesce((SELECT sum(points) FROM trainer_points p WHERE p.pib_id = s.pib_id AND p.at >= $2), 0)
 		FROM scores s WHERE $1 = 0 OR s.pib_id = $1`
 	all, err := s.pibs.All(ctx)
 	if err != nil {
@@ -221,7 +220,7 @@ func (s *Service) History(ctx context.Context, pib, before int64) ([]Recent, err
 	rs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Recent, error) {
 		var r Recent
 		err := row.Scan(&r.ID, &r.Source, &r.Ref, &r.Points, &r.At)
-		if r.Source == srcAchievement || r.Source == srcBackfill {
+		if r.Source == srcAchievement {
 			for _, e := range Entries {
 				if ref(e.ID) == r.Ref {
 					r.Name = e.Name

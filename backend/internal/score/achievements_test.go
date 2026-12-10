@@ -44,43 +44,42 @@ func TestAchievements(t *testing.T) {
 	}
 	achPoints := func() (n int) {
 		t.Helper()
-		if err := w.db.QueryRow(ctx, "SELECT coalesce(sum(points), 0) FROM trainer_points WHERE pib_id = $1 AND source LIKE 'achievement%'", a).Scan(&n); err != nil {
+		if err := w.db.QueryRow(ctx, "SELECT coalesce(sum(points), 0) FROM trainer_points WHERE pib_id = $1 AND source = 'achievement'", a).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
 	}
 
-	// The first check unlocks what is already reached, quietly, and pays it.
+	// The first check unlocks what is already reached, tells it and pays it.
 	w.record(t, "a", gen3.Snapshot{Badges: 0x0F, DexOwned: 45})
-	if got := unlocked(); !slices.Equal(got, []string{"badge1", "badge4"}) || len(told) != 0 {
-		t.Fatalf("first check unlocked %v, told %v; want badge1 badge4 quietly", got, told)
+	if got := unlocked(); !slices.Equal(got, []string{"badge1", "badge4"}) || !slices.Equal(told, got) {
+		t.Fatalf("first check unlocked %v, told %v; want badge1 badge4 both", got, told)
 	}
 	if n := achPoints(); n != 5+15 {
 		t.Errorf("achievement points %d, want 20", n)
 	}
-	// The backfill counts toward the Pib's Points, not this week's.
-	if c, err := w.s.Card(ctx, a); err != nil || c.Points-c.Week != 20 {
-		t.Errorf("card points %d week %d %v: the backfill's 20 belong in points only", c.Points, c.Week, err)
+	if c, err := w.s.Card(ctx, a); err != nil || c.Week < 20 {
+		t.Errorf("card week %d %v: announced unlocks count this week", c.Week, err)
 	}
 	if rs, err := w.s.History(ctx, a, 0); err != nil || rs[0].Name == "" {
 		t.Errorf("history starts %+v %v, want a named achievement", rs[0], err)
 	}
 
-	// After it, an unlock is told, once; a check without a snapshot keeps the report's values.
+	// Later unlocks are told too, once; a check without a snapshot keeps the report's values.
 	counts.Zones, counts.Heaviest = 1, 5
 	if err := w.s.AchieveAll(ctx); err != nil {
 		t.Fatal(err)
 	}
 	w.record(t, "a", gen3.Snapshot{Badges: 0xFF, DexOwned: 45, GameClear: true})
 	w.record(t, "a", gen3.Snapshot{Badges: 0xFF, DexOwned: 45, GameClear: true})
-	if want := []string{"zone1", "zone5x", "badge8", "champion"}; !slices.Equal(told, want) {
+	if want := []string{"badge1", "badge4", "zone1", "zone5x", "badge8", "champion"}; !slices.Equal(told, want) {
 		t.Errorf("told %v, want %v", told, want)
 	}
 	if n := achPoints(); n != 20+5+15+40+40 {
 		t.Errorf("achievement points %d, want 120", n)
 	}
-	// Only the first report check, the list and the checks without a snapshot count turf and seasons.
-	if want := []bool{true, true, true, false, false}; !slices.Equal(fulls, want) {
+	// Only the list and the checks without a snapshot count turf and seasons, not report checks.
+	if want := []bool{false, true, true, false, false}; !slices.Equal(fulls, want) {
 		t.Errorf("full checks %v, want %v", fulls, want)
 	}
 	if c, err := w.s.Card(ctx, a); err != nil || c.Week < 100 {
@@ -139,7 +138,6 @@ func TestAchieveRace(t *testing.T) {
 		}
 	}
 	a := w.runs["a"]
-	w.record(t, "a", gen3.Snapshot{}) // the quiet first check
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Add(1)
@@ -158,7 +156,7 @@ func TestAchieveRace(t *testing.T) {
 	}
 	wg.Wait()
 	var n int
-	if err := w.db.QueryRow(ctx, "SELECT count(*) FROM trainer_points WHERE pib_id = $1 AND source LIKE 'achievement%'", a.PibID).Scan(&n); err != nil {
+	if err := w.db.QueryRow(ctx, "SELECT count(*) FROM trainer_points WHERE pib_id = $1 AND source = 'achievement'", a.PibID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(told, []string{"badge1"}) || n != 1 {

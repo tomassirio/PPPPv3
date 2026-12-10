@@ -66,8 +66,7 @@ const labels: Record<string, string> = {
 	base: 'Set up a secret base',
 	plant: 'Planted a berry',
 	pick: 'Picked berries',
-	achievement: 'Achievement',
-	achievement_backfill: 'Achievement (earlier)'
+	achievement: 'Achievement'
 };
 
 /** What a Points source is called on the card; an unknown one (a later item's) shows as is. */

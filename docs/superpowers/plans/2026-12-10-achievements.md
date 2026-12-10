@@ -40,7 +40,7 @@ the way `TurfOf` and `Dark` already do. No new package, no interface.
 
 ## Tasks
 
-1. Migrations + `score/achievements.go`: table, check (quiet first check), pay, list. Tests.
+1. Migrations + `score/achievements.go`: table, check, pay, list. Tests.
 2. Counters in turf, report, ground, feed. Tests.
 3. Chat `Announce`, alerts kind; app wiring (report, tick, good). Tests.
 4. API + frontend: section, pills, alert card, chat system line. `npm run check && npm test`.

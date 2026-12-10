@@ -94,7 +94,7 @@ func DevSeed(ctx context.Context, cfg config.Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	// Achievements, as the brain's checks would unlock them (now, quietly).
+	// Achievements, as the brain's checks would unlock them (now).
 	ps := pibs.New(db)
 	rs := runs.New(db, cs, ps)
 	g := ground.New(func(int64, any) {}, cs)

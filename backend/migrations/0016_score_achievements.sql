@@ -9,7 +9,7 @@ CREATE TABLE achievements (
 CREATE INDEX achievements_id ON achievements (id);
 
 -- A Pib's latest report check: what the snapshot said for each achievement that reads one (the
--- tick's checks and the list have no snapshot). No row yet: the next check unlocks quietly.
+-- tick's checks and the list have no snapshot).
 CREATE TABLE achievement_checks (
     pib_id bigint PRIMARY KEY REFERENCES pibs (id),
     have   jsonb NOT NULL, -- {"own100": 63, ...}

@@ -51,7 +51,7 @@ type Service struct {
 	// Counts gives what achievements read from other modules; full adds turf's and the seasons'
 	// (Zones, Heaviest, Season, Grand: they change at the tick), left 0 otherwise. Nil: all 0.
 	Counts func(ctx context.Context, pib int64, full bool) (Counts, error)
-	// OnUnlock, if set, hears of a Pib's achievements unlocked by a check (never the quiet first one).
+	// OnUnlock, if set, hears of a Pib's achievements unlocked by a check.
 	OnUnlock func(ctx context.Context, pib int64, unlocked []Entry)
 
 	mu     sync.Mutex

@@ -144,16 +144,12 @@ func ref(id string) int64 {
 	return int64(h.Sum32())
 }
 
-// Ledger sources: an announced unlock's points, and the quiet first check's (the launch backfill),
-// which count toward a Pib's Points but not this week's.
-const (
-	srcAchievement = "achievement"
-	srcBackfill    = "achievement_backfill"
-)
+// srcAchievement is the ledger source of an unlock's points.
+const srcAchievement = "achievement"
 
 // Achieve unlocks and pays every achievement pib has reached, each once. snap is a report's
-// snapshot (nil: a check after the tick or a good, which reuses the latest report's). A Pib with no
-// report check yet unlocks quietly (the launch backfill); after that, OnUnlock hears of each unlock.
+// snapshot (nil: a check after the tick or a good, which reuses the latest report's). OnUnlock hears
+// of each unlock.
 // A Pib without a run has nothing to unlock. A report's check (every 30 s per player) is a handful of
 // small queries and writes only when something unlocks or the snapshot's values changed.
 func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) error {
@@ -164,15 +160,11 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 	if err != nil {
 		return fmt.Errorf("achieve: %w", err)
 	}
-	// checked only ever turns true, after a first check that counted everything (full), so a check
-	// that reads it true can only announce what that one had not reached.
-	var checked bool
 	var got []string
-	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM achievement_checks WHERE pib_id = $1),
-		array(SELECT id FROM achievements WHERE pib_id = $1)`, pib).Scan(&checked, &got); err != nil {
+	if err := s.db.QueryRow(ctx, "SELECT array(SELECT id FROM achievements WHERE pib_id = $1)", pib).Scan(&got); err != nil {
 		return fmt.Errorf("achieve: %w", err)
 	}
-	have, err := s.progress(ctx, pib, snap, snap == nil || !checked)
+	have, err := s.progress(ctx, pib, snap, snap == nil)
 	if err != nil {
 		return fmt.Errorf("achieve: %w", err)
 	}
@@ -185,10 +177,7 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 	if len(ids) == 0 && snap == nil {
 		return nil
 	}
-	now, src := s.Now(), srcAchievement
-	if !checked {
-		src = srcBackfill
-	}
+	now := s.Now()
 	var unlocked []Entry
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if len(ids) > 0 {
@@ -207,7 +196,7 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 					continue
 				}
 				if _, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, points, at)
-					VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, pib, r.ID, src, ref(e.ID), TierPoints[e.Tier], now); err != nil {
+					VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, pib, r.ID, srcAchievement, ref(e.ID), TierPoints[e.Tier], now); err != nil {
 					return err
 				}
 				unlocked = append(unlocked, e)
@@ -224,7 +213,7 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 	if err != nil {
 		return fmt.Errorf("achieve: %w", err)
 	}
-	if checked && len(unlocked) > 0 && s.OnUnlock != nil {
+	if len(unlocked) > 0 && s.OnUnlock != nil {
 		s.OnUnlock(ctx, pib, unlocked)
 	}
 	return nil

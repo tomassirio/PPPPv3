@@ -22,7 +22,7 @@ the map below is where things go, not a list of empty folders to create.
 
 | Package | Owns | May import (from this module) |
 | --- | --- | --- |
-| `app` | Composition root: builds each role, and `routes.go`, the table of every URL | everything |
+| `app` | Composition root: builds each role, and `routes.go`, the table of every URL; the launch gate (`PPPP_COMING_SOON`: signed-in routes admins only) and `reset-world` (every table but a keep list, saves and states, Redis but sessions) | everything |
 | `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics, the live socket hub (live: /ws/live, Send(pib, v), Broadcast(v), Online(pib), out only) | `platform/...` |
 | `auth` | Google OIDC, sessions, CSRF, the current Pib | `platform`, `pibs` |
 | `pibs` | Pibs, allowlist, access requests, handles (made in the database at insert, changed in Settings), admin mutes | `platform` |

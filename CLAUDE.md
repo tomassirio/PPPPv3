@@ -74,3 +74,9 @@ namespace and the CI secrets (`config/github/PPPPv3.yaml`). Public URL: Cloudfla
 
 v2 Trainer Scores (team strength), once: export `email,score` from v2's Redis (`pibs:trainer:<email>`
 hashes, field `score`) and pipe it in: `kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-v2 - < scores.csv`.
+
+Launch: `PPPP_COMING_SOON: "true"` (and `PPPP_LAUNCH_AT`) in `chart/values.yaml` shows Coming soon to all
+but admins. With the gate closed, wipe the world once (keeps Pibs, runs, requests, cartridges, ROMs, sessions):
+`kubectl --context turing -n ppppv3 scale sts/ppppv3-worker --replicas=0`, then
+`kubectl --context turing -n ppppv3 exec -it ppppv3-brain-0 -- /pppp3 reset-world --yes`, then
+`kubectl --context turing -n ppppv3 rollout restart sts/ppppv3-brain` and scale the workers back to 3.

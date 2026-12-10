@@ -72,6 +72,9 @@ const labels: Record<string, string> = {
 /** What a Points source is called on the card; an unknown one (a later item's) shows as is. */
 export const sourceLabel = (source: string) => labels[source] ?? source;
 
+/** The Hoenn gym badges in order: badge n is badgeNames[n - 1]. */
+export const badgeNames = ['Stone', 'Knuckle', 'Dynamo', 'Heat', 'Balance', 'Feather', 'Mind', 'Rain'];
+
 /** The 8 badges as booleans from the bitmask (bit n-1 = badge n). */
 export const badgeList = (flags: number) => Array.from({ length: 8 }, (_, i) => (flags & (1 << i)) !== 0);
 

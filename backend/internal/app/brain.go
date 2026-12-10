@@ -37,6 +37,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
+	"github.com/tomassirio/PPPPv3/backend/internal/watch"
 	"github.com/tomassirio/PPPPv3/backend/migrations"
 )
 
@@ -140,15 +141,30 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	// and a good note; unlocks ring the bell, gold ones post on Everyone.
 	scoreSvc.Counts = counts(runsSvc, feedSvc, turfSvc, reportSvc, notesSvc)
 	scoreSvc.OnUnlock = unlocks(pibsSvc, alertsSvc, chatSvc)
+	// Team watch: the wall, the daily spy (picked after the tick; spy streams end with it), the
+	// consoles' last frames.
+	watchSvc := watch.New(db, rdb, runsSvc, pibsSvc)
+	watchSvc.On, watchSvc.Tick, watchSvc.Played = cfg.Spy, latestTick(turfSvc), feedSvc.Played
+	watchSvc.Announce, watchSvc.Playing, watchSvc.Intel = chatSvc.AnnounceTeam, consoles.Playing, intel(feedSvc, turfSvc, scoreSvc.Card, turfSvc.Map)
+	consoles.OnStill = stills(ctx, watchSvc)
 	turfSvc.OnTick = func(ctx context.Context) {
 		if err := scoreSvc.AchieveAll(ctx); err != nil {
 			slog.Error("achievements after the tick", "err", err)
 		}
+		if err := watchSvc.Pick(ctx); err != nil {
+			slog.Error("spy targets after the tick", "err", err)
+		}
+		consoles.EndSpies()
 	}
 	notesSvc.OnGood = func(ctx context.Context, author int64) {
 		if err := scoreSvc.Achieve(ctx, author, nil); err != nil {
 			slog.Error("achievements after a good", "pib", author, "err", err)
 		}
+	}
+	// A brain that starts after the tick (a deploy, a restart) still gives today's spy targets;
+	// a no-op when they were picked.
+	if err := watchSvc.Pick(ctx); err != nil {
+		slog.Error("spy targets at start", "err", err)
 	}
 	go turfSvc.Loop(ctx)
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), give)
@@ -205,10 +221,13 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				groundSvc.Playing(me.ID, ground.Who{Handle: me.Handle, Side: string(run.Side), Game: cart.Game})
 			}
 			return cart, err
-		}, Secret: secret},
-		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen)),
-		chat: chat.Handlers{S: chatSvc, Me: meOf},
-		me:   pibs.Handlers{S: pibsSvc, PibOf: pibOf},
+		}, Secret: secret, MayWatch: func(ctx context.Context, pib int64) (bool, bool, error) {
+			return watchSvc.May(ctx, pibOf(ctx), pib)
+		}},
+		watch: watch.Handlers{S: watchSvc, PibOf: pibOf},
+		live:  hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen)),
+		chat:  chat.Handlers{S: chatSvc, Me: meOf},
+		me:    pibs.Handlers{S: pibsSvc, PibOf: pibOf},
 		ground: ground.Handlers{S: groundSvc, N: notesSvc, M: marksSvc, PibOf: pibOf, Admin: isAdmin,
 			SideOf: func(ctx context.Context, pib int64) string {
 				r, err := runsSvc.Current(ctx, pib)

@@ -331,3 +331,23 @@ func TestAnnounce(t *testing.T) {
 		t.Fatalf("admin: %v", err)
 	}
 }
+
+// A team system line (the daily spy) reaches one side only, live and in its history.
+func TestAnnounceTeam(t *testing.T) {
+	w := newWorld(t, limits)
+	ana, jo, mo := w.pib("ana", runs.Magma), w.pib("jo", runs.Aqua), w.pib("mo", runs.Magma)
+	ctx := context.Background()
+	if err := w.s.AnnounceTeam(ctx, runs.Magma, jo.ID, "Today's spy target: jo (Aqua)"); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.got(ana.ID)) != 1 || len(w.got(mo.ID)) != 1 || len(w.got(jo.ID)) != 0 || len(w.pings) != 0 {
+		t.Fatalf("reached %v, pinged %v", w.sent, w.pings)
+	}
+	h, err := w.s.History(ctx, mo.ID, chat.Team, 0, 0)
+	if err != nil || len(h) != 1 || !h[0].System || h[0].From.Pib != jo.ID || h[0].Text != "Today's spy target: jo (Aqua)" {
+		t.Fatalf("magma history = %+v %v", h, err)
+	}
+	if h, err := w.s.History(ctx, jo.ID, chat.Team, 0, 0); err != nil || len(h) != 0 {
+		t.Fatalf("the target's side read it: %+v %v", h, err)
+	}
+}

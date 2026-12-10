@@ -108,6 +108,8 @@
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
+	// Team watch never scrolls: the shell is exactly the viewport, the page gets what is left.
+	const fixed = $derived(page.url.pathname === '/team/watch');
 
 	let meMenu: HTMLDetailsElement | undefined = $state();
 	let myCard = $state<brain.TrainerCard | null>(null);
@@ -146,7 +148,7 @@
 {:else if bare}
 	{@render children()}
 {:else}
-	<div class="shell" class:playing data-side={run?.side}>
+	<div class="shell" class:playing class:fixed data-side={run?.side}>
 		<!-- The rail's column runs the page's full height; the rail itself sticks to the viewport. -->
 		<div class="rail-col">
 			<nav class="rail" aria-label="Main">
@@ -275,6 +277,15 @@
 	}
 	.grow {
 		flex: 1;
+	}
+	.shell.fixed {
+		height: 100svh;
+		height: 100dvh;
+		grid-template-rows: minmax(0, 1fr);
+		overflow: hidden;
+	}
+	.fixed .content {
+		min-height: 0;
 	}
 
 	/* Sleek 72px left icon rail: its column painted the page's full height, the rail sticky in it */
@@ -539,6 +550,9 @@
 		}
 		.rail-col {
 			display: none;
+		}
+		.shell.fixed {
+			grid-template-rows: auto minmax(0, 1fr);
 		}
 		.top {
 			position: sticky;

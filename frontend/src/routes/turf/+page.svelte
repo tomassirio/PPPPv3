@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
+	import Badge from '#lib/Badge.svelte';
 	import { grid, townCells, W, H } from '#lib/hoenn.ts';
 	import { countdown, mapShare, seasonBanner, weatherMark, weightPill, sparkline, trend, zoneRows, type ZoneFilter } from '#lib/turf.ts';
 	import { sideName } from '#lib/names.ts';
@@ -258,7 +259,7 @@
 					<ul>
 						<li>a catch there: +1</li>
 						<li>a trainer beaten there: +2</li>
-						<li>a badge: +10 in its town</li>
+						<li>a badge: +10 in its town {#each [1, 2, 3, 4, 5, 6, 7, 8] as n (n)}<Badge {n} size={16} />{/each}</li>
 						<li>a blackout: +1 to the other side</li>
 						<li>Magma ×1.15 on land, Aqua ×1.3 at sea</li>
 						<li>☀︎ Magma's drought and ☂︎ Aqua's rain: a zone's holder sets its weather in the games</li>

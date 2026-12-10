@@ -30,6 +30,7 @@ type Config struct {
 	SeasonTicks        int       // PPPP_SEASON_TICKS, a season's length in ticks
 	SeasonCycle        int       // PPPP_SEASON_CYCLE, seasons per cycle: prizes, then the Grand Champion
 	SeasonNewCycle     bool      // PPPP_SEASON_NEW_CYCLE=true: after a Grand Champion, start over at the first prize
+	Spy                bool      // PPPP_SPY ("true" default): each tick picks each side's spy target (team watch)
 	BrainURL           string    // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
 	ComingSoon         bool      // PPPP_COMING_SOON=true: the launch gate; only admins get in
 	LaunchAt           time.Time // PPPP_LAUNCH_AT (2006-01-02T15:04 in PPPP_TURF_TZ): the gate opens by itself; zero: only the flag decides
@@ -82,6 +83,7 @@ func FromEnv() (Config, error) {
 		Seasons:            env("PPPP_SEASONS", "true") == "true",
 		SeasonStart:        env("PPPP_SEASON_START", "2026-12-14"),
 		SeasonNewCycle:     os.Getenv("PPPP_SEASON_NEW_CYCLE") == "true",
+		Spy:                env("PPPP_SPY", "true") == "true",
 		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
 		ComingSoon:         os.Getenv("PPPP_COMING_SOON") == "true",
 		MailEnabled:        os.Getenv("PPPP_MAIL_ENABLED") == "true",

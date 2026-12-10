@@ -67,7 +67,7 @@ test('earns here: a badge only in a gym town, the home bonus by side and ground'
 		lines: [
 			{ label: 'A catch here', pts: 1 },
 			{ label: 'A trainer beaten here', pts: 2 },
-			{ label: 'A badge (Rustboro Gym)', pts: 10 }
+			{ label: 'A badge (Rustboro Gym)', pts: 10, badge: 1 }
 		],
 		bonus: { label: 'Magma on land', mult: '×1.15' }
 	});

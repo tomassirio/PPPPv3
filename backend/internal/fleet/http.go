@@ -21,10 +21,13 @@ var ErrNoCart = errors.New("no run yet: pick a side first")
 
 // Handlers serve the play socket and the workers' link. Their URLs and guards are in app/routes.go;
 // CartOf gives the requesting Pib's cartridge, Secret is the workers' (PPPP_WORKER_SECRET).
+//
+// MayWatch says whether the requesting Pib may watch pib, and whether pib is their spy target.
 type Handlers struct {
-	F      *Fleet
-	CartOf func(context.Context) (Cart, error)
-	Secret string
+	F        *Fleet
+	CartOf   func(context.Context) (Cart, error)
+	Secret   string
+	MayWatch func(ctx context.Context, pib int64) (ok, spy bool, err error)
 }
 
 // Worker is a worker's link (worker.Fleet.Link), authenticated by "Authorization: Bearer <Secret>".
@@ -111,6 +114,65 @@ func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 			default:
 				err = ws.Write(wctx, websocket.MessageBinary, append([]byte{byte(m.Kind)}, m.Payload...))
 			}
+			done()
+			if err != nil {
+				return
+			}
+		}
+	}
+}
+
+// Watch is a read-only stream of the Pib in the path value "pib" (403 unless MayWatch, asked on
+// every open): binary 'V' frames as Play sends them, from a key frame on; no audio, no toasts, and
+// whatever the browser sends is ignored. It closes StatusOffline when nobody plays that console (at
+// once, or when the player leaves) and StatusSpyOver when the tick picks another spy target.
+func (h Handlers) Watch(w http.ResponseWriter, r *http.Request) {
+	pib, ok := intPath(w, r, "pib")
+	if !ok {
+		return
+	}
+	ok, spy, err := h.MayWatch(r.Context(), pib)
+	if err != nil {
+		slog.Error("watch", "pib", pib, "err", err)
+		web.Error(w, http.StatusInternalServerError, "something went wrong")
+		return
+	}
+	if !ok {
+		web.Error(w, http.StatusForbidden, "you may watch your side and today's spy target only")
+		return
+	}
+	ws, err := websocket.Accept(w, r, nil) // same origin only
+	if err != nil {
+		return
+	}
+	defer ws.CloseNow()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	go func() { // read only: whatever the browser sends is read and dropped, never reaches the console
+		defer cancel()
+		for {
+			if _, _, err := ws.Read(ctx); err != nil {
+				return
+			}
+		}
+	}()
+	v, ok := h.F.Spectate(pib, spy)
+	if !ok {
+		ws.Close(StatusOffline, "offline")
+		return
+	}
+	defer v.Close()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case m, ok := <-v.C:
+			if !ok {
+				ws.Close(websocket.StatusCode(v.code), map[int]string{StatusSpyOver: "a new spy target"}[v.code])
+				return
+			}
+			wctx, done := context.WithTimeout(ctx, 5*time.Second)
+			err := ws.Write(wctx, websocket.MessageBinary, append([]byte{byte(m.Kind)}, m.Payload...))
 			done()
 			if err != nil {
 				return

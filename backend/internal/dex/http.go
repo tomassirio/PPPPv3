@@ -70,9 +70,27 @@ func (h Handlers) serveSprite(w http.ResponseWriter, r *http.Request, load func(
 	_, _ = w.Write(b)
 }
 
+// Badge serves /…/badge/{file}: "3.png", gym badge 3 (Dynamo) as the trainer card draws it.
+func (h Handlers) Badge(w http.ResponseWriter, r *http.Request) {
+	file, ok := strings.CutSuffix(r.PathValue("file"), ".png")
+	n, err := strconv.Atoi(file)
+	if !ok || err != nil {
+		fail(w, ErrNoBadge)
+		return
+	}
+	b, err := h.S.Badge(r.Context(), n)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(b)
+}
+
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, ErrNoSpecies), errors.Is(err, ErrNoSprite), errors.Is(err, ErrUnseen):
+	case errors.Is(err, ErrNoSpecies), errors.Is(err, ErrNoSprite), errors.Is(err, ErrUnseen), errors.Is(err, ErrNoBadge):
 		web.Error(w, http.StatusNotFound, err.Error())
 	default:
 		slog.Error("dex", "err", err)

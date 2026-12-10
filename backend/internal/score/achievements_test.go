@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -22,7 +23,11 @@ func TestAchievements(t *testing.T) {
 		}
 	}
 	counts := score.Counts{}
-	w.s.Counts = func(context.Context, int64) (score.Counts, error) { return counts, nil }
+	var fulls []bool // each check's full flag
+	w.s.Counts = func(_ context.Context, _ int64, full bool) (score.Counts, error) {
+		fulls = append(fulls, full)
+		return counts, nil
+	}
 	a := w.runs["a"].PibID
 	unlocked := func() (ids []string) {
 		t.Helper()
@@ -39,7 +44,7 @@ func TestAchievements(t *testing.T) {
 	}
 	achPoints := func() (n int) {
 		t.Helper()
-		if err := w.db.QueryRow(ctx, "SELECT coalesce(sum(points), 0) FROM trainer_points WHERE pib_id = $1 AND source = 'achievement'", a).Scan(&n); err != nil {
+		if err := w.db.QueryRow(ctx, "SELECT coalesce(sum(points), 0) FROM trainer_points WHERE pib_id = $1 AND source LIKE 'achievement%'", a).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
@@ -52,6 +57,13 @@ func TestAchievements(t *testing.T) {
 	}
 	if n := achPoints(); n != 5+15 {
 		t.Errorf("achievement points %d, want 20", n)
+	}
+	// The backfill counts toward the Pib's Points, not this week's.
+	if c, err := w.s.Card(ctx, a); err != nil || c.Points-c.Week != 20 {
+		t.Errorf("card points %d week %d %v: the backfill's 20 belong in points only", c.Points, c.Week, err)
+	}
+	if rs, err := w.s.History(ctx, a, 0); err != nil || rs[0].Name == "" {
+		t.Errorf("history starts %+v %v, want a named achievement", rs[0], err)
 	}
 
 	// After it, an unlock is told, once; a check without a snapshot keeps the report's values.
@@ -66,6 +78,13 @@ func TestAchievements(t *testing.T) {
 	}
 	if n := achPoints(); n != 20+5+15+40+40 {
 		t.Errorf("achievement points %d, want 120", n)
+	}
+	// Only the first report check, the list and the checks without a snapshot count turf and seasons.
+	if want := []bool{true, true, true, false, false}; !slices.Equal(fulls, want) {
+		t.Errorf("full checks %v, want %v", fulls, want)
+	}
+	if c, err := w.s.Card(ctx, a); err != nil || c.Week < 100 {
+		t.Errorf("card week %d %v: announced unlocks count this week", c.Week, err)
 	}
 	if rs, err := w.s.History(ctx, a, 0); err != nil || rs[0].Source != "achievement" || rs[0].Name != "Champion" {
 		t.Errorf("history starts %+v %v, want the Champion achievement", rs[0], err)
@@ -103,5 +122,46 @@ func TestAchievementsHandler(t *testing.T) {
 		if want == http.StatusOK && !strings.Contains(rec.Body.String(), `"id":"badge1","name":"First Badge"`) {
 			t.Errorf("%s: %s", q, rec.Body)
 		}
+	}
+}
+
+// Checks racing (reports and the tick) unlock, pay and announce each achievement once.
+func TestAchieveRace(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	var mu sync.Mutex
+	var told []string
+	w.s.OnUnlock = func(_ context.Context, _ int64, es []score.Entry) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, e := range es {
+			told = append(told, e.ID)
+		}
+	}
+	a := w.runs["a"]
+	w.record(t, "a", gen3.Snapshot{}) // the quiet first check
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var err error
+			if i%2 == 0 {
+				err = w.s.Record(ctx, a.ID, gen3.Snapshot{Badges: 1}, nil)
+			} else {
+				err = w.s.Achieve(ctx, a.PibID, &gen3.Snapshot{Badges: 1})
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	var n int
+	if err := w.db.QueryRow(ctx, "SELECT count(*) FROM trainer_points WHERE pib_id = $1 AND source LIKE 'achievement%'", a.PibID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(told, []string{"badge1"}) || n != 1 {
+		t.Errorf("told %v, paid %d times; want badge1 once", told, n)
 	}
 }

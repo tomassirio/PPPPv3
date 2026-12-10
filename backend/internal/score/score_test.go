@@ -72,7 +72,7 @@ func (w world) record(t *testing.T, name string, snap gen3.Snapshot, events ...g
 func (w world) points(t *testing.T, name string) int {
 	t.Helper()
 	var n int
-	if err := w.db.QueryRow(context.Background(), "SELECT coalesce(sum(points), 0) FROM trainer_points WHERE pib_id = $1 AND source <> 'achievement'",
+	if err := w.db.QueryRow(context.Background(), "SELECT coalesce(sum(points), 0) FROM trainer_points WHERE pib_id = $1 AND source NOT LIKE 'achievement%'",
 		w.runs[name].PibID).Scan(&n); err != nil {
 		t.Fatal(err)
 	}

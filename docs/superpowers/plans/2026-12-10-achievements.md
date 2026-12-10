@@ -16,7 +16,7 @@ the way `TurfOf` and `Dark` already do. No new package, no interface.
 | `backend/internal/score/achievements.go` (+ test) | the table, `Achieve` (check, pay, unlock once), `Achievements` (the list) |
 | `backend/internal/score/http.go` | `GET /api/v1/achievements?pib=` |
 | `backend/internal/turf/…` | `Captures(pib)`: zones that flipped to the Pib's side at a tick with their points in (the report's "tipped"), and the heaviest one's weight; `OnTick` after ticks ran |
-| `backend/internal/report/…` | `Feats(pib)`: best claim streak, a season prize (Pokémon) earned, a Grand Champion pack earned |
+| `backend/internal/report/…` | `Streak(pib)`: best claim streak; `Feats(pib)`: a season prize (Pokémon) earned, a Grand Champion pack earned (full checks only: the tick's, a good's, the first) |
 | `backend/internal/ground/notes.go` | `Feats(pib)`: notes left, most goods on one note; `OnGood(author)` |
 | `backend/internal/feed/feed.go` | `Count(run, kind)`: blackouts |
 | `backend/internal/chat/…` | `Announce(pib, text)`: a system line on Everyone |

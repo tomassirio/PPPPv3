@@ -278,31 +278,38 @@ func giveMon(ctx context.Context, tx pgx.Tx, pib int64, tick time.Time, dex uint
 	return err
 }
 
-// Feats is what achievements read from the report: pib's best claim streak, whether they earned a
-// season's Pokémon prize (the winning side's) and a Grand Champion pack, in any closed season.
-func (s *Service) Feats(ctx context.Context, pib int64) (streak int, won, grand bool, err error) {
-	if err := s.db.QueryRow(ctx, "SELECT coalesce(max(streak), 0) FROM daily_claims WHERE pib_id = $1", pib).Scan(&streak); err != nil {
-		return 0, false, false, fmt.Errorf("feats: %w", err)
+// Streak is pib's best daily report claim streak (achievements).
+func (s *Service) Streak(ctx context.Context, pib int64) (int, error) {
+	var n int
+	if err := s.db.QueryRow(ctx, "SELECT coalesce(max(streak), 0) FROM daily_claims WHERE pib_id = $1", pib).Scan(&n); err != nil {
+		return 0, fmt.Errorf("streak: %w", err)
 	}
+	return n, nil
+}
+
+// Feats is what achievements read from the seasons: whether pib earned a season's Pokémon prize (the
+// winning side's) and a Grand Champion pack, in any closed season. A few queries per season: the
+// tick's checks, not every report's.
+func (s *Service) Feats(ctx context.Context, pib int64) (won, grand bool, err error) {
 	ss, err := s.seasons(ctx)
 	if err != nil {
-		return 0, false, false, err
+		return false, false, err
 	}
 	for _, x := range ss {
 		if !won {
 			p, err := s.prize(ctx, pib, x)
 			if err != nil {
-				return 0, false, false, err
+				return false, false, err
 			}
 			won = p != nil && p.Species != 0
 		}
 		if !grand && x.Grand != "" {
 			side, pts, err := s.Earned(ctx, pib, x.CycleFrom, x.To)
 			if err != nil {
-				return 0, false, false, err
+				return false, false, err
 			}
 			grand = pts >= 1 && (x.Grand == "both" || x.Grand == string(side))
 		}
 	}
-	return streak, won, grand, nil
+	return won, grand, nil
 }

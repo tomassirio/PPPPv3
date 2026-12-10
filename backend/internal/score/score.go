@@ -48,8 +48,9 @@ type Service struct {
 	Dark func(ctx context.Context, pib int64) bool
 	// OnTitle, if set, is told a Pib's new title ("Magma Ace Trainer") when it changes.
 	OnTitle func(pib int64, title, grade string)
-	// Counts gives what achievements read from other modules. Nil: all 0.
-	Counts func(ctx context.Context, pib int64) (Counts, error)
+	// Counts gives what achievements read from other modules; full adds turf's and the seasons'
+	// (Zones, Heaviest, Season, Grand: they change at the tick), left 0 otherwise. Nil: all 0.
+	Counts func(ctx context.Context, pib int64, full bool) (Counts, error)
 	// OnUnlock, if set, hears of a Pib's achievements unlocked by a check (never the quiet first one).
 	OnUnlock func(ctx context.Context, pib int64, unlocked []Entry)
 

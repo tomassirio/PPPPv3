@@ -69,6 +69,8 @@ the spec's list says so in a comment.
 - Postgres: `achievements (pib_id, id, unlocked_at, PRIMARY KEY (pib_id, id))`. Points: ledger rows
   with source `achievement`, paid once per (pib, id) like the other once-only sources.
 - Quiet backfill: a Pib with no achievement check recorded yet unlocks silently on their first check.
+  Its points are ledger source `achievement_backfill`: in the Pib's Points, not in this week's (no
+  launch-day jump on the weekly sort).
 - Announce through what exists: the bubble/alert path the gifts and mentions use, and the chat
   system line the server already posts for server firsts (if there is one; otherwise a plain public
   chat line from the system).

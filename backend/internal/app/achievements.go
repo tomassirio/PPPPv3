@@ -17,9 +17,10 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 )
 
-// counts is score.Service.Counts: what achievements read from feed, turf, report and the notes.
-func counts(rs *runs.Service, f *feed.Service, t *turf.Service, re *report.Service, n *ground.Notes) func(context.Context, int64) (score.Counts, error) {
-	return func(ctx context.Context, pib int64) (c score.Counts, err error) {
+// counts is score.Service.Counts: what achievements read from feed, turf, report and the notes;
+// turf's and the seasons' only on a full check.
+func counts(rs *runs.Service, f *feed.Service, t *turf.Service, re *report.Service, n *ground.Notes) func(context.Context, int64, bool) (score.Counts, error) {
+	return func(ctx context.Context, pib int64, full bool) (c score.Counts, err error) {
 		if r, err := rs.Current(ctx, pib); err == nil {
 			if c.Blackouts, err = f.Count(ctx, r.ID, "blackout"); err != nil {
 				return c, err
@@ -27,13 +28,19 @@ func counts(rs *runs.Service, f *feed.Service, t *turf.Service, re *report.Servi
 		} else if !errors.Is(err, runs.ErrNoRun) {
 			return c, err
 		}
+		if c.Streak, err = re.Streak(ctx, pib); err != nil {
+			return c, err
+		}
+		if c.Notes, c.BestGood, err = n.Feats(ctx, pib); err != nil {
+			return c, err
+		}
+		if !full {
+			return c, nil
+		}
 		if c.Zones, c.Heaviest, err = t.Captures(ctx, pib); err != nil {
 			return c, err
 		}
-		if c.Streak, c.Season, c.Grand, err = re.Feats(ctx, pib); err != nil {
-			return c, err
-		}
-		c.Notes, c.BestGood, err = n.Feats(ctx, pib)
+		c.Season, c.Grand, err = re.Feats(ctx, pib)
 		return c, err
 	}
 }

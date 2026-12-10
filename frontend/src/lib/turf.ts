@@ -54,11 +54,15 @@ export function mapShare(share: Record<Side, number>): { magma: number; aqua: nu
 /** A zone's weight pill on the map: "×3"; none for ×1. */
 export const weightPill = (z: Pick<Zone, 'weight'> | undefined) => (z && z.weight > 1 ? `×${z.weight}` : '');
 
-/** The season banner: "Season 3 · 4 days left", "Season 3 · 5h 12m left", "Season 1 starts in 2d 4h". */
+const shortDate = (iso: string) =>
+	new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/** The season banner: "Season 3 · Started Dec 7 · 4 days left", "Season 1 · Starts Dec 14 (2d 4h)". */
 export function seasonBanner(s: { n: number; from: string; to: string }, now: number): string {
-	if (Date.parse(s.from) > now) return `Season ${s.n} starts in ${countdown(s.from, now)}`;
+	if (Date.parse(s.from) > now) return `Season ${s.n} · Starts ${shortDate(s.from)} (${countdown(s.from, now)})`;
 	const days = Math.floor((Date.parse(s.to) - now) / 86_400_000);
-	return `Season ${s.n} · ${days >= 1 ? `${days} day${days === 1 ? '' : 's'} left` : `${countdown(s.to, now)} left`}`;
+	const left = days >= 1 ? `${days} day${days === 1 ? '' : 's'} left` : `${countdown(s.to, now)} left`;
+	return `Season ${s.n} · Started ${shortDate(s.from)} · ${left}`;
 }
 
 /** Magma's share of the zones either side holds, 0–100; null while nobody holds any. */

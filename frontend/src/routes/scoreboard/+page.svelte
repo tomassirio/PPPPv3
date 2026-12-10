@@ -62,7 +62,7 @@
 				<button role="tab" aria-selected={view === 'score'} onclick={() => (view = 'score')}>Ranking</button>
 				<button role="tab" aria-selected={view === 'records'} onclick={() => (view = 'records')}>Records</button>
 			</div>
-			<div class="seg" class:wide={view === 'score'} role="tablist" aria-label="Filter by team">
+			<div class="seg" role="tablist" aria-label="Filter by team">
 				{#each tabs as t (t.key)}
 					<button role="tab" aria-selected={side === t.key} onclick={() => (side = t.key)}>{t.label}</button>
 				{/each}
@@ -125,11 +125,40 @@
 	{#await data then [rows, me]}
 		{@const mine = rows.find((r) => r.pib === me?.id)}
 		{@const gap = me ? gapAbove(rows, me.id, sort) : null}
+		{@const magmaWeek = rows.filter((r) => r.side === 'magma').reduce((s, r) => s + r.week, 0)}
+		{@const aquaWeek = rows.filter((r) => r.side === 'aqua').reduce((s, r) => s + r.week, 0)}
+		{@const topMover = rows.reduce<brain.ScoreRow | null>((best, r) => (!best || r.week > best.week ? r : best), null)}
 		{#if rows.length === 0}
 			<div class="win empty">
 				<p class="muted">No scores yet — trainers appear here after their first report from the game.</p>
 			</div>
 		{:else}
+			<section class="summary win" aria-label="Weekly momentum">
+				{#if side === ''}
+					<div class="sum-item">
+						<span class="label">THIS WEEK BY SIDE</span>
+						<div class="sum-sides">
+							<span class="ink num" data-side="magma">Magma +{magmaWeek}</span>
+							<span class="muted">·</span>
+							<span class="ink num" data-side="aqua">Aqua +{aquaWeek}</span>
+						</div>
+					</div>
+				{/if}
+				{#if topMover && topMover.week > 0}
+					<div class="sum-item">
+						<span class="label">TOP THIS WEEK</span>
+						<div class="sum-mover">
+							<a class="ink" data-side={topMover.side} href="/trainer/{topMover.pib}"><b>{topMover.name}</b></a>
+							<span class="num muted">+{topMover.week}</span>
+						</div>
+					</div>
+				{/if}
+				<div class="sum-item">
+					<span class="label">ACTIVE TRAINERS</span>
+					<span class="num">{rows.length}</span>
+				</div>
+			</section>
+
 			<ol class="podium wide" aria-label="Top three">
 				{#each rows.slice(0, 3) as r, i (r.pib)}
 					<li data-side={r.side} class="metal-frame {metals[i]}">
@@ -169,8 +198,8 @@
 			<!-- Phones: the compact list, your row pinned to the bottom while you scroll. -->
 			<ol class="list narrow">
 				{#each rows as r (r.pib)}
-					<li data-side={r.side} class:you={r.pib === me?.id}>
-						<span class="num muted rank-n">{r.rank}</span>
+					<li data-side={r.side} class:you={r.pib === me?.id} class:top3={r.rank <= 3}>
+						<span class="num muted rank-n r{r.rank <= 3 ? r.rank : 0}">{r.rank}</span>
 						{@render who(r, r.pib === me?.id)}
 						{@render score(r, null)}
 					</li>
@@ -320,11 +349,37 @@
 		font-size: 1.6rem;
 	}
 
+	.summary {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem 1.75rem;
+		padding: 0.85rem 1.15rem;
+	}
+	.sum-item {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+	.sum-sides,
+	.sum-mover {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 0.45rem;
+		font-size: 0.92rem;
+	}
+	.sum-mover a {
+		text-decoration: none;
+	}
+	.sum-mover a:hover {
+		text-decoration: underline;
+	}
+
 	.table-wrap {
 		background: var(--panel);
 		border: 1px solid var(--border);
 		border-radius: 14px;
-		overflow: hidden;
+		overflow-x: auto;
 	}
 	table {
 		width: 100%;
@@ -391,15 +446,38 @@
 		background: var(--accent-soft);
 	}
 	.rank-n {
-		width: 1.6rem;
-		text-align: right;
+		width: 1.75rem;
+		text-align: center;
+		flex-shrink: 0;
+	}
+	.rank-n.r1,
+	.rank-n.r2,
+	.rank-n.r3 {
+		height: 1.75rem;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		font-size: 0.78rem;
+	}
+	.rank-n.r1 {
+		background: linear-gradient(145deg, #f8d878, #c48e1a);
+		color: #1a1202;
+	}
+	.rank-n.r2 {
+		background: linear-gradient(145deg, #e2e8f0, #94a3b8);
+		color: #0f172a;
+	}
+	.rank-n.r3 {
+		background: linear-gradient(145deg, #e09f6d, #9b592c);
+		color: #1c0f06;
 	}
 	.pinned {
 		position: sticky;
 		bottom: 0;
 		min-height: 64px;
 		border-top: 2px solid var(--accent);
-		background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+		background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+		box-shadow: 0 -8px 24px rgb(0 0 0 / 0.55);
 	}
 	.chips {
 		display: flex;

@@ -71,6 +71,7 @@ export type Season = {
 	winner: Side | '';
 	grand: Side | 'both' | '';
 	prized: boolean;
+	nextCycle?: boolean;
 };
 export type Turf = {
 	zones: Zone[];
@@ -251,6 +252,18 @@ export type Pack = { id: string; name: string; mons: PackMon[] };
 /** A calendar day's reward: its grant, the streak bonus (every 7th tick claimed in a row), and a
  * season's prize paid with it. */
 export type Reward = Grant & { day: number; bonus: Grant | null; streak: number; claimed: boolean; prize: Prize | null };
+/** The running season at a report's tick, with Day 1's mystery prize hint. */
+export type SeasonInfo = {
+	n: number;
+	pos: number;
+	day: number;
+	totalDays: number;
+	from: string;
+	to: string;
+	prized: boolean;
+	prizeSpecies?: number;
+	prizeHint?: string;
+};
 /** The first report after a season closed opens with it: the final shares, the MVPs, your prize. */
 export type Finale = { season: Season; mvp: Partial<Record<Side, ReportWho>>; prize: Prize | null; earlier: Prize[] | null };
 export type Report = {
@@ -271,6 +284,7 @@ export type Report = {
 	};
 	forecast: { weather: { sun: number; rain: number }; atRisk: ReportZone[]; needYou: ReportZone[] };
 	reward: Reward;
+	season?: SeasonInfo | null;
 	finale: Finale | null;
 	/** A Grand Champion pack waiting for you to pick it. */
 	pack: { season: number; packs: Pack[] } | null;
@@ -402,6 +416,8 @@ export const dex = () => api<Dex>('GET', '/api/v1/dex');
 export const dexCard = (n: number) => api<DexCard>('GET', `/api/v1/dex/${n}`);
 /** A species' front sprite (64x64 PNG), drawn from a cartridge by the brain. */
 export const dexSprite = (n: number) => `/api/v1/dex/sprite/${n}.png`;
+/** Front sprite for seasonal prize, Grand Champion pack, and cartridge cover legendaries. */
+export const reportSprite = (n: number) => `/api/v1/report/sprite/${n}.png`;
 /** Gym badge n (1 Stone .. 8 Rain), 16x16, drawn from a cartridge: Badge.svelte shows it. */
 // ?v: bump when the art changes, browsers keep a badge a day.
 export const badgeArt = (n: number) => `/api/v1/badge/${n}.png?v=2`;
@@ -416,8 +432,12 @@ export const report = (preview = '') => api<Report | null>('GET', `/api/v1/repor
 export const claimReward = (preview = '') => api<Reward>('POST', `/api/v1/report/claim${preview}`);
 /** Picks your Grand Champion pack (4d): its Pokémon into your PC's queue. 409 once picked. */
 export const pickPack = (pack: string) => api<Pack>('POST', '/api/v1/report/pack', { pack });
-/** Dev tools: forgets your claim of the latest tick, so the report plays again. */
-export const resetReport = () => api<void>('DELETE', '/api/v1/dev/report');
+/** Admin: forgets your claim of the latest tick, so the report plays again. */
+export const resetReport = () => api<void>('DELETE', '/api/v1/admin/report');
+/** Admin: advances one daily tick immediately. */
+export const advanceTick = () => api<{ tick: string }>('POST', '/api/v1/admin/tick');
+/** Admin: resets ticks, seasons, and claims back to Season 1 Day 1. */
+export const resetSeason = () => api<{ tick: string }>('POST', '/api/v1/admin/season/reset');
 /** 50 lines of a channel before line id before (0: the newest), newest first; with: the other Pib of a DM. */
 export const chatHistory = (ch: 'team' | 'all' | 'dm', before = 0, withPib = 0) =>
 	api<Line[]>('GET', `/api/v1/chat?ch=${ch}&before=${before}${ch === 'dm' ? `&with=${withPib}` : ''}`);

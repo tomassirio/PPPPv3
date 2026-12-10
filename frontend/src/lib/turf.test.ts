@@ -134,10 +134,10 @@ test('map share, weight pills and the season banner', () => {
 	assert.equal(weightPill({ weight: 1 }), '');
 	assert.equal(weightPill({ weight: 3 }), '×3');
 	const s = { n: 3, from: '2026-12-28T03:00:00Z', to: '2027-01-04T03:00:00Z' };
-	assert.equal(seasonBanner(s, Date.parse('2026-12-30T12:00:00Z')), 'Season 3 · 4 days left');
-	assert.equal(seasonBanner(s, Date.parse('2027-01-02T12:00:00Z')), 'Season 3 · 1 day left');
-	assert.equal(seasonBanner(s, Date.parse('2027-01-03T22:00:00Z')), 'Season 3 · 5h 00m left');
-	assert.equal(seasonBanner(s, Date.parse('2026-12-26T03:00:00Z')), 'Season 3 starts in 2d 0h');
+	assert.equal(seasonBanner(s, Date.parse('2026-12-30T12:00:00Z')), 'Season 3 · Started Dec 28 · 4 days left');
+	assert.equal(seasonBanner(s, Date.parse('2027-01-02T12:00:00Z')), 'Season 3 · Started Dec 28 · 1 day left');
+	assert.equal(seasonBanner(s, Date.parse('2027-01-03T22:00:00Z')), 'Season 3 · Started Dec 28 · 5h 00m left');
+	assert.equal(seasonBanner(s, Date.parse('2026-12-26T03:00:00Z')), 'Season 3 · Starts Dec 28 (2d 0h)');
 });
 
 test('nearest, trend and the All zones table', () => {

@@ -110,10 +110,11 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/report/pack", h.report.Pick)   // {"pack": id}: a Grand Champion's pack; 409 once picked, 404 without one
 
 	// The Pibs' Pokédex
-	signedIn("GET /api/v1/dex", h.dex.List)                 // every species, the firsts, the top first catchers
-	signedIn("GET /api/v1/dex/{n}", h.dex.Card)             // one species by National Dex number
-	signedIn("GET /api/v1/dex/sprite/{file}", h.dex.Sprite) // {file}: 359.png
-	signedIn("GET /api/v1/badge/{file}", h.dex.Badge)       // {file}: 1.png .. 8.png
+	signedIn("GET /api/v1/dex", h.dex.List)                          // every species, the firsts, the top first catchers
+	signedIn("GET /api/v1/dex/{n}", h.dex.Card)                      // one species by National Dex number
+	signedIn("GET /api/v1/dex/sprite/{file}", h.dex.Sprite)          // {file}: 359.png
+	signedIn("GET /api/v1/report/sprite/{file}", h.dex.PublicSprite) // seasonal prize, pack & cover legendaries
+	signedIn("GET /api/v1/badge/{file}", h.dex.Badge)                // {file}: 1.png .. 8.png
 
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)
@@ -151,7 +152,9 @@ func routes(h handlers) *http.ServeMux {
 	if h.devTools {
 		signedIn("POST /api/v1/dev/ghosts", h.ground.AddBot) // {game, gender, side, group, num, x, y, gait, walk}
 		signedIn("DELETE /api/v1/dev/ghosts", h.ground.ClearBots)
-		signedIn("DELETE /api/v1/dev/report", h.report.Reset) // the latest tick's claim forgotten: the report plays again
+		signedIn("DELETE /api/v1/dev/report", h.report.Reset)      // the latest tick's claim forgotten: the report plays again
+		admin("POST /api/v1/dev/tick", h.turf.AdvanceTick)         // advance one daily tick immediately
+		admin("POST /api/v1/dev/season/reset", h.turf.ResetSeason) // reset ticks/seasons/claims back to Season 1 Day 1
 	}
 
 	// Chat (sending is HTTP; lines arrive on /ws/live)
@@ -166,6 +169,9 @@ func routes(h handlers) *http.ServeMux {
 	open("GET "+workerLink, h.play.Worker)
 
 	// Admin
+	admin("POST /api/v1/admin/tick", h.turf.AdvanceTick)         // advance one daily tick immediately
+	admin("POST /api/v1/admin/season/reset", h.turf.ResetSeason) // reset ticks/seasons/claims back to Season 1 Day 1
+	admin("DELETE /api/v1/admin/report", h.report.Reset)         // the latest tick's claim forgotten: the report plays again
 	admin("GET /api/v1/admin/access-requests", h.pibs.ListRequests)
 	admin("POST /api/v1/admin/access-requests/{email}/approve", h.pibs.Approve)
 	admin("POST /api/v1/admin/access-requests/{email}/deny", h.pibs.Deny)

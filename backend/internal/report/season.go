@@ -19,15 +19,16 @@ var (
 
 // Season is a closed season as turf keeps it (app wires turf.Seasons to Service.Seasons).
 type Season struct {
-	N      int                   `json:"n"`
-	Cycle  int                   `json:"cycle"`
-	Pos    int                   `json:"pos"`
-	From   time.Time             `json:"from"` // the tick that opened it
-	To     time.Time             `json:"to"`   // the tick that closed it
-	Share  map[runs.Side]float64 `json:"share"`
-	Winner runs.Side             `json:"winner"` // "" a draw
-	Grand  string                `json:"grand"`  // its cycle's Grand Champion at the cycle's last season: "magma", "aqua", "both"
-	Prized bool                  `json:"prized"`
+	N         int                   `json:"n"`
+	Cycle     int                   `json:"cycle"`
+	Pos       int                   `json:"pos"`
+	From      time.Time             `json:"from"` // the tick that opened it
+	To        time.Time             `json:"to"`   // the tick that closed it
+	Share     map[runs.Side]float64 `json:"share"`
+	Winner    runs.Side             `json:"winner"` // "" a draw
+	Grand     string                `json:"grand"`  // its cycle's Grand Champion at the cycle's last season: "magma", "aqua", "both"
+	Prized    bool                  `json:"prized"`
+	NextCycle bool                  `json:"nextCycle,omitempty"` // PPPP_SEASON_NEW_CYCLE: whether seasons beyond this cycle are enabled
 	// CycleFrom is the tick that opened its cycle's first season.
 	CycleFrom time.Time `json:"-"`
 }
@@ -51,7 +52,15 @@ const prizeLevel = 5
 
 var (
 	prizes = []Mon{{151, "Mew"}, {251, "Celebi"}, {385, "Jirachi"}, {386, "Deoxys"}, {150, "Mewtwo"}}
-	packs  = []Pack{
+	// Cryptic Day 1 hints for each seasonal prize Pokémon (playful, never spoils it).
+	prizeHints = map[uint16]string{
+		151: "Nowhere on the map… until it decides to find you.",
+		251: "Hard to catch something that was already here yesterday.",
+		385: "Sleeps longer than a Snorlax — only wakes when the sky is right.",
+		386: "Definitely not from around here — and it never keeps the same shape twice.",
+		150: "Not born in the wild — and it didn't ask to be here.",
+	}
+	packs = []Pack{
 		{"birds", "Gen 1 birds", []Mon{{144, "Articuno"}, {145, "Zapdos"}, {146, "Moltres"}}},
 		{"towers", "Lugia + Ho-Oh", []Mon{{249, "Lugia"}, {250, "Ho-Oh"}}},
 		{"dogs", "The dogs", []Mon{{243, "Raikou"}, {244, "Entei"}, {245, "Suicune"}}},
@@ -97,6 +106,29 @@ type Finale struct {
 type PackOffer struct {
 	Season int    `json:"season"`
 	Packs  []Pack `json:"packs"`
+}
+
+// SeasonInfo describes the running season at the report's tick, including Day 1's mystery prize hint.
+type SeasonInfo struct {
+	N            int       `json:"n"`
+	Pos          int       `json:"pos"`
+	Day          int       `json:"day"`
+	TotalDays    int       `json:"totalDays"`
+	From         time.Time `json:"from"`
+	To           time.Time `json:"to"`
+	Prized       bool      `json:"prized"`
+	PrizeSpecies uint16    `json:"prizeSpecies,omitempty"`
+	PrizeHint    string    `json:"prizeHint,omitempty"`
+}
+
+// FillPrize populates PrizeSpecies and PrizeHint from Pos when Prized is true.
+func (si *SeasonInfo) FillPrize() {
+	if si == nil || !si.Prized || si.Pos < 1 {
+		return
+	}
+	m := prizes[(si.Pos-1)%len(prizes)]
+	si.PrizeSpecies = m.Species
+	si.PrizeHint = prizeHints[m.Species]
 }
 
 // seasons is every closed season, the latest first; none with seasons off.

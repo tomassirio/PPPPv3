@@ -84,10 +84,16 @@
 						<div class="needs">
 							{#each needs(turf.zones, t.side, here) as n (n.zone.id)}
 								{@const l = lead(n.zone)}
+								{@const pct = Math.round(n.zone.share * 100)}
 								<a class="need win" href="/turf/{n.zone.id}" data-side={n.zone.contested ? undefined : (l.side ?? undefined)}>
 									<b>{n.zone.name}</b>
 									<span class="muted">{n.why}</span>
-									<span class="small">{n.zone.magma + n.zone.aqua ? `Magma ${Math.round(n.zone.share * 100)}%, Aqua ${100 - Math.round(n.zone.share * 100)}%` : 'Nobody yet'}</span>
+									{#if n.zone.magma + n.zone.aqua > 0}
+										<span class="bar need-bar" style:--m={pct} aria-hidden="true"></span>
+										<span class="small">Magma {pct}%, Aqua {100 - pct}%</span>
+									{:else}
+										<span class="small">Nobody yet</span>
+									{/if}
 									<span class="go">{n.zone.magma + n.zone.aqua ? 'Go →' : 'Claim →'}</span>
 								</a>
 							{/each}
@@ -270,6 +276,10 @@
 	.need:hover {
 		border-color: var(--border-strong);
 	}
+	.need-bar {
+		height: 5px;
+		margin: 4px 0 2px;
+	}
 	.go {
 		margin-top: 0.4rem;
 		color: var(--accent-tint);
@@ -310,13 +320,14 @@
 	.chat input {
 		flex: 1;
 		min-width: 0;
-		min-height: 40px;
+		min-height: 44px;
 		padding: 0 0.75rem;
 		border-radius: 9px;
 		border: 1px solid var(--border);
 		background: var(--sunk);
 		color: var(--text);
 		font: inherit;
+		font-size: 16px;
 	}
 	.mvp div {
 		display: flex;
@@ -388,7 +399,7 @@
 		background: var(--accent);
 		color: var(--accent-ink);
 	}
-	@media (max-width: 1100px) {
+	@media (max-width: 1023px) {
 		.body,
 		.pair {
 			grid-template-columns: minmax(0, 1fr);
@@ -397,6 +408,16 @@
 	@media (max-width: 767px) {
 		.needs {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.stats {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 0.75rem 1rem;
+			width: 100%;
+		}
+		.stats div {
+			padding: 0;
+			border-left: 0;
 		}
 	}
 </style>

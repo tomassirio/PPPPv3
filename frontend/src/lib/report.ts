@@ -1,17 +1,32 @@
-// The daily report's pure logic (4c): the facts read aloud by two hosts, Cinder (Magma) and Marlin
+// The daily report's pure logic (4c): the facts read aloud by two hosts, Cinder (Magma) and Reef
 // (Aqua), as speech bubbles. Templates per segment; the variant is picked by the tick's hash, so a
 // tick always reads the same and each day differs. A segment with no data says nothing. The host
 // whose side held fewer zones after the tick is salty. The first report after a season closed (4d)
 // opens with its finale, where the season's loser is the salty one.
 import type { Grant, Prize, Report, Reward, Side } from './api.ts';
 
-export type Host = 'cinder' | 'marlin';
-export type Segment = 'finale' | 'war' | 'you' | 'crowd' | 'forecast' | 'reward';
-/** One bubble: who says it, whether they are salty, and where its link goes (none: no link). */
-export type Said = { host: Host; segment: Segment; text: string; salty: boolean; href?: string };
+export type Host = 'cinder' | 'reef';
+export type Segment = 'season' | 'finale' | 'prize' | 'war' | 'you' | 'crowd' | 'forecast' | 'reward' | 'signoff';
+/** One bubble: who says it (or both hosts together), whether they are salty, and where its link goes. */
+export type Said = {
+	host: Host;
+	both?: boolean;
+	duet?: [string, string];
+	segment: Segment;
+	text: string;
+	hint?: string;
+	salty: boolean;
+	href?: string;
+};
 
-export const hostOf: Record<Side, Host> = { magma: 'cinder', aqua: 'marlin' };
-export const hostName: Record<Host, string> = { cinder: 'Cinder', marlin: 'Marlin' };
+const SIGNOFFS: [string, string][] = [
+	["Don't get burned,", "don't get washed!"],
+	['Stay scorching,', 'stay surging!'],
+	["Don't get toasted,", "don't get soaked!"]
+];
+
+export const hostOf: Record<Side, Host> = { magma: 'cinder', aqua: 'reef' };
+export const hostName: Record<Host, string> = { cinder: 'Cinder', reef: 'Reef' };
 const sideWord: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
 const other = (s: Side): Side => (s === 'magma' ? 'aqua' : 'magma');
 
@@ -58,17 +73,28 @@ export function lines(r: Report): Said[] {
 	const out: Said[] = [];
 	const say = (side: Side, segment: Segment, text: string, href?: string) =>
 		out.push({ host: hostOf[side], segment, text, salty: side === lost, ...(href ? { href } : {}) });
+	const signoff = () => {
+		const duet = pick(SIGNOFFS, 19);
+		out.push({
+			host: hostOf[r.side],
+			both: true,
+			duet,
+			segment: 'signoff',
+			text: `${duet[0]} ${duet[1]}`,
+			salty: false
+		});
+	};
 	const { magma, aqua } = r.war.score;
 	const lead: Side = lost ? other(lost) : 'magma';
 
-	// 0. The finale: the final map shares and MVPs, the hosts crown the winner (the loser's host is
-	// salty; a draw has its own lines), the cycle's Grand Champion, your prize, the next season.
+	// 0. The finale: a theatrical one-time championship broadcast (6–8 beats) with full-body hosts,
+	// shiny prize showcase, and the final reward claim.
 	const f = r.finale;
 	if (f) {
 		const s = f.season;
 		const won = s.winner || null;
-		const sayF = (side: Side, text: string) =>
-			out.push({ host: hostOf[side], segment: 'finale', text, salty: won !== null && side !== won });
+		const sayF = (side: Side, text: string, segment: Segment = 'finale') =>
+			out.push({ host: hostOf[side], segment, text, salty: won !== null && side !== won });
 		const first: Side = won ?? 'magma';
 		const m = Math.round(s.share.magma * 100);
 		const a = Math.round(s.share.aqua * 100);
@@ -80,17 +106,89 @@ export function lines(r: Report): Said[] {
 		if (mvps.length) sayF(other(first), `Season MVPs: ${list(mvps)}.`);
 		if (won) {
 			sayF(won, pick([`${sideWord[won]} takes Season ${s.n}!`, `Season ${s.n} belongs to ${sideWord[won]}!`], 7));
-			sayF(other(won), pick([`Hmph. Enjoy the crown while it lasts.`, `Fine. Season ${s.n + 1} is ours.`], 8));
+			if (s.grand && !s.nextCycle) {
+				sayF(other(won), pick([`Hmph. Five seasons, and you actually pulled it off…`, `Fine. Take the Hall of Fame. We won't forget this.`], 8));
+			} else {
+				sayF(other(won), pick([`Hmph. Enjoy the crown while it lasts.`, `Fine. Season ${s.n + 1} is ours.`], 8));
+			}
 		} else {
 			sayF('magma', `A draw! Nobody takes Season ${s.n}.`);
 			sayF('aqua', s.prized ? 'Dead even. A Master Ball for everyone who fought.' : 'Dead even. The map is all we fought for this time.');
 		}
 		if (s.grand === 'both') sayF(first, 'And that closes the cycle: Magma and Aqua share the Grand Champion crown!');
 		else if (s.grand) sayF(s.grand, `And that closes the cycle: ${sideWord[s.grand]} is Grand Champion!`);
-		if (f.prize) sayF(r.side, `Your prize: ${prizeText(f.prize)}.`);
-		if (f.earlier?.length) sayF(r.side, `And from the seasons you missed: ${f.earlier.map(prizeText).join(', ')}.`);
-		if (r.pack) sayF(r.side, 'Grand Champion pick: choose one pack below.');
-		sayF(r.side, `Season ${s.n + 1} starts now: the map is empty.`);
+		if (f.prize || f.earlier?.length) {
+			const parts = [
+				f.prize ? `Your Season ${s.n} prize: ${prizeText(f.prize)}!` : '',
+				f.earlier?.length ? `Plus from seasons you missed: ${f.earlier.map(prizeText).join(', ')}.` : ''
+			].filter(Boolean);
+			out.push({ host: hostOf[r.side], segment: 'prize', text: parts.join(' '), salty: false });
+		}
+		const closing =
+			s.grand && !s.nextCycle
+				? r.pack
+					? 'Grand Champion pick: choose your legendary pack below — welcome to the Hall of Fame!'
+					: 'Five seasons, one unforgettable war. See you in the Hall of Fame, Pibs!'
+				: [
+						r.pack ? 'Grand Champion pick: choose one pack below.' : '',
+						`Season ${s.n + 1} starts now: the map is empty!`
+					]
+						.filter(Boolean)
+						.join(' ');
+		sayF(r.side, closing);
+		say(r.side, 'reward', rewardText(r.reward));
+		signoff();
+		return out;
+	}
+
+	// 0b. Day 1 of any season: a special Season Kickoff broadcast — the map was just reset so there
+	// is no previous day to recap! Fresh-map hype, rival banter, mystery prize silhouette, and supply drop.
+	if (r.season && r.season.day === 1) {
+		const s = r.season;
+		const yours = r.side;
+		const rival = other(yours);
+		out.push({
+			host: hostOf[yours],
+			segment: 'season',
+			text: pick(
+				[
+					`Welcome to Season ${s.n}! Hoenn is wiped clean — ${s.totalDays} days on the clock, and every zone is up for grabs!`,
+					`Season ${s.n} starts right now! The map is completely empty — ${s.totalDays} days to paint Hoenn in our colours!`
+				],
+				11
+			),
+			salty: false
+		});
+		out.push({
+			host: hostOf[rival],
+			segment: 'season',
+			text: pick(
+				[
+					`Zero zones held, zero excuses! First team to lock down the gym towns sets the pace for Season ${s.n}!`,
+					`Fresh board, fresh battle! Don't blink — ${sideWord[rival]} is gunning for the map from minute one!`
+				],
+				12
+			),
+			salty: false
+		});
+		if (s.prized && s.prizeHint) {
+			out.push({
+				host: hostOf[yours],
+				segment: 'prize',
+				text: `And what's on the line? Win Season ${s.n} to claim a mystery legend!`,
+				hint: s.prizeHint,
+				salty: false
+			});
+		}
+		out.push({
+			host: hostOf[yours],
+			segment: 'reward',
+			text: `Opening day supplies — ${rewardText(r.reward)}`,
+			salty: false,
+			href: '/turf'
+		});
+		signoff();
+		return out;
 	}
 
 	// 1. The war: the leader's host reads the count, the other answers with the flips.
@@ -111,41 +209,46 @@ export function lines(r: Report): Said[] {
 	else if (r.war.flips.length) say(theirs, 'war', `${list(r.war.flips.map((f) => f.name))} changed hands.${closest}`);
 	else if (c) say(theirs, 'war', `No zone changed hands.${closest}`);
 
-	// 2. Your day, read by your side's host.
-	const y = r.you;
-	if (y) {
-		const tipped = y.tipped.length ? ` and helped tip ${list(y.tipped)}` : '';
-		const rank = y.rankDelta > 0 ? ` Up ${y.rankDelta} to #${y.rank}.` : y.rankDelta < 0 ? ` Down ${-y.rankDelta} to #${y.rank}.` : '';
-		const title = y.title ? ` And look at you: ${y.title}!` : '';
-		say(r.side, 'you', pick([`You put in ${y.points} points${tipped}.`, `Your day: ${y.points} points${tipped}.`], 3) + rank + title);
-	}
-
-	// 3. The crowd: the MVPs, then server firsts and newcomers.
+	// 2. The crowd: MVPs + first catches/newcomers combined into one quick shoutout.
 	const mvp = (['magma', 'aqua'] as Side[]).flatMap((s) => {
 		const m = r.crowd.mvp[s];
 		return m ? [`${m.name} for ${sideWord[s]} (${m.points})`] : [];
 	});
-	if (mvp.length) say(pick(['magma', 'aqua'] as Side[], 4), 'crowd', pick([`MVPs of the night: ${list(mvp)}.`, `Tip of the hat to ${list(mvp)}.`], 5));
 	const news = [
 		...r.crowd.firsts.map((f) => `${f.name} caught the server's first ${f.speciesName || `No. ${f.species}`}`),
 		...(r.crowd.newcomers.length ? [`welcome ${list(r.crowd.newcomers.map((n) => `${n.name} (${sideWord[n.side]})`))}`] : [])
 	];
+	const crowdParts: string[] = [];
+	if (mvp.length) crowdParts.push(pick([`MVPs of the night: ${list(mvp)}.`, `Tip of the hat to ${list(mvp)}.`], 5));
 	if (news.length) {
 		const s = list(news);
-		say(pick(['aqua', 'magma'] as Side[], 4), 'crowd', s[0].toUpperCase() + s.slice(1) + '.');
+		crowdParts.push(s[0].toUpperCase() + s.slice(1) + '.');
 	}
+	if (crowdParts.length) say(pick(['magma', 'aqua'] as Side[], 4), 'crowd', crowdParts.join(' '));
 
-	// 4. The forecast, for your side.
+	// 3. Your day & forecast combined for your side (one snappy personal briefing with map link).
+	const y = r.you;
 	const { sun, rain } = r.forecast.weather;
 	const risk = r.forecast.atRisk[0];
 	const need = r.forecast.needYou[0];
+	const fcHref = need ? `/turf/${need.id}` : risk ? `/turf/${risk.id}` : undefined;
 	const sky = sun || rain ? `Today: drought over ${sun} zones, rain over ${rain}.` : '';
 	const ask = need ? ` ${need.name} needs you.` : risk ? ` Hold ${risk.name}: it's close.` : '';
-	if (sky || ask) say(r.side, 'forecast', (sky + ask).trim(), need ? `/turf/${need.id}` : risk ? `/turf/${risk.id}` : undefined);
+	const fcText = (sky + ask).trim();
+	if (y) {
+		const tipped = y.tipped.length ? ` and helped tip ${list(y.tipped)}` : '';
+		const rank = y.rankDelta > 0 ? ` Up ${y.rankDelta} to #${y.rank}.` : y.rankDelta < 0 ? ` Down ${-y.rankDelta} to #${y.rank}.` : '';
+		const title = y.title ? ` And look at you: ${y.title}!` : '';
+		const youText = pick([`You put in ${y.points} points${tipped}.`, `Your day: ${y.points} points${tipped}.`], 3) + rank + title;
+		say(r.side, 'you', fcText ? `${youText} ${fcText}` : youText, fcHref);
+	} else if (fcText) {
+		say(r.side, 'forecast', fcText, fcHref);
+	}
 
-	// 5. The reward (an unpicked Grand Champion pack waits here after the finale is gone).
-	if (r.pack && !f) say(r.side, 'reward', 'Your Grand Champion pack is waiting: pick one below.');
-	say(r.side, 'reward', rewardText(r.reward));
+	// 4. The reward (with an unpicked Grand Champion pack reminder folded into the same bubble).
+	const packNote = r.pack ? ' Your Grand Champion pack is waiting: pick one below.' : '';
+	say(r.side, 'reward', rewardText(r.reward) + packNote);
+	signoff();
 	return out;
 }
 
@@ -156,4 +259,69 @@ export function claimError(e: unknown): string {
 	if (status === 409) return '';
 	if (typeof status === 'number') return `The claim failed: ${(e as Error).message}. Try again.`;
 	return 'No connection, the claim did not go through. Try again.';
+}
+
+export type TokenKind = 'plain' | 'magma' | 'aqua' | 'gold' | 'up' | 'down' | 'num';
+export type Token = { kind: TokenKind; text: string };
+export type Mood = 'happy' | 'hyped' | 'smug' | 'salty' | 'shocked';
+
+/** Facial expression for either host on a given line — both the speaker and the reacting co-host. */
+export function moodOf(line: Said, host: Host): Mood {
+	if (line.both) return 'hyped';
+	if (host === line.host) {
+		if (line.salty) {
+			if (/\bgone\b|\blost\b|A draw!/i.test(line.text)) return 'shocked';
+			return 'salty';
+		}
+		if (line.segment === 'reward' || line.segment === 'finale' || line.segment === 'prize' || line.segment === 'season') return 'hyped';
+		if (line.segment === 'war') return 'smug';
+		if (line.segment === 'you' && /\bDown \d+/.test(line.text)) return 'shocked';
+		return 'happy';
+	}
+	// Co-host reacts in the background!
+	if (line.salty) return 'smug';
+	if (line.segment === 'war' || line.segment === 'finale') return 'salty';
+	return 'happy';
+}
+
+export const segmentLabel: Record<Segment, string> = {
+	season: 'Season kickoff',
+	finale: 'Season finale',
+	prize: 'Season prize',
+	war: 'Turf war',
+	you: 'Your day',
+	crowd: 'Hoenn crowd',
+	forecast: 'Forecast',
+	reward: 'Daily reward',
+	signoff: 'Sign-off'
+};
+
+// Ordered patterns for rich formatting in daily report bubbles; concatenating all tokens reproduces
+// the exact original text with zero HTML injection.
+const FORMAT_RE = new RegExp(
+	[
+		'(?<up>\\bUp \\d+ to #\\d+)',
+		'(?<down>\\bDown \\d+ to #\\d+)',
+		'(?<magma>\\bMagma(?: (?:holds )?\\d+%?)?|\\bdrought\\b)',
+		'(?<aqua>\\bAqua(?: \\d+%?)?|\\brain\\b)',
+		'(?<gold>\\bGrand Champion\\b|\\bSeason \\d+\\b|\\bDay \\d+\\b|\\b\\d+-tick streak bonus\\b|\\b\\d+× [^.,]+|\\bMaster Ball\\b|\\bLv \\d+\\b)',
+		'(?<num>\\b\\d+(?:\\.\\d+)? (?:points|zones)\\b|\\b\\d+–\\d+\\b|#\\d+\\b|\\(\\d+(?:\\.\\d+)?\\))'
+	].join('|'),
+	'g'
+);
+
+/** Splits a report line into styled tokens so key numbers, sides, rank changes and rewards pop. */
+export function formatLine(text: string): Token[] {
+	const out: Token[] = [];
+	let pos = 0;
+	for (const m of text.matchAll(FORMAT_RE)) {
+		const at = m.index ?? 0;
+		if (at > pos) out.push({ kind: 'plain', text: text.slice(pos, at) });
+		const g = m.groups!;
+		const kind: TokenKind = g.up ? 'up' : g.down ? 'down' : g.magma ? 'magma' : g.aqua ? 'aqua' : g.gold ? 'gold' : 'num';
+		out.push({ kind, text: m[0] });
+		pos = at + m[0].length;
+	}
+	if (pos < text.length) out.push({ kind: 'plain', text: text.slice(pos) });
+	return out;
 }

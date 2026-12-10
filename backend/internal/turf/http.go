@@ -32,6 +32,26 @@ func (h Handlers) RegionPNG(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(b)
 }
 
+// AdvanceTick (dev tools) runs the next daily tick immediately.
+func (h Handlers) AdvanceTick(w http.ResponseWriter, r *http.Request) {
+	at, err := h.S.AdvanceTick(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]any{"tick": at})
+}
+
+// ResetSeason (dev tools) resets season ticks & claims back to Season 1 Day 1.
+func (h Handlers) ResetSeason(w http.ResponseWriter, r *http.Request) {
+	at, err := h.S.ResetSeason(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]any{"tick": at})
+}
+
 func (h Handlers) Map(w http.ResponseWriter, r *http.Request) {
 	m, err := h.S.Map(r.Context())
 	if err != nil {

@@ -165,6 +165,23 @@ func seasonsOf(t *turf.Service) func(context.Context) ([]report.Season, error) {
 	}
 }
 
+// seasonAt is report.Service.SeasonAt: turf's running season at tick at.
+func seasonAt(at time.Time) *report.SeasonInfo {
+	st, ok := turf.SeasonAt(at)
+	if !ok {
+		return nil
+	}
+	return &report.SeasonInfo{
+		N:         st.N,
+		Pos:       st.Pos,
+		Day:       st.Day,
+		TotalDays: st.TotalDays,
+		From:      st.From,
+		To:        st.To,
+		Prized:    st.Prized,
+	}
+}
+
 // mvps is report.Service.MVPs: turf's top Pibs in the report's words.
 func mvps(t *turf.Service) func(context.Context, time.Time, time.Time) (map[runs.Side]*report.Who, error) {
 	return func(ctx context.Context, from, to time.Time) (map[runs.Side]*report.Who, error) {

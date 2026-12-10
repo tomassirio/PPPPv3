@@ -59,6 +59,12 @@
 	);
 	const contested = $derived(turf?.zones.filter((z) => z.contested).length ?? 0);
 	const untouched = $derived(turf?.zones.filter((z) => z.magma + z.aqua === 0).length ?? 0);
+	const hotZones = $derived(
+		(turf?.zones ?? [])
+			.filter((z) => z.contested || (z.magma + z.aqua > 0 && Math.abs(z.share - 0.5) <= 0.1))
+			.toSorted((a, b) => Number(b.contested) - Number(a.contested) || Math.abs(a.share - 0.5) - Math.abs(b.share - 0.5))
+			.slice(0, 3)
+	);
 	const weekNo = $derived(turf ? turf.weeks.magma + turf.weeks.aqua + turf.weeks.draw + 1 : 0);
 	const mySide = $derived(live.hello?.me.side ?? null);
 	$effect(() => {
@@ -164,7 +170,7 @@
 			</section>
 			</div>
 			<div class="col">
-				<section class="win">
+				<section class="win war-summary">
 					{#if !ms || ms.magma + ms.aqua === 0}
 						<p>Nobody holds a zone yet.</p>
 					{:else}
@@ -174,6 +180,20 @@
 					<p class="small">
 						{contested} contested · {untouched} nobody has reached · {turf.season ? 'seasons' : 'weeks'}: Magma {turf.weeks.magma}, Aqua {turf.weeks.aqua}{#if turf.weeks.draw}, {turf.weeks.draw} drawn{/if}
 					</p>
+					{#if hotZones.length}
+						<div class="hot">
+							<span class="label">CLOSE RIGHT NOW</span>
+							<div class="hot-list">
+								{#each hotZones as z (z.id)}
+									{@const pct = Math.round(z.share * 100)}
+									<a class="hot-chip" href="/turf/{z.id}" class:contested={z.contested} data-side={z.contested ? undefined : (z.holder ?? undefined)}>
+										<b>{z.name}</b>
+										<span class="num">{pct}/{100 - pct}</span>
+									</a>
+								{/each}
+							</div>
+						</div>
+					{/if}
 				</section>
 
 				{#if turf.champions.length}
@@ -218,7 +238,11 @@
 										{:else}<span class="muted">Nobody</span>{/if}
 									</td>
 									<td>
-										{#if z.magma + z.aqua > 0}<span class="bar mini" style:--m={pct} role="img" aria-label="Magma {pct}%, Aqua {100 - pct}%"></span>
+										{#if z.magma + z.aqua > 0}
+											<span class="split-cell">
+												<span class="bar mini" style:--m={pct} role="img" aria-label="Magma {pct}%, Aqua {100 - pct}%"></span>
+												<small class="num muted">{pct}/{100 - pct}</small>
+											</span>
 										{:else}<span class="muted">—</span>{/if}
 									</td>
 									<td class="trend {tr}" aria-label={tr}>{arrow[tr]}</td>
@@ -338,8 +362,53 @@
 		text-decoration: none;
 	}
 	.bar.mini {
-		width: 80px;
+		width: 64px;
 		height: 6px;
+		flex-shrink: 0;
+	}
+	.split-cell {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		white-space: nowrap;
+	}
+	.split-cell small {
+		font-size: 0.72rem;
+	}
+	.hot {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding-top: 6px;
+		border-top: 1px solid var(--rule);
+	}
+	.hot-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.hot-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 4px 10px;
+		border-radius: 999px;
+		background: var(--sunk);
+		border: 1px solid var(--border-strong);
+		font-size: 0.78rem;
+		text-decoration: none;
+	}
+	.hot-chip.contested {
+		border-color: color-mix(in srgb, var(--contested) 55%, var(--border));
+		color: var(--contested);
+	}
+	.hot-chip[data-side] {
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+		color: var(--accent-tint);
+	}
+	.hot-chip b {
+		color: var(--text);
+		font-weight: 600;
 	}
 	.contested-t {
 		color: var(--contested);
@@ -693,7 +762,15 @@
 	}
 	@media (max-width: 1023px) {
 		.body {
-			grid-template-columns: minmax(0, 1fr);
+			display: flex;
+			flex-direction: column;
+			gap: 1.25rem;
+		}
+		.col {
+			display: contents;
+		}
+		.war-summary {
+			order: -1;
 		}
 		.cell {
 			border-radius: 3px;

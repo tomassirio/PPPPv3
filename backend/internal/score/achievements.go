@@ -74,6 +74,8 @@ type Counts struct {
 	Grand     bool // earned a Grand Champion pack (report)
 	Notes     int  // notes ever left (ground)
 	BestGood  int  // the most Pibs who found one of the Pib's notes good (ground)
+	// SeasonTurf is the most turf points earned in one season (turf; a record, full checks only).
+	SeasonTurf float64
 }
 
 // Achievement is an entry as one Pib has it: Have toward Goal, when they unlocked it (nil: locked)
@@ -109,23 +111,23 @@ func SnapHave(s gen3.Snapshot) map[string]int {
 
 // progress is every achievement's value for pib: the snapshot's (snap, or the latest check's when
 // nil), the ledger's and Counts' (full: with turf and seasons, which only change at the tick).
-func (s *Service) progress(ctx context.Context, pib int64, snap *gen3.Snapshot, full bool) (map[string]int, error) {
+func (s *Service) progress(ctx context.Context, pib int64, snap *gen3.Snapshot, full bool) (map[string]int, Counts, error) {
 	have := map[string]int{}
 	if snap != nil {
 		have = SnapHave(*snap)
 	} else if err := s.db.QueryRow(ctx, "SELECT have FROM achievement_checks WHERE pib_id = $1", pib).Scan(&have); err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, err
+		return nil, Counts{}, err
 	}
 	var evolved, hatched int
 	if err := s.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE source = 'evolve'), count(*) FILTER (WHERE source = 'hatch')
 		FROM trainer_points WHERE pib_id = $1`, pib).Scan(&evolved, &hatched); err != nil {
-		return nil, err
+		return nil, Counts{}, err
 	}
 	var c Counts
 	if s.Counts != nil {
 		var err error
 		if c, err = s.Counts(ctx, pib, full); err != nil {
-			return nil, err
+			return nil, c, err
 		}
 	}
 	have["evolve10"], have["hatch"], have["whiteout10"] = evolved, hatched, c.Blackouts
@@ -134,7 +136,7 @@ func (s *Service) progress(ctx context.Context, pib int64, snap *gen3.Snapshot, 
 		have["zone1"], have["zones10"], have["zone5x"] = c.Zones, c.Zones, yes(c.Heaviest >= 5)
 		have["season"], have["grand"] = yes(c.Season), yes(c.Grand)
 	}
-	return have, nil
+	return have, c, nil
 }
 
 // ref is an achievement's ledger ref: its id hashed, stable while the id is (TestRefsDistinct).
@@ -147,9 +149,9 @@ func ref(id string) int64 {
 // srcAchievement is the ledger source of an unlock's points.
 const srcAchievement = "achievement"
 
-// Achieve unlocks and pays every achievement pib has reached, each once. snap is a report's
-// snapshot (nil: a check after the tick or a good, which reuses the latest report's). OnUnlock hears
-// of each unlock.
+// Achieve unlocks and pays every achievement pib has reached, each once, and sets the records it
+// beat. snap is a report's snapshot (nil: a check after the tick or a good, which reuses the latest
+// report's). OnUnlock hears of each unlock.
 // A Pib without a run has nothing to unlock. A report's check (every 30 s per player) is a handful of
 // small queries and writes only when something unlocks or the snapshot's values changed.
 func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) error {
@@ -164,8 +166,12 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 	if err := s.db.QueryRow(ctx, "SELECT array(SELECT id FROM achievements WHERE pib_id = $1)", pib).Scan(&got); err != nil {
 		return fmt.Errorf("achieve: %w", err)
 	}
-	have, err := s.progress(ctx, pib, snap, snap == nil)
+	have, c, err := s.progress(ctx, pib, snap, snap == nil)
 	if err != nil {
+		return fmt.Errorf("achieve: %w", err)
+	}
+	now := s.Now()
+	if err := s.best(ctx, pib, recordValues(have, snap, c, snap == nil), now); err != nil {
 		return fmt.Errorf("achieve: %w", err)
 	}
 	var ids []string
@@ -177,7 +183,6 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 	if len(ids) == 0 && snap == nil {
 		return nil
 	}
-	now := s.Now()
 	var unlocked []Entry
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if len(ids) > 0 {
@@ -241,7 +246,7 @@ func (s *Service) AchieveAll(ctx context.Context) error {
 
 // Achievements is every achievement as pib has it.
 func (s *Service) Achievements(ctx context.Context, pib int64) ([]Achievement, error) {
-	have, err := s.progress(ctx, pib, nil, true)
+	have, _, err := s.progress(ctx, pib, nil, true)
 	if err != nil {
 		return nil, fmt.Errorf("achievements: %w", err)
 	}

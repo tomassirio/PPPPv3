@@ -47,6 +47,12 @@ Ids are stable (rows reference them); names and hints are copy.
 | streak7 | Regular | silver | a 7-day report streak |
 | streak30 | Devoted | gold | a 30-day report streak |
 
+<!-- Not fully retroactive (implementation): evolve10 and hatch count the Points ledger, which began at
+4a; whiteout10 counts the current run's blackouts; notes10 starts from the notes on the map at launch
+(older ones expired: a notes_left counter from then on) and good10 sees only notes still on the map;
+lv50/lv100 read the party's top level, so a Pokémon kept in the PC counts once it is back in the
+party. -->
+
 The implementer may add up to two more from data already tracked if a group looks thin, never more.
 Counters that are not stored today (evolutions, hatches, blackouts, zone captures, notes left) are
 counted from the existing event/ledger tables if they hold them; when one is missing, the cheapest

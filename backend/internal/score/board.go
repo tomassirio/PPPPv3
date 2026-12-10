@@ -62,6 +62,7 @@ type Recent struct {
 	Ref    int64     `json:"ref"`
 	Points int       `json:"points"`
 	At     time.Time `json:"at"`
+	Name   string    `json:"name,omitempty"` // an achievement's
 }
 
 type Card struct {
@@ -216,5 +217,20 @@ func (s *Service) History(ctx context.Context, pib, before int64) ([]Recent, err
 	if err != nil {
 		return nil, fmt.Errorf("awards: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[Recent])
+	rs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Recent, error) {
+		var r Recent
+		err := row.Scan(&r.ID, &r.Source, &r.Ref, &r.Points, &r.At)
+		if r.Source == "achievement" {
+			for _, e := range Entries {
+				if ref(e.ID) == r.Ref {
+					r.Name = e.Name
+				}
+			}
+		}
+		return r, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("awards: %w", err)
+	}
+	return rs, nil
 }

@@ -150,7 +150,7 @@
 						<h3 class="label">{d.label.toUpperCase()} +{d.total}</h3>
 						<ul class="recent">
 							{#each d.items as p (p.id)}
-								<li><b class="num">+{p.points}</b><span>{sourceLabel(p.source)}</span><small class="muted num">{time(p.at)}</small></li>
+								<li><b class="num">+{p.points}</b><span>{p.name ? `${sourceLabel(p.source)}: ${p.name}` : sourceLabel(p.source)}</span><small class="muted num">{time(p.at)}</small></li>
 							{/each}
 						</ul>
 					{:else}
@@ -175,9 +175,7 @@
 									<span class="ach-text">
 										<b>{a.name}</b>
 										<small class="muted">{a.hint}</small>
-										<small class="muted">
-											{#if a.at}{a.tier} · {day(a.at)}{:else}{a.tier}{#if p} · {p}{/if}{/if} · {a.pibs} {a.pibs === 1 ? 'Pib' : 'Pibs'}
-										</small>
+										<small class="muted">{[a.tier, a.at ? day(a.at) : p, `${a.pibs} ${a.pibs === 1 ? 'Pib' : 'Pibs'}`].filter(Boolean).join(' · ')}</small>
 										{#if p}<span class="bar" aria-hidden="true"><i style:width="{(100 * a.have) / a.goal}%"></i></span>{/if}
 									</span>
 									<span class="sr">{a.at ? ', unlocked' : ', locked'}</span>
@@ -528,6 +526,20 @@
 		}
 		.tiles div {
 			padding: 0.6rem;
+		}
+		.ach-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 0.45rem;
+		}
+		.ach-grid li {
+			flex-direction: column;
+			gap: 0.4rem;
+			padding: 0.55rem 0.6rem;
+		}
+		.ach-grid .medal {
+			width: 24px;
+			height: 24px;
+			font-size: 0.75rem;
 		}
 	}
 </style>

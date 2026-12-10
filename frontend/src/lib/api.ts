@@ -149,7 +149,8 @@ export type Achievement = {
 	at: string | null;
 	pibs: number;
 };
-export type Award = { id: number; source: string; ref: number; points: number; at: string };
+/** A Points award; name: an achievement's. */
+export type Award = { id: number; source: string; ref: number; points: number; at: string; name?: string };
 /** A Pib in the Pokédex; at is null "before records". */
 export type DexWho = { pib: number; name: string; side: Side; at: string | null };
 /** One species in the Pokédex grid. name is "" until a Pib has seen it; hoenn is 0 outside the Hoenn Dex. */

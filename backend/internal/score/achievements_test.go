@@ -67,6 +67,9 @@ func TestAchievements(t *testing.T) {
 	if n := achPoints(); n != 20+5+15+40+40 {
 		t.Errorf("achievement points %d, want 120", n)
 	}
+	if rs, err := w.s.History(ctx, a, 0); err != nil || rs[0].Source != "achievement" || rs[0].Name != "Champion" {
+		t.Errorf("history starts %+v %v, want the Champion achievement", rs[0], err)
+	}
 
 	// The list: progress toward a locked one, and how many Pibs have each.
 	w.record(t, "b", gen3.Snapshot{Badges: 1})

@@ -1,13 +1,20 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner } from './turf.ts';
+import { clock, countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
 	id, name: id, sea: false, magma, aqua,
 	share: magma + aqua ? magma / (magma + aqua) : 0,
 	holder: null, contested: false, weight: 1
+});
+
+test('clock', () => {
+	const now = Date.parse('2026-12-07T10:00:00Z');
+	assert.equal(clock('2026-12-07T09:59:59Z', now), 'now');
+	assert.equal(clock('2026-12-07T10:00:09Z', now), '00:00:09');
+	assert.equal(clock('2026-12-08T13:05:01Z', now), '1d 03:05:01');
 });
 
 test('countdown', () => {

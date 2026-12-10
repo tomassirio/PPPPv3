@@ -1,16 +1,16 @@
 <script lang="ts">
 	// Notes on the ground, under the ghosts (social spec, "On the screen"): a glow on each note's tile,
-	// public notes in --contested, team notes in their side's colour, pulsing. Hidden with your own
-	// overlay while the overworld is not running.
+	// public notes in --contested, team notes in their side's colour, pulsing. On the frame's camera,
+	// so a glow stays on its tile while you walk; hidden while the overworld is not running.
 	import { live } from '#lib/live.svelte.ts';
-	import { tileAt } from '#lib/ground.ts';
+	import { camOn, tileAt } from '#lib/ground.ts';
 	import { SCREEN_H, SCREEN_W } from '#lib/ghosts.ts';
 
 	const glows = $derived.by(() => {
-		const you = live.here?.you;
-		if (!you?.ow) return [];
+		const cam = camOn(live.cam, live.here);
+		if (!cam) return [];
 		return (live.ground.notes ?? []).flatMap((n) => {
-			const t = tileAt(n.x - you.x, n.y - you.y);
+			const t = tileAt(n.x, n.y, cam);
 			return t ? [{ id: n.id, ...t, side: n.scope === 'team' ? n.side : undefined }] : [];
 		});
 	});

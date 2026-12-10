@@ -102,3 +102,49 @@ func TestOptions(t *testing.T) {
 		t.Fatalf("options = %+v", o)
 	}
 }
+
+// While the launch gate is closed only admins get a session: anyone else lands on / signed out.
+func TestGateClosedSignsOnlyAdminsIn(t *testing.T) {
+	db := testkit.Postgres(t)
+	p := pibs.New(db)
+	a := New(NewSessions(testkit.Redis(t), time.Hour), p, false)
+	closed := true
+	h := Handlers{Auth: a, Pibs: p, DevLogin: true, Closed: func() bool { return closed }}
+	ctx := context.Background()
+	if _, err := p.Ensure(ctx, "pib@x.io", "Pib"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Ensure(ctx, "boss@x.io", "Boss"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SeedAdmins(ctx, []string{"boss@x.io"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		sign    func(w http.ResponseWriter)
+		session bool
+	}{
+		{"google pib", func(w http.ResponseWriter) { h.signInEmail(w, httptest.NewRequest("GET", "/", nil), "pib@x.io", "Pib") }, false},
+		{"google admin", func(w http.ResponseWriter) {
+			h.signInEmail(w, httptest.NewRequest("GET", "/", nil), "boss@x.io", "Boss")
+		}, true},
+		{"dev pib", func(w http.ResponseWriter) { h.Dev(w, httptest.NewRequest("GET", "/dev?email=new@x.io", nil)) }, false},
+		{"dev admin", func(w http.ResponseWriter) {
+			h.Dev(w, httptest.NewRequest("GET", "/dev?email=new2@x.io&admin=true", nil))
+		}, true},
+		{"dev known admin", func(w http.ResponseWriter) { h.Dev(w, httptest.NewRequest("GET", "/dev?email=boss@x.io", nil)) }, true},
+	} {
+		w := httptest.NewRecorder()
+		c.sign(w)
+		if got := len(w.Result().Cookies()) == 1; got != c.session || w.Header().Get("Location") != "/" {
+			t.Errorf("%s: session %v, want %v (%d %s)", c.name, got, c.session, w.Code, w.Header().Get("Location"))
+		}
+	}
+	closed = false
+	w := httptest.NewRecorder()
+	h.signInEmail(w, httptest.NewRequest("GET", "/", nil), "pib@x.io", "Pib")
+	if len(w.Result().Cookies()) != 1 {
+		t.Fatal("gate open: pib not signed in")
+	}
+}

@@ -16,14 +16,14 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { live } from '#lib/live.svelte.ts';
 	import { replayGif } from '#lib/api.ts';
-	import { onTile, tileAt } from '#lib/ground.ts';
+	import { camOn, onTile, tileAt } from '#lib/ground.ts';
 	import { SCREEN_H, SCREEN_W } from '#lib/ghosts.ts';
 
 	const marks = $derived.by(() => {
-		const you = live.here?.you;
-		if (!you?.ow) return [];
+		const cam = camOn(live.cam, live.here);
+		if (!cam) return [];
 		return (live.ground.stains ?? []).flatMap((s) => {
-			const at = tileAt(s.x - you.x, s.y - you.y);
+			const at = tileAt(s.x, s.y, cam);
 			return at ? [{ s, at }] : [];
 		});
 	});

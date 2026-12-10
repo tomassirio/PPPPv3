@@ -11,6 +11,7 @@
 	import { countdown, mapShare, seasonBanner } from '#lib/turf.ts';
 	import AlertBubbles from '#lib/AlertBubbles.svelte';
 	import Report from '#lib/Report.svelte';
+	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
 
 	let { children } = $props();
@@ -22,7 +23,12 @@
 	let menu: HTMLDialogElement | undefined = $state();
 	handheld.openMenu = () => menu?.showModal();
 
-	brain.me().then((p) => (pib = p), () => (pib = null));
+	brain.me().then((p) => (pib = p), () => (pib = null)); // 403 "coming soon": nobody, here
+	// The launch gate: closed, and you are not an admin, every route is the Coming soon page. The brain
+	// refuses the rest anyway; unknown (brain down) counts as open.
+	let gate = $state<brain.Gate>();
+	brain.gate().then((g) => (gate = g), () => (gate = { closed: false, launch_at: null }));
+	const gated = $derived(!!gate?.closed && pib !== undefined && pib?.role !== 'admin');
 	brain.status().then((s) => (version = s.version), () => {});
 	// The run changes on /start: read it again after every navigation (and close the phone menu).
 	afterNavigate(() => {
@@ -33,6 +39,7 @@
 	// Sign-in and the waiting page stand alone; every other page wears the shell.
 	const bare = $derived(pib === null || page.url.pathname === '/' || page.url.pathname === '/pending');
 	$effect(() => {
+		if (gate === undefined || gate.closed) return; // the Coming soon page stays on any route
 		if (pib === null && page.url.pathname !== '/' && page.url.pathname !== '/pending') goto('/', { replaceState: true });
 	});
 	// One live socket per tab while signed in, plus the live Turf Broadcast bar.
@@ -132,7 +139,11 @@
 	<span class="wordmark">PPPP<span class="v">v</span><span class="three">3</span></span>
 {/snippet}
 
-{#if bare}
+{#if gate === undefined || (gate.closed && pib === undefined)}
+	<!-- asking the brain: nothing yet -->
+{:else if gated}
+	<ComingSoon launchAt={gate.launch_at} />
+{:else if bare}
 	{@render children()}
 {:else}
 	<div class="shell" class:playing data-side={run?.side}>

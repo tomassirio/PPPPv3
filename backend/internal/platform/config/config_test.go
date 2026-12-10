@@ -76,3 +76,21 @@ func TestSeasonSettings(t *testing.T) {
 		t.Fatalf("bad ticks: %v", err)
 	}
 }
+
+func TestGateSettings(t *testing.T) {
+	c, err := FromEnv()
+	if err != nil || c.ComingSoon || !c.LaunchAt.IsZero() {
+		t.Fatalf("defaults: %v %v %v", c.ComingSoon, c.LaunchAt, err)
+	}
+	t.Setenv("PPPP_COMING_SOON", "true")
+	t.Setenv("PPPP_LAUNCH_AT", "2026-12-20T18:30")
+	c, err = FromEnv()
+	want := time.Date(2026, 12, 20, 21, 30, 0, 0, time.UTC) // Buenos Aires is UTC-3
+	if err != nil || !c.ComingSoon || !c.LaunchAt.Equal(want) {
+		t.Fatalf("set: %v %v %v", c.ComingSoon, c.LaunchAt, err)
+	}
+	t.Setenv("PPPP_LAUNCH_AT", "next friday")
+	if _, err := FromEnv(); err == nil || !strings.Contains(err.Error(), "PPPP_LAUNCH_AT") {
+		t.Fatalf("bad launch: %v", err)
+	}
+}

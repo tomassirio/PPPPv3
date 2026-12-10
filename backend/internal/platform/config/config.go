@@ -12,25 +12,27 @@ import (
 )
 
 type Config struct {
-	Addr               string   // PPPP_ADDR, where the HTTP server listens
-	DatabaseURL        string   // PPPP_DATABASE_URL, a postgres:// URL
-	RedisAddr          string   // PPPP_REDIS_ADDR, host:port
-	PublicURL          string   // PPPP_PUBLIC_URL, how browsers reach the site (OAuth redirect, Secure cookies)
-	GoogleClientID     string   // PPPP_GOOGLE_CLIENT_ID; empty turns Google sign-in off
-	GoogleClientSecret string   // PPPP_GOOGLE_CLIENT_SECRET
-	Admins             []string // PPPP_ADMINS, comma-separated emails made admins at start
-	DevLogin           bool     // PPPP_DEV_LOGIN=true: /api/v1/auth/dev signs in as anyone. Never in production.
-	DevTools           bool     // PPPP_DEV_TOOLS=true: /api/v1/dev/... (fake ghosts). Never in production.
-	DataDir            string   // PPPP_DATA_DIR: ROMs (brain), saves and states (worker)
-	WorkerSecret       string   // PPPP_WORKER_SECRET, the workers' key to the brain; empty: the brain runs its own
-	TurfTick           string   // PPPP_TURF_TICK, the daily turf tick's time of day (HH:MM)
-	TurfTZ             string   // PPPP_TURF_TZ, the time zone it is in
-	Seasons            bool     // PPPP_SEASONS=true: the war runs in seasons (4d); false, the old endless weekly war
-	SeasonStart        string   // PPPP_SEASON_START, the date (YYYY-MM-DD) whose tick opens Season 1
-	SeasonTicks        int      // PPPP_SEASON_TICKS, a season's length in ticks
-	SeasonCycle        int      // PPPP_SEASON_CYCLE, seasons per cycle: prizes, then the Grand Champion
-	SeasonNewCycle     bool     // PPPP_SEASON_NEW_CYCLE=true: after a Grand Champion, start over at the first prize
-	BrainURL           string   // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
+	Addr               string    // PPPP_ADDR, where the HTTP server listens
+	DatabaseURL        string    // PPPP_DATABASE_URL, a postgres:// URL
+	RedisAddr          string    // PPPP_REDIS_ADDR, host:port
+	PublicURL          string    // PPPP_PUBLIC_URL, how browsers reach the site (OAuth redirect, Secure cookies)
+	GoogleClientID     string    // PPPP_GOOGLE_CLIENT_ID; empty turns Google sign-in off
+	GoogleClientSecret string    // PPPP_GOOGLE_CLIENT_SECRET
+	Admins             []string  // PPPP_ADMINS, comma-separated emails made admins at start
+	DevLogin           bool      // PPPP_DEV_LOGIN=true: /api/v1/auth/dev signs in as anyone. Never in production.
+	DevTools           bool      // PPPP_DEV_TOOLS=true: /api/v1/dev/... (fake ghosts). Never in production.
+	DataDir            string    // PPPP_DATA_DIR: ROMs (brain), saves and states (worker)
+	WorkerSecret       string    // PPPP_WORKER_SECRET, the workers' key to the brain; empty: the brain runs its own
+	TurfTick           string    // PPPP_TURF_TICK, the daily turf tick's time of day (HH:MM)
+	TurfTZ             string    // PPPP_TURF_TZ, the time zone it is in
+	Seasons            bool      // PPPP_SEASONS=true: the war runs in seasons (4d); false, the old endless weekly war
+	SeasonStart        string    // PPPP_SEASON_START, the date (YYYY-MM-DD) whose tick opens Season 1
+	SeasonTicks        int       // PPPP_SEASON_TICKS, a season's length in ticks
+	SeasonCycle        int       // PPPP_SEASON_CYCLE, seasons per cycle: prizes, then the Grand Champion
+	SeasonNewCycle     bool      // PPPP_SEASON_NEW_CYCLE=true: after a Grand Champion, start over at the first prize
+	BrainURL           string    // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
+	ComingSoon         bool      // PPPP_COMING_SOON=true: the launch gate; only admins get in
+	LaunchAt           time.Time // PPPP_LAUNCH_AT (2006-01-02T15:04 in PPPP_TURF_TZ): the gate opens by itself; zero: only the flag decides
 
 	// Chat (social plan 2)
 	ChatMaxLen       int           // PPPP_CHAT_MAX_LEN, the longest chat line in runes
@@ -81,6 +83,7 @@ func FromEnv() (Config, error) {
 		SeasonStart:        env("PPPP_SEASON_START", "2026-12-14"),
 		SeasonNewCycle:     os.Getenv("PPPP_SEASON_NEW_CYCLE") == "true",
 		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
+		ComingSoon:         os.Getenv("PPPP_COMING_SOON") == "true",
 		MailEnabled:        os.Getenv("PPPP_MAIL_ENABLED") == "true",
 		MailHost:           env("PPPP_MAIL_HOST", "smtp-relay.brevo.com"),
 		MailPort:           env("PPPP_MAIL_PORT", "587"),
@@ -132,6 +135,15 @@ func FromEnv() (Config, error) {
 	c.StepsPerMap = num("PPPP_FOOTPRINTS_PER_MAP", 300)
 	c.DarkFor = pos("PPPP_DARK_FOR", time.Hour)
 	c.DarkEvery = pos("PPPP_DARK_EVERY", 24*time.Hour)
+	if at := os.Getenv("PPPP_LAUNCH_AT"); at != "" {
+		loc, err := time.LoadLocation(c.TurfTZ)
+		if err == nil {
+			c.LaunchAt, err = time.ParseInLocation("2006-01-02T15:04", at, loc)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("PPPP_LAUNCH_AT: want 2006-01-02T15:04 in PPPP_TURF_TZ: %w", err))
+		}
+	}
 	return c, errors.Join(errs...)
 }
 

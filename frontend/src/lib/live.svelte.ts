@@ -5,12 +5,15 @@ import { alerts, liveSocket, type Alert, type Del, type DexFirst, type GiftNews,
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { mergeGround } from './ground.ts';
+import type { Cam } from './screen.ts';
 
 class Live {
 	hello = $state<Hello | null>(null);
 	here = $state<Here | null>(null);
 	/** What lies on your map (notes; stains with plan 5), merged from "ground" parts. */
 	ground = $state<Ground>({ map: '' });
+	/** The camera of the frame on /play's screen, set with each frame drawn: the ground layers follow it. */
+	cam = $state.raw<Cam | null>(null);
 	#listeners = new Set<(m: Line | Del) => void>();
 	unread = $state(0);
 	/** Every bubble on screen, newest on top, two at most in total. Each leaves when its 8 s fuse (CSS,

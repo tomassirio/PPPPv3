@@ -199,7 +199,7 @@ export type Gender = 'brendan' | 'may';
 /** Another Pib on your map (/ws/live "here"). */
 export type Ghost = { pib: number; handle: string; side: Side; game: Game; gender: Gender; x: number; y: number };
 /** Who is on your map: map is "" on a map with no key (a link room), where nobody shows. */
-export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean }; pibs: Ghost[] };
+export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean; group: number; num: number }; pibs: Ghost[] };
 /** The live socket's first message. Later plans add unread alerts. */
 export type Hello = {
 	t: 'hello';
@@ -356,6 +356,9 @@ export const googleSignIn = '/api/v1/auth/google';
 export const devSignIn = '/api/v1/auth/dev'; // GET ?email=&admin=true; 404 unless PPPP_DEV_LOGIN
 
 export const status = () => api<Status>('GET', '/api/v1/status');
+/** The launch gate: while closed, only admins get past the Coming soon page. launch_at: when it opens by itself. */
+export type Gate = { closed: boolean; launch_at: string | null };
+export const gate = () => api<Gate>('GET', '/api/v1/gate');
 export const signInOptions = () => api<{ google: boolean; dev: boolean }>('GET', '/api/v1/auth/options');
 export const signOut = () => api<void>('POST', '/api/v1/auth/logout');
 /** The signed-in Pib, or null. */

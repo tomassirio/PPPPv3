@@ -1,16 +1,42 @@
 // node --test (npm test): tiles on the screen, your own tile, "ago", and the live ground state.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, mergeGround, onTile, tileAt } from './ground.ts';
+import { ago, camOn, camShift, mergeGround, onTile, tileAt } from './ground.ts';
 import { ME_X, ME_Y } from './ghosts.ts';
 import type { Here, NoteView } from './api.ts';
+import type { Cam } from './screen.ts';
+
+const still: Cam = { group: 0, num: 9, x: 10, y: 20, dx: 0, dy: 0 };
 
 test('tile placement', () => {
-	assert.deepEqual(tileAt(0, 0), { x: ME_X, y: ME_Y });
-	assert.deepEqual(tileAt(-7, -4), { x: 0, y: ME_Y - 64 });
-	assert.deepEqual(tileAt(7, 5), { x: 224, y: ME_Y + 80 });
-	assert.equal(tileAt(8, 0), null);
-	assert.equal(tileAt(0, -6), null);
+	assert.deepEqual(tileAt(10, 20, still), { x: ME_X, y: ME_Y });
+	assert.deepEqual(tileAt(3, 16, still), { x: 0, y: ME_Y - 64 });
+	assert.deepEqual(tileAt(17, 25, still), { x: 224, y: ME_Y + 80 });
+	assert.equal(tileAt(18, 20, still), null);
+	assert.equal(tileAt(10, 14, still), null);
+});
+
+test('a tile stays on the picture through a step', () => {
+	// A step right, 1 px a frame (backend TestWhere): pos moves to 11 on the first frame, the picture
+	// scrolls a pixel a frame, so the camera says 11 with dx -15, -14, ... 0.
+	const glow = { x: 12, y: 20 };
+	for (let moved = 0; moved <= 16; moved++) {
+		const cam = moved === 0 ? still : { ...still, x: 11, dx: moved - 16 };
+		assert.deepEqual(tileAt(glow.x, glow.y, cam), { x: ME_X + 32 - moved, y: ME_Y }, `${moved} px into the step`);
+	}
+	// Up, mid-step: pos already 19, the picture 6 px of the way.
+	assert.deepEqual(tileAt(10, 20, { ...still, y: 19, dy: 10 }), { x: ME_X, y: ME_Y + 6 });
+	// A shake pans the picture 2 px right: the glow moves 2 px left with it.
+	assert.deepEqual(tileAt(10, 20, { ...still, dx: 2 }), { x: ME_X - 2, y: ME_Y });
+	assert.deepEqual(camShift({ ...still, x: 11, dx: -15 }), { x: 161, y: 320 });
+});
+
+test('the camera counts on here\'s map only', () => {
+	const here = { t: 'here', map: 'MAP_A', you: { x: 10, y: 20, ow: true, free: true, group: 0, num: 9 }, pibs: [] } as Here;
+	assert.equal(camOn(still, here), still);
+	assert.equal(camOn({ ...still, num: 10 }, here), null); // crossed into the next map: here has not caught up
+	assert.equal(camOn(still, null), null);
+	assert.equal(camOn(null, here), null); // off the overworld
 });
 
 test('on your tile', () => {
@@ -28,7 +54,7 @@ test('ago', () => {
 });
 
 test('ground parts merge per map', () => {
-	const here = (map: string) => ({ t: 'here', map, you: { x: 0, y: 0, ow: true, free: true }, pibs: [] }) as Here;
+	const here = (map: string) => ({ t: 'here', map, you: { x: 0, y: 0, ow: true, free: true, group: 0, num: 0 }, pibs: [] }) as Here;
 	const note = { id: 1 } as NoteView;
 	let g = mergeGround({ map: '' }, here('MAP_A'), { t: 'ground', map: 'MAP_A', notes: [note] } as never);
 	assert.deepEqual(g, { map: 'MAP_A', notes: [note] });

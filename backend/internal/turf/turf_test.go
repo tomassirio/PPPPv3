@@ -766,4 +766,19 @@ func TestSeasons(t *testing.T) {
 	if x := ss[0]; x.N != 3 || x.Winner != "" || x.Prized || x.Grand != "" {
 		t.Fatalf("season 3 = %+v", x)
 	}
+
+	// The Hall's podium, each side's best first; a Pib's best season (the pre-season apart).
+	pod, err := s.Podium(ctx, ss[2].From, ss[2].To, 3)
+	if err != nil || len(pod[runs.Magma]) != 2 || pod[runs.Magma][0].Pib != pm || pod[runs.Magma][1].Pib != pl || len(pod[runs.Aqua]) != 1 {
+		t.Fatalf("season 1 podium %+v %v", pod, err)
+	}
+	add(t, db, pa, ra, runs.Aqua, "route-101", 5, ams(2027, 1, 4, 12, 0)) // the running season 4, not counted yet
+	if best, err := s.SeasonBest(ctx, pa); err != nil || best != 20 {
+		t.Fatalf("tuvi's best season %v %v, want Season 1's 20", best, err)
+	}
+	add(t, db, pm, rm, runs.Magma, "ever-grande", 15, ams(2027, 1, 4, 12, 0))
+	runAt(ams(2027, 1, 5, 0, 1))
+	if best, err := s.SeasonBest(ctx, pm); err != nil || best != 15 {
+		t.Fatalf("cami's best season %v %v, want the running one's 15", best, err)
+	}
 }

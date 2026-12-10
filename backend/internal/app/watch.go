@@ -9,6 +9,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 	"github.com/tomassirio/PPPPv3/backend/internal/watch"
 )
@@ -36,17 +37,27 @@ func stills(ctx context.Context, w *watch.Service) func(pib int64, png []byte) {
 	}
 }
 
-// watchIntel is a watched Pib's side panel: their party (null before their game's first report), the
-// zone they stand in (null on a map of no zone), and today: species caught and badges won since the
-// latest tick, and the zones they helped tip to their side at it.
+// watchIntel is a watched Pib's side panel: their trainer, party and dex (null before their game's
+// first report), which badges they hold, their Trainer Score (null before one), the zone they stand
+// in and who holds it in the war (null on a map of no zone), and today: species caught and badges
+// won since the latest tick, and the zones they helped tip to their side at it.
 type watchIntel struct {
-	Progress *feed.Progress `json:"progress"`
-	Zone     *intelZone     `json:"zone"`
-	Today    intelToday     `json:"today"`
+	Progress   *feed.Progress `json:"progress"`
+	BadgeFlags int            `json:"badgeFlags"` // bit n-1 = badge n
+	Score      *intelScore    `json:"score"`
+	Zone       *intelZone     `json:"zone"`
+	Today      intelToday     `json:"today"`
+}
+type intelScore struct {
+	Score int    `json:"score"`
+	Rank  int    `json:"rank"` // among everyone
+	Title string `json:"title"`
 }
 type intelZone struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Holder    *string `json:"holder"` // "magma", "aqua" or null
+	Contested bool    `json:"contested"`
 }
 type intelToday struct {
 	Catches []int    `json:"catches"` // National Dex numbers
@@ -54,7 +65,13 @@ type intelToday struct {
 	Tipped  []string `json:"tipped"`  // zone names
 }
 
-func intel(f *feed.Service, t *turf.Service) func(context.Context, runs.Run) (any, error) {
+// intel builds the panel from the feed and turf, the trainer card (score.Card) and the turf map's
+// zones (turf.Map).
+//
+// ponytail: a whole trainer card and turf map per read (every 30 s per open panel); a per-Pib score
+// row and a one-zone holder query if many watch at once.
+func intel(f *feed.Service, t *turf.Service, card func(context.Context, int64) (score.Card, error),
+	zones func(context.Context) (turf.Map, error)) func(context.Context, runs.Run) (any, error) {
 	return func(ctx context.Context, r runs.Run) (any, error) {
 		out := watchIntel{Today: intelToday{Catches: []int{}, Badges: []int{}, Tipped: []string{}}}
 		p, err := f.Progress(ctx, r.ID)
@@ -63,11 +80,31 @@ func intel(f *feed.Service, t *turf.Service) func(context.Context, runs.Run) (an
 		}
 		if err == nil {
 			out.Progress = &p
+			out.BadgeFlags = 1<<p.Badges - 1 // the first n, until the card says which
 			if id, ok := gen3.ZoneOf(gen3.Game(r.Game), int8(p.MapGroup), int8(p.MapNum)); ok {
 				for _, z := range gen3.Zones {
 					if z.ID == id {
-						out.Zone = &intelZone{z.ID, z.Name}
+						out.Zone = &intelZone{ID: z.ID, Name: z.Name}
 					}
+				}
+			}
+		}
+		c, err := card(ctx, r.PibID)
+		if err != nil && !errors.Is(err, score.ErrNoScore) {
+			return nil, err
+		}
+		if err == nil {
+			out.Score = &intelScore{c.Score, c.Rank, c.Title}
+			out.BadgeFlags = c.BadgeFlags
+		}
+		if out.Zone != nil {
+			m, err := zones(ctx)
+			if err != nil {
+				return nil, err
+			}
+			for _, z := range m.Zones {
+				if z.ID == out.Zone.ID {
+					out.Zone.Holder, out.Zone.Contested = z.Holder, z.Contested
 				}
 			}
 		}

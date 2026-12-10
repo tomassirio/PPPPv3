@@ -26,7 +26,7 @@ export type Progress = {
 	dexOwned: number;
 	playSeconds: number;
 	/** species is the game's internal index; dex the National Dex number. */
-	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean }[];
+	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean; shiny?: boolean }[];
 	updatedAt: string;
 };
 export type Console = {
@@ -473,7 +473,11 @@ export type WatchTile = { pib: number; handle: string; side: Side; game: Game; o
 /** A watched Pib's side panel: party, the zone they stand in, and since the latest tick. */
 export type Intel = {
 	progress: Progress | null;
-	zone: { id: string; name: string } | null;
+	/** bit n-1 = badge n */
+	badgeFlags: number;
+	score: { score: number; rank: number; title: string } | null;
+	/** holder: who holds the zone in the war (null: nobody). */
+	zone: { id: string; name: string; holder: Side | null; contested: boolean } | null;
 	today: { catches: number[]; badges: number[]; tipped: string[] };
 };
 /** Your teammates (you left out), then your side's spy target of the day. */

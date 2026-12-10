@@ -10,7 +10,8 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
-	import { gameName, sideName } from '#lib/names.ts';
+	import { gameName, played, sideName } from '#lib/names.ts';
+	import { badgeList } from '#lib/score.ts';
 	import { ago } from '#lib/alerts.ts';
 	import { centreOf } from '#lib/marks.ts';
 	import { W as MW, H as MH } from '#lib/hoenn.ts';
@@ -22,6 +23,7 @@
 	import WatchScreen from '#lib/WatchScreen.svelte';
 
 	const GAP = 10;
+	const badgeNames = ['Stone', 'Knuckle', 'Dynamo', 'Heat', 'Balance', 'Feather', 'Mind', 'Rain'];
 	const phone = new MediaQuery('(max-width: 767px)');
 	let tiles = $state<brain.WatchTile[] | null>(null);
 	let run = $state<brain.Run | null | undefined>(undefined);
@@ -86,10 +88,23 @@
 {/snippet}
 
 {#snippet intelPanel(t: brain.WatchTile)}
+	{@const p = intel?.progress}
 	<div class="intel">
-		<section aria-labelledby="party-h">
-			<h2 id="party-h">Party</h2>
-			<Party party={intel?.progress?.party ?? []} {names} empty={intel ? 'No Pokémon yet.' : 'Loading…'} />
+		<section class="trainer" aria-label="Trainer">
+			<b class="tname">{p?.trainer || t.handle}</b>
+			<span class="badges" title="Badges {p?.badges ?? 0} of 8">
+				{#each badgeList(intel?.badgeFlags ?? 0) as got, i (i)}<i class:got title="{badgeNames[i]} Badge{got ? '' : ': not yet'}">{i + 1}</i>{/each}
+			</span>
+			{#if p}
+				<span><small class="label">Dex</small> <b class="num">{p.dexOwned}</b> <span class="muted">owned · {p.dexSeen} seen</span></span>
+				<span><small class="label">Time</small> <b class="num">{played(p.playSeconds)}</b></span>
+			{/if}
+			{#if intel?.score}<span><small class="label">Score</small> <b class="num">{intel.score.score.toLocaleString()}</b> <span class="muted">#{intel.score.rank}</span></span>{/if}
+			{#if p}<span class="muted upd">Updated {ago(p.updatedAt, now) === 'now' ? 'just now' : `${ago(p.updatedAt, now)} ago`}</span>{/if}
+		</section>
+		<section class="party-s" aria-labelledby="party-h">
+			<h2 id="party-h">Party <small class="muted">{p?.party.length ?? 0} of 6</small></h2>
+			<Party party={p?.party ?? []} {names} empty={intel ? 'No Pokémon yet.' : 'Loading…'} full />
 		</section>
 		<section aria-labelledby="where-h">
 			<h2 id="where-h">Where</h2>
@@ -98,7 +113,15 @@
 					<img src={brain.regionMap} alt="" />
 					{#if zoneAt}<i class="mark" data-side={t.side} style:left="{((zoneAt.x + 0.5) / MW) * 100}%" style:top="{((zoneAt.y + 0.5) / MH) * 100}%"></i>{/if}
 				</div>
-				<p>{#if intel?.zone}<a href="/turf/{intel.zone.id}">{intel.zone.name}</a>{:else if intel}<span class="muted">Off the map</span>{/if}</p>
+				<div class="zone">
+					{#if intel?.zone}
+						{@const z = intel.zone}
+						<a href="/turf/{z.id}">{z.name}</a>
+						{#if z.contested}<span class="held">Contested</span>
+						{:else if z.holder}<span class="held ink" data-side={z.holder}>Held by {sideName[z.holder]}</span>
+						{:else}<span class="held muted">Nobody holds it</span>{/if}
+					{:else if intel}<span class="muted">Off the map</span>{/if}
+				</div>
 			</div>
 		</section>
 		<section aria-labelledby="today-h">
@@ -112,11 +135,11 @@
 						{#if d.catches.length}
 							<li>
 								<span class="label">Caught</span>
-								<span class="mons">{#each d.catches.slice(0, 12) as n, i (i)}<img src={brain.dexSprite(n)} alt={names[n - 1] || `No. ${n}`} title={names[n - 1] || `No. ${n}`} width="32" height="32" />{/each}{#if d.catches.length > 12}<small class="muted">+{d.catches.length - 12}</small>{/if}</span>
+								<span class="mons">{#each d.catches as n, i (i)}<img src={brain.dexSprite(n)} alt={names[n - 1] || `No. ${n}`} title={names[n - 1] || `No. ${n}`} width="36" height="36" />{/each}</span>
 							</li>
 						{/if}
-						{#if d.badges.length}<li><span class="label">Badges</span><span>{d.badges.map((b) => `Badge ${b}`).join(', ')}</span></li>{/if}
-						{#if d.tipped.length}<li><span class="label">Tipped</span><span class="clip">{d.tipped.join(', ')}</span></li>{/if}
+						{#if d.badges.length}<li><span class="label">Badges</span><span class="chips">{#each d.badges as b (b)}<span class="chip">{badgeNames[b - 1]} Badge</span>{/each}</span></li>{/if}
+						{#if d.tipped.length}<li><span class="label">Tipped</span><span class="chips">{#each d.tipped as z (z)}<span class="chip" data-side={t.side}>{z}</span>{/each}</span></li>{/if}
 					</ul>
 				{/if}
 			{/if}
@@ -396,16 +419,21 @@
 		flex-direction: column;
 		gap: 10px;
 	}
+	/* The intel: the trainer strip, the party, then where and since the tick side by side. */
 	.spot .intel {
 		flex: 1;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		align-content: start;
-		gap: 10px 16px;
+		gap: 12px 18px;
 	}
-	/* As wide as the column, or as tall as it leaves after the caption and ~200px of intel. */
+	.spot .trainer,
+	.spot .party-s {
+		grid-column: 1 / -1;
+	}
+	/* As wide as the column, at most ~62% of its height, and always ~460px left for the intel. */
 	.fit > :global(*) {
-		width: min(100cqw, (100cqh - 240px) * 1.5);
+		width: min(100cqw, 100cqh * 0.62 * 1.5, (100cqh - 460px) * 1.5);
 	}
 	.intel {
 		min-width: 0;
@@ -414,24 +442,76 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
+		font-size: 14px;
 	}
 	.intel h2 {
-		margin-bottom: 6px;
+		margin: 0 0 6px;
+		font-size: 15px;
+		color: var(--accent-tint);
+	}
+	.intel h2 small {
+		font-size: 13px;
+		font-weight: 500;
 	}
 	.intel p {
 		margin: 0;
 	}
+	.trainer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 16px;
+		padding: 8px 12px;
+		border-radius: 10px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+	}
+	.tname {
+		font-size: 16px;
+		color: var(--accent);
+	}
+	.trainer .label {
+		font-size: 11px;
+	}
+	.upd {
+		margin-left: auto;
+		font-size: 13px;
+	}
+	.badges {
+		display: inline-flex;
+		gap: 3px;
+	}
+	.badges i {
+		width: 20px;
+		height: 20px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		font-size: 11px;
+		font-style: normal;
+		font-weight: 800;
+		background: var(--bg);
+		color: var(--muted);
+		border: 1px solid var(--border);
+		opacity: 0.55;
+	}
+	.badges i.got {
+		background: var(--accent);
+		color: var(--accent-ink, #111);
+		border-color: var(--accent);
+		opacity: 1;
+	}
 	.where {
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 14px;
 	}
 	.mini {
 		position: relative;
 		flex: none;
-		width: 150px;
+		width: clamp(120px, 45%, 200px);
 		aspect-ratio: var(--w) / var(--h);
-		border-radius: 6px;
+		border-radius: 8px;
 		overflow: hidden;
 		background: var(--sunk);
 	}
@@ -444,12 +524,23 @@
 	}
 	.mark {
 		position: absolute;
-		width: 10px;
-		height: 10px;
-		margin: -5px 0 0 -5px;
+		width: 12px;
+		height: 12px;
+		margin: -6px 0 0 -6px;
 		border-radius: 50%;
 		background: var(--accent);
 		box-shadow: 0 0 0 2px #fff, 0 0 10px 2px var(--accent);
+	}
+	.zone {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		font-size: 15px;
+	}
+	.held {
+		font-size: 14px;
+		font-weight: 700;
 	}
 	.today {
 		list-style: none;
@@ -457,31 +548,35 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		font-size: 0.85rem;
+		gap: 8px;
 	}
 	.today li {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		gap: 10px;
 		min-width: 0;
 	}
 	.today .label {
 		width: 4.5rem;
 		flex: none;
+		padding-top: 4px;
 	}
-	.mons {
+	.mons,
+	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		gap: 4px;
 	}
 	.mons img {
 		image-rendering: pixelated;
 	}
-	.clip {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	.chip {
+		padding: 2px 9px;
+		border-radius: 999px;
+		border: 1px solid var(--accent);
+		color: var(--accent-tint);
+		font-size: 13px;
 	}
 	/* The chat: the full height; its lines scroll inside it. */
 	.chat,
@@ -560,7 +655,39 @@
 			gap: 8px;
 		}
 		.pane .mini {
-			width: 110px;
+			width: 120px;
+		}
+		.pane .intel {
+			gap: 8px;
+		}
+		.pane .trainer {
+			padding: 6px 10px;
+			gap: 4px 12px;
+		}
+		.pane :global(.party.full) {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 5px;
+		}
+		.pane :global(.party.full li) {
+			flex-direction: column;
+			align-items: stretch;
+			text-align: center;
+			min-height: 0;
+			padding: 4px;
+			gap: 0;
+			font-size: 13px;
+		}
+		.pane :global(.party.full img) {
+			width: 44px;
+			height: 44px;
+			align-self: center;
+		}
+		.pane :global(.party.full .hpn) {
+			display: none;
+		}
+		/* ponytail: on a phone the intel can be taller than the pane: it scrolls inside, like the chat. */
+		.pane .intel {
+			overflow-y: auto;
 		}
 	}
 </style>

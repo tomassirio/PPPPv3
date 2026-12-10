@@ -1,10 +1,10 @@
 <script lang="ts">
 	// A party as the Party cards show it (three by two: sprite, name, level, HP): /play's own, and a
-	// watched Pib's on /watch.
+	// watched Pib's on /watch. full: bigger, all six slots (the empty ones faint), HP in numbers, shiny.
 	import * as brain from '#lib/api.ts';
 
 	// names: species names in National order (the Pokédex's); empty: the line with no Pokémon.
-	let { party, names, empty }: { party: brain.Progress['party']; names: string[]; empty: string } = $props();
+	let { party, names, empty, full = false }: { party: brain.Progress['party']; names: string[]; empty: string; full?: boolean } = $props();
 
 	function hpClass(hp: number, maxHp: number): string {
 		if (!maxHp) return 'ok';
@@ -13,7 +13,7 @@
 	}
 </script>
 
-<ul class="party">
+<ul class="party" class:full>
 	{#each party as mon, i (i)}
 		{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
 		<li>
@@ -22,16 +22,21 @@
 			{:else}
 				{#key names[mon.dex - 1]}<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
 				<span class="mon">
-					<b>{names[mon.dex - 1] || `No. ${mon.dex}`}</b>
+					<b>{names[mon.dex - 1] || `No. ${mon.dex}`}{#if mon.shiny}<i class="shiny" title="Shiny">★</i>{/if}</b>
 					<small class="muted">Lv {mon.level}</small>
+					{#if full}<small class="muted num hpn">HP {mon.hp}/{mon.maxHp}</small>{/if}
 					<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
 				</span>
 			{/if}
 		</li>
 	{:else}
-		<li class="muted none">{empty}</li>
+		{#if !full}<li class="muted none">{empty}</li>{/if}
 	{/each}
+	{#if full}
+		{#each { length: Math.max(0, 6 - party.length) }, i (i)}<li class="slot" aria-hidden="true"></li>{/each}
+	{/if}
 </ul>
+{#if full && party.length === 0}<p class="muted sr-empty">{empty}</p>{/if}
 
 <style>
 	.party {
@@ -103,5 +108,39 @@
 	}
 	.hp .low {
 		background: var(--hp-low);
+	}
+	.shiny {
+		margin-left: 4px;
+		color: #f5c542;
+		font-style: normal;
+	}
+	/* full (Team watch): bigger, six slots wide where they fit, else three by two. */
+	.full {
+		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+		gap: 8px;
+	}
+	.full li {
+		min-height: 66px;
+		padding: 4px 10px 4px 4px;
+		gap: 8px;
+		font-size: 15px;
+	}
+	.full img {
+		width: 58px;
+		height: 58px;
+	}
+	.full .mon small {
+		font-size: 13px;
+	}
+	.full .hp {
+		height: 6px;
+	}
+	.full .slot {
+		opacity: 0.35;
+		border-style: dashed;
+	}
+	.sr-empty {
+		margin: 6px 0 0;
+		font-size: 14px;
 	}
 </style>

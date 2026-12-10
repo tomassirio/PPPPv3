@@ -145,7 +145,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	// consoles' last frames.
 	watchSvc := watch.New(db, rdb, runsSvc, pibsSvc)
 	watchSvc.On, watchSvc.Tick, watchSvc.Played = cfg.Spy, latestTick(turfSvc), feedSvc.Played
-	watchSvc.Announce, watchSvc.Playing, watchSvc.Intel = chatSvc.AnnounceTeam, consoles.Playing, intel(feedSvc, turfSvc)
+	watchSvc.Announce, watchSvc.Playing, watchSvc.Intel = chatSvc.AnnounceTeam, consoles.Playing, intel(feedSvc, turfSvc, scoreSvc.Card, turfSvc.Map)
 	consoles.OnStill = stills(ctx, watchSvc)
 	turfSvc.OnTick = func(ctx context.Context) {
 		if err := scoreSvc.AchieveAll(ctx); err != nil {

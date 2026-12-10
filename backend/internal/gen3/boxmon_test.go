@@ -138,16 +138,35 @@ func TestBoxMon(t *testing.T) {
 			storage = 0x02030000
 		}
 		boxes := m.read(storage+4, boxesLen)
+		save1, save2, seen1, seen2 := uint32(rsSave1), uint32(rsSave2), uint32(0x938), uint32(0x3A8C)
+		if c.g == Emerald {
+			save1, save2, seen1, seen2 = 0x02010000, 0x02020000, 0x988, 0x3B24
+		}
+		m[save1+seen2] = make([]byte, 52) // past what game() lays out
+		b2[0x28+18] = 0x01                // owned #145: Mew's byte keeps its other bits
 		// game() holds Treecko in slot 0, an egg in 31, Mewtwo in 50: Mew goes to 1, then 2, ...
 		for i := 1; i <= 40; i++ {
 			ws, err := BoxMon(rom, m.read, 151, 5)
 			if err != nil {
 				t.Fatalf("%s mon %d: %v", c.g, i, err)
 			}
-			if len(ws) != 1 {
+			if len(ws) != 5 {
 				t.Fatalf("%s: %d writes", c.g, len(ws))
 			}
-			copy(m.read(ws[0].Addr, uint32(len(ws[0].Data))), ws[0].Data)
+			for _, w := range ws {
+				copy(m.read(w.Addr, uint32(len(w.Data))), w.Data)
+			}
+		}
+		// Mew (151) is bit 6 of byte 18 in the Pokédex: owned and seen in SaveBlock2, seen in
+		// SaveBlock1's two copies (pret GetSetPokedexFlag).
+		for name, at := range map[string]uint32{"owned": save2 + 0x28, "seen": save2 + 0x5C, "seen1": save1 + seen1, "seen2": save1 + seen2} {
+			want := byte(1 << 6)
+			if name == "owned" {
+				want |= 0x01
+			}
+			if got := m.read(at+18, 1)[0]; got != want {
+				t.Fatalf("%s %s byte 18: %08b, want %08b", c.g, name, got, want)
+			}
 		}
 		for slot, want := range map[int]uint16{0: 277, 1: 151, 30: 151, 31: 280, 32: 151, 41: 151, 42: 0, 50: 150} {
 			mon, ok := box(boxes[slot*boxMonLen : (slot+1)*boxMonLen])

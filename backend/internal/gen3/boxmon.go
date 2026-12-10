@@ -24,6 +24,12 @@ const (
 	pokeBall    = 4       // ITEM_POKE_BALL
 	fatefulFlag = 1 << 31 // the ribbons word's top bit (pokeruby eventLegal, pokeemerald modernFatefulEncounter): Mew and Deoxys obey
 	maxLevel    = 100
+
+	dexBytes         = 52            // NUM_DEX_FLAG_BYTES
+	dexOwned         = 0x28          // SaveBlock2 pokedex.owned (pokedex at 0x18, owned at +0x10)
+	dexSeen          = 0x5C          // SaveBlock2 pokedex.seen (+0x44)
+	rsSeen1, rsSeen2 = 0x938, 0x3A8C // SaveBlock1 dexSeen2, dexSeen3 (pokeruby)
+	eSeen1, eSeen2   = 0x988, 0x3B24 // SaveBlock1 seen1, seen2 (pokeemerald)
 )
 
 // origin is each game's VERSION_* (include/constants/global.h): a Pokémon's origin game.
@@ -40,7 +46,8 @@ type trainer struct {
 // BoxMon is the write that puts a new Pokémon, National Dex number dex at level, into the first empty
 // slot of the PC boxes (box 1 slot 1 first) of the game rom runs: a random personality that is not
 // shiny, random IVs, the player as its original trainer, a Poké Ball, met in a fateful encounter at
-// level in the player's game, its four latest level-up moves. ErrBoxesFull when every slot holds a
+// level in the player's game, its four latest level-up moves; and its species seen and caught in
+// the Pokédex. ErrBoxesFull when every slot holds a
 // Pokémon, ErrNoGame when memory holds no game (Emerald's pointers not set, a short read) or rom is
 // not a known revision, ErrNoSpecies for a dex number the cartridge lacks. Apply it between two
 // frames, on the overworld: Emerald moves its blocks at map loads and battle starts.
@@ -50,14 +57,14 @@ func BoxMon(rom []byte, read func(addr, n uint32) []byte, dex uint16, level uint
 		return nil, ErrNoGame
 	}
 	le := binary.LittleEndian
-	save2, storage := uint32(rsSave2), rsFamily.storage
+	save1, save2, storage, seen1, seen2 := uint32(rsSave1), uint32(rsSave2), rsFamily.storage, uint32(rsSeen1), uint32(rsSeen2)
 	if r.Game == Emerald {
-		p, s := read(eSave2, 4), read(eFamily.storage, 4)
-		if len(p) != 4 || len(s) != 4 {
+		p, s := read(eSave1, 8), read(eFamily.storage, 4)
+		if len(p) != 8 || len(s) != 4 {
 			return nil, ErrNoGame
 		}
-		save2, storage = le.Uint32(p), le.Uint32(s)
-		if !inEWRAM(save2, save2Len) || !inEWRAM(storage, 4+boxesLen) {
+		save1, save2, storage, seen1, seen2 = le.Uint32(p), le.Uint32(p[4:]), le.Uint32(s), eSeen1, eSeen2
+		if !inEWRAM(save1, seen2+dexBytes) || !inEWRAM(save2, save2Len) || !inEWRAM(storage, 4+boxesLen) {
 			return nil, ErrNoGame
 		}
 	}
@@ -91,7 +98,19 @@ func BoxMon(rom []byte, read func(addr, n uint32) []byte, dex uint16, level uint
 	if err != nil {
 		return nil, err
 	}
-	return []Write{{storage + 4 + uint32(slot), mon}}, nil
+	ws := []Write{{storage + 4 + uint32(slot), mon}}
+	// The Pokédex, as GiveMon's caller and the catch do (GetSetPokedexFlag FLAG_SET_SEEN and
+	// FLAG_SET_CAUGHT): SaveBlock2's owned and seen, and SaveBlock1's two copies of seen, which the
+	// game checks against SaveBlock2's and clears all of when they differ.
+	i, bit := uint32(dex-1)/8, byte(1)<<((dex-1)%8)
+	for _, at := range []uint32{save2 + dexOwned, save2 + dexSeen, save1 + seen1, save1 + seen2} {
+		b := read(at+i, 1)
+		if len(b) != 1 {
+			return nil, ErrNoGame
+		}
+		ws = append(ws, Write{at + i, []byte{b[0] | bit}})
+	}
+	return ws, nil
 }
 
 // shiny is the games' rule: trainer id and secret id against the personality's halves.

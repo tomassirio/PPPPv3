@@ -110,8 +110,19 @@ func TestBoxMon(t *testing.T) {
 			if b[0x13]&2 == 0 || met&0x7F != 5 || le.Uint32(misc[8:])>>31 != 1 {
 				t.Fatalf("hasSpecies %x, met level %d, fateful %d", b[0x13]&2, met&0x7F, le.Uint32(misc[8:])>>31)
 			}
-			if s, ok := gen3.Read(g, read); !ok || s.Held[150/8]&(1<<(150%8)) == 0 {
+			s, ok := gen3.Read(g, read)
+			if !ok || s.Held[150/8]&(1<<(150%8)) == 0 {
 				t.Fatalf("gen3.Read does not see a Mew held (ok %v)", ok)
+			}
+			// The Pokédex knows it: owned and seen in SaveBlock2, and SaveBlock1's two copies of seen
+			// (R/S dexSeen2 0x938, dexSeen3 0x3A8C; Emerald seen1 0x988, seen2 0x3B24).
+			save1, seen1, seen2 := uint32(0x02025734), uint32(0x938), uint32(0x3A8C)
+			if g == gen3.Emerald {
+				save1, seen1, seen2 = le.Uint32(k.Peek(0x03005D8C, 4)), 0x988, 0x3B24
+			}
+			if s.Owned[18]&(1<<6) == 0 || s.Seen[18]&(1<<6) == 0 || k.Peek(save1+seen1+18, 1)[0]&(1<<6) == 0 || k.Peek(save1+seen2+18, 1)[0]&(1<<6) == 0 {
+				t.Fatalf("Mew not in the Pokédex: owned %08b seen %08b seen1 %08b seen2 %08b",
+					s.Owned[18], s.Seen[18], k.Peek(save1+seen1+18, 1)[0], k.Peek(save1+seen2+18, 1)[0])
 			}
 		})
 	}

@@ -105,7 +105,14 @@
 	);
 
 	const loadToday = () => fetchToday().then((t) => (today = t), () => {});
-	const loadProgress = () => brain.progress().then((p) => (progress = p), () => {});
+	const loadNames = () => brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
+	// A species the Pokédex hides until a report shows it held (a gift just landed) asks again each poll.
+	// ponytail: the whole list every 30 s while one stays unnamed; a per-species name call if that weighs.
+	const loadProgress = () =>
+		brain.progress().then((p) => {
+			progress = p;
+			if (names.length && p?.party.some((m) => !m.egg && !names[m.dex - 1])) loadNames();
+		}, () => {});
 	const loadWorld = () => {
 		now = Date.now();
 		brain.turf().then((t) => (turf = t), () => {});
@@ -240,7 +247,7 @@
 		speaker.setMuted(prefs.muted);
 		speaker.setVolume(prefs.volume);
 		keysOpen = keysOnStart();
-		brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
+		loadNames();
 		loadToday();
 		loadProgress();
 		loadWorld();
@@ -426,7 +433,7 @@
 							<li>
 								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
 								{:else}
-									<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />
+									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
 									<small class="num">Lv {mon.level}</small>
 									<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
 								{/if}
@@ -476,7 +483,7 @@
 						{#if mon.egg}
 							<span class="egg" aria-hidden="true"></span><b>Egg</b>
 						{:else}
-							<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />
+							{#key names[mon.dex - 1]}<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
 							<span class="mon">
 								<b>{names[mon.dex - 1] || `No. ${mon.dex}`}</b>
 								<small class="muted">Lv {mon.level}</small>

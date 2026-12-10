@@ -189,7 +189,7 @@ type mark struct {
 }
 
 // Record adds what a report's Pokédex shows that the Pib had not: each species seen and caught
-// (caught counts as seen too). A Pib's first report fills their rows with the times their run's
+// (caught counts as seen too; a species held in the party or PC counts as caught). A Pib's first report fills their rows with the times their run's
 // game events give, NULL where none does, and toasts nothing; later rows are timed now, and a
 // species' first caught row on the server is a server first (OnFirst). Reports must not be recorded
 // concurrently (the brain's recorder is one goroutine): that decides who was first. A report of an
@@ -213,7 +213,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot) e
 	}
 	var news []mark
 	for dex := uint16(1); dex <= species; dex++ {
-		caught := has(snap.Owned, dex)
+		caught := has(snap.Owned, dex) || has(snap.Held, dex) // prizes given before gen3.BoxMon set the Pokédex flags
 		if (caught || has(snap.Seen, dex)) && !had[mark{dex, "seen"}] {
 			news = append(news, mark{dex, "seen"})
 		}

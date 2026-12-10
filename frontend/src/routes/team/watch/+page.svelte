@@ -1,10 +1,11 @@
 <script lang="ts">
-	// Team watch (spec 2026-12-10-team-watch): your teammates' screens live and read only, then today's
+	// Team watch (spec 2026-12-10-team-watch), the Team page's Watch tab (/watch leads here): your teammates' screens live and read only, then today's
 	// spy target in the other side's colour, the chat beside them (v2's /admin/watch). Picking a screen
 	// enlarges it with their party, where they are and what they did since the tick. Phones: one
 	// screen at a time, a strip to switch, the chat below. No sound plays from a watched screen.
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
+	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import { ago } from '#lib/alerts.ts';
@@ -59,7 +60,7 @@
 	};
 </script>
 
-<svelte:head><title>Watch · PPPPv3</title></svelte:head>
+<svelte:head><title>Watch · Team · PPPPv3</title></svelte:head>
 
 {#snippet caption(t: brain.WatchTile)}
 	<span class="who">
@@ -71,6 +72,10 @@
 {/snippet}
 
 <main class="watch">
+	<nav class="seg tabs" aria-label="Team">
+		<a href="/team" aria-current={page.url.pathname === '/team' ? 'page' : undefined}>Members</a>
+		<a href="/team/watch" aria-current={page.url.pathname === '/team/watch' ? 'page' : undefined}>Watch</a>
+	</nav>
 	<header>
 		<h1>Watch</h1>
 		<p class="muted">Your side's screens, live and read only{#if tiles?.some((t) => t.spy)}, and today's spy target{/if}.</p>
@@ -160,8 +165,11 @@
 </main>
 
 <style>
+	.tabs {
+		align-self: flex-start;
+	}
 	.watch {
-		max-width: 1500px;
+		/* main's own width, as Members: the tabs stay put when switching */
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
@@ -339,8 +347,8 @@
 	.chat {
 		position: sticky;
 		top: 1rem;
-		height: calc(100svh - 10rem); /* level with the screens' top, clear of the bottom (the war strip and the title above) */
-		height: calc(100dvh - 10rem);
+		height: calc(100svh - 13rem); /* level with the screens' top, clear of the bottom (the war strip, the tabs and the title above) */
+		height: calc(100dvh - 13rem);
 		min-height: 420px;
 		max-height: 760px;
 		box-sizing: border-box;

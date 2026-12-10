@@ -215,7 +215,8 @@
 					oncontextmenu={(e) => menu === l.id && e.preventDefault()}
 				>
 					{#if l.system}
-						<span class="sys">★ {l.text}</span>
+						<!-- The daily spy's line leads to the Watch tab, where the target's screen is. -->
+						{#if l.ch === 'team' && l.text.startsWith("Today's spy target")}<a class="sys" href="/team/watch">★ {l.text}</a>{:else}<span class="sys">★ {l.text}</span>{/if}
 					{:else}
 						<b class="ink" data-side={l.from.side}>{l.from.handle}</b>
 						{#if l.ch === 'say'}<span class="muted">nearby</span>{/if}

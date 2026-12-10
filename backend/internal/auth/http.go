@@ -20,7 +20,11 @@ type Handlers struct {
 	Pibs     *pibs.Service
 	Google   *Google // nil: Google sign-in is off (no client configured)
 	DevLogin bool
+	Closed   func() bool // the launch gate is closed: only admins get a session (nil: open)
 }
+
+// gated: the launch gate keeps this Pib out, so no session is made.
+func (rt Handlers) gated(admin bool) bool { return !admin && rt.Closed != nil && rt.Closed() }
 
 // flowCookie carries state|nonce|PKCE verifier for the 10 minutes a Google sign-in may take.
 const flowCookie = "pppp_oauth"
@@ -73,6 +77,10 @@ func (rt Handlers) signInEmail(w http.ResponseWriter, r *http.Request, email, na
 		http.Redirect(w, r, "/pending", http.StatusFound)
 		return
 	}
+	if err == nil && rt.gated(p.Role == pibs.RoleAdmin) {
+		http.Redirect(w, r, "/", http.StatusFound) // signed straight out: the Coming soon page
+		return
+	}
 	if err == nil {
 		err = rt.Auth.SignIn(w, r, p.ID)
 	}
@@ -103,8 +111,13 @@ func (rt Handlers) Dev(w http.ResponseWriter, r *http.Request) {
 	}
 	name, _, _ := strings.Cut(email, "@")
 	p, err := rt.Pibs.Ensure(r.Context(), email, name)
-	if err == nil && r.URL.Query().Get("admin") == "true" {
+	admin := r.URL.Query().Get("admin") == "true"
+	if err == nil && admin {
 		err = rt.Pibs.SeedAdmins(r.Context(), []string{email})
+	}
+	if err == nil && rt.gated(admin || p.Role == pibs.RoleAdmin) {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
 	}
 	if err == nil {
 		err = rt.Auth.SignIn(w, r, p.ID)

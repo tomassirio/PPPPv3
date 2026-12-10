@@ -163,13 +163,16 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if cfg.DevLogin {
 		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
 	}
+	if g := gateOf(cfg); g.on {
+		slog.Warn("PPPP_COMING_SOON is on: only admins get in", "closed", g.isClosed(), "launch_at", g.launchAt())
+	}
 	if cfg.DevTools {
 		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
 	}
 
 	mux := routes(handlers{
 		auth:   a,
-		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin},
+		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin, Closed: gateOf(cfg).isClosed},
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
 		carts:  carts.Handlers{S: cartsSvc},
 		runs:   runs.Handlers{S: runsSvc, PibOf: pibOf},
@@ -216,6 +219,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			},
 		},
 		system:   system{version: version, db: db, rdb: rdb},
+		gate:     gateOf(cfg),
 		devTools: cfg.DevTools,
 	})
 

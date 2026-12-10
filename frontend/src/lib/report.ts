@@ -148,3 +148,12 @@ export function lines(r: Report): Said[] {
 	say(r.side, 'reward', rewardText(r.reward));
 	return out;
 }
+
+/** What the report says when a claim fails: '' for a 409 (claimed already, another tab: nothing to
+ * pay twice); the brain's error for any other status; no status is a network error. */
+export function claimError(e: unknown): string {
+	const status = (e as { status?: unknown } | null)?.status;
+	if (status === 409) return '';
+	if (typeof status === 'number') return `The claim failed: ${(e as Error).message}. Try again.`;
+	return 'No connection, the claim did not go through. Try again.';
+}

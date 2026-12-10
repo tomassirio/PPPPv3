@@ -92,9 +92,12 @@ func (s *Service) Since(ctx context.Context, runID int64, t time.Time, kinds ...
 	})
 }
 
-// Played is every run whose game reported at or after t (a running console reports every 30 s).
+// Played is every run whose player did something at or after t: an event in their game (a catch, a
+// badge, a trainer, a level, a new map...). Not the progress row: an idle console refreshes that too.
+//
+// ponytail: a scan of game_events since t, once a tick; an index on at if it shows.
 func (s *Service) Played(ctx context.Context, t time.Time) ([]int64, error) {
-	rows, err := s.db.Query(ctx, "SELECT run_id FROM progress WHERE updated_at >= $1 ORDER BY run_id", t)
+	rows, err := s.db.Query(ctx, "SELECT DISTINCT run_id FROM game_events WHERE at >= $1 ORDER BY run_id", t)
 	if err != nil {
 		return nil, err
 	}

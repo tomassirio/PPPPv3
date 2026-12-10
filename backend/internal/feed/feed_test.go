@@ -94,6 +94,17 @@ func TestPlayedAndSince(t *testing.T) {
 		{Kind: "catch", Data: map[string]any{"dex": 25}}, {Kind: "seen", Data: map[string]any{"dex": 26}}}); err != nil {
 		t.Fatal(err)
 	}
+	var idle int64 // a console that only booted: its progress refreshed, nothing happened
+	if err := db.QueryRow(ctx, `WITH p AS (INSERT INTO pibs (email, name) VALUES ('i@x.io', 'i') RETURNING id),
+		c AS (INSERT INTO cartridges (game, revision, sha1) VALUES ('ruby', '1.0', 'y') RETURNING id)
+		INSERT INTO runs (pib_id, cartridge_id, game, side) SELECT p.id, c.id, 'ruby', 'magma' FROM p, c RETURNING id`).Scan(&idle); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.Record(ctx, idle, gen3.Snapshot{}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if got, err := s.Played(ctx, start); err != nil || len(got) != 1 || got[0] != run {
 		t.Fatalf("played = %v %v", got, err)
 	}

@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/feed"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
@@ -31,7 +33,7 @@ type world struct {
 	db     *pgxpool.Pool
 	s      *watch.Service
 	tick   time.Time
-	played map[int64]bool // run ids
+	feed   *feed.Service
 	said   []said
 	online map[int64]bool
 }
@@ -43,20 +45,11 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	ps := pibs.New(db)
-	w := &world{t: t, db: db, tick: time.Date(2026, 12, 10, 3, 0, 0, 0, time.UTC), played: map[int64]bool{}, online: map[int64]bool{}}
+	w := &world{t: t, db: db, tick: time.Now(), feed: feed.New(db), online: map[int64]bool{}}
 	w.s = watch.New(db, testkit.Redis(t), runs.New(db, cs, ps), ps)
 	w.s.On = true
 	w.s.Tick = func(context.Context) (time.Time, error) { return w.tick, nil }
-	w.s.Played = func(_ context.Context, since time.Time) ([]int64, error) {
-		if !since.Equal(w.tick.Add(-72 * time.Hour)) {
-			t.Errorf("played since %v", since)
-		}
-		var out []int64
-		for r := range w.played {
-			out = append(out, r)
-		}
-		return out, nil
-	}
+	w.s.Played = w.feed.Played
 	w.s.Announce = func(_ context.Context, side runs.Side, pib int64, text string) error {
 		w.said = append(w.said, said{side, pib, text})
 		return nil
@@ -66,7 +59,8 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-// pib makes a Pib with an Emerald run on side; played: their game reported in the last 3 days.
+// pib makes a Pib with an Emerald run on side whose console reports now; played: something happened
+// in their game (a new map), else the console only sat there (its progress refreshed, no event).
 func (w *world) pib(name string, side runs.Side, played bool) int64 {
 	var pib, run int64
 	err := w.db.QueryRow(context.Background(), `WITH p AS (INSERT INTO pibs (email, name) VALUES ($1 || '@x.io', $1) RETURNING id),
@@ -76,8 +70,12 @@ func (w *world) pib(name string, side runs.Side, played bool) int64 {
 	if err != nil {
 		w.t.Fatal(err)
 	}
+	var ev []gen3.Event
 	if played {
-		w.played[run] = true
+		ev = []gen3.Event{{Kind: "map", Data: map[string]any{"group": 0, "num": 10}}}
+	}
+	if err := w.feed.Record(context.Background(), run, gen3.Snapshot{}, ev); err != nil {
+		w.t.Fatal(err)
 	}
 	return pib
 }
@@ -104,7 +102,7 @@ func (w *world) pick() {
 func TestPick(t *testing.T) {
 	w := newWorld(t)
 	ana := w.pib("ana", runs.Magma, true)
-	w.pib("mo", runs.Magma, false) // did not play: never a target
+	w.pib("mo", runs.Magma, false) // an idle console: never a target
 	jo, kai := w.pib("jo", runs.Aqua, true), w.pib("kai", runs.Aqua, true)
 	w.pib("lee", runs.Aqua, false)
 
@@ -141,9 +139,8 @@ func TestPick(t *testing.T) {
 		t.Fatal("day 2 aqua: ana is the only one who played")
 	}
 
-	// Nobody played: no target that day, and yesterday's is gone.
-	clear(w.played)
-	w.tick = w.tick.Add(24 * time.Hour)
+	// Nobody played in the 3 days before: no target that day, and yesterday's is gone.
+	w.tick = w.tick.Add(4 * 24 * time.Hour)
 	w.pick()
 	if w.target(runs.Magma) != 0 || w.target(runs.Aqua) != 0 {
 		t.Fatal("a target with nobody playing")
@@ -151,7 +148,7 @@ func TestPick(t *testing.T) {
 
 	// PPPP_SPY off: no pick.
 	w.s.On = false
-	w.played[1] = true
+	w.tick = time.Now()
 	w.tick = w.tick.Add(24 * time.Hour)
 	w.pick()
 	if w.target(runs.Magma) != 0 || w.target(runs.Aqua) != 0 {

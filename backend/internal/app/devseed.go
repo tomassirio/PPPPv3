@@ -630,6 +630,9 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 		// clock at the 8th badge, the Champion's a little later.
 		recs := map[string]float64{"owned": float64(sh["own50"]), "catches": float64(sh["catch100"]), "shinies": float64(len(snap.Shinies)),
 			"toplevel": float64(sh["lv50"]), "tower": float64(sh["tower21"]), "trainers": float64(sh["trainers50"]), "ribbons": float64(sh["ribbons10"])}
+		recs["catches"] = float64(max(sh["catch100"], caught+extra)) // the seed's snapshots have no capture count
+		recs["trainers"] = float64(max(sh["trainers50"], len(trainerIDs)))
+		recs["streak"] = float64(between(1, 9)) // as if they had claimed reports (the seed makes no claims)
 		recAt := map[string]time.Time{}
 		if len(p.badgeAt) == 8 {
 			t := p.badgeAt[7]

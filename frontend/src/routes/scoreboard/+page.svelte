@@ -61,7 +61,7 @@
 				<button role="tab" aria-selected={view === 'score'} onclick={() => (view = 'score')}>Ranking</button>
 				<button role="tab" aria-selected={view === 'records'} onclick={() => (view = 'records')}>Records</button>
 			</div>
-			<div class="seg wide" role="tablist" aria-label="Filter by team">
+			<div class="seg" class:wide={view === 'score'} role="tablist" aria-label="Filter by team">
 				{#each tabs as t (t.key)}
 					<button role="tab" aria-selected={side === t.key} onclick={() => (side = t.key)}>{t.label}</button>
 				{/each}

@@ -480,9 +480,6 @@
 	}
 	.rec-grid small {
 		font-size: 0.75rem;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.achs h3 {
 		margin-top: 1rem;

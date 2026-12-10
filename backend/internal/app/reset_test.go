@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -33,13 +35,38 @@ func TestResetWorldRefuses(t *testing.T) {
 	}
 }
 
+// A brain with a worker linked (its /metrics) or one that cannot tell: refused before anything goes.
+func TestResetWorldRefusesLiveWorkers(t *testing.T) {
+	ctx := context.Background()
+	for body, want := range map[string]string{"pppp_workers 1\n": "worker", "": "pppp_workers"} {
+		brain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("pppp_viewers 0\n" + body)) }))
+		cfg := withGate(config.Config{Addr: strings.TrimPrefix(brain.URL, "http://")}, true, time.Time{})
+		if err := ResetWorld(ctx, cfg, []string{"--yes"}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("metrics %q: %v, want an error about %q", body, err, want)
+		}
+		brain.Close()
+	}
+	idle := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("pppp_workers 0\n")) }))
+	defer idle.Close()
+	if err := workersIdle(ctx, strings.TrimPrefix(idle.URL, "http://")); err != nil {
+		t.Errorf("idle brain: %v", err)
+	}
+	down := httptest.NewServer(http.NotFoundHandler())
+	addr := strings.TrimPrefix(down.URL, "http://")
+	down.Close() // no brain: no link, so every console is parked
+	if err := workersIdle(ctx, addr); err != nil {
+		t.Errorf("no brain: %v", err)
+	}
+}
+
 func withGate(c config.Config, on bool, at time.Time) config.Config {
 	c.ComingSoon, c.LaunchAt = on, at
 	return c
 }
 
 // The reset empties every table but the keep list (identities restart), the game's files and the
-// game's Redis keys; Pibs, their runs (sides), access requests, cartridges, ROMs and sessions stay.
+// game's Redis keys, runs included (everyone picks a side again; no Defector left); Pibs, access
+// requests, cartridges, ROMs and sessions stay.
 func TestResetWorld(t *testing.T) {
 	ctx := context.Background()
 	db, rdb, dir := testkit.Postgres(t), testkit.Redis(t), t.TempDir()
@@ -49,7 +76,7 @@ func TestResetWorld(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	exec(`INSERT INTO pibs (email, name, role, v2_trainer_score) VALUES ('a@x.io', 'Ana', 'admin', 700), ('b@x.io', 'Bo', 'pib', NULL)`)
+	exec(`INSERT INTO pibs (email, name, role, v2_trainer_score, defected_at) VALUES ('a@x.io', 'Ana', 'admin', 700, now()), ('b@x.io', 'Bo', 'pib', NULL, NULL)`)
 	exec(`INSERT INTO access_requests (email, name) VALUES ('c@x.io', 'Cy')`)
 	exec(`INSERT INTO cartridges (game, revision, sha1) VALUES ('emerald', '1.0', 'abc')`)
 	exec(`INSERT INTO runs (pib_id, cartridge_id, side, game) SELECT id, 1, 'magma', 'emerald' FROM pibs`)
@@ -95,7 +122,7 @@ func TestResetWorld(t *testing.T) {
 		}
 		return n
 	}
-	for table, want := range map[string]int{"pibs": 2, "access_requests": 1, "cartridges": 1, "runs": 2,
+	for table, want := range map[string]int{"pibs": 2, "access_requests": 1, "cartridges": 1, "runs": 0,
 		"progress": 0, "game_events": 0, "ticks": 0, "zone_days": 0, "seasons": 0, "turf_points": 0, "messages": 0, "alerts": 0, "gifts": 0} {
 		if got := count(table); got != want {
 			t.Errorf("%s: %d rows, want %d", table, got, want)
@@ -105,9 +132,11 @@ func TestResetWorld(t *testing.T) {
 		t.Error("schema_migrations emptied")
 	}
 	var score int
-	var role, side string
-	if err := db.QueryRow(ctx, `SELECT p.v2_trainer_score, p.role, r.side FROM pibs p JOIN runs r ON r.pib_id = p.id WHERE p.email = 'a@x.io'`).Scan(&score, &role, &side); err != nil || score != 700 || role != "admin" || side != "magma" {
-		t.Errorf("kept pib: %d %s %s %v", score, role, side, err)
+	var role, handle string
+	var defected *time.Time
+	if err := db.QueryRow(ctx, `SELECT v2_trainer_score, role, handle, defected_at FROM pibs WHERE email = 'a@x.io'`).Scan(&score, &role, &handle, &defected); err != nil ||
+		score != 700 || role != "admin" || handle != "Ana" || defected != nil {
+		t.Errorf("kept pib: %d %s %s %v %v", score, role, handle, defected, err)
 	}
 	var id int64
 	if err := db.QueryRow(ctx, `INSERT INTO alerts (pib, kind, text, at) VALUES (1, 'flip', 'x', now()) RETURNING id`).Scan(&id); err != nil || id != 1 {

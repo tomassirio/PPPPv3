@@ -1,11 +1,11 @@
 <script lang="ts">
-	// Team watch (spec 2026-12-10-team-watch), the Team page's Watch tab (/watch leads here). The page
-	// never scrolls (only the chat's lines do): the live screens fill the wall and shrink to fit,
-	// however many (tileWidth): every teammate at once, live or their last frame greyed, today's spy
-	// target first in the other side's colour; the chat runs the full height. Picking a screen
-	// enlarges it with their party, where they are and what they did since the tick, the others
-	// tiled small below. Phones: a strip to switch, one screen, then the chat or the intel.
-	// All heights from CSS. No sound plays from a watched screen.
+	// Team watch (spec 2026-12-10-team-watch), the Team page's Watch tab (/watch leads here). Three
+	// columns and no page scroll (only the chat's lines scroll): the spotlight (one Pib's screen as
+	// big as the column allows, their party, where they are and what they did since the tick), then
+	// everyone else as smaller screens sized to fit (tileWidth), live first, offline ones as their
+	// greyed last frame, then the chat. Today's spy target is framed in the other side's colour.
+	// Clicking a screen moves it into the spotlight. Phones: a strip to switch, one screen, then the
+	// chat or the intel. All heights from CSS. No sound plays from a watched screen.
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
@@ -34,11 +34,12 @@
 	const live = $derived(tiles?.filter((t) => t.online) ?? []);
 	// Offline: the spy target first, then teammates as the wall lists them.
 	const away = $derived((tiles?.filter((t) => !t.online) ?? []).toSorted((a, b) => +b.spy - +a.spy));
-	// Phones always show one screen: the picked one, else the first live, else the first.
-	const focus = $derived(tiles?.find((t) => t.pib === picked) ?? (phone.current ? (live[0] ?? away[0]) : undefined) ?? null);
-	// The wall: every screen at once, the spy target first, then who plays, then the rest. Under a
-	// focused screen, everyone else.
-	const wall = $derived([...live, ...away].toSorted((a, b) => +b.spy - +a.spy).filter((t) => t.pib !== focus?.pib));
+	// The spotlight: the picked one, kept; else today's spy target if they play, else the first
+	// teammate who plays, else the spy target, else the first.
+	const spyT = $derived(tiles?.find((t) => t.spy));
+	const focus = $derived(tiles?.find((t) => t.pib === picked) ?? (spyT?.online ? spyT : (live[0] ?? spyT ?? tiles?.[0])) ?? null);
+	// Everyone else, smaller: who plays first, the spy target first in each.
+	const wall = $derived([...live, ...away].filter((t) => t.pib !== focus?.pib).toSorted((a, b) => +b.online - +a.online || +b.spy - +a.spy));
 	const zoneAt = $derived(intel?.zone ? centreOf(intel.zone.id) : undefined);
 
 	const loadWall = () => brain.watchWall().then((t) => (tiles = t), () => {});
@@ -164,20 +165,17 @@
 				<section class="screens" aria-label="Screens">
 					{#if focus}
 						{@const t = focus}
-						<article class="focus win" class:spy={t.spy} data-side={t.spy ? t.side : null}>
-							<div class="big">
-								<div class="cap">
-									<span class="who">{@render tag(t)}</span>
-									<span class="muted small">{sideName[t.side]} · {gameName[t.game]} · {seen(t)}</span>
-									<button type="button" class="back" onclick={() => (picked = null)}>All screens</button>
-								</div>
-								<div class="fit">{#key t.pib}<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />{/key}</div>
+						<article class="spot win" class:spy={t.spy} data-side={t.spy ? t.side : null} aria-label="Spotlight">
+							<div class="cap">
+								<span class="who">{@render tag(t)}</span>
+								<span class="muted small">{sideName[t.side]} · {gameName[t.game]} · {seen(t)}</span>
 							</div>
+							<div class="fit">{#key t.pib}<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />{/key}</div>
 							{@render intelPanel(t)}
 						</article>
 					{/if}
 					{#if wall.length}
-						<ul class="wall" class:rest={focus} style:--tw="calc({tileWidth(wall.length, GAP)} - 1px)" style:--gap="{GAP}px">
+						<ul class="wall" aria-label="Everyone else" style:--tw="calc({tileWidth(wall.length, GAP)} - 1px)" style:--gap="{GAP}px">
 							{#each wall as t (t.pib)}
 								<li class="tile" class:spy={t.spy} data-side={t.spy ? t.side : null}>
 									<button type="button" onclick={() => (picked = t.pib)} aria-label="Watch {t.handle}">
@@ -198,6 +196,7 @@
 <style>
 	/* The page is exactly the viewport under the war strip (and the phone's top bar): contain: size
 	   keeps the content from growing it, flex: 1 gives it what is left. Nothing scrolls but the chat. */
+	/* Three columns: the spotlight (widest), everyone else, the chat. */
 	.watch {
 		flex: 1;
 		contain: size;
@@ -233,9 +232,16 @@
 		text-overflow: ellipsis;
 	}
 	.chat {
-		flex: 0 0 clamp(300px, 26vw, 380px);
+		flex: 0 0 clamp(300px, 24vw, 600px);
 	}
-	.screens,
+	.screens {
+		flex: 1;
+		min-height: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		grid-template-rows: minmax(0, 1fr);
+		gap: 1rem;
+	}
 	.phone {
 		flex: 1;
 		min-height: 0;
@@ -302,7 +308,7 @@
 	}
 	/* The spy target: framed in the other side's colour. */
 	.tile.spy,
-	.focus.spy,
+	.spot.spy,
 	.one.spy {
 		outline: 2px solid var(--accent);
 		border-color: var(--accent);
@@ -335,21 +341,6 @@
 		outline-offset: 2px;
 	}
 	/* The focus: the screen as big as the space beside the intel allows, both in the wall's place. */
-	/* Focused: the big screen and its intel take most of the height, everyone else tiles below. */
-	.focus {
-		flex: 0 0 64%;
-		min-height: 0;
-		padding: 12px;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
-		gap: 1rem;
-	}
-	.big {
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
 	.cap {
 		display: flex;
 		flex-wrap: wrap;
@@ -360,26 +351,28 @@
 		font-size: 0.78rem;
 	}
 	.fit {
-		flex: 1;
-		min-height: 0;
-		container-type: size;
 		display: grid;
 		place-items: center;
 	}
-	.fit > :global(*) {
-		width: min(100cqw, 100cqh * 1.5);
+	/* The spotlight: the screen as big as the column allows, the intel under it. */
+	.spot {
+		min-height: 0;
+		container-type: size;
+		padding: 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
 	}
-	.back {
-		margin-left: auto;
-		height: 30px;
-		padding: 0 12px;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		background: transparent;
-		color: var(--text);
-		font: inherit;
-		font-size: 0.8rem;
-		cursor: pointer;
+	.spot .intel {
+		flex: 1;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		align-content: start;
+		gap: 10px 16px;
+	}
+	/* As wide as the column, or as tall as it leaves after the caption and ~200px of intel. */
+	.fit > :global(*) {
+		width: min(100cqw, (100cqh - 240px) * 1.5);
 	}
 	.intel {
 		min-width: 0;

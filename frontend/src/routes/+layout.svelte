@@ -181,7 +181,7 @@
 			<button class="burger" aria-label="Menu" onclick={() => menu?.showModal()}>{@render icon(icons.menu)}</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
-			{#if playing && turf && ms}
+			{#if turf && ms}
 				<a class="mini-war" href="/turf" aria-label="Hoenn war, map share: {ms.text}">
 					<span class="war-m num">{ms.magma}%</span>
 					<span class="war-track"><span class="war-fill" style:width="{ms.magma}%"></span><span class="war-fill a" style:width="{ms.aqua}%"></span></span>
@@ -498,7 +498,7 @@
 	}
 	.war-tick {
 		font-family: var(--font-label);
-		font-size: 10px;
+		font-size: 11px;
 		color: var(--muted);
 		padding-left: 0.5rem;
 		border-left: 1px solid var(--border);
@@ -513,9 +513,9 @@
 		font-size: 1.05rem;
 	}
 	.burger {
-		width: 40px;
-		height: 40px;
-		min-height: 40px;
+		width: 44px;
+		height: 44px;
+		min-height: 44px;
 		padding: 0;
 		border: 0;
 		background: transparent;
@@ -523,11 +523,14 @@
 	}
 	.mob-bell {
 		position: relative;
-		width: 40px;
-		height: 40px;
+		width: 44px;
+		height: 44px;
 		display: grid;
 		place-items: center;
 		color: var(--text-2);
+	}
+	.mini-war {
+		display: none;
 	}
 	@media (max-width: 767px) {
 		.shell {
@@ -546,39 +549,28 @@
 			padding: 0 10px 0 4px;
 			display: flex;
 			align-items: center;
-			gap: 8px;
+			gap: 6px;
 			background: rgb(17 22 26 / 0.9);
 			backdrop-filter: blur(8px);
 			border-bottom: 1px solid var(--border);
 		}
 		.war-strip {
-			position: static;
-			padding: 6px 10px;
-		}
-		.war-label:not(.season),
-		.war-tick {
 			display: none;
 		}
-		.war-pill:has(.season) {
-			flex-wrap: wrap;
-			justify-content: center;
-			height: auto;
-			padding: 4px 0.85rem;
-			row-gap: 2px;
+		.mini-war {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			font-size: 12px;
+			text-decoration: none;
 		}
-		.war-label.season {
-			flex-basis: 100%;
-			text-align: center;
-			padding-right: 0;
-			border-right: 0;
+		.mini-war .war-track {
+			width: 56px;
 		}
 	}
 
 	/* /play on a phone (UX pass chunk 2; HANDHELD in handheld.svelte.ts): one screen. Portrait: the war
 	   in the slim top bar, no strip, no bell. Landscape: no rail, no top bar; the pad has the menu. */
-	.mini-war {
-		display: none;
-	}
 	@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
 		.shell.playing {
 			height: 100svh;

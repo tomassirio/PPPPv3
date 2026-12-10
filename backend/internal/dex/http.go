@@ -44,13 +44,23 @@ func (h Handlers) Card(w http.ResponseWriter, r *http.Request) {
 
 // Sprite serves /…/dex/sprite/{file}: "359.png", a species' front sprite.
 func (h Handlers) Sprite(w http.ResponseWriter, r *http.Request) {
+	h.serveSprite(w, r, h.S.Sprite)
+}
+
+// PublicSprite serves /…/report/sprite/{file}: front sprites for broadcast prize, pack, and
+// cover legendary species even before any Pib has seen them.
+func (h Handlers) PublicSprite(w http.ResponseWriter, r *http.Request) {
+	h.serveSprite(w, r, h.S.PublicSprite)
+}
+
+func (h Handlers) serveSprite(w http.ResponseWriter, r *http.Request, load func(context.Context, uint16) ([]byte, error)) {
 	file, ok := strings.CutSuffix(r.PathValue("file"), ".png")
 	n, err := strconv.ParseUint(file, 10, 16)
 	if !ok || err != nil {
 		fail(w, ErrNoSpecies)
 		return
 	}
-	b, err := h.S.Sprite(r.Context(), uint16(n))
+	b, err := load(r.Context(), uint16(n))
 	if err != nil {
 		fail(w, err)
 		return

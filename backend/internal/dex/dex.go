@@ -155,6 +155,19 @@ func names(books map[carts.Game]*book) []string {
 	return nil
 }
 
+// publicSprites are legendary/mythical species shown in seasonal broadcasts, Grand Champion packs,
+// and cartridge covers before any Pib has encountered them in regular gameplay.
+var publicSprites = map[uint16]bool{
+	144: true, 145: true, 146: true, // Articuno, Zapdos, Moltres
+	150: true, 151: true, // Mewtwo, Mew
+	243: true, 244: true, 245: true, // Raikou, Entei, Suicune
+	249: true, 250: true, 251: true, // Lugia, Ho-Oh, Celebi
+	377: true, 378: true, 379: true, // Regirock, Regice, Registeel
+	380: true, 381: true, // Latias, Latios
+	382: true, 383: true, 384: true, // Kyogre, Groudon, Rayquaza
+	385: true, 386: true, // Jirachi, Deoxys
+}
+
 // Sprite is species dex's front sprite as a PNG, once some Pib has seen it (no spoilers).
 func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
 	if dex < 1 || dex > species {
@@ -167,6 +180,22 @@ func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
 	if !seen {
 		return nil, ErrUnseen
 	}
+	return s.drawSprite(ctx, dex)
+}
+
+// PublicSprite serves front sprites for broadcast prize, pack, and cover legendary species even
+// before any Pib has seen them in-game.
+func (s *Service) PublicSprite(ctx context.Context, dex uint16) ([]byte, error) {
+	if dex < 1 || dex > species {
+		return nil, ErrNoSpecies
+	}
+	if !publicSprites[dex] {
+		return nil, ErrUnseen
+	}
+	return s.drawSprite(ctx, dex)
+}
+
+func (s *Service) drawSprite(ctx context.Context, dex uint16) ([]byte, error) {
 	s.mu.Lock()
 	drawn := s.sprites != nil
 	s.mu.Unlock()

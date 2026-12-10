@@ -103,15 +103,16 @@ type Reward struct {
 
 // Report is the latest tick's report for one Pib.
 type Report struct {
-	Tick     time.Time  `json:"tick"`
-	Side     runs.Side  `json:"side"`
-	War      War        `json:"war"`
-	You      *You       `json:"you"`
-	Crowd    Crowd      `json:"crowd"`
-	Forecast Forecast   `json:"forecast"`
-	Reward   Reward     `json:"reward"`
-	Finale   *Finale    `json:"finale"` // the first report after a season closed opens with it; nil otherwise
-	Pack     *PackOffer `json:"pack"`   // a Grand Champion pack waiting to be picked; nil none
+	Tick     time.Time   `json:"tick"`
+	Side     runs.Side   `json:"side"`
+	War      War         `json:"war"`
+	You      *You        `json:"you"`
+	Crowd    Crowd       `json:"crowd"`
+	Forecast Forecast    `json:"forecast"`
+	Reward   Reward      `json:"reward"`
+	Season   *SeasonInfo `json:"season,omitempty"` // running season at this tick (Day 1 reveals mystery prize hint)
+	Finale   *Finale     `json:"finale"`           // the first report after a season closed opens with it; nil otherwise
+	Pack     *PackOffer  `json:"pack"`             // a Grand Champion pack waiting to be picked; nil none
 }
 
 // Preview is a dev tools reward: as if it were calendar day Day with streak Streak.
@@ -147,6 +148,8 @@ type Service struct {
 	Standing func(ctx context.Context, pib int64) (rank int, title string, ok bool)
 	// Seasons is every closed season, the latest first (turf.Seasons). Nil: seasons off.
 	Seasons func(ctx context.Context) ([]Season, error)
+	// SeasonAt describes the running season at tick at (turf.SeasonAt). Nil: seasons off.
+	SeasonAt func(at time.Time) *SeasonInfo
 	// Earned is pib's turf points counted at the ticks after from up to to, and their side (turf.Earned).
 	Earned func(ctx context.Context, pib int64, from, to time.Time) (runs.Side, float64, error)
 	// MVPs is each side's Pib with the most turf points counted after from up to to (turf.MVPs).
@@ -250,6 +253,12 @@ func (s *Service) Report(ctx context.Context, pib int64, pv *Preview) (Report, e
 	ss, err := s.seasons(ctx)
 	if err != nil {
 		return fail(err)
+	}
+	if s.SeasonAt != nil {
+		if si := s.SeasonAt(n.Tick); si != nil {
+			si.FillPrize()
+			r.Season = si
+		}
 	}
 	if r.Finale, err = s.finale(ctx, pib, ss, last); err != nil {
 		return fail(err)

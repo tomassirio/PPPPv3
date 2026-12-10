@@ -301,15 +301,23 @@
 		};
 	});
 
-	// On-screen pad: each button follows its own pointer, so several can be held at once.
+	// On-screen pad: tracks held buttons for tactile feedback; each action button follows its own
+	// pointer so several can be held at once, while the D-pad supports sliding your thumb across
+	// directions without lifting.
+	let held = $state<Partial<Record<Button, boolean>>>({});
 	function hold(b: Button) {
 		return (el: HTMLElement) => {
 			const down = (e: PointerEvent) => {
 				e.preventDefault();
 				el.setPointerCapture(e.pointerId);
+				held[b] = true;
 				press(b, true);
 			};
-			const up = () => press(b, false);
+			const up = () => {
+				if (!held[b]) return;
+				held[b] = false;
+				press(b, false);
+			};
 			el.addEventListener('pointerdown', down);
 			el.addEventListener('pointerup', up);
 			el.addEventListener('pointercancel', up);
@@ -318,6 +326,55 @@
 				el.removeEventListener('pointerup', up);
 				el.removeEventListener('pointercancel', up);
 			};
+		};
+	}
+	function dpadTouch(el: HTMLElement) {
+		let active: 'up' | 'down' | 'left' | 'right' | null = null;
+		let pid: number | null = null;
+		const setDir = (next: typeof active) => {
+			if (next === active) return;
+			if (active) {
+				held[active] = false;
+				press(active, false);
+			}
+			active = next;
+			if (active) {
+				held[active] = true;
+				press(active, true);
+			}
+		};
+		const dirAt = (e: PointerEvent): typeof active => {
+			const r = el.getBoundingClientRect();
+			const dx = e.clientX - (r.left + r.width / 2);
+			const dy = e.clientY - (r.top + r.height / 2);
+			if (Math.hypot(dx, dy) < r.width * 0.12) return null;
+			return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+		};
+		const down = (e: PointerEvent) => {
+			e.preventDefault();
+			pid = e.pointerId;
+			el.setPointerCapture(e.pointerId);
+			setDir(dirAt(e));
+		};
+		const move = (e: PointerEvent) => {
+			if (e.pointerId !== pid) return;
+			setDir(dirAt(e));
+		};
+		const up = (e: PointerEvent) => {
+			if (e.pointerId !== pid) return;
+			pid = null;
+			setDir(null);
+		};
+		el.addEventListener('pointerdown', down);
+		el.addEventListener('pointermove', move);
+		el.addEventListener('pointerup', up);
+		el.addEventListener('pointercancel', up);
+		return () => {
+			setDir(null);
+			el.removeEventListener('pointerdown', down);
+			el.removeEventListener('pointermove', move);
+			el.removeEventListener('pointerup', up);
+			el.removeEventListener('pointercancel', up);
 		};
 	}
 	let screenEl: HTMLDivElement | undefined = $state();
@@ -511,22 +568,22 @@
 			aria-label="Mobile handheld buttons"
 		>
 			<div class="shoulders">
-				<button {@attach hold('l')}>L</button>
-				<button {@attach hold('r')}>R</button>
+				<button class:down={held.l} {@attach hold('l')}>L</button>
+				<button class:down={held.r} {@attach hold('r')}>R</button>
 			</div>
-			<div class="dpad">
-				<button class="up" {@attach hold('up')} aria-label="Up">▲</button>
-				<button class="left" {@attach hold('left')} aria-label="Left">◀</button>
-				<button class="right" {@attach hold('right')} aria-label="Right">▶</button>
-				<button class="down" {@attach hold('down')} aria-label="Down">▼</button>
+			<div class="dpad" {@attach dpadTouch}>
+				<button class="up" class:down={held.up} aria-label="Up">▲</button>
+				<button class="left" class:down={held.left} aria-label="Left">◀</button>
+				<button class="right" class:down={held.right} aria-label="Right">▶</button>
+				<button class="down" class:down={held.down} aria-label="Down">▼</button>
 			</div>
 			<div class="ab">
-				<button class="b" {@attach hold('b')}>B</button>
-				<button class="a" {@attach hold('a')}>A</button>
+				<button class="b" class:down={held.b} {@attach hold('b')}>B</button>
+				<button class="a" class:down={held.a} {@attach hold('a')}>A</button>
 			</div>
 			<div class="menu">
-				<button {@attach hold('select')}>SELECT</button>
-				<button {@attach hold('start')}>START</button>
+				<button class:down={held.select} {@attach hold('select')}>SELECT</button>
+				<button class:down={held.start} {@attach hold('start')}>START</button>
 			</div>
 		</div>
 		<!-- Phones: beside the pad, outside it (keys typed on these stay theirs). Landscape adds the menu. -->
@@ -1595,6 +1652,12 @@
 		min-height: 44px;
 		padding: 0;
 		border: 0;
+		transition: transform 60ms ease, filter 60ms ease, background 60ms ease, box-shadow 60ms ease;
+	}
+	.pad button.down {
+		transform: scale(0.94);
+		filter: brightness(1.22);
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.45), 0 0 0 2px color-mix(in srgb, var(--accent-tint) 65%, transparent);
 	}
 	.shoulders {
 		grid-area: sh;
@@ -1618,6 +1681,7 @@
 		display: grid;
 		grid-template: '. up .' 'left mid right' '. down .' / 44px 44px 44px;
 		grid-auto-rows: 44px;
+		touch-action: none;
 	}
 	.dpad::before {
 		content: '';
@@ -1626,8 +1690,12 @@
 	}
 	.dpad button {
 		background: var(--raised);
-		color: var(--muted);
-		font-size: 0.7rem;
+		color: var(--text-2);
+		font-size: 0.78rem;
+	}
+	.dpad button.down {
+		color: var(--accent-tint);
+		background: color-mix(in srgb, var(--accent) 26%, var(--raised));
 	}
 	.dpad .up {
 		grid-area: up;
@@ -1700,7 +1768,7 @@
 			--h: 12rem;
 		}
 	}
-	@media (max-width: 900px) {
+	@media (max-width: 1023px) {
 		.play {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -1927,8 +1995,8 @@
 			height: 6px;
 		}
 		.pad {
-			gap: 10px;
-			padding-bottom: 12px;
+			gap: 12px;
+			padding-bottom: 14px;
 		}
 		/* The pad's own touch-action and user-select do not reach its buttons once it dissolves (landscape). */
 		.pad button {
@@ -1939,6 +2007,7 @@
 		.extras {
 			width: 100%;
 			max-width: 26rem;
+			margin-top: 4px;
 			display: flex;
 			justify-content: space-between;
 		}
@@ -2045,7 +2114,7 @@
 		}
 		.stage-col {
 			display: grid;
-			grid-template: 'tl game tr' auto 'l game r' auto 'dpad game ab' minmax(0, 1fr) 'sel game st' auto / 8rem minmax(0, 1fr) 8rem;
+			grid-template: 'tl game tr' auto 'l game r' auto 'dpad game ab' minmax(0, 1fr) 'sel game st' auto / 8.5rem minmax(0, 1fr) 8.5rem;
 			gap: 8px 10px;
 			align-items: center;
 		}
@@ -2083,20 +2152,24 @@
 		.dpad {
 			grid-area: dpad;
 			justify-self: center;
-			grid-template-columns: 38px 38px 38px;
-			grid-auto-rows: 38px;
+			grid-template-columns: 42px 42px 42px;
+			grid-auto-rows: 42px;
 		}
 		.pad .dpad button {
-			min-width: 38px;
-			min-height: 38px;
+			min-width: 42px;
+			min-height: 42px;
 		}
 		.ab {
 			grid-area: ab;
 			justify-self: center;
+			gap: 0.75rem;
 		}
 		.ab button {
 			width: 54px;
 			height: 54px;
+		}
+		.ab .b {
+			margin-top: 1.75rem;
 		}
 		.menu button:first-child {
 			grid-area: sel;

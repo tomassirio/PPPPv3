@@ -123,15 +123,16 @@ func prized(n int) bool { return seasons.newCycle || n <= seasons.cycle }
 
 // Season is a closed season.
 type Season struct {
-	N      int                   `json:"n"`
-	Cycle  int                   `json:"cycle"`
-	Pos    int                   `json:"pos"`
-	From   time.Time             `json:"from"` // the tick that opened it: points counted after it are its
-	To     time.Time             `json:"to"`   // the tick that closed it
-	Share  map[runs.Side]float64 `json:"share"`
-	Winner runs.Side             `json:"winner"` // "" a draw
-	Grand  string                `json:"grand"`  // at a cycle's last season: its Grand Champion, "magma", "aqua" or "both"
-	Prized bool                  `json:"prized"` // it pays prizes (and a Grand Champion's packs)
+	N         int                   `json:"n"`
+	Cycle     int                   `json:"cycle"`
+	Pos       int                   `json:"pos"`
+	From      time.Time             `json:"from"` // the tick that opened it: points counted after it are its
+	To        time.Time             `json:"to"`   // the tick that closed it
+	Share     map[runs.Side]float64 `json:"share"`
+	Winner    runs.Side             `json:"winner"`              // "" a draw
+	Grand     string                `json:"grand"`               // at a cycle's last season: its Grand Champion, "magma", "aqua" or "both"
+	Prized    bool                  `json:"prized"`              // it pays prizes (and a Grand Champion's packs)
+	NextCycle bool                  `json:"nextCycle,omitempty"` // PPPP_SEASON_NEW_CYCLE: whether seasons beyond this cycle are enabled
 	// CycleFrom is the tick that opened its cycle's first season.
 	CycleFrom time.Time `json:"-"`
 }
@@ -141,6 +142,90 @@ type SeasonNow struct {
 	N    int       `json:"n"`
 	From time.Time `json:"from"`
 	To   time.Time `json:"to"`
+}
+
+// SeasonStatus describes the season running at a specific tick (for daily report Day 1 teasers).
+type SeasonStatus struct {
+	N         int
+	Pos       int
+	Day       int // 1-based tick within the season (1 = opening day)
+	TotalDays int
+	From, To  time.Time
+	Prized    bool
+}
+
+// SeasonAt returns the season running at tick at (ok false when seasons are off or before Season 1).
+func SeasonAt(at time.Time) (SeasonStatus, bool) {
+	if !seasons.on {
+		return SeasonStatus{}, false
+	}
+	d := dayOf(at) - seasons.open
+	if d < 0 {
+		return SeasonStatus{}, false
+	}
+	n := d/seasons.ticks + 1
+	if !seasons.newCycle && n > seasons.cycle {
+		return SeasonStatus{}, false
+	}
+	_, pos := cycleOf(n)
+	return SeasonStatus{
+		N:         n,
+		Pos:       pos,
+		Day:       d%seasons.ticks + 1,
+		TotalDays: seasons.ticks,
+		From:      bound(n - 1).UTC(),
+		To:        bound(n).UTC(),
+		Prized:    prized(n),
+	}, true
+}
+
+// AdvanceTick (dev tools) forces the next daily tick to run right now, even if it is in the future,
+// so admins/devs can step day-by-day through a season and inspect every daily & finale report.
+func (s *Service) AdvanceTick(ctx context.Context) (time.Time, error) {
+	var last *time.Time
+	if err := s.db.QueryRow(ctx, "SELECT max(at) FROM ticks").Scan(&last); err != nil {
+		return time.Time{}, fmt.Errorf("advance tick: %w", err)
+	}
+	var next time.Time
+	if last != nil {
+		next = NextTick(*last)
+	} else if seasons.on {
+		next = bound(0)
+	} else {
+		next = LastTick(s.Now())
+	}
+	if err := s.tick(ctx, next); err != nil {
+		return time.Time{}, fmt.Errorf("advance tick %s: %w", next, err)
+	}
+	if err := s.Refresh(ctx); err != nil {
+		return next, fmt.Errorf("advance tick refresh: %w", err)
+	}
+	return next.UTC(), nil
+}
+
+// ResetSeason (dev tools) clears ticks, zone_days, seasons, and daily_claims, then runs Season 1's
+// opening tick so devs can walk through Day 1 -> Daily -> Finale from a clean slate.
+func (s *Service) ResetSeason(ctx context.Context) (time.Time, error) {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		for _, q := range []string{
+			"UPDATE turf_points SET tick = NULL",
+			"DELETE FROM daily_claims",
+			"DELETE FROM pack_picks",
+			"DELETE FROM seasons",
+			"DELETE FROM weeks",
+			"DELETE FROM zone_days",
+			"DELETE FROM ticks",
+		} {
+			if _, err := tx.Exec(ctx, q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return time.Time{}, fmt.Errorf("reset season: %w", err)
+	}
+	return s.AdvanceTick(ctx)
 }
 
 // closeSeason writes season n's row at its closing tick at, from the zones as the tick left them:
@@ -200,7 +285,7 @@ func (s *Service) Seasons(ctx context.Context) ([]Season, error) {
 		err := row.Scan(&x.N, &x.Cycle, &x.Pos, &x.From, &x.To, &m, &a, &x.Winner, &x.Grand)
 		x.From, x.To = x.From.UTC(), x.To.UTC()
 		x.Share = map[runs.Side]float64{runs.Magma: m, runs.Aqua: a}
-		x.Prized, x.CycleFrom = prized(x.N), bound(x.N-x.Pos).UTC()
+		x.Prized, x.NextCycle, x.CycleFrom = prized(x.N), seasons.newCycle, bound(x.N-x.Pos).UTC()
 		return x, err
 	})
 	if err != nil {

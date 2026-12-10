@@ -306,6 +306,12 @@
 		font: inherit;
 		font-size: 0.875rem;
 	}
+	@media (pointer: coarse), (max-width: 767px) {
+		input[type='search'] {
+			min-height: 44px;
+			font-size: 16px;
+		}
+	}
 	.layout {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 340px;
@@ -502,16 +508,18 @@
 	.sheet {
 		display: none;
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 1023px) {
 		.layout {
 			grid-template-columns: minmax(0, 1fr);
 		}
+		aside {
+			position: static;
+		}
+	}
+	@media (max-width: 767px) {
 		.grid {
 			grid-template-columns: repeat(6, minmax(0, 1fr));
 			gap: 4px;
-		}
-		aside {
-			position: static;
 		}
 		.panel {
 			display: none;

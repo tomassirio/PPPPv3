@@ -1,7 +1,8 @@
 // node --test (npm test): the daily report's lines.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claimError, hash, lines, list, loser, prizeText, rewardText } from './report.ts';
+import { claimError, formatLine, hash, lines, list, loser, moodOf, prizeText, rewardText, type Said } from './report.ts';
+import { voiceBlip } from './voice.ts';
 import type { Report, Season } from './api.ts';
 
 const report = (over: Partial<Report> = {}): Report => ({
@@ -29,7 +30,7 @@ test('the loser is the side holding fewer zones; a tie has none', () => {
 
 test("the losing side's host is salty, the winner opens", () => {
 	const ls = lines(report());
-	assert.equal(ls[0].host, 'marlin'); // Aqua won the night
+	assert.equal(ls[0].host, 'reef'); // Aqua won the night
 	assert.equal(ls[0].salty, false);
 	const war = ls.filter((l) => l.segment === 'war');
 	assert.equal(war[1].host, 'cinder');
@@ -38,16 +39,17 @@ test("the losing side's host is salty, the winner opens", () => {
 	assert.match(war[1].text, /Route 110, 52–48/);
 });
 
-test('segments with no data are skipped', () => {
+test('segments with no data are skipped and daily reports stay short', () => {
 	const quiet = report({
 		you: null,
 		crowd: { mvp: {}, firsts: [], newcomers: [] },
 		forecast: { weather: { sun: 0, rain: 0 }, atRisk: [], needYou: [] }
 	});
-	assert.deepEqual([...new Set(lines(quiet).map((l) => l.segment))], ['war', 'reward']);
+	assert.deepEqual([...new Set(lines(quiet).map((l) => l.segment))], ['war', 'reward', 'signoff']);
 	const full = lines(report({ crowd: { mvp: {}, firsts: [{ pib: 2, name: 'Bo', side: 'aqua', species: 359, speciesName: 'ABSOL' }], newcomers: [] } }));
-	assert.deepEqual([...new Set(full.map((l) => l.segment))], ['war', 'you', 'crowd', 'forecast', 'reward']);
-	assert.ok(full.length >= 6 && full.length <= 8, `${full.length} lines`);
+	assert.deepEqual([...new Set(full.map((l) => l.segment))], ['war', 'crowd', 'you', 'reward', 'signoff']);
+	assert.ok(full.length >= 5 && full.length <= 6, `${full.length} lines`);
+	assert.equal(full.at(-1)?.both, true);
 });
 
 test('your day, the forecast link and the reward', () => {
@@ -55,9 +57,14 @@ test('your day, the forecast link and the reward', () => {
 	const you = ls.find((l) => l.segment === 'you');
 	assert.equal(you?.host, 'cinder');
 	assert.match(you!.text, /41\.5 points.*Up 2 to #7/);
-	const fc = ls.find((l) => l.segment === 'forecast');
-	assert.equal(fc?.href, '/turf/route-111');
-	assert.equal(ls.at(-1)?.text, 'Day 12 of your calendar: 3× Great Ball.');
+	assert.equal(you?.href, '/turf/route-111');
+	// Forecast stands alone when the player had no points yesterday.
+	const onlyFc = lines(report({ you: null, forecast: { weather: { sun: 1, rain: 2 }, atRisk: [], needYou: [{ id: 'route-111', name: 'Route 111', share: 0.3 }] } }));
+	assert.equal(onlyFc.find((l) => l.segment === 'forecast')?.href, '/turf/route-111');
+	assert.equal(ls.find((l) => l.segment === 'reward')?.text, 'Day 12 of your calendar: 3× Great Ball.');
+	assert.equal(ls.at(-1)?.segment, 'signoff');
+	assert.equal(ls.at(-1)?.both, true);
+	assert.equal(ls.at(-1)?.duet?.length, 2);
 	assert.equal(
 		rewardText({ day: 7, item: 68, name: 'Rare Candy', qty: 2, bonus: { item: 110, name: 'Nugget', qty: 1 }, streak: 7, claimed: false, prize: null }),
 		'Day 7 of your calendar: 2× Rare Candy, plus a 7-tick streak bonus: 1× Nugget.'
@@ -83,32 +90,65 @@ const season = (over: Partial<Season> = {}): Season => ({
 	share: { magma: 0.463, aqua: 0.41 }, winner: 'magma', grand: '', prized: true, ...over
 });
 
-test('the finale opens the report: shares, MVPs, the crown with a salty loser, your prize, the next season', () => {
+test('the finale is a theatrical championship broadcast with a dedicated prize reveal', () => {
 	const r = report({
 		finale: { season: season(), mvp: { aqua: { pib: 2, name: 'Bo', side: 'aqua', points: 310 } }, prize: { species: 251, level: 5, name: 'Celebi' } }
 	});
 	const ls = lines(r);
 	const fin = ls.filter((l) => l.segment === 'finale');
+	const prize = ls.find((l) => l.segment === 'prize');
 	assert.equal(ls[0].segment, 'finale');
 	assert.match(fin[0].text, /Season 2.*Magma 46%, Aqua 41%/);
 	assert.equal(fin[0].host, 'cinder');
-	assert.match(fin[1].text, /Bo for Aqua \(310\)/);
+	assert.ok(fin.some((l) => /Bo for Aqua \(310\)/.test(l.text)), 'MVP callout present');
 	const crown = fin.find((l) => /takes|belongs/.test(l.text));
 	assert.equal(crown?.host, 'cinder');
 	assert.equal(crown?.salty, false);
-	const salty = fin.find((l) => l.host === 'marlin' && l.salty);
-	assert.ok(salty, 'the loser\'s host is salty');
-	assert.ok(fin.some((l) => l.text === 'Your prize: Celebi Lv 5.'));
-	assert.equal(fin.at(-1)?.text, 'Season 3 starts now: the map is empty.');
-	assert.equal(ls.at(-1)?.segment, 'reward'); // the usual segments follow
+	const salty = fin.find((l) => l.host === 'reef' && l.salty);
+	assert.ok(salty, "the loser's host is salty");
+	assert.ok(prize, 'dedicated prize reveal segment present');
+	assert.match(prize!.text, /Celebi Lv 5/);
+	assert.match(fin.at(-1)!.text, /Season 3 starts now: the map is empty!/);
+	assert.equal(ls.at(-2)?.segment, 'reward');
+	assert.equal(ls.at(-1)?.segment, 'signoff');
+	assert.equal(ls.at(-1)?.both, true);
+});
+
+test('day 1 of a season is a dedicated kickoff broadcast with no previous-day recap', () => {
+	const r = report({
+		season: {
+			n: 1,
+			pos: 1,
+			day: 1,
+			totalDays: 7,
+			from: '2026-04-12T00:00:00Z',
+			to: '2026-04-19T00:00:00Z',
+			prized: true,
+			prizeSpecies: 151,
+			prizeHint: 'A playful phantom said to hold the DNA of every Pokémon.'
+		}
+	});
+	const ls = lines(r);
+	assert.equal(ls[0].segment, 'season');
+	assert.match(ls[0].text, /Season 1/);
+	assert.ok(ls.some((l) => l.segment === 'prize' && /playful phantom/.test(l.hint ?? '')), 'includes mystery prize clue on its own prize beat');
+	assert.ok(
+		ls.every((l) => l.segment === 'season' || l.segment === 'prize' || l.segment === 'reward' || l.segment === 'signoff'),
+		`Day 1 skips war/you/crowd/forecast (got ${ls.map((l) => l.segment).join(', ')})`
+	);
+	assert.equal(ls.at(-2)?.segment, 'reward');
+	assert.equal(ls.at(-1)?.segment, 'signoff');
+	assert.equal(ls.at(-1)?.both, true);
+	assert.ok(ls.length <= 5, `day 1 kickoff stays crisp (${ls.length} lines)`);
 });
 
 test('a draw has its own lines; a Grand Champion and the pack', () => {
 	const draw = lines(report({ finale: { season: season({ winner: '' }), mvp: {}, prize: { item: 1, name: 'Master Ball' } } }));
 	const fin = draw.filter((l) => l.segment === 'finale');
+	const prize = draw.find((l) => l.segment === 'prize');
 	assert.ok(fin.some((l) => /A draw!/.test(l.text)));
 	assert.ok(fin.every((l) => !l.salty));
-	assert.ok(fin.some((l) => l.text === 'Your prize: a Master Ball.'));
+	assert.ok(prize && /Master Ball/.test(prize.text));
 	// Past the cycle with no new one, a draw pays nothing and says so.
 	const bare = lines(report({ finale: { season: season({ winner: '', prized: false }), mvp: {}, prize: null } }));
 	assert.ok(bare.every((l) => !/Master Ball/.test(l.text)));
@@ -118,11 +158,19 @@ test('a draw has its own lines; a Grand Champion and the pack', () => {
 			pack: { season: 5, packs: [] }
 		})
 	);
-	assert.ok(grand.some((l) => l.text === 'And that closes the cycle: Aqua is Grand Champion!' && l.host === 'marlin'));
-	assert.ok(grand.some((l) => /choose one pack/.test(l.text)));
-	// Days later the pack still waits, before the reward.
+	assert.ok(grand.some((l) => l.text === 'And that closes the cycle: Aqua is Grand Champion!' && l.host === 'reef'));
+	assert.ok(grand.some((l) => /choose your legendary pack/.test(l.text)));
+	assert.ok(grand.every((l) => !/Season 6/.test(l.text)), 'Season 6 stays hidden when nextCycle is off');
+	const grandNext = lines(
+		report({
+			finale: { season: season({ n: 5, pos: 5, grand: 'aqua', winner: 'aqua', nextCycle: true }), mvp: {}, prize: null },
+			pack: { season: 5, packs: [] }
+		})
+	);
+	assert.ok(grandNext.some((l) => /Season 6 starts now/.test(l.text)), 'Season 6 announced when PPPP_SEASON_NEW_CYCLE is on');
+	// Days later the pack still waits, folded into the reward line.
 	const later = lines(report({ pack: { season: 5, packs: [] } }));
-	assert.match(later.at(-2)!.text, /pack is waiting/);
+	assert.match(later.find((l) => l.segment === 'reward')!.text, /pack is waiting/);
 	assert.equal(prizeText({ species: 151, level: 5, name: 'Mew' }), 'Mew Lv 5');
 });
 
@@ -131,4 +179,63 @@ test('claimError: 409 is claimed, anything else asks for a retry', () => {
 	assert.equal(claimError(http(409, 'claimed already')), '');
 	assert.equal(claimError(http(500, 'HTTP 500')), 'The claim failed: HTTP 500. Try again.');
 	assert.equal(claimError(new TypeError('Failed to fetch')), 'No connection, the claim did not go through. Try again.');
+});
+
+test('formatLine highlights sides, rank changes, rewards and numbers without losing text', () => {
+	const samples = [
+		"Last night's count: Magma 20, Aqua 23. Aqua leads the week.",
+		'You put in 41.5 points. Up 2 to #7.',
+		'Your day: 10 points. Down 1 to #9.',
+		'Day 7 of your calendar: 2× Rare Candy, plus a 7-tick streak bonus: 1× Nugget.',
+		'Today: drought over 18 zones, rain over 21.'
+	];
+	for (const s of samples) {
+		const toks = formatLine(s);
+		assert.equal(toks.map((t) => t.text).join(''), s);
+	}
+	assert.deepEqual(
+		formatLine('You put in 41.5 points. Up 2 to #7.').filter((t) => t.kind !== 'plain'),
+		[
+			{ kind: 'num', text: '41.5 points' },
+			{ kind: 'up', text: 'Up 2 to #7' }
+		]
+	);
+	assert.deepEqual(
+		formatLine('Day 12 of your calendar: 3× Great Ball.').filter((t) => t.kind !== 'plain'),
+		[
+			{ kind: 'gold', text: 'Day 12' },
+			{ kind: 'gold', text: '3× Great Ball' }
+		]
+	);
+	assert.deepEqual(
+		formatLine("Last night's count: Magma 20, Aqua 23.").filter((t) => t.kind !== 'plain'),
+		[
+			{ kind: 'magma', text: 'Magma 20' },
+			{ kind: 'aqua', text: 'Aqua 23' }
+		]
+	);
+});
+
+test('moodOf maps speaker and reacting co-host expressions', () => {
+	const winWar: Said = { host: 'cinder', segment: 'war', text: 'Magma holds 12 zones, Aqua 4.', salty: false };
+	assert.equal(moodOf(winWar, 'cinder'), 'smug');
+	assert.equal(moodOf(winWar, 'reef'), 'salty');
+
+	const lostZones: Said = { host: 'reef', segment: 'war', text: 'Hmph. We lost Route 101.', salty: true };
+	assert.equal(moodOf(lostZones, 'reef'), 'shocked');
+	assert.equal(moodOf(lostZones, 'cinder'), 'smug');
+
+	const reward: Said = { host: 'cinder', segment: 'reward', text: 'Day 2 of your calendar: 1× Revive.', salty: false };
+	assert.equal(moodOf(reward, 'cinder'), 'hyped');
+	assert.equal(moodOf(reward, 'reef'), 'happy');
+});
+
+test('voiceBlip gives Cinder and Reef distinct pitches and skips punctuation', () => {
+	assert.equal(voiceBlip('cinder', 'happy', ' '), null);
+	assert.equal(voiceBlip('reef', 'happy', '!'), null);
+	const c = voiceBlip('cinder', 'happy', 'A')!;
+	const r = voiceBlip('reef', 'happy', 'A')!;
+	assert.ok(c.freq > r.freq, 'Cinder speaks higher than Reef');
+	assert.ok(voiceBlip('cinder', 'hyped', 'A')!.freq > c.freq, 'hyped lifts pitch');
+	assert.ok(voiceBlip('reef', 'salty', 'A')!.freq < r.freq, 'salty drops pitch');
 });

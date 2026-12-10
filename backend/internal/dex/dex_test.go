@@ -204,6 +204,12 @@ func TestRecordAndList(t *testing.T) {
 	if _, err := w.s.Sprite(ctx, 150); !errors.Is(err, dex.ErrUnseen) {
 		t.Fatalf("an unseen species' sprite: %v", err)
 	}
+	if _, err := w.s.PublicSprite(ctx, 243); !errors.Is(err, dex.ErrNoSprite) {
+		t.Fatalf("unseen broadcast legendary should not return ErrUnseen: %v", err)
+	}
+	if _, err := w.s.PublicSprite(ctx, 25); !errors.Is(err, dex.ErrUnseen) {
+		t.Fatalf("non-broadcast species on PublicSprite: %v", err)
+	}
 
 	h := dex.Handlers{S: w.s, PibOf: func(context.Context) int64 { return w.runs["a"].PibID }}
 	for _, tc := range []struct {

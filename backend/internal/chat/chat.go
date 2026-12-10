@@ -365,18 +365,19 @@ func (s *Service) slot(ctx context.Context, prefix string, pib int64, every time
 	return time.Now().Add(max(left, 0)), false, err
 }
 
-// Delete soft-deletes a line: its sender's own, or any by an admin. Everyone with the site open is
+// Delete soft-deletes a line: its sender's own (a system line is nobody's), or any by an admin. Everyone with the site open is
 // told (the id means nothing to those who never got the line).
 func (s *Service) Delete(ctx context.Context, by pibs.Pib, id int64) error {
 	var owner int64
-	err := s.db.QueryRow(ctx, "SELECT pib_id FROM messages WHERE id = $1 AND deleted_at IS NULL", id).Scan(&owner)
+	var system bool // a server line is about its pib_id, not theirs: only an admin deletes it
+	err := s.db.QueryRow(ctx, "SELECT pib_id, system FROM messages WHERE id = $1 AND deleted_at IS NULL", id).Scan(&owner, &system)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
 	}
 	if err != nil {
 		return fmt.Errorf("delete: %w", err)
 	}
-	if owner != by.ID && by.Role != pibs.RoleAdmin {
+	if (owner != by.ID || system) && by.Role != pibs.RoleAdmin {
 		return ErrNotYours
 	}
 	if _, err := s.db.Exec(ctx, "UPDATE messages SET deleted_at = now(), deleted_by = $2 WHERE id = $1", id, by.ID); err != nil {

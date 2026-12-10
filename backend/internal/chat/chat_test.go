@@ -318,4 +318,16 @@ func TestAnnounce(t *testing.T) {
 	if err != nil || len(h) != 1 || !h[0].System || h[0].From.Pib != ana.ID || h[0].Text != "ana unlocked Champion!" {
 		t.Fatalf("history = %+v %v", h, err)
 	}
+	// A system line is not the Pib's to delete, even though it is about them; an admin may.
+	if err := w.s.Delete(context.Background(), ana, h[0].ID); !errors.Is(err, chat.ErrNotYours) {
+		t.Fatalf("ana deleted the system line about her: %v", err)
+	}
+	boss := w.pib("boss", "")
+	if err := w.pibs.SeedAdmins(context.Background(), []string{"boss@x.io"}); err != nil {
+		t.Fatal(err)
+	}
+	boss, _ = w.pibs.ByID(context.Background(), boss.ID)
+	if err := w.s.Delete(context.Background(), boss, h[0].ID); err != nil {
+		t.Fatalf("admin: %v", err)
+	}
 }

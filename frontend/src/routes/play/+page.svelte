@@ -167,6 +167,9 @@
 			return send(b, false); // a release always reaches the game: nothing stays held behind the box or the composer
 		}
 		if (composing) return void composer?.button(b);
+		// A modal over the game (the daily report, the menu) takes no game keys: the keyboard's skip
+		// it in input.ts; the pads come here.
+		if (document.querySelector('dialog:modal')) return;
 		if (boxFocus) return void box?.button(b);
 		if (b === 'r' && boxOpen) return void (boxFocus = true); // R does nothing in Hoenn's overworld
 		holdA.press(b, true);

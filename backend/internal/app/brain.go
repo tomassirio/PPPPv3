@@ -161,6 +161,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			slog.Error("achievements after a good", "pib", author, "err", err)
 		}
 	}
+	// A brain that starts after the tick (a deploy, a restart) still gives today's spy targets;
+	// a no-op when they were picked.
+	if err := watchSvc.Pick(ctx); err != nil {
+		slog.Error("spy targets at start", "err", err)
+	}
 	go turfSvc.Loop(ctx)
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), give)
 	go groundSvc.Loop(ctx)

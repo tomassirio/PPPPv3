@@ -395,4 +395,15 @@ func TestSeasonPrizes(t *testing.T) {
 	if r := rep(ana); r.Pack != nil {
 		t.Fatalf("picked, still offered: %+v", r.Pack)
 	}
+	// Feats (achievements): Ana claimed two ticks in a row, won seasons and is a Grand Champion; Bo only
+	// drew; Cy earned too little.
+	for _, c := range []struct {
+		pib  int64
+		want string
+	}{{ana, "2 true true"}, {bo, "1 false false"}, {cy, "1 false false"}} {
+		streak, won, grand, err := w.s.Feats(ctx, c.pib)
+		if got := fmt.Sprint(streak, won, grand); err != nil || got != c.want {
+			t.Errorf("feats of %d = %s %v, want %s", c.pib, got, err, c.want)
+		}
+	}
 }

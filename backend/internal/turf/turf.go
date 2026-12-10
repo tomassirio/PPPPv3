@@ -39,6 +39,8 @@ type Service struct {
 	// OnFlip, if set, is called after a tick commits, once for every zone a side held before it and
 	// does not now: to is the other side, or "" for nobody. Missed ticks run (and flip) in order.
 	OnFlip func(ctx context.Context, z gen3.Zone, from, to runs.Side)
+	// OnTick, if set, is called once after RunDue ran one or more ticks (achievements).
+	OnTick func(ctx context.Context)
 	// Scores gives each Pib's Trainer Score (score.Totals) for their strength. Nil: v2's only.
 	Scores func(ctx context.Context) (map[int64]int, error)
 	// Dark says whether a Pib went dark (ground.Marks.Dark): the team's feed hides their zones. Nil: nobody.
@@ -279,4 +281,30 @@ func (s *Service) Week(ctx context.Context, pib int64, side runs.Side) (YourWeek
 		return w, fmt.Errorf("your week: %w", err)
 	}
 	return w, nil
+}
+
+// Captures is how many times pib tipped a zone (a tick gave a side a zone it did not hold before,
+// with pib's points for that side in its count), all time, and the heaviest such zone's weight.
+// ponytail: like Week, "before" is the zone's previous tick row, so the tick after a season's reset
+// counts no flip; Night's rule if it matters.
+func (s *Service) Captures(ctx context.Context, pib int64) (n, heaviest int, err error) {
+	rows, err := s.db.Query(ctx, `WITH d AS (SELECT zone, tick, holder, lag(holder) OVER (PARTITION BY zone ORDER BY tick) AS was
+			FROM zone_days)
+		SELECT zone, count(*)::int FROM d WHERE holder IS NOT NULL AND was IS DISTINCT FROM holder
+			AND EXISTS (SELECT 1 FROM turf_points t WHERE t.pib_id = $1 AND t.zone = d.zone AND t.side = d.holder
+				AND t.tick = d.tick AND t.source <> 'blackout')
+		GROUP BY zone`, pib)
+	if err != nil {
+		return 0, 0, fmt.Errorf("captures: %w", err)
+	}
+	var zone string
+	var c int
+	_, err = pgx.ForEachRow(rows, []any{&zone, &c}, func() error {
+		n, heaviest = n+c, max(heaviest, weight(zone))
+		return nil
+	})
+	if err != nil {
+		return 0, 0, fmt.Errorf("captures: %w", err)
+	}
+	return n, heaviest, nil
 }

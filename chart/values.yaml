@@ -19,6 +19,8 @@ brain:
     PPPP_SEASON_TICKS: "7"                           # season length in ticks
     PPPP_SEASON_CYCLE: "5"                           # seasons per cycle: prizes, then the Grand Champion
     PPPP_SEASON_NEW_CYCLE: "false"                   # after the Grand Champion: start over at Mew?
+    PPPP_COMING_SOON: "false"                        # the launch gate: "Coming soon" for all but admins
+    PPPP_LAUNCH_AT: ""                               # 2006-01-02T15:04 in PPPP_TURF_TZ: the gate opens by itself then; "" only the flag
     PPPP_CHAT_MAX_LEN: "300"                         # the longest chat line, in runes
     PPPP_CHAT_EVERY: 1s                              # one line per Pib this often
     PPPP_MASS_MENTION_EVERY: 10m                     # one @team or @all per Pib this often

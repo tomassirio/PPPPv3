@@ -1,7 +1,7 @@
 // node --test (npm test): the bell's pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { badge, stack, bubblesOn, ago, alertHref, card, giftCard, group } from './alerts.ts';
+import { badge, stack, bubblesOn, ago, alertHref, card, giftCard, giftsWaitingLine, group } from './alerts.ts';
 import type { Alert } from './api.ts';
 
 const alert = (id: number, kind: Alert['kind'] = 'flip'): Alert => ({ id, kind, text: `a${id}`, ref: '', at: '2026-12-08T12:00:00Z', read: false });
@@ -99,4 +99,11 @@ test('giftCard: on its way, landed, PC full', () => {
 	const mew = { item: 'Mew', qty: 1, level: 5 };
 	assert.equal(giftCard(mew, true).title, 'Mew Lv 5 in your PC');
 	assert.equal(giftCard({ ...mew, full: true }, false).title, 'Boxes full, make room');
+});
+
+test('giftsWaitingLine: only while gifts wait and the player is not free', () => {
+	assert.equal(giftsWaitingLine(2, false), '2 gifts waiting: close your menus to receive them');
+	assert.equal(giftsWaitingLine(1, false), '1 gift waiting: close your menus to receive it');
+	assert.equal(giftsWaitingLine(2, true), '');
+	assert.equal(giftsWaitingLine(0, false), '');
 });

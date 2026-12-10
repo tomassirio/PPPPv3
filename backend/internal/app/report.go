@@ -79,7 +79,9 @@ func standing(sc *score.Service) func(context.Context, int64) (int, string, bool
 
 // gifts delivers a run's Pib's pending gifts into their running game, oldest first, and tells the
 // Pib on the live socket: {"t": "gift", "item": "Great Ball", "qty": 3} (a Pokémon: {"item": "Mew",
-// "qty": 1, "level": 5}), or once with "full": true while the PC (or its boxes) is full. The recorder calls it (in its own goroutine) with every report's run, so a
+// "qty": 1, "level": 5}), or once with "full": true while the PC (or its boxes) is full, and while
+// the player is not free on the overworld (a menu, the PC itself) how many wait:
+// {"t": "gifts_waiting", "n": 2}. The recorder calls it (in its own goroutine) with every report's run, so a
 // gift waiting for a free overworld is tried again at the next report. One delivery per Pib at a
 // time: two writes of the same gift would pay it twice.
 //
@@ -115,7 +117,7 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 			slog.Error("gifts", "pib", r.PibID, "err", err)
 			return
 		}
-		for _, g := range gs {
+		for i, g := range gs {
 			msg := map[string]any{"t": "gift", "item": report.ItemName(g.Item), "qty": g.Qty}
 			if g.Species != 0 {
 				msg["item"], msg["level"] = report.MonName(g.Species), g.Level
@@ -142,6 +144,9 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 				}
 				return
 			default: // not running, not on the overworld, no worker: the next report tries again
+				if errors.Is(err, fleet.ErrNotNow) {
+					send(r.PibID, map[string]any{"t": "gifts_waiting", "n": len(gs) - i})
+				}
 				return
 			}
 		}

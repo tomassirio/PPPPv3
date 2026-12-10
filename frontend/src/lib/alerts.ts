@@ -24,6 +24,11 @@ export function giftCard(g: { item: string; qty: number; level?: number; full?: 
 	return { title: `${what} on its way`, line: 'It lands in your PC the next time you walk the overworld.', action: '', href: null };
 }
 
+/** /play's notice over the game while gifts wait for the player to be free on the overworld; '' when
+ * none wait or the player is free (they land with the next report). */
+export const giftsWaitingLine = (n: number, free: boolean) =>
+	n > 0 && !free ? `${n} gift${n === 1 ? '' : 's'} waiting: close your menus to receive ${n === 1 ? 'it' : 'them'}` : '';
+
 /** Every bubble on screen with a new one: newest on top, at most max in total. A points toast only
  * replaces another points toast, so earnings never push an alert off the screen. */
 export const stack = <T extends { kind: string }>(bubbles: T[], b: T, max = 2) =>

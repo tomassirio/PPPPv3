@@ -11,7 +11,7 @@
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { codeToButton, formatKeyCode, keysOnStart, loadPrefs, resolveShell, savePrefs, type Prefs } from '#lib/prefs.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
-	import { ago, alertHref, badge as countBadge } from '#lib/alerts.ts';
+	import { ago, alertHref, badge as countBadge, giftsWaitingLine } from '#lib/alerts.ts';
 	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
@@ -141,6 +141,7 @@
 	let boxFocus = $state(false);
 	let admin = $state(false);
 	const you = $derived(live.here?.you);
+	const giftsLine = $derived(giftsWaitingLine(live.giftsWaiting, !!you?.free));
 	const notesHere = $derived(you ? onTile(live.ground.notes, you).toSorted((a, b) => +(a.scope === 'team') - +(b.scope === 'team')) : []);
 	const stainsHere = $derived(you ? onTile(live.ground.stains, you) : []);
 	const boxOpen = $derived(!!you?.ow && !!you.free && !composing && notesHere.length + stainsHere.length > 0);
@@ -360,7 +361,7 @@
 
 		<div class="monitor-card">
 			<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (prints, stains, note glows), ghosts, chat bubbles,
-			     the box, the composer, fast badge, overlay, today. Keep it. -->
+			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
 			<div class="screen" bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
 				<div class="tint" data-side={tintColour} class:on={tint !== null} aria-hidden="true"></div>
@@ -377,6 +378,7 @@
 				{/if}
 				{#if composing}<Composer bind:this={composer} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
 				{#if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
+				{#if giftsLine}<p class="gifts-waiting" role="status">{giftsLine}</p>{/if}
 				{#if status !== 'playing'}
 					<div class="overlay">
 						{#if status === 'connecting'}<p class="t">Turning it on…</p>
@@ -939,6 +941,23 @@
 		color: #fff;
 		font-size: 0.75rem;
 		font-weight: 700;
+		pointer-events: none;
+	}
+	.gifts-waiting {
+		position: absolute;
+		top: 6px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: max-content; /* left: 50% would wrap it at half the screen */
+		max-width: calc(100% - 140px); /* clear of the fast badge */
+		margin: 0;
+		padding: 3px 10px;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.6);
+		color: #fff;
+		font-size: 0.75rem;
+		font-weight: 600;
+		text-align: center;
 		pointer-events: none;
 	}
 	/* Column 2 (Hoenn Turf + Your Run) and Column 3 (Tabbed Multiplayer Dock) */

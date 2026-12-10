@@ -5,7 +5,7 @@
 	// last line, after a Grand Champion's four pack buttons (4d). Height from CSS dvh, never JS.
 	import { tick } from 'svelte';
 	import { claimReward, pickPack, type Report } from './api.ts';
-	import { hostName, lines, type Host } from './report.ts';
+	import { claimError, hostName, lines, type Host } from './report.ts';
 	import { giftCard } from './alerts.ts';
 	import { live } from './live.svelte.ts';
 
@@ -14,6 +14,7 @@
 	const said = $derived(lines(report));
 	let i = $state(0);
 	let claiming = $state(false);
+	let failed = $state(''); // the last claim's error: shown, and Claim becomes Try again
 	let picked = $state(''); // the pack picked here; a picked pack leaves the next report
 	let picking = $state(false);
 	let dialog: HTMLDialogElement | undefined = $state();
@@ -40,8 +41,11 @@
 			live.bubble({ kind: 'gift', ...giftCard({ item: w.name, qty: w.qty }, false) });
 			if (w.bonus) live.bubble({ kind: 'gift', ...giftCard({ item: w.bonus.name, qty: w.bonus.qty }, false) });
 			if (w.prize) live.bubble({ kind: 'gift', ...giftCard({ item: w.prize.name, qty: 1, level: w.prize.level }, false) });
-		} catch {
-			// 409: claimed already (another tab): nothing to pay twice
+		} catch (e) {
+			if ((failed = claimError(e))) { // 409: claimed already (another tab), nothing to pay twice: it closes
+				claiming = false;
+				return;
+			}
 		}
 		close();
 	}
@@ -115,11 +119,12 @@
 				{#if report.reward.claimed}
 					<button type="button" class="button" onclick={close} {@attach focus}>Claimed. See you tomorrow</button>
 				{:else}
-					<button type="button" class="button primary" aria-disabled={claiming} onclick={claim} {@attach focus}>Claim</button>
+					<button type="button" class="button primary" aria-disabled={claiming} onclick={claim} {@attach focus}>{failed ? 'Try again' : 'Claim'}</button>
 				{/if}
 			{/if}
 			<span class="dots" aria-hidden="true">{i + 1} / {said.length}</span>
 		</footer>
+		{#if failed}<p class="failed" role="alert">{failed}</p>{/if}
 	</div>
 </dialog>
 
@@ -159,6 +164,11 @@
 	header {
 		margin-bottom: auto;
 		justify-content: space-between;
+	}
+	.failed {
+		margin: 0;
+		color: var(--alert);
+		font-weight: 600;
 	}
 	.skip {
 		min-height: 40px;

@@ -39,11 +39,13 @@
 	};
 	let pic = $state(false); // the region map loaded: draw the war over it
 	const ms = $derived(turf ? mapShare(turf.share) : null);
-	// The weight pills (4d): every zone of ×2 and up, at its middle cell, in its holder's colour.
+	// The weight pills (4d): every zone of ×2 and up, at its middle cell, in its holder's colour. A
+	// town's moves into its label where labels show (wide screens), so the two never overlap.
+	const towns = new Set(townCells.map((t) => t.id));
 	const pills = $derived(
 		(turf?.zones ?? []).flatMap((z) => {
 			const c = weightPill(z) && centreOf(z.id);
-			return c ? [{ z, c, text: weightPill(z), side: z.contested ? undefined : (z.holder ?? undefined) }] : [];
+			return c ? [{ z, c, text: weightPill(z), town: towns.has(z.id), side: z.contested ? undefined : (z.holder ?? undefined) }] : [];
 		})
 	);
 	// Footprints are the enemy's: drawn in their colour.
@@ -75,7 +77,9 @@
 		return {
 			name: (z?.name ?? id).replace(/ (City|Town)$/, '').toUpperCase(),
 			side: z?.contested ? undefined : z?.holder,
-			nobody: !z?.contested && !z?.holder
+			nobody: !z?.contested && !z?.holder,
+			weight: z?.weight ?? 1,
+			pill: weightPill(z)
 		};
 	};
 </script>
@@ -123,12 +127,17 @@
 						{/each}
 					{/if}
 					{#each pills as p (p.z.id)}
-						<span class="weight pill w{p.z.weight}" class:edge={p.c.x > W - 3} data-side={p.side} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">{p.text}</span>
+						<span class="weight pill w{p.z.weight}" class:edge={p.c.x > W - 3} class:start={p.c.x < 1} class:town-pill={p.town} data-side={p.side} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">{p.text}</span>
 					{/each}
 					{#each townCells as t (t.id)}
 						{@const l = townLabel(t.id)}
-						{@const flip = t.x > W - 6}
-						<span class="town" class:flip style:left={flip ? null : `${(t.x / W) * 100}%`} style:right={flip ? `${((W - t.x - 1) / W) * 100}%` : null} style:top="{(t.y / H) * 100}%"><i></i><span class="ink" class:nobody={l.nobody} data-side={l.side}>{l.name}</span></span>
+						{@const flip = t.side === 'left'}
+						<span class="town" class:flip class:below={t.side === 'below'} style:left={flip ? null : `${(t.x / W) * 100}%`} style:right={flip ? `${((W - t.x - 1) / W) * 100}%` : null} style:top="{(t.y / H) * 100}%"
+							><i></i><span class="tag"
+								><span class="ink" class:nobody={l.nobody} data-side={l.side}>{l.name}</span
+								>{#if l.pill}<b class="weight w{l.weight}" data-side={l.side}>{l.pill}</b>{/if}</span
+							></span
+						>
 					{/each}
 				</div>
 			</div>
@@ -521,6 +530,9 @@
 	.pill.edge {
 		translate: -100% -50%; /* Ever Grande's middle is the map's last column: keep the pill inside */
 	}
+	.pill.start {
+		translate: 0 -50%; /* Rustboro's middle is the map's first column */
+	}
 	.pill.w3 {
 		font-size: 11px;
 		padding: 1px 7px;
@@ -559,8 +571,12 @@
 		background: var(--text);
 		box-shadow: 0 0 0 3px var(--bg);
 	}
-	.town span {
-		padding: 2px 6px;
+	.town .tag {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		height: 18px;
+		padding: 0 6px;
 		border-radius: 6px;
 		background: var(--bg);
 		font-family: var(--font-label);
@@ -570,12 +586,30 @@
 	.town .nobody {
 		color: var(--muted);
 	}
-	.town [data-side] {
+	.town .ink[data-side] {
 		color: var(--accent-tint);
 	}
 	.town.flip {
 		flex-direction: row-reverse;
 		transform: translate(-4px, 4px);
+	}
+	.town.below {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	/* A town's pill in its label: the label's height (a ×5 pokes out of it), as loud as on the cells. */
+	.town .weight {
+		box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+	}
+	.town .w3 {
+		font-size: 11px;
+		padding: 0 6px;
+	}
+	.town .w5 {
+		font-size: 14px;
+		padding: 0 8px;
+		font-weight: 700;
+		margin: -3px 0;
 	}
 
 	/* Right column: the one window, then plain text. */
@@ -649,6 +683,11 @@
 	@media (max-width: 1279px) {
 		.town {
 			display: none;
+		}
+	}
+	@media (min-width: 1280px) {
+		.pill.town-pill {
+			display: none; /* in its town's label */
 		}
 	}
 	@media (max-width: 1023px) {

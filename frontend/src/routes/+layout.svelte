@@ -147,32 +147,35 @@
 	{@render children()}
 {:else}
 	<div class="shell" class:playing data-side={run?.side}>
-		<nav class="rail" aria-label="Main">
-			<a class="p3" href="/play" aria-label="PPPPv3">P3</a>
-			{@render railLinks(mainNav)}
-			<!-- ponytail: Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
-			<span class="grow"></span>
-			{@render railLinks(utilNav)}
-			{#if pib}
-				<!-- The avatar menu: who you are, your card, settings, sign out. Esc closes it. -->
-				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-				<details class="me-menu" bind:this={meMenu} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
-					<summary class="avatar" aria-label="Your menu">{initials(pib.name)}</summary>
-					<div class="menu">
-						<div class="menu-head">
-							<span class="avatar">{initials(pib.name)}</span>
-							<span><b>{pib.name}</b>{#if myCard}<small class="muted">{myCard.title} · {myCard.score}</small>{/if}</span>
+		<!-- The rail's column runs the page's full height; the rail itself sticks to the viewport. -->
+		<div class="rail-col">
+			<nav class="rail" aria-label="Main">
+				<a class="p3" href="/play" aria-label="PPPPv3">P3</a>
+				{@render railLinks(mainNav)}
+				<!-- ponytail: Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
+				<span class="grow"></span>
+				{@render railLinks(utilNav)}
+				{#if pib}
+					<!-- The avatar menu: who you are, your card, settings, sign out. Esc closes it. -->
+					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+					<details class="me-menu" bind:this={meMenu} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
+						<summary class="avatar" aria-label="Your menu">{initials(pib.name)}</summary>
+						<div class="menu">
+							<div class="menu-head">
+								<span class="avatar">{initials(pib.name)}</span>
+								<span><b>{pib.name}</b>{#if myCard}<small class="muted">{myCard.title} · {myCard.score}</small>{/if}</span>
+							</div>
+							<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
+							<a href="/settings">{@render icon(icons.settings)}Settings</a>
+							<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
+							{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
+							<hr />
+							<button onclick={signOut}>{@render icon(icons.signOut)}Sign out</button>
 						</div>
-						<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
-						<a href="/settings">{@render icon(icons.settings)}Settings</a>
-						<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
-						{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
-						<hr />
-						<button onclick={signOut}>{@render icon(icons.signOut)}Sign out</button>
-					</div>
-				</details>
-			{/if}
-		</nav>
+					</details>
+				{/if}
+			</nav>
+		</div>
 
 		<header class="top">
 			<button class="burger" aria-label="Menu" onclick={() => menu?.showModal()}>{@render icon(icons.menu)}</button>
@@ -274,20 +277,22 @@
 		flex: 1;
 	}
 
-	/* Sleek 72px left icon rail */
+	/* Sleek 72px left icon rail: its column painted the page's full height, the rail sticky in it */
+	.rail-col {
+		background: var(--rail);
+		border-right: 1px solid var(--border);
+	}
 	.rail {
 		position: sticky;
 		top: 0;
 		height: 100svh;
 		height: 100dvh;
 		box-sizing: border-box;
-		padding: 12px 6px 14px;
+		padding: 12px 6px 18px; /* the avatar's 4px ring clear of the edge */
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		gap: 2px;
-		background: var(--rail);
-		border-right: 1px solid var(--border);
 	}
 	.p3 {
 		width: 44px;
@@ -349,6 +354,9 @@
 	}
 	.me-menu {
 		position: relative;
+	}
+	.rail .me-menu {
+		margin-top: 10px; /* the avatar's 4px ring clear of the active item above it */
 	}
 	.me-menu summary {
 		list-style: none;
@@ -526,7 +534,7 @@
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: auto 1fr;
 		}
-		.rail {
+		.rail-col {
 			display: none;
 		}
 		.top {
@@ -598,7 +606,7 @@
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: minmax(0, 1fr);
 		}
-		.playing .rail,
+		.playing .rail-col,
 		.playing .top {
 			display: none;
 		}

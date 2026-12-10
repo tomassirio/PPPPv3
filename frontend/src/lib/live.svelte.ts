@@ -1,7 +1,7 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, type Alert, type Del, type DexFirst, type GiftNews, type Ground, type Hello, type Here, type Line } from './api.ts';
+import { alerts, liveSocket, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Line } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { mergeGround } from './ground.ts';
@@ -22,6 +22,8 @@ class Live {
 	#key = 0;
 	/** Counts server-first catches since the tab opened: the Pokédex reads itself again when it moves. */
 	dexFirsts = $state(0);
+	/** Gifts waiting for you to be free on the overworld (/play's notice); each one landing takes one off. */
+	giftsWaiting = $state(0);
 	#ws: WebSocket | undefined;
 	#on = false;
 	#wait = 1000;
@@ -48,6 +50,7 @@ class Live {
 		this.hello = this.here = null;
 		this.ground = { map: '' };
 		this.unread = 0;
+		this.giftsWaiting = 0;
 		this.bubbles = [];
 	}
 
@@ -96,6 +99,10 @@ class Live {
 			} else if (m?.t === 'gift') {
 				const g: GiftNews = m; // a claimed reward landed in your PC, or waits for room
 				this.bubble({ kind: 'gift', ...giftCard(g, !g.full) });
+				if (!g.full) this.giftsWaiting = Math.max(0, this.giftsWaiting - 1);
+			} else if (m?.t === 'gifts_waiting') {
+				const w: GiftsWaiting = m;
+				this.giftsWaiting = w.n;
 			}
 		};
 		ws.onclose = () => {

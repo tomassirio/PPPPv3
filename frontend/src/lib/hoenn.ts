@@ -52,8 +52,15 @@ export const zoneIds = [
 /** The grid as zone ids: grid[y][x], undefined where no zone is. */
 export const grid: (string | undefined)[][] = rows.map((r) => [...r].map(zoneOfChar));
 
-/** Each town's top-left cell, where the map puts its label. */
+// Where a town's label (its name and weight pill) runs from its cell when rightwards would run into
+// a neighbour's label, a route's pill or off the map: left of it, or under it. hoenn.test.ts checks
+// that no two of them overlap.
+const labelSides: Record<string, 'left' | 'below'> = {
+	petalburg: 'below', verdanturf: 'below', pacifidlog: 'below', sootopolis: 'left', mossdeep: 'left', 'ever-grande': 'left'
+};
+
+/** Each town's top-left cell, where the map puts its label, and the way the label runs from it. */
 export const townCells = Object.entries(towns).map(([ch, id]) => {
 	const y = rows.findIndex((r) => r.includes(ch));
-	return { id, x: rows[y].indexOf(ch), y };
+	return { id, x: rows[y].indexOf(ch), y, side: labelSides[id] ?? 'right' };
 });

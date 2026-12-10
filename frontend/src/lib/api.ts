@@ -278,6 +278,8 @@ export type Report = {
 /** /ws/live "gift": a claimed reward landed in your PC, or (full) waits for room there. A Pokémon
  * (a season's prize) has a level and lands in the PC's boxes. */
 export type GiftNews = { t: 'gift'; item: string; qty: number; level?: number; full?: boolean };
+/** /ws/live "gifts_waiting": n gifts wait for you to be free on the overworld (no menu, script or PC). */
+export type GiftsWaiting = { t: 'gifts_waiting'; n: number };
 /** A note on a tile, as you read it. text is one or two lines, split by "\n". */
 export type NoteView = {
 	id: number;

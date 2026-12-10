@@ -12,8 +12,8 @@ import (
 )
 
 // TestGifts: pending gifts land in order and each is toasted (a prize Pokémon by name and level); a
-// full PC stops the queue and is told once; "not now" waits quietly; delivered gifts are not written
-// again.
+// full PC stops the queue and is told once; "not now" tells how many wait; delivered gifts are not
+// written again.
 func TestGifts(t *testing.T) {
 	ctx := context.Background()
 	db := testkit.Postgres(t)
@@ -44,11 +44,12 @@ func TestGifts(t *testing.T) {
 			sent = append(sent, string(b))
 		})
 
-	answer = fleet.ErrNotNow // in a battle: nothing, quietly
+	answer = fleet.ErrNotNow // the PC open: nothing written, the count told (/play shows it)
 	give(7)
-	if len(sent) != 0 || len(wrote) != 0 {
+	if len(sent) != 1 || sent[0] != `{"n":3,"t":"gifts_waiting"}` || len(wrote) != 0 {
 		t.Fatalf("not now: sent %q", sent)
 	}
+	sent = nil
 	answer = fleet.ErrPCFull // told once, however many reports
 	give(7)
 	give(7)

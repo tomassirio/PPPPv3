@@ -11,7 +11,7 @@
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { codeToButton, formatKeyCode, keysOnStart, loadPrefs, resolveShell, savePrefs, type Prefs } from '#lib/prefs.ts';
 	import { gameName, initials, sideName } from '#lib/names.ts';
-	import { ago, alertHref, badge as countBadge } from '#lib/alerts.ts';
+	import { ago, alertHref, badge as countBadge, giftsWaitingLine } from '#lib/alerts.ts';
 	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
@@ -105,7 +105,14 @@
 	);
 
 	const loadToday = () => fetchToday().then((t) => (today = t), () => {});
-	const loadProgress = () => brain.progress().then((p) => (progress = p), () => {});
+	const loadNames = () => brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
+	// A species the Pokédex hides until a report shows it held (a gift just landed) asks again each poll.
+	// ponytail: the whole list every 30 s while one stays unnamed; a per-species name call if that weighs.
+	const loadProgress = () =>
+		brain.progress().then((p) => {
+			progress = p;
+			if (names.length && p?.party.some((m) => !m.egg && !names[m.dex - 1])) loadNames();
+		}, () => {});
 	const loadWorld = () => {
 		now = Date.now();
 		brain.turf().then((t) => (turf = t), () => {});
@@ -134,6 +141,7 @@
 	let boxFocus = $state(false);
 	let admin = $state(false);
 	const you = $derived(live.here?.you);
+	const giftsLine = $derived(giftsWaitingLine(live.giftsWaiting, !!you?.free));
 	const notesHere = $derived(you ? onTile(live.ground.notes, you).toSorted((a, b) => +(a.scope === 'team') - +(b.scope === 'team')) : []);
 	const stainsHere = $derived(you ? onTile(live.ground.stains, you) : []);
 	const boxOpen = $derived(!!you?.ow && !!you.free && !composing && notesHere.length + stainsHere.length > 0);
@@ -159,6 +167,9 @@
 			return send(b, false); // a release always reaches the game: nothing stays held behind the box or the composer
 		}
 		if (composing) return void composer?.button(b);
+		// A modal over the game (the daily report, the menu) takes no game keys: the keyboard's skip
+		// it in input.ts; the pads come here.
+		if (document.querySelector('dialog:modal')) return;
 		if (boxFocus) return void box?.button(b);
 		if (b === 'r' && boxOpen) return void (boxFocus = true); // R does nothing in Hoenn's overworld
 		holdA.press(b, true);
@@ -240,7 +251,7 @@
 		speaker.setMuted(prefs.muted);
 		speaker.setVolume(prefs.volume);
 		keysOpen = keysOnStart();
-		brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
+		loadNames();
 		loadToday();
 		loadProgress();
 		loadWorld();
@@ -353,7 +364,7 @@
 
 		<div class="monitor-card">
 			<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (prints, stains, note glows), ghosts, chat bubbles,
-			     the box, the composer, fast badge, overlay, today. Keep it. -->
+			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
 			<div class="screen" bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
 				<div class="tint" data-side={tintColour} class:on={tint !== null} aria-hidden="true"></div>
@@ -370,6 +381,7 @@
 				{/if}
 				{#if composing}<Composer bind:this={composer} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
 				{#if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
+				{#if giftsLine}<p class="gifts-waiting" role="status">{giftsLine}</p>{/if}
 				{#if status !== 'playing'}
 					<div class="overlay">
 						{#if status === 'connecting'}<p class="t">Turning it on…</p>
@@ -426,7 +438,7 @@
 							<li>
 								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
 								{:else}
-									<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />
+									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
 									<small class="num">Lv {mon.level}</small>
 									<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
 								{/if}
@@ -476,7 +488,7 @@
 						{#if mon.egg}
 							<span class="egg" aria-hidden="true"></span><b>Egg</b>
 						{:else}
-							<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />
+							{#key names[mon.dex - 1]}<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
 							<span class="mon">
 								<b>{names[mon.dex - 1] || `No. ${mon.dex}`}</b>
 								<small class="muted">Lv {mon.level}</small>
@@ -932,6 +944,23 @@
 		color: #fff;
 		font-size: 0.75rem;
 		font-weight: 700;
+		pointer-events: none;
+	}
+	.gifts-waiting {
+		position: absolute;
+		top: 6px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: max-content; /* left: 50% would wrap it at half the screen */
+		max-width: calc(100% - 140px); /* clear of the fast badge */
+		margin: 0;
+		padding: 3px 10px;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.6);
+		color: #fff;
+		font-size: 0.75rem;
+		font-weight: 600;
+		text-align: center;
 		pointer-events: none;
 	}
 	/* Column 2 (Hoenn Turf + Your Run) and Column 3 (Tabbed Multiplayer Dock) */

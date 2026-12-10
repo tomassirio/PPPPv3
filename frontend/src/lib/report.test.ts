@@ -1,7 +1,7 @@
 // node --test (npm test): the daily report's lines.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hash, lines, list, loser, prizeText, rewardText } from './report.ts';
+import { claimError, hash, lines, list, loser, prizeText, rewardText } from './report.ts';
 import type { Report, Season } from './api.ts';
 
 const report = (over: Partial<Report> = {}): Report => ({
@@ -124,4 +124,11 @@ test('a draw has its own lines; a Grand Champion and the pack', () => {
 	const later = lines(report({ pack: { season: 5, packs: [] } }));
 	assert.match(later.at(-2)!.text, /pack is waiting/);
 	assert.equal(prizeText({ species: 151, level: 5, name: 'Mew' }), 'Mew Lv 5');
+});
+
+test('claimError: 409 is claimed, anything else asks for a retry', () => {
+	const http = (status: number, message: string) => Object.assign(new Error(message), { status });
+	assert.equal(claimError(http(409, 'claimed already')), '');
+	assert.equal(claimError(http(500, 'HTTP 500')), 'The claim failed: HTTP 500. Try again.');
+	assert.equal(claimError(new TypeError('Failed to fetch')), 'No connection, the claim did not go through. Try again.');
 });

@@ -228,6 +228,18 @@ func TestRecordAndList(t *testing.T) {
 			t.Errorf("%s: %d %s", tc.path, rec.Code, rec.Body)
 		}
 	}
+
+	// A prize Mew in c's PC whose Pokédex flags were never set (a gift from before BoxMon set them):
+	// holding it is having caught it, so its sprite is no longer hidden.
+	if err := w.s.Record(ctx, w.runs["c"].ID, gen3.Snapshot{Owned: set(1), Seen: set(1), Held: set(151)}); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.rows(t, "c"); n != 4 {
+		t.Fatalf("c's rows %d with a held Mew", n)
+	}
+	if _, err := w.s.Sprite(ctx, 151); !errors.Is(err, dex.ErrNoSprite) {
+		t.Fatalf("a held species' sprite: %v", err)
+	}
 }
 
 // TestCartridgeROMs reads names, sprites and where to find from the three ROMs in $PPPP_TEST_ROMS

@@ -95,8 +95,11 @@ func TestNewMon(t *testing.T) {
 			if mv, pp := le.Uint16(a), a[8]; mv != 1 || pp != 35 || le.Uint16(a[2:]) != 0 {
 				t.Fatalf("%s order %d: moves % x", code, o, a)
 			}
-			met := le.Uint16(m[2:])
-			if m[1] != 0xFF || met&0x7F != 5 || met>>7&0xF != uint16(origin[r.Game]) || met>>11&0xF != 4 || met>>15 != 1 {
+			met, otGender := le.Uint16(m[2:]), uint16(1) // the player's (tr.gender)
+			if r.Game == Emerald {
+				otGender = 0 // the other: Emerald's summary then says "fateful encounter"
+			}
+			if m[1] != 0xFF || met&0x7F != 5 || met>>7&0xF != uint16(origin[r.Game]) || met>>11&0xF != 4 || met>>15 != otGender {
 				t.Fatalf("%s order %d: met % x", code, o, m[:4])
 			}
 			if le.Uint32(m[4:]) != 0x3FFFFFFF || le.Uint32(m[8:]) != 1<<31 {

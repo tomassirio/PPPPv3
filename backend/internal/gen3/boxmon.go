@@ -153,7 +153,18 @@ func newMon(r ROM, rom []byte, dex uint16, level uint8, pid, ivs uint32, t train
 		attacks[8+i] = pp[0]
 	}
 	misc[1] = fatefulMet
-	le.PutUint16(misc[2:], uint16(level)|origin[r.Game]<<7|pokeBall<<11|uint16(t.gender)<<15)
+	// The summary's memo (pret pokemon_summary_screen.c) only says "fateful encounter" for a Pokémon
+	// whose OT is not the player; with the player's own OT, R/S say "obtained in a trade" (a met
+	// location past 87) and Emerald "met somewhere at Lv5". Emerald's OT check alone weighs the OT's
+	// gender, so there the other gender makes it read "obtained in a fateful encounter at Lv5" while
+	// obedience and traded experience (IsOtherTrainer, IsTradedMon: id and name) still see the
+	// player's own. R/S check id and name only: anything else there would make it disobey.
+	// ponytail: Emerald draws the OT name in the other gender's colour.
+	otGender := uint16(t.gender)
+	if r.Game == Emerald {
+		otGender ^= 1
+	}
+	le.PutUint16(misc[2:], uint16(level)|origin[r.Game]<<7|pokeBall<<11|otGender<<15)
 	le.PutUint32(misc[4:], ivs&(1<<30-1)) // not an egg, the first ability
 	le.PutUint32(misc[8:], fatefulFlag)
 	var sum uint16

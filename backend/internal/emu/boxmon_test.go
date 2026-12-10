@@ -107,8 +107,13 @@ func TestBoxMon(t *testing.T) {
 				t.Fatalf("OT %08x % x, the player is %08x % x", otid, b[0x14:0x1B], le.Uint32(s2[0x0A:]), s2[:7])
 			}
 			met := le.Uint16(misc[2:])
-			if b[0x13]&2 == 0 || met&0x7F != 5 || le.Uint32(misc[8:])>>31 != 1 {
-				t.Fatalf("hasSpecies %x, met level %d, fateful %d", b[0x13]&2, met&0x7F, le.Uint32(misc[8:])>>31)
+			if b[0x13]&2 == 0 || met&0x7F != 5 || misc[1] != 0xFF || le.Uint32(misc[8:])>>31 != 1 {
+				t.Fatalf("hasSpecies %x, met level %d at %x, fateful %d", b[0x13]&2, met&0x7F, misc[1], le.Uint32(misc[8:])>>31)
+			}
+			// The summary's OT check (DoesMonOTMatchOwner) weighs the gender in Emerald only: there it
+			// differs, for "obtained in a fateful encounter"; R/S keep the player's.
+			if same := byte(met>>15) == s2[8]&1; same == (g == gen3.Emerald) {
+				t.Fatalf("OT gender %d, the player's %d", met>>15, s2[8]&1)
 			}
 			s, ok := gen3.Read(g, read)
 			if !ok || s.Held[150/8]&(1<<(150%8)) == 0 {

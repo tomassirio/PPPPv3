@@ -20,6 +20,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
+	"github.com/tomassirio/PPPPv3/backend/internal/watch"
 )
 
 // googleCallback is registered here and given to Google as the redirect URI (PPPP_PUBLIC_URL + it).
@@ -47,6 +48,7 @@ type handlers struct {
 	me     pibs.Handlers
 	alerts alerts.Handlers
 	report report.Handlers
+	watch  watch.Handlers
 	system system
 	gate   gate
 
@@ -114,6 +116,12 @@ func routes(h handlers) *http.ServeMux {
 
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)
+
+	// Team watch: your side's screens and today's spy target, read only (403 for anyone else)
+	signedIn("GET /api/v1/watch", h.watch.Wall)                // teammates (you left out), then the spy target: online or last seen
+	signedIn("GET /api/v1/watch/{pib}/intel", h.watch.Intel)   // {progress, zone, today: {catches, badges, tipped}}
+	signedIn("GET /api/v1/watch/{pib}/last.png", h.watch.Last) // the last frame, Last-Modified its time; 404 before one
+	signedIn("GET /ws/watch/{pib}", h.play.Watch)              // frames only; closes 4404 offline, 4403 at a new spy target
 
 	// The site-wide live socket (out only: hello, here) and the ghosts' sprite sheets
 	signedIn("GET /ws/live", h.live)

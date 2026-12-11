@@ -27,7 +27,7 @@ lets the Pib choose. Canvas: `ModePickDesk` ("Right after the side pick").
 - `pibs.Pib.Mode string` (`json:"mode"`, `""` when NULL, read with `coalesce(mode, '')`), in `cols`.
 - `pibs.Service.SetMode(ctx, id, mode string) error`: `ErrBadMode` unless `rookie`/`normal`,
   `ErrNotFound` for no row.
-- `PUT /api/v1/me/mode` `{"mode": "rookie"}`: 204; 400 for a bad mode; signed in.
+- `PUT /api/v1/me/mode` `{"mode": "rookie"}`: 200 with the Pib; 400 for a bad mode; signed in.
   Handler in `pibs.Handlers` (beside the handle).
 - `reset-world` keeps the mode (it is the Pib's, not the world's).
 
@@ -44,6 +44,6 @@ lets the Pib choose. Canvas: `ModePickDesk` ("Right after the side pick").
 
 - `pibs_test.go`: new Pib has `Mode == ""`; `SetMode` rookie then normal; bad mode is `ErrBadMode`;
   unknown id is `ErrNotFound`.
-- Handler test: 204 for `rookie`, 400 for `"pro"` and for `{}`.
+- Handler test: 200 for `rookie`, 400 for `"pro"` and for `{}`.
 - Frontend: `npm run check`; the flow checked in a browser (sign in, pick side, pick mode, Settings
   flip, chip).

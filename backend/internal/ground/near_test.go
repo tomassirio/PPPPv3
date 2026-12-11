@@ -12,7 +12,7 @@ func TestNear(t *testing.T) {
 	s := New(newOutbox().send, nil)
 	now := time.Now()
 	for pib, g := range map[int64]gen3.Game{1: gen3.Ruby, 2: gen3.Emerald, 3: gen3.Sapphire} {
-		s.Playing(pib, Who{"P", "magma", g})
+		s.Playing(pib, Who{Handle: "P", Side: "magma", Game: g})
 	}
 	if key, pibs := s.Near(1); key != "" || pibs != nil {
 		t.Fatalf("no position: %q %v", key, pibs)

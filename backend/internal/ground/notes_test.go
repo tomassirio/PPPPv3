@@ -90,9 +90,9 @@ func TestNotes(t *testing.T) {
 		t.Fatalf("no position: %v", err)
 	}
 	now := time.Now()
-	s.Playing(ana, Who{"ANA", "magma", gen3.Ruby})
-	s.Playing(jo, Who{"JO", "aqua", gen3.Emerald})
-	s.Playing(lu, Who{"LU", "magma", gen3.Sapphire})
+	s.Playing(ana, Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
+	s.Playing(jo, Who{Handle: "JO", Side: "aqua", Game: gen3.Emerald})
+	s.Playing(lu, Who{Handle: "LU", Side: "magma", Game: gen3.Sapphire})
 	s.move(ana, route101, now)
 	s.move(jo, route101, now) // Emerald's Route 101 is the same map, the same tile
 	s.move(lu, route101, now)

@@ -58,24 +58,29 @@ func (rt Handlers) GoogleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: flowCookie, Path: "/", MaxAge: -1})
-	email, name, err := rt.Google.identity(r.Context(), r.URL.Query().Get("code"), parts[2], parts[1])
+	email, name, picture, err := rt.Google.identity(r.Context(), r.URL.Query().Get("code"), parts[2], parts[1])
 	if err != nil {
 		slog.Warn("google sign-in", "err", err)
 		web.Error(w, http.StatusUnauthorized, "Google sign-in failed")
 		return
 	}
-	rt.signInEmail(w, r, email, name)
+	rt.signInEmail(w, r, email, name, picture)
 }
 
 // signInEmail lets a known Pib in; anyone else leaves an access request and waits on /pending.
-func (rt Handlers) signInEmail(w http.ResponseWriter, r *http.Request, email, name string) {
+func (rt Handlers) signInEmail(w http.ResponseWriter, r *http.Request, email, name, picture string) {
 	p, err := rt.Pibs.ByEmail(r.Context(), email)
 	if errors.Is(err, pibs.ErrNotFound) {
-		if err := rt.Pibs.RequestAccess(r.Context(), email, name); err != nil {
+		if err := rt.Pibs.RequestAccess(r.Context(), email, name, picture); err != nil {
 			slog.Error("access request", "err", err)
 		}
 		http.Redirect(w, r, "/pending", http.StatusFound)
 		return
+	}
+	if err == nil && picture != "" && p.Picture != picture {
+		if err := rt.Pibs.SetPicture(r.Context(), p.ID, picture); err != nil {
+			slog.Warn("profile picture not saved", "pib", p.ID, "err", err)
+		}
 	}
 	if err == nil && rt.gated(p.Role == pibs.RoleAdmin) {
 		http.Redirect(w, r, "/", http.StatusFound) // signed straight out: the Coming soon page

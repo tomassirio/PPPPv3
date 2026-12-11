@@ -31,52 +31,88 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="box win" class:focused bind:this={box} aria-label="On this spot" onmousedown={(e) => e.preventDefault()}>
+<section class="box" class:focused bind:this={box} aria-label="On this spot" onmousedown={(e) => e.preventDefault()}>
 	{@render children()}
-	<p class="hint">{focused ? 'B: back to the game' : 'R: choose'}</p>
+	<p class="hint">{focused ? 'B: back to game' : 'R: choose'}</p>
 </section>
 
 <style>
 	.box {
 		--px: calc(100cqw / 240);
 		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		max-height: 25%;
+		left: 6px;
+		right: 6px;
+		bottom: 6px;
+		z-index: 5;
+		max-height: 30%;
 		box-sizing: border-box;
 		overflow-y: auto;
-		padding: 4px 8px;
-		border: 2px solid #404858;
-		border-radius: 4px;
-		background: #f8f8f8;
-		color: #202020;
-		font-size: max(11px, calc(7 * var(--px)));
-		line-height: 1.3;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border-strong) transparent;
+		padding: 7px 10px 6px;
+		border: 1px solid var(--border-strong);
+		border-radius: 9px;
+		background: color-mix(in srgb, var(--rail) 90%, transparent);
+		backdrop-filter: blur(8px);
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+		color: var(--text);
+		font-size: max(11px, calc(5.2 * var(--px)));
+		line-height: 1.35;
+	}
+	.box.focused {
+		border-color: var(--accent);
+		box-shadow:
+			0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+			0 8px 24px rgba(0, 0, 0, 0.72);
 	}
 	.box :global(.entry + .entry) {
-		margin-top: 4px;
-		padding-top: 4px;
-		border-top: 1px solid #d0d0d0;
+		margin-top: 6px;
+		padding-top: 6px;
+		border-top: 1px solid var(--rule);
 	}
 	.box :global(button) {
-		padding: 0 6px;
-		border: 1px solid #303030;
-		border-radius: 4px;
-		background: none;
-		color: inherit;
-		font: inherit;
+		min-height: 26px;
+		padding: 2px 8px;
+		border: 1px solid var(--border);
+		border-radius: 6px;
+		background: var(--surface);
+		color: var(--text);
+		font-size: 0.9em;
+		font-weight: 600;
 		cursor: pointer;
+		transition:
+			background 100ms ease,
+			border-color 100ms ease,
+			color 100ms ease;
+	}
+	.box :global(button:hover:not(:disabled)) {
+		background: var(--raised);
+		border-color: var(--border-strong);
 	}
 	.box :global(button.cursor) {
-		background: #f8e8a8;
-		outline: 2px solid #303030;
+		background: var(--accent);
+		border-color: var(--accent-tint);
+		color: var(--accent-ink);
+		outline: none;
+	}
+	.box :global(button.danger) {
+		color: var(--muted);
+	}
+	.box :global(button.danger:hover:not(:disabled)) {
+		color: var(--alert);
+		border-color: color-mix(in srgb, var(--alert) 50%, transparent);
+		background: color-mix(in srgb, var(--alert) 12%, var(--surface));
 	}
 	.hint {
-		margin: 2px 0 0;
+		margin: 4px 0 0;
 		font-family: var(--font-label);
-		font-size: 0.8em;
+		font-size: 0.72em;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
 		text-align: right;
-		opacity: 0.7;
+		color: var(--muted);
+	}
+	.box.focused .hint {
+		color: var(--accent-tint);
 	}
 </style>

@@ -15,7 +15,7 @@ import (
 func TestAdminHandlers(t *testing.T) {
 	ctx := context.Background()
 	s := pibs.New(testkit.Postgres(t))
-	_ = s.RequestAccess(ctx, "a@x.io", "A")
+	_ = s.RequestAccess(ctx, "a@x.io", "A", "")
 	h := pibs.AdminHandlers{S: s}
 	call := func(f http.HandlerFunc, email string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "/", nil)

@@ -19,50 +19,102 @@
 </script>
 
 <article class="entry">
-	<p><span class="handle">{stain.mine ? 'You' : stain.handle}</span> blacked out here · {ago(stain.at)}</p>
-	<p class="acts">
-		{#each faces as face (face)}
-			<button class="face" class:lit={stain.mine_face === face} disabled={stain.mine} aria-pressed={stain.mine_face === face} aria-label={face} onclick={pick(face)}>
-				<img src="/faces/{face}.png" alt="" />{stain.reactions[face] ?? 0}
-			</button>
-		{/each}
-		{#if stain.replay}<button onclick={() => playReplay(stain.id)}>Replay</button>{/if}
-		{#if stain.mine || admin}<button onclick={run(() => removeStain(stain.id))}>Remove</button>{/if}
-		{#if error}<span class="error" role="alert">{error}</span>{/if}
+	<p class="head">
+		<span class="dot" aria-hidden="true"></span>
+		<span class="handle">{stain.mine ? 'You' : stain.handle}</span>
+		<span class="sub">blacked out here · {ago(stain.at)}</span>
 	</p>
+	<div class="acts">
+		<div class="faces">
+			{#each faces as face (face)}
+				<button class="face" class:lit={stain.mine_face === face} disabled={stain.mine} aria-pressed={stain.mine_face === face} aria-label={face} onclick={pick(face)}>
+					<img src="/faces/{face}.png" alt="" /><span class="cnt">{stain.reactions[face] ?? 0}</span>
+				</button>
+			{/each}
+		</div>
+		<div class="ops">
+			{#if stain.replay}<button class="replay-btn" onclick={() => playReplay(stain.id)}>▶ Replay</button>{/if}
+			{#if stain.mine || admin}<button class="danger" onclick={run(() => removeStain(stain.id))}>Remove</button>{/if}
+		</div>
+		{#if error}<span class="error" role="alert">{error}</span>{/if}
+	</div>
 </article>
 
 <style>
 	p {
 		margin: 0;
 	}
+	.head {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		font-size: 0.95em;
+	}
+	.dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: #ef4452;
+		box-shadow: 0 0 6px rgb(239 68 82 / 0.7);
+		flex-shrink: 0;
+	}
 	.handle {
+		font-weight: 700;
 		text-transform: uppercase;
+		color: var(--text);
+	}
+	.sub {
+		color: var(--muted);
 	}
 	.acts {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px;
+		gap: 5px;
 		align-items: center;
-		margin-top: 2px;
+		margin-top: 5px;
+	}
+	.faces {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.ops {
+		display: flex;
+		gap: 4px;
+		margin-left: auto;
 	}
 	.face {
 		display: inline-flex;
 		align-items: center;
-		gap: 2px;
+		gap: 4px;
+		border-radius: 999px;
+		padding: 2px 7px 2px 5px;
+		background: var(--sunk);
 	}
 	.face.lit {
-		border: 2px solid var(--alert); /* the box's cursor is the outline */
+		border-color: color-mix(in srgb, var(--alert) 70%, transparent);
+		background: color-mix(in srgb, var(--alert) 18%, var(--sunk));
+		color: #fff;
 	}
 	.face img {
-		width: 1.2em;
-		height: 1.2em;
-		opacity: 0.6; /* the face dims, never the count: its text keeps full contrast */
+		width: 1.25em;
+		height: 1.25em;
+		opacity: 0.72;
 	}
-	.face.lit img {
+	.face.lit img,
+	.face:hover:not(:disabled) img {
 		opacity: 1;
+	}
+	.cnt {
+		font-variant-numeric: tabular-nums;
+		font-size: 0.92em;
+	}
+	.replay-btn {
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+		color: var(--accent-tint);
 	}
 	.error {
 		color: var(--alert);
+		font-size: 0.9em;
 	}
 </style>

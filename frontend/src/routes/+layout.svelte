@@ -5,7 +5,8 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
 	import { icons } from '#lib/icons.ts';
-	import { gameName, initials, sideName } from '#lib/names.ts';
+	import { gameName, sideName } from '#lib/names.ts';
+	import Avatar from '#lib/Avatar.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { badge } from '#lib/alerts.ts';
 	import { countdown, mapShare, seasonBanner } from '#lib/turf.ts';
@@ -161,10 +162,10 @@
 					<!-- The avatar menu: who you are, your card, settings, sign out. Esc closes it. -->
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 					<details class="me-menu" bind:this={meMenu} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
-						<summary class="avatar" aria-label="Your menu">{initials(pib.name)}</summary>
+						<summary class="avatar" aria-label="Your menu"><Avatar name={pib.name} picture={pib.picture} /></summary>
 						<div class="menu">
 							<div class="menu-head">
-								<span class="avatar">{initials(pib.name)}</span>
+								<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
 								<span><b>{pib.name}</b>{#if myCard}<small class="muted">{myCard.title} · {myCard.score}</small>{/if}</span>
 							</div>
 							<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
@@ -208,7 +209,7 @@
 				</div>
 				{#if pib}
 					<div class="me">
-						<span class="avatar">{initials(pib.name)}</span>
+						<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
 						<span><b>{pib.name}</b>{#if run}<small>{sideName[run.side]} · {gameName[run.game]}</small>{/if}</span>
 					</div>
 				{/if}

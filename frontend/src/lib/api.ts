@@ -5,6 +5,8 @@ export type Pib = {
 	id: number;
 	email: string;
 	name: string;
+	picture?: string;
+	sprite?: string;
 	role: 'pib' | 'admin';
 	defectedAt?: string;
 	/** For @mentions and name tags: 2 to 16 letters, digits or _, unique ignoring case. */
@@ -14,7 +16,7 @@ export type Pib = {
 	emailAlerts: boolean;
 };
 export type Status = { version: string; postgres: string; redis: string };
-export type AccessRequest = { email: string; name: string; createdAt: string };
+export type AccessRequest = { email: string; name: string; picture?: string; createdAt: string };
 export type Game = 'ruby' | 'sapphire' | 'emerald';
 export type Side = 'magma' | 'aqua';
 export type Run = { id: number; game: Game; side: Side; active: boolean; startedAt: string };
@@ -108,7 +110,7 @@ export type ZoneDetail = {
 };
 export type Team = {
 	side: Side;
-	roster: { pib: number; name: string; game: Game; strength: number; active: boolean; defector: boolean }[];
+	roster: { pib: number; name: string; picture?: string; game: Game; strength: number; active: boolean; defector: boolean }[];
 	strength: Record<Side, number>;
 	handicap: Record<Side, number>;
 	closed: Record<Side, boolean>;
@@ -122,6 +124,8 @@ export type ScoreRow = {
 	pib: number;
 	name: string;
 	handle: string;
+	picture?: string;
+	sprite?: string;
 	side: Side;
 	title: string;
 	grade: string;
@@ -151,7 +155,7 @@ export type RecordId = 'playtime' | 'owned' | 'catches' | 'shinies' | 'toplevel'
 export type RecordKind = { id: RecordId; name: string; low: boolean };
 /** A record as one Pib holds it: at null (rank 0) until set; rank among everyone. */
 export type PibRecord = RecordKind & { value: number; at: string | null; rank: number };
-export type RecordRow = { rank: number; pib: number; name: string; handle: string; side: Side; value: number; at: string };
+export type RecordRow = { rank: number; pib: number; name: string; handle: string; picture?: string; side: Side; value: number; at: string };
 /** One record's board: the top 50, and your row (me) when it is below them. */
 export type RecordBoard = { record: RecordKind; rows: RecordRow[]; me: RecordRow | null };
 export type HallWho = { pib: number; name: string; side: Side; points?: number };
@@ -205,6 +209,11 @@ export type DexCard = DexEntry & {
 /** /ws/live "dex_first": a Pib caught a species first on the server (sent to everyone). */
 export type DexFirst = { t: 'dex_first'; pib: number; name: string; side: Side; species: number; speciesName: string };
 export type Gender = 'brendan' | 'may';
+export type SpriteChoice = {
+	id: string;
+	name: string;
+	category: string;
+};
 /** Another Pib on your map (/ws/live "here"). */
 export type Ghost = {
 	pib: number;
@@ -212,6 +221,7 @@ export type Ghost = {
 	side: Side;
 	game: Game;
 	gender: Gender;
+	sprite?: string;
 	x: number;
 	y: number;
 	free?: boolean;
@@ -466,6 +476,7 @@ export const deleteLine = (id: number) => api<void>('DELETE', `/api/v1/chat/${id
 export const people = () => api<Person[]>('GET', '/api/v1/people');
 /** 400 malformed, 409 taken. */
 export const setHandle = (handle: string) => api<Pib>('PUT', '/api/v1/me/handle', { handle });
+export const setSprite = (sprite: string) => api<Pib>('PUT', '/api/v1/me/sprite', { sprite });
 export const mutePib = (pib: number, length: '10m' | '1h' | '24h' | '0') => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mute`, { for: length });
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
 export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>
@@ -498,8 +509,9 @@ export const noteWords = () => api<NoteWords>('GET', '/api/v1/notes/words');
 export const leaveNote = (d: NoteDraft) => api<NoteView>('POST', '/api/v1/notes', d);
 export const goodNote = (id: number) => api<void>('POST', `/api/v1/notes/${id}/good`);
 export const removeNote = (id: number) => api<void>('DELETE', `/api/v1/notes/${id}`);
-/** A game's player sprite sheet: 9 frames of 16x32 in a row, cut from the cartridge by the brain. */
-export const spriteSheet = (game: Game, gender: Gender) => `/api/v1/sprites/${game}/${gender}.png`;
+/** A game's character sprite sheet: 9 frames of 16x32 in a row, cut from the cartridge by the brain. */
+export const spriteSheet = (game: Game, id: string) => `/api/v1/sprites/${game}/${encodeURIComponent(id)}.png`;
+export const spriteChoices = (game: Game) => api<SpriteChoice[]>('GET', `/api/v1/sprites/${game}/choices`);
 
 export const react = (stain: string, face: Face) => api<void>('PUT', `/api/v1/stains/${encodeURIComponent(stain)}/reaction`, { face });
 export const unreact = (stain: string) => api<void>('DELETE', `/api/v1/stains/${encodeURIComponent(stain)}/reaction`);
@@ -545,12 +557,14 @@ export type Invasion = {
 	invaderSide: Side | '';
 	invaderGame?: Game;
 	invaderGender?: Gender;
+	invaderSprite?: string;
 	invaderParty?: Progress['party'];
 	target: number;
 	targetHandle: string;
 	targetSide: Side | '';
 	targetGame?: Game;
 	targetGender?: Gender;
+	targetSprite?: string;
 	targetParty?: Progress['party'];
 	map: string;
 	mode: 'pvp' | 'ai' | 'live' | 'ghost';

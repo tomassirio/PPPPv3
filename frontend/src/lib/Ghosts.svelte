@@ -69,7 +69,7 @@
 					<span
 						class="sprite"
 						class:flip={s.flip}
-						style:background-image="url({spriteSheet(s.g.game, s.g.gender)})"
+						style:background-image="url({spriteSheet(s.g.game, s.g.sprite || s.g.gender)})"
 						style:background-position="{(s.frame / 8) * 100}% 0"
 					></span>
 					{#if oninvade}

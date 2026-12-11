@@ -32,8 +32,8 @@ var testLimits = Limits{StainsFor: 168 * time.Hour, StainsPerPib: 2, FootprintsF
 func marked(t *testing.T) (*Marks, *inbox) {
 	b := &inbox{got: map[int64][]any{}}
 	g := New(b.send, nil)
-	g.Playing(1, Who{"ANA", "magma", gen3.Ruby})
-	g.Playing(2, Who{"JO", "aqua", gen3.Emerald})
+	g.Playing(1, Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
+	g.Playing(2, Who{Handle: "JO", Side: "aqua", Game: gen3.Emerald})
 	g.move(1, route101, time.Now())
 	g.move(2, route101, time.Now())
 	s, err := NewMarks(g, testkit.Redis(t), t.TempDir(), testLimits)

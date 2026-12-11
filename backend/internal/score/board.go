@@ -40,6 +40,8 @@ type Row struct {
 	Pib         int64     `json:"pib"`
 	Name        string    `json:"name"`
 	Handle      string    `json:"handle"`
+	Picture     string    `json:"picture,omitempty"`
+	Sprite      string    `json:"sprite,omitempty"`
 	Side        runs.Side `json:"side"`
 	Title       string    `json:"title"` // with the side: "Magma Ace Trainer"
 	Grade       string    `json:"grade"`
@@ -86,9 +88,9 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 	if err != nil {
 		return nil, nil, err
 	}
-	names := map[int64][2]string{}
+	names := map[int64][4]string{}
 	for _, p := range all {
-		names[p.ID] = [2]string{p.Name, p.Handle}
+		names[p.ID] = [4]string{p.Name, p.Handle, p.Picture, p.Sprite}
 	}
 	turf := map[int64]float64{}
 	if s.TurfOf != nil {
@@ -115,7 +117,7 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 			&c.Parts.Side, &c.Parts.Rarities, &c.HallOfFame, &r.Points, &r.Week); err != nil {
 			return nil, nil, err
 		}
-		r.Name, r.Handle = names[r.Pib][0], names[r.Pib][1]
+		r.Name, r.Handle, r.Picture, r.Sprite = names[r.Pib][0], names[r.Pib][1], names[r.Pib][2], names[r.Pib][3]
 		r.Title = Titled(r.Side, r.Title)
 		r.Turf = turf[r.Pib]
 		r.Party = []Mon{}

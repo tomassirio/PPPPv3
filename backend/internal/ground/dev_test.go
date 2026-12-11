@@ -10,7 +10,7 @@ import (
 func TestBots(t *testing.T) {
 	o := newOutbox()
 	s := New(o.send, nil)
-	s.Playing(1, Who{"ANA", "magma", gen3.Ruby})
+	s.Playing(1, Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
 	s.move(1, route101, time.Now())
 	if _, err := s.AddBot(Bot{Game: "gold", Gender: "may", Side: "aqua"}); err == nil {
 		t.Fatal("a bot of no Gen 3 game")

@@ -4,10 +4,11 @@
 	// the compact list with your row pinned to the bottom.
 	// The Records view (4e): one record's board at a time, your row pinned below when outside the top.
 	import { page } from '$app/state';
+	import Avatar from '#lib/Avatar.svelte';
 	import Badge from '#lib/Badge.svelte';
 	import * as brain from '#lib/api.ts';
 	import type { RecordId, ScoreSort, Side } from '#lib/api.ts';
-	import { initials, sideName } from '#lib/names.ts';
+	import { sideName } from '#lib/names.ts';
 	import { gapAbove, recordChips, recordValue, sorts, whereLine } from '#lib/score.ts';
 
 	let side = $state<Side | ''>('');
@@ -33,7 +34,7 @@
 <svelte:head><title>Scores · PPPPv3</title></svelte:head>
 
 {#snippet who(r: brain.ScoreRow, mine: boolean)}
-	<span class="avatar" aria-hidden="true">{initials(r.name)}</span>
+	<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 	<span class="who">
 		<span class="name-line"><a href="/trainer/{r.pib}"><b>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}</span>
 		<small class="title-line">{r.title} · {r.grade}</small>
@@ -90,7 +91,7 @@
 	{#snippet recRow(r: brain.RecordRow, you: boolean)}
 		<li data-side={r.side} class:you class:gold={r.rank === 1} id={you ? 'me' : undefined}>
 			<span class="num muted rank-n">{r.rank}</span>
-			<span class="avatar" aria-hidden="true">{initials(r.name)}</span>
+			<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 			<span class="who">
 				<span class="name-line"><a href="/trainer/{r.pib}"><b>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}</span>
 				<small>{sideName[r.side]} · set {day(r.at)}</small>

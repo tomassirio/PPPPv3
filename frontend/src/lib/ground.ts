@@ -5,10 +5,11 @@ import { ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from './ghosts.ts';
 import type { Ground, Here } from './api.ts';
 import type { Cam } from './screen.ts';
 
-/** The camera to draw here's ground with: the frame's on screen, while it shows here's map. The
- * layers follow it, not here.you, which comes 4 times a second and leads the picture mid-step. */
+/** The camera to draw here's ground with: the frame's on screen, while it shows here's map and no
+ * in-game menu/dialogue locks field controls. The layers follow it, not here.you, which comes 4
+ * times a second and leads the picture mid-step. */
 export const camOn = (cam: Cam | null, here: Here | null): Cam | null =>
-	cam && here && cam.group === here.you.group && cam.num === here.you.num ? cam : null;
+	cam && here && here.you.free && cam.group === here.you.group && cam.num === here.you.num ? cam : null;
 
 /** How far the picture under cam is from the map's origin, in GBA pixels: a layer drawn in map
  * pixels (tile x at ME_X + x * TILE) and shifted back by this sits on the picture. */

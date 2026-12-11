@@ -18,6 +18,10 @@ const FramePeriod = time.Second * 280896 / (1 << 24)
 // FastFrames is how many frames a tick runs in fast mode (the cap).
 const FastFrames = 4
 
+// LinkFastFrames is how many frames run per 60 Hz tick while linked over SIO_MULTI (2× speed).
+// Master and Slaves stay in 1:1 frame lockstep and only emit video/audio on the final frame of each tick.
+const LinkFastFrames = 2
+
 const fastBit = 1 << 15
 
 // split separates the GBA keys from the fast flag, so the game never sees bit 15.
@@ -81,6 +85,7 @@ func Run(conn io.ReadWriteCloser) error {
 	var linkSeq uint32
 	var linkWaiting bool // master waiting for LinkDone, or slave waiting for LinkDone after LinkSlaveReply
 	var slaveFrameEmitted bool
+	var slaveLinkFrames int
 	defer func() {
 		if cable != nil {
 			cable.Detach()
@@ -111,6 +116,16 @@ func Run(conn io.ReadWriteCloser) error {
 			}
 			return err
 		}
+		return nil
+	}
+	finishFrame := func(cam []byte, emit bool) error {
+		if emit {
+			return emitFrame(cam)
+		}
+		if frames++; frames%ReplayEvery == 0 && !building {
+			ring.Add(core.Pixels())
+		}
+		core.Audio(audio) // drain so audio cannot pile up on skipped frames
 		return nil
 	}
 	handleCmd := func(m wire.Msg) error {
@@ -189,6 +204,7 @@ func Run(conn io.ReadWriteCloser) error {
 					linkSeq = 0
 					linkWaiting = false
 					slaveFrameEmitted = false
+					slaveLinkFrames = 0
 				}
 			}
 		case wire.LinkUnplug:
@@ -201,6 +217,7 @@ func Run(conn io.ReadWriteCloser) error {
 			}
 			linkSession = 0
 			linkWaiting = false
+			slaveLinkFrames = 0
 			slaveFrameEmitted = false
 		case wire.Reset:
 			if cable != nil {
@@ -251,7 +268,8 @@ func Run(conn io.ReadWriteCloser) error {
 					// REG_SIOMLT_SEND is updated before Master's next transfer arrives.
 					for i := 0; i < 4; i++ {
 						if cable.Step(DefaultSliceCycles) == CableFrame {
-							if err := emitFrame(camera(core, game, known)); err != nil {
+							slaveLinkFrames++
+							if err := finishFrame(camera(core, game, known), slaveLinkFrames%LinkFastFrames == 0); err != nil {
 								return err
 							}
 							slaveFrameEmitted = true
@@ -266,7 +284,8 @@ func Run(conn io.ReadWriteCloser) error {
 						cam := camera(core, game, known)
 						for cable.Step(DefaultSliceCycles) != CableFrame {
 						}
-						if err := emitFrame(cam); err != nil {
+						slaveLinkFrames++
+						if err := finishFrame(cam, slaveLinkFrames%LinkFastFrames == 0); err != nil {
 							return err
 						}
 					}
@@ -306,9 +325,10 @@ func Run(conn io.ReadWriteCloser) error {
 				// stale REG_SIOMLT_SEND words / LINK_STAT_ERROR_CHECKSUM).
 				continue
 			}
-			// Master: run in cycle slices so SIO_MULTI transfers complete mid-frame.
-			// Fast-forward is disabled while linked so all 2-4 consoles stay synchronized at 1x.
+			// Master: run LinkFastFrames per 60 Hz tick in cycle slices so SIO_MULTI transfers
+			// complete mid-frame while all 2-4 consoles stay synchronized at 2x speed.
 			cam := camera(core, game, known)
+			linkedFrames := 0
 			for !paused && cable != nil {
 				for linkWaiting && cable != nil {
 					m, ok := <-cmds
@@ -362,7 +382,8 @@ func Run(conn io.ReadWriteCloser) error {
 						}
 					}
 				case CableFrame:
-					if err := emitFrame(cam); err != nil {
+					linkedFrames++
+					if err := finishFrame(cam, linkedFrames >= LinkFastFrames); err != nil {
 						return err
 					}
 					pkt := wire.PackLinkMsg(wire.LinkPacket{
@@ -375,7 +396,10 @@ func Run(conn io.ReadWriteCloser) error {
 					if err := w.Flush(); err != nil {
 						return err
 					}
-					goto nextTick
+					if linkedFrames >= LinkFastFrames {
+						goto nextTick
+					}
+					cam = camera(core, game, known)
 				}
 			}
 		nextTick:

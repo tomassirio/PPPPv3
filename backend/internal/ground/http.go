@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 )
 
@@ -24,21 +26,32 @@ type Handlers struct {
 	SideOf func(ctx context.Context, pib int64) string
 }
 
-// Sprite serves a ghost's sheet: path values "game" (ruby, sapphire, emerald) and "sheet"
-// (brendan.png or may.png).
+// SpriteChoices serves the selectable character sprites for path value "game".
+func (h Handlers) SpriteChoices(w http.ResponseWriter, r *http.Request) {
+	game := gen3.Game(r.PathValue("game"))
+	if game != gen3.Ruby && game != gen3.Sapphire && game != gen3.Emerald {
+		web.Error(w, http.StatusNotFound, "unknown game")
+		return
+	}
+	web.JSON(w, http.StatusOK, gen3.SpritesFor(game))
+}
+
+// Sprite serves a character's walking sheet: path values "game" (ruby, sapphire, emerald) and
+// "sheet" (<sprite-id>.png, e.g. brendan.png, may.png, steven.png).
 func (h Handlers) Sprite(w http.ResponseWriter, r *http.Request) {
-	gender, ok := map[string]uint8{"brendan.png": 0, "may.png": 1}[r.PathValue("sheet")]
-	if !ok {
+	id, ok := strings.CutSuffix(r.PathValue("sheet"), ".png")
+	game := gen3.Game(r.PathValue("game"))
+	if !ok || id == "" || !gen3.ValidSprite(game, id) {
 		web.Error(w, http.StatusNotFound, "no such sprite")
 		return
 	}
-	b, err := h.S.Sheet(r.Context(), carts.Game(r.PathValue("game")), gender)
+	b, err := h.S.SheetByID(r.Context(), carts.Game(game), id)
 	if errors.Is(err, ErrNoSheet) {
 		web.Error(w, http.StatusNotFound, err.Error())
 		return
 	}
 	if err != nil {
-		slog.Error("sprite sheet", "game", r.PathValue("game"), "err", err)
+		slog.Error("sprite sheet", "game", game, "sprite", id, "err", err)
 		web.Error(w, http.StatusInternalServerError, "something went wrong")
 		return
 	}

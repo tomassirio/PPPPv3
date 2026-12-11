@@ -25,6 +25,7 @@ type Who struct {
 	Handle string
 	Side   string // "magma" or "aqua"
 	Game   gen3.Game
+	Sprite string // custom sprite id, "" for default brendan/may
 }
 
 // Ghost is another Pib on your map.
@@ -33,7 +34,8 @@ type Ghost struct {
 	Handle        string    `json:"handle"`
 	Side          string    `json:"side"`
 	Game          gen3.Game `json:"game"`
-	Gender        string    `json:"gender"` // "brendan" or "may": the sprite sheet
+	Gender        string    `json:"gender"`           // "brendan" or "may": the fallback sprite sheet
+	Sprite        string    `json:"sprite,omitempty"` // custom sprite sheet id, when chosen
 	X             int16     `json:"x"`
 	Y             int16     `json:"y"`
 	Free          bool      `json:"free"`
@@ -104,6 +106,21 @@ func (s *Service) Playing(pib int64, w Who) {
 	if sp, on := s.at[pib]; had && on && old != w { // a new side or handle shows without waiting for a step
 		s.push(sp.key)
 		s.Entered(pib, sp.key) // a new side reads other team notes
+	}
+}
+
+// SetSprite updates a playing Pib's ghost sprite and pushes their current map if they are on one.
+func (s *Service) SetSprite(pib int64, sprite string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, ok := s.who[pib]
+	if !ok || w.Sprite == sprite {
+		return
+	}
+	w.Sprite = sprite
+	s.who[pib] = w
+	if sp, on := s.at[pib]; on && sp.key != "" {
+		s.push(sp.key)
 	}
 }
 
@@ -241,7 +258,7 @@ func (s *Service) here(pib int64) Here {
 				cd = until.UTC().Format(time.RFC3339)
 			}
 		}
-		h.Pibs = append(h.Pibs, Ghost{p, who.Handle, who.Side, who.Game, gender, sp.w.X, sp.w.Y, sp.w.Free, cd})
+		h.Pibs = append(h.Pibs, Ghost{p, who.Handle, who.Side, who.Game, gender, who.Sprite, sp.w.X, sp.w.Y, sp.w.Free, cd})
 	}
 	slices.SortFunc(h.Pibs, func(a, b Ghost) int { return cmp.Compare(a.Pib, b.Pib) })
 	return h

@@ -86,7 +86,7 @@ func (f *Fleet) InjectInvasion(pib int64, spec InvasionSpec) error {
 
 // InjectPvPBattle transitions pib's idle overworld console directly into a real 2-player
 // BATTLE_TYPE_LINK PvP battle (CB2_InitBattle) over its active SIO_MULTI link cable.
-func (f *Fleet) InjectPvPBattle(pib int64, players []gen3.LinkPlayerIdentity) error {
+func (f *Fleet) InjectPvPBattle(pib int64, localSlot uint16, foeSprite string, players []gen3.LinkPlayerIdentity) error {
 	f.mu.Lock()
 	c := f.consoles[pib]
 	f.mu.Unlock()
@@ -103,9 +103,12 @@ func (f *Fleet) InjectPvPBattle(pib int64, players []gen3.LinkPlayerIdentity) er
 		if !ok || !w.OW || !w.Free {
 			return
 		}
-		ws, ok := gen3.PvPBattleWrites(r.Game, c.peek, players...)
+		ws, ok := gen3.PvPBattleWrites(r.Game, c.peek, localSlot, players...)
 		if !ok {
 			return
+		}
+		if oppWrites := gen3.PvPOpponentSpriteWrites(r, foeSprite); len(oppWrites) > 0 {
+			ws = append(oppWrites, ws...)
 		}
 		c.poke(ws)
 		last := ws[len(ws)-1]

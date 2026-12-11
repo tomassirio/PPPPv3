@@ -61,7 +61,7 @@ func TestMapInvasionGuardsAndAccept(t *testing.T) {
 	nextMode := "ai"
 	s := New(Deps{
 		Standing: func(p int64) (Spot, bool) { sp, ok := spots[p]; return sp, ok },
-		StartInvasion: func(invader, target int64, _, _ string) (string, error) {
+		StartInvasion: func(invader, target int64, _, _, _, _ string) (string, error) {
 			battled = append(battled, [2]int64{invader, target})
 			return nextMode, nil
 		},
@@ -157,7 +157,7 @@ func TestObserveWhereAwardsInvasionWinner(t *testing.T) {
 	var unplugged []int64
 	s := New(Deps{
 		Standing:      func(p int64) (Spot, bool) { sp, ok := spots[p]; return sp, ok },
-		StartInvasion: func(invader, target int64, _, _ string) (string, error) { return "pvp", nil },
+		StartInvasion: func(invader, target int64, _, _, _, _ string) (string, error) { return "pvp", nil },
 		LinkStopPib:   func(pib int64) { unplugged = append(unplugged, pib) },
 		AwardInvasion: func(winnerPib int64, _ gen3.Game, _, _ int8, _ Invasion) {
 			winners = append(winners, winnerPib)

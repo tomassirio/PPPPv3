@@ -34,6 +34,7 @@ test('a tile stays on the picture through a step', () => {
 test('the camera counts on here\'s map only', () => {
 	const here = { t: 'here', map: 'MAP_A', you: { x: 10, y: 20, ow: true, free: true, group: 0, num: 9 }, pibs: [] } as Here;
 	assert.equal(camOn(still, here), still);
+	assert.equal(camOn(still, { ...here, you: { ...here.you, free: false } }), null); // start menu or dialogue open
 	assert.equal(camOn({ ...still, num: 10 }, here), null); // crossed into the next map: here has not caught up
 	assert.equal(camOn(still, null), null);
 	assert.equal(camOn(null, here), null); // off the overworld

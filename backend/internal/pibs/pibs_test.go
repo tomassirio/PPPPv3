@@ -39,22 +39,31 @@ func TestAccessRequestApproveAndDeny(t *testing.T) {
 		t.Fatalf("unknown email: %v", err)
 	}
 	for _, e := range []string{"New@x.io", "new@x.io", "no@x.io"} { // a repeat is not an error
-		if err := s.RequestAccess(ctx, e, "N"); err != nil {
+		if err := s.RequestAccess(ctx, e, "N", "https://lh3.googleusercontent.com/pic"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	reqs, err := s.PendingRequests(ctx)
-	if err != nil || len(reqs) != 2 {
+	if err != nil || len(reqs) != 2 || reqs[0].Picture != "https://lh3.googleusercontent.com/pic" {
 		t.Fatalf("pending = %+v %v", reqs, err)
 	}
 	p, err := s.Approve(ctx, "new@x.io")
-	if err != nil || p.Email != "new@x.io" || p.Role != pibs.RolePib {
+	if err != nil || p.Email != "new@x.io" || p.Role != pibs.RolePib || p.Picture != "https://lh3.googleusercontent.com/pic" {
 		t.Fatalf("approve: %+v %v", p, err)
+	}
+	if p, err := s.SetSprite(ctx, p.ID, "steven"); err != nil || p.Sprite != "steven" {
+		t.Fatalf("set sprite: %+v %v", p, err)
+	}
+	if err := s.SetPicture(ctx, p.ID, "https://lh3.googleusercontent.com/pic2"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.ByID(ctx, p.ID); got.Picture != "https://lh3.googleusercontent.com/pic2" {
+		t.Fatalf("picture = %q", got.Picture)
 	}
 	if err := s.Deny(ctx, "no@x.io"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RequestAccess(ctx, "no@x.io", "N"); err != nil { // denied stays denied, silently
+	if err := s.RequestAccess(ctx, "no@x.io", "N", ""); err != nil { // denied stays denied, silently
 		t.Fatal(err)
 	}
 	if reqs, _ := s.PendingRequests(ctx); len(reqs) != 0 {

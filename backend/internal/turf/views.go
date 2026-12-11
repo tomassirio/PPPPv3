@@ -82,6 +82,7 @@ type ZonePage struct {
 type Member struct {
 	Pib      int64   `json:"pib"`
 	Name     string  `json:"name"`
+	Picture  string  `json:"picture,omitempty"`
 	Game     string  `json:"game"`
 	Strength float64 `json:"strength"`
 	Active   bool    `json:"active"`
@@ -329,7 +330,7 @@ func (s *Service) Team(ctx context.Context, mine runs.Side) (Team, error) {
 		if err != nil {
 			return Team{}, fmt.Errorf("team: %w", err)
 		}
-		t.Roster = append(t.Roster, Member{Pib: m.Pib, Name: p.Name, Game: m.Game, Strength: round1(m.Strength),
+		t.Roster = append(t.Roster, Member{Pib: m.Pib, Name: p.Name, Picture: p.Picture, Game: m.Game, Strength: round1(m.Strength),
 			Active: m.Active, Defector: p.DefectedAt != nil})
 	}
 	slices.SortFunc(t.Roster, func(a, b Member) int { return cmp.Compare(b.Strength, a.Strength) })

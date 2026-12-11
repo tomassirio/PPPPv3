@@ -20,15 +20,17 @@ const (
 )
 
 type Mon struct {
-	Personality uint32 `json:"personality"`
-	Species     uint16 `json:"species"` // internal index, not the national dex number
-	Dex         uint16 `json:"dex"`     // National Dex number (NationalDex(Species)); 0 for none
-	Level       uint8  `json:"level"`
-	HP          uint16 `json:"hp"`
-	MaxHP       uint16 `json:"maxHp"`
-	Egg         bool   `json:"egg"`
-	Shiny       bool   `json:"shiny,omitempty"`
-	Ribbons     uint16 `json:"ribbons,omitempty"` // contest ranks, 3 bits each: Cool, Beauty, Cute, Smart, Tough
+	Personality uint32    `json:"personality"`
+	Species     uint16    `json:"species"` // internal index, not the national dex number
+	Dex         uint16    `json:"dex"`     // National Dex number (NationalDex(Species)); 0 for none
+	Level       uint8     `json:"level"`
+	HP          uint16    `json:"hp"`
+	MaxHP       uint16    `json:"maxHp"`
+	Egg         bool      `json:"egg"`
+	Shiny       bool      `json:"shiny,omitempty"`
+	Ribbons     uint16    `json:"ribbons,omitempty"` // contest ranks, 3 bits each: Cool, Beauty, Cute, Smart, Tough
+	HeldItem    uint16    `json:"heldItem,omitempty"`
+	Moves       [4]uint16 `json:"moves,omitempty"`
 }
 
 // Rank is the Pokémon's contest rank in category c (0 Cool .. 4 Tough): 0 none, 1 Normal .. 4

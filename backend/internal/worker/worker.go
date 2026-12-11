@@ -62,6 +62,8 @@ type Fleet struct {
 	// OnStill, if set, gets a console's screen as a PNG once its last viewer has left: what watchers
 	// see while nobody plays it. It must not block for long.
 	OnStill func(pib int64, png []byte)
+	// OnLinkMsg, if set, gets a GBA SIO_MULTI network cable message from a linked console.
+	OnLinkMsg func(pib int64, payload []byte)
 
 	dataDir, self string
 	mu            sync.Mutex
@@ -453,6 +455,10 @@ func (c *console) run() error {
 			if c.f.OnStill != nil && len(p) > 0 {
 				go c.f.OnStill(c.cart.PibID, p)
 			}
+		case wire.LinkMsg:
+			if c.f.OnLinkMsg != nil && len(p) > 0 {
+				c.f.OnLinkMsg(c.cart.PibID, p)
+			}
 		}
 	}
 }
@@ -481,6 +487,26 @@ func (c *console) lifecycle() {
 			c.park()
 			return
 		}
+	}
+}
+
+// SendLink forwards a LinkPlug, LinkUnplug, or LinkMsg to pib's running console process.
+func (f *Fleet) SendLink(pib int64, k wire.Kind, payload []byte) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c != nil {
+		c.send(k, payload)
+	}
+}
+
+// SendPoke writes raw wire.Poke operations directly to pib's running console process.
+func (f *Fleet) SendPoke(pib int64, payload []byte) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c != nil {
+		c.send(wire.Poke, payload)
 	}
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
+	"github.com/tomassirio/PPPPv3/backend/internal/link"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/live"
@@ -201,6 +202,75 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
 	}
 
+	linkSvc := link.New(link.Deps{
+		LinkStart:        consoles.LinkStart,
+		LinkStop:         consoles.LinkStop,
+		LinkStopPib:      consoles.LinkStopPib,
+		StartInvasion:    consoles.StartInvasionBattle,
+		OnCooldownChange: groundSvc.RefreshAll,
+		Profile: func(pib int64) (gen3.Game, string, []gen3.Mon) {
+			gender := groundSvc.GenderOf(pib)
+			r, err := runsSvc.Current(ctx, pib)
+			if err != nil {
+				return "", gender, nil
+			}
+			var party []gen3.Mon
+			if p, err := feedSvc.Progress(ctx, r.ID); err == nil {
+				party = p.Party
+			}
+			return gen3.Game(r.Game), gender, party
+		},
+		AwardInvasion: func(winnerPib int64, game gen3.Game, group, num int8, inv link.Invasion) {
+			go func() {
+				wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				e, err := turfSvc.AwardInvasion(wctx, winnerPib, game, group, num, inv.Mode)
+				if err != nil {
+					slog.Error("invasion points not recorded", "winner", winnerPib, "err", err)
+					return
+				}
+				if e.Points > 0 {
+					consoles.Notify(winnerPib, fmt.Sprintf("+%.1f %s · Invasion victory!", e.Points, e.ZoneName))
+				}
+			}()
+		},
+		Standing: func(pib int64) (link.Spot, bool) {
+			sp, ok := groundSvc.Standing(pib)
+			if !ok {
+				return link.Spot{}, false
+			}
+			return link.Spot{Map: sp.Map, Group: sp.Group, Num: sp.Num, X: sp.X, Y: sp.Y, Handle: sp.Who.Handle, Side: sp.Who.Side, Game: sp.Who.Game}, true
+		},
+		Locate: func(pib int64) (link.Spot, bool, bool) {
+			sp, free, ok := groundSvc.Locate(pib)
+			if !ok {
+				return link.Spot{}, false, false
+			}
+			return link.Spot{Map: sp.Map, Group: sp.Group, Num: sp.Num, X: sp.X, Y: sp.Y, Handle: sp.Who.Handle, Side: sp.Who.Side, Game: sp.Who.Game}, free, true
+		},
+		Send:      hub.Send,
+		Broadcast: hub.Broadcast,
+		Handle: func(pib int64) string {
+			p, err := pibsSvc.ByID(ctx, pib)
+			if err != nil {
+				return ""
+			}
+			return p.Handle
+		},
+		Side: func(pib int64) string {
+			r, err := runsSvc.Current(ctx, pib)
+			if err != nil {
+				return ""
+			}
+			return string(r.Side)
+		},
+	})
+	groundSvc.CooldownUntil = linkSvc.CooldownUntil
+	consoles.OnWhere = func(pib int64, w gen3.Where) {
+		groundSvc.Move(pib, w)
+		linkSvc.ObserveWhere(pib, w.OW, w.BattleOutcome)
+	}
+
 	mux := routes(handlers{
 		auth:   a,
 		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin, Closed: gateOf(cfg).isClosed},
@@ -225,6 +295,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			return watchSvc.May(ctx, pibOf(ctx), pib)
 		}},
 		watch: watch.Handlers{S: watchSvc, PibOf: pibOf},
+		link:  link.Handlers{S: linkSvc, PibOf: pibOf},
 		live:  hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen)),
 		chat:  chat.Handlers{S: chatSvc, Me: meOf},
 		me:    pibs.Handlers{S: pibsSvc, PibOf: pibOf},

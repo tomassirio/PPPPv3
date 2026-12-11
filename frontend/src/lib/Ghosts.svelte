@@ -9,6 +9,8 @@
 	import { camOn, camShift } from '#lib/ground.ts';
 	import { facingOf, frameOf, ME_X, ME_Y, place, SCREEN_H, SCREEN_W, TILE, type Facing, type Spot } from '#lib/ghosts.ts';
 
+	let { oninvade }: { oninvade?: (g: Ghost) => void } = $props();
+
 	type Walk = { x: number; y: number; facing: Facing; step: number; walking: boolean };
 	let walks = $state<Record<number, Walk>>({});
 	const timers = new Map<number, ReturnType<typeof setTimeout>>();
@@ -59,7 +61,7 @@
 	const shift = $derived(cam ? camShift(cam) : { x: 0, y: 0 });
 </script>
 
-<div class="ghosts" aria-hidden="true">
+<div class="ghosts">
 	<div class="world" style:translate="{left(-shift.x)} {top(-shift.y)}">
 		{#each ghosts as s (s.g.pib)}
 			{#if s.spot.on}
@@ -70,7 +72,11 @@
 						style:background-image="url({spriteSheet(s.g.game, s.g.gender)})"
 						style:background-position="{(s.frame / 8) * 100}% 0"
 					></span>
-					<span class="tag">{s.g.handle}</span>
+					{#if oninvade}
+						<button type="button" class="tag clickable" title="Invade {s.g.handle}" onclick={() => oninvade(s.g)}>{s.g.handle}</button>
+					{:else}
+						<span class="tag">{s.g.handle}</span>
+					{/if}
 				</div>
 			{/if}
 		{/each}
@@ -138,6 +144,10 @@
 		background: color-mix(in srgb, var(--accent-deep) 85%, transparent);
 		color: var(--accent-tint);
 		border-color: var(--accent);
+	}
+	.tag.clickable {
+		pointer-events: auto;
+		cursor: pointer;
 	}
 	/* Off screen within 20 tiles: the tag at the edge, an arrow pointing at them. */
 	.pin {

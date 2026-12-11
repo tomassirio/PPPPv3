@@ -5,7 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
-	import { playSocket, today as fetchToday, type Today, type Side } from '#lib/api.ts';
+	import { playSocket, today as fetchToday, type Ghost, type Today, type Side } from '#lib/api.ts';
 	import { camOf, CAM_LEN, Frames, W, H, streamBadge, type Status } from '#lib/screen.ts';
 	import { tintOf } from '#lib/tint.ts';
 	import { Speaker } from '#lib/audio.ts';
@@ -17,7 +17,7 @@
 	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
 	import { nextTitle, whereLine } from '#lib/score.ts';
-	import { direction, earnsHere, holderChip, lead, mapShare, nearestAtRisk, stoodIn } from '#lib/turf.ts';
+	import { direction, earnsHere, holderChip, lead, mapShare, nearestAtRisk, sourceReason, stoodIn } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { onTile } from '#lib/ground.ts';
@@ -32,6 +32,8 @@
 	import Chat from '#lib/Chat.svelte';
 	import Bubbles from '#lib/Bubbles.svelte';
 	import Party from '#lib/Party.svelte';
+	import LinkPanel from '#lib/LinkPanel.svelte';
+	import InvasionIntro, { type Fighter } from '#lib/InvasionIntro.svelte';
 
 	let canvas: HTMLCanvasElement;
 	let status = $state<Status>('connecting');
@@ -80,6 +82,8 @@
 	let tintColour = $state<Side>('magma'); // the last one: a fade-out keeps its colour
 	// The key legend shows by itself for the first five sessions, then behind "Keys and controls".
 	let keysOpen = $state(false);
+	let linkOpen = $state(false);
+	let linkPanel: LinkPanel | undefined = $state();
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's (the Party card)
 	// The phone strip's chat row: the newest line you can see (team, everyone, then whatever comes live).
 	let lastLine = $state<brain.Line | null>(null);
@@ -91,7 +95,7 @@
 	// The Here card: the zone you stand in, from the play socket's look message. On a map of no zone
 	// (inside a link room, the Battle Frontier) it keeps the last zone, marked off.
 	let standing = $state<{ zone: string; off: boolean } | null>(null);
-	let share = $state<{ you: number; side: number } | null>(null);
+	let share = $state<brain.Shares | null>(null);
 	const hereZone = $derived(turf && standing ? (turf.zones.find((z) => z.id === standing!.zone) ?? null) : null);
 	const atRisk = $derived(turf && run ? nearestAtRisk(turf.zones, standing?.zone ?? null, run.side) : null);
 	const loadShare = (id: string) =>
@@ -120,6 +124,7 @@
 		brain.turf().then((t) => (turf = t), () => {});
 		brain.scoreboard('', 'score').then((s) => (scores = s), () => {});
 		brain.alerts().then((a) => (activity = a.alerts), () => {});
+		if (standing) loadShare(standing.zone);
 	};
 	// Earnings ("+1.5 Route 104") go on screen as a bubble (AlertBubbles), one at a time.
 	function toast(text: string) {
@@ -150,8 +155,139 @@
 	$effect(() => {
 		if (!boxOpen) boxFocus = false; // walking off the tile closes it
 	});
+
+	// Map invasion: adjacent (Manhattan distance <= 1) opposing-team Pib.
+	// Free targets launch live PvP on both consoles; busy/offline ghosts fall back to PvAI.
+	let invadePrompt = $state<Ghost | null>(null);
+	let invading = $state(false);
+	function cooldownLeft(g: Ghost | null): number {
+		if (!g?.cooldownUntil) return 0;
+		const ms = Date.parse(g.cooldownUntil) - now;
+		return ms > 0 ? ms : 0;
+	}
+	function formatCooldown(ms: number): string {
+		const total = Math.ceil(ms / 1000);
+		const m = Math.floor(total / 60);
+		const s = total % 60;
+		if (m > 0) return `${m}m ${s.toString().padStart(2, '0')}s`;
+		return `${s}s`;
+	}
+	const invadeTarget = $derived(
+		invadePrompt ? (live.here?.pibs.find((p) => p.pib === invadePrompt!.pib) ?? invadePrompt) : null
+	);
+	const invadeCooldownMs = $derived(cooldownLeft(invadeTarget));
+	const adjacentEnemy = $derived.by(() => {
+		if (!you?.ow || !you.free || !run) return null;
+		const pibs = live.here?.pibs ?? [];
+		let best: Ghost | null = null;
+		let bestDist = 2;
+		for (const g of pibs) {
+			if (g.side === run.side) continue;
+			const d = Math.abs(g.x - you.x) + Math.abs(g.y - you.y);
+			if (d <= 1 && d < bestDist) {
+				best = g;
+				bestDist = d;
+			}
+		}
+		return best;
+	});
+	const adjacentCooldownMs = $derived(cooldownLeft(adjacentEnemy));
+	let lastInvasionId = '';
+	let inInvasionBattle = $state(false);
+	let invasionLeftOverworld = $state(false);
+	type InvasionIntroData = { invader: Fighter; target: Fighter; mode: 'pvp' | 'ai' };
+	let invasionIntro = $state<InvasionIntroData | null>(null);
+	let invasionIntroTimer: ReturnType<typeof setTimeout> | undefined;
+	function clearInvasionIntro() {
+		clearTimeout(invasionIntroTimer);
+		invasionIntroTimer = undefined;
+		invasionIntro = null;
+	}
+	function enterInvasionBattle(inv: brain.Invasion, fallbackTarget?: Ghost) {
+		const mode: 'pvp' | 'ai' = inv.mode === 'ai' ? 'ai' : 'pvp';
+		inInvasionBattle = true;
+		invasionLeftOverworld = false;
+		fast = false;
+		send('fast', false);
+		clearTimeout(invasionIntroTimer);
+		invasionIntro = {
+			mode,
+			invader: {
+				handle: inv.invaderHandle || progress?.trainer || 'Invader',
+				side: inv.invaderSide || run?.side || 'magma',
+				game: inv.invaderGame || run?.game || 'emerald',
+				gender: inv.invaderGender || 'brendan',
+				party: inv.invaderParty ?? (inv.invader === live.hello?.me.pib ? (progress?.party ?? []) : [])
+			},
+			target: {
+				handle: inv.targetHandle || fallbackTarget?.handle || 'Opponent',
+				side: inv.targetSide || fallbackTarget?.side || 'aqua',
+				game: inv.targetGame || fallbackTarget?.game || 'emerald',
+				gender: inv.targetGender || fallbackTarget?.gender || 'brendan',
+				party: inv.targetParty ?? (inv.target === live.hello?.me.pib ? (progress?.party ?? []) : [])
+			}
+		};
+		invasionIntroTimer = setTimeout(() => {
+			invasionIntro = null;
+			invasionIntroTimer = undefined;
+		}, mode === 'ai' ? 1900 : 4000);
+	}
+	$effect(() => {
+		const inv = live.invasion;
+		if (inv && inv.status === 'active' && inv.id !== lastInvasionId) {
+			lastInvasionId = inv.id;
+			enterInvasionBattle(inv);
+			if (inv.mode === 'ai') {
+				toast(`AI Ghost Battle vs ${inv.targetHandle} (player busy/offline)`);
+			} else {
+				toast(`Live PvP Invasion: ${inv.invaderHandle} vs ${inv.targetHandle}!`);
+			}
+		}
+	});
+	$effect(() => {
+		if (!inInvasionBattle) return;
+		if (you && !you.ow) {
+			invasionLeftOverworld = true;
+		} else if (invasionLeftOverworld && you?.ow) {
+			inInvasionBattle = false;
+			invasionLeftOverworld = false;
+		}
+	});
+	$effect(() => {
+		if (invadePrompt && (!adjacentEnemy || adjacentEnemy.pib !== invadePrompt.pib)) {
+			invadePrompt = null;
+		}
+	});
+	function promptInvadeGhost(g: Ghost) {
+		if (run && g.side === run.side) return toast('You can only invade players from the opposing team');
+		if (!you?.ow || !you.free) return toast('Finish your dialogue or menu first');
+		if (Math.abs(g.x - you.x) + Math.abs(g.y - you.y) > 1) return toast(`Move next to ${g.handle} (distance 1) and press A to invade`);
+		invadePrompt = g;
+	}
+	async function confirmInvade() {
+		const target = invadeTarget;
+		if (!target || invading || cooldownLeft(target) > 0) return;
+		invading = true;
+		try {
+			const inv = await brain.invadePib(target.pib);
+			invadePrompt = null;
+			lastInvasionId = inv.id;
+			enterInvasionBattle(inv, target);
+			if (inv.mode === 'ai') {
+				toast(`AI Ghost Battle vs ${target.handle} (player busy/offline)`);
+			} else {
+				toast(`Live PvP Invasion vs ${target.handle}!`);
+			}
+		} catch (e) {
+			invadePrompt = null;
+			toast(e instanceof Error ? e.message : 'Could not start invasion');
+		} finally {
+			invading = false;
+		}
+	}
+
 	const holdA = new HoldA(
-		() => !!(live.here?.you.ow && live.here.you.free),
+		() => !!(live.here?.you.ow && live.here.you.free) && !adjacentEnemy && !invadePrompt,
 		() => {
 			send('a', false); // the game sees A let go and gets no keys until the composer closes
 			composing = true;
@@ -172,7 +308,16 @@
 		// A modal over the game (the daily report, the menu) takes no game keys: the keyboard's skip
 		// it in input.ts; the pads come here.
 		if (document.querySelector('dialog:modal')) return;
+		if (invadePrompt) {
+			if (b === 'a' && invadeCooldownMs <= 0) void confirmInvade();
+			else if (b === 'b') invadePrompt = null;
+			return;
+		}
 		if (boxFocus) return void box?.button(b);
+		if (b === 'a' && adjacentEnemy) {
+			invadePrompt = adjacentEnemy;
+			return;
+		}
 		if (b === 'r' && boxOpen) return void (boxFocus = true); // R does nothing in Hoenn's overworld
 		holdA.press(b, true);
 		send(b, true);
@@ -181,6 +326,7 @@
 	// Space toggles fast mode (the console runs 4 frames a tick); it is always off on a fresh socket.
 	let fast = $state(false);
 	function setFast(on: boolean) {
+		if (on && inInvasionBattle) return;
 		fast = on;
 		speaker.start();
 		send('fast', on);
@@ -188,6 +334,9 @@
 
 	function connect() {
 		fast = false;
+		inInvasionBattle = false;
+		invasionLeftOverworld = false;
+		clearInvasionIntro();
 		const ctx = canvas.getContext('2d')!;
 		const image = ctx.createImageData(W, H);
 		const frames = new Frames();
@@ -277,7 +426,10 @@
 				closed = { title: 'Lost the connection', line: 'Check your network, then reconnect.' };
 			}
 		});
-		const stale = setInterval(() => (quiet = Date.now() - lastData), 1000);
+		const stale = setInterval(() => {
+			now = Date.now();
+			quiet = now - lastData;
+		}, 1000);
 		const poll = setInterval(() => {
 			loadProgress();
 			loadWorld();
@@ -380,6 +532,23 @@
 		};
 	}
 	let screenEl: HTMLDivElement | undefined = $state();
+	let resetting = $state(false);
+	async function resetGameboy() {
+		if (resetting) return;
+		if (!confirm('Restart your Game Boy? Any unsaved progress since your last in-game save will be lost.')) return;
+		resetting = true;
+		try {
+			await brain.resetConsole();
+			inInvasionBattle = false;
+			invasionLeftOverworld = false;
+			clearInvasionIntro();
+			toast('Game Boy restarted');
+		} catch (e) {
+			toast(e instanceof Error ? e.message : 'Could not restart Game Boy');
+		} finally {
+			resetting = false;
+		}
+	}
 	function toggleFullscreen() {
 		if (!screenEl) return;
 		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -430,8 +599,46 @@
 				<Prints />
 				<StainMarks />
 				<NoteGlows />
-				<Ghosts />
+				<Ghosts oninvade={promptInvadeGhost} />
 				<Bubbles />
+				{#if invadeTarget}
+					<div class="invade-prompt" data-side={invadeTarget.side} role="alertdialog" aria-label="Invade {invadeTarget.handle}">
+						<p class="ip-title">INVADE <b>{invadeTarget.handle}</b>?</p>
+						<p class="ip-mode">
+							{#if invadeCooldownMs > 0}
+								ON COOLDOWN — available in {formatCooldown(invadeCooldownMs)}
+							{:else if invadeTarget.free === false}
+								AI GHOST BATTLE — player is busy/offline
+							{:else}
+								LIVE PvP BATTLE — real player
+							{/if}
+						</p>
+						<div class="ip-actions">
+							<button type="button" class="ip-go" disabled={invading || invadeCooldownMs > 0} onclick={confirmInvade}>
+								{#if invadeCooldownMs > 0}
+									COOLDOWN ({formatCooldown(invadeCooldownMs)})
+								{:else}
+									[A] {invading ? 'STARTING…' : 'INVADE'}
+								{/if}
+							</button>
+							<button type="button" class="ip-cancel" disabled={invading} onclick={() => (invadePrompt = null)}>[B] CANCEL</button>
+						</div>
+					</div>
+				{:else if adjacentEnemy && !composing && !boxFocus}
+					<button
+						type="button"
+						class="invade-hint"
+						class:cooldown={adjacentCooldownMs > 0}
+						data-side={adjacentEnemy.side}
+						onclick={() => (invadePrompt = adjacentEnemy)}
+					>
+						{#if adjacentCooldownMs > 0}
+							{adjacentEnemy.handle} · COOLDOWN ({formatCooldown(adjacentCooldownMs)})
+						{:else}
+							[A] INVADE {adjacentEnemy.handle} ({adjacentEnemy.free === false ? 'AI GHOST' : 'LIVE PvP'})
+						{/if}
+					</button>
+				{/if}
 				{#if boxOpen}
 					<GroundBox bind:this={box} bind:focused={boxFocus}>
 						{#each notesHere as n (n.id)}<NoteEntry note={n} {admin} />{/each}
@@ -439,8 +646,11 @@
 					</GroundBox>
 				{/if}
 				{#if composing}<Composer bind:this={composer} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
-				{#if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
+				{#if fast && !inInvasionBattle}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
 				{#if giftsLine}<p class="gifts-waiting" role="status">{giftsLine}</p>{/if}
+				{#if invasionIntro}
+					<InvasionIntro invader={invasionIntro.invader} target={invasionIntro.target} mode={invasionIntro.mode} />
+				{/if}
 				{#if status !== 'playing'}
 					<div class="overlay">
 						{#if status === 'connecting'}<p class="t">Turning it on…</p>
@@ -455,14 +665,28 @@
 			</div>
 
 			<div class="monitor-bar">
-				<button type="button" class="m-btn" class:on={fast} aria-pressed={fast} onclick={() => setFast(!fast)}>▶▶ 4× Fast</button>
+				<button
+					type="button"
+					class="m-btn"
+					class:on={fast}
+					class:blurred={inInvasionBattle}
+					disabled={inInvasionBattle}
+					aria-pressed={fast}
+					onclick={() => setFast(!fast)}
+				>▶▶ 4× Fast</button>
 				<button type="button" class="m-btn" class:on={!prefs.muted} aria-label={prefs.muted ? 'Sound off' : 'Sound on'} onclick={toggleMute}>
 					{prefs.muted ? 'Muted' : 'Sound'}
 				</button>
 				<button type="button" class="m-btn" onclick={toggleFullscreen}>Fullscreen</button>
+				<button type="button" class="m-btn" class:on={linkOpen} onclick={() => (linkOpen = true)}>Cable Club</button>
+				<button type="button" class="m-btn" disabled={resetting || status !== 'playing'} onclick={resetGameboy}>
+					{resetting ? 'Restarting…' : 'Restart'}
+				</button>
 				<span class="grow"></span>
 				<button type="button" class="m-btn" aria-expanded={keysOpen} aria-controls="play-keys" onclick={() => (keysOpen = !keysOpen)}>? Keys and controls</button>
 			</div>
+
+			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} ontoast={toast} />
 
 			<!-- Phones: one row for where you are, who is near and today's turf (the cards are gone). -->
 			<div class="info-row">
@@ -576,7 +800,15 @@
 			<button type="button" class="x-chat" aria-label="Chat{chatUnread ? `, ${chatUnread} unread` : ''}" onclick={openChat}>
 				{@render icon(icons.chat)}<span class="x-label">Chat</span>{#if chatUnread}<b class="count">{countBadge(chatUnread)}</b>{/if}
 			</button>
-			<button type="button" class="x-fast" aria-label="Fast forward" aria-pressed={fast} onclick={() => setFast(!fast)}>
+			<button
+				type="button"
+				class="x-fast"
+				class:blurred={inInvasionBattle}
+				disabled={inInvasionBattle}
+				aria-label="Fast forward"
+				aria-pressed={fast}
+				onclick={() => setFast(!fast)}
+			>
 				{@render icon(icons.fast)}<span class="x-label">FAST</span><small>4×</small>
 			</button>
 		</div>
@@ -612,6 +844,17 @@
 					<span>Your share today</span>
 					<span class="num">{#if share}<b>{share.you}</b> <span class="muted">of {share.side}</span>{:else}…{/if}</span>
 				</div>
+				<div class="here-row">
+					<span>Your points this season</span>
+					<span class="num">{#if share}<b>{share.seasonYou}</b>{:else}…{/if}</span>
+				</div>
+				{#if share?.seasonBreakdown?.length}
+					<ul class="season-breakdown">
+						{#each share.seasonBreakdown as b (b.source)}
+							<li><span>{sourceReason(b.source, b.count)}</span><b class="num">+{b.points}</b></li>
+						{/each}
+					</ul>
+				{/if}
 				<ul class="earns">
 					{#each earns.lines as e (e.label)}
 						<li><span>{#if e.badge}<Badge n={e.badge} size={16} /> {/if}{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>
@@ -883,6 +1126,14 @@
 		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 		background: color-mix(in srgb, var(--accent) 18%, var(--panel));
 	}
+	.m-btn.blurred,
+	.x-fast.blurred {
+		filter: blur(2.5px);
+		opacity: 0.45;
+		pointer-events: none;
+		cursor: not-allowed;
+		transition: filter 0.2s ease, opacity 0.2s ease;
+	}
 	.keybar {
 		width: 100%;
 		display: flex;
@@ -918,6 +1169,89 @@
 		display: grid;
 		place-items: center;
 		background: #000;
+	}
+	.invade-hint {
+		position: absolute;
+		left: 50%;
+		bottom: 8px;
+		translate: -50% 0;
+		z-index: 6;
+		padding: 5px 12px;
+		border-radius: 999px;
+		border: 1.5px solid var(--accent);
+		background: color-mix(in srgb, var(--accent-deep) 92%, #000);
+		color: var(--accent-tint);
+		font-family: var(--font-label);
+		font-size: 0.72rem;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		cursor: pointer;
+		box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+	}
+	.invade-hint.cooldown {
+		border-color: var(--border-strong);
+		background: rgba(15, 20, 30, 0.88);
+		color: var(--muted);
+	}
+	.ip-go:disabled {
+		opacity: 0.48;
+		cursor: not-allowed;
+	}
+	.invade-prompt {
+		position: absolute;
+		left: 50%;
+		bottom: 10px;
+		translate: -50% 0;
+		z-index: 7;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		padding: 10px 16px;
+		border-radius: 10px;
+		border: 2px solid var(--accent);
+		background: color-mix(in srgb, var(--panel) 94%, #000);
+		color: var(--text);
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+		min-width: 210px;
+	}
+	.ip-title {
+		margin: 0;
+		font-family: var(--font-label);
+		font-size: 0.8rem;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+	.ip-mode {
+		margin: 0;
+		font-family: var(--font-label);
+		font-size: 0.68rem;
+		letter-spacing: 0.03em;
+		color: var(--accent-tint);
+		opacity: 0.9;
+	}
+	.ip-actions {
+		display: flex;
+		gap: 8px;
+	}
+	.ip-go,
+	.ip-cancel {
+		padding: 5px 10px;
+		border-radius: 6px;
+		font-family: var(--font-label);
+		font-size: 0.7rem;
+		font-weight: 700;
+		cursor: pointer;
+		border: 1px solid var(--border);
+	}
+	.ip-go {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: #fff;
+	}
+	.ip-cancel {
+		background: var(--sunk);
+		color: var(--text-2);
 	}
 	.screen:fullscreen canvas {
 		width: min(100vw, 150vh);
@@ -1054,7 +1388,7 @@
 		font-size: 0.8rem;
 		color: var(--text-2);
 	}
-	.here-card.off :is(.here-name, .split-nums span, .here-row, .here-row b, .earns li, .earns b) {
+	.here-card.off :is(.here-name, .split-nums span, .here-row, .here-row b, .season-breakdown li, .season-breakdown b, .earns li, .earns b) {
 		color: var(--muted);
 	}
 	.here-card.off .split-bar {
@@ -1134,6 +1468,27 @@
 	.here-row b,
 	.earns b {
 		color: var(--text);
+	}
+	.season-breakdown {
+		list-style: none;
+		margin: -4px 0 2px;
+		padding: 6px 8px;
+		border-radius: 6px;
+		background: var(--sunk);
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.season-breakdown li {
+		display: flex;
+		justify-content: space-between;
+		gap: 8px;
+		font-size: 0.78rem;
+		color: var(--text-2);
+	}
+	.season-breakdown b {
+		color: var(--text);
+		font-weight: 600;
 	}
 	.earns {
 		list-style: none;

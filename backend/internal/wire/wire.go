@@ -12,22 +12,26 @@ import (
 type Kind byte
 
 const (
-	Boot      Kind = 'B' // brain → console: the patched ROM; then Path, then State (empty: start fresh)
-	Path      Kind = 'P' // brain → console: where the .sav lives (mGBA writes it as the game saves)
-	State     Kind = 'S' // brain → console: the state to boot from; console → brain: the asked state
-	SaveState Kind = 's' // brain → console: answer with a State
-	Keys      Kind = 'K' // brain → console: the held buttons, 2 bytes little-endian (GBA key bits)
-	KeyFrame  Kind = 'k' // brain → console: encode the next frame against black
-	Pause     Kind = 'p' // brain → console: stop running frames (commands still answered)
-	Resume    Kind = 'r' // brain → console: run again
-	Peek      Kind = 'Q' // brain → console: copy memory: address, length (two u32 LE)
-	Peeked    Kind = 'q' // console → brain: that Peek's 8 bytes, then the bytes it asked for
-	Poke      Kind = 'M' // worker → console: write memory: [address u32 LE][length u32 LE][bytes], repeated; applied between two frames, no answer
-	Ready     Kind = 'R' // console → brain: booted, frames follow
-	Video     Kind = 'V' // console → brain: an encoded frame
-	Audio     Kind = 'A' // console → brain: s16le mono samples
-	Replay    Kind = 'Y' // worker → console: answer with the last 5 s as a GIF; console → worker → brain: that GIF (empty: none)
-	Still     Kind = 'I' // worker → console: answer with the screen as a PNG; console → worker → brain: that PNG (the watchers' offline tile)
+	Boot       Kind = 'B' // brain → console: the patched ROM; then Path, then State (empty: start fresh)
+	Path       Kind = 'P' // brain → console: where the .sav lives (mGBA writes it as the game saves)
+	State      Kind = 'S' // brain → console: the state to boot from; console → brain: the asked state
+	SaveState  Kind = 's' // brain → console: answer with a State
+	Keys       Kind = 'K' // brain → console: the held buttons, 2 bytes little-endian (GBA key bits)
+	KeyFrame   Kind = 'k' // brain → console: encode the next frame against black
+	Pause      Kind = 'p' // brain → console: stop running frames (commands still answered)
+	Resume     Kind = 'r' // brain → console: run again
+	Peek       Kind = 'Q' // brain → console: copy memory: address, length (two u32 LE)
+	Peeked     Kind = 'q' // console → brain: that Peek's 8 bytes, then the bytes it asked for
+	Poke       Kind = 'M' // worker → console: write memory: [address u32 LE][length u32 LE][bytes], repeated; applied between two frames, no answer
+	Ready      Kind = 'R' // console → brain: booted, frames follow
+	Video      Kind = 'V' // console → brain: an encoded frame
+	Audio      Kind = 'A' // console → brain: s16le mono samples
+	Replay     Kind = 'Y' // worker → console: answer with the last 5 s as a GIF; console → worker → brain: that GIF (empty: none)
+	Still      Kind = 'I' // worker → console: answer with the screen as a PNG; console → worker → brain: that PNG (the watchers' offline tile)
+	LinkPlug   Kind = 'C' // brain → worker → console: [sessionID u64 LE][slot u8][players u8] (10 B)
+	LinkUnplug Kind = 'c' // brain → worker → console: detach network link cable (empty payload)
+	LinkMsg    Kind = 'N' // bidirectional: [op u8][sessionID u64 LE][seq u32 LE][w0..w3 u16 LE] (21 B)
+	Reset      Kind = 'O' // brain → worker → console: power-cycle GBA (c->reset), keeping .sav intact
 
 	// Link only (brain ⇄ worker), next to KeyFrame, Video and Audio:
 	Watch      Kind = 'W' // brain → worker: the cart (JSON, ROM included); the brain has a viewer

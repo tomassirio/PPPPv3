@@ -90,8 +90,16 @@ export type Turf = {
 export type Earning = { id: number; zone: string; pib: number; name: string; side: Side; source: string; points: number; at: string };
 /** Your week for your side: points added, zone ids you helped tip, points per day from the week's start. */
 export type YourWeek = { added: number; tipped: string[]; days: number[] };
-/** Your and your side's points in a zone since the tick and this week. */
-export type Shares = { you: number; side: number; weekYou: number; weekSide: number };
+export type SourceShare = { source: string; count: number; points: number };
+/** Your and your side's points in a zone since the tick, this week, and this season. */
+export type Shares = {
+	you: number;
+	side: number;
+	weekYou: number;
+	weekSide: number;
+	seasonYou: number;
+	seasonBreakdown?: SourceShare[];
+};
 export type ZoneDetail = {
 	zone: Zone;
 	days: { tick: string; share: number; holder: Side | null }[];
@@ -198,7 +206,17 @@ export type DexCard = DexEntry & {
 export type DexFirst = { t: 'dex_first'; pib: number; name: string; side: Side; species: number; speciesName: string };
 export type Gender = 'brendan' | 'may';
 /** Another Pib on your map (/ws/live "here"). */
-export type Ghost = { pib: number; handle: string; side: Side; game: Game; gender: Gender; x: number; y: number };
+export type Ghost = {
+	pib: number;
+	handle: string;
+	side: Side;
+	game: Game;
+	gender: Gender;
+	x: number;
+	y: number;
+	free?: boolean;
+	cooldownUntil?: string;
+};
 /** Who is on your map: map is "" on a map with no key (a link room), where nobody shows. */
 export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean; group: number; num: number }; pibs: Ghost[] };
 /** The live socket's first message. Later plans add unread alerts. */
@@ -456,6 +474,8 @@ export const cartridges = () => api<Cartridge[]>('GET', '/api/v1/admin/cartridge
 export const uploadCartridge = (rom: File) => api<Cartridge>('POST', '/api/v1/admin/cartridges', rom);
 export const consoles = () => api<Console[]>('GET', '/api/v1/admin/consoles');
 export const restartConsole = (pib: number) => api<void>('POST', `/api/v1/admin/consoles/${pib}/restart`);
+/** Power-cycles the signed-in user's own Game Boy (keeps the .sav battery save intact). */
+export const resetConsole = () => api<void>('POST', '/api/v1/console/reset');
 /** States of the Pib's current run, newest first (the newest is what boots). */
 export const snapshots = (pib: number) => api<Snapshot[]>('GET', `/api/v1/admin/consoles/${pib}/snapshots`);
 /** Ends the Pib's console and boots it next from this state. */
@@ -512,3 +532,43 @@ export const watchLast = (pib: number, n = 0) => `/api/v1/watch/${pib}/last.png?
 /** A read-only stream: binary 'V' frames as /ws/play sends them, nothing else. Closes 4404 when
  * nobody plays that console, 4403 when the tick picks another spy target. */
 export const watchSocket = (pib: number) => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/watch/${pib}`);
+
+// Cable Club (2–4 player cross-pod GBA link) and Dark Souls-style overworld invasions
+export type LinkKind = 'trade' | 'battle' | 'multi' | 'mix';
+export type LinkMember = { pib: number; handle: string; side: Side | ''; slot: number };
+export type LinkRoom = { id: string; kind: LinkKind; host: number; maxPlayers: number; members: LinkMember[]; createdAt: string };
+export type LinkSession = { id: number; kind: string; members: LinkMember[]; startedAt: string };
+export type Invasion = {
+	id: string;
+	invader: number;
+	invaderHandle: string;
+	invaderSide: Side | '';
+	invaderGame?: Game;
+	invaderGender?: Gender;
+	invaderParty?: Progress['party'];
+	target: number;
+	targetHandle: string;
+	targetSide: Side | '';
+	targetGame?: Game;
+	targetGender?: Gender;
+	targetParty?: Progress['party'];
+	map: string;
+	mode: 'pvp' | 'ai' | 'live' | 'ghost';
+	status: 'pending' | 'active' | 'declined' | 'expired';
+	sessionId?: number;
+	expiresAt: string;
+};
+export type LinkState = { rooms: LinkRoom[]; room?: LinkRoom; session?: LinkSession; invasion?: Invasion };
+
+export const linkState = () => api<LinkState>('GET', '/api/v1/link');
+export const createLinkRoom = (kind: LinkKind, maxPlayers: number) => api<LinkRoom>('POST', '/api/v1/link/rooms', { kind, maxPlayers });
+export const joinLinkRoom = (id: string) => api<LinkRoom>('POST', `/api/v1/link/rooms/${encodeURIComponent(id)}/join`);
+export const leaveLinkRoom = () => api<void>('POST', '/api/v1/link/leave');
+export const startLinkRoom = () => api<LinkSession>('POST', '/api/v1/link/start');
+export const unplugLink = () => api<void>('POST', '/api/v1/link/unplug');
+export const invadePib = (target: number, mode: 'live' | 'ghost' = 'live') => api<Invasion>('POST', '/api/v1/link/invade', { target, mode });
+export const respondInvasion = (id: string, accept: boolean) =>
+	api<Invasion>('POST', `/api/v1/link/invasions/${encodeURIComponent(id)}`, { accept });
+/** Admin: resets the 1-hour PvP invasion cooldown for one Pib (or everyone when omitted). */
+export const resetInvasionCooldown = (pib?: number) =>
+	api<void>('DELETE', pib ? `/api/v1/admin/link/cooldowns?pib=${pib}` : '/api/v1/admin/link/cooldowns');

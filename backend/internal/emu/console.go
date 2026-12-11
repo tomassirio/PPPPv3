@@ -76,75 +76,213 @@ func Run(conn io.ReadWriteCloser) error {
 	ring, frames := NewRing(), 0
 	gifs := make(chan []byte, 1) // a Replay's GIF, built off the loop
 	building := false            // the ring is frozen while a GIF is built from it
+	var cable *Cable
+	var linkSession uint64
+	var linkSeq uint32
+	var linkWaiting bool // master waiting for LinkDone, or slave waiting for LinkDone after LinkSlaveReply
+	var slaveFrameEmitted bool
+	defer func() {
+		if cable != nil {
+			cable.Detach()
+		}
+	}()
 	tick := time.NewTicker(FramePeriod)
 	defer tick.Stop()
-	for {
-		select {
-		case m, ok := <-cmds:
-			if !ok {
+	emitFrame := func(cam []byte) error {
+		if frames++; frames%ReplayEvery == 0 && !building {
+			ring.Add(core.Pixels())
+		}
+		pcm = pcm[:0]
+		for _, s := range core.Audio(audio) {
+			pcm = binary.LittleEndian.AppendUint16(pcm, uint16(s))
+		}
+		if v := enc.Encode(core.Pixels(), cam, key); v != nil {
+			if err := wire.Write(w, wire.Video, v); err != nil {
+				return err
+			}
+		}
+		key = false
+		if err := wire.Write(w, wire.Audio, pcm); err != nil {
+			return err
+		}
+		if err := w.Flush(); err != nil {
+			if errors.Is(err, io.ErrClosedPipe) {
 				return nil
 			}
-			switch m.Kind {
-			case wire.Keys:
-				if len(m.Payload) == 2 {
-					var gba uint16
-					gba, fast = split(binary.LittleEndian.Uint16(m.Payload))
-					core.SetKeys(gba)
+			return err
+		}
+		return nil
+	}
+	handleCmd := func(m wire.Msg) error {
+		switch m.Kind {
+		case wire.Keys:
+			if len(m.Payload) == 2 {
+				var gba uint16
+				gba, fast = split(binary.LittleEndian.Uint16(m.Payload))
+				core.SetKeys(gba)
+			}
+		case wire.KeyFrame:
+			key = true
+		case wire.Pause:
+			paused = true
+		case wire.Resume:
+			paused = false
+		case wire.Peek:
+			if len(m.Payload) == 8 {
+				addr, n := binary.LittleEndian.Uint32(m.Payload), binary.LittleEndian.Uint32(m.Payload[4:])
+				if err := wire.Write(w, wire.Peeked, append(m.Payload[:8:8], core.Peek(addr, min(n, 1<<20))...)); err != nil {
+					return err
 				}
-			case wire.KeyFrame:
-				key = true
-			case wire.Pause:
-				paused = true
-			case wire.Resume:
-				paused = false
-			case wire.Peek:
-				if len(m.Payload) == 8 {
-					addr, n := binary.LittleEndian.Uint32(m.Payload), binary.LittleEndian.Uint32(m.Payload[4:])
-					if err := wire.Write(w, wire.Peeked, append(m.Payload[:8:8], core.Peek(addr, min(n, 1<<20))...)); err != nil {
+				if err := w.Flush(); err != nil {
+					return err
+				}
+			}
+		case wire.Poke:
+			for p := m.Payload; len(p) >= 8; {
+				addr, n := binary.LittleEndian.Uint32(p), binary.LittleEndian.Uint32(p[4:])
+				if uint32(len(p)-8) < n {
+					break // a broken message: the writes before it stand
+				}
+				core.Poke(addr, p[8:8+n])
+				p = p[8+n:]
+			}
+		case wire.SaveState:
+			if err := wire.Write(w, wire.State, core.State()); err != nil {
+				return err
+			}
+			if err := w.Flush(); err != nil {
+				return err
+			}
+		case wire.Still:
+			b, err := Still(core.Pixels())
+			if err != nil {
+				b = nil
+			}
+			if err := wire.Write(w, wire.Still, b); err != nil {
+				return err
+			}
+			if err := w.Flush(); err != nil {
+				return err
+			}
+		case wire.Replay:
+			if !building { // a second ask meanwhile gets the same answer
+				building = true
+				go func() {
+					b, err := ring.GIF()
+					if err != nil || len(b) > maxReplay {
+						b = nil // no replay rather than a broken or oversized one
+					}
+					gifs <- b
+				}()
+			}
+		case wire.LinkPlug:
+			sess, slot, players, err := wire.UnpackLinkPlug(m.Payload)
+			if err == nil {
+				if cable != nil {
+					cable.Detach()
+					cable = nil
+				}
+				if cb, err := core.AttachCable(int(slot), int(players)); err == nil {
+					cable = cb
+					fast = false
+					linkSession = sess
+					linkSeq = 0
+					linkWaiting = false
+					slaveFrameEmitted = false
+				}
+			}
+		case wire.LinkUnplug:
+			if cable != nil {
+				if linkWaiting {
+					cable.Complete([4]uint16{0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF})
+				}
+				cable.Detach()
+				cable = nil
+			}
+			linkSession = 0
+			linkWaiting = false
+			slaveFrameEmitted = false
+		case wire.Reset:
+			if cable != nil {
+				if linkWaiting {
+					cable.Complete([4]uint16{0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF})
+				}
+				cable.Detach()
+				cable = nil
+			}
+			linkSession = 0
+			linkWaiting = false
+			slaveFrameEmitted = false
+			core.Reset()
+			key = true
+		case wire.LinkMsg:
+			if cable == nil {
+				return nil
+			}
+			pkt, err := wire.UnpackLinkMsg(m.Payload)
+			if err != nil || pkt.Session != linkSession {
+				return nil
+			}
+			switch pkt.Op {
+			case wire.LinkSlaveReq:
+				if cable.Slot() > 0 {
+					var words [4]uint16
+					words[cable.Slot()] = cable.SlaveSend()
+					rep := wire.PackLinkMsg(wire.LinkPacket{
+						Op:      wire.LinkSlaveReply,
+						Session: linkSession,
+						Seq:     pkt.Seq,
+						Words:   words,
+					})
+					linkWaiting = true
+					if err := wire.Write(w, wire.LinkMsg, rep); err != nil {
 						return err
 					}
 					if err := w.Flush(); err != nil {
 						return err
 					}
 				}
-			case wire.Poke:
-				for p := m.Payload; len(p) >= 8; {
-					addr, n := binary.LittleEndian.Uint32(p), binary.LittleEndian.Uint32(p[4:])
-					if uint32(len(p)-8) < n {
-						break // a broken message: the writes before it stand
-					}
-					core.Poke(addr, p[8:8+n])
-					p = p[8+n:]
-				}
-			case wire.SaveState:
-				if err := wire.Write(w, wire.State, core.State()); err != nil {
-					return err
-				}
-				if err := w.Flush(); err != nil {
-					return err
-				}
-			case wire.Still:
-				b, err := Still(core.Pixels())
-				if err != nil {
-					b = nil
-				}
-				if err := wire.Write(w, wire.Still, b); err != nil {
-					return err
-				}
-				if err := w.Flush(); err != nil {
-					return err
-				}
-			case wire.Replay:
-				if !building { // a second ask meanwhile gets the same answer
-					building = true
-					go func() {
-						b, err := ring.GIF()
-						if err != nil || len(b) > maxReplay {
-							b = nil // no replay rather than a broken or oversized one
+			case wire.LinkDone:
+				cable.Complete(pkt.Words)
+				linkWaiting = false
+				if cable.Slot() > 0 && !paused {
+					// Step the slave enough cycles (~16k, matching Master's Timer 3 SIO spacing)
+					// to exit any VBlank/audio IRQ-disabled section and run SerialCB() so
+					// REG_SIOMLT_SEND is updated before Master's next transfer arrives.
+					for i := 0; i < 4; i++ {
+						if cable.Step(DefaultSliceCycles) == CableFrame {
+							if err := emitFrame(camera(core, game, known)); err != nil {
+								return err
+							}
+							slaveFrameEmitted = true
 						}
-						gifs <- b
-					}()
+					}
 				}
+			case wire.LinkFrame:
+				if cable.Slot() > 0 && !paused {
+					if slaveFrameEmitted {
+						slaveFrameEmitted = false
+					} else {
+						cam := camera(core, game, known)
+						for cable.Step(DefaultSliceCycles) != CableFrame {
+						}
+						if err := emitFrame(cam); err != nil {
+							return err
+						}
+					}
+				}
+			}
+		}
+		return nil
+	}
+	for {
+		select {
+		case m, ok := <-cmds:
+			if !ok {
+				return nil
+			}
+			if err := handleCmd(m); err != nil {
+				return err
 			}
 			continue
 		case b := <-gifs:
@@ -161,6 +299,88 @@ func Run(conn io.ReadWriteCloser) error {
 		if paused {
 			continue
 		}
+		if cable != nil {
+			if cable.Slot() > 0 {
+				// Slaves advance in 1:1 frame lockstep with Master via LinkDone + LinkFrame,
+				// never on their own independent 60Hz ticker (which would drift and cause
+				// stale REG_SIOMLT_SEND words / LINK_STAT_ERROR_CHECKSUM).
+				continue
+			}
+			// Master: run in cycle slices so SIO_MULTI transfers complete mid-frame.
+			// Fast-forward is disabled while linked so all 2-4 consoles stay synchronized at 1x.
+			cam := camera(core, game, known)
+			for !paused && cable != nil {
+				for linkWaiting && cable != nil {
+					m, ok := <-cmds
+					if !ok {
+						return nil
+					}
+					if err := handleCmd(m); err != nil {
+						return err
+					}
+				}
+				if cable == nil || paused {
+					break
+				}
+				// Drain any pending commands (e.g. LinkSlaveReq, Keys, LinkUnplug) between slices.
+			drain:
+				for {
+					select {
+					case m, ok := <-cmds:
+						if !ok {
+							return nil
+						}
+						if err := handleCmd(m); err != nil {
+							return err
+						}
+						if linkWaiting || cable == nil || paused {
+							break drain
+						}
+					default:
+						break drain
+					}
+				}
+				if cable == nil || paused || linkWaiting {
+					continue
+				}
+				switch cable.Step(DefaultSliceCycles) {
+				case CableStalled:
+					if cable.Slot() == 0 {
+						linkSeq++
+						pkt := wire.PackLinkMsg(wire.LinkPacket{
+							Op:      wire.LinkMasterStart,
+							Session: linkSession,
+							Seq:     linkSeq,
+							Words:   [4]uint16{cable.PendingSend(), 0xFFFF, 0xFFFF, 0xFFFF},
+						})
+						linkWaiting = true
+						if err := wire.Write(w, wire.LinkMsg, pkt); err != nil {
+							return err
+						}
+						if err := w.Flush(); err != nil {
+							return err
+						}
+					}
+				case CableFrame:
+					if err := emitFrame(cam); err != nil {
+						return err
+					}
+					pkt := wire.PackLinkMsg(wire.LinkPacket{
+						Op:      wire.LinkFrame,
+						Session: linkSession,
+					})
+					if err := wire.Write(w, wire.LinkMsg, pkt); err != nil {
+						return err
+					}
+					if err := w.Flush(); err != nil {
+						return err
+					}
+					goto nextTick
+				}
+			}
+		nextTick:
+			continue
+		}
 		n := 1
 		if fast {
 			n = FastFrames
@@ -173,27 +393,14 @@ func Run(conn io.ReadWriteCloser) error {
 				cam = camera(core, game, known)
 			}
 			core.RunFrame()
-			if frames++; frames%ReplayEvery == 0 && !building {
-				ring.Add(core.Pixels())
-			}
-			pcm = pcm[:0]
-			for _, s := range core.Audio(audio) {
-				pcm = binary.LittleEndian.AppendUint16(pcm, uint16(s))
-			}
-		}
-		if v := enc.Encode(core.Pixels(), cam, key); v != nil {
-			if err := wire.Write(w, wire.Video, v); err != nil {
-				return err
+			if i < n-1 {
+				if frames++; frames%ReplayEvery == 0 && !building {
+					ring.Add(core.Pixels())
+				}
+				core.Audio(audio)
 			}
 		}
-		key = false
-		if err := wire.Write(w, wire.Audio, pcm); err != nil {
-			return err
-		}
-		if err := w.Flush(); err != nil {
-			if errors.Is(err, io.ErrClosedPipe) {
-				return nil
-			}
+		if err := emitFrame(cam); err != nil {
 			return err
 		}
 	}

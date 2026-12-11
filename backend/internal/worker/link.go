@@ -32,11 +32,13 @@ type Where struct {
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
-	Op         string // list, restart, snapshots, restore, end, gift, mon
+	Op         string // list, restart, reset, snapshots, restore, end, gift, mon, party, invade, pvp
 	Run, Stamp int64
-	Item, Qty  uint16 // gift
-	Species    uint16 // mon: National Dex number
-	Level      uint8  // mon
+	Item, Qty  uint16                    // gift
+	Species    uint16                    // mon: National Dex number
+	Level      uint8                     // mon
+	Invasion   *InvasionSpec             // invade
+	PvPPlayers []gen3.LinkPlayerIdentity // pvp
 }
 type AdminAnswer struct {
 	Err  string
@@ -51,6 +53,8 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		data = f.List()
 	case "restart":
 		err = f.Restart(pib)
+	case "reset":
+		err = f.Reset(pib)
 	case "snapshots":
 		data = f.Snapshots(pib, a.Run)
 	case "restore":
@@ -61,6 +65,16 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		err = f.Gift(pib, a.Item, a.Qty)
 	case "mon":
 		err = f.GiftMon(pib, a.Species, a.Level)
+	case "party":
+		data, err = f.LiveParty(pib)
+	case "invade":
+		if a.Invasion == nil {
+			err = fmt.Errorf("missing invasion spec")
+		} else {
+			err = f.InjectInvasion(pib, *a.Invasion)
+		}
+	case "pvp":
+		err = f.InjectPvPBattle(pib, a.PvPPlayers)
 	default:
 		err = fmt.Errorf("unknown admin op %q", a.Op)
 	}
@@ -114,6 +128,15 @@ func (f *Fleet) Link(ctx context.Context, url, secret string) {
 		wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.Replay, pib, gif))
+	}
+	f.OnLinkMsg = func(pib int64, payload []byte) {
+		ws := cur.Load()
+		if ws == nil {
+			return
+		}
+		wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.LinkMsg, pib, payload))
 	}
 	for {
 		err := f.serve(ctx, url, secret, &cur)
@@ -245,6 +268,10 @@ func (f *Fleet) serve(ctx context.Context, url, secret string, cur *atomic.Point
 				delete(watching, pib)
 				v.Close()
 			}
+		case wire.LinkPlug, wire.LinkUnplug, wire.LinkMsg:
+			f.SendLink(pib, k, p)
+		case wire.Poke:
+			f.SendPoke(pib, p)
 		}
 		mu.Unlock()
 	}

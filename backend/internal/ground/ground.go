@@ -29,13 +29,15 @@ type Who struct {
 
 // Ghost is another Pib on your map.
 type Ghost struct {
-	Pib    int64     `json:"pib"`
-	Handle string    `json:"handle"`
-	Side   string    `json:"side"`
-	Game   gen3.Game `json:"game"`
-	Gender string    `json:"gender"` // "brendan" or "may": the sprite sheet
-	X      int16     `json:"x"`
-	Y      int16     `json:"y"`
+	Pib           int64     `json:"pib"`
+	Handle        string    `json:"handle"`
+	Side          string    `json:"side"`
+	Game          gen3.Game `json:"game"`
+	Gender        string    `json:"gender"` // "brendan" or "may": the sprite sheet
+	X             int16     `json:"x"`
+	Y             int16     `json:"y"`
+	Free          bool      `json:"free"`
+	CooldownUntil string    `json:"cooldownUntil,omitempty"`
 }
 
 // You is where you stand, for your own overlay. Group and Num are the map's, to match the camera
@@ -82,8 +84,9 @@ type Service struct {
 	smu    sync.Mutex
 	sheets map[string][]byte // PNG by cartridge sha1 and gender (sprites.go)
 
-	enter []func(pib int64, key string) // OnEnter: set while wiring, read only after
-	marks *Marks                        // NewMarks: set while wiring; nil, Move leaves no prints
+	enter         []func(pib int64, key string) // OnEnter: set while wiring, read only after
+	marks         *Marks                        // NewMarks: set while wiring; nil, Move leaves no prints
+	CooldownUntil func(pib int64) time.Time     // optional: returns invasion cooldown expiry for pib
 }
 
 // New sends live messages through send (live.Hub.Send) and cuts sprite sheets from c's cartridges.
@@ -200,6 +203,21 @@ func (s *Service) push(key string) {
 	}
 }
 
+// RefreshAll re-pushes "here" to every active map (used when invasion cooldowns change).
+func (s *Service) RefreshAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	keys := map[string]bool{}
+	for _, sp := range s.at {
+		if sp.key != "" {
+			keys[sp.key] = true
+		}
+	}
+	for key := range keys {
+		s.push(key)
+	}
+}
+
 // here builds pib's "here"; s.mu held, pib has a spot.
 func (s *Service) here(pib int64) Here {
 	me := s.at[pib]
@@ -207,6 +225,7 @@ func (s *Service) here(pib int64) Here {
 	if me.key == "" {
 		return h
 	}
+	now := time.Now()
 	for p, sp := range s.at {
 		if p == pib || sp.key != me.key {
 			continue
@@ -216,7 +235,13 @@ func (s *Service) here(pib int64) Here {
 		if sp.w.Gender == 1 {
 			gender = "may"
 		}
-		h.Pibs = append(h.Pibs, Ghost{p, who.Handle, who.Side, who.Game, gender, sp.w.X, sp.w.Y})
+		var cd string
+		if s.CooldownUntil != nil {
+			if until := s.CooldownUntil(p); until.After(now) {
+				cd = until.UTC().Format(time.RFC3339)
+			}
+		}
+		h.Pibs = append(h.Pibs, Ghost{p, who.Handle, who.Side, who.Game, gender, sp.w.X, sp.w.Y, sp.w.Free, cd})
 	}
 	slices.SortFunc(h.Pibs, func(a, b Ghost) int { return cmp.Compare(a.Pib, b.Pib) })
 	return h
@@ -259,11 +284,22 @@ func (s *Service) WhoIs(pib int64) (Who, bool) {
 	return w, ok
 }
 
+// GenderOf returns pib's sprite gender ("brendan" or "may") from their latest position report.
+func (s *Service) GenderOf(pib int64) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sp, ok := s.at[pib]; ok && sp.w.Gender == 1 {
+		return "may"
+	}
+	return "brendan"
+}
+
 // Spot is a tile a Pib stands on, free in the overworld, on a map with a key.
 type Spot struct {
-	Map  string
-	X, Y int16
-	Who  Who
+	Map        string
+	Group, Num int8
+	X, Y       int16
+	Who        Who
 }
 
 // Standing is where pib stands free right now: their latest Where (the worker sends each change
@@ -276,5 +312,17 @@ func (s *Service) Standing(pib int64) (Spot, bool) {
 	if sp == nil || sp.key == "" || !sp.w.OW || !sp.w.Free {
 		return Spot{}, false
 	}
-	return Spot{sp.key, sp.w.X, sp.w.Y, s.who[pib]}, true
+	return Spot{sp.key, sp.w.Group, sp.w.Num, sp.w.X, sp.w.Y, s.who[pib]}, true
+}
+
+// Locate returns pib's latest keyed map tile and whether they are currently free in the overworld
+// (used by map invasions to decide between live PvP and AI ghost fallback).
+func (s *Service) Locate(pib int64) (Spot, bool, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sp := s.at[pib]
+	if sp == nil || sp.key == "" {
+		return Spot{}, false, false
+	}
+	return Spot{sp.key, sp.w.Group, sp.w.Num, sp.w.X, sp.w.Y, s.who[pib]}, sp.w.OW && sp.w.Free, true
 }

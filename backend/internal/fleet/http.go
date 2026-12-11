@@ -46,6 +46,21 @@ func (h Handlers) Worker(w http.ResponseWriter, r *http.Request) {
 	slog.Warn("worker lost: its consoles count as parked", "addr", r.RemoteAddr, "err", err)
 }
 
+// Reset power-cycles the signed-in Pib's own GBA (keeping the .sav battery save intact).
+func (h Handlers) Reset(w http.ResponseWriter, r *http.Request) {
+	cart, err := h.CartOf(r.Context())
+	if errors.Is(err, ErrNoCart) {
+		web.Error(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		slog.Error("reset", "err", err)
+		web.Error(w, http.StatusInternalServerError, "something went wrong")
+		return
+	}
+	adminFail(w, h.F.Reset(cart.PibID))
+}
+
 // Play is the Pib's own console over a WebSocket. Out: binary [kind byte][payload] for Video ('V')
 // and Audio ('A'), text {"status":"restarting"}, {"toast":"..."} and {"zone","name","look"} (the
 // zone the Pib stands in and its holder, null for nobody or contested). In: text {"b":"start","d":true} per button change.

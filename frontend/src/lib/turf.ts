@@ -73,9 +73,34 @@ export function claimed(held: Record<Side, number>): number | null {
 
 /** An earning's source as the live log says it. */
 export const said = (source: string) =>
-	({ catch: 'caught Pokémon', trainer: 'beat a trainer', badge: 'won a badge', blackout: 'blacked out', presence: 'was around' })[
-		source
-	] ?? source;
+	({
+		catch: 'caught Pokémon',
+		trainer: 'beat a trainer',
+		badge: 'won a badge',
+		blackout: 'blacked out',
+		presence: 'was around',
+		invasion: 'won an invasion',
+	})[source] ?? source;
+
+/** Concise label for a per-source zone breakdown row. */
+export function sourceReason(source: string, count: number): string {
+	switch (source) {
+		case 'catch':
+			return count === 1 ? '1 catch' : `${count} catches`;
+		case 'trainer':
+			return count === 1 ? '1 trainer' : `${count} trainers`;
+		case 'badge':
+			return count === 1 ? '1 badge' : `${count} badges`;
+		case 'invasion':
+			return count === 1 ? '1 invasion' : `${count} invasions`;
+		case 'presence':
+			return 'Time here';
+		case 'blackout':
+			return count === 1 ? '1 blackout' : `${count} blackouts`;
+		default:
+			return count > 1 ? `${count} × ${source}` : source;
+	}
+}
 
 /** Who holds a zone, as the Here card's chip says it; contested comes first (holders move only at ticks). */
 export function holderChip(z: Pick<Zone, 'holder' | 'contested'>): { side: Side | null; text: string } {

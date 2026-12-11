@@ -76,11 +76,11 @@ func TestStrangerGetsAccessRequest(t *testing.T) {
 	p := pibs.New(testkit.Postgres(t))
 	rt := Handlers{Auth: New(NewSessions(testkit.Redis(t), time.Hour), p, false), Pibs: p}
 	w := httptest.NewRecorder()
-	rt.signInEmail(w, httptest.NewRequest("GET", "/", nil), "Stranger@x.io", "S")
+	rt.signInEmail(w, httptest.NewRequest("GET", "/", nil), "Stranger@x.io", "S", "https://lh3.googleusercontent.com/s")
 	if w.Header().Get("Location") != "/pending" || len(w.Result().Cookies()) != 0 {
 		t.Fatalf("stranger: %s cookies=%d", w.Header().Get("Location"), len(w.Result().Cookies()))
 	}
-	if reqs, _ := p.PendingRequests(context.Background()); len(reqs) != 1 || reqs[0].Email != "stranger@x.io" {
+	if reqs, _ := p.PendingRequests(context.Background()); len(reqs) != 1 || reqs[0].Email != "stranger@x.io" || reqs[0].Picture != "https://lh3.googleusercontent.com/s" {
 		t.Fatalf("requests = %+v", reqs)
 	}
 }
@@ -125,9 +125,11 @@ func TestGateClosedSignsOnlyAdminsIn(t *testing.T) {
 		sign    func(w http.ResponseWriter)
 		session bool
 	}{
-		{"google pib", func(w http.ResponseWriter) { h.signInEmail(w, httptest.NewRequest("GET", "/", nil), "pib@x.io", "Pib") }, false},
+		{"google pib", func(w http.ResponseWriter) {
+			h.signInEmail(w, httptest.NewRequest("GET", "/", nil), "pib@x.io", "Pib", "")
+		}, false},
 		{"google admin", func(w http.ResponseWriter) {
-			h.signInEmail(w, httptest.NewRequest("GET", "/", nil), "boss@x.io", "Boss")
+			h.signInEmail(w, httptest.NewRequest("GET", "/", nil), "boss@x.io", "Boss", "")
 		}, true},
 		{"dev pib", func(w http.ResponseWriter) { h.Dev(w, httptest.NewRequest("GET", "/dev?email=new@x.io", nil)) }, false},
 		{"dev admin", func(w http.ResponseWriter) {
@@ -143,8 +145,11 @@ func TestGateClosedSignsOnlyAdminsIn(t *testing.T) {
 	}
 	closed = false
 	w := httptest.NewRecorder()
-	h.signInEmail(w, httptest.NewRequest("GET", "/", nil), "pib@x.io", "Pib")
+	h.signInEmail(w, httptest.NewRequest("GET", "/", nil), "pib@x.io", "Pib", "https://lh3.googleusercontent.com/pib")
 	if len(w.Result().Cookies()) != 1 {
 		t.Fatal("gate open: pib not signed in")
+	}
+	if got, err := p.ByEmail(ctx, "pib@x.io"); err != nil || got.Picture != "https://lh3.googleusercontent.com/pib" {
+		t.Fatalf("picture not saved on sign-in: %+v, %v", got, err)
 	}
 }

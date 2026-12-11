@@ -134,29 +134,35 @@ func TestGait(t *testing.T) {
 
 func TestReadCamera(t *testing.T) {
 	for _, c := range []struct {
-		code           string
-		g              Game
-		main, cam, pan uint32
-		overworld      uint32
+		code                 string
+		g                    Game
+		main, lock, cam, pan uint32
+		overworld            uint32
 	}{
-		{"AXVE", Ruby, rsMain, rsCamera, rsPan, 0x080543A4},
-		{"BPEE", Emerald, eMain, eCamera, ePan, 0x08085E5C},
+		{"AXVE", Ruby, rsMain, rsLock, rsCamera, rsPan, 0x080543A4},
+		{"BPEE", Emerald, eMain, eLock, eCamera, ePan, 0x08085E5C},
 	} {
 		r, _ := Identify(header(c.code, 0))
 		m, b1, _ := game(c.g) // map 0.9
 		binary.LittleEndian.PutUint16(b1, 12)
 		binary.LittleEndian.PutUint16(b1[2:], 7)
 		cb2 := binary.LittleEndian.AppendUint32(nil, c.overworld|1)
+		lock := []byte{0}
 		cur := make([]byte, 8)
 		binary.LittleEndian.PutUint32(cur, 3)              // 3 px into a step right: pos already moved
 		binary.LittleEndian.PutUint32(cur[4:], ^uint32(4)) // -5: 5 px into a step up
 		pan := []byte{2, 0, 32 - 1, 0}                     // a shake: 2 right, 1 up
-		m[c.main+4], m[c.cam+0x10], m[c.pan] = cb2, cur, pan
+		m[c.main+4], m[c.lock], m[c.cam+0x10], m[c.pan] = cb2, lock, cur, pan
 
 		got, ok := ReadCamera(r, m.read)
 		if want := (Camera{Group: 0, Num: 9, X: 12, Y: 7, DX: -13 + 2, DY: 11 - 1}); !ok || got != want {
 			t.Fatalf("%s: %+v %v, want %+v", c.g, got, ok, want)
 		}
+		lock[0] = 1 // start menu, save prompt, or dialogue box
+		if _, ok := ReadCamera(r, m.read); ok {
+			t.Fatalf("%s: a camera while field controls are locked", c.g)
+		}
+		lock[0] = 0
 		binary.LittleEndian.PutUint32(cb2, 0x08000001) // a battle
 		if _, ok := ReadCamera(r, m.read); ok {
 			t.Fatalf("%s: a camera in battle", c.g)

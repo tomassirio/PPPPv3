@@ -81,7 +81,8 @@ const SampleRate = 32768
 type Core struct {
 	c      *C.struct_mCore
 	rom    unsafe.Pointer // C copy of the ROM: mGBA reads it for as long as the core lives
-	px     *C.color_t     // C video buffer, Width*Height
+	romLen int
+	px     *C.color_t // C video buffer, Width*Height
 	pixels []uint32
 }
 
@@ -91,7 +92,7 @@ func New(rom []byte, save string) (*Core, error) {
 	if len(rom) == 0 {
 		return nil, errors.New("emu: empty ROM")
 	}
-	k := &Core{rom: C.CBytes(rom)}
+	k := &Core{rom: C.CBytes(rom), romLen: len(rom)}
 	var cs *C.char
 	if save != "" {
 		cs = C.CString(save)
@@ -152,14 +153,19 @@ func (k *Core) Peek(addr, n uint32) []byte {
 	return b
 }
 
-// Poke writes b into the GBA's work RAM at addr, as the CPU would. Anything outside EWRAM
-// (0x02000000, 256 KiB) or IWRAM (0x03000000, 32 KiB) is ignored: a wrong address must never reach
-// the IO registers or the save chip.
+// Poke writes b into the GBA's work RAM (EWRAM 0x02000000..+256 KiB, IWRAM 0x03000000..+32 KiB)
+// or live ROM buffer (0x08000000..+romLen). Anything else is ignored so a wrong address can never
+// reach the IO registers or the save chip.
 func (k *Core) Poke(addr uint32, b []byte) {
+	if len(b) == 0 {
+		return
+	}
 	end := uint64(addr) + uint64(len(b))
-	inRAM := func(base, size uint64) bool { return uint64(addr) >= base && end <= base+size }
-	if len(b) > 0 && (inRAM(0x02000000, 0x40000) || inRAM(0x03000000, 0x8000)) {
+	inRange := func(base, size uint64) bool { return uint64(addr) >= base && end <= base+size }
+	if inRange(0x02000000, 0x40000) || inRange(0x03000000, 0x8000) {
 		C.pppp_poke(k.c, C.uint32_t(addr), C.uint32_t(len(b)), (*C.uint8_t)(unsafe.Pointer(&b[0])))
+	} else if inRange(0x08000000, uint64(k.romLen)) {
+		copy(unsafe.Slice((*byte)(k.rom), k.romLen)[addr-0x08000000:], b)
 	}
 }
 

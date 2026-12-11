@@ -100,9 +100,13 @@ func TestPvPBattleWrites(t *testing.T) {
 		return b
 	}
 	for _, g := range []Game{Emerald, Ruby, Sapphire} {
-		ws, ok := PvPBattleWrites(g, read)
-		if !ok || len(ws) != 7 {
-			t.Fatalf("PvPBattleWrites(%v) ok=%v len=%d", g, ok, len(ws))
+		ws, ok := PvPBattleWrites(g, read, 0)
+		wantLen := 7
+		if g == Emerald {
+			wantLen = 10
+		}
+		if !ok || len(ws) != wantLen {
+			t.Fatalf("PvPBattleWrites(%v) ok=%v len=%d, want %d", g, ok, len(ws), wantLen)
 		}
 		last := ws[len(ws)-1]
 		if len(last.Data) != 8 {
@@ -114,21 +118,31 @@ func TestPvPBattleWrites(t *testing.T) {
 		}
 	}
 
-	// Emerald with saved link player identities populates gSavedLinkPlayerCount and sSavedLinkPlayers.
+	// Emerald with saved link player identities clears gWirelessCommType, restores SerialIntr/Timer3Intr,
+	// and populates gLocalLinkPlayer.id, gSavedLinkPlayerCount, and sSavedLinkPlayers.
 	p0 := LinkPlayerIdentity{TrainerID: 0x9E0E4456, Name: [8]byte{0xBB, 0xBB, 0xFF}}
 	p1 := LinkPlayerIdentity{TrainerID: 0x770AD585, Name: [8]byte{0xBC, 0xBC, 0xFF}}
-	ws, ok := PvPBattleWrites(Emerald, read, p0, p1)
-	if !ok || len(ws) != 10 {
-		t.Fatalf("PvPBattleWrites(Emerald, 2 players) ok=%v len=%d, want 10", ok, len(ws))
+	ws, ok := PvPBattleWrites(Emerald, read, 1, p0, p1)
+	if !ok || len(ws) != 13 {
+		t.Fatalf("PvPBattleWrites(Emerald, 2 players) ok=%v len=%d, want 13", ok, len(ws))
 	}
-	if ws[5].Addr != eSavedLinkPlayerCount || ws[5].Data[0] != 2 {
-		t.Fatalf("saved player count write = %+v, want addr=%x val=2", ws[5], eSavedLinkPlayerCount)
+	if ws[5].Addr != eWirelessCommType || ws[5].Data[0] != 0 {
+		t.Fatalf("wireless comm type write = %+v, want addr=%x val=0", ws[5], eWirelessCommType)
 	}
-	if ws[6].Addr != eSavedLinkPlayers+0x04 || binary.LittleEndian.Uint32(ws[6].Data[0:4]) != p0.TrainerID {
-		t.Fatalf("slot 0 saved player write = %+v", ws[6])
+	if ws[6].Addr != eIntrTableSerial || binary.LittleEndian.Uint32(ws[6].Data[0:4]) != eSerialIntr || binary.LittleEndian.Uint32(ws[6].Data[4:8]) != eTimer3Intr {
+		t.Fatalf("serial/timer3 intr write = %+v", ws[6])
 	}
-	if ws[7].Addr != eSavedLinkPlayers+eLinkPlayerLen+0x04 || binary.LittleEndian.Uint32(ws[7].Data[0:4]) != p1.TrainerID {
-		t.Fatalf("slot 1 saved player write = %+v", ws[7])
+	if ws[7].Addr != eLocalLinkPlayerID || binary.LittleEndian.Uint16(ws[7].Data) != 1 {
+		t.Fatalf("local link player id write = %+v, want addr=%x val=1", ws[7], eLocalLinkPlayerID)
+	}
+	if ws[8].Addr != eSavedLinkPlayerCount || ws[8].Data[0] != 2 {
+		t.Fatalf("saved player count write = %+v, want addr=%x val=2", ws[8], eSavedLinkPlayerCount)
+	}
+	if ws[9].Addr != eSavedLinkPlayers+0x04 || binary.LittleEndian.Uint32(ws[9].Data[0:4]) != p0.TrainerID {
+		t.Fatalf("slot 0 saved player write = %+v", ws[9])
+	}
+	if ws[10].Addr != eSavedLinkPlayers+eLinkPlayerLen+0x04 || binary.LittleEndian.Uint32(ws[10].Data[0:4]) != p1.TrainerID {
+		t.Fatalf("slot 1 saved player write = %+v", ws[10])
 	}
 }
 

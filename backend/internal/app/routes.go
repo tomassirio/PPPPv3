@@ -138,9 +138,10 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/watch/{pib}/last.png", h.watch.Last) // the last frame, Last-Modified its time; 404 before one
 	signedIn("GET /ws/watch/{pib}", h.play.Watch)              // frames only; closes 4404 offline, 4403 at a new spy target
 
-	// The site-wide live socket (out only: hello, here) and the ghosts' sprite sheets
+	// The site-wide live socket (out only: hello, here) and the character sprite sheets
 	signedIn("GET /ws/live", h.live)
-	signedIn("GET /api/v1/sprites/{game}/{sheet}", h.ground.Sprite) // {sheet}: brendan.png or may.png
+	signedIn("GET /api/v1/sprites/{game}/choices", h.ground.SpriteChoices)
+	signedIn("GET /api/v1/sprites/{game}/{sheet}", h.ground.Sprite) // {sheet}: <sprite-id>.png
 
 	// The bell and email alerts
 	signedIn("GET /api/v1/alerts", h.alerts.List)                 // ?before=<id>: newest first, with the unread count
@@ -177,6 +178,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("DELETE /api/v1/chat/{id}", h.chat.Delete) // own line, or any by an admin
 	signedIn("GET /api/v1/people", h.chat.People)       // every Pib: handle, name, side, online (@ list, DMs)
 	signedIn("PUT /api/v1/me/handle", h.me.SetHandle)   // {"handle": "JO"}
+	signedIn("PUT /api/v1/me/sprite", h.me.SetSprite)   // {"sprite": "steven"} ("" for default)
 
 	// Workers: in-cluster only (not proxied), behind PPPP_WORKER_SECRET
 	open("GET "+workerLink, h.play.Worker)

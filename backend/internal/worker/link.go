@@ -32,13 +32,15 @@ type Where struct {
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
-	Op         string // list, restart, reset, snapshots, restore, end, gift, mon, party, invade, pvp
-	Run, Stamp int64
-	Item, Qty  uint16                    // gift
-	Species    uint16                    // mon: National Dex number
-	Level      uint8                     // mon
-	Invasion   *InvasionSpec             // invade
-	PvPPlayers []gen3.LinkPlayerIdentity // pvp
+	Op           string // list, restart, reset, snapshots, restore, end, gift, mon, party, invade, pvp
+	Run, Stamp   int64
+	Item, Qty    uint16                    // gift
+	Species      uint16                    // mon: National Dex number
+	Level        uint8                     // mon
+	Invasion     *InvasionSpec             // invade
+	PvPPlayers   []gen3.LinkPlayerIdentity // pvp
+	PvPSlot      uint16                    // pvp: 0 = invader/master, 1 = target/slave
+	PvPFoeSprite string                    // pvp: opponent's custom sprite id (empty = default Brendan/May)
 }
 type AdminAnswer struct {
 	Err  string
@@ -74,7 +76,7 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 			err = f.InjectInvasion(pib, *a.Invasion)
 		}
 	case "pvp":
-		err = f.InjectPvPBattle(pib, a.PvPPlayers)
+		err = f.InjectPvPBattle(pib, a.PvPSlot, a.PvPFoeSprite, a.PvPPlayers)
 	default:
 		err = fmt.Errorf("unknown admin op %q", a.Op)
 	}

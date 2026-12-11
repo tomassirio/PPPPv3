@@ -18,36 +18,58 @@
 
 <div class="layer" aria-hidden="true">
 	{#each glows as g (g.id)}
-		<span class="glow" data-side={g.side} style:left="{(g.x / SCREEN_W) * 100}%" style:top="{(g.y / SCREEN_H) * 100}%"></span>
+		<span class="glow" data-side={g.side} style:left="{(g.x / SCREEN_W) * 100}%" style:top="{(g.y / SCREEN_H) * 100}%">
+			<svg viewBox="0 0 16 16" shape-rendering="crispEdges">
+				<path class="rim" d="M3 5h10v6H3z" />
+				<path class="bar" d="M4 6h5v1H4zm6 0h2v1h-2zM4 8h2v1H4zm3 0h5v1H7zM5 10h4v1H5zm5 0h2v1h-2z" />
+				<path class="core" d="M5 6h3v1H5zm3 2h3v1H8zm-2 2h2v1H6z" />
+			</svg>
+		</span>
 	{/each}
 </div>
 
 <style>
 	.layer {
+		--px: calc(100cqw / 240);
 		position: absolute;
 		inset: 0;
 		overflow: hidden;
 		border-radius: 4px;
 		pointer-events: none;
 	}
-	/* 16x16 on its tile: a 6 px core fading out to the tile edge. */
+	/* 16x16 pixel-art glowing floor inscription (Souls-style rune script) with soft aura. */
 	.glow {
 		--c: var(--contested);
 		position: absolute;
 		width: calc(16 / 240 * 100%);
 		height: calc(16 / 160 * 100%);
-		background: radial-gradient(closest-side, var(--c) 37.5%, transparent 100%);
-		animation: pulse 2s ease-in-out infinite alternate;
+		filter: drop-shadow(0 0 calc(2 * var(--px)) color-mix(in srgb, var(--c) 85%, transparent));
+		animation: pulse 2.2s ease-in-out infinite alternate;
 	}
 	.glow[data-side] {
 		--c: var(--accent);
 	}
+	.glow svg {
+		display: block;
+		width: 100%;
+		height: 100%;
+	}
+	.glow .rim {
+		fill: color-mix(in srgb, var(--c) 18%, #0c1014);
+		opacity: 0.55;
+	}
+	.glow .bar {
+		fill: var(--c);
+	}
+	.glow .core {
+		fill: color-mix(in srgb, var(--c) 45%, #fff);
+	}
 	@keyframes pulse {
 		from {
-			opacity: 0.5;
+			opacity: 0.65;
 		}
 		to {
-			opacity: 0.9;
+			opacity: 1;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

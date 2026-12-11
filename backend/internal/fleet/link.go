@@ -277,7 +277,7 @@ func (f *Fleet) Poke(pib int64, payload []byte) error {
 // StartInvasionBattle attempts a real live 2-player PvP link battle on BOTH consoles first.
 // If the target is offline or busy (not free in the overworld), it falls back to a Secret Base AI
 // ghost battle on the invader's console using the target's live party, returning mode "pvp" or "ai".
-func (f *Fleet) StartInvasionBattle(invader, target int64, _, targetName string) (string, error) {
+func (f *Fleet) StartInvasionBattle(invader, target int64, _, targetName, invaderSprite, targetSprite string) (string, error) {
 	f.mu.Lock()
 	cInv := f.consoles[invader]
 	cTgt := f.consoles[target]
@@ -312,8 +312,8 @@ func (f *Fleet) StartInvasionBattle(invader, target int64, _, targetName string)
 			f.LinkStopPib(invader)
 			f.LinkStopPib(target)
 			if sessID, err := f.LinkStart([]int64{invader, target}); err == nil {
-				if errTgt := lTgt.ask(target, worker.AdminAsk{Op: "pvp", PvPPlayers: players}, nil); errTgt == nil {
-					if errInv := lInv.ask(invader, worker.AdminAsk{Op: "pvp", PvPPlayers: players}, nil); errInv == nil {
+				if errTgt := lTgt.ask(target, worker.AdminAsk{Op: "pvp", PvPPlayers: players, PvPSlot: 1, PvPFoeSprite: invaderSprite}, nil); errTgt == nil {
+					if errInv := lInv.ask(invader, worker.AdminAsk{Op: "pvp", PvPPlayers: players, PvPSlot: 0, PvPFoeSprite: targetSprite}, nil); errInv == nil {
 						return "pvp", nil
 					} else {
 						f.LinkStop(sessID)

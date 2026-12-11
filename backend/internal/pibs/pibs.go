@@ -28,6 +28,8 @@ type Pib struct {
 	ID          int64      `json:"id"`
 	Email       string     `json:"email"`
 	Name        string     `json:"name"`
+	Picture     string     `json:"picture,omitempty"` // Google profile picture URL
+	Sprite      string     `json:"sprite,omitempty"`  // custom character sprite id ("" = default Brendan/May)
 	Role        Role       `json:"role"`
 	DefectedAt  *time.Time `json:"defectedAt,omitempty"` // last side switch: the Defector tag
 	Handle      string     `json:"handle"`               // for @mentions and name tags; unique, case-blind
@@ -41,6 +43,7 @@ func (p Pib) Muted(now time.Time) bool { return p.MutedUntil != nil && now.Befor
 type AccessRequest struct {
 	Email     string    `json:"email"`
 	Name      string    `json:"name"`
+	Picture   string    `json:"picture,omitempty"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"createdAt"`
 }
@@ -57,11 +60,11 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-const cols = "id, email, name, role, defected_at, handle, muted_until, email_alerts"
+const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts"
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -140,14 +143,14 @@ func (s *Service) SeedAdmins(ctx context.Context, emails []string) error {
 }
 
 // RequestAccess records a request; asking again changes nothing (a denied one stays denied).
-func (s *Service) RequestAccess(ctx context.Context, email, name string) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO access_requests (email, name) VALUES ($1, $2)
-		ON CONFLICT (email) DO NOTHING`, norm(email), name)
+func (s *Service) RequestAccess(ctx context.Context, email, name, picture string) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO access_requests (email, name, picture) VALUES ($1, $2, $3)
+		ON CONFLICT (email) DO NOTHING`, norm(email), name, picture)
 	return err
 }
 
 func (s *Service) PendingRequests(ctx context.Context) ([]AccessRequest, error) {
-	rows, err := s.db.Query(ctx, `SELECT email, name, status, created_at FROM access_requests
+	rows, err := s.db.Query(ctx, `SELECT email, name, picture, status, created_at FROM access_requests
 		WHERE status = 'pending' ORDER BY created_at`)
 	if err != nil {
 		return nil, err
@@ -159,19 +162,35 @@ func (s *Service) PendingRequests(ctx context.Context) ([]AccessRequest, error) 
 func (s *Service) Approve(ctx context.Context, email string) (Pib, error) {
 	var p Pib
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		var name string
+		var name, picture string
 		err := tx.QueryRow(ctx, `UPDATE access_requests SET status = 'approved' WHERE email = $1
-			RETURNING name`, norm(email)).Scan(&name)
+			RETURNING name, picture`, norm(email)).Scan(&name, &picture)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		p, err = scan(tx.QueryRow(ctx, insertPib, norm(email), name))
+		p, err = scan(tx.QueryRow(ctx, `INSERT INTO pibs (email, name, picture) VALUES ($1, $2, $3)
+			ON CONFLICT (email) DO UPDATE SET picture = CASE WHEN EXCLUDED.picture != '' THEN EXCLUDED.picture ELSE pibs.picture END
+			RETURNING `+cols, norm(email), name, picture))
 		return err
 	})
 	return p, err
+}
+
+// SetPicture updates a Pib's Google profile picture URL.
+func (s *Service) SetPicture(ctx context.Context, id int64, picture string) error {
+	tag, err := s.db.Exec(ctx, "UPDATE pibs SET picture = $2 WHERE id = $1", id, picture)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// SetSprite updates a Pib's chosen custom character sprite ("" = default Brendan/May).
+func (s *Service) SetSprite(ctx context.Context, id int64, sprite string) (Pib, error) {
+	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET sprite = $2 WHERE id = $1 RETURNING "+cols, id, sprite))
 }
 
 func (s *Service) Deny(ctx context.Context, email string) error {

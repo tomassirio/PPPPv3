@@ -45,13 +45,18 @@ const (
 
 	// Emerald (USA)
 	eLinkType             = 0x020229C6
+	eLocalLinkPlayerID    = 0x020229E4 // gLocalLinkPlayer (0x020229CC) + 0x18 (u16 id)
 	eSavedLinkPlayers     = 0x02022A74 // struct LinkPlayer[4], 0x1C bytes each (+0x04 trainerId, +0x08 name[8])
 	eLinkPlayerLen        = 0x1C
 	eBattleTypeFlags      = 0x02022FEC
 	eTrainerOppA          = 0x02038BCA
+	eIntrTableSerial      = 0x03002714 // gIntrTable[1..2]: SerialIntr, Timer3Intr
+	eWirelessCommType     = 0x030030FC
 	eSavedLinkPlayerCount = 0x03003100
 	eRecvLinkPlayers      = 0x03003124
 	ePreBattleCB1         = 0x03005D00
+	eSerialIntr           = 0x08000878 | 1
+	eTimer3Intr           = 0x0800BA28 | 1
 	eCB2InitBattle        = 0x08036760 | 1
 	eCB2ReturnField       = 0x080860C8 | 1
 	eCB1Overworld         = 0x08085E04 | 1
@@ -112,8 +117,9 @@ func ReadLinkPlayerIdentity(g Game, read func(addr, n uint32) []byte) (LinkPlaye
 
 // PvPBattleWrites returns the atomic RAM writes that transition an idle overworld console directly
 // into CB2_InitBattle with BATTLE_TYPE_LINK | BATTLE_TYPE_TRAINER over an active SIO_MULTI cable,
-// returning cleanly to CB2_ReturnToField when the PvP battle ends.
-func PvPBattleWrites(g Game, read func(addr, n uint32) []byte, players ...LinkPlayerIdentity) ([]Write, bool) {
+// returning cleanly to CB2_ReturnToField when the PvP battle ends. localSlot is this console's
+// link slot (0 for invader/master, 1 for target/slave).
+func PvPBattleWrites(g Game, read func(addr, n uint32) []byte, localSlot uint16, players ...LinkPlayerIdentity) ([]Write, bool) {
 	le := binary.LittleEndian
 	var (
 		statusAddr, lockAddr                   uint32
@@ -179,6 +185,18 @@ func PvPBattleWrites(g Game, read func(addr, n uint32) []byte, players ...LinkPl
 		{Addr: battleFlagsAddr, Data: flagsBytes},
 		{Addr: oppAddr, Data: oppBytes},
 		{Addr: preCB1Addr, Data: preCB1Bytes},
+	}
+	if g == Emerald {
+		intrBytes := make([]byte, 8)
+		le.PutUint32(intrBytes[0:4], eSerialIntr)
+		le.PutUint32(intrBytes[4:8], eTimer3Intr)
+		slotBytes := make([]byte, 2)
+		le.PutUint16(slotBytes, localSlot)
+		ws = append(ws,
+			Write{Addr: eWirelessCommType, Data: []byte{0}},
+			Write{Addr: eIntrTableSerial, Data: intrBytes},
+			Write{Addr: eLocalLinkPlayerID, Data: slotBytes},
+		)
 	}
 	if g == Emerald && len(players) > 0 {
 		n := len(players)

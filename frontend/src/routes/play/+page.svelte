@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import Avatar from '#lib/Avatar.svelte';
 	import Badge from '#lib/Badge.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
@@ -217,6 +218,7 @@
 				side: inv.invaderSide || run?.side || 'magma',
 				game: inv.invaderGame || run?.game || 'emerald',
 				gender: inv.invaderGender || 'brendan',
+				sprite: inv.invaderSprite || '',
 				party: inv.invaderParty ?? (inv.invader === live.hello?.me.pib ? (progress?.party ?? []) : [])
 			},
 			target: {
@@ -224,6 +226,7 @@
 				side: inv.targetSide || fallbackTarget?.side || 'aqua',
 				game: inv.targetGame || fallbackTarget?.game || 'emerald',
 				gender: inv.targetGender || fallbackTarget?.gender || 'brendan',
+				sprite: inv.targetSprite || fallbackTarget?.sprite || '',
 				party: inv.targetParty ?? (inv.target === live.hello?.me.pib ? (progress?.party ?? []) : [])
 			}
 		};
@@ -628,6 +631,7 @@
 					<button
 						type="button"
 						class="invade-hint"
+						class:above-box={boxOpen}
 						class:cooldown={adjacentCooldownMs > 0}
 						data-side={adjacentEnemy.side}
 						onclick={() => (invadePrompt = adjacentEnemy)}
@@ -646,7 +650,7 @@
 					</GroundBox>
 				{/if}
 				{#if composing}<Composer bind:this={composer} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
-				{#if fast && !inInvasionBattle}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
+				{#if inInvasionBattle}<span class="fast" aria-label="2× PvP speed">▶▶ 2× PvP</span>{:else if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
 				{#if giftsLine}<p class="gifts-waiting" role="status">{giftsLine}</p>{/if}
 				{#if invasionIntro}
 					<InvasionIntro invader={invasionIntro.invader} target={invasionIntro.target} mode={invasionIntro.mode} />
@@ -668,12 +672,12 @@
 				<button
 					type="button"
 					class="m-btn"
-					class:on={fast}
+					class:on={fast || inInvasionBattle}
 					class:blurred={inInvasionBattle}
 					disabled={inInvasionBattle}
 					aria-pressed={fast}
 					onclick={() => setFast(!fast)}
-				>▶▶ 4× Fast</button>
+				>{inInvasionBattle ? '▶▶ 2× PvP' : '▶▶ 4× Fast'}</button>
 				<button type="button" class="m-btn" class:on={!prefs.muted} aria-label={prefs.muted ? 'Sound off' : 'Sound on'} onclick={toggleMute}>
 					{prefs.muted ? 'Muted' : 'Sound'}
 				</button>
@@ -940,7 +944,7 @@
 					{@const isMe = row.pib === mePib}
 					<a class="score-row" class:me={isMe} href="/trainer/{row.pib}" data-side={row.side}>
 						<span class="s-rank r{row.rank <= 3 ? row.rank : 0}">{row.rank}</span>
-						<span class="s-avatar">{initials(row.name)}</span>
+						<span class="s-avatar"><Avatar name={row.name} picture={row.picture} /></span>
 						<div class="s-info">
 							<div class="s-name-row">
 								<b class="s-name">{row.name}</b>
@@ -1187,6 +1191,10 @@
 		text-transform: uppercase;
 		cursor: pointer;
 		box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+	}
+	.invade-hint.above-box {
+		bottom: auto;
+		top: 8px;
 	}
 	.invade-hint.cooldown {
 		border-color: var(--border-strong);

@@ -71,6 +71,12 @@ func TestBootEveryROM(t *testing.T) {
 			if got := k.Peek(0x0203FF00, 3); string(got) != "\x01\x02\x03" {
 				t.Fatalf("poke then peek = %v", got)
 			}
+			orig := k.Peek(0x080000A0, 1)[0]
+			k.Poke(0x080000A0, []byte{orig ^ 0xFF})
+			if got := k.Peek(0x080000A0, 1)[0]; got != orig^0xFF {
+				t.Fatalf("poke ROM then peek = %#x, want %#x", got, orig^0xFF)
+			}
+			k.Poke(0x080000A0, []byte{orig})
 		})
 	}
 }

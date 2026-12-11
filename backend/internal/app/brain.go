@@ -208,17 +208,21 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		LinkStopPib:      consoles.LinkStopPib,
 		StartInvasion:    consoles.StartInvasionBattle,
 		OnCooldownChange: groundSvc.RefreshAll,
-		Profile: func(pib int64) (gen3.Game, string, []gen3.Mon) {
+		Profile: func(pib int64) (gen3.Game, string, string, []gen3.Mon) {
 			gender := groundSvc.GenderOf(pib)
+			var sprite string
+			if p, err := pibsSvc.ByID(ctx, pib); err == nil {
+				sprite = p.Sprite
+			}
 			r, err := runsSvc.Current(ctx, pib)
 			if err != nil {
-				return "", gender, nil
+				return "", gender, sprite, nil
 			}
 			var party []gen3.Mon
 			if p, err := feedSvc.Progress(ctx, r.ID); err == nil {
 				party = p.Party
 			}
-			return gen3.Game(r.Game), gender, party
+			return gen3.Game(r.Game), gender, sprite, party
 		},
 		AwardInvasion: func(winnerPib int64, game gen3.Game, group, num int8, inv link.Invasion) {
 			go func() {
@@ -285,10 +289,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		score: score.Handlers{S: scoreSvc, PibOf: pibOf},
 		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
-			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, pibOf(ctx))
+			me, _ := auth.Current(ctx)
+			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, me.ID, me.Sprite)
 			if err == nil { // the play socket opens: ground learns who this Pib's ghost is
-				me, _ := auth.Current(ctx)
-				groundSvc.Playing(me.ID, ground.Who{Handle: me.Handle, Side: string(run.Side), Game: cart.Game})
+				groundSvc.Playing(me.ID, ground.Who{Handle: me.Handle, Side: string(run.Side), Game: cart.Game, Sprite: me.Sprite})
 			}
 			return cart, err
 		}, Secret: secret, MayWatch: func(ctx context.Context, pib int64) (bool, bool, error) {
@@ -298,7 +302,32 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		link:  link.Handlers{S: linkSvc, PibOf: pibOf},
 		live:  hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen)),
 		chat:  chat.Handlers{S: chatSvc, Me: meOf},
-		me:    pibs.Handlers{S: pibsSvc, PibOf: pibOf},
+		me: pibs.Handlers{
+			S:     pibsSvc,
+			PibOf: pibOf,
+			ValidateSprite: func(ctx context.Context, pib int64, sprite string) error {
+				if sprite == "" {
+					return nil
+				}
+				run, err := runsSvc.Current(ctx, pib)
+				if errors.Is(err, runs.ErrNoRun) {
+					return errors.New("start a run before choosing a sprite")
+				}
+				if err != nil {
+					return err
+				}
+				if !gen3.ValidSprite(gen3.Game(run.Game), sprite) {
+					return errors.New("unknown sprite for your game")
+				}
+				return nil
+			},
+			OnSprite: func(pib int64, sprite string) {
+				groundSvc.SetSprite(pib, sprite)
+				if err := consoles.End(pib); err != nil {
+					slog.Warn("sprite console end", "pib", pib, "err", err)
+				}
+			},
+		},
 		ground: ground.Handlers{S: groundSvc, N: notesSvc, M: marksSvc, PibOf: pibOf, Admin: isAdmin,
 			SideOf: func(ctx context.Context, pib int64) string {
 				r, err := runsSvc.Current(ctx, pib)
@@ -474,8 +503,10 @@ func meOf(ctx context.Context) pibs.Pib {
 	return p
 }
 
-// cartOf is what the Pib's console boots: their run's cartridge, patched; and the run.
-func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64) (fleet.Cart, runs.Run, error) {
+// cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite;
+// and the run. SHA1 is computed from the unpatched ROM so save states stay valid across sprite
+// changes (PatchSprite only edits data tables, never code or memory layout).
+func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string) (fleet.Cart, runs.Run, error) {
 	run, err := rs.Current(ctx, pib)
 	if errors.Is(err, runs.ErrNoRun) {
 		return fleet.Cart{}, run, fleet.ErrNoCart
@@ -488,6 +519,9 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64)
 		return fleet.Cart{}, run, err
 	}
 	sum := sha1.Sum(rom)
+	if sprite != "" {
+		gen3.PatchSprite(rom, sprite)
+	}
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }
 

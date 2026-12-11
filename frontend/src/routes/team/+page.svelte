@@ -4,7 +4,8 @@
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
 	import type { Side } from '#lib/api.ts';
-	import { gameName, initials, sideName } from '#lib/names.ts';
+	import { gameName, sideName } from '#lib/names.ts';
+	import Avatar from '#lib/Avatar.svelte';
 	import { ago } from '#lib/alerts.ts';
 	import { claimed, countdown, lead, needs, said } from '#lib/turf.ts';
 	import Empty from '#lib/Empty.svelte';
@@ -139,7 +140,7 @@
 						<section class="win mvp">
 							<span class="label">MVP OF THE WEEK</span>
 							<div>
-								<span class="avatar">{initials(mvp.name)}</span>
+								<span class="avatar"><Avatar name={mvp.name} picture={mvp.picture} /></span>
 								<a href="/trainer/{mvp.pib}"><b>{mvp.name}</b></a>
 								<b class="num ink" data-side={t.side}>+{mvp.week}</b>
 							</div>
@@ -151,7 +152,7 @@
 						{#each roster as p (p.pib)}
 							{@const r = byPib.get(p.pib)}
 							<div class="pib" class:you={p.pib === me?.id}>
-								<span class="avatar">{initials(p.name)}<i class:on={r?.where.online} role="img" aria-label={r?.where.online ? 'online' : 'offline'}></i></span>
+								<span class="avatar"><Avatar name={p.name} picture={p.picture ?? r?.picture} /><i class:on={r?.where.online} role="img" aria-label={r?.where.online ? 'online' : 'offline'}></i></span>
 								<span class="who">
 									<span><a href="/trainer/{p.pib}"><b>{p.name}</b></a>{#if p.pib === me?.id}<span class="you-chip label">YOU</span>{/if}</span>
 									<small>{r ? whereLine(r.where, now) : gameName[p.game]}{#if p.defector} · Defector{/if}</small>

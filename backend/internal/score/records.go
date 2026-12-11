@@ -59,13 +59,14 @@ type Record struct {
 
 // RecordRow is a Pib on a record's board.
 type RecordRow struct {
-	Rank   int       `json:"rank"`
-	Pib    int64     `json:"pib"`
-	Name   string    `json:"name"`
-	Handle string    `json:"handle"`
-	Side   runs.Side `json:"side"`
-	Value  float64   `json:"value"`
-	At     time.Time `json:"at"`
+	Rank    int       `json:"rank"`
+	Pib     int64     `json:"pib"`
+	Name    string    `json:"name"`
+	Handle  string    `json:"handle"`
+	Picture string    `json:"picture,omitempty"`
+	Side    runs.Side `json:"side"`
+	Value   float64   `json:"value"`
+	At      time.Time `json:"at"`
 }
 
 // RecordBoard is one record's board: the top Pibs, and the asker's row when it is below them.
@@ -133,9 +134,9 @@ func (s *Service) ranked(ctx context.Context) (map[string][]RecordRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := map[int64][2]string{}
+	names := map[int64][3]string{}
 	for _, p := range all {
-		names[p.ID] = [2]string{p.Name, p.Handle}
+		names[p.ID] = [3]string{p.Name, p.Handle, p.Picture}
 	}
 	rows, err := s.db.Query(ctx, `WITH latest AS (SELECT DISTINCT ON (pib_id) pib_id, team_side, play_seconds, updated_at
 			FROM scores ORDER BY pib_id, updated_at DESC)
@@ -148,7 +149,7 @@ func (s *Service) ranked(ctx context.Context) (map[string][]RecordRow, error) {
 	var id string
 	var r RecordRow
 	if _, err := pgx.ForEachRow(rows, []any{&id, &r.Pib, &r.Side, &r.Value, &r.At}, func() error {
-		r.Name, r.Handle = names[r.Pib][0], names[r.Pib][1]
+		r.Name, r.Handle, r.Picture = names[r.Pib][0], names[r.Pib][1], names[r.Pib][2]
 		out[id] = append(out[id], r)
 		return nil
 	}); err != nil {

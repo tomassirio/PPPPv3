@@ -4,13 +4,16 @@
 	// Badges (tabs on phones) and Recent points by day with Load older.
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
-	import { gameName, initials, sideName } from '#lib/names.ts';
+	import { gameName, sideName } from '#lib/names.ts';
+	import Avatar from '#lib/Avatar.svelte';
 	import Empty from '#lib/Empty.svelte';
 	import Badge from '#lib/Badge.svelte';
+	import TrainerPicker from '#lib/TrainerPicker.svelte';
 	import { icons } from '#lib/icons.ts';
 	import { achievementColour, achievementGroups, advice, badgeList, badgeNames, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
 
 	let card = $state<brain.TrainerCard | null>(null);
+	let me = $state<brain.Pib | null>(null);
 	let error = $state<{ status: number; message: string } | null>(null);
 	let recent = $state<brain.Award[]>([]);
 	let more = $state(false);
@@ -19,6 +22,7 @@
 	let achs = $state<brain.Achievement[]>([]);
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
+	brain.me().then((p) => (me = p), () => {});
 	const now = Date.now();
 
 	$effect(() => {
@@ -68,7 +72,7 @@
 		{@const next = nextTitle(c.score, c.title, c.hallOfFame)}
 		<div class="card" data-side={c.side}>
 			<header class="win">
-				<span class="avatar">{initials(c.name)}</span>
+				<span class="avatar"><Avatar name={c.name} picture={c.picture} /></span>
 				<div class="name">
 					<h1>{c.name}</h1>
 					<p>{sideName[c.side]} · {gameName[c.game]} · #{c.rank}</p>
@@ -91,6 +95,17 @@
 					<div><b class="num" style:--n={v.length}>{v}</b><small class="label">{label}</small></div>
 				{/each}
 			</div>
+
+			{#if me && me.id === c.pib}
+				<TrainerPicker
+					game={c.game}
+					current={c.sprite ?? me.sprite ?? ''}
+					onchange={(sprite) => {
+						if (card) card = { ...card, sprite };
+						if (me) me = { ...me, sprite };
+					}}
+				/>
+			{/if}
 
 			<section class="win parts-card">
 				<div class="parts" role="img" aria-label="Score parts">

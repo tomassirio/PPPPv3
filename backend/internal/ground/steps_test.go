@@ -103,7 +103,7 @@ func TestEnter(t *testing.T) {
 	}
 	s.pending["MAP_ROUTE101"] = []Step{{X: 4, Y: 4, Side: "aqua", Dir: "up", Gait: gen3.GaitWalk, Pib: 2, At: time.Now().UnixMilli()}}
 	s.flushSteps(ctx)
-	s.g.Playing(3, Who{"LU", "aqua", gen3.Sapphire})
+	s.g.Playing(3, Who{Handle: "LU", Side: "aqua", Game: gen3.Sapphire})
 	s.g.move(3, route101, time.Now())
 	deadline := time.Now().Add(5 * time.Second)
 	for {

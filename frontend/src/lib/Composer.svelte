@@ -166,102 +166,120 @@
 
 <style>
 	.composer {
-		--ink: #283038;
-		--line: #c8d0d8;
 		position: absolute;
-		inset: 0;
-		z-index: 2;
+		inset: 6px;
+		z-index: 8;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 8px;
 		box-sizing: border-box;
-		padding: 8px 10px 10px;
-		border: 4px solid var(--ink);
-		border-radius: 10px;
-		/* The GBA dialog's double frame: dark outside, a pale ring inside. */
-		box-shadow:
-			inset 0 0 0 3px #9fb3c8,
-			0 12px 32px -12px rgba(0, 0, 0, 0.8);
-		background: #f8f8f8;
-		color: var(--ink);
-		font-family: var(--font-pixel);
-		font-size: 14px;
+		padding: 10px 12px;
+		border: 1px solid var(--border-strong);
+		border-radius: 11px;
+		box-shadow: 0 16px 40px rgba(0, 0, 0, 0.78);
+		background: color-mix(in srgb, var(--rail) 95%, transparent);
+		backdrop-filter: blur(10px);
+		color: var(--text);
+		font-family: var(--font-body);
+		font-size: 13px;
 		line-height: 1.3;
 		overflow: hidden;
 	}
 	button {
-		min-height: 44px;
+		min-height: 34px;
 		padding: 0 10px;
-		border: 2px solid var(--line);
-		border-radius: 6px;
-		background: #fff;
-		color: inherit;
+		border: 1px solid var(--border);
+		border-radius: 7px;
+		background: var(--surface);
+		color: var(--text);
 		font: inherit;
+		font-weight: 600;
 		cursor: pointer;
 		touch-action: manipulation;
+		transition:
+			background 100ms ease,
+			border-color 100ms ease,
+			color 100ms ease;
 	}
-	/* Hover only outlines: the app's dark hover must not reach this white panel. */
 	button:hover:not(:disabled, .open, .cursor, .leave, [aria-selected='true'], [aria-checked='true']) {
-		border-color: var(--ink);
-		background: #fff;
+		border-color: var(--border-strong);
+		background: var(--raised);
 	}
 	.close {
 		position: absolute;
-		top: 6px;
-		right: 6px;
-		min-width: 44px;
+		top: 8px;
+		right: 8px;
+		min-width: 32px;
+		min-height: 32px;
+		padding: 0;
 		border-color: transparent;
-		background: none;
-		font-family: var(--font-body);
-		font-size: 22px;
+		background: transparent;
+		color: var(--muted);
+		font-size: 16px;
+	}
+	.close:hover:not(:disabled) {
+		background: var(--raised);
+		border-color: var(--border);
+		color: var(--text);
 	}
 
-	/* 1. The sentence: the note as it will read, each slot underlined, the open one lit. Two lines high
-	   always: the second part, or "+ and then…" in its place. */
+	/* 1. The sentence: the note as it will read, each slot as a pill, the open one lit. */
 	.sentence {
 		flex-shrink: 0;
-		padding: 0 44px 6px 2px;
-		border-bottom: 2px dashed var(--line);
-		font-size: 16px;
+		padding: 6px 38px 6px 8px;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--sunk);
+		font-family: var(--font-pixel);
+		font-size: 13px;
 	}
 	.sentence p {
 		margin: 0;
-		line-height: 40px;
+		line-height: 34px;
 		white-space: pre-wrap;
 	}
 	.slot {
 		display: inline-flex;
 		align-items: center;
-		height: 34px;
+		height: 28px;
 		min-height: 0;
-		padding: 0 6px;
-		border: 0;
-		border-bottom: 3px solid #98a8b8;
-		border-radius: 4px 4px 0 0;
-		background: #e4eaf0;
-		font-weight: inherit;
+		padding: 0 8px;
+		border: 1px solid var(--border-strong);
+		border-radius: 6px;
+		background: var(--raised);
+		color: var(--text);
+		font-family: var(--font-pixel);
+		font-size: 12px;
+		font-weight: 400;
 		vertical-align: middle;
 	}
 	.slot.empty {
-		color: #8898a8;
+		border-style: dashed;
+		background: transparent;
+		color: var(--muted);
 	}
 	.slot.open {
-		border-bottom-color: var(--accent-shade);
+		border-style: solid;
+		border-color: var(--accent-tint);
 		background: var(--accent);
 		color: var(--accent-ink);
 	}
 	.sentence.active .slot.open {
-		outline: 3px solid var(--ink);
+		outline: 2px solid var(--text);
 		outline-offset: 1px;
 	}
 	.more {
-		margin: 3px 0;
-		border-bottom-style: dashed;
-		background: none;
-		font-size: 13px;
+		margin: 2px 0;
+		border-style: dashed;
+		background: transparent;
+		color: var(--muted);
+		font-size: 11px;
+	}
+	.more:hover:not(.open) {
+		color: var(--text);
 	}
 
-	/* 2. The picker: tabs and search for words, then big buttons. */
+	/* 2. The picker: segmented tabs and dark search for words, then crisp grid tiles. */
 	.picker {
 		flex: 1;
 		min-height: 0;
@@ -273,61 +291,89 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
+		align-items: center;
 	}
 	.tabs {
 		flex: 3 1 18rem;
 		display: grid;
 		grid-template-columns: repeat(4, 1fr);
-		gap: 4px;
+		gap: 2px;
+		padding: 3px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		border-radius: 8px;
 	}
 	.tabs button {
-		min-height: 36px;
+		min-height: 28px;
 		padding: 0 4px;
-		font-size: 12px;
+		border: 1px solid transparent;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted);
+		font-family: var(--font-label);
+		font-size: 10px;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+	.tabs button:hover:not([aria-selected='true']) {
+		background: transparent;
+		border-color: transparent;
+		color: var(--text);
 	}
 	.tabs [aria-selected='true'] {
-		border-color: var(--ink);
-		background: var(--ink);
-		color: #fff;
+		border-color: var(--border-strong);
+		background: var(--raised);
+		color: var(--text);
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 	}
 	.find {
 		flex: 1 1 8rem;
 		min-width: 0;
-		min-height: 36px;
+		min-height: 34px;
 		padding: 0 10px;
-		border: 2px solid var(--line);
-		border-radius: 6px;
-		background: #fff;
-		color: inherit;
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		background: var(--sunk);
+		color: var(--text);
 		font-family: var(--font-body);
-		font-size: 15px;
+		font-size: 13px;
+	}
+	.find::placeholder {
+		color: var(--muted);
+	}
+	.find:focus {
+		outline: none;
+		border-color: var(--accent);
 	}
 	.grid {
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border-strong) transparent;
 		display: grid;
 		grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
 		align-content: start;
-		gap: 6px;
-		padding: 3px;
+		gap: 5px;
+		padding: 2px;
 	}
 	.grid button {
 		display: flex;
 		align-items: center;
 		justify-content: flex-start;
+		min-height: 34px;
 		padding: 4px 10px;
 		font-family: var(--font-body);
-		font-size: 15px;
+		font-size: 13px;
 		font-weight: 600;
 		text-align: left;
 	}
 	.grid .cursor {
-		border-color: var(--ink);
-		background: #fff;
+		border-color: var(--border-strong);
+		background: var(--raised);
 	}
 	.grid.active .cursor {
-		border-color: var(--accent-shade);
+		border-color: var(--accent-tint);
 		background: var(--accent);
 		color: var(--accent-ink);
 	}
@@ -336,12 +382,13 @@
 	}
 	.remove {
 		grid-column: 1 / -1;
-		color: #b03020;
+		color: var(--alert);
+		border-color: color-mix(in srgb, var(--alert) 40%, var(--border));
 	}
 	.empty {
 		margin: 0;
 		padding: 8px 2px;
-		color: #687888;
+		color: var(--muted);
 	}
 
 	/* 3. The footer: who reads it, and Leave. */
@@ -351,54 +398,75 @@
 		align-items: center;
 		gap: 8px;
 		padding-top: 8px;
-		border-top: 2px dashed var(--line);
+		border-top: 1px solid var(--rule);
 	}
 	.scope {
-		display: flex;
+		display: inline-flex;
+		gap: 2px;
+		padding: 3px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		border-radius: 8px;
 	}
-	.scope button:first-child {
-		border-radius: 6px 0 0 6px;
+	.scope button {
+		min-height: 28px;
+		padding: 0 12px;
+		border: 1px solid transparent;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--muted);
+		font-family: var(--font-label);
+		font-size: 10px;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
 	}
-	.scope button:last-child {
-		margin-left: -2px;
-		border-radius: 0 6px 6px 0;
+	.scope button:hover:not([aria-checked='true']) {
+		background: transparent;
+		border-color: transparent;
+		color: var(--text);
 	}
 	.scope [aria-checked='true'] {
-		position: relative;
-		border-color: var(--ink);
-		background: var(--ink);
-		color: #fff;
+		border-color: var(--border-strong);
+		background: var(--raised);
+		color: var(--text);
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 	}
 	.error {
 		flex: 1;
 		margin: 0;
-		color: #b03020;
-		font-family: var(--font-body);
-		font-size: 13px;
+		color: var(--alert);
+		font-size: 12px;
 	}
 	.leave {
 		margin-left: auto;
-		min-width: 7rem;
-		border-color: var(--accent-shade);
+		min-width: 6.5rem;
+		border-color: transparent;
 		background: var(--accent);
 		color: var(--accent-ink);
+		font-family: var(--font-label);
+		font-size: 11px;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		font-weight: 700;
+		box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--accent) 55%, transparent);
 	}
 	.leave:hover:not(:disabled) {
-		border-color: var(--ink);
-		background: var(--accent);
+		background: color-mix(in srgb, var(--accent) 88%, #fff);
+		border-color: transparent;
 	}
 	.leave.cursor {
-		outline: 3px solid var(--ink);
+		outline: 2px solid var(--text);
 		outline-offset: 1px;
 	}
 	.leave.cursor::before {
 		content: '▶ ';
 	}
 	.leave:disabled {
-		border-color: var(--line);
-		background: #e8ecf0;
-		color: #98a4b0;
-		opacity: 1;
+		border-color: var(--border);
+		background: var(--surface);
+		color: var(--muted);
+		box-shadow: none;
+		opacity: 0.65;
 		cursor: default;
 	}
 
@@ -410,8 +478,16 @@
 			z-index: 50;
 			height: max(50dvh, min(22rem, 100dvh));
 			padding-bottom: max(12px, env(safe-area-inset-bottom));
-			border-width: 4px 0 0;
+			border-width: 1px 0 0;
 			border-radius: 14px 14px 0 0;
+		}
+		button,
+		.grid button {
+			min-height: 44px;
+		}
+		.tabs button,
+		.scope button {
+			min-height: 36px;
 		}
 	}
 </style>

@@ -8,6 +8,7 @@
 		side: brain.Side | '';
 		game: brain.Game;
 		gender: brain.Gender;
+		sprite?: string;
 		party: brain.Progress['party'];
 	};
 
@@ -68,7 +69,7 @@
 				{/if}
 				<span
 					class="trainer"
-					style:background-image="url({brain.spriteSheet(invader.game, invader.gender)})"
+					style:background-image="url({brain.spriteSheet(invader.game, invader.sprite || invader.gender)})"
 					aria-hidden="true"
 				></span>
 			</div>
@@ -108,7 +109,7 @@
 				{/if}
 				<span
 					class="trainer mirror"
-					style:background-image="url({brain.spriteSheet(target.game, target.gender)})"
+					style:background-image="url({brain.spriteSheet(target.game, target.sprite || target.gender)})"
 					aria-hidden="true"
 				></span>
 			</div>

@@ -52,10 +52,10 @@ type Deps struct {
 	LinkStart        func(pibs []int64) (uint64, error)
 	LinkStop         func(sessionID uint64)
 	LinkStopPib      func(pib int64)
-	StartInvasion    func(invader, target int64, invaderName, targetName string) (mode string, err error)
+	StartInvasion    func(invader, target int64, invaderName, targetName, invaderSprite, targetSprite string) (mode string, err error)
 	AwardInvasion    func(winnerPib int64, game gen3.Game, group, num int8, inv Invasion)
 	OnCooldownChange func()
-	Profile          func(pib int64) (game gen3.Game, gender string, party []gen3.Mon)
+	Profile          func(pib int64) (game gen3.Game, gender, sprite string, party []gen3.Mon)
 	Standing         func(pib int64) (Spot, bool)
 	Locate           func(pib int64) (Spot, bool, bool) // optional: returns target spot even if busy for AI fallback
 	Send             func(pib int64, v any)
@@ -98,12 +98,14 @@ type Invasion struct {
 	InvaderSide   string     `json:"invaderSide"`
 	InvaderGame   gen3.Game  `json:"invaderGame,omitempty"`
 	InvaderGender string     `json:"invaderGender,omitempty"`
+	InvaderSprite string     `json:"invaderSprite,omitempty"`
 	InvaderParty  []gen3.Mon `json:"invaderParty,omitempty"`
 	Target        int64      `json:"target"`
 	TargetHandle  string     `json:"targetHandle"`
 	TargetSide    string     `json:"targetSide"`
 	TargetGame    gen3.Game  `json:"targetGame,omitempty"`
 	TargetGender  string     `json:"targetGender,omitempty"`
+	TargetSprite  string     `json:"targetSprite,omitempty"`
 	TargetParty   []gen3.Mon `json:"targetParty,omitempty"`
 	Map           string     `json:"map"`
 	Mode          string     `json:"mode"`   // "live" (real link battle) or "ghost" (Secret Base AI)
@@ -574,30 +576,32 @@ func (s *Service) Invade(invader, target int64, mode string) (Invasion, error) {
 	if s.deps.StartInvasion == nil {
 		return Invasion{}, errors.New("invasion battle launcher not wired")
 	}
-	actualMode, err := s.deps.StartInvasion(invader, target, spInv.Handle, spTgt.Handle)
+
+	var invGame, tgtGame gen3.Game = spInv.Game, spTgt.Game
+	var invGender, tgtGender string
+	var invSprite, tgtSprite string
+	var invParty, tgtParty []gen3.Mon
+	if s.deps.Profile != nil {
+		if g, gen, spr, p := s.deps.Profile(invader); g != "" || gen != "" || spr != "" || len(p) > 0 {
+			if g != "" {
+				invGame = g
+			}
+			invGender, invSprite, invParty = gen, spr, p
+		}
+		if g, gen, spr, p := s.deps.Profile(target); g != "" || gen != "" || spr != "" || len(p) > 0 {
+			if g != "" {
+				tgtGame = g
+			}
+			tgtGender, tgtSprite, tgtParty = gen, spr, p
+		}
+	}
+
+	actualMode, err := s.deps.StartInvasion(invader, target, spInv.Handle, spTgt.Handle, invSprite, tgtSprite)
 	if err != nil {
 		return Invasion{}, fmt.Errorf("start invasion battle: %w", err)
 	}
 	if actualMode != "ai" {
 		actualMode = "pvp"
-	}
-
-	var invGame, tgtGame gen3.Game = spInv.Game, spTgt.Game
-	var invGender, tgtGender string
-	var invParty, tgtParty []gen3.Mon
-	if s.deps.Profile != nil {
-		if g, gen, p := s.deps.Profile(invader); g != "" || gen != "" || len(p) > 0 {
-			if g != "" {
-				invGame = g
-			}
-			invGender, invParty = gen, p
-		}
-		if g, gen, p := s.deps.Profile(target); g != "" || gen != "" || len(p) > 0 {
-			if g != "" {
-				tgtGame = g
-			}
-			tgtGender, tgtParty = gen, p
-		}
 	}
 
 	s.mu.Lock()
@@ -610,12 +614,14 @@ func (s *Service) Invade(invader, target int64, mode string) (Invasion, error) {
 		InvaderSide:   spInv.Side,
 		InvaderGame:   invGame,
 		InvaderGender: invGender,
+		InvaderSprite: invSprite,
 		InvaderParty:  invParty,
 		Target:        target,
 		TargetHandle:  spTgt.Handle,
 		TargetSide:    spTgt.Side,
 		TargetGame:    tgtGame,
 		TargetGender:  tgtGender,
+		TargetSprite:  tgtSprite,
 		TargetParty:   tgtParty,
 		Map:           spTgt.Map,
 		Mode:          actualMode,

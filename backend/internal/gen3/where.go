@@ -149,22 +149,26 @@ type Camera struct {
 
 // ReadCamera reads where the camera is now. The picture of the next frame shows this: the game
 // writes the scroll registers in VBlank from what this frame computed (TestCameraFollowsPicture).
-// ok is false off the overworld or before Emerald's SaveBlock1 pointer is set. Unlike ReadWhere it
-// has no torn-read check: it runs between two frames, in the console process.
+// ok is false off the overworld, while a start menu/dialogue/script locks field controls, or before
+// Emerald's SaveBlock1 pointer is set. Unlike ReadWhere it has no torn-read check: it runs between
+// two frames, in the console process.
 func ReadCamera(r ROM, read func(addr, n uint32) []byte) (Camera, bool) {
 	le := binary.LittleEndian
-	save1, main, cam, pan := uint32(rsSave1), uint32(rsMain), uint32(rsCamera), uint32(rsPan)
+	save1, main, lock, cam, pan := uint32(rsSave1), uint32(rsMain), uint32(rsLock), uint32(rsCamera), uint32(rsPan)
 	if r.Game == Emerald {
 		p := read(eSave1, 4)
 		if len(p) != 4 {
 			return Camera{}, false
 		}
-		save1, main, cam, pan = le.Uint32(p), eMain, eCamera, ePan
+		save1, main, lock, cam, pan = le.Uint32(p), eMain, eLock, eCamera, ePan
 		if !inEWRAM(save1, save1Len) {
 			return Camera{}, false
 		}
 	}
 	if b := read(main+4, 4); len(b) != 4 || le.Uint32(b)&^1 != r.overworld {
+		return Camera{}, false
+	}
+	if b := read(lock, 1); len(b) != 1 || b[0] != 0 {
 		return Camera{}, false
 	}
 	var c Camera

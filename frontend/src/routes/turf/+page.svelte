@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
+	import Avatar from '#lib/Avatar.svelte';
 	import Badge from '#lib/Badge.svelte';
 	import { grid, townCells, W, H } from '#lib/hoenn.ts';
 	import { countdown, mapShare, seasonBanner, weatherMark, weightPill, sparkline, trend, zoneRows, type ZoneFilter } from '#lib/turf.ts';
@@ -7,21 +8,29 @@
 	import { centreOf, turfOpacity } from '#lib/marks.ts';
 	import { ago } from '#lib/ground.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { whereLine } from '#lib/score.ts';
 
 	const FOOTPRINTS_WINDOW = 6 * 3_600_000; // PPPP_FOOTPRINTS_WINDOW's default: the brain sends only these
 
 	let turf = $state<brain.Turf | null>(null);
 	let seen = $state<Record<string, string>>({}); // the other side's footprints: zone → last seen
+	let mates = $state<brain.ScoreRow[]>([]); // you + your teammates (with where.zone & picture)
+	let mePib = $state<number | null>(null);
+	let showLabels = $state(true);
 	let error = $state('');
 	let now = $state(Date.now());
 	let week = $state<brain.YourWeek | null>(null);
 	let here = $state<string | null>(null); // the zone you were last seen in: "Near me"
 	let filter = $state<ZoneFilter>('all');
 	brain.yourWeek().then((w) => (week = w), () => {});
+	brain.me().then((p) => (mePib = p?.id ?? null), () => {});
+	const mySide = $derived(live.hello?.me.side ?? null);
 	$effect(() => {
+		const side = mySide;
 		const load = () => {
 			brain.turf().then((t) => ((turf = t), (error = '')), (e) => (error = e.message));
 			brain.footprints().then((f) => (seen = f), () => {});
+			if (side) brain.scoreboard(side, 'score').then((rows) => (mates = rows), () => {});
 		};
 		load();
 		const refresh = setInterval(load, 60_000);
@@ -32,6 +41,7 @@
 		};
 	});
 	const byId = $derived(new Map(turf?.zones.map((z) => [z.id, z]) ?? []));
+	const byName = $derived(new Map(turf?.zones.map((z) => [z.name, z]) ?? []));
 	const cellState = (id: string) => {
 		const z = byId.get(id);
 		const home = z ? (z.sea ? ' home-aqua' : ' home-magma') : '';
@@ -50,13 +60,44 @@
 		})
 	);
 	// Footprints are the enemy's: drawn in their colour.
-	const enemy = $derived(live.hello?.me.side === 'magma' ? 'aqua' : live.hello?.me.side === 'aqua' ? 'magma' : null);
+	const enemy = $derived(mySide === 'magma' ? 'aqua' : mySide === 'aqua' ? 'magma' : null);
 	const prints = $derived(
 		Object.entries(seen).flatMap(([zone, at]) => {
 			const c = centreOf(zone);
 			return c ? [{ zone, at, c, o: turfOpacity(now - Date.parse(at), FOOTPRINTS_WINDOW) }] : [];
 		})
 	);
+	const myId = $derived(live.hello?.me.pib ?? mePib);
+	// You + teammates grouped by Hoenn zone so overlapping pins cluster cleanly.
+	const teamPins = $derived.by(() => {
+		const groups = new Map<string, { zone: brain.Zone; c: { x: number; y: number }; people: brain.ScoreRow[] }>();
+		for (const r of mates) {
+			if (!r.where.zone) continue;
+			const z = byName.get(r.where.zone);
+			if (!z) continue;
+			const c = centreOf(z.id);
+			if (!c) continue;
+			let g = groups.get(z.id);
+			if (!g) {
+				g = { zone: z, c, people: [] };
+				groups.set(z.id, g);
+			}
+			g.people.push(r);
+		}
+		const list = [...groups.values()];
+		for (const g of list) {
+			g.people.sort(
+				(a, b) =>
+					Number(b.pib === myId) - Number(a.pib === myId) ||
+					Number(b.where.online) - Number(a.where.online) ||
+					b.score - a.score
+			);
+		}
+		// Render non-you pins first so your own pin is always on top.
+		list.sort((a, b) => Number(a.people.some((p) => p.pib === myId)) - Number(b.people.some((p) => p.pib === myId)));
+		return list;
+	});
+	const pinByZone = $derived(new Map(teamPins.map((p) => [p.zone.id, p.people])));
 	const contested = $derived(turf?.zones.filter((z) => z.contested).length ?? 0);
 	const untouched = $derived(turf?.zones.filter((z) => z.magma + z.aqua === 0).length ?? 0);
 	const hotZones = $derived(
@@ -66,10 +107,13 @@
 			.slice(0, 3)
 	);
 	const weekNo = $derived(turf ? turf.weeks.magma + turf.weeks.aqua + turf.weeks.draw + 1 : 0);
-	const mySide = $derived(live.hello?.me.side ?? null);
 	$effect(() => {
-		const pib = live.hello?.me.pib;
-		if (pib) brain.trainer(pib).then((c) => (here = turf?.zones.find((z) => z.name === c.where.zone)?.id ?? null), () => {});
+		const mine = mates.find((r) => r.pib === myId);
+		if (mine?.where.zone) {
+			here = byName.get(mine.where.zone)?.id ?? null;
+			return;
+		}
+		if (myId) brain.trainer(myId).then((c) => (here = c.where.zone ? (byName.get(c.where.zone)?.id ?? null) : null), () => {});
 	});
 	const filters: { key: ZoneFilter; label: string }[] = [
 		{ key: 'all', label: 'All' },
@@ -101,19 +145,25 @@
 				</p>
 				<h1>Who owns Hoenn?</h1>
 			</div>
-			<p class="legend">
+			<div class="legend">
 				<span><i class="cell" data-side="magma"></i>Magma</span>
 				<span><i class="cell" data-side="aqua"></i>Aqua</span>
 				<span><i class="cell contested"></i>Contested</span>
 				<span><i class="cell nobody"></i>Nobody yet</span>
-			</p>
+				{#if mySide}
+					<span><i class="pin-dot you"></i>You</span>
+					<span><i class="pin-dot mate" data-side={mySide}></i>Teammate</span>
+				{/if}
+				<button type="button" class="lbl-toggle" aria-pressed={showLabels} onclick={() => (showLabels = !showLabels)}>
+					{showLabels ? 'Hide labels' : 'Show labels'}
+				</button>
+			</div>
 		</header>
 
 		<div class="body">
 			<div class="left">
-			<!-- Decorative: the zone lists carry the same information for screen readers. -->
-			<div class="map-wrap" aria-hidden="true">
-				<div class="map" class:pic style:--w={W}>
+			<div class="map-wrap">
+				<div class="map" class:pic class:labels-off={!showLabels} style:--w={W}>
 					<img class="region" src={brain.regionMap} alt="" onload={() => (pic = true)} onerror={() => (pic = false)} />
 					{#each grid as row, y (y)}
 						{#each row as id, x (x)}
@@ -134,20 +184,57 @@
 						{/each}
 					{/if}
 					{#each pills as p (p.z.id)}
-						<span class="weight pill w{p.z.weight}" class:edge={p.c.x > W - 3} class:start={p.c.x < 1} class:town-pill={p.town} data-side={p.side} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">{p.text}</span>
+						<span class="weight pill w{p.z.weight}" class:edge={p.c.x > W - 3} class:start={p.c.x < 1} class:town-pill={p.town && showLabels} data-side={p.side} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">{p.text}</span>
 					{/each}
-					{#each townCells as t (t.id)}
-						{@const l = townLabel(t.id)}
-						{@const flip = t.side === 'left'}
-						<span class="town" class:flip class:below={t.side === 'below'} style:left={flip ? null : `${(t.x / W) * 100}%`} style:right={flip ? `${((W - t.x - 1) / W) * 100}%` : null} style:top="{(t.y / H) * 100}%"
-							><i></i><span class="tag"
-								><span class="ink" class:nobody={l.nobody} data-side={l.side}>{l.name}</span
-								>{#if l.pill}<b class="weight w{l.weight}" data-side={l.side}>{l.pill}</b>{/if}</span
-							></span
+					{#if showLabels}
+						{#each townCells as t (t.id)}
+							{@const l = townLabel(t.id)}
+							{@const flip = t.side === 'left'}
+							<span class="town" class:flip class:below={t.side === 'below'} style:left={flip ? null : `${((t.x + 0.5) / W) * 100}%`} style:right={flip ? `${((W - t.x - 0.5) / W) * 100}%` : null} style:top="{((t.y + 0.5) / H) * 100}%"
+								><i></i><span class="tag"
+									><span class="ink" class:nobody={l.nobody} data-side={l.side}>{l.name}</span
+									>{#if l.pill}<b class="weight w{l.weight}" data-side={l.side}>{l.pill}</b>{/if}</span
+								></span
+							>
+						{/each}
+					{/if}
+					{#each teamPins as pin (pin.zone.id)}
+						{@const leadP = pin.people[0]}
+						{@const hasMe = leadP.pib === myId}
+						{@const anyOnline = pin.people.some((p) => p.where.online)}
+						{@const tip = `${pin.zone.name}: ${pin.people.map((p) => `${p.pib === myId ? 'You' : p.name} (${p.where.online ? 'online' : whereLine(p.where, now)})`).join(', ')}`}
+						<a
+							class="map-pin"
+							class:you={hasMe}
+							class:online={anyOnline}
+							data-side={leadP.side}
+							href={pin.people.length === 1 ? `/trainer/${leadP.pib}` : `/turf/${pin.zone.id}`}
+							title={tip}
+							aria-label={tip}
+							style:left="{((pin.c.x + 0.5) / W) * 100}%"
+							style:top="{((pin.c.y + 0.5) / H) * 100}%"
 						>
+							<span class="pin-av"><Avatar name={leadP.name} picture={leadP.picture} /></span>
+							{#if anyOnline}<i class="pin-live" aria-hidden="true"></i>{/if}
+							{#if pin.people.length > 1}<span class="pin-more">+{pin.people.length - 1}</span>{/if}
+						</a>
 					{/each}
 				</div>
 			</div>
+			{#if teamPins.length}
+				<section class="win team-strip" data-side={mySide ?? undefined} aria-label="Your team on the map">
+					<span class="label">YOUR TEAM IN HOENN</span>
+					<div class="mate-chips">
+						{#each teamPins.flatMap((g) => g.people.map((p) => ({ p, z: g.zone }))).toSorted((a, b) => Number(b.p.pib === myId) - Number(a.p.pib === myId) || Number(b.p.where.online) - Number(a.p.where.online)) as item (item.p.pib)}
+							{@const isMe = item.p.pib === myId}
+							<a class="mate-chip" class:you={isMe} class:online={item.p.where.online} href="/trainer/{item.p.pib}">
+								<span class="mate-av"><Avatar name={item.p.name} picture={item.p.picture} />{#if item.p.where.online}<i class="mate-live"></i>{/if}</span>
+								<span class="mate-txt"><b>{isMe ? 'You' : item.p.name}</b><small class="muted">{item.z.name}</small></span>
+							</a>
+						{/each}
+					</div>
+				</section>
+			{/if}
 			<section class="win your-week" data-side={mySide ?? undefined}>
 				<span class="label">YOUR WEEK</span>
 				{#if week}
@@ -226,10 +313,12 @@
 							{#each zoneRows(turf.zones, filter, here) as z (z.id)}
 								{@const pct = Math.round(z.share * 100)}
 								{@const tr = mySide ? trend(z, mySide) : 'steady'}
+								{@const hereMates = pinByZone.get(z.id) ?? []}
 								<tr>
 									<td>
 										<a href="/turf/{z.id}">{z.name}</a>
 										{#if z.weight > 1}<span class="weight" data-side={z.contested ? undefined : (z.holder ?? undefined)}>×{z.weight}</span>{/if}
+										{#if hereMates.length}<small class="here-mates">{hereMates.map((p) => (p.pib === myId ? 'You' : p.name)).join(', ')} here</small>{/if}
 										{#if enemy && seen[z.id]}<small class="muted">{sideName[enemy]} seen {ago(seen[z.id], now)}</small>{/if}
 									</td>
 									<td>
@@ -630,56 +719,230 @@
 		position: absolute;
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		transform: translate(4px, 4px);
+		gap: 3px;
+		translate: -2px -50%;
 		pointer-events: none;
+		z-index: 2;
 	}
 	.town i {
-		width: 12px;
-		height: 12px;
+		width: 5px;
+		height: 5px;
+		flex: none;
 		border-radius: 50%;
-		background: var(--text);
-		box-shadow: 0 0 0 3px var(--bg);
+		background: #fff;
+		box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.85);
 	}
 	.town .tag {
-		display: flex;
+		display: inline-flex;
 		align-items: center;
-		gap: 5px;
-		height: 18px;
-		padding: 0 6px;
-		border-radius: 6px;
-		background: var(--bg);
+		gap: 3px;
+		padding: 0;
+		background: none;
 		font-family: var(--font-label);
-		font-size: 11px;
+		font-size: 8.5px;
+		font-weight: 700;
+		letter-spacing: 0.03em;
+		line-height: 1;
 		white-space: nowrap;
+		text-shadow:
+			0 0 3px rgb(0 0 0 / 0.98),
+			0 1px 2px rgb(0 0 0 / 0.98),
+			0 0 6px rgb(0 0 0 / 0.85);
 	}
 	.town .nobody {
-		color: var(--muted);
+		color: #d6dce8;
 	}
 	.town .ink[data-side] {
 		color: var(--accent-tint);
 	}
 	.town.flip {
 		flex-direction: row-reverse;
-		transform: translate(-4px, 4px);
+		translate: 2px -50%;
 	}
 	.town.below {
 		flex-direction: column;
-		align-items: flex-start;
+		align-items: center;
+		translate: -50% -2px;
 	}
-	/* A town's pill in its label: the label's height (a ×5 pokes out of it), as loud as on the cells. */
+	/* Compact town weight pill so it doesn't cover neighboring cells. */
 	.town .weight {
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+		font-size: 8px;
+		line-height: 1.2;
+		padding: 0 3px;
+		border-radius: 3px;
+		text-shadow: none;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.7);
 	}
 	.town .w3 {
-		font-size: 11px;
-		padding: 0 6px;
+		font-size: 8.5px;
+		padding: 0 4px;
 	}
 	.town .w5 {
-		font-size: 14px;
-		padding: 0 8px;
+		font-size: 9px;
+		padding: 0 4px;
 		font-weight: 700;
-		margin: -3px 0;
+	}
+
+	/* Legend extras + place-names toggle */
+	.pin-dot {
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		display: inline-block;
+	}
+	.pin-dot.you {
+		background: #fff;
+		box-shadow: 0 0 0 2px #facc15;
+	}
+	.pin-dot.mate {
+		background: var(--accent);
+		box-shadow: 0 0 0 2px var(--accent-tint);
+	}
+	.lbl-toggle {
+		font: inherit;
+		font-size: 0.78rem;
+		font-weight: 600;
+		padding: 2px 9px;
+		border-radius: 999px;
+		border: 1px solid var(--border-strong);
+		background: var(--panel);
+		color: var(--text-2);
+		cursor: pointer;
+	}
+	.lbl-toggle:hover {
+		border-color: var(--accent);
+		color: var(--text);
+	}
+
+	/* You + teammates avatar pins on the Hoenn map */
+	.map-pin {
+		position: absolute;
+		translate: -50% -50%;
+		z-index: 4;
+		width: 20px;
+		height: 20px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		text-decoration: none;
+		background: var(--panel);
+		color: var(--text);
+		font-size: 8px;
+		font-weight: 700;
+		box-shadow: 0 0 0 2px var(--accent), 0 2px 6px rgb(0 0 0 / 0.75);
+		opacity: 0.82;
+		transition: transform 120ms ease, opacity 120ms ease;
+	}
+	.map-pin.online {
+		opacity: 1;
+	}
+	.map-pin.you {
+		z-index: 5;
+		width: 24px;
+		height: 24px;
+		opacity: 1;
+		box-shadow: 0 0 0 2px #facc15, 0 0 0 4px rgb(250 204 21 / 0.3), 0 2px 8px rgb(0 0 0 / 0.85);
+	}
+	.map-pin:hover {
+		transform: scale(1.22);
+		z-index: 6;
+		opacity: 1;
+	}
+	.pin-av {
+		width: 100%;
+		height: 100%;
+		border-radius: 50%;
+		overflow: hidden;
+		display: grid;
+		place-items: center;
+	}
+	.pin-live {
+		position: absolute;
+		right: -1px;
+		bottom: -1px;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--ok);
+		box-shadow: 0 0 0 1.5px var(--bg);
+	}
+	.pin-more {
+		position: absolute;
+		top: -5px;
+		right: -7px;
+		padding: 0 3px;
+		min-width: 13px;
+		height: 13px;
+		border-radius: 999px;
+		background: var(--bg);
+		border: 1px solid var(--border-strong);
+		color: var(--text);
+		font-size: 8px;
+		font-weight: 700;
+		line-height: 11px;
+		text-align: center;
+	}
+
+	/* Team-on-the-map strip below the map */
+	.team-strip {
+		gap: 8px;
+	}
+	.mate-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.mate-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 4px 10px 4px 5px;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--sunk);
+		text-decoration: none;
+		font-size: 0.82rem;
+	}
+	.mate-chip.you {
+		border-color: color-mix(in srgb, #facc15 55%, var(--border));
+	}
+	.mate-chip:hover {
+		border-color: var(--accent);
+	}
+	.mate-av {
+		position: relative;
+		width: 24px;
+		height: 24px;
+		border-radius: 50%;
+		background: var(--panel);
+		color: var(--text);
+		font-size: 10px;
+		font-weight: 700;
+		display: grid;
+		place-items: center;
+		flex: none;
+	}
+	.mate-live {
+		position: absolute;
+		right: -1px;
+		bottom: -1px;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--ok);
+		box-shadow: 0 0 0 1.5px var(--sunk);
+	}
+	.mate-txt {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
+	.mate-txt b {
+		color: var(--text);
+		font-weight: 600;
+	}
+	.here-mates {
+		color: var(--accent-tint);
 	}
 
 	/* Right column: the one window, then plain text. */

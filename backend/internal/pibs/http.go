@@ -81,8 +81,10 @@ func (h AdminHandlers) Mute(w http.ResponseWriter, r *http.Request) {
 
 // Handlers serve the signed-in Pib's own settings. PibOf gives the id of the Pib asking.
 type Handlers struct {
-	S     *Service
-	PibOf func(context.Context) int64
+	S              *Service
+	PibOf          func(context.Context) int64
+	ValidateSprite func(ctx context.Context, pib int64, sprite string) error
+	OnSprite       func(pib int64, sprite string)
 }
 
 // SetHandle takes {"handle": "JO"}: 400 for a malformed one, 409 for a taken one.
@@ -105,4 +107,31 @@ func (h Handlers) SetHandle(w http.ResponseWriter, r *http.Request) {
 	default:
 		web.JSON(w, http.StatusOK, p)
 	}
+}
+
+// SetSprite takes {"sprite": "steven"} ("" resets to the default Brendan/May).
+func (h Handlers) SetSprite(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Sprite string `json:"sprite"`
+	}
+	if err := web.Decode(r, &in); err != nil {
+		web.Error(w, http.StatusBadRequest, "bad sprite")
+		return
+	}
+	pib := h.PibOf(r.Context())
+	if h.ValidateSprite != nil {
+		if err := h.ValidateSprite(r.Context(), pib, in.Sprite); err != nil {
+			web.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	p, err := h.S.SetSprite(r.Context(), pib, in.Sprite)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if h.OnSprite != nil {
+		h.OnSprite(pib, in.Sprite)
+	}
+	web.JSON(w, http.StatusOK, p)
 }

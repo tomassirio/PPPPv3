@@ -48,9 +48,9 @@ func TestGhosts(t *testing.T) {
 	if len(o.got) != 0 {
 		t.Fatalf("sent %v", o.got)
 	}
-	s.Playing(1, Who{"ANA", "magma", gen3.Ruby})
-	s.Playing(2, Who{"JO", "aqua", gen3.Emerald})
-	s.Playing(3, Who{"LU", "aqua", gen3.Sapphire})
+	s.Playing(1, Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
+	s.Playing(2, Who{Handle: "JO", Side: "aqua", Game: gen3.Emerald})
+	s.Playing(3, Who{Handle: "LU", Side: "aqua", Game: gen3.Sapphire})
 
 	s.move(1, route101, now)
 	if h := o.last(t, 1); h.T != "here" || h.Map != "MAP_ROUTE101" || len(h.Pibs) != 0 || h.You != (You{5, 7, true, true, 0, 16}) {
@@ -64,6 +64,10 @@ func TestGhosts(t *testing.T) {
 	}
 	if h := o.last(t, 2); len(h.Pibs) != 1 || h.Pibs[0] != (Ghost{Pib: 1, Handle: "ANA", Side: "magma", Game: gen3.Ruby, Gender: "brendan", X: 5, Y: 7, Free: true}) || h.You.X != 6 {
 		t.Fatalf("JO gets %+v", h)
+	}
+	s.SetSprite(2, "steven")
+	if h := o.last(t, 1); len(h.Pibs) != 1 || h.Pibs[0].Sprite != "steven" {
+		t.Fatalf("SetSprite did not push to ANA: %+v", h.Pibs)
 	}
 
 	// Route 103 differs between the families: Sapphire's and Emerald's are two maps.
@@ -100,7 +104,7 @@ func TestGhosts(t *testing.T) {
 func TestPreviousTile(t *testing.T) {
 	s := New(newOutbox().send, nil)
 	now := time.Now()
-	s.Playing(1, Who{"ANA", "magma", gen3.Ruby})
+	s.Playing(1, Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
 	s.move(1, route101, now)
 	held := route101
 	held.Free = false
@@ -121,8 +125,8 @@ func TestStale(t *testing.T) {
 	o := newOutbox()
 	s := New(o.send, nil)
 	now := time.Now()
-	s.Playing(1, Who{"ANA", "magma", gen3.Ruby})
-	s.Playing(2, Who{"JO", "aqua", gen3.Ruby})
+	s.Playing(1, Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
+	s.Playing(2, Who{Handle: "JO", Side: "aqua", Game: gen3.Ruby})
 	s.move(1, route101, now.Add(-stale-time.Second)) // no viewer since: off the map
 	s.move(2, route101, now)
 	o.reset()
@@ -143,7 +147,7 @@ func TestHeartbeat(t *testing.T) {
 	o := newOutbox()
 	s := New(o.send, nil)
 	now := time.Now()
-	s.Playing(1, Who{"ANA", "magma", gen3.Ruby})
+	s.Playing(1, Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
 	s.move(1, route101, now)
 	o.reset()
 	s.move(1, route101, now.Add(10*time.Second))
@@ -168,7 +172,7 @@ func TestOnEnter(t *testing.T) {
 		}
 	}
 	now := time.Now()
-	s.Playing(1, Who{"ANA", "magma", gen3.Ruby})
+	s.Playing(1, Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
 	s.move(1, route101, now)
 	if k := next(); k != "MAP_ROUTE101" {
 		t.Fatalf("first position: %s", k)
@@ -179,7 +183,7 @@ func TestOnEnter(t *testing.T) {
 	if k := next(); k != "nothing" {
 		t.Fatalf("a step on the same map: %s", k)
 	}
-	s.Playing(1, Who{"ANA", "aqua", gen3.Ruby})
+	s.Playing(1, Who{Handle: "ANA", Side: "aqua", Game: gen3.Ruby})
 	if k := next(); k != "MAP_ROUTE101" {
 		t.Fatalf("a new side: %s", k)
 	}
@@ -199,7 +203,7 @@ func TestStanding(t *testing.T) {
 	if _, ok := s.Standing(1); ok {
 		t.Fatal("standing before any position")
 	}
-	ana := Who{"ANA", "magma", gen3.Ruby}
+	ana := Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby}
 	s.Playing(1, ana)
 	s.move(1, route101, now)
 	if sp, ok := s.Standing(1); !ok || sp != (Spot{Map: "MAP_ROUTE101", Group: 0, Num: 16, X: 5, Y: 7, Who: ana}) {

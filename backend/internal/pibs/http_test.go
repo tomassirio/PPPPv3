@@ -71,3 +71,20 @@ func TestSetHandleAndMute(t *testing.T) {
 		t.Fatalf("still muted: %+v", p)
 	}
 }
+
+func TestSetModeHandler(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	a, _ := s.Ensure(ctx, "a@x.io", "Ana")
+	h := pibs.Handlers{S: s, PibOf: func(context.Context) int64 { return a.ID }}
+	for body, code := range map[string]int{`{"mode":"rookie"}`: 200, `{"mode":"pro"}`: 400, `{}`: 400, `nope`: 400} {
+		w := httptest.NewRecorder()
+		h.SetMode(w, httptest.NewRequest("PUT", "/", strings.NewReader(body)))
+		if w.Code != code {
+			t.Errorf("mode %s = %d %s, want %d", body, w.Code, w.Body, code)
+		}
+	}
+	if p, _ := s.ByID(ctx, a.ID); p.Mode != "rookie" {
+		t.Fatalf("stored = %q", p.Mode)
+	}
+}

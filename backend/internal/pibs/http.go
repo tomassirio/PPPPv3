@@ -135,3 +135,23 @@ func (h Handlers) SetSprite(w http.ResponseWriter, r *http.Request) {
 	}
 	web.JSON(w, http.StatusOK, p)
 }
+
+// SetMode takes {"mode": "rookie"} or {"mode": "normal"}: 400 for anything else.
+func (h Handlers) SetMode(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Mode string `json:"mode"`
+	}
+	if err := web.Decode(r, &in); err != nil {
+		web.Error(w, http.StatusBadRequest, ErrBadMode.Error())
+		return
+	}
+	p, err := h.S.SetMode(r.Context(), h.PibOf(r.Context()), in.Mode)
+	switch {
+	case errors.Is(err, ErrBadMode):
+		web.Error(w, http.StatusBadRequest, err.Error())
+	case err != nil:
+		fail(w, err)
+	default:
+		web.JSON(w, http.StatusOK, p)
+	}
+}

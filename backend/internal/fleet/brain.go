@@ -44,10 +44,15 @@ type Fleet struct {
 	consoles map[int64]*console // by Pib: placed on a worker, for as long as its link lasts
 	looks    map[string]string  // zone → "magma"/"aqua" (SetLooks)
 	looksMsg []byte             // looks as a Looks message carries them; nil until SetLooks
+	hub      linkHub            // cross-pod 2-4 player GBA SIO_MULTI relay (link.go)
 }
 
 func New() *Fleet {
-	return &Fleet{links: map[*link]bool{}, consoles: map[int64]*console{}}
+	return &Fleet{
+		links:    map[*link]bool{},
+		consoles: map[int64]*console{},
+		hub:      newLinkHub(),
+	}
 }
 
 // link is one worker's socket. Sends never block the fleet: a worker this far behind is dropped.
@@ -271,17 +276,22 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 	}
 	f.mu.Unlock()
 	defer func() {
+		var dropped []int64
 		f.mu.Lock()
-		defer f.mu.Unlock()
 		delete(f.links, l)
 		for pib, c := range f.consoles {
 			if c.l == l {
 				delete(f.consoles, pib)
+				dropped = append(dropped, pib)
 				for v := range c.viewers {
 					v.reason = "The console's worker went away: play again to start it elsewhere"
 					f.drop(v)
 				}
 			}
+		}
+		f.mu.Unlock()
+		for _, pib := range dropped {
+			f.LinkStopPib(pib)
 		}
 	}()
 	go func() {
@@ -364,6 +374,8 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 			if ours && f.OnReplay != nil {
 				f.OnReplay(pib, p)
 			}
+		case wire.LinkMsg:
+			f.handleLinkMsg(pib, p)
 		}
 	}
 }

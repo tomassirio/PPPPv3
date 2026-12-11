@@ -32,6 +32,7 @@ static struct mCore* pppp_new(void* rom, size_t size, const char* save, color_t*
 	return c;
 }
 static void pppp_frame(struct mCore* c) { c->runFrame(c); }
+static void pppp_reset(struct mCore* c) { c->reset(c); }
 static void pppp_keys(struct mCore* c, uint32_t k) { c->setKeys(c, k); }
 static int pppp_audio(struct mCore* c, short* out, int max) {
 	// Left channel as mono; the right one is read off and dropped so it never fills up.
@@ -107,6 +108,9 @@ func New(rom []byte, save string) (*Core, error) {
 }
 
 func (k *Core) RunFrame() { C.pppp_frame(k.c) }
+
+// Reset power-cycles the GBA (back to title screen) while keeping the loaded .sav battery intact.
+func (k *Core) Reset() { C.pppp_reset(k.c) }
 
 // Pixels is the last frame, XBGR8888 (red in the low byte); valid until the next RunFrame.
 func (k *Core) Pixels() []uint32 { return k.pixels }

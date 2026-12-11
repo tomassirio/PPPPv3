@@ -189,6 +189,34 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 	return out, nil
 }
 
+// AwardInvasion pays turf points to the winning Pib's team in the zone where the invasion took
+// place (10 base points for a live PvP win, 5 for an AI ghost win), multiplied by home-ground
+// bonus and team handicap.
+func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.Game, group, num int8, mode string) (Earning, error) {
+	r, err := s.runs.Current(ctx, winnerPib)
+	if err != nil {
+		return Earning{}, fmt.Errorf("award invasion: %w", err)
+	}
+	zoneID, ok := s.ZoneOf(game, group, num)
+	if !ok {
+		return Earning{}, nil
+	}
+	base := 10.0
+	if mode == "ai" {
+		base = 5.0
+	}
+	z := zones[zoneID]
+	mult := home(r.Side, z.Sea) * s.handicapOf(r.Side)
+	pts := round1(base * mult)
+	now := s.Now()
+	if _, err := s.db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)
+		VALUES ($1, $2, $3, $4, 'invasion', $5, $6, $7, $8)`,
+		r.PibID, r.ID, r.Side, zoneID, base, mult, pts, now); err != nil {
+		return Earning{}, fmt.Errorf("award invasion: %w", err)
+	}
+	return Earning{Pib: r.PibID, Zone: zoneID, ZoneName: z.Name, Points: pts}, nil
+}
+
 // present adds a report's active time to its run and says whether that completed 5 active minutes.
 // One report adds at most a minute, so a console that was away does not pay for the gap.
 func (s *Service) present(run int64, now time.Time, active bool) bool {
@@ -218,25 +246,66 @@ func (s *Service) Today(ctx context.Context, pib int64) (float64, error) {
 	return round1(used), err
 }
 
-// Share is what pib earned for side in zone since the last tick and since the week's start, and
-// what all of side earned there in each.
+// Share is what pib earned for side in zone since the last tick, since the week's start, and
+// during the current season (with a per-source breakdown), plus what all of side earned there.
 func (s *Service) Share(ctx context.Context, pib int64, side runs.Side, zone string) (Shares, error) {
+	now := s.Now()
 	var sh Shares
 	err := s.db.QueryRow(ctx, `SELECT coalesce(sum(points) FILTER (WHERE pib_id = $1 AND at >= $4), 0),
 			coalesce(sum(points) FILTER (WHERE at >= $4), 0),
 			coalesce(sum(points) FILTER (WHERE pib_id = $1), 0), coalesce(sum(points), 0)
-		FROM turf_points WHERE zone = $2 AND side = $3 AND at >= $5`, pib, zone, side, LastTick(s.Now()), WeekStart(s.Now())).
+		FROM turf_points WHERE zone = $2 AND side = $3 AND at >= $5`, pib, zone, side, LastTick(now), WeekStart(now)).
 		Scan(&sh.You, &sh.Side, &sh.WeekYou, &sh.WeekSide)
+	if err != nil {
+		return sh, err
+	}
 	sh.You, sh.Side, sh.WeekYou, sh.WeekSide = round1(sh.You), round1(sh.Side), round1(sh.WeekYou), round1(sh.WeekSide)
-	return sh, err
+
+	var seasonFrom time.Time
+	if _, from, _ := seasonAt(now); !from.IsZero() && !now.Before(from) {
+		seasonFrom = from
+	}
+	rows, err := s.db.Query(ctx, `SELECT source, count(*), coalesce(sum(points), 0)
+		FROM turf_points
+		WHERE pib_id = $1 AND zone = $2 AND side = $3 AND at >= $4
+		GROUP BY source
+		ORDER BY sum(points) DESC, source`, pib, zone, side, seasonFrom)
+	if err != nil {
+		return sh, err
+	}
+	defer rows.Close()
+	var total float64
+	for rows.Next() {
+		var b SourceShare
+		if err := rows.Scan(&b.Source, &b.Count, &b.Points); err != nil {
+			return sh, err
+		}
+		total += b.Points
+		b.Points = round1(b.Points)
+		sh.SeasonBreakdown = append(sh.SeasonBreakdown, b)
+	}
+	if err := rows.Err(); err != nil {
+		return sh, err
+	}
+	sh.SeasonYou = round1(total)
+	return sh, nil
 }
 
-// Shares is a Pib's and their side's points in a zone, today and this week.
+// SourceShare is how many times and how many points a Pib earned from one source in a zone.
+type SourceShare struct {
+	Source string  `json:"source"`
+	Count  int     `json:"count"`
+	Points float64 `json:"points"`
+}
+
+// Shares is a Pib's and their side's points in a zone, today, this week, and this season.
 type Shares struct {
-	You      float64 `json:"you"`
-	Side     float64 `json:"side"`
-	WeekYou  float64 `json:"weekYou"`
-	WeekSide float64 `json:"weekSide"`
+	You             float64       `json:"you"`
+	Side            float64       `json:"side"`
+	WeekYou         float64       `json:"weekYou"`
+	WeekSide        float64       `json:"weekSide"`
+	SeasonYou       float64       `json:"seasonYou"`
+	SeasonBreakdown []SourceShare `json:"seasonBreakdown,omitempty"`
 }
 
 // YourWeek is what a Pib did for their side this week: points added, the zones they helped tip to

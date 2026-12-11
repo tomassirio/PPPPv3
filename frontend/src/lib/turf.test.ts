@@ -1,7 +1,7 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, countdown, sparkline, lead, claimed, said, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner } from './turf.ts';
+import { clock, countdown, sparkline, lead, claimed, said, sourceReason, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -52,7 +52,16 @@ test('claimed', () => {
 
 test('said', () => {
 	assert.equal(said('trainer'), 'beat a trainer');
+	assert.equal(said('invasion'), 'won an invasion');
 	assert.equal(said('something new'), 'something new');
+});
+
+test('sourceReason', () => {
+	assert.equal(sourceReason('catch', 1), '1 catch');
+	assert.equal(sourceReason('catch', 3), '3 catches');
+	assert.equal(sourceReason('invasion', 1), '1 invasion');
+	assert.equal(sourceReason('invasion', 2), '2 invasions');
+	assert.equal(sourceReason('presence', 5), 'Time here');
 });
 
 test('holder chip: contested first, then the holder, else nobody', () => {

@@ -4,9 +4,19 @@ import "encoding/binary"
 
 // RAM the position read needs, from pret's .sym files (every R/S revision agrees).
 const (
-	rsMain, eMain     = 0x03001770, 0x030022C0 // gMain; callback2 at +4
-	rsLock, eLock     = 0x030006A4, 0x03000F2C // sLockFieldControls: a script, a text box or the start menu
-	rsAvatar, eAvatar = 0x0202E858, 0x02037590 // gPlayerAvatar (struct PlayerAvatar, same layout in both)
+	rsMain, eMain                   = 0x03001770, 0x030022C0 // gMain; callback2 at +4
+	rsLock, eLock                   = 0x030006A4, 0x03000F2C // sLockFieldControls: a script, a text box or the start menu
+	rsAvatar, eAvatar               = 0x0202E858, 0x02037590 // gPlayerAvatar (struct PlayerAvatar, same layout in both)
+	rsBattleOutcome, eBattleOutcome = 0x02024D26, 0x0202433A // gBattleOutcome (include/constants/battle.h)
+)
+
+// gBattleOutcome values (pret pokeemerald/pokeruby include/constants/battle.h).
+const (
+	BattleOutcomeWon       uint8 = 1
+	BattleOutcomeLost      uint8 = 2
+	BattleOutcomeDrew      uint8 = 3
+	BattleOutcomeRan       uint8 = 4
+	BattleOutcomeForfeited uint8 = 9
 )
 
 // PlayerAvatar flags and states (include/global.fieldmap.h, include/bike.h: the same in both families).
@@ -39,11 +49,12 @@ type Where struct {
 	Group, Num int8
 	// X, Y: the tile in map coordinates, SaveBlock1.pos. It follows the camera: in a scripted camera
 	// pan (a cutscene) it is the camera's, and a ghost drifts for those seconds.
-	X, Y   int16
-	Gender uint8 // gPlayerAvatar.gender: 0 Brendan, 1 May
-	OW     bool  // the overworld runs: not a battle, the bag, the party screen, the PC
-	Free   bool  // OW, and no script, text box or start menu holds the player
-	Gait   Gait
+	X, Y          int16
+	Gender        uint8 // gPlayerAvatar.gender: 0 Brendan, 1 May
+	OW            bool  // the overworld runs: not a battle, the bag, the party screen, the PC
+	Free          bool  // OW, and no script, text box or start menu holds the player
+	Gait          Gait
+	BattleOutcome uint8 // gBattleOutcome: 0 in progress, 1 won, 2 lost, 3 drew, 4 ran, 9 forfeited
 }
 
 // ReadWhere reads where the player stands through read(addr, n): SaveBlock1's first 8 bytes (pos,
@@ -84,6 +95,13 @@ func ReadWhere(r ROM, read func(addr, n uint32) []byte) (Where, bool) {
 		return Where{}, false
 	}
 	w.Free = w.OW && b[0] == 0
+	outcomeAddr := uint32(rsBattleOutcome)
+	if r.Game == Emerald {
+		outcomeAddr = eBattleOutcome
+	}
+	if b = read(outcomeAddr, 1); len(b) == 1 {
+		w.BattleOutcome = b[0]
+	}
 	if r.Game == Emerald { // the save blocks moved meanwhile (they do on every map load): a torn read
 		if b = read(eSave1, 4); len(b) != 4 || le.Uint32(b) != save1 {
 			return Where{}, false

@@ -314,6 +314,16 @@
 					</button>
 				</div>
 
+				<div class="action-tile">
+					<div>
+						<strong>Reset Invasion Cooldowns</strong>
+						<p>Clears the 1-hour live PvP invasion cooldown for all players immediately.</p>
+					</div>
+					<button type="button" disabled={busy} onclick={() => runAction('Invasion cooldowns reset', () => brain.resetInvasionCooldown())}>
+						Reset all cooldowns
+					</button>
+				</div>
+
 				<div class="action-tile danger-tile">
 					<div>
 						<strong>Reset Cycle → Season 1 Day 1</strong>
@@ -455,6 +465,14 @@
 								{/if}
 							</div>
 							<div class="row-actions">
+								<button
+									type="button"
+									disabled={busy}
+									title="Clear 1-hour invasion cooldown"
+									onclick={() => runAction(`Cleared invasion cooldown for @${p.handle}`, () => brain.resetInvasionCooldown(p.pib))}
+								>
+									Reset CD
+								</button>
 								{#if p.mutedUntil}
 									<button type="button" class="btn-ok" onclick={() => mute(p, '0')}>Unmute</button>
 								{:else}

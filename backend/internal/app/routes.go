@@ -14,6 +14,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
+	"github.com/tomassirio/PPPPv3/backend/internal/link"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 	"github.com/tomassirio/PPPPv3/backend/internal/report"
@@ -49,6 +50,7 @@ type handlers struct {
 	alerts alerts.Handlers
 	report report.Handlers
 	watch  watch.Handlers
+	link   link.Handlers
 	system system
 	gate   gate
 
@@ -118,6 +120,17 @@ func routes(h handlers) *http.ServeMux {
 
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)
+	signedIn("POST /api/v1/console/reset", h.play.Reset)
+
+	// Cable Club (2–4 player cross-pod GBA link) & Dark Souls-style map invasions
+	signedIn("GET /api/v1/link", h.link.State)
+	signedIn("POST /api/v1/link/rooms", h.link.CreateRoom) // {"kind": "trade"|"battle"|"multi"|"mix", "maxPlayers": 2..4}
+	signedIn("POST /api/v1/link/rooms/{id}/join", h.link.JoinRoom)
+	signedIn("POST /api/v1/link/leave", h.link.LeaveRoom)
+	signedIn("POST /api/v1/link/start", h.link.StartRoom)
+	signedIn("POST /api/v1/link/unplug", h.link.Unplug)
+	signedIn("POST /api/v1/link/invade", h.link.Invade)                  // {"target": pib, "mode": "live"|"ghost"}
+	signedIn("POST /api/v1/link/invasions/{id}", h.link.RespondInvasion) // {"accept": true|false}
 
 	// Team watch: your side's screens and today's spy target, read only (403 for anyone else)
 	signedIn("GET /api/v1/watch", h.watch.Wall)                // teammates (you left out), then the spy target: online or last seen
@@ -181,7 +194,8 @@ func routes(h handlers) *http.ServeMux {
 	admin("POST /api/v1/admin/consoles/{pib}/restart", h.fleet.Restart)
 	admin("GET /api/v1/admin/consoles/{pib}/snapshots", h.fleet.Snapshots) // of the Pib's current run, newest first
 	admin("POST /api/v1/admin/consoles/{pib}/snapshots/{stamp}/restore", h.fleet.Restore)
-	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute) // {"for": "10m" | "1h" | "24h" | "0"}
+	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute)            // {"for": "10m" | "1h" | "24h" | "0"}
+	admin("DELETE /api/v1/admin/link/cooldowns", h.link.ResetCooldowns) // optional ?pib=<id>
 
 	return mux
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 )
 
 var (
@@ -78,6 +79,23 @@ func (f *Fleet) Restart(pib int64) error {
 	err := c.proc.Kill()
 	c.restarting = err == nil
 	return err
+}
+
+// Reset power-cycles the Pib's running GBA (back to title screen) while preserving the .sav file.
+func (f *Fleet) Reset(pib int64) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn == nil {
+		return ErrNotRunning
+	}
+	c.sendLocked(wire.Reset, nil)
+	return nil
 }
 
 // Snapshot is one state file of a run.

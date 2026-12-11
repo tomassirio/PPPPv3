@@ -419,9 +419,9 @@ func TestZoneToday(t *testing.T) {
 		code int
 		want string
 	}{
-		{cami, "route-101", 200, `{"you":2.5,"side":5.5,"weekYou":11.5,"weekSide":14.5}`},
-		{jo, "route-101", 200, `{"you":7,"side":8,"weekYou":7,"weekSide":8}`},
-		{cami, "route-103", 200, `{"you":0,"side":0,"weekYou":0,"weekSide":0}`},
+		{cami, "route-101", 200, `{"you":2.5,"side":5.5,"weekYou":11.5,"weekSide":14.5,"seasonYou":11.5,"seasonBreakdown":[{"source":"test","count":2,"points":11.5}]}`},
+		{jo, "route-101", 200, `{"you":7,"side":8,"weekYou":7,"weekSide":8,"seasonYou":7,"seasonBreakdown":[{"source":"test","count":1,"points":7}]}`},
+		{cami, "route-103", 200, `{"you":0,"side":0,"weekYou":0,"weekSide":0,"seasonYou":0}`},
 		{cami, "nowhere", 404, `"error"`},
 	} {
 		h := turf.Handlers{S: s, PibOf: func(context.Context) int64 { return c.pib }}
@@ -780,5 +780,48 @@ func TestSeasons(t *testing.T) {
 	runAt(ams(2027, 1, 5, 0, 1))
 	if best, err := s.SeasonBest(ctx, pm); err != nil || best != 15 {
 		t.Fatalf("cami's best season %v %v, want the running one's 15", best, err)
+	}
+}
+
+func TestShareSeasonBreakdown(t *testing.T) {
+	s, db := setup(t)
+	ctx := context.Background()
+	if err := turf.SetTick("00:00", "America/Argentina/Buenos_Aires"); err != nil {
+		t.Fatal(err)
+	}
+	if err := turf.SetSeasons(true, "2026-12-14", 7, 2, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = turf.SetTick("21:00", "America/Argentina/Buenos_Aires")
+		_ = turf.SetSeasons(false, "2026-12-14", 7, 2, false)
+	})
+
+	pm, rm := player(t, db, "season-p", runs.Magma)
+	insert := func(source string, pts float64, at time.Time) {
+		if _, err := db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)
+			VALUES ($1, $2, $3, 'littleroot', $4, $5, 1, $5, $6)`, pm, rm, runs.Magma, source, pts, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Pre-season points: must not be included in Season 1's total.
+	insert("catch", 5, ams(2026, 12, 13, 12, 0))
+	// Season 1 points: two catches + one invasion win.
+	insert("catch", 1.5, ams(2026, 12, 14, 10, 0))
+	insert("catch", 1.5, ams(2026, 12, 15, 10, 0))
+	insert("invasion", 10, ams(2026, 12, 16, 12, 0))
+
+	s.Now = func() time.Time { return ams(2026, 12, 16, 18, 0) }
+	sh, err := s.Share(ctx, pm, runs.Magma, "littleroot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sh.SeasonYou != 13 {
+		t.Fatalf("SeasonYou = %v, want 13", sh.SeasonYou)
+	}
+	if len(sh.SeasonBreakdown) != 2 ||
+		sh.SeasonBreakdown[0] != (turf.SourceShare{Source: "invasion", Count: 1, Points: 10}) ||
+		sh.SeasonBreakdown[1] != (turf.SourceShare{Source: "catch", Count: 2, Points: 3}) {
+		t.Fatalf("SeasonBreakdown = %+v, want [invasion:1:10 catch:2:3]", sh.SeasonBreakdown)
 	}
 }

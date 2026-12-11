@@ -22,7 +22,7 @@ func TestBots(t *testing.T) {
 	if err != nil || id >= 0 {
 		t.Fatalf("AddBot = %d, %v", id, err)
 	}
-	want := Ghost{id, "emerald walk", "aqua", gen3.Emerald, "may", 6, 7}
+	want := Ghost{Pib: id, Handle: "emerald walk", Side: "aqua", Game: gen3.Emerald, Gender: "may", X: 6, Y: 7, Free: true}
 	if h := o.last(t, 1); len(h.Pibs) != 1 || h.Pibs[0] != want {
 		t.Fatalf("ANA sees %+v, want %+v", h.Pibs, want)
 	}

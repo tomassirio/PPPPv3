@@ -59,10 +59,10 @@ func TestGhosts(t *testing.T) {
 	jo := route101
 	jo.X, jo.Gender = 6, 1
 	s.move(2, jo, now) // Emerald's Route 101 is the same map
-	if h := o.last(t, 1); len(h.Pibs) != 1 || h.Pibs[0] != (Ghost{2, "JO", "aqua", gen3.Emerald, "may", 6, 7}) {
+	if h := o.last(t, 1); len(h.Pibs) != 1 || h.Pibs[0] != (Ghost{Pib: 2, Handle: "JO", Side: "aqua", Game: gen3.Emerald, Gender: "may", X: 6, Y: 7, Free: true}) {
 		t.Fatalf("ANA sees %+v", h.Pibs)
 	}
-	if h := o.last(t, 2); len(h.Pibs) != 1 || h.Pibs[0] != (Ghost{1, "ANA", "magma", gen3.Ruby, "brendan", 5, 7}) || h.You.X != 6 {
+	if h := o.last(t, 2); len(h.Pibs) != 1 || h.Pibs[0] != (Ghost{Pib: 1, Handle: "ANA", Side: "magma", Game: gen3.Ruby, Gender: "brendan", X: 5, Y: 7, Free: true}) || h.You.X != 6 {
 		t.Fatalf("JO gets %+v", h)
 	}
 
@@ -202,7 +202,7 @@ func TestStanding(t *testing.T) {
 	ana := Who{"ANA", "magma", gen3.Ruby}
 	s.Playing(1, ana)
 	s.move(1, route101, now)
-	if sp, ok := s.Standing(1); !ok || sp != (Spot{"MAP_ROUTE101", 5, 7, ana}) {
+	if sp, ok := s.Standing(1); !ok || sp != (Spot{Map: "MAP_ROUTE101", Group: 0, Num: 16, X: 5, Y: 7, Who: ana}) {
 		t.Fatalf("free on Route 101: %+v %v", sp, ok)
 	}
 	if w, ok := s.WhoIs(1); !ok || w != ana {

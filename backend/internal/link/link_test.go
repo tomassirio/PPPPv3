@@ -1,0 +1,193 @@
+package link
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+)
+
+func TestFourPlayerRoomLifecycle(t *testing.T) {
+	var started []int64
+	var stopped uint64
+	s := New(Deps{
+		LinkStart: func(pibs []int64) (uint64, error) {
+			started = append([]int64(nil), pibs...)
+			return 42, nil
+		},
+		LinkStop: func(id uint64) { stopped = id },
+		Handle:   func(p int64) string { return "pib" },
+		Side:     func(p int64) string { return "magma" },
+	})
+
+	room, err := s.CreateRoom(1, "multi", 4)
+	if err != nil {
+		t.Fatalf("CreateRoom: %v", err)
+	}
+	for _, p := range []int64{2, 3, 4} {
+		if _, err := s.JoinRoom(p, room.ID); err != nil {
+			t.Fatalf("JoinRoom %d: %v", p, err)
+		}
+	}
+	if _, err := s.JoinRoom(5, room.ID); !errors.Is(err, ErrRoomFull) {
+		t.Fatalf("5th player err = %v, want ErrRoomFull", err)
+	}
+
+	sess, err := s.StartRoom(1)
+	if err != nil {
+		t.Fatalf("StartRoom: %v", err)
+	}
+	if sess.ID != 42 || len(started) != 4 {
+		t.Fatalf("session = %+v started = %v", sess, started)
+	}
+
+	s.Unplug(3)
+	if stopped != 42 {
+		t.Fatalf("stopped = %d, want 42", stopped)
+	}
+	if st := s.State(1); st.Session != nil {
+		t.Fatalf("session still active after unplug: %+v", st.Session)
+	}
+}
+
+func TestMapInvasionGuardsAndAccept(t *testing.T) {
+	spots := map[int64]Spot{
+		1: {Map: "route_110", X: 10, Y: 5, Handle: "CAMI", Side: "aqua", Game: gen3.Emerald},
+		2: {Map: "route_110", X: 11, Y: 5, Handle: "MATEO", Side: "magma", Game: gen3.Ruby},
+		3: {Map: "rustboro_gym", X: 4, Y: 4, Handle: "TITO", Side: "magma", Game: gen3.Ruby},
+		4: {Map: "route_110", X: 10, Y: 6, Handle: "SOFI", Side: "aqua", Game: gen3.Sapphire},
+	}
+	var battled [][2]int64
+	nextMode := "ai"
+	s := New(Deps{
+		Standing: func(p int64) (Spot, bool) { sp, ok := spots[p]; return sp, ok },
+		StartInvasion: func(invader, target int64, _, _ string) (string, error) {
+			battled = append(battled, [2]int64{invader, target})
+			return nextMode, nil
+		},
+		Handle: func(p int64) string { return spots[p].Handle },
+		Side:   func(p int64) string { return spots[p].Side },
+	})
+
+	// Safe zone rejected
+	spots[1] = Spot{Map: "rustboro_gym", X: 4, Y: 5, Handle: "CAMI", Side: "aqua"}
+	if _, err := s.Invade(1, 3, "battle"); !errors.Is(err, ErrSafeZone) {
+		t.Fatalf("gym invasion err = %v, want ErrSafeZone", err)
+	}
+
+	// Different map rejected
+	spots[1] = Spot{Map: "route_110", X: 10, Y: 5, Handle: "CAMI", Side: "aqua"}
+	if _, err := s.Invade(1, 3, "battle"); !errors.Is(err, ErrDifferentMap) {
+		t.Fatalf("diff map err = %v, want ErrDifferentMap", err)
+	}
+
+	// Same team rejected
+	if _, err := s.Invade(1, 4, "battle"); !errors.Is(err, ErrSameSide) {
+		t.Fatalf("same side err = %v, want ErrSameSide", err)
+	}
+
+	// Distance > 1 rejected
+	spots[1] = Spot{Map: "route_110", X: 10, Y: 7, Handle: "CAMI", Side: "aqua"}
+	if _, err := s.Invade(1, 2, "battle"); !errors.Is(err, ErrTooFar) {
+		t.Fatalf("too far err = %v, want ErrTooFar", err)
+	}
+
+	// Busy/not standing rejected
+	spots[1] = Spot{Map: "route_110", X: 10, Y: 5, Handle: "CAMI", Side: "aqua"}
+	if _, err := s.Invade(1, 999, "battle"); !errors.Is(err, ErrNotStanding) {
+		t.Fatalf("busy target err = %v, want ErrNotStanding", err)
+	}
+
+	// AI ghost fallback does NOT trigger the 1-hour cooldown
+	invAI, err := s.Invade(1, 2, "battle")
+	if err != nil || invAI.Mode != "ai" {
+		t.Fatalf("AI Invade = %+v, %v", invAI, err)
+	}
+
+	// Live PvP succeeds immediately after AI ghost and starts the 1-hour cooldown
+	nextMode = "pvp"
+	inv, err := s.Invade(1, 2, "battle")
+	if err != nil {
+		t.Fatalf("PvP Invade: %v", err)
+	}
+	if inv.Status != "active" || inv.Mode != "pvp" || inv.Map != "route_110" || len(battled) != 2 {
+		t.Fatalf("inv = %+v battled = %v", inv, battled)
+	}
+
+	// 1-hour cooldown prevents immediate re-invasion in either direction after live PvP
+	if _, err := s.Invade(1, 2, "battle"); !errors.Is(err, ErrCooldown) {
+		t.Fatalf("re-invade target err = %v, want ErrCooldown", err)
+	}
+	if _, err := s.Invade(2, 1, "battle"); !errors.Is(err, ErrCooldown) {
+		t.Fatalf("re-invade invader err = %v, want ErrCooldown", err)
+	}
+	if s.CooldownUntil(2).IsZero() || s.CooldownUntil(1).IsZero() {
+		t.Fatalf("expected non-zero cooldown for both participants")
+	}
+
+	var resets []int64
+	s.deps.Broadcast = func(v any) {
+		if m, ok := v.(map[string]any); ok && m["t"] == "cooldown_reset" {
+			if p, ok := m["pib"].(int64); ok {
+				resets = append(resets, p)
+			}
+		}
+	}
+
+	// Admin reset clears cooldown for one or all Pibs and broadcasts to all clients
+	s.ResetCooldown(2)
+	if !s.CooldownUntil(2).IsZero() || s.CooldownUntil(1).IsZero() {
+		t.Fatalf("expected only pib 2 cooldown cleared")
+	}
+	s.ResetCooldown(0)
+	if !s.CooldownUntil(1).IsZero() {
+		t.Fatalf("expected all cooldowns cleared")
+	}
+	if len(resets) != 2 || resets[0] != 2 || resets[1] != 0 {
+		t.Fatalf("cooldown_reset broadcasts = %v, want [2 0]", resets)
+	}
+}
+
+func TestObserveWhereAwardsInvasionWinner(t *testing.T) {
+	spots := map[int64]Spot{
+		1: {Map: "route_110", Group: 0, Num: 25, X: 10, Y: 5, Handle: "CAMI", Side: "aqua", Game: gen3.Emerald},
+		2: {Map: "route_110", Group: 0, Num: 25, X: 10, Y: 6, Handle: "TOMAS", Side: "magma", Game: gen3.Emerald},
+	}
+	var winners []int64
+	var unplugged []int64
+	s := New(Deps{
+		Standing:      func(p int64) (Spot, bool) { sp, ok := spots[p]; return sp, ok },
+		StartInvasion: func(invader, target int64, _, _ string) (string, error) { return "pvp", nil },
+		LinkStopPib:   func(pib int64) { unplugged = append(unplugged, pib) },
+		AwardInvasion: func(winnerPib int64, _ gen3.Game, _, _ int8, _ Invasion) {
+			winners = append(winners, winnerPib)
+		},
+	})
+	if _, err := s.Invade(1, 2, "battle"); err != nil {
+		t.Fatalf("Invade: %v", err)
+	}
+	// Still in overworld: stale battleOutcome ignored
+	s.ObserveWhere(1, true, gen3.BattleOutcomeWon)
+	if len(winners) != 0 || len(unplugged) != 0 {
+		t.Fatalf("awarded/unplugged before battle started: winners=%v unplugged=%v", winners, unplugged)
+	}
+	// Entered battle, then pib 1 lost -> pib 2 wins (settled once, still linked until overworld)
+	s.ObserveWhere(1, false, 0)
+	s.ObserveWhere(1, false, gen3.BattleOutcomeLost)
+	s.ObserveWhere(2, false, gen3.BattleOutcomeWon)
+	if len(winners) != 1 || winners[0] != 2 || len(unplugged) != 0 {
+		t.Fatalf("winners = %v, unplugged = %v, want [2] and []", winners, unplugged)
+	}
+	// Winner (pib 2) has no cooldown; loser (pib 1) stays on the 1-hour cooldown
+	if !s.CooldownUntil(2).IsZero() {
+		t.Fatalf("expected winner pib 2 cooldown cleared")
+	}
+	if s.CooldownUntil(1).IsZero() {
+		t.Fatalf("expected loser pib 1 to remain on cooldown")
+	}
+	// Returning to overworld unplugs the virtual link cable so 4x works again
+	s.ObserveWhere(1, true, gen3.BattleOutcomeLost)
+	if len(unplugged) != 1 || unplugged[0] != 1 {
+		t.Fatalf("unplugged = %v, want [1]", unplugged)
+	}
+}

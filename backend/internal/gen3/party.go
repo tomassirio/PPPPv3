@@ -36,11 +36,18 @@ func box(b []byte) (Mon, bool) {
 		return Mon{}, false
 	}
 	o := orders[pid%24]
-	growth, misc := data[12*o[0]:], data[12*o[3]:]
+	growth, attacks, misc := data[12*o[0]:], data[12*o[1]:], data[12*o[3]:]
 	m := Mon{
 		Personality: pid,
 		Species:     le.Uint16(growth),
-		Egg:         le.Uint32(misc[4:])>>30&1 == 1,
+		HeldItem:    le.Uint16(growth[2:]),
+		Moves: [4]uint16{
+			le.Uint16(attacks[0:]),
+			le.Uint16(attacks[2:]),
+			le.Uint16(attacks[4:]),
+			le.Uint16(attacks[6:]),
+		},
+		Egg: le.Uint32(misc[4:])>>30&1 == 1,
 		// The shiny rule: trainer id and secret id against the personality's halves.
 		Shiny:   uint16(otid>>16)^uint16(otid)^uint16(pid>>16)^uint16(pid) < 8,
 		Ribbons: uint16(le.Uint32(misc[8:]) & 0x7FFF), // the five contest ranks, the misc substructure's ribbons

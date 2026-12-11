@@ -66,6 +66,18 @@ func (f *Fleet) Restart(pib int64) error {
 	return c.l.ask(pib, worker.AdminAsk{Op: "restart"}, nil)
 }
 
+// Reset power-cycles the Pib's running GBA (unplugging any link cable first), keeping the .sav intact.
+func (f *Fleet) Reset(pib int64) error {
+	f.LinkStopPib(pib)
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "reset"}, nil)
+}
+
 // Snapshots lists a run's states, newest first, as the Pib's worker sees them (it is placed for this).
 func (f *Fleet) Snapshots(pib, run int64) ([]Snapshot, error) {
 	l, err := f.linkOf(pib)

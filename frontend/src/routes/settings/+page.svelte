@@ -6,6 +6,7 @@
 	import * as brain from '#lib/api.ts';
 	import HandleForm from '#lib/HandleForm.svelte';
 	import GoDark from '#lib/GoDark.svelte';
+	import { me } from '#lib/mode.svelte.ts';
 	import {
 		BUTTON_LABELS,
 		BUTTON_ORDER,
@@ -53,6 +54,16 @@
 		} catch (err) {
 			error = (err as Error).message;
 			box.checked = !on;
+		}
+	}
+
+	async function pickMode(mode: brain.Mode) {
+		error = '';
+		try {
+			me.mode = (await brain.setMode(mode)).mode;
+			if (pib) pib.mode = me.mode;
+		} catch (err) {
+			error = (err as Error).message;
 		}
 	}
 
@@ -168,6 +179,17 @@
 			<section class="panel dark"><GoDark /></section>
 
 			{#if pib}
+				<section class="panel mode">
+					<h2>Play mode</h2>
+					<label class="check">
+						<input type="radio" name="mode" checked={pib.mode === 'rookie'} onchange={() => pickMode('rookie')} />
+						Rookie: What now? when you are stuck, and battle advice beside the screen
+					</label>
+					<label class="check">
+						<input type="radio" name="mode" checked={pib.mode === 'normal'} onchange={() => pickMode('normal')} />
+						Normal: just the game, help in the menu
+					</label>
+				</section>
 				<section class="panel alerts">
 					<h2>Alerts</h2>
 					<label class="check">
@@ -437,7 +459,8 @@
 		align-items: center;
 		gap: 10px;
 	}
-	input[type='checkbox'] {
+	input[type='checkbox'],
+	input[type='radio'] {
 		width: 20px;
 		height: 20px;
 		accent-color: var(--accent);
@@ -476,6 +499,7 @@
 		.dark {
 			order: 4;
 		}
+		.mode,
 		.alerts {
 			order: 5;
 		}

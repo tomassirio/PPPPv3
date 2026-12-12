@@ -23,6 +23,7 @@
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import WhatNow from '#lib/WhatNow.svelte';
+	import HelpMarks from '#lib/HelpMarks.svelte';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
 	import { opensItself } from '#lib/whatnow.ts';
@@ -569,6 +570,25 @@
 		return () => (handheld.play = null);
 	});
 
+	// Help me (spec 2026-12-12-help-me): a Rookie asks their side; while it is open, teammates watching
+	// tap or draw on this screen (HelpMarks). The open request comes from the live socket.
+	const helpOpen = $derived(!!live.hello && live.help[live.hello.me.pib] !== undefined);
+	let helpErr = $state('');
+	let helpErrT: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => {
+		if (me.mode === 'rookie') brain.myHelp().then((r) => r && live.asking(r.pib, r.until), () => {});
+	});
+	function toggleHelp() {
+		clearTimeout(helpErrT);
+		helpErr = '';
+		const mine = live.hello?.me.pib;
+		const call = helpOpen ? brain.doneHelp().then(() => mine && live.asking(mine, null)) : brain.askHelp().then((r) => live.asking(r.pib, r.until));
+		call.catch((e) => {
+			helpErr = e instanceof brain.WaitError ? `You can ask again in ${Math.max(1, Math.ceil((Date.parse(e.until) - Date.now()) / 60_000))} min.` : e.message;
+			helpErrT = setTimeout(() => (helpErr = ''), 6000);
+		});
+	}
+
 	// A stuck Rookie gets What now? opened once per step (PPPP_WHATNOW_STUCK of play on it).
 	$effect(() => {
 		if (opensItself(me.mode, live.whatNow, guide.closed)) guide.open = true;
@@ -583,6 +603,12 @@
 
 {#snippet icon(d: string, size = 20)}
 	<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
+{/snippet}
+
+{#snippet helpButton()}
+	<button type="button" class="m-btn help-btn" class:asking={helpOpen} aria-pressed={helpOpen} onclick={toggleHelp}>
+		{#if helpOpen}<i aria-hidden="true"></i>Helpers can draw on your screen · <b>Done</b>{:else}Help me{/if}
+	</button>
 {/snippet}
 
 <main class="play">
@@ -614,6 +640,7 @@
 				<StainMarks />
 				<NoteGlows />
 				<Ghosts oninvade={promptInvadeGhost} />
+				<HelpMarks marks={live.marks} done={(k) => live.unmark(k)} />
 				<Bubbles />
 				{#if invadeTarget}
 					<div class="invade-prompt" data-side={invadeTarget.side} role="alertdialog" aria-label="Invade {invadeTarget.handle}">
@@ -682,6 +709,7 @@
 			<div class="monitor-bar">
 				{#if me.mode === 'rookie'}
 					<button type="button" class="m-btn" class:on={guide.open} aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>? What now</button>
+					{@render helpButton()}
 				{/if}
 				<button
 					type="button"
@@ -702,6 +730,7 @@
 				</button>
 				<span class="grow"></span>
 				<button type="button" class="m-btn" aria-expanded={keysOpen} aria-controls="play-keys" onclick={() => (keysOpen = !keysOpen)}>? Keys and controls</button>
+				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 			</div>
 
 			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} ontoast={toast} />
@@ -736,7 +765,11 @@
 				{#if me.mode === 'rookie' || guide.open}
 					<div class="s-guide">
 						{#if me.mode === 'rookie'}
-							<button type="button" class="m-btn" class:on={guide.open} aria-label="What now?" aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>?</button>
+							<div class="s-btns">
+								<button type="button" class="m-btn" class:on={guide.open} aria-label="What now?" aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>?</button>
+								{@render helpButton()}
+							</div>
+							{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 						{/if}
 						<WhatNow />
 					</div>
@@ -1154,6 +1187,33 @@
 		color: var(--text);
 		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 		background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+	}
+	/* Help me: open, it pulses in the side's colour until the Rookie taps Done. */
+	.help-btn.asking {
+		gap: 6px;
+		color: var(--text);
+		border-color: var(--accent);
+		background: color-mix(in srgb, var(--accent) 22%, var(--panel));
+	}
+	.help-btn i {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--accent-tint);
+		animation: help-pulse 1.4s ease-in-out infinite;
+	}
+	.monitor-bar .help-err {
+		flex-basis: 100%;
+	}
+	@keyframes help-pulse {
+		50% {
+			opacity: 0.3;
+		}
+	}
+	.help-err {
+		margin: 0;
+		font-size: 0.74rem;
+		color: var(--alert);
 	}
 	.m-btn.blurred,
 	.x-fast.blurred {
@@ -2269,8 +2329,10 @@
 			flex-direction: column;
 			gap: 6px;
 		}
-		.s-guide > button {
+		.s-btns {
 			align-self: flex-start;
+			display: flex;
+			gap: 6px;
 		}
 		.s-party {
 			list-style: none;

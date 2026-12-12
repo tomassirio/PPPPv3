@@ -31,6 +31,7 @@ var rules = []struct {
 	{"internal/alerts", []string{"internal/platform/", "internal/pibs"}},
 	{"internal/report", []string{"internal/platform/", "internal/runs", "internal/pibs"}},
 	{"internal/watch", []string{"internal/platform/", "internal/runs", "internal/pibs", "internal/carts"}},
+	{"internal/guide", []string{"internal/platform/", "internal/gen3"}},
 	{"internal/link", []string{"internal/platform/", "internal/gen3"}},
 }
 

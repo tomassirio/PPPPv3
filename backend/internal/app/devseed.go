@@ -394,7 +394,8 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 			fmt.Sprintf("seed-%d@seed.invalid", i+1), p.name, p.start.Add(-10*time.Minute), p.last).Scan(&p.id, &p.handle); err != nil {
 			return nil, err
 		}
-		if err := tx.QueryRow(ctx, "INSERT INTO runs (pib_id, cartridge_id, side, started_at, game) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+		if err := tx.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, side, started_at, game, tone) VALUES ($1, $2, $3, $4, $5,
+			(SELECT min(n) FROM generate_series(0, 1000) n WHERE NOT EXISTS (SELECT 1 FROM runs WHERE side = $3 AND active AND tone = n))) RETURNING id`,
 			p.id, cart[p.game], p.side, p.start, p.game).Scan(&p.run); err != nil {
 			return nil, err
 		}

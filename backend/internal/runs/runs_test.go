@@ -254,3 +254,62 @@ func TestOneRunPerPib(t *testing.T) {
 		t.Fatalf("a second run: %v", err)
 	}
 }
+
+// TestTones: Start gives the lowest tone free on the side, an inactive run frees its tone, the unique
+// index refuses a clash, and migration 0025 numbers runs that had none by started_at.
+func TestTones(t *testing.T) {
+	ctx := context.Background()
+	s, ps, db := newService(t, "ruby", "sapphire")
+	fixed(s, 100, 100)
+	start := func(email string, game carts.Game) runs.Run {
+		t.Helper()
+		p, _ := ps.Ensure(ctx, email, email)
+		r, err := s.Start(ctx, p.ID, "", game)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	m0, m1, m2 := start("a@x.io", carts.GameRuby), start("b@x.io", carts.GameRuby), start("c@x.io", carts.GameRuby)
+	a0, a1 := start("d@x.io", carts.GameSapphire), start("e@x.io", carts.GameSapphire)
+	if m0.Tone != 0 || m1.Tone != 1 || m2.Tone != 2 || a0.Tone != 0 || a1.Tone != 1 {
+		t.Fatalf("tones = %d %d %d | %d %d", m0.Tone, m1.Tone, m2.Tone, a0.Tone, a1.Tone)
+	}
+	if _, err := db.Exec(ctx, "UPDATE runs SET active = false WHERE id = $1", m1.ID); err != nil {
+		t.Fatal(err)
+	}
+	if r := start("f@x.io", carts.GameRuby); r.Tone != 1 {
+		t.Fatalf("freed tone not reused: %d", r.Tone)
+	}
+	if _, err := db.Exec(ctx, "UPDATE runs SET tone = 0 WHERE id = $1", m2.ID); err == nil {
+		t.Fatal("two active Magma runs share tone 0")
+	}
+	if got, err := s.Tones(ctx, 0); err != nil || len(got) != 5 || got[0].Handle == "" || got[0].Side != runs.Magma {
+		t.Fatalf("tones list = %+v %v", got, err)
+	}
+
+	// The backfill: runs with no tone, numbered per side in started_at order.
+	if _, err := db.Exec(ctx, "DROP INDEX runs_side_tone; UPDATE runs SET tone = NULL"); err != nil {
+		t.Fatal(err)
+	}
+	for id, at := range map[int64]string{m2.ID: "2026-01-01", m0.ID: "2026-02-01"} {
+		if _, err := db.Exec(ctx, "UPDATE runs SET started_at = $2 WHERE id = $1", id, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sql, err := fs.ReadFile(migrations.FS, "0025_run_tone.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, string(sql)); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[int64]int{m2.ID: 0, m0.ID: 1, a0.ID: 0, a1.ID: 1} {
+		if r, _ := s.ByID(ctx, id); r.Tone != want {
+			t.Errorf("run %d backfilled tone %d, want %d", id, r.Tone, want)
+		}
+	}
+	if r, _ := s.ByID(ctx, m1.ID); r.Active || r.Tone != 0 {
+		t.Errorf("inactive run %+v", r)
+	}
+}

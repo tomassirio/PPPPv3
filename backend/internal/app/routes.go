@@ -86,7 +86,8 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/sides", h.runs.Sides)
 	signedIn("GET /api/v1/games", h.carts.Games)
 	signedIn("GET /api/v1/run", h.runs.Current)
-	signedIn("POST /api/v1/run", h.runs.Start) // {"side": "magma", "game": "emerald"}: once, when joining
+	signedIn("POST /api/v1/run", h.runs.Start)  // {"side": "magma", "game": "emerald"}: once, when joining
+	signedIn("GET /api/v1/tones", h.runs.Tones) // [{pib, handle, name, side, tone}]: every active run, for name colours
 	signedIn("GET /api/v1/progress", h.feed.Mine)
 
 	// Turf war

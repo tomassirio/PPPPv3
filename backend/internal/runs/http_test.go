@@ -31,7 +31,8 @@ func TestHandlers(t *testing.T) {
 	s.Strength = func(context.Context) (map[runs.Side]float64, error) {
 		return map[runs.Side]float64{runs.Magma: 100, runs.Aqua: 100}, nil
 	}
-	h := runs.Handlers{S: s, PibOf: func(context.Context) int64 { return p.ID }}
+	var heard []runs.Tone
+	h := runs.Handlers{S: s, PibOf: func(context.Context) int64 { return p.ID }, OnStart: func(t runs.Tone) { heard = append(heard, t) }}
 	do := func(f http.HandlerFunc, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		f(w, httptest.NewRequest("POST", "/", strings.NewReader(body)))
@@ -48,6 +49,12 @@ func TestHandlers(t *testing.T) {
 	}
 	if w := do(h.Start, `{"side":"magma","game":"emerald"}`); w.Code != http.StatusCreated {
 		t.Fatalf("start = %d %s", w.Code, w.Body)
+	}
+	if len(heard) != 1 || heard[0].Pib != p.ID || heard[0].Side != runs.Magma || heard[0].Tone != 0 || heard[0].Handle == "" {
+		t.Fatalf("heard = %+v", heard)
+	}
+	if w := do(h.Tones, ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"side":"magma","tone":0`) {
+		t.Fatalf("tones = %d %s", w.Code, w.Body)
 	}
 	if w := do(h.Start, `{"side":"aqua","game":"emerald"}`); w.Code != http.StatusConflict {
 		t.Fatalf("again = %d %s", w.Code, w.Body)

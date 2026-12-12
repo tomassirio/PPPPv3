@@ -39,6 +39,7 @@ type Run struct {
 	Side        Side       `json:"side"`
 	Active      bool       `json:"active"`
 	StartedAt   time.Time  `json:"startedAt"`
+	Tone        int        `json:"tone"` // the shade of the side's colour this Pib's name wears; unique per side among active runs
 }
 
 type SideState struct {
@@ -85,11 +86,11 @@ func New(db *pgxpool.Pool, c *carts.Service, p *pibs.Service) *Service {
 	return &Service{db: db, carts: c, pibs: p}
 }
 
-const cols = "id, pib_id, cartridge_id, game, side, active, started_at"
+const cols = "id, pib_id, cartridge_id, game, side, active, started_at, coalesce(tone, 0)"
 
 func scan(row pgx.Row) (Run, error) {
 	var r Run
-	err := row.Scan(&r.ID, &r.PibID, &r.CartridgeID, &r.Game, &r.Side, &r.Active, &r.StartedAt)
+	err := row.Scan(&r.ID, &r.PibID, &r.CartridgeID, &r.Game, &r.Side, &r.Active, &r.StartedAt, &r.Tone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, ErrNoRun
 	}
@@ -169,9 +170,19 @@ func (s *Service) Start(ctx context.Context, pibID int64, side Side, game carts.
 	if Closed(st[side], st[other(side)]) {
 		return Run{}, ErrSideClosed
 	}
-	r, err := scan(s.db.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side)
-		SELECT $1, $2, $3, $4 WHERE NOT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1)
-		RETURNING `+cols, pibID, c.ID, game, side))
+	var r Run
+	// A Pib starting at the same instant can take the tone first: the unique index refuses one, so retry once.
+	for try := 0; try < 2; try++ {
+		r, err = scan(s.db.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side, tone)
+			SELECT $1, $2, $3, $4, (SELECT min(n) FROM generate_series(0, 1000) n
+				WHERE NOT EXISTS (SELECT 1 FROM runs WHERE side = $4 AND active AND tone = n))
+			WHERE NOT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1)
+			RETURNING `+cols, pibID, c.ID, game, side))
+		if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "runs_side_tone" {
+			continue
+		}
+		break
+	}
 	// ErrNoRun: the INSERT ... WHERE NOT EXISTS inserted nothing, so the Pib already had a run.
 	if pgErr := (*pgconn.PgError)(nil); errors.Is(err, ErrNoRun) || errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return Run{}, ErrHasRun
@@ -195,4 +206,23 @@ func (s *Service) Joined(ctx context.Context, from, to time.Time) ([]Run, error)
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Run, error) { return scan(r) })
+}
+
+// Tone is a name's tone for the live list: who, which side, which shade.
+type Tone struct {
+	Pib    int64  `json:"pib"`
+	Handle string `json:"handle"`
+	Name   string `json:"name"`
+	Side   Side   `json:"side"`
+	Tone   int    `json:"tone"`
+}
+
+// Tones is every active run's tone, with the Pib's handle and name; one Pib's when pib is not 0.
+func (s *Service) Tones(ctx context.Context, pib int64) ([]Tone, error) {
+	rows, err := s.db.Query(ctx, `SELECT p.id, p.handle, p.name, r.side, coalesce(r.tone, 0)
+		FROM runs r JOIN pibs p ON p.id = r.pib_id WHERE r.active AND ($1 = 0 OR p.id = $1) ORDER BY r.id`, pib)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Tone])
 }

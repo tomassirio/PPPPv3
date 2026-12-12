@@ -15,6 +15,18 @@ import (
 type Handlers struct {
 	S     *Service
 	PibOf func(context.Context) int64
+	// OnStart gets each new run's tone, for the live socket. Nil: nobody hears.
+	OnStart func(Tone)
+}
+
+// Tones lists every active run's tone, for colouring names.
+func (h Handlers) Tones(w http.ResponseWriter, r *http.Request) {
+	t, err := h.S.Tones(r.Context(), 0)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, t)
 }
 
 func (h Handlers) Current(w http.ResponseWriter, r *http.Request) {
@@ -53,6 +65,9 @@ func (h Handlers) Start(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if t, err := h.S.Tones(r.Context(), run.PibID); err == nil && len(t) == 1 && h.OnStart != nil {
+		h.OnStart(t[0])
 	}
 	web.JSON(w, http.StatusCreated, run)
 }

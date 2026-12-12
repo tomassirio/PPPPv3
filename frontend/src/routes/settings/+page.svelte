@@ -58,6 +58,19 @@
 		}
 	}
 
+	async function toggleAdvice(e: Event) {
+		const box = e.currentTarget as HTMLInputElement;
+		const on = box.checked;
+		error = '';
+		try {
+			await brain.setAdvice(on);
+			if (pib) pib.advice = on;
+		} catch (err) {
+			error = (err as Error).message;
+			box.checked = !on;
+		}
+	}
+
 	async function pickMode(mode: brain.Mode) {
 		error = '';
 		try {
@@ -190,6 +203,13 @@
 					{/each}
 					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.tag ?? ''}</p>
 					<p class="muted hint">Modes only go down: Never Taxi to Experienced to Rookie, never back up.</p>
+					{#if pib.mode === 'rookie'}
+						<label class="check">
+							<input type="checkbox" checked={pib.advice} onchange={toggleAdvice} />
+							Battle advice
+						</label>
+						<p class="muted hint">In a battle, how well each of your moves works, and when a wild Pokémon is new for your Pokédex.</p>
+					{/if}
 				</section>
 				<section class="panel alerts">
 					<h2>Alerts</h2>

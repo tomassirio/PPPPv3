@@ -4,10 +4,10 @@
 	import Splash from '#lib/Splash.svelte';
 	import SignIn from '#lib/SignIn.svelte';
 
-	// Signed in: straight to the game, or to picking a side first. Signed out: the sign-in page.
+	// Signed in: to the game, or first to picking a side, then a mode. Signed out: the sign-in page.
 	const signedOut = brain.me().then(async (p) => {
 		if (!p) return true;
-		await goto((await brain.run()) ? '/play' : '/start', { replaceState: true });
+		await goto(!(await brain.run()) ? '/start' : p.mode ? '/play' : '/mode', { replaceState: true });
 		return false;
 	});
 </script>

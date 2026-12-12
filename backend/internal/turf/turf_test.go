@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -823,5 +824,38 @@ func TestShareSeasonBreakdown(t *testing.T) {
 		sh.SeasonBreakdown[0] != (turf.SourceShare{Source: "invasion", Count: 1, Points: 10}) ||
 		sh.SeasonBreakdown[1] != (turf.SourceShare{Source: "catch", Count: 2, Points: 3}) {
 		t.Fatalf("SeasonBreakdown = %+v, want [invasion:1:10 catch:2:3]", sh.SeasonBreakdown)
+	}
+}
+
+// TestModeRate: the same trainer pays a Rookie ×0.75 and a Never Taxi ×1.6 of an Experienced Pib,
+// in the stored multiplier too; an invasion win the same.
+func TestModeRate(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	s.Now = func() time.Time { return ams(2026, 12, 7, 12, 0) }
+	s.ZoneOf = at101
+	ps := pibs.New(db)
+	trainer := []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": 7}}}
+	for _, c := range []struct {
+		mode                   string
+		mult, points, invasion float64 // 1.15 home ground × rate; 2 base; 10 base
+	}{{"experienced", 1.15, 2.3, 11.5}, {"", 1.15, 2.3, 11.5}, {"rookie", 0.8625, 1.7, 8.6}, {"nuzlocke", 1.84, 3.7, 18.4}} {
+		pib, run := player(t, db, "p"+c.mode, runs.Magma)
+		if c.mode != "" {
+			if _, err := ps.SetMode(ctx, pib, c.mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := s.Earn(ctx, run, gen3.Snapshot{}, trainer, false)
+		if err != nil || len(got) != 1 || got[0].Points != c.points {
+			t.Fatalf("%q earn = %+v %v, want %v", c.mode, got, err, c.points)
+		}
+		var mult float64
+		if err := db.QueryRow(ctx, "SELECT multiplier FROM turf_points WHERE pib_id = $1", pib).Scan(&mult); err != nil || math.Abs(mult-c.mult) > 1e-9 {
+			t.Fatalf("%q multiplier = %v %v, want %v", c.mode, mult, err, c.mult)
+		}
+		if inv, err := s.AwardInvasion(ctx, pib, gen3.Emerald, 0, 0, "pvp"); err != nil || inv.Points != c.invasion {
+			t.Fatalf("%q invasion = %+v %v, want %v", c.mode, inv, err, c.invasion)
+		}
 	}
 }

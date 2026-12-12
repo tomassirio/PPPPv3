@@ -187,3 +187,33 @@ func TestEmailAlerts(t *testing.T) {
 		t.Fatalf("after off: %v (b %d never opted in)", m, b.ID)
 	}
 }
+
+func TestMode(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	a, _ := s.Ensure(ctx, "a@x.io", "A")
+	if a.Mode != "" {
+		t.Fatalf("new pib mode = %q", a.Mode)
+	}
+	// Any first pick, then only down: nuzlocke, experienced (again is fine), rookie.
+	for _, m := range []string{"nuzlocke", "experienced", "experienced", "rookie"} {
+		p, err := s.SetMode(ctx, a.ID, m)
+		if err != nil || p.Mode != m {
+			t.Fatalf("set %s = %q %v", m, p.Mode, err)
+		}
+	}
+	for _, m := range []string{"experienced", "nuzlocke"} {
+		if _, err := s.SetMode(ctx, a.ID, m); !errors.Is(err, pibs.ErrModeUp) {
+			t.Fatalf("rookie up to %s: %v", m, err)
+		}
+	}
+	if _, err := s.SetMode(ctx, a.ID, "pro"); !errors.Is(err, pibs.ErrBadMode) {
+		t.Fatalf("bad mode: %v", err)
+	}
+	if _, err := s.SetMode(ctx, 999, "rookie"); !errors.Is(err, pibs.ErrNotFound) {
+		t.Fatalf("unknown pib: %v", err)
+	}
+	if p, _ := s.ByID(ctx, a.ID); p.Mode != "rookie" {
+		t.Fatalf("stored = %q", p.Mode)
+	}
+}

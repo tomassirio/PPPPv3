@@ -141,6 +141,11 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 		return nil, nil
 	}
 
+	pib, err := s.pibs.ByID(ctx, r.PibID)
+	if err != nil {
+		return nil, fmt.Errorf("earn: %w", err)
+	}
+	rate := pibs.Rate(pib.Mode)
 	var out []Earning
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		out = nil
@@ -163,7 +168,7 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 				continue
 			}
 			z := zones[p.zone]
-			mult := home(p.side, z.Sea) * s.handicapOf(p.side)
+			mult := home(p.side, z.Sea) * s.handicapOf(p.side) * rate
 			pts := round1(b * mult)
 			tag, err := tx.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at, ref)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (run_id, ref) WHERE source = 'trainer' DO NOTHING`, r.PibID, r.ID, p.side, p.zone, p.source, b, mult, pts, now, p.ref)
@@ -191,7 +196,7 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 
 // AwardInvasion pays turf points to the winning Pib's team in the zone where the invasion took
 // place (10 base points for a live PvP win, 5 for an AI ghost win), multiplied by home-ground
-// bonus and team handicap.
+// bonus, team handicap and the Pib's mode.
 func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.Game, group, num int8, mode string) (Earning, error) {
 	r, err := s.runs.Current(ctx, winnerPib)
 	if err != nil {
@@ -205,8 +210,12 @@ func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.
 	if mode == "ai" {
 		base = 5.0
 	}
+	p, err := s.pibs.ByID(ctx, winnerPib)
+	if err != nil {
+		return Earning{}, fmt.Errorf("award invasion: %w", err)
+	}
 	z := zones[zoneID]
-	mult := home(r.Side, z.Sea) * s.handicapOf(r.Side)
+	mult := home(r.Side, z.Sea) * s.handicapOf(r.Side) * pibs.Rate(p.Mode)
 	pts := round1(base * mult)
 	now := s.Now()
 	if _, err := s.db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)

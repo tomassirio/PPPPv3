@@ -25,7 +25,7 @@
 		error = '';
 		try {
 			await brain.startRun(side, game);
-			await goto('/play');
+			await goto('/mode');
 		} catch (e) {
 			error = (e as Error).message;
 			if (e instanceof brain.ApiError && e.status === 409) {

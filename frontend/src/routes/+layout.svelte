@@ -181,6 +181,7 @@
 							<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
 							{#if handheld.play && me.mode !== 'rookie'}
 								<button
+									class="whatnow-item"
 									onclick={() => {
 										guide.open = true;
 										if (meMenu) meMenu.open = false;
@@ -242,6 +243,7 @@
 					<div class="rows">
 						{#if me.mode !== 'rookie'}
 							<button
+								class="whatnow-item"
 								onclick={() => {
 									guide.open = true;
 									menu?.close();
@@ -644,6 +646,10 @@
 		}
 	}
 	@media (pointer: coarse) and (max-height: 500px) {
+		/* /play shows no What now? panel in landscape (no room beside the game): no way to open it. */
+		.whatnow-item {
+			display: none;
+		}
 		.shell.playing {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: minmax(0, 1fr);

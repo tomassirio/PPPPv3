@@ -1,21 +1,17 @@
 <script lang="ts">
 	import { live } from '#lib/live.svelte.ts';
-	import { guide } from '#lib/whatnow.svelte.ts';
+	import { closeGuide, guide } from '#lib/whatnow.svelte.ts';
 
 	// What now?: the brain's next story step for this save (guide/steps.yaml).
 	const w = $derived(live.whatNow);
 
-	function close() {
-		guide.open = false;
-		guide.closed = w?.step ?? '';
-	}
 </script>
 
 {#if guide.open}
 	<section class="whatnow" aria-live="polite">
 		<header>
 			<h2>What now?</h2>
-			<button type="button" aria-label="Close What now?" onclick={close}>✕</button>
+			<button type="button" aria-label="Close What now?" onclick={() => closeGuide(w?.step)}>✕</button>
 		</header>
 		{#if !w}
 			<p class="muted">Play a little and it shows up here.</p>
@@ -59,5 +55,7 @@
 	}
 	.say {
 		color: var(--text-2);
+		overflow: auto; /* a short phone's strip: the text scrolls, the close button stays */
+		max-height: min(8rem, 30cqh);
 	}
 </style>

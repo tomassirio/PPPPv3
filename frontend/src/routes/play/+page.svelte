@@ -22,7 +22,7 @@
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import WhatNow from '#lib/WhatNow.svelte';
-	import { guide } from '#lib/whatnow.svelte.ts';
+	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
 	import { opensItself } from '#lib/whatnow.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { onTile } from '#lib/ground.ts';
@@ -679,7 +679,7 @@
 
 			<div class="monitor-bar">
 				{#if me.mode === 'rookie'}
-					<button type="button" class="m-btn" class:on={guide.open} aria-pressed={guide.open} onclick={() => (guide.open = !guide.open)}>? What now</button>
+					<button type="button" class="m-btn" class:on={guide.open} aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>? What now</button>
 				{/if}
 				<button
 					type="button"
@@ -733,7 +733,7 @@
 				{#if me.mode === 'rookie' || guide.open}
 					<div class="s-guide">
 						{#if me.mode === 'rookie'}
-							<button type="button" class="m-btn" class:on={guide.open} aria-label="What now?" aria-pressed={guide.open} onclick={() => (guide.open = !guide.open)}>?</button>
+							<button type="button" class="m-btn" class:on={guide.open} aria-label="What now?" aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>?</button>
 						{/if}
 						<WhatNow />
 					</div>
@@ -2245,9 +2245,9 @@
 			overflow: clip; /* focus never scrolls a hidden row in */
 			container-type: size;
 		}
-		/* The first row never wraps away: too short for it whole, it hides (party 59px, a row 44px). */
+		/* The first row never wraps away: too short for it whole, it hides (59px, any row 44px). */
 		@container (height < 59px) {
-			.s-party {
+			.strip > :first-child {
 				visibility: hidden;
 			}
 		}

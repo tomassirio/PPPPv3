@@ -102,6 +102,11 @@ but Conversion/Color Change change them mid-battle.
 | 0x4000 | REGI | REGI |
 | 1<<15.. | — | TWO_OPPONENTS(15), DOME 16, PALACE 17, ARENA 18, FACTORY 19, PIKE 20, PYRAMID 21, INGAME_PARTNER 22, ..., RECORDED 24, SECRET_BASE 27, ... |
 
+Special battles treated as no advice (Battle off): 0x200 Wally tutorial in R/S and E (same bit, checked
+2026-12-12 against pret/pokeruby and pret/pokeemerald include/constants/battle.h); Palace 1<<17,
+Pyramid 1<<21, in-game partner 1<<22, recorded 1<<24 in Emerald only. pokeruby's list ends at 0x4000
+(gBattleTypeFlags is u16 there), so those four bits are not applied to R/S.
+
 Wild vs trainer: `flags & 0x08` (TRAINER). Do NOT use 0x04 as "wild": in Emerald it is IS_MASTER, set in
 every non-link battle. Double: `flags & 0x01`; gBattlersCount is then 4 (else 2).
 Safari: player's battler gBattleMons is zeroed (both games, battle_main.c intro fill) — species 0.

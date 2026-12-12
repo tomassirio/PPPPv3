@@ -64,6 +64,13 @@ func TestReadBattle(t *testing.T) {
 		if b, ok := ReadBattle(g, battleMem(g, true, 0x02|0x08, 0, mudkip, geodude).read); !ok || b.On {
 			t.Errorf("%s link = %+v %v", g, b, ok)
 		}
+		// Wally's tutorial is off in both families; Palace, Pyramid, partner and recorded only in Emerald.
+		for _, f := range []uint32{0x200, 1 << 17, 1 << 21, 1 << 22, 1 << 24} {
+			b, ok := ReadBattle(g, battleMem(g, true, 0x08|f, 0, mudkip, geodude).read)
+			if want := g != Emerald && f != 0x200; !ok || b.On != want {
+				t.Errorf("%s flags %#x = %+v %v", g, f, b, ok)
+			}
+		}
 		// Safari: the player's battler is empty.
 		empty := [8]uint16{}
 		if b, ok := ReadBattle(g, battleMem(g, true, 0x80|0x04, 0, empty, geodude).read); !ok || len(b.Mons) != 1 || !b.Mons[0].Foe {
@@ -97,22 +104,10 @@ func TestEffect(t *testing.T) {
 	}
 }
 
-func TestDiffBattle(t *testing.T) {
-	prev := Snapshot{}
+func TestDiffBattleIsNoEvent(t *testing.T) {
 	cur := Snapshot{Battle: Battle{On: true, Wild: true, Mons: []BattleMon{{Species: 74, Foe: true}}}}
-	if ev := Diff(prev, prev); len(ev) != 0 {
-		t.Fatalf("no change gave %v", ev)
-	}
-	if ev := Diff(prev, cur); len(ev) != 1 || ev[0].Kind != "battle" || ev[0].Data["on"] != true {
-		t.Fatalf("battle on = %v", ev)
-	}
-	again := cur
-	again.Battle.Mons = []BattleMon{{Species: 74, Foe: true}} // a fresh slice, equal
-	if ev := Diff(cur, again); len(ev) != 0 {
-		t.Fatalf("same battle gave %v", ev)
-	}
-	if ev := Diff(cur, prev); len(ev) != 1 || ev[0].Data["on"] != false {
-		t.Fatalf("battle off = %v", ev)
+	if ev := Diff(Snapshot{}, cur); len(ev) != 0 { // the worker reports a battle change itself: nothing stored
+		t.Fatalf("battle on gave %v", ev)
 	}
 }
 

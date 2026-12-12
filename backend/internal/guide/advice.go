@@ -10,10 +10,11 @@ import (
 // each foe and, in a wild battle with one foe, whether to catch it. Off ({"t":"battle","on":false})
 // clears the panel.
 type BattleAdvice struct {
-	T     string  `json:"t"`
-	On    bool    `json:"on"`
-	Mons  []Fight `json:"mons,omitempty"` // one per player battler
-	Catch string  `json:"catch,omitempty"`
+	T      string  `json:"t"`
+	On     bool    `json:"on"`
+	Mons   []Fight `json:"mons,omitempty"`   // one per player battler
+	Double bool    `json:"double,omitempty"` // more than one foe: rows name the foe
+	Catch  string  `json:"catch,omitempty"`
 }
 
 type Fight struct {
@@ -62,6 +63,9 @@ func Advice(b gen3.Battle, owned [52]byte, n gen3.Names) BattleAdvice {
 				h := Hit{Move: mv.Name, Foe: species(foe.Species), Mult: -1}
 				if mv.Power > 0 {
 					h.Mult = gen3.Effect(mv.Type, foe.Types)
+					if mv.Power == 1 && h.Mult != 0 { // fixed damage (Seismic Toss, Dragon Rage, OHKO): only an immunity counts
+						h.Mult = 1
+					}
 					h.Label = label(h.Mult)
 				}
 				f.Moves = append(f.Moves, h)
@@ -73,6 +77,10 @@ func Advice(b gen3.Battle, owned [52]byte, n gen3.Names) BattleAdvice {
 		if d := gen3.NationalDex(foes[0].Species); d > 0 && owned[(d-1)/8]>>((d-1)%8)&1 == 0 {
 			a.Catch = fmt.Sprintf("New for your Pokédex: catch %s! Weaken it first, then throw a ball.", species(foes[0].Species))
 		}
+	}
+	a.Double = len(foes) > 1
+	if len(a.Mons) == 0 && a.Catch == "" { // a Safari battle with nothing to catch: no empty panel
+		return BattleAdvice{T: "battle"}
 	}
 	return a
 }

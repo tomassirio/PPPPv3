@@ -104,9 +104,6 @@ func Diff(prev, cur Snapshot) []Event {
 		// Where it happened, not the Center: the read that saw the last faint is still in the battle.
 		ev = append(ev, Event{"blackout", map[string]any{"group": cur.MapGroup, "num": cur.MapNum, "x": cur.X, "y": cur.Y}})
 	}
-	if !cur.Battle.Equal(prev.Battle) { // the worker reports at once: battle advice
-		ev = append(ev, Event{"battle", map[string]any{"on": cur.Battle.On}})
-	}
 	if cur.MapGroup != prev.MapGroup || cur.MapNum != prev.MapNum {
 		ev = append(ev, Event{"map", map[string]any{"group": cur.MapGroup, "num": cur.MapNum}})
 	}

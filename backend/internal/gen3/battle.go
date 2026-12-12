@@ -31,16 +31,22 @@ func (b Battle) Equal(o Battle) bool {
 type battleRAM struct {
 	inBattle, mainFunc, typeFlags, count uint32
 	choosing                             uint32 // HandleTurnActionSelectionState (ROM, same in every revision of a family)
+	special                              uint32 // BATTLE_TYPE_ bits of battles that are not the Rookie's to be advised on
 }
 
 var (
-	rsBattleRAM = battleRAM{rsMain + 0x43D, 0x030042D4, rsBattleTypeFlags, 0x02024A68, 0x08012324}
-	eBattleRAM  = battleRAM{eMain + 0x439, 0x03005D04, eBattleTypeFlags, 0x0202406C, 0x0803BE74}
+	rsBattleRAM = battleRAM{rsMain + 0x43D, 0x030042D4, rsBattleTypeFlags, 0x02024A68, 0x08012324, rsSpecial}
+	eBattleRAM  = battleRAM{eMain + 0x439, 0x03005D04, eBattleTypeFlags, 0x0202406C, 0x0803BE74, eSpecial}
 )
 
 const (
 	battleLink    = 0x02
 	battleTrainer = 0x08
+
+	// Wally's tutorial (both families); in Emerald also Battle Palace, Pyramid, the in-game partner
+	// and recorded battles. R/S's flag set stops at 1<<14 (u16): the rest mean nothing there.
+	rsSpecial = 0x200
+	eSpecial  = 0x200 | 1<<17 | 1<<21 | 1<<22 | 1<<24
 
 	battlersLen   = 0x1A5 // gBattlersCount through gAbsentBattlerFlags
 	positionsAt   = 0x0A
@@ -52,8 +58,8 @@ const (
 // ReadBattle reads the battle through read(addr, n). ok false means "keep the last one": the game
 // is in a battle but not at the player's choice of action (gBattleMons still holds the previous
 // battle's data during the transition, and later turns re-read at each choice), or a read came
-// back short. Out of a battle, and in link battles (not the Rookie's to be advised on), it is
-// Battle{} and ok.
+// back short. Out of a battle, and in link and special battles (not the Rookie's to be advised on),
+// it is Battle{} and ok.
 func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 	le := binary.LittleEndian
 	a := rsBattleRAM
@@ -76,7 +82,7 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 		return Battle{}, false
 	}
 	flags := le.Uint32(b)
-	if flags&battleLink != 0 {
+	if flags&(battleLink|a.special) != 0 {
 		return Battle{}, true
 	}
 	b = read(a.count, battlersLen)

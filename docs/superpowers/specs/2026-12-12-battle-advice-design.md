@@ -47,9 +47,13 @@ BattlePokemon: species +0x00 (u16), moves +0x0C (4 × u16), type1 +0x21, type2 +
   player choosing an action) until `inBattle` clears; the worker keeps the last valid `Battle` in
   between (later turns re-read it at each choosing point, so a switch-in or a learned move shows).
 - Safari battles (type bit 0x80): the player's battler is empty: Mons holds only the foe.
-- Link battles (0x02): `On` false (Cable Club battles are not the Rookie's to be advised on).
-- `gen3.Diff` emits a `battle` event when `Battle` changes (on, off, a different set of mons or
-  moves), so the worker reports at once instead of within 30 s.
+- Link battles (0x02) and special ones: `On` false (not the Rookie's to be advised on). Special:
+  Wally's tutorial 0x200 in every revision; in Emerald also Battle Palace 1<<17, Pyramid 1<<21,
+  in-game partner 1<<22, recorded 1<<24 (R/S's flag set ends at 1<<14, so those bits mean nothing
+  there; checked against pret `include/constants/battle.h` of both repos).
+- `gen3.Diff` emits no event for a battle (events are stored forever and count as "played"): the
+  worker's `watchGame` reports progress whenever `Battle` changed, so advice goes out at once
+  instead of within 30 s.
 
 ## Type chart (gen3)
 
@@ -72,6 +76,7 @@ type BattleAdvice struct {
 	T     string   `json:"t"`               // "battle"
 	On    bool     `json:"on"`
 	Mons  []Fight  `json:"mons,omitempty"`  // one per player battler (none in a Safari battle)
+	Double bool    `json:"double,omitempty"` // more than one foe: rows name the foe
 	Catch string   `json:"catch,omitempty"` // "" or the line
 }
 type Fight struct {
@@ -86,6 +91,10 @@ type Hit struct {
 }
 ```
 
+- Fixed-damage moves (power 1: Seismic Toss, Night Shade, Dragon Rage, OHKO) are neutral, no label,
+  except ×0 ("No effect").
+- Nothing to show (no player battler and no catch line, e.g. a Safari battle with an owned foe):
+  `Advice` returns the off message.
 - One `Hit` per (move, foe): a single battle has one foe, a double up to two.
 - `Catch`: wild battle, one foe, its national dex number not owned →
   `New for your Pokédex: catch <Name>! Weaken it first, then throw a ball.`
@@ -94,10 +103,11 @@ type Hit struct {
 ## Brain
 
 - The recorder hook (beside What now?, `app/advice.go`) on a snapshot whose `Battle` differs from
-  the last one it saw for the run (kept in memory only while a battle is on): looks the run and the
-  Pib up; only `mode == rookie` and `advice` on; computes `Advice` with the run's cartridge names;
-  sends it on /ws/live (`hub.Send`). Off is always sent when a battle ends (to any mode), so a panel
-  never sticks. ponytail: a tab that connects mid-battle sees the panel from the next change; add it
+  the panel last sent to the run's Pib (kept in memory by Pib id, only while a panel is up): looks
+  the run and the Pib up; only `mode == rookie` and `advice` on; computes `Advice` with the run's cartridge names;
+  sends it on /ws/live (`hub.Send`). Off is sent whenever a Pib with a panel up reports no battle (the battle ended, or
+  another run of theirs reported), so a panel never sticks. `last` is set only after a send, so
+  turning advice on mid-battle shows at the next report. ponytail: a tab that connects mid-battle sees the panel from the next change; add it
   to the live hello if Rookies miss it.
 - Names come from the cartridge the run plays (carts service, as dex and gifts read ROM columns).
 - Migration `0026_pib_advice.sql`: `ALTER TABLE pibs ADD COLUMN IF NOT EXISTS advice boolean NOT
@@ -111,7 +121,8 @@ type Hit struct {
   move as a row: move name, the foe (only in a double), the label as a coloured chip (super effective
   in the side colour, not very effective muted, no effect struck through, none for neutral; a
   powerless move shows "Status"). The catch line below in a highlighted box. A small "Turn off" button
-  (calls the endpoint; Settings turns it back on).
+  (calls the endpoint, clears the panel after it succeeds, else shows the error inline for 4 s;
+  Settings turns it back on). Rows name the foe when the message says `double`.
 - /play: desktop, a card at the top of the middle column, above What now?; phone portrait, the first
   row of the strip; phone landscape: hidden (no room beside the game, like What now?). Never over
   the game screen.
@@ -122,8 +133,9 @@ type Hit struct {
 - gen3: `ReadBattle` on synthetic memory for R/S and Emerald (wild single, trainer double, absent and
   fainted battlers skipped, stale data before the choosing point ignored, link battle off, safari);
   `Effect` table cases (Water vs Rock/Ground ×4, Electric vs Ground ×0, Normal vs Ghost ×0, Fire vs
-  Water/Dragon ×0.25, neutral ×1); `Diff` emits `battle` on change only.
+  Water/Dragon ×0.25, neutral ×1); special battles are off; `Diff` emits no battle event.
 - guide: `Advice` labels, the catch line (owned vs not, trainer battle, double), powerless moves.
-- app: the hook sends only to a Rookie with advice on, always sends off at the end.
+- app: the hook sends only to a Rookie with advice on, sends off at the end; a run switch takes the
+  other run's panel down; advice turned back on mid-battle shows.
 - pibs: `SetAdvice` and the endpoint.
 - Frontend: `npm run check`; the label/chip mapping as a pure function with a unit test.

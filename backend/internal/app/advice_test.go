@@ -41,9 +41,39 @@ func TestBattleAdvice(t *testing.T) {
 	if s := sent[1]; len(s) != 2 || !s[0].On || s[1].On {
 		t.Errorf("rookie with advice got %+v", s)
 	}
-	for _, pib := range []int64{2, 3} { // off only: the panel never sticks
-		if s := sent[pib]; len(s) != 1 || s[0].On {
+	for _, pib := range []int64{2, 3} { // no panel was sent, so no off either
+		if s := sent[pib]; len(s) != 0 {
 			t.Errorf("pib %d got %+v", pib, s)
 		}
+	}
+}
+
+// A Pib that switches runs mid-battle: the other run's report without a battle takes the panel down.
+func TestBattleAdviceRunSwitch(t *testing.T) {
+	var sent []guide.BattleAdvice
+	adv := true
+	n := gen3.Names{Species: make([]string, 412), Moves: make([]gen3.Move, 355)}
+	hook := battleAdvice(func(_ context.Context, run int64) (runs.Run, error) {
+		return runs.Run{ID: run, PibID: 7, CartridgeID: 9, Active: true}, nil // runs 1 and 2: Pib 7's
+	}, func(context.Context, int64) (pibs.Pib, error) {
+		return pibs.Pib{ID: 7, Mode: "rookie", Advice: adv}, nil
+	}, func(context.Context, int64) (gen3.Names, bool) { return n, true },
+		func(_ int64, v any) { sent = append(sent, v.(guide.BattleAdvice)) })
+	ctx := context.Background()
+	on := gen3.Snapshot{Battle: gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{{Foe: true, Species: 74}}}}
+	hook(ctx, 1, on)
+	hook(ctx, 2, gen3.Snapshot{}) // run 2 has no battle: run 1's panel goes
+	hook(ctx, 2, gen3.Snapshot{})
+	hook(ctx, 1, gen3.Snapshot{})
+	if len(sent) != 2 || !sent[0].On || sent[1].On {
+		t.Fatalf("run switch sent %+v", sent)
+	}
+	// Advice off in the battle, on again: the next report shows it.
+	sent, adv = nil, false
+	hook(ctx, 1, on)
+	adv = true
+	hook(ctx, 1, on)
+	if len(sent) != 1 || !sent[0].On {
+		t.Fatalf("advice back on sent %+v", sent)
 	}
 }

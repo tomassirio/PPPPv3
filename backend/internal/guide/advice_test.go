@@ -42,6 +42,34 @@ func TestAdvice(t *testing.T) {
 	if a.Catch != "" || len(hits) != 2 || hits[0].Label != "No effect" || hits[1] != (Hit{"Thundershock", "Zubat", 2, "Super effective ×2"}) {
 		t.Errorf("double = %+v", a)
 	}
+	if !a.Double {
+		t.Error("a double has Double set")
+	}
+	// Two foes of one species are still a double.
+	if a := Advice(gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{pika, geodude, geodude}}, [52]byte{}, n); !a.Double {
+		t.Error("two Geodudes: not Double")
+	}
+	// Fixed damage: no effectiveness label except an immunity.
+	n.Moves[69] = gen3.Move{Name: "Seismic Toss", Type: gen3.TypeFighting, Power: 1}
+	n.Moves[101] = gen3.Move{Name: "Night Shade", Type: gen3.TypeGhost, Power: 1}
+	toss := gen3.BattleMon{Species: 283, Moves: [4]uint16{69, 101}}
+	normal := gen3.BattleMon{Foe: true, Species: 41, Types: [2]uint8{gen3.TypeNormal, gen3.TypeNormal}}
+	hits = Advice(gen3.Battle{On: true, Mons: []gen3.BattleMon{toss, geodude}}, [52]byte{}, n).Mons[0].Moves
+	if hits[0].Label != "" || hits[0].Mult != 1 { // Fighting vs Rock/Ground is not Seismic Toss's business
+		t.Errorf("Seismic Toss vs Geodude = %+v", hits[0])
+	}
+	hits = Advice(gen3.Battle{On: true, Mons: []gen3.BattleMon{toss, normal}}, [52]byte{}, n).Mons[0].Moves
+	if hits[1].Label != "No effect" {
+		t.Errorf("Night Shade vs Normal = %+v", hits[1])
+	}
+	// A Safari battle with a foe already owned: nothing to show, so off.
+	var all [52]byte
+	for i := range all {
+		all[i] = 0xFF
+	}
+	if a := Advice(gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{geodude}}, all, n); a.On {
+		t.Errorf("safari, owned = %+v", a)
+	}
 	if off := Advice(gen3.Battle{}, [52]byte{}, n); !reflect.DeepEqual(off, BattleAdvice{T: "battle"}) {
 		t.Errorf("off = %+v", off)
 	}

@@ -5,20 +5,26 @@
 
 	// Battle advice: a Rookie's moves against each foe, and whether the wild one is new for the Pokédex.
 	const b = $derived(live.battle);
-	const double = $derived((b?.mons ?? []).some((m) => new Set(m.moves.map((h) => h.foe)).size > 1));
+	let error = $state('');
 
-	function turnOff() {
-		live.battle = null;
-		setAdvice(false).catch(() => {}); // Settings turns it back on
+	async function turnOff() {
+		try {
+			await setAdvice(false); // Settings turns it back on
+			live.battle = null;
+		} catch (e) {
+			error = e instanceof Error ? e.message : 'Could not turn off';
+			setTimeout(() => (error = ''), 4000);
+		}
 	}
 </script>
 
-{#if b?.on}
+{#if b?.on && (b.mons?.length || b.catch)}
 	<section class="advice" aria-live="polite">
 		<header>
 			<h2>Battle advice</h2>
 			<button type="button" onclick={turnOff}>Turn off</button>
 		</header>
+		{#if error}<p class="err" role="alert">{error}</p>{/if}
 		{#each b.mons ?? [] as m, i (i)}
 			<div class="mon">
 				<h3>{m.name}</h3>
@@ -27,7 +33,7 @@
 						{@const c = chip(h)}
 						<li>
 							<span class="move">{h.move}</span>
-							{#if double}<span class="foe">vs {h.foe}</span>{/if}
+							{#if b.double}<span class="foe">vs {h.foe}</span>{/if}
 							{#if c}<span class="chip {c.kind}">{c.text}</span>{/if}
 						</li>
 					{/each}
@@ -114,6 +120,10 @@
 	.chip.none {
 		color: var(--muted);
 		text-decoration: line-through;
+	}
+	.err {
+		color: var(--muted);
+		font-size: 0.8rem;
 	}
 	.catch {
 		padding: 0.5rem 0.75rem;

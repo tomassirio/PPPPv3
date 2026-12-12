@@ -26,7 +26,7 @@ the map below is where things go, not a list of empty folders to create.
 | `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics, the live socket hub (live: /ws/live, Send(pib, v), Broadcast(v), Online(pib), out only) | `platform/...` |
 | `auth` | Google OIDC, sessions, CSRF, the current Pib | `platform`, `pibs` |
 | `pibs` | Pibs, allowlist, access requests, handles (made in the database at insert, changed in Settings), admin mutes | `platform` |
-| `runs` | A Pib's run (one, for good: no switching; older runs archived, their files in `<data>/archive`): side from the cartridge, strength guard | `platform`, `pibs`, `carts` |
+| `runs` | A Pib's run (one, for good: no switching; older runs archived, their files in `<data>/archive`): side from the cartridge, strength guard, the name tone (lowest free per side, kept for the run), `GET /api/v1/tones` | `platform`, `pibs`, `carts` |
 | `carts` | ROM store, supported revisions, patch pipeline | `platform` |
 | `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets, zone looks to workers and play sockets, console admin over the link, ending a console after a switch, gifts into a console's PC (items, and prize Pokémon into its boxes), read-only watchers (`Spectate`, /ws/watch: frames only, never counted for keep-alive, gone with the player) | `platform`, `wire`, `gen3`, `worker` |
 | `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, turf weather writes and gifts into the PC, items and Pokémon (one hold at a time), the replay ask on a blackout, the screen as a PNG when the last viewer leaves (`Still`), admin list/restart/restore), brain link | `platform`, `wire`, `gen3` |

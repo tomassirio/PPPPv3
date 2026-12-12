@@ -286,7 +286,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin, Closed: gateOf(cfg).isClosed},
 		pibs:   pibs.AdminHandlers{S: pibsSvc},
 		carts:  carts.Handlers{S: cartsSvc},
-		runs:   runs.Handlers{S: runsSvc, PibOf: pibOf},
+		runs: runs.Handlers{S: runsSvc, PibOf: pibOf, OnStart: func(t runs.Tone) {
+			hub.Broadcast(map[string]any{"t": "tone", "pib": t.Pib, "handle": t.Handle, "name": t.Name, "side": t.Side, "tone": t.Tone})
+		}},
 		feed: feed.Handlers{S: feedSvc, RunOf: func(ctx context.Context) (int64, bool) {
 			r, err := runsSvc.Current(ctx, pibOf(ctx))
 			return r.ID, err == nil

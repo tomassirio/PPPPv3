@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	// The chat panel (social spec, "Chat"; canvas ChatPhone): tabs Team / Everyone / DMs, the history
 	// of the open one, live lines from /ws/live, an @ list while typing a mention, delete for your own
 	// lines (any line for an admin) in a line's menu (a ⋯ on hover or focus, a long press on touch).
@@ -191,7 +192,7 @@
 		<div class="lines">
 			{#each convs as c (c.with.pib)}
 				<button class="conv" onclick={() => open('dm', c.with)}>
-					<b class="ink" data-side={c.with.side}>{c.with.handle}</b>{#if c.with.online}<i class="on" aria-label="online"></i>{/if}
+					<b class="ink" data-side={c.with.side} style:color={inkOf(c.with)}>{c.with.handle}</b>{#if c.with.online}<i class="on" aria-label="online"></i>{/if}
 					<span class="muted">{c.last.text}</span>
 				</button>
 			{:else}
@@ -199,7 +200,7 @@
 			{/each}
 		</div>
 	{:else}
-		{#if thread}<button class="back" onclick={() => open('dm')}>‹ DMs · <b class="ink" data-side={thread.side}>{thread.handle}</b></button>{/if}
+		{#if thread}<button class="back" onclick={() => open('dm')}>‹ DMs · <b class="ink" data-side={thread.side} style:color={inkOf(thread)}>{thread.handle}</b></button>{/if}
 		<div class="lines" aria-live="polite">
 			{#each lines as l (l.id)}
 				<!-- svelte-ignore a11y_no_static_element_interactions (the long press; the ⋯ button is the accessible way) -->
@@ -218,7 +219,7 @@
 						<!-- The daily spy's line leads to the Watch tab, where the target's screen is. -->
 						{#if l.ch === 'team' && l.text.startsWith("Today's spy target")}<a class="sys" href="/team/watch">★ {l.text}</a>{:else}<span class="sys">★ {l.text}</span>{/if}
 					{:else}
-						<b class="ink" data-side={l.from.side}>{l.from.handle}</b>
+						<b class="ink" data-side={l.from.side} style:color={inkOf(l.from)}>{l.from.handle}</b>
 						{#if l.ch === 'say'}<span class="muted">nearby</span>{/if}
 						{#each segments(l.text) as s, i (i)}{#if s.at}<span class="at">{s.text}</span>{:else}{s.text}{/if}{/each}
 					{/if}

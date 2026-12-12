@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	// A side's page (canvas SlateTeamDesk): where we are needed (never empty), the team's activity
 	// and chat, this week's MVP and the roster by points this week.
 	import { page } from '$app/state';
@@ -107,7 +108,7 @@
 							<ul class="feed">
 								{#each feed.slice(0, 8) as e (e.id)}
 									<li>
-										<span><b class="ink" data-side={e.side}>{e.name}</b> {said(e.source)}{e.zone ? ` in ${names.get(e.zone) ?? e.zone}` : ''}</span>
+										<span><b class="ink" data-side={e.side} style:color={inkOf(e)}>{e.name}</b> {said(e.source)}{e.zone ? ` in ${names.get(e.zone) ?? e.zone}` : ''}</span>
 										<b class="num">+{e.points.toFixed(1)}</b>
 										<small class="muted">{ago(e.at, now)}</small>
 									</li>
@@ -121,7 +122,7 @@
 							<h2>Team chat <a href="/play?chat=team">Open chat</a></h2>
 							<ul>
 								{#each lines as l (l.id)}
-									<li><b class="ink" data-side={t.side}>{l.from.handle}</b> {l.text}</li>
+									<li><b class="ink" data-side={t.side} style:color={inkOf(l.from)}>{l.from.handle}</b> {l.text}</li>
 								{:else}
 									<li class="muted">Quiet so far.</li>
 								{/each}

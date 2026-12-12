@@ -5,6 +5,7 @@ import { alerts, liveSocket, type Advice, type Alert, type Del, type DexFirst, t
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { mergeGround } from './ground.ts';
+import { toneBook } from './tones.svelte.ts';
 import type { Cam } from './screen.ts';
 
 class Live {
@@ -87,6 +88,7 @@ class Live {
 				this.hello = m;
 				this.#wait = 1000; // the brain took us, not just the TCP handshake
 				alerts().then((p) => (this.unread = p.unread), () => {}); // what came while we were away
+				toneBook.load(); // and the tones of the Pibs who joined meanwhile
 			} else if (m?.t === 'here') {
 				this.here = m;
 				if (m.map !== this.ground.map) this.ground = { map: m.map }; // left the map: its things go
@@ -106,6 +108,8 @@ class Live {
 				const f: DexFirst = m; // everyone hears it; no alert row
 				this.dexFirsts++;
 				this.bubble({ kind: 'dex', title: firstLine(f), line: '', action: 'Open Dex', href: `/dex?n=${f.species}`, side: f.side });
+			} else if (m?.t === 'tone') {
+				toneBook.add(m); // a Pib took a side: their name's shade, no bubble
 			} else if (m?.t === 'gift') {
 				const g: GiftNews = m; // a claimed reward landed in your PC, or waits for room
 				this.bubble({ kind: 'gift', ...giftCard(g, !g.full) });

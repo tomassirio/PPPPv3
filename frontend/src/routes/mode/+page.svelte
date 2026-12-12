@@ -9,6 +9,9 @@
 	brain.run().then((r) => void (r || goto('/start', { replaceState: true })), () => {});
 
 	let picked = $state<Mode>();
+	// Phones show one card at a time (CSS scroll snap); at is the one in view, for the dots.
+	let track = $state<HTMLElement>();
+	let at = $state(0);
 	let error = $state('');
 
 	async function go() {
@@ -25,7 +28,7 @@
 
 <main>
 	<h1>How do you want to start?</h1>
-	<div class="modes" role="radiogroup" aria-label="Play mode">
+	<div class="modes" role="radiogroup" aria-label="Play mode" bind:this={track} onscroll={() => track && (at = Math.round(track.scrollLeft / track.clientWidth))}>
 		{#each modes as m (m.id)}
 			<button class="panel mode" role="radio" aria-checked={picked === m.id} onclick={() => (picked = m.id)}>
 				<img src="/modes/{m.id}.webp" alt="" width="1200" height="903" />
@@ -33,6 +36,11 @@
 				<p class="rate">{rates(m)}</p>
 				<p class="muted">{m.text}</p>
 			</button>
+		{/each}
+	</div>
+	<div class="dots">
+		{#each modes as m, i (m.id)}
+			<button aria-label={m.name} aria-current={at === i} onclick={() => track?.children[i].scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })}></button>
 		{/each}
 	</div>
 	<button class="primary pill" disabled={!picked} onclick={go}>
@@ -91,7 +99,25 @@
 	.small {
 		font-size: 0.85rem;
 	}
-	/* Phones: one wide panel at a time, swiped sideways, the next one peeking in at the edge. */
+	.dots {
+		display: none;
+		gap: 0.5rem;
+	}
+	.dots button {
+		width: 0.6rem;
+		height: 0.6rem;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: var(--muted);
+		opacity: 0.4;
+		cursor: pointer;
+	}
+	.dots button[aria-current='true'] {
+		background: var(--accent);
+		opacity: 1;
+	}
+	/* Phones: one card at a time, swiped sideways, dots below for where you are. */
 	@media (max-width: 900px) {
 		main {
 			grid-template-columns: minmax(0, 1fr);
@@ -101,14 +127,15 @@
 			justify-self: stretch;
 			grid-template-columns: none;
 			grid-auto-flow: column;
-			grid-auto-columns: 85%;
+			grid-auto-columns: 100%;
 			overflow-x: auto;
 			overscroll-behavior-x: contain;
 			scroll-snap-type: x mandatory;
 			scrollbar-width: none;
-			margin-inline: -1.5rem;
-			padding: 0.25rem 1.5rem;
-			scroll-padding-inline: 1.5rem;
+			padding-block: 0.25rem;
+		}
+		.dots {
+			display: flex;
 		}
 		.mode {
 			scroll-snap-align: center;

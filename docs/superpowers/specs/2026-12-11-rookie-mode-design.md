@@ -48,7 +48,7 @@ in the turf war (changed 2026-12-12):
   round to 2 for Never Taxi; fine while awards are mostly 5 and up.
 - **Trainer Score:** never. It measures the run (0–1000, capped); a Rookie Champion reads as one.
 - **Shown:** both rates on each `/mode` card and in Settings ("Turf ×0.75 · Points ×1").
-- On phones the `/mode` cards are one wide panel each, swiped sideways (CSS scroll snap).
+- On phones the `/mode` cards are one full-width panel each, swiped sideways one at a time (CSS scroll snap), dots below.
 
 ## Backend
 

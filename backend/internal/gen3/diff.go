@@ -3,7 +3,7 @@ package gen3
 import "slices"
 
 type Event struct {
-	// badge, catch, catch_any, trainer, blackout, level, faint, map; for the Score: seen, evolve,
+	// badge, catch, catch_any, trainer, blackout, level, faint, map, battle; for the Score: seen, evolve,
 	// hatch, shiny, e4, champion, ribbon, tower, frontier, base, berry
 	Kind string         `json:"kind"`
 	Data map[string]any `json:"data"`
@@ -103,6 +103,9 @@ func Diff(prev, cur Snapshot) []Event {
 	if able(prev) && !able(cur) && len(cur.Party) > 0 {
 		// Where it happened, not the Center: the read that saw the last faint is still in the battle.
 		ev = append(ev, Event{"blackout", map[string]any{"group": cur.MapGroup, "num": cur.MapNum, "x": cur.X, "y": cur.Y}})
+	}
+	if !cur.Battle.Equal(prev.Battle) { // the worker reports at once: battle advice
+		ev = append(ev, Event{"battle", map[string]any{"on": cur.Battle.On}})
 	}
 	if cur.MapGroup != prev.MapGroup || cur.MapNum != prev.MapNum {
 		ev = append(ev, Event{"map", map[string]any{"group": cur.MapGroup, "num": cur.MapNum}})

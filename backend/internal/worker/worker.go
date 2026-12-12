@@ -596,6 +596,11 @@ func (c *console) watchGame() {
 		if !ok {
 			continue
 		}
+		if b, ok := gen3.ReadBattle(c.cart.Game, c.peek); ok {
+			s.Battle = b
+		} else if have {
+			s.Battle = last.Battle // mid-turn or the transition: the last choosing point's
+		}
 		var ev []gen3.Event
 		if have {
 			ev = gen3.Diff(last, s)

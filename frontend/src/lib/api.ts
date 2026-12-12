@@ -23,7 +23,9 @@ export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; picture?: string; createdAt: string };
 export type Game = 'ruby' | 'sapphire' | 'emerald';
 export type Side = 'magma' | 'aqua';
-export type Run = { id: number; game: Game; side: Side; active: boolean; startedAt: string };
+export type Run = { id: number; game: Game; side: Side; active: boolean; startedAt: string; tone: number };
+/** One active run's name tone (GET /api/v1/tones, and the live "tone" message when a run starts). */
+export type Tone = { pib: number; handle: string; name: string; side: Side; tone: number };
 export type SideState = { strength: number; open: boolean };
 export type Progress = {
 	trainer: string;
@@ -419,6 +421,8 @@ export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 
 /** The Pib's game as last read, or null before the first read. */
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
 export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST', '/api/v1/run', { side: side ?? '', game });
+
+export const tones = () => api<Tone[]>('GET', '/api/v1/tones');
 
 export const turf = () => api<Turf>('GET', '/api/v1/turf');
 /** Your points in a zone since the tick, and your side's there. */

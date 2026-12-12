@@ -54,6 +54,9 @@ type Service struct {
 	Counts func(ctx context.Context, pib int64, full bool) (Counts, error)
 	// OnUnlock, if set, hears of a Pib's achievements unlocked by a check.
 	OnUnlock func(ctx context.Context, pib int64, unlocked []Entry)
+	// Mentors is a pupil's mentors (mentor.Mentors): each earns the mentor bonus on every Points
+	// row the pupil is paid. Nil: nobody mentors.
+	Mentors func(ctx context.Context, pupil int64) ([]Mentor, error)
 
 	mu     sync.Mutex
 	tiers  *Tiers // once BaseTotals answers
@@ -156,7 +159,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5, $1)", int32(r.PibID)); err != nil {
 			return err
 		}
-		if err := pay(ctx, tx, r, pibs.PointsRate(pib.Mode), awards, day, now); err != nil {
+		if err := s.pay(ctx, tx, r, pibs.PointsRate(pib.Mode), awards, day, now); err != nil {
 			return err
 		}
 		var planted bool
@@ -202,9 +205,11 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 
 // pay inserts a report's awards: each (pib, source, ref) once, a server first once on the server,
 // the capped sources clipped to what is left (today's repeat catches and berries; Emerald's Tower
-// and Frontier ever). Each row's points are its base × the Pib's mode rate; the caps count base.
-func pay(ctx context.Context, tx pgx.Tx, r runs.Run, rate float64, awards []Award, day, now time.Time) error {
+// and Frontier ever). Each row's points are its base × the Pib's mode rate; the caps count base. Each
+// row pays the Pib's mentors their bonus.
+func (s *Service) pay(ctx context.Context, tx pgx.Tx, r runs.Run, rate float64, awards []Award, day, now time.Time) error {
 	var catches, berries, frontier int
+	b := s.bonusFor(r.PibID)
 	if err := tx.QueryRow(ctx, `SELECT coalesce(sum(base) FILTER (WHERE source = 'catch_any' AND at >= $2), 0),
 			coalesce(sum(base) FILTER (WHERE source IN ('plant', 'pick') AND at >= $2), 0),
 			coalesce(sum(base) FILTER (WHERE source IN ('tower', 'frontier')), 0)
@@ -228,16 +233,71 @@ func pay(ctx context.Context, tx pgx.Tx, r runs.Run, rate float64, awards []Awar
 				continue
 			}
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`, r.PibID, r.ID, a.Source, a.Ref, base, scaled(base, rate), now)
+		var id int64
+		err := tx.QueryRow(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`, r.PibID, r.ID, a.Source, a.Ref, base, scaled(base, rate), now).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue // paid before
+		}
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 1 && used != nil {
+		if used != nil {
 			*used += base
+		}
+		if err := b.pay(ctx, tx, id, scaled(base, rate), now); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// Mentor is a pupil's mentor and the run their bonus is paid into.
+type Mentor struct{ Pib, Run int64 }
+
+const srcMentor = "mentor"
+
+// bonus pays a pupil's mentors (asked once, at the first row) a quarter of each of the pupil's Points
+// rows, rounded down, as their own row: source mentor, ref the pupil's row. Never on a mentor row, so
+// a bonus is never shared again.
+type bonus struct {
+	s       *Service
+	pupil   int64
+	mentors []Mentor
+	asked   bool
+}
+
+func (s *Service) bonusFor(pupil int64) *bonus { return &bonus{s: s, pupil: pupil} }
+
+func (b *bonus) pay(ctx context.Context, tx pgx.Tx, row int64, points int, now time.Time) error {
+	if b.s.Mentors == nil || points/4 == 0 {
+		return nil
+	}
+	if !b.asked {
+		b.asked = true
+		ms, err := b.s.Mentors(ctx, b.pupil)
+		if err != nil { // the pupil's own Points still land
+			slog.Error("score: mentors not found, no mentor bonus", "pupil", b.pupil, "err", err)
+		}
+		b.mentors = ms
+	}
+	for _, m := range b.mentors {
+		if _, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at)
+			VALUES ($1, $2, $3, $4, $5, $5, $6) ON CONFLICT DO NOTHING`, m.Pib, m.Run, srcMentor, row, points/4, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// MentorBonus is the Points pib earned as a mentor, all time.
+func (s *Service) MentorBonus(ctx context.Context, pib int64) (int, error) {
+	var n int
+	if err := s.db.QueryRow(ctx, "SELECT coalesce(sum(points), 0) FROM trainer_points WHERE pib_id = $1 AND source = $2",
+		pib, srcMentor).Scan(&n); err != nil {
+		return 0, fmt.Errorf("mentor bonus: %w", err)
+	}
+	return n, nil
 }
 
 // scaled is a Points award's base at a mode's rate (pibs.Rate), at least 1.

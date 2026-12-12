@@ -341,3 +341,51 @@ func TestModeRate(t *testing.T) {
 		t.Errorf("trainer scores %v, want all equal and > 0", totals)
 	}
 }
+
+// TestMentorBonus: each Points row a pupil is paid pays their mentors a quarter of it, rounded down
+// (a row under 4 pays nothing), once, as source mentor; the bonus is never shared again.
+func TestMentorBonus(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	a, b, c := w.runs["a"], w.runs["b"], w.runs["c"]
+	w.s.Mentors = func(_ context.Context, pupil int64) ([]score.Mentor, error) {
+		switch pupil {
+		case a.PibID: // a's mentor is c
+			return []score.Mentor{{Pib: c.PibID, Run: c.ID}}, nil
+		case c.PibID: // and c's is b: c's bonus must not reach b
+			return []score.Mentor{{Pib: b.PibID, Run: b.ID}}, nil
+		}
+		return nil, nil
+	}
+	bonus := func(name string) int {
+		n, err := w.s.MentorBonus(ctx, w.runs[name].PibID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// Badge 1: 50 and 100 (the server's first): 12 + 25.
+	w.record(t, "a", gen3.Snapshot{Badges: 1}, ev("badge", map[string]any{"badge": 1.0}))
+	w.record(t, "a", gen3.Snapshot{Badges: 1}, ev("badge", map[string]any{"badge": 1.0})) // paid once
+	// Repeat catches pay 1 each: no bonus.
+	w.record(t, "a", gen3.Snapshot{Badges: 1, Captures: 3}, ev("catch_any", map[string]any{"n": 3.0}))
+	// Every row of a's of 4 or more (badges, an achievement) pays c a quarter of it, rounded down.
+	var want int
+	if err := w.db.QueryRow(ctx, "SELECT coalesce(sum(points / 4), 0) FROM trainer_points WHERE pib_id = $1", a.PibID).Scan(&want); err != nil {
+		t.Fatal(err)
+	}
+	if got := bonus("c"); got != want || want < 37 {
+		t.Errorf("c's bonus %d, want %d (37 of it the badge)", got, want)
+	}
+	if got := bonus("b"); got != 0 {
+		t.Errorf("b's bonus %d, want 0: a bonus is never shared again", got)
+	}
+	if a := w.points(t, "a"); a != 153 {
+		t.Errorf("a has %d points, want 153: the bonus costs the pupil nothing", a)
+	}
+	var bad int
+	if err := w.db.QueryRow(ctx, `SELECT count(*) FROM trainer_points m LEFT JOIN trainer_points p ON p.id = m.ref
+		WHERE m.source = 'mentor' AND (p.pib_id IS DISTINCT FROM $1 OR m.points <> p.points / 4 OR m.pib_id <> $2)`, a.PibID, c.PibID).Scan(&bad); err != nil || bad != 0 {
+		t.Errorf("%d mentor rows not a quarter of a's row %v", bad, err)
+	}
+}

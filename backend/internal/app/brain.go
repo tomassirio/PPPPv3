@@ -32,6 +32,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/guide"
 	"github.com/tomassirio/PPPPv3/backend/internal/help"
 	"github.com/tomassirio/PPPPv3/backend/internal/link"
+	"github.com/tomassirio/PPPPv3/backend/internal/mentor"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/live"
@@ -94,6 +95,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	scoreSvc.OnTitle = func(pib int64, title, grade string) { // a toast on the Pib's open tabs
 		hub.Send(pib, map[string]string{"t": "title", "title": title, "grade": grade})
 	}
+	turfLoc, err := time.LoadLocation(cfg.TurfTZ) // SetTick checked it
+	if err != nil {
+		return err
+	}
+	mentorSvc := mentor.New(db, runsSvc, pibsSvc, turfLoc) // a mentor's week starts Monday 00:00 there
+	mentorSvc.Bonus, scoreSvc.Mentors = scoreSvc.MentorBonus, mentorsOf(mentorSvc)
 	turfSvc := turf.New(db, runsSvc, pibsSvc)
 	runsSvc.Strength, turfSvc.Scores, scoreSvc.TurfOf = turfSvc.Strength, scoreSvc.Totals, turfSvc.Totals
 	turfSvc.OnFlip = flipAlerts(runsSvc, alertsSvc) // "Aqua took Route 104" to the side that held it

@@ -29,7 +29,7 @@ func TestGifts(t *testing.T) {
 	var answer error
 	var wrote []report.Gift
 	var sent []string
-	give := gifts(func(_ context.Context, run int64) (runs.Run, error) { return runs.Run{ID: run, PibID: pib}, nil }, re,
+	give := gifts(func(_ context.Context, run int64) (runs.Run, error) { return runs.Run{ID: run, PibID: pib}, nil }, re, nil,
 		func(p int64, g report.Gift) error {
 			if p != pib {
 				t.Fatalf("gift for pib %d", p)

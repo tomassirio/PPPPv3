@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"time"
 
@@ -80,6 +81,8 @@ type Service struct {
 	Zone  func(ctx context.Context, r runs.Run) string                 // the zone name the run's last report stands in; "" none
 	Alert func(ctx context.Context, pib int64, text, ref string) error // a help alert on pib's bell
 	Send  func(pib int64, v any)                                       // a live message to pib's tabs
+	// Mentors is the Rookie's mentors (mentor.MentorIDs): their alert says "Your pupil". Nil: none.
+	Mentors func(ctx context.Context, pupil int64) []int64
 }
 
 func New(rdb *redis.Client, r *runs.Service, p *pibs.Service) *Service {
@@ -134,9 +137,17 @@ func (s *Service) Ask(ctx context.Context, pib int64) (Request, error) {
 	if req.Zone != "" {
 		text += " in " + req.Zone
 	}
+	var mentors []int64
+	if s.Mentors != nil {
+		mentors = s.Mentors(ctx, pib)
+	}
 	msg := map[string]any{"t": "help", "pib": pib, "handle": req.Handle, "open": true, "until": req.Until}
 	for _, m := range mates {
 		if m != pib {
+			text := text
+			if slices.Contains(mentors, m) {
+				text = "Your pupil " + text
+			}
 			if err := s.Alert(ctx, m, text, strconv.FormatInt(pib, 10)); err != nil {
 				slog.Error("help: alert", "pib", m, "err", err)
 			}

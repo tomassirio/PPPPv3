@@ -16,6 +16,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/help"
 	"github.com/tomassirio/PPPPv3/backend/internal/link"
+	"github.com/tomassirio/PPPPv3/backend/internal/mentor"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 	"github.com/tomassirio/PPPPv3/backend/internal/report"
@@ -52,6 +53,7 @@ type handlers struct {
 	report report.Handlers
 	watch  watch.Handlers
 	help   help.Handlers
+	mentor mentor.Handlers
 	link   link.Handlers
 	system system
 	gate   gate
@@ -146,6 +148,12 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/help", h.help.Ask)              // 201 the request; 403 not a Rookie, 409 no run or {error, until} cooling down
 	signedIn("DELETE /api/v1/help", h.help.Done)           // 204
 	signedIn("POST /api/v1/help/{pib}/marks", h.help.Mark) // {"kind": "tap"|"line", "points": [[x, y]]} (0–1) → 204; 403, 404 none open, 429
+
+	// Mentors and gifts for Rookies
+	signedIn("GET /api/v1/mentor", h.mentor.Get)                   // the Mentor panel, or a Rookie's mentors
+	signedIn("POST /api/v1/mentor/pupil", h.mentor.Pick)           // {"pib": n} → 200 the view; 403 not a mentor, not a Rookie or other side, 409 full, switched or no run
+	signedIn("POST /api/v1/mentor/gifts", h.mentor.Send)           // {"gift": "rare-candy"} → 201 the view; 400 no such gift, 409 no pupil, sent already or none left this week
+	signedIn("DELETE /api/v1/mentor/mentors/{pib}", h.mentor.Drop) // a Rookie drops a mentor → 204
 
 	// The site-wide live socket (out only: hello, here) and the character sprite sheets
 	signedIn("GET /ws/live", h.live)

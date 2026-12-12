@@ -9,6 +9,7 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/dex"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
+	"github.com/tomassirio/PPPPv3/backend/internal/mentor"
 	"github.com/tomassirio/PPPPv3/backend/internal/report"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
@@ -77,19 +78,28 @@ func standing(sc *score.Service) func(context.Context, int64) (int, string, bool
 	}
 }
 
-// gifts delivers a run's Pib's pending gifts into their running game, oldest first, and tells the
-// Pib on the live socket: {"t": "gift", "item": "Great Ball", "qty": 3} (a Pokémon: {"item": "Mew",
-// "qty": 1, "level": 5}), or once with "full": true while the PC (or its boxes) is full, and while
-// the player is not free on the overworld (a menu, the PC itself) how many wait:
-// {"t": "gifts_waiting", "n": 2}. The recorder calls it (in its own goroutine) with every report's run, so a
-// gift waiting for a free overworld is tried again at the next report. One delivery per Pib at a
-// time: two writes of the same gift would pay it twice.
+// parcel is a gift on its way from either queue: the daily report's or a mentor's (from: their name).
+type parcel struct {
+	report.Gift
+	name, from string
+	delivered  func(context.Context) error
+	full       func(context.Context) error // nil: nothing to mark
+}
+
+// gifts delivers a run's Pib's pending gifts into their running game, the report's then their
+// mentors', oldest first, and tells the Pib on the live socket: {"t": "gift", "item": "Great Ball",
+// "qty": 3} (a Pokémon: {"item": "Mew", "qty": 1, "level": 5}; a mentor's: "from": "Dante"), or once
+// with "full": true while the PC (or its boxes) is full, and while the player is not free on the
+// overworld (a menu, the PC itself) how many wait: {"t": "gifts_waiting", "n": 2}. The recorder calls
+// it (in its own goroutine) with every report's run, so a gift waiting for a free overworld is tried
+// again at the next report. One delivery per Pib at a time: two writes of the same gift would pay it
+// twice. me nil: no mentors' gifts.
 //
 // ponytail: a write the worker made whose answer is lost (the link drops right then) stays pending
 // and is written again: the Pib gets it twice. Rare; an id in the game's memory would stop it.
-// ponytail: two queries per report per running console; an in-memory set of Pibs with gifts when
+// ponytail: three queries per report per running console; an in-memory set of Pibs with gifts when
 // it shows.
-func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Service, gift func(pib int64, g report.Gift) error, send func(pib int64, v any)) func(run int64) {
+func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Service, me *mentor.Service, gift func(pib int64, g report.Gift) error, send func(pib int64, v any)) func(run int64) {
 	var mu sync.Mutex
 	busy, full := map[int64]bool{}, map[int64]bool{} // full: told already, until a gift lands
 	return func(run int64) {
@@ -117,16 +127,34 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 			slog.Error("gifts", "pib", r.PibID, "err", err)
 			return
 		}
-		for i, g := range gs {
-			msg := map[string]any{"t": "gift", "item": report.ItemName(g.Item), "qty": g.Qty}
-			if g.Species != 0 {
-				msg["item"], msg["level"] = report.MonName(g.Species), g.Level
+		ps := make([]parcel, 0, len(gs))
+		for _, g := range gs {
+			ps = append(ps, parcel{Gift: g, name: report.ItemName(g.Item), delivered: func(ctx context.Context) error { return re.Delivered(ctx, g.ID) }})
+		}
+		if me != nil {
+			ms, err := me.Pending(ctx, r.PibID)
+			if err != nil {
+				slog.Error("mentor gifts", "pib", r.PibID, "err", err)
 			}
-			err := gift(r.PibID, g)
+			for _, m := range ms {
+				ps = append(ps, parcel{Gift: report.Gift{ID: m.ID, Pib: r.PibID, Item: m.Item, Qty: m.Qty}, name: m.Name, from: m.From,
+					delivered: func(ctx context.Context) error { return me.Delivered(ctx, m.ID) },
+					full:      func(ctx context.Context) error { return me.Full(ctx, m.ID) }})
+			}
+		}
+		for i, p := range ps {
+			msg := map[string]any{"t": "gift", "item": p.name, "qty": p.Qty}
+			if p.Species != 0 {
+				msg["item"], msg["level"] = report.MonName(p.Species), p.Level
+			}
+			if p.from != "" {
+				msg["from"] = p.from
+			}
+			err := gift(r.PibID, p.Gift)
 			switch {
 			case err == nil:
-				if err := re.Delivered(ctx, g.ID); err != nil {
-					slog.Error("gift delivered but not marked: it lands again", "gift", g.ID, "err", err)
+				if err := p.delivered(ctx); err != nil {
+					slog.Error("gift delivered but not marked: it lands again", "gift", p.ID, "from", p.from, "err", err)
 					return
 				}
 				mu.Lock()
@@ -134,6 +162,11 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 				mu.Unlock()
 				send(r.PibID, msg)
 			case errors.Is(err, fleet.ErrPCFull), errors.Is(err, fleet.ErrBoxesFull):
+				if p.full != nil {
+					if err := p.full(ctx); err != nil {
+						slog.Error("gift full not marked", "gift", p.ID, "err", err)
+					}
+				}
 				mu.Lock()
 				told := full[r.PibID]
 				full[r.PibID] = true
@@ -145,7 +178,7 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 				return
 			default: // not running, not on the overworld, no worker: the next report tries again
 				if errors.Is(err, fleet.ErrNotNow) {
-					send(r.PibID, map[string]any{"t": "gifts_waiting", "n": len(gs) - i})
+					send(r.PibID, map[string]any{"t": "gifts_waiting", "n": len(ps) - i})
 				}
 				return
 			}

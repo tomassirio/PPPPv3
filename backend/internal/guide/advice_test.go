@@ -19,11 +19,11 @@ func TestAdvice(t *testing.T) {
 	zubat := gen3.BattleMon{Foe: true, Species: 41, Types: [2]uint8{gen3.TypePoison, gen3.TypeFlying}}
 
 	a := Advice(gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{mudkip, geodude}}, [52]byte{}, n)
-	want := BattleAdvice{T: "battle", On: true, Mons: []Fight{{Name: "Mudkip", Moves: []Hit{
-		{Move: "Tackle", Foe: "Geodude", Mult: 0.5, Label: "Not very effective"},
-		{Move: "Growl", Foe: "Geodude", Mult: -1},
-		{Move: "Water Gun", Foe: "Geodude", Mult: 4, Label: "Super effective ×4"},
-	}}}, Catch: "New for your Pokédex: catch Geodude! Weaken it first, then throw a ball."}
+	want := BattleAdvice{T: "battle", On: true, Foes: []Foe{{Name: "Geodude", Types: []string{"Rock", "Ground"}}}, Mons: []Fight{{Name: "Mudkip", Moves: []Hit{
+		{Move: "Tackle", Foe: "Geodude", Type: "Normal", Mult: 0.5, Label: "Not very effective"},
+		{Move: "Growl", Foe: "Geodude", Type: "Normal", Mult: -1},
+		{Move: "Water Gun", Foe: "Geodude", Type: "Water", Mult: 4, Label: "Super effective ×4", Best: true},
+	}}}, Catch: "Geodude isn't in your Pokédex yet. Weaken it, then throw a Poké Ball."}
 	if !reflect.DeepEqual(a, want) {
 		t.Fatalf("wild single\n got %+v\nwant %+v", a, want)
 	}
@@ -39,7 +39,7 @@ func TestAdvice(t *testing.T) {
 	pika := gen3.BattleMon{Species: 283, Types: [2]uint8{gen3.TypeElectric, gen3.TypeElectric}, Moves: [4]uint16{84}}
 	a = Advice(gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{pika, geodude, zubat}}, [52]byte{}, n)
 	hits := a.Mons[0].Moves
-	if a.Catch != "" || len(hits) != 2 || hits[0].Label != "No effect" || hits[1] != (Hit{"Thundershock", "Zubat", 2, "Super effective ×2"}) {
+	if a.Catch != "" || len(hits) != 2 || hits[0].Label != "No effect" || hits[1] != (Hit{Move: "Thundershock", Foe: "Zubat", Type: "Electric", Mult: 2, Label: "Super effective ×2", Best: true}) {
 		t.Errorf("double = %+v", a)
 	}
 	if !a.Double {

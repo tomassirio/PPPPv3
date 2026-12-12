@@ -97,7 +97,7 @@ type Hit struct {
   `Advice` returns the off message.
 - One `Hit` per (move, foe): a single battle has one foe, a double up to two.
 - `Catch`: wild battle, one foe, its national dex number not owned →
-  `New for your Pokédex: catch <Name>! Weaken it first, then throw a ball.`
+  `<Name> isn't in your Pokédex yet. Weaken it, then throw a Poké Ball.`
 - Off: `{"t":"battle","on":false}`.
 
 ## Brain

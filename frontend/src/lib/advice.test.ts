@@ -1,14 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chip } from './advice.ts';
+import { typeColor, verdict } from './advice.ts';
 
-test('a hit becomes its chip', () => {
-	const h = { move: 'Water Gun', foe: 'Geodude' };
-	assert.deepEqual(chip({ ...h, mult: 4, label: 'Super effective ×4' }), { text: 'Super effective ×4', kind: 'super' });
-	assert.deepEqual(chip({ ...h, mult: 2, label: 'Super effective ×2' }), { text: 'Super effective ×2', kind: 'super' });
-	assert.deepEqual(chip({ ...h, mult: 0.5, label: 'Not very effective' }), { text: 'Not very effective', kind: 'weak' });
-	assert.deepEqual(chip({ ...h, mult: 0.25, label: 'Not very effective' }), { text: 'Not very effective', kind: 'weak' });
-	assert.deepEqual(chip({ ...h, mult: 0, label: 'No effect' }), { text: 'No effect', kind: 'none' });
-	assert.deepEqual(chip({ ...h, mult: -1, label: '' }), { text: 'Status', kind: 'status' });
-	assert.equal(chip({ ...h, mult: 1, label: '' }), null);
+test('a hit becomes plain words', () => {
+	const h = { move: 'Water Gun', foe: 'Geodude', type: 'Water', label: '' };
+	assert.deepEqual(verdict({ ...h, mult: 4 }), { text: 'Very strong ×4', kind: 'strong' });
+	assert.deepEqual(verdict({ ...h, mult: 2 }), { text: 'Strong ×2', kind: 'strong' });
+	assert.deepEqual(verdict({ ...h, mult: 1 }), { text: 'Normal damage', kind: 'normal' });
+	assert.deepEqual(verdict({ ...h, mult: 0.5 }), { text: 'Weak ×½', kind: 'weak' });
+	assert.deepEqual(verdict({ ...h, mult: 0.25 }), { text: 'Very weak ×¼', kind: 'weak' });
+	assert.deepEqual(verdict({ ...h, mult: 0 }), { text: "Won't work", kind: 'none' });
+	assert.deepEqual(verdict({ ...h, mult: -1 }), { text: 'No damage', kind: 'status' });
+});
+
+test('every type has a colour', () => {
+	assert.equal(typeColor('Water'), '#6890f0');
+	assert.equal(typeColor('???'), '#68a090');
 });

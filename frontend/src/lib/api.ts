@@ -4,8 +4,9 @@
 export type WhatNow = { t: 'whatnow'; step: string; text: string; stuck: boolean };
 export type Mode = 'rookie' | 'experienced' | 'nuzlocke';
 /** Battle advice (a Rookie's, /ws/live): mult 0 to 4, -1 for a move without power. */
-export type Hit = { move: string; foe: string; mult: number; label: string };
-export type Advice = { t: 'battle'; on: boolean; mons?: { name: string; moves: Hit[] }[]; double?: boolean; catch?: string };
+export type Hit = { move: string; foe: string; type: string; mult: number; label: string; best?: boolean };
+export type Foe = { name: string; types: string[] };
+export type Advice = { t: 'battle'; on: boolean; foes?: Foe[]; mons?: { name: string; moves: Hit[] }[]; double?: boolean; catch?: string };
 export type Pib = {
 	id: number;
 	email: string;

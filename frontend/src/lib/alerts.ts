@@ -15,9 +15,10 @@ export type Card = { title: string; line: string; action: string; href: string |
  * unique in the tab; lineId: a chat line's, so a delete drops it. */
 export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift'; lineId?: number };
 
-/** A gift's bubble: claimed (on its way), landed in the PC, or waiting for room there. */
-export function giftCard(g: { item: string; qty: number; level?: number; full?: boolean }, landed: boolean): Card {
+/** A gift's bubble: claimed (on its way), landed in the PC, or waiting for room there; from: a mentor's. */
+export function giftCard(g: { item: string; qty: number; level?: number; full?: boolean; from?: string }, landed: boolean): Card {
 	const what = g.level ? `${g.item} Lv ${g.level}` : `${g.qty}× ${g.item}`;
+	if (g.from && landed && !g.full) return { title: `Gift from ${g.from}: ${what}`, line: 'In your PC: withdraw it at any Pokémon Center.', action: '', href: null };
 	if (g.full && g.level) return { title: 'Boxes full, make room', line: `${what} waits for a free slot in your PC's boxes.`, action: '', href: null };
 	if (g.full) return { title: 'PC full, make room', line: `${what} waits for a free slot in your PC.`, action: '', href: null };
 	if (landed) return { title: `${what} in your PC`, line: 'Withdraw it from any PC. Save the game to keep it.', action: '', href: null };
@@ -34,8 +35,10 @@ export const giftsWaitingLine = (n: number, free: boolean) =>
 export const stack = <T extends { kind: string }>(bubbles: T[], b: T, max = 2) =>
 	[b, ...bubbles.filter((x) => b.kind !== 'points' || x.kind !== 'points')].slice(0, max);
 
-/** Whether an alert bubbles on this page: on /play, DMs and mentions are the chat's edge bubbles. */
-export const bubblesOn = (a: Pick<Bubble, 'kind'>, path: string) => !(path === '/play' && (a.kind === 'dm' || a.kind === 'mention'));
+/** Whether an alert bubbles on this page: on /play, DMs and mentions are the chat's edge bubbles; a
+ * mentor's gift to you never (its gift toast says it). */
+export const bubblesOn = (a: Pick<Bubble, 'kind'> & { ref?: string }, path: string) =>
+	!(path === '/play' && (a.kind === 'dm' || a.kind === 'mention')) && !(a.kind === 'mentor' && a.ref?.startsWith('gift:'));
 
 /** How long ago at was: now, 5m, 2h, 3d. */
 export function ago(at: string, now: number): string {
@@ -51,6 +54,7 @@ export function ago(at: string, now: number): string {
 export function alertHref(a: Pick<Alert, 'kind' | 'ref'>): string | null {
 	if (a.kind === 'flip') return a.ref ? `/turf/${a.ref}` : null;
 	if (a.kind === 'help') return /^\d+$/.test(a.ref) ? `/team/watch?pib=${a.ref}` : null;
+	if (a.kind === 'mentor') return '/team';
 	if (a.kind === 'achievement') {
 		const pib = /^(\d+):/.exec(a.ref)?.[1];
 		return pib ? `/trainer/${pib}#achievements` : null;
@@ -73,6 +77,7 @@ export function card(a: Pick<Alert, 'kind' | 'text' | 'ref'>): Card {
 	}
 	if (a.kind === 'achievement') return { title: a.text, line: 'Your trainer card has it.', action: href ? 'Open card' : '', href };
 	if (a.kind === 'help') return { title: a.text, line: 'Open their screen, then tap or draw on it to show the way.', action: href ? 'Help' : '', href };
+	if (a.kind === 'mentor') return { title: a.text, line: '', action: 'Open team', href };
 	const i = a.text.indexOf(': ');
 	if ((a.kind === 'dm' || a.kind === 'mention') && i > 0) {
 		const who = a.text.slice(0, i);

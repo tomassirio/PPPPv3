@@ -278,7 +278,7 @@ export class WaitError extends Error {
 }
 /** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain, an achievement
  * (ref "<pib>:<id>"). Also pushed live as {t: 'alert', ...}. */
-export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement' | 'help'; text: string; ref: string; at: string; read: boolean };
+export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement' | 'help' | 'mentor'; text: string; ref: string; at: string; read: boolean };
 export type Alerts = { alerts: Alert[]; unread: number };
 /** The daily report (4c): the latest tick as you read it. A zone's share is Magma's (0–1). */
 export type ReportZone = { id: string; name: string; share: number };
@@ -331,7 +331,8 @@ export type Report = {
 };
 /** /ws/live "gift": a claimed reward landed in your PC, or (full) waits for room there. A Pokémon
  * (a season's prize) has a level and lands in the PC's boxes. */
-export type GiftNews = { t: 'gift'; item: string; qty: number; level?: number; full?: boolean };
+/** from: the mentor who sent it; none for the daily report's. */
+export type GiftNews = { t: 'gift'; item: string; qty: number; level?: number; full?: boolean; from?: string };
 /** /ws/live "gifts_waiting": n gifts wait for you to be free on the overworld (no menu, script or PC). */
 export type GiftsWaiting = { t: 'gifts_waiting'; n: number };
 /** A note on a tile, as you read it. text is one or two lines, split by "\n". */
@@ -574,6 +575,31 @@ export const askHelp = () => api<HelpRequest>('POST', '/api/v1/help');
 export const doneHelp = () => api<void>('DELETE', '/api/v1/help');
 /** A tap or line on pib's screen while they ask: 403, 404 (not asking), 429. */
 export const sendMark = (pib: number, m: Mark) => api<void>('POST', `/api/v1/help/${pib}/marks`, m);
+
+/** A gift of the mentors' list: once, at most once per pupil; used, sent to your pupil already. */
+export type MentorGift = { id: string; name: string; qty: number; why: string; once?: boolean; used: boolean };
+/** A gift you sent: waiting for your pupil to play, their PC was full, or in their PC. */
+export type SentGift = { id: number; what: string; to: string; at: string; state: 'waiting' | 'full' | 'delivered' };
+export type Mentee = { pib: number; name: string; handle: string };
+/** The Mentor panel (can '' : you can mentor) or a Rookie's mentors. rookies: each Rookie of your side
+ * by pib, '' if you may be their mentor, 'full' with 2 mentors, 'switched' until switchAt. */
+export type MentorView = {
+	can: string;
+	pupil: Mentee | null;
+	switchAt: string | null;
+	sent: number;
+	perWeek: number;
+	gifts: MentorGift[];
+	week: SentGift[];
+	bonus: number;
+	mentors: Mentee[];
+	rookies: Record<number, '' | 'full' | 'switched'>;
+};
+export const mentor = () => api<MentorView>('GET', '/api/v1/mentor');
+export const pickPupil = (pib: number) => api<MentorView>('POST', '/api/v1/mentor/pupil', { pib });
+/** Only a gift id of the list: the brain knows each one's item and count. */
+export const sendGift = (gift: string) => api<MentorView>('POST', '/api/v1/mentor/gifts', { gift });
+export const dropMentor = (pib: number) => api<void>('DELETE', `/api/v1/mentor/mentors/${pib}`);
 
 // Cable Club (2–4 player cross-pod GBA link) and Dark Souls-style overworld invasions
 export type LinkKind = 'trade' | 'battle' | 'multi' | 'mix';

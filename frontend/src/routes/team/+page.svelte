@@ -12,11 +12,30 @@
 	import Empty from '#lib/Empty.svelte';
 	import { icons } from '#lib/icons.ts';
 	import { whereLine } from '#lib/score.ts';
+	import MentorPanel from '#lib/MentorPanel.svelte';
+	import YourMentors from '#lib/YourMentors.svelte';
+	import { rookieReason } from '#lib/mentor.ts';
 
 	const data = Promise.all([brain.team(), brain.turf(), brain.me()]).then(async ([t, turf, me]) => {
 		const [board, feed] = await Promise.all([brain.scoreboard(t.side, 'week'), brain.teamFeed().catch(() => [])]);
 		return { t, turf, me, board, feed };
 	});
+	// Mentors: the panel for Experienced and Never Taxi players, a Rookie's mentors, "Be their mentor".
+	let mv = $state<brain.MentorView | null>(null);
+	let mentorError = $state('');
+	brain.mentor().then((v) => (mv = v), () => {});
+	async function pick(p: { pib: number; name: string }) {
+		const ask = mv?.pupil
+			? `Make ${p.name} your pupil instead of ${mv.pupil.name}? You can switch again after 7 days.`
+			: `Be ${p.name}'s mentor? You can pick someone else after 7 days.`;
+		if (!confirm(ask)) return;
+		mentorError = '';
+		try {
+			mv = await brain.pickPupil(p.pib);
+		} catch (e) {
+			mentorError = (e as Error).message;
+		}
+	}
 	let lines = $state<brain.Line[]>([]);
 	let draft = $state('');
 	let chatError = $state('');
@@ -78,6 +97,10 @@
 				</div>
 			</header>
 			{#if t.closed[t.side]}<p class="muted">Your side is closed to newcomers: it is 15% or more stronger.</p>{/if}
+			{#if mv?.can === ''}
+				<MentorPanel view={mv} row={mv.pupil ? byPib.get(mv.pupil.pib) : undefined} side={t.side} onview={(v) => (mv = v)} />
+			{/if}
+			{#if mentorError}<p class="down" role="alert">{mentorError}</p>{/if}
 
 			<div class="body">
 				<div class="left">
@@ -137,6 +160,10 @@
 				</div>
 
 				<div class="right">
+					{#if mv && me?.mode === 'rookie'}
+						{@const v = mv}
+						<YourMentors mentors={v.mentors} side={t.side} ondrop={(pib) => (mv = { ...v, mentors: v.mentors.filter((m) => m.pib !== pib) })} />
+					{/if}
 					{#if mvp}
 						<section class="win mvp">
 							<span class="label">MVP OF THE WEEK</span>
@@ -157,6 +184,17 @@
 								<span class="who">
 									<span><a href="/trainer/{p.pib}"><b>{p.name}</b></a>{#if p.pib === me?.id}<span class="you-chip label">YOU</span>{/if}</span>
 									<small>{r ? whereLine(r.where, now) : gameName[p.game]}{#if p.defector} · Defector{/if}</small>
+									{#if mv?.can === '' && mv.rookies[p.pib] !== undefined}
+										{#if mv.pupil?.pib === p.pib}
+											<span class="pupil-chip label">YOUR PUPIL</span>
+										{:else}
+											{@const why = rookieReason(mv.rookies[p.pib], mv.switchAt)}
+											<span class="be">
+												<button type="button" disabled={!!why} onclick={() => pick(p)}>Be their mentor</button>
+												{#if why}<small>{why}</small>{/if}
+											</span>
+										{/if}
+									{/if}
 								</span>
 								<b class="num ink" data-side={t.side}>+{r?.week ?? 0}</b>
 							</div>
@@ -393,6 +431,29 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	.pupil-chip {
+		align-self: flex-start;
+		margin-top: 0.3rem;
+		padding: 0.05rem 0.4rem;
+		border-radius: 5px;
+		border: 1px solid var(--accent);
+		color: var(--accent-tint);
+	}
+	.be {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.2rem 0.6rem;
+		margin-top: 0.35rem;
+	}
+	.be small {
+		white-space: normal;
+	}
+	.be button {
+		min-height: 32px;
+		padding: 0 0.7rem;
+		font-size: 0.8rem;
 	}
 	.you-chip {
 		margin-left: 0.4rem;

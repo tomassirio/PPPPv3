@@ -66,6 +66,17 @@ test('bubbles: DMs and mentions stay off /play (the chat shows them there)', () 
 	assert.equal(bubblesOn(alert(1, 'flip'), '/play'), true);
 	assert.equal(bubblesOn(alert(1, 'stain'), '/play'), true);
 	assert.equal(bubblesOn(alert(1, 'dm'), '/turf'), true);
+	assert.equal(bubblesOn({ kind: 'mentor', ref: 'gift:7' }, '/turf'), false); // the gift toast says it
+	assert.equal(bubblesOn({ kind: 'mentor', ref: 'reached:4' }, '/turf'), true);
+});
+
+test('mentor alerts lead to the team', () => {
+	assert.deepEqual(card({ kind: 'mentor', text: 'Your gift reached Ana', ref: 'reached:4' }), {
+		title: 'Your gift reached Ana',
+		line: '',
+		action: 'Open team',
+		href: '/team'
+	});
 });
 
 test('ago', () => {
@@ -99,6 +110,9 @@ test('giftCard: on its way, landed, PC full', () => {
 	const mew = { item: 'Mew', qty: 1, level: 5 };
 	assert.equal(giftCard(mew, true).title, 'Mew Lv 5 in your PC');
 	assert.equal(giftCard({ ...mew, full: true }, false).title, 'Boxes full, make room');
+	const candy = { item: 'Rare Candy', qty: 3, from: 'Dante' };
+	assert.equal(giftCard(candy, true).title, 'Gift from Dante: 3× Rare Candy');
+	assert.equal(giftCard({ ...candy, full: true }, false).title, 'PC full, make room');
 });
 
 test('giftsWaitingLine: only while gifts wait and the player is not free', () => {

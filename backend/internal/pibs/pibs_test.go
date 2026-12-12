@@ -217,3 +217,22 @@ func TestMode(t *testing.T) {
 		t.Fatalf("stored = %q", p.Mode)
 	}
 }
+
+func TestAdvice(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	a, _ := s.Ensure(ctx, "a@x.io", "A")
+	if !a.Advice {
+		t.Fatal("advice is on by default")
+	}
+	p, err := s.SetAdvice(ctx, a.ID, false)
+	if err != nil || p.Advice {
+		t.Fatalf("off = %+v %v", p, err)
+	}
+	if p, _ := s.ByID(ctx, a.ID); p.Advice {
+		t.Fatal("stored on")
+	}
+	if _, err := s.SetAdvice(ctx, 999, true); !errors.Is(err, pibs.ErrNotFound) {
+		t.Fatalf("unknown pib: %v", err)
+	}
+}

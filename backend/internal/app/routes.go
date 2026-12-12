@@ -180,6 +180,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("PUT /api/v1/me/handle", h.me.SetHandle)   // {"handle": "JO"}
 	signedIn("PUT /api/v1/me/sprite", h.me.SetSprite)   // {"sprite": "steven"} ("" for default)
 	signedIn("PUT /api/v1/me/mode", h.me.SetMode)       // {"mode": "rookie"}, "experienced" or "nuzlocke"
+	signedIn("PUT /api/v1/me/advice", h.me.SetAdvice)   // {"on": false}: a Rookie's battle advice
 
 	// Workers: in-cluster only (not proxied), behind PPPP_WORKER_SECRET
 	open("GET "+workerLink, h.play.Worker)

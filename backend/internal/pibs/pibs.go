@@ -36,6 +36,7 @@ type Pib struct {
 	MutedUntil  *time.Time `json:"mutedUntil,omitempty"` // an admin's mute: no chat lines, no notes
 	EmailAlerts bool       `json:"emailAlerts"`          // a digest of unread alerts by email (Settings)
 	Mode        string     `json:"mode"`                 // "rookie", "experienced" or "nuzlocke"; "" until picked on /mode
+	Advice      bool       `json:"advice"`               // battle advice for a Rookie (Settings); on by default
 }
 
 // Muted says whether the Pib may not send lines or leave notes at now.
@@ -63,11 +64,11 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, '')"
+const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice"
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -245,6 +246,11 @@ func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, erro
 		return Pib{}, ErrModeUp
 	}
 	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1 RETURNING "+cols, id, mode))
+}
+
+// SetAdvice turns the Pib's battle advice on or off.
+func (s *Service) SetAdvice(ctx context.Context, id int64, on bool) (Pib, error) {
+	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET advice = $2 WHERE id = $1 RETURNING "+cols, id, on))
 }
 
 // SetEmailAlerts turns the Pib's email digest of unread alerts on or off.

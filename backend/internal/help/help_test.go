@@ -78,6 +78,9 @@ func TestAsk(t *testing.T) {
 	foe := w.pib("FOE", "experienced", runs.Aqua)
 	runless := w.pib("NEW", "rookie", "")
 
+	if err := w.s.Mark(ctx, foe, rookie, help.Mark{Kind: "tap", Points: [][2]float64{{0.5, 0.5}}}); !errors.Is(err, help.ErrNotMate) {
+		t.Errorf("foe marks, nothing open: %v", err) // not 404: the other side cannot probe
+	}
 	if _, err := w.s.Ask(ctx, mate); !errors.Is(err, help.ErrNotRookie) {
 		t.Errorf("experienced asks: %v", err)
 	}
@@ -111,6 +114,12 @@ func TestAsk(t *testing.T) {
 	}
 	if many, err := w.s.OpenMany(ctx, []int64{mate, rookie}); err != nil || len(many) != 1 || !many[rookie].Equal(req.Until) {
 		t.Errorf("open many %v %v", many, err)
+	}
+
+	// Asking again while open: the same request, nobody told twice.
+	again, err := w.s.Ask(ctx, rookie)
+	if err != nil || !again.Until.Equal(req.Until) || len(w.alerts) != 1 || len(w.sent[mate]) != 1 {
+		t.Errorf("ask while open: %+v %v, %d alerts", again, err, len(w.alerts))
 	}
 
 	// One every 5 minutes, even after Done.
@@ -154,6 +163,9 @@ func TestMark(t *testing.T) {
 	}
 	if _, err := w.s.Ask(ctx, rookie); err != nil {
 		t.Fatal(err)
+	}
+	if err := w.s.Mark(ctx, foe, rookie, tap); !errors.Is(err, help.ErrNotMate) {
+		t.Errorf("foe: %v", err)
 	}
 	w.sent = map[int64][]map[string]any{}
 	for name, c := range map[string]struct {
@@ -220,16 +232,18 @@ func TestHTTP(t *testing.T) {
 		want int
 	}{
 		{rookie, h.Mine, "GET", "", 200},
+		{foe, h.Mark, "POST", tap, 403}, // a foe learns nothing of who asks
 		{mate, h.Mark, "POST", tap, 404},
 		{mate, h.Ask, "POST", "", 403},
 		{rookie, h.Ask, "POST", "", 201},
-		{rookie, h.Ask, "POST", "", 409},
+		{rookie, h.Ask, "POST", "", 200}, // still open: the same request
 		{mate, h.Mark, "POST", tap, 204},
 		{foe, h.Mark, "POST", tap, 403},
 		{mate, h.Mark, "POST", `{"kind": "tap", "points": []}`, 400},
 		{mate, h.Mark, "POST", `{"kind": "tap", "points": [[0.1, 0.9]], "x": 1}`, 400},
 		{rookie, h.Done, "DELETE", "", 204},
 		{mate, h.Mark, "POST", tap, 404},
+		{rookie, h.Ask, "POST", "", 409}, // cooldown
 	} {
 		if rec := do(c.as, c.f, c.m, c.body, rookie); rec.Code != c.want {
 			t.Errorf("%d: %d %s, want %d", i, rec.Code, rec.Body, c.want)
@@ -237,5 +251,30 @@ func TestHTTP(t *testing.T) {
 	}
 	if rec := do(rookie, h.Mine, "GET", "", 0); strings.TrimSpace(rec.Body.String()) != "null" {
 		t.Errorf("mine after done: %s", rec.Body)
+	}
+}
+
+// A failing alert never fails an ask whose request is saved; Done tells the side it was opened for
+// even when the Rookie's run is gone.
+func TestAskAlertFails(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	rookie := w.pib("ROO", "rookie", runs.Magma)
+	mate := w.pib("MATE", "experienced", runs.Magma)
+	w.s.Alert = func(context.Context, int64, string, string) error { return errors.New("bell down") }
+	if _, err := w.s.Ask(ctx, rookie); err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if _, ok, _ := w.s.Open(ctx, rookie); !ok || len(w.sent[mate]) != 1 {
+		t.Errorf("open %v, sent %+v", ok, w.sent)
+	}
+	if _, err := w.db.Exec(ctx, "DELETE FROM runs WHERE pib_id = $1", rookie); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.Done(ctx, rookie); err != nil {
+		t.Fatalf("done without a run: %v", err)
+	}
+	if last := w.sent[mate][len(w.sent[mate])-1]; last["open"] != false {
+		t.Errorf("done sent %+v", last)
 	}
 }

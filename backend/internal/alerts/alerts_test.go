@@ -115,6 +115,9 @@ func TestDigest(t *testing.T) {
 	add(ana.ID, "BO: "+strings.Repeat("a", 200))
 	b := add(bo.ID, "Aqua took Route 104")
 	add(cy.ID, "Magma lost Route 101")
+	if _, err := s.Add(ctx, ana.ID, alerts.Help, "ROO needs help", "1"); err != nil { // never mailed
+		t.Fatal(err)
+	}
 
 	digest() // all younger than 5 minutes
 	if len(sent) != 0 {

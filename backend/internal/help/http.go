@@ -49,9 +49,13 @@ func (h Handlers) Mine(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, req)
 }
 
-// Ask opens the Pib's request: 201 with it; 409 {error, until} inside the cooldown.
+// Ask opens the Pib's request: 201 with it (200 when already open); 409 {error, until} inside the cooldown.
 func (h Handlers) Ask(w http.ResponseWriter, r *http.Request) {
 	me := h.PibOf(r.Context())
+	if req, ok, err := h.S.Open(r.Context(), me); err == nil && ok { // already asking: 200, the same request
+		web.JSON(w, http.StatusOK, req)
+		return
+	}
 	req, err := h.S.Ask(r.Context(), me)
 	if errors.Is(err, ErrCooldown) {
 		web.JSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "until": h.S.Cooldown(r.Context(), me)})

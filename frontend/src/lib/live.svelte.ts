@@ -1,7 +1,7 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, type Advice, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type WhatNow } from './api.ts';
+import { alerts, liveSocket, myHelp, type Advice, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type WhatNow } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { mergeGround } from './ground.ts';
@@ -38,6 +38,7 @@ class Live {
 	#helpEnds = new Map<number, ReturnType<typeof setTimeout>>();
 	/** Help me: teammates' marks on your screen, each until its fade ends (whoever shows it calls unmark). */
 	marks = $state<ShownMark[]>([]);
+	#late = false; // a hello came before: the next one is a reconnect
 	#ws: WebSocket | undefined;
 	#on = false;
 	#wait = 1000;
@@ -72,6 +73,7 @@ class Live {
 		this.#helpEnds.clear();
 		this.help = {};
 		this.marks = [];
+		this.#late = false;
 	}
 
 	/** Puts a bubble on screen (alerts, titles and firsts come by themselves; /play adds its toasts and chat lines). */
@@ -92,8 +94,17 @@ class Live {
 		if (left > 0) this.#helpEnds.set(pib, setTimeout(() => this.asking(pib, null), left));
 	}
 
+	/** A mark still worth showing: a tab off /play gets them too, and they must not burst out on return. */
+	fresh = (m: ShownMark) => Date.now() - (m.at ?? Date.now()) < 4000;
+
 	unmark(key: number) {
 		this.marks = this.marks.filter((m) => m.key !== key);
+	}
+
+	/** After a reconnect, closings and openings may have been missed: ask again for your own request, and drop others' that ran out. */
+	#catchUp(me: number) {
+		myHelp().then((r) => this.asking(me, r?.until ?? null), () => {});
+		for (const [pib, until] of Object.entries(this.help)) if (Date.parse(until) <= Date.now()) this.asking(Number(pib), null);
 	}
 
 	#open() {
@@ -111,6 +122,8 @@ class Live {
 				this.#wait = 1000; // the brain took us, not just the TCP handshake
 				alerts().then((p) => (this.unread = p.unread), () => {}); // what came while we were away
 				toneBook.load(); // and the tones of the Pibs who joined meanwhile
+				if (this.#late) this.#catchUp(m.me.pib);
+				this.#late = true;
 			} else if (m?.t === 'here') {
 				this.here = m;
 				if (m.map !== this.ground.map) this.ground = { map: m.map }; // left the map: its things go
@@ -147,7 +160,7 @@ class Live {
 				this.asking(m.pib, m.open ? m.until : null);
 			} else if (m?.t === 'mark') {
 				// ponytail: at most 60 on screen; a hidden tab runs no fades, so the oldest go first.
-				this.marks = [...this.marks, { kind: m.kind, points: m.points, from: m.from, key: ++this.#key }].slice(-60);
+				this.marks = [...this.marks.filter(this.fresh), { kind: m.kind, points: m.points, from: m.from, key: ++this.#key, at: Date.now() }].slice(-60);
 			} else if (m?.t === 'link') {
 				this.linkTick++;
 			} else if (m?.t === 'invasion' && m.invasion) {

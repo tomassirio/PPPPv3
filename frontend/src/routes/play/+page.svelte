@@ -640,7 +640,7 @@
 				<StainMarks />
 				<NoteGlows />
 				<Ghosts oninvade={promptInvadeGhost} />
-				<HelpMarks marks={live.marks} done={(k) => live.unmark(k)} />
+				<HelpMarks marks={live.marks.filter(live.fresh)} done={(k) => live.unmark(k)} />
 				<Bubbles />
 				{#if invadeTarget}
 					<div class="invade-prompt" data-side={invadeTarget.side} role="alertdialog" aria-label="Invade {invadeTarget.handle}">

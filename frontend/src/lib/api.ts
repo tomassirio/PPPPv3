@@ -566,7 +566,7 @@ export type HelpRequest = { pib: number; handle: string; side: Side; zone: strin
 /** A mark on a Rookie's screen: points 0–1 across and down; a tap has one, a line 2 to 64. */
 export type Mark = { kind: 'tap' | 'line'; points: [number, number][] };
 /** A mark as it is shown: who made it, and a key unique in the tab. */
-export type ShownMark = Mark & { key: number; from: { pib: number; handle: string; side: Side } };
+export type ShownMark = Mark & { key: number; at?: number; from: { pib: number; handle: string; side: Side } };
 /** Your open request, or null. */
 export const myHelp = () => api<HelpRequest | null>('GET', '/api/v1/help');
 /** 403 not a Rookie; 409 no run, or a WaitError with when you may ask again. */

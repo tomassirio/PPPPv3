@@ -89,6 +89,7 @@
 	let stroke = $state<Point[] | null>(null);
 	let drawErr = $state('');
 	let markKey = 0;
+	let pointer = -1; // the pointer that began the stroke: others are ignored
 	$effect(() => {
 		void focus?.pib;
 		mine = [];
@@ -99,16 +100,31 @@
 	function press(e: PointerEvent) {
 		if (!e.isPrimary || e.button > 0) return;
 		(e.currentTarget as Element).setPointerCapture(e.pointerId);
+		pointer = e.pointerId;
 		stroke = [at(e)];
 	}
-	function lift(t: brain.WatchTile) {
-		if (!stroke) return;
-		const m = markOf(stroke);
+	// A long drag stays cheap: a point closer than 1% of the screen to the last is skipped.
+	function move(e: PointerEvent) {
+		if (!stroke || e.pointerId !== pointer) return;
+		const p = at(e);
+		const [x, y] = stroke[stroke.length - 1];
+		if (Math.hypot(p[0] - x, p[1] - y) >= 0.01) stroke.push(p);
+	}
+	function lift(e: PointerEvent, t: brain.WatchTile) {
+		if (!stroke || e.pointerId !== pointer) return;
+		const last = at(e);
+		if (stroke.length > 1) stroke.push(last);
+		const m = markOf(stroke); // at most the brain's 64 points
 		stroke = null;
-		const me = liveSocket.hello?.me;
-		mine = [...mine, { ...m, key: ++markKey, from: { pib: me?.pib ?? 0, handle: me?.handle ?? 'You', side: t.side } }];
+		if (!asks(t)) return; // the request closed while drawing
 		drawErr = '';
-		brain.sendMark(t.pib, m).catch((e) => (drawErr = e.message));
+		brain.sendMark(t.pib, m).then(
+			() => {
+				const me = liveSocket.hello?.me;
+				mine = [...mine, { ...m, key: ++markKey, from: { pib: me?.pib ?? 0, handle: me?.handle ?? 'You', side: t.side } }];
+			},
+			(e) => (drawErr = e.message)
+		);
 	}
 
 	const seen = (t: brain.WatchTile) => {
@@ -150,9 +166,9 @@
 		role={draw ? 'application' : undefined}
 		aria-label={draw ? `Draw on ${t.handle}'s screen` : undefined}
 		onpointerdown={draw ? press : undefined}
-		onpointermove={(e) => stroke?.push(at(e))}
-		onpointerup={() => lift(t)}
-		onpointercancel={() => (stroke = null)}
+		onpointermove={move}
+		onpointerup={(e) => lift(e, t)}
+		onpointercancel={(e) => e.pointerId === pointer && (stroke = null)}
 	>
 		{#key t.pib}<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />{/key}
 		{#if draw}

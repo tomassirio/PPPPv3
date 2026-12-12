@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -107,6 +108,9 @@ func (s *Service) Ask(ctx context.Context, pib int64) (Request, error) {
 	if err != nil {
 		return Request{}, fmt.Errorf("ask: %w", err)
 	}
+	if req, ok, err := s.Open(ctx, pib); err != nil || ok { // already asking: the same request, nobody told again
+		return req, err
+	}
 	ok, err := s.rdb.SetNX(ctx, cool(pib), 1, CoolFor).Result()
 	if err != nil {
 		return Request{}, fmt.Errorf("ask: %w", err)
@@ -117,11 +121,14 @@ func (s *Service) Ask(ctx context.Context, pib int64) (Request, error) {
 	req := Request{Pib: pib, Handle: p.Handle, Side: r.Side, Zone: s.Zone(ctx, r), Until: time.Now().Add(OpenFor).Truncate(time.Millisecond)}
 	b, _ := json.Marshal(req)
 	if err := s.rdb.Set(ctx, key(pib), b, OpenFor).Err(); err != nil {
+		s.rdb.Del(ctx, cool(pib)) // nothing opened: no cooldown
 		return Request{}, fmt.Errorf("ask: %w", err)
 	}
+	// From here the request is open: a failed alert or lookup is logged, never an error for the Rookie.
 	mates, err := s.runs.OnSide(ctx, r.Side)
 	if err != nil {
-		return req, fmt.Errorf("ask: %w", err)
+		slog.Error("help: side lookup", "pib", pib, "err", err)
+		return req, nil
 	}
 	text := req.Handle + " needs help"
 	if req.Zone != "" {
@@ -131,7 +138,7 @@ func (s *Service) Ask(ctx context.Context, pib int64) (Request, error) {
 	for _, m := range mates {
 		if m != pib {
 			if err := s.Alert(ctx, m, text, strconv.FormatInt(pib, 10)); err != nil {
-				return req, fmt.Errorf("ask: %w", err)
+				slog.Error("help: alert", "pib", m, "err", err)
 			}
 		}
 		s.Send(m, msg)
@@ -148,19 +155,25 @@ func (s *Service) Cooldown(ctx context.Context, pib int64) time.Time {
 	return time.Now().Add(d)
 }
 
-// Done closes pib's request, if open, and tells the side.
+// Done closes pib's request, if open, and tells the side it was opened for. Once the key is gone
+// nothing fails: a side that cannot be found is logged.
 func (s *Service) Done(ctx context.Context, pib int64) error {
-	n, err := s.rdb.Del(ctx, key(pib)).Result()
-	if err != nil || n == 0 {
-		return err
+	b, err := s.rdb.GetDel(ctx, key(pib)).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil
 	}
-	r, err := s.runs.Current(ctx, pib)
 	if err != nil {
 		return fmt.Errorf("done: %w", err)
 	}
-	mates, err := s.runs.OnSide(ctx, r.Side)
+	var req Request
+	if err := json.Unmarshal(b, &req); err != nil {
+		slog.Error("help: done", "pib", pib, "err", err)
+		return nil
+	}
+	mates, err := s.runs.OnSide(ctx, req.Side)
 	if err != nil {
-		return fmt.Errorf("done: %w", err)
+		slog.Error("help: side lookup", "pib", pib, "err", err)
+		return nil
 	}
 	for _, m := range mates {
 		s.Send(m, map[string]any{"t": "help", "pib": pib, "open": false})
@@ -216,19 +229,25 @@ func (s *Service) Mark(ctx context.Context, from, to int64, m Mark) error {
 	if from == to {
 		return ErrNotMate
 	}
-	req, ok, err := s.Open(ctx, to)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return ErrNotOpen
-	}
-	r, err := s.runs.Current(ctx, from)
-	if errors.Is(err, runs.ErrNoRun) || (err == nil && r.Side != req.Side) {
+	// Side first, so the other side learns nothing about who is asking.
+	theirs, err := s.runs.Current(ctx, to)
+	if errors.Is(err, runs.ErrNoRun) {
 		return ErrNotMate
 	}
 	if err != nil {
 		return fmt.Errorf("mark: %w", err)
+	}
+	r, err := s.runs.Current(ctx, from)
+	if errors.Is(err, runs.ErrNoRun) || (err == nil && r.Side != theirs.Side) {
+		return ErrNotMate
+	}
+	if err != nil {
+		return fmt.Errorf("mark: %w", err)
+	}
+	if _, ok, err := s.Open(ctx, to); err != nil {
+		return err
+	} else if !ok {
+		return ErrNotOpen
 	}
 	// ponytail: a fixed 10 s window, so a burst at its edge may reach 60; a sliding window if that matters.
 	var n *redis.IntCmd

@@ -25,16 +25,21 @@ Defaults chosen (the user asked to build it without further questions):
   (TTL 15 min) holding the request's start; `help:cool:<pib>` (TTL 5 min).
   - `Ask(ctx, pib) (Request, error)`: Rookie with an active run only (else `ErrNotRookie`,
     `ErrNoRun`); `ErrCooldown` inside 5 minutes; returns `{pib, handle, side, zone, until}`.
-  - `Done(ctx, pib)`, `Open(ctx, pib) (Request, bool, error)`, `OpenMany` (the watch wall, through a
+    Already open: returns the same request (`until` unchanged, no new alerts; 200 over HTTP).
+    The cooldown is set only once the request is saved; after that, a failing alert or side lookup
+    is logged and never fails the ask.
+  - `Done(ctx, pib)` closes and tells the side stored in the request (a missing run is fine; after
+    the key is deleted it never fails), `Open(ctx, pib) (Request, bool, error)`, `OpenMany` (the watch wall, through a
     func `app` wires: `watch` may not import `help`). The zone name, the alert and the live send are
     funcs too (`Zone`, `Alert`, `Send`), so `help` imports only `platform`, `pibs`, `runs`.
   - `Mark(ctx, from, to int64, m Mark) error`: `to` has an open request, `from` is on the same
-    side and not `to`, rate limit per helper (Redis counter, 10 s window); else 403 / 429 errors.
+    side and not `to` (checked first, so the other side gets 403 whether or not `to` asks; 404 is
+    for a teammate only), rate limit per helper (Redis counter, 10 s window); else 403 / 429 errors.
   - `Mark{Kind: "tap" | "line"; Points [][2]float64}`: points normalised to the screen, 0–1 both
     axes, at most 64 points per line (the page simplifies longer strokes), at least 1 for a tap.
 - Routes (`app/routes.go`, signedIn):
   - `GET /api/v1/help` → your open request or null (a reloaded /play knows it is open).
-  - `POST /api/v1/help` → 201 the request (409 `{error, until}` cooldown, 403 not a Rookie, 409 no run).
+  - `POST /api/v1/help` → 201 the request, 200 when already open (409 `{error, until}` cooldown, 403 not a Rookie, 409 no run).
   - `DELETE /api/v1/help` → 204.
   - `POST /api/v1/help/{pib}/marks` `{kind, points}` → 204 (403 / 404 no open request / 429).
 - Live (`hub`):
@@ -45,6 +50,8 @@ Defaults chosen (the user asked to build it without further questions):
     tile. Alert kind `help` needs migration 0027 (the alerts kind check).
   - On Done or expiry: `{"t":"help", pib, open: false}` to the side. Expiry is noticed lazily: the
     wall reads `Open` on load and the page drops a request after `until`.
+  - Help alerts are never in the email digest. After a socket reconnect the page refetches
+    `GET /api/v1/help` and drops others' requests past their `until`.
   - A mark: `{"t":"mark", from: {pib, handle, side}, kind, points}` to the Rookie's tabs only.
 - Wall (`GET /api/v1/watch`): each teammate tile gains `help: until | null`.
 
@@ -55,12 +62,15 @@ Defaults chosen (the user asked to build it without further questions):
   down) as a short line under it.
 - /play overlay: an SVG absolutely over the game canvas, `pointer-events: none`, same box as the
   screen (CSS only). A tap draws an expanding ring; a line draws a stroke; both in the helper's tone,
-  with the helper's name near the first point, fading out over 4 s (CSS animation), then removed.
+  with the helper's name near the first point, fading out over 4 s (CSS animation), then removed. A mark is stamped on arrival; those older
+  than 4 s are dropped (a tab off /play would otherwise burst them on return).
 - /team/watch: a tile whose Pib asks for help shows a "Needs help" tag; the alert link opens the
   page with that Pib enlarged (with no pick, an asking teammate takes the spotlight first). On an enlarged screen of a Pib with an open request a bar says
   "Draw on NAME's screen: tap to point, drag to draw a line" and the screen takes pointer input:
   tap → `tap` mark (a press that never moves 2% of the screen away); drag → `line` mark sent on
-  pointer up (points simplified to ≤ 64, evenly picked, ends kept). The helper
+  pointer up (only the pointer that began it; points closer than 1% of the screen to the last are
+  skipped; then simplified to ≤ 64, evenly picked, ends kept; nothing is sent if the request closed,
+  and the helper's own mark shows only once the send succeeded). The helper
   sees their own mark fade the same way. Not on a spy target, never without an open request.
 - Never sends game input: marks are pictures only.
 

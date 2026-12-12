@@ -6,6 +6,8 @@
 	import * as brain from '#lib/api.ts';
 	import HandleForm from '#lib/HandleForm.svelte';
 	import GoDark from '#lib/GoDark.svelte';
+	import { me } from '#lib/mode.svelte.ts';
+	import { modes, rank } from '#lib/modes.ts';
 	import {
 		BUTTON_LABELS,
 		BUTTON_ORDER,
@@ -53,6 +55,16 @@
 		} catch (err) {
 			error = (err as Error).message;
 			box.checked = !on;
+		}
+	}
+
+	async function pickMode(mode: brain.Mode) {
+		error = '';
+		try {
+			me.mode = (await brain.setMode(mode)).mode;
+			if (pib) pib.mode = me.mode;
+		} catch (err) {
+			error = (err as Error).message;
 		}
 	}
 
@@ -168,6 +180,17 @@
 			<section class="panel dark"><GoDark /></section>
 
 			{#if pib}
+				<section class="panel mode">
+					<h2>Play mode</h2>
+					{#each modes as m (m.id)}
+						<label class="check">
+							<input type="radio" name="mode" checked={pib.mode === m.id} disabled={pib.mode !== '' && rank(m.id) > rank(pib.mode)} onchange={() => pickMode(m.id)} />
+							{m.name} <span class="muted">×{m.rate} points</span>
+						</label>
+					{/each}
+					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.text ?? ''}</p>
+					<p class="muted hint">Modes only go down: Never Taxi to Experienced to Rookie, never back up.</p>
+				</section>
 				<section class="panel alerts">
 					<h2>Alerts</h2>
 					<label class="check">
@@ -437,7 +460,8 @@
 		align-items: center;
 		gap: 10px;
 	}
-	input[type='checkbox'] {
+	input[type='checkbox'],
+	input[type='radio'] {
 		width: 20px;
 		height: 20px;
 		accent-color: var(--accent);
@@ -476,6 +500,7 @@
 		.dark {
 			order: 4;
 		}
+		.mode,
 		.alerts {
 			order: 5;
 		}

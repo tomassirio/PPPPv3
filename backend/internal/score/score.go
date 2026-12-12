@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"sync"
 	"time"
 
@@ -135,6 +136,10 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	day := s.DayStart(now)
 	game := gen3.Game(r.Game)
 	awards := Awards(snap, events, t, day.Unix()/86400)
+	pib, err := s.pibs.ByID(ctx, r.PibID)
+	if err != nil {
+		return fmt.Errorf("score: %w", err)
+	}
 	party := []dot{}
 	for _, m := range snap.Party {
 		if !m.Egg {
@@ -151,7 +156,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5, $1)", int32(r.PibID)); err != nil {
 			return err
 		}
-		if err := pay(ctx, tx, r, awards, day, now); err != nil {
+		if err := pay(ctx, tx, r, pibs.Rate(pib.Mode), awards, day, now); err != nil {
 			return err
 		}
 		var planted bool
@@ -197,12 +202,12 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 
 // pay inserts a report's awards: each (pib, source, ref) once, a server first once on the server,
 // the capped sources clipped to what is left (today's repeat catches and berries; Emerald's Tower
-// and Frontier ever).
-func pay(ctx context.Context, tx pgx.Tx, r runs.Run, awards []Award, day, now time.Time) error {
+// and Frontier ever). Each row's points are its base × the Pib's mode rate; the caps count base.
+func pay(ctx context.Context, tx pgx.Tx, r runs.Run, rate float64, awards []Award, day, now time.Time) error {
 	var catches, berries, frontier int
-	if err := tx.QueryRow(ctx, `SELECT coalesce(sum(points) FILTER (WHERE source = 'catch_any' AND at >= $2), 0),
-			coalesce(sum(points) FILTER (WHERE source IN ('plant', 'pick') AND at >= $2), 0),
-			coalesce(sum(points) FILTER (WHERE source IN ('tower', 'frontier')), 0)
+	if err := tx.QueryRow(ctx, `SELECT coalesce(sum(base) FILTER (WHERE source = 'catch_any' AND at >= $2), 0),
+			coalesce(sum(base) FILTER (WHERE source IN ('plant', 'pick') AND at >= $2), 0),
+			coalesce(sum(base) FILTER (WHERE source IN ('tower', 'frontier')), 0)
 		FROM trainer_points WHERE pib_id = $1`, r.PibID, day).Scan(&catches, &berries, &frontier); err != nil {
 		return err
 	}
@@ -217,22 +222,28 @@ func pay(ctx context.Context, tx pgx.Tx, r runs.Run, awards []Award, day, now ti
 		case r.Game == "emerald" && (a.Source == "tower" || a.Source == "frontier"):
 			used, limit = &frontier, frontierCap
 		}
-		pts := a.Points
+		base := a.Points
 		if used != nil {
-			if pts = min(pts, limit-*used); pts <= 0 {
+			if base = min(base, limit-*used); base <= 0 {
 				continue
 			}
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, points, at)
-			VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, r.PibID, r.ID, a.Source, a.Ref, pts, now)
+		tag, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`, r.PibID, r.ID, a.Source, a.Ref, base, scaled(base, rate), now)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 1 && used != nil {
-			*used += pts
+			*used += base
 		}
 	}
 	return nil
+}
+
+// scaled is a Points award's base at a mode's rate (pibs.Rate), at least 1.
+// ponytail: 1-point awards round to 1 for Rookies and 2 for Never Taxi; fine while most are 5 and up.
+func scaled(base int, rate float64) int {
+	return max(1, int(math.Round(float64(base)*rate)))
 }
 
 // Totals is each Pib's Trainer Score, for those with one (turf's strength).

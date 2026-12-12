@@ -14,6 +14,7 @@
 	import Report from '#lib/Report.svelte';
 	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
+	import { me } from '#lib/mode.svelte.ts';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -24,7 +25,7 @@
 	let menu: HTMLDialogElement | undefined = $state();
 	handheld.openMenu = () => menu?.showModal();
 
-	brain.me().then((p) => (pib = p), () => (pib = null)); // 403 "coming soon": nobody, here
+	brain.me().then((p) => ((pib = p), (me.mode = p?.mode)), () => (pib = null)); // 403 "coming soon": nobody, here
 	// The launch gate: closed, and you are not an admin, every route is the Coming soon page. The brain
 	// refuses the rest anyway; unknown (brain down) counts as open.
 	let gate = $state<brain.Gate>();
@@ -42,6 +43,12 @@
 	$effect(() => {
 		if (gate === undefined || gate.closed) return; // the Coming soon page stays on any route
 		if (pib === null && page.url.pathname !== '/' && page.url.pathname !== '/pending') goto('/', { replaceState: true });
+	});
+	// No mode yet: pick one first (/start sends here after the side; /mode sends to /start without a run).
+	const pickFree = ['/', '/pending', '/start', '/mode'];
+	$effect(() => {
+		if (gated || me.mode !== '' || pickFree.includes(page.url.pathname)) return;
+		goto('/mode', { replaceState: true });
 	});
 	// One live socket per tab while signed in, plus the live Turf Broadcast bar.
 	$effect(() => {
@@ -166,7 +173,7 @@
 						<div class="menu">
 							<div class="menu-head">
 								<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
-								<span><b>{pib.name}</b>{#if myCard}<small class="muted">{myCard.title} · {myCard.score}</small>{/if}</span>
+								<span><b>{pib.name}</b>{#if myCard}<small class="muted">{myCard.title} · {myCard.score}</small>{/if}{#if me.mode === 'rookie'}<small class="muted">Rookie mode</small>{/if}</span>
 							</div>
 							<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
 							<a href="/settings">{@render icon(icons.settings)}Settings</a>
@@ -180,7 +187,7 @@
 			</nav>
 		</div>
 
-		<header class="top">
+		<header class="top" class:rookie={me.mode === 'rookie'}>
 			<button class="burger" aria-label="Menu" onclick={() => menu?.showModal()}>{@render icon(icons.menu)}</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
@@ -197,6 +204,7 @@
 				{#if live.unread}<b class="badge">{badge(live.unread)}</b>{/if}
 			</a>
 			{#if run}<span class="chip" data-side={run.side}>{run.side === 'magma' ? 'Magma' : 'Aqua'}</span>{/if}
+			{#if me.mode === 'rookie'}<span class="chip rookie">Rookie</span>{/if}
 		</header>
 
 		<!-- Esc and the backdrop close it (native dialog); a click on the backdrop lands on the dialog itself. -->
@@ -210,7 +218,7 @@
 				{#if pib}
 					<div class="me">
 						<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
-						<span><b>{pib.name}</b>{#if run}<small>{sideName[run.side]} · {gameName[run.game]}</small>{/if}</span>
+						<span><b>{pib.name}</b>{#if run}<small>{sideName[run.side]} · {gameName[run.game]}{me.mode === 'rookie' ? ' · Rookie' : ''}</small>{/if}</span>
 					</div>
 				{/if}
 				<nav class="rows" aria-label="Main">
@@ -543,6 +551,16 @@
 	}
 	.mini-war {
 		display: none;
+		min-width: 0; /* the war bar gives way first when the Rookie chip joins the side chip */
+	}
+	@media (max-width: 429px) {
+		.top.rookie .mini-war .num {
+			display: none;
+		}
+	}
+	.top .burger,
+	.mob-bell {
+		flex-shrink: 0;
 	}
 	@media (max-width: 767px) {
 		.shell {

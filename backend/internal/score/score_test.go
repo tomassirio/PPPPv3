@@ -292,3 +292,51 @@ func fmtList(s []string) string {
 	}
 	return out + "]"
 }
+
+// TestModeRate: Points scale with the mode (at least 1), caps count the unscaled base so every mode
+// gets the same number of awards, and the Trainer Score ignores the mode.
+func TestModeRate(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	for name, mode := range map[string]string{"a": "rookie", "b": "nuzlocke"} { // c: no mode, ×1
+		if _, err := w.ps.SetMode(ctx, w.runs[name].PibID, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap := gen3.Snapshot{Badges: 1}
+	for _, n := range []string{"b", "a", "c"} { // b first: its first_badge is the server's
+		w.record(t, n, snap, ev("badge", map[string]any{"badge": 1.0}))
+	}
+	// Badge 50 (+100 first): Rookie round(37.5) = 38, Never Taxi 80 + 160, none 50.
+	if a, b, c := w.points(t, "a"), w.points(t, "b"), w.points(t, "c"); a != 38 || b != 240 || c != 50 {
+		t.Errorf("badge points a %d b %d c %d, want 38 240 50", a, b, c)
+	}
+	// 24 repeat catches, 20 paid: 1 point each is 1 for a Rookie, 2 for Never Taxi.
+	for _, n := range []string{"a", "b", "c"} {
+		for i := 1; i <= 3; i++ {
+			w.record(t, n, gen3.Snapshot{Badges: 1, Captures: uint32(8 * i)}, ev("catch_any", map[string]any{"n": 8.0}))
+		}
+	}
+	for n, want := range map[string]int{"a": 38 + 20, "b": 240 + 40, "c": 50 + 20} {
+		var rows, base int
+		if err := w.db.QueryRow(ctx, "SELECT count(*), sum(base) FROM trainer_points WHERE pib_id = $1 AND source = 'catch_any'",
+			w.runs[n].PibID).Scan(&rows, &base); err != nil || rows != 20 || base != 20 {
+			t.Errorf("%s catches %d rows base %d %v, want 20 20", n, rows, base, err)
+		}
+		if got := w.points(t, n); got != want {
+			t.Errorf("%s has %d points, want %d", n, got, want)
+		}
+	}
+	// The Trainer Score: the same run, whatever the mode.
+	var totals []int
+	for _, n := range []string{"a", "b", "c"} {
+		var total int
+		if err := w.db.QueryRow(ctx, "SELECT total FROM scores WHERE run_id = $1", w.runs[n].ID).Scan(&total); err != nil {
+			t.Fatal(err)
+		}
+		totals = append(totals, total)
+	}
+	if totals[0] != totals[1] || totals[1] != totals[2] || totals[0] == 0 {
+		t.Errorf("trainer scores %v, want all equal and > 0", totals)
+	}
+}

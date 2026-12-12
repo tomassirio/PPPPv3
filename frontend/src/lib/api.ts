@@ -1,6 +1,7 @@
 // Every call to the brain, by name. No URL is written anywhere else in the frontend (the brain's
 // own table is backend/internal/app/routes.go).
 
+export type Mode = 'rookie' | 'experienced' | 'nuzlocke';
 export type Pib = {
 	id: number;
 	email: string;
@@ -14,6 +15,8 @@ export type Pib = {
 	/** Set while an admin's mute runs. */
 	mutedUntil?: string;
 	emailAlerts: boolean;
+	/** Rookie mode: '' until picked on /mode. */
+	mode: Mode | '';
 };
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; picture?: string; createdAt: string };
@@ -477,6 +480,7 @@ export const people = () => api<Person[]>('GET', '/api/v1/people');
 /** 400 malformed, 409 taken. */
 export const setHandle = (handle: string) => api<Pib>('PUT', '/api/v1/me/handle', { handle });
 export const setSprite = (sprite: string) => api<Pib>('PUT', '/api/v1/me/sprite', { sprite });
+export const setMode = (mode: Mode) => api<Pib>('PUT', '/api/v1/me/mode', { mode });
 export const mutePib = (pib: number, length: '10m' | '1h' | '24h' | '0') => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mute`, { for: length });
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
 export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>

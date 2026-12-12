@@ -35,6 +35,7 @@ type Pib struct {
 	Handle      string     `json:"handle"`               // for @mentions and name tags; unique, case-blind
 	MutedUntil  *time.Time `json:"mutedUntil,omitempty"` // an admin's mute: no chat lines, no notes
 	EmailAlerts bool       `json:"emailAlerts"`          // a digest of unread alerts by email (Settings)
+	Mode        string     `json:"mode"`                 // "rookie", "experienced" or "nuzlocke"; "" until picked on /mode
 }
 
 // Muted says whether the Pib may not send lines or leave notes at now.
@@ -52,6 +53,8 @@ var (
 	ErrNotFound    = errors.New("pib not found")
 	ErrBadHandle   = errors.New("a handle is 2 to 16 letters, digits or _")
 	ErrHandleTaken = errors.New("that handle is taken")
+	ErrBadMode     = errors.New("a mode is rookie, experienced or nuzlocke")
+	ErrModeUp      = errors.New("modes only go down: Never Taxi, then Experienced, then Rookie")
 )
 
 type Service struct{ db *pgxpool.Pool }
@@ -60,11 +63,11 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts"
+const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, '')"
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -204,6 +207,38 @@ func (s *Service) Deny(ctx context.Context, email string) error {
 func (s *Service) Seen(ctx context.Context, id int64) error {
 	_, err := s.db.Exec(ctx, "UPDATE pibs SET last_seen_at = now() WHERE id = $1", id)
 	return err
+}
+
+// modeRank orders the modes: a Pib may only move down (Nuzlocke, the Ultra Super Omega Archi Big-D
+// Never Taxi Trainer, then Experienced, then Rookie), so nobody starts a Nuzlocke with a full bag.
+var modeRank = map[string]int{"rookie": 0, "experienced": 1, "nuzlocke": 2}
+
+// Rate is what a mode multiplies a Pib's turf points and Points by, as they are earned (never the
+// Trainer Score): Rookie less, Never Taxi more, Experienced and no mode yet as they are.
+func Rate(mode string) float64 {
+	switch mode {
+	case "rookie":
+		return 0.75
+	case "nuzlocke":
+		return 1.6
+	}
+	return 1
+}
+
+// SetMode sets the Pib's play mode: any first pick, then only down (ErrModeUp).
+func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, error) {
+	rank, ok := modeRank[mode]
+	if !ok {
+		return Pib{}, ErrBadMode
+	}
+	p, err := s.ByID(ctx, id)
+	if err != nil {
+		return Pib{}, err
+	}
+	if p.Mode != "" && rank > modeRank[p.Mode] {
+		return Pib{}, ErrModeUp
+	}
+	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1 RETURNING "+cols, id, mode))
 }
 
 // SetEmailAlerts turns the Pib's email digest of unread alerts on or off.

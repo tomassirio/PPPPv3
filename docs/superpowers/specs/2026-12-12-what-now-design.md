@@ -18,7 +18,7 @@ Decided with the user 2026-12-12:
 ## Steps
 
 `backend/internal/guide/steps.yaml`, embedded. In story order; the current step is the first whose
-`done` check is false. All done: the closing step `hall-of-fame`, "Hoenn is yours: legendaries, the
+`done` check is false. The list's last step is `champion` (the Hall of Fame). All done: the closing step `hall-of-fame`, "Hoenn is yours: legendaries, the
 Battle Frontier in Emerald, or help your side's Rookies."
 
 ```yaml
@@ -56,16 +56,16 @@ returns the error) and fails a unit test first.
   R/S, 0x12C in Emerald) and `Vars []uint16` (the 256 story vars from VAR 0x4000; SaveBlock1
   `vars`, right after the flags). They ride the existing worker-to-brain progress message.
 - **guide** (new; imports `platform/` and `gen3`):
-  - `New() (*Guide, error)` parses the embedded YAML.
+  - `Parse(yaml) (*Guide, error)` checks a list; `New` parses the embedded one.
   - `(*Guide).Step(g gen3.Game, s gen3.Snapshot) (id, text string)`: the current step, text with
     placeholders filled.
-  - `(*Guide).Track(ctx, rdb, pib, run int64, id, text string, played time.Duration) (Now, bool)`:
+  - `New(rdb, stuckFor) (*Guide, error)` keeps Redis; `(*Guide).Track(ctx, pib, run int64, id, text string, played time.Duration) (Now, bool, error)`:
     keeps, in Redis hash `whatnow:pib:<pib>`, the run, step id, text, the play time at which this
     step began, and whether stuck was last sent. A new run or a new step resets the start. Stuck =
     `played - start >= stuckFor`. The bool reports whether step or stuck changed since the last
     call (then the brain pushes). Redis loss only restarts the timer.
   - `Now{Step, Text string; Stuck bool}`, JSON `{"t":"whatnow","step","text","stuck"}`.
-  - `(*Guide).Last(ctx, rdb, pib) (Now, bool)` for a new tab.
+  - `(*Guide).Last(ctx, pib) (Now, bool, error)` for a new tab.
 - **Play time** is the save's own clock (`PlayHours/Minutes/Seconds`): time parked or idle does not
   count.
 - **app**: the snapshot recorder (`app/brain.go` `recorder`) gets a `whatnow` hook beside `marks`:

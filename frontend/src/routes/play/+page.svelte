@@ -2263,8 +2263,10 @@
 		.s-guide {
 			display: flex;
 			flex-direction: column;
-			align-items: flex-start;
 			gap: 6px;
+		}
+		.s-guide > button {
+			align-self: flex-start;
 		}
 		.s-party {
 			list-style: none;

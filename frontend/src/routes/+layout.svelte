@@ -15,6 +15,7 @@
 	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
+	import { guide } from '#lib/whatnow.svelte.ts';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -178,6 +179,14 @@
 							<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
 							<a href="/settings">{@render icon(icons.settings)}Settings</a>
 							<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
+							{#if handheld.play && me.mode !== 'rookie'}
+								<button
+									onclick={() => {
+										guide.open = true;
+										if (meMenu) meMenu.open = false;
+									}}>{@render icon(icons.help)}What now?</button
+								>
+							{/if}
 							{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
 							<hr />
 							<button onclick={signOut}>{@render icon(icons.signOut)}Sign out</button>
@@ -231,6 +240,14 @@
 				{#if handheld.play}
 					{@const p = handheld.play}
 					<div class="rows">
+						{#if me.mode !== 'rookie'}
+							<button
+								onclick={() => {
+									guide.open = true;
+									menu?.close();
+								}}>{@render icon(icons.help)}What now?</button
+							>
+						{/if}
 						<button aria-pressed={!p.muted} onclick={p.toggleMute}>{@render icon(p.muted ? icons.soundOff : icons.sound)}Sound: {p.muted ? 'off' : 'on'}</button>
 						<button
 							onclick={() => {

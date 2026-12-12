@@ -56,6 +56,7 @@
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 2.5;
+		filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9));
 		transform-box: fill-box;
 		transform-origin: center;
 		animation: help-ring 1s ease-out 3 forwards;

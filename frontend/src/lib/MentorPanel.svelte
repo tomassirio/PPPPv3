@@ -29,6 +29,13 @@
 	}
 </script>
 
+{#snippet allowance()}
+	<p class="allow">
+		<b>Gifts this week: {view.sent} of {view.perWeek}</b>
+		<span class="muted">{left <= 0 ? `· ${view.perWeek} more on Monday` : view.pupil ? '· they land in their PC' : ''}</span>
+	</p>
+{/snippet}
+
 <section class="win mentor" aria-label="Mentor">
 	<header>
 		<h2>Mentor</h2>
@@ -45,6 +52,7 @@
 			<a href="/trainer/{p.pib}"><b class="ink" data-side={side} style:color={inkOf({ pib: p.pib, side })}>{p.name}</b></a>
 			<span class="muted">{['Rookie', row && whereLine(row.where, now), row && badges(row.badges)].filter(Boolean).join(' · ')}</span>
 		</p>
+		{@render allowance()}
 		<div class="gifts">
 			{#each cards(view.gifts) as group (group[0].id)}
 				{@const g = group.find((x) => x.id === stone) ?? group[0]}
@@ -72,10 +80,7 @@
 		{#if error}<p class="down" role="alert">{error}</p>{/if}
 		{#if view.switchAt}<p class="muted small">You can pick a new pupil {day(view.switchAt)}.</p>{/if}
 	{/if}
-	<p class="allow">
-		<b>Gifts this week: {view.sent} of {view.perWeek}</b>
-		<span class="muted">{left <= 0 ? `· ${view.perWeek} more on Monday` : view.pupil ? '· they land in their PC' : ''}</span>
-	</p>
+	{#if !view.pupil}{@render allowance()}{/if}
 	{#if view.week.length}
 		<span class="label">SENT THIS WEEK</span>
 		<ul class="sent" aria-label="Sent this week">

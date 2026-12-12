@@ -30,24 +30,25 @@ battle advice (later specs) read it; this spec only stores it and lets the Pib c
 ## Rates (decided 2026-12-12)
 
 Each mode multiplies what a Pib earns, at the moment it is earned (a later step down does not
-rewrite old rows):
+rewrite old rows). Rookies earn the same Points as Experienced Pibs; the difference is their weight
+in the turf war (changed 2026-12-12):
 
-| Mode | Rate |
-|---|---|
-| Rookie | ×0.75 |
-| Experienced, and no mode yet | ×1.0 |
-| Nuzlocke (Never Taxi) | ×1.6 |
+| Mode | Turf | Points |
+|---|---|---|
+| Rookie | ×0.75 | ×1.0 |
+| Experienced, and no mode yet | ×1.0 | ×1.0 |
+| Nuzlocke (Never Taxi) | ×1.6 | ×1.6 |
 
-- **Turf points:** the rate joins the existing multiplier (home ground × side handicap) on every
-  `turf_points` row, so it shows in the stored `multiplier`. Caps stay on `base`, unchanged.
-- **Points** (`trainer_points`): stored `points = round(base × rate)`, at least 1. Caps (repeat
-  catches, berries, Emerald's Tower and Frontier) count the unscaled value, a new `base` column, so
-  a rate never changes how many awards a cap allows. ponytail: 1-point awards round to 1 for Rookies
-  and 2 for Never Taxi; fine while awards are mostly 5 and up.
+- **Turf points** (`pibs.Rate`): the rate joins the existing multiplier (home ground × side
+  handicap) on every `turf_points` row, so it shows in the stored `multiplier`. Caps stay on
+  `base`, unchanged.
+- **Points** (`trainer_points`, `pibs.PointsRate`): stored `points = round(base × rate)`, at least
+  1. Caps (repeat catches, berries, Emerald's Tower and Frontier) count the unscaled value, a new
+  `base` column, so a rate never changes how many awards a cap allows. ponytail: 1-point awards
+  round to 2 for Never Taxi; fine while awards are mostly 5 and up.
 - **Trainer Score:** never. It measures the run (0–1000, capped); a Rookie Champion reads as one.
-- **Shown:** each mode's rate on its `/mode` card and in Settings ("×0.75 points").
-- Rookie is the lowest rate on purpose: stepping down to Rookie never pays; Rookies get help and
-  gifts instead.
+- **Shown:** both rates on each `/mode` card and in Settings ("Turf ×0.75 · Points ×1").
+- On phones the `/mode` cards are one wide panel each, swiped sideways (CSS scroll snap).
 
 ## Backend
 

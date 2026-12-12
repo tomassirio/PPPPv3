@@ -293,8 +293,9 @@ func fmtList(s []string) string {
 	return out + "]"
 }
 
-// TestModeRate: Points scale with the mode (at least 1), caps count the unscaled base so every mode
-// gets the same number of awards, and the Trainer Score ignores the mode.
+// TestModeRate: Points scale with the mode (at least 1; a Rookie earns as much as no mode), caps
+// count the unscaled base so every mode gets the same number of awards, and the Trainer Score
+// ignores the mode.
 func TestModeRate(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
@@ -307,9 +308,9 @@ func TestModeRate(t *testing.T) {
 	for _, n := range []string{"b", "a", "c"} { // b first: its first_badge is the server's
 		w.record(t, n, snap, ev("badge", map[string]any{"badge": 1.0}))
 	}
-	// Badge 50 (+100 first): Rookie round(37.5) = 38, Never Taxi 80 + 160, none 50.
-	if a, b, c := w.points(t, "a"), w.points(t, "b"), w.points(t, "c"); a != 38 || b != 240 || c != 50 {
-		t.Errorf("badge points a %d b %d c %d, want 38 240 50", a, b, c)
+	// Badge 50 (+100 first): Rookie 50, Never Taxi 80 + 160, none 50.
+	if a, b, c := w.points(t, "a"), w.points(t, "b"), w.points(t, "c"); a != 50 || b != 240 || c != 50 {
+		t.Errorf("badge points a %d b %d c %d, want 50 240 50", a, b, c)
 	}
 	// 24 repeat catches, 20 paid: 1 point each is 1 for a Rookie, 2 for Never Taxi.
 	for _, n := range []string{"a", "b", "c"} {
@@ -317,7 +318,7 @@ func TestModeRate(t *testing.T) {
 			w.record(t, n, gen3.Snapshot{Badges: 1, Captures: uint32(8 * i)}, ev("catch_any", map[string]any{"n": 8.0}))
 		}
 	}
-	for n, want := range map[string]int{"a": 38 + 20, "b": 240 + 40, "c": 50 + 20} {
+	for n, want := range map[string]int{"a": 50 + 20, "b": 240 + 40, "c": 50 + 20} {
 		var rows, base int
 		if err := w.db.QueryRow(ctx, "SELECT count(*), sum(base) FROM trainer_points WHERE pib_id = $1 AND source = 'catch_any'",
 			w.runs[n].PibID).Scan(&rows, &base); err != nil || rows != 20 || base != 20 {

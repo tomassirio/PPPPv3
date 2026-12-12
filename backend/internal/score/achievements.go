@@ -190,7 +190,7 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 		if err != nil {
 			return fmt.Errorf("achieve: %w", err)
 		}
-		rate = pibs.Rate(p.Mode)
+		rate = pibs.PointsRate(p.Mode)
 	}
 	var unlocked []Entry
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {

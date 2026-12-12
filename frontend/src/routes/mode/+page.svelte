@@ -3,7 +3,7 @@
 	import * as brain from '#lib/api.ts';
 	import type { Mode } from '#lib/api.ts';
 	import { me } from '#lib/mode.svelte.ts';
-	import { modes } from '#lib/modes.ts';
+	import { modes, rates } from '#lib/modes.ts';
 
 	// Right after the side pick (canvas ModePickDesk). No run yet: the side comes first.
 	brain.run().then((r) => void (r || goto('/start', { replaceState: true })), () => {});
@@ -30,7 +30,7 @@
 			<button class="panel mode" role="radio" aria-checked={picked === m.id} onclick={() => (picked = m.id)}>
 				<img src="/modes/{m.id}.webp" alt="" width="1200" height="903" />
 				<h2>{m.name}</h2>
-				<p class="rate">×{m.rate} points</p>
+				<p class="rate">{rates(m)}</p>
 				<p class="muted">{m.text}</p>
 			</button>
 		{/each}
@@ -64,6 +64,7 @@
 	}
 	.mode {
 		display: grid;
+		align-content: start;
 		gap: 0.5rem;
 		padding: 1.25rem;
 		text-align: left;
@@ -90,12 +91,30 @@
 	.small {
 		font-size: 0.85rem;
 	}
+	/* Phones: one wide panel at a time, swiped sideways, the next one peeking in at the edge. */
 	@media (max-width: 900px) {
-		.modes {
+		main {
 			grid-template-columns: minmax(0, 1fr);
+			align-content: start;
+		}
+		.modes {
+			justify-self: stretch;
+			grid-template-columns: none;
+			grid-auto-flow: column;
+			grid-auto-columns: 85%;
+			overflow-x: auto;
+			overscroll-behavior-x: contain;
+			scroll-snap-type: x mandatory;
+			scrollbar-width: none;
+			margin-inline: -1.5rem;
+			padding: 0.25rem 1.5rem;
+			scroll-padding-inline: 1.5rem;
+		}
+		.mode {
+			scroll-snap-align: center;
 		}
 		.mode img {
-			aspect-ratio: 16 / 7;
+			aspect-ratio: 16 / 10;
 		}
 	}
 </style>

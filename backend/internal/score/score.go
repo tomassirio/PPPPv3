@@ -156,7 +156,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5, $1)", int32(r.PibID)); err != nil {
 			return err
 		}
-		if err := pay(ctx, tx, r, pibs.Rate(pib.Mode), awards, day, now); err != nil {
+		if err := pay(ctx, tx, r, pibs.PointsRate(pib.Mode), awards, day, now); err != nil {
 			return err
 		}
 		var planted bool

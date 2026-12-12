@@ -213,13 +213,19 @@ func (s *Service) Seen(ctx context.Context, id int64) error {
 // Never Taxi Trainer, then Experienced, then Rookie), so nobody starts a Nuzlocke with a full bag.
 var modeRank = map[string]int{"rookie": 0, "experienced": 1, "nuzlocke": 2}
 
-// Rate is what a mode multiplies a Pib's turf points and Points by, as they are earned (never the
-// Trainer Score): Rookie less, Never Taxi more, Experienced and no mode yet as they are.
+// Rate is what a mode multiplies a Pib's turf points by, as they are earned: its weight in the war.
+// Rookie less, Never Taxi more, Experienced and no mode yet as they are.
 func Rate(mode string) float64 {
-	switch mode {
-	case "rookie":
+	if mode == "rookie" {
 		return 0.75
-	case "nuzlocke":
+	}
+	return PointsRate(mode)
+}
+
+// PointsRate is what a mode multiplies a Pib's Points by (never the Trainer Score): Rookies earn as
+// much as Experienced Pibs, only their turf counts less; Never Taxi earns more of both.
+func PointsRate(mode string) float64 {
+	if mode == "nuzlocke" {
 		return 1.6
 	}
 	return 1

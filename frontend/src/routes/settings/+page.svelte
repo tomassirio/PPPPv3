@@ -188,7 +188,7 @@
 							{m.name} <span class="muted">{rates(m)}</span>
 						</label>
 					{/each}
-					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.text ?? ''}</p>
+					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.tag ?? ''}</p>
 					<p class="muted hint">Modes only go down: Never Taxi to Experienced to Rookie, never back up.</p>
 				</section>
 				<section class="panel alerts">

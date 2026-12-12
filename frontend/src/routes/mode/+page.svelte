@@ -3,7 +3,7 @@
 	import * as brain from '#lib/api.ts';
 	import type { Mode } from '#lib/api.ts';
 	import { me } from '#lib/mode.svelte.ts';
-	import { modes, rates } from '#lib/modes.ts';
+	import { modes } from '#lib/modes.ts';
 
 	// Right after the side pick (canvas ModePickDesk). No run yet: the side comes first.
 	brain.run().then((r) => void (r || goto('/start', { replaceState: true })), () => {});
@@ -13,6 +13,8 @@
 	let track = $state<HTMLElement>();
 	let at = $state(0);
 	let error = $state('');
+	// lo and hi colour a rate below or above Experienced's ×1.
+	const tone = (r: number) => (r < 1 ? 'lo' : r > 1 ? 'hi' : '');
 
 	async function go() {
 		if (!picked) return;
@@ -32,9 +34,16 @@
 		{#each modes as m (m.id)}
 			<button class="panel mode" role="radio" aria-checked={picked === m.id} onclick={() => (picked = m.id)}>
 				<img src="/modes/{m.id}.webp" alt="" width="1200" height="903" />
-				<h2>{m.name}</h2>
-				<p class="rate">{rates(m)}</p>
-				<p class="muted">{m.text}</p>
+				{#if picked === m.id}<span class="tick" aria-hidden="true">✓</span>{/if}
+				<span class="name">{m.name}</span>
+				<span class="tag">{m.tag}</span>
+				<span class="stats">
+					<span class="stat {tone(m.turf)}"><b>×{m.turf}</b><small>Turf weight</small></span>
+					<span class="stat {tone(m.points)}"><b>×{m.points}</b><small>Points</small></span>
+				</span>
+				<span class="perks">
+					{#each m.perks as p (p)}<span>{p}</span>{/each}
+				</span>
 			</button>
 		{/each}
 	</div>
@@ -47,7 +56,12 @@
 		{modes.find((m) => m.id === picked)?.start ?? 'Pick one'}
 	</button>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
-	<p class="muted small">Later you can step down in Settings (Never Taxi to Experienced to Rookie), never up.</p>
+	<aside class="ladder">
+		<p>You can step down later in Settings, never back up.</p>
+		<p class="steps" aria-label="Step-down order: Never Taxi, then Experienced, then Rookie">
+			<span>Never Taxi</span><i aria-hidden="true">→</i><span>Experienced</span><i aria-hidden="true">→</i><span>Rookie</span>
+		</p>
+	</aside>
 </main>
 
 <style>
@@ -61,7 +75,6 @@
 		text-align: center;
 	}
 	h1,
-	h2,
 	p {
 		margin: 0;
 	}
@@ -71,51 +84,156 @@
 		gap: 1rem;
 	}
 	.mode {
-		display: grid;
-		align-content: start;
-		gap: 0.5rem;
-		padding: 1.25rem;
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		justify-content: flex-start;
+		gap: 0.6rem;
+		padding: 0 0 1.25rem;
+		overflow: hidden;
 		text-align: left;
 		cursor: pointer;
 		border: 2px solid transparent;
+		transition: border-color 0.15s, transform 0.15s;
 	}
-	/* The mode's picture bleeds to the card's edges (art in static/modes, 1200 px WebP). */
-	.mode img {
-		width: calc(100% + 2.5rem);
-		height: auto;
-		aspect-ratio: 4 / 3;
-		object-fit: cover;
-		margin: -1.25rem -1.25rem 0.25rem;
-		border-radius: inherit;
-		border-bottom-left-radius: 0;
-		border-bottom-right-radius: 0;
+	.mode > :not(img) {
+		margin-inline: 1.25rem;
 	}
 	.mode[aria-checked='true'] {
 		border-color: var(--accent);
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
 	}
-	.rate {
-		font-weight: 600;
+	/* The mode's picture, edge to edge (art in static/modes, 1200 px WebP). */
+	.mode img {
+		width: 100%;
+		height: auto;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+		margin-bottom: 0.4rem;
 	}
-	.small {
-		font-size: 0.85rem;
+	.tick {
+		position: absolute;
+		top: 0.75rem;
+		right: 0;
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 50%;
+		background: var(--accent);
+		color: var(--bg);
+		font-weight: 800;
+	}
+	.name {
+		font-size: 1.15rem;
+		font-weight: 700;
+		line-height: 1.25;
+	}
+	.tag {
+		color: var(--muted);
+	}
+	.stats {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.5rem;
+	}
+	.stat {
+		display: grid;
+		gap: 0.1rem;
+		padding: 0.5rem 0.75rem;
+		border-radius: 10px;
+		background: var(--sunk);
+	}
+	.stat b {
+		font-size: 1.3rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.stat small {
+		color: var(--muted);
+		font-size: 0.75rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
+	.stat.lo b {
+		color: var(--muted);
+	}
+	.stat.hi b {
+		color: var(--accent);
+	}
+	.perks {
+		display: grid;
+		gap: 0.35rem;
+		color: var(--text-2);
+		font-size: 0.95rem;
+	}
+	.perks span {
+		position: relative;
+		padding-left: 1.35rem;
+	}
+	.perks span::before {
+		content: '✓';
+		position: absolute;
+		left: 0;
+		color: var(--accent);
+		font-weight: 700;
 	}
 	.dots {
 		display: none;
-		gap: 0.5rem;
 	}
+	/* A 24 px tap target around an 8 px dot; the one in view stretches into a pill. */
 	.dots button {
-		width: 0.6rem;
-		height: 0.6rem;
+		min-height: 24px;
+		width: 24px;
 		padding: 0;
 		border: 0;
-		border-radius: 50%;
-		background: var(--muted);
-		opacity: 0.4;
-		cursor: pointer;
+		background: none;
+	}
+	.dots button::after {
+		content: '';
+		width: 8px;
+		height: 8px;
+		border-radius: 4px;
+		background: var(--border-strong);
+		transition: width 0.2s, background 0.2s;
 	}
 	.dots button[aria-current='true'] {
+		width: 36px;
+	}
+	.dots button[aria-current='true']::after {
+		width: 24px;
 		background: var(--accent);
-		opacity: 1;
+	}
+	.dots button:hover:not(:disabled) {
+		background: none;
+	}
+	.ladder {
+		display: grid;
+		justify-items: center;
+		gap: 0.6rem;
+		padding: 0.85rem 1.1rem;
+		border: 1px dashed var(--border-strong);
+		border-radius: 12px;
+		color: var(--muted);
+		font-size: 0.9rem;
+	}
+	.steps {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		align-items: center;
+		gap: 0.4rem;
+	}
+	.steps i {
+		font-style: normal;
+	}
+	.steps span {
+		padding: 0.2rem 0.65rem;
+		border-radius: 999px;
+		background: var(--raised);
+		color: var(--text-2);
+		font-size: 0.8rem;
+		font-weight: 600;
 	}
 	/* Phones: one card at a time, swiped sideways, dots below for where you are. */
 	@media (max-width: 900px) {
@@ -134,14 +252,14 @@
 			scrollbar-width: none;
 			padding-block: 0.25rem;
 		}
-		.dots {
-			display: flex;
-		}
 		.mode {
 			scroll-snap-align: center;
 		}
 		.mode img {
 			aspect-ratio: 16 / 10;
+		}
+		.dots {
+			display: flex;
 		}
 	}
 </style>

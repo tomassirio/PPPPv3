@@ -22,6 +22,7 @@
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import WhatNow from '#lib/WhatNow.svelte';
+	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
 	import { opensItself } from '#lib/whatnow.ts';
 	import { me } from '#lib/mode.svelte.ts';
@@ -730,6 +731,7 @@
 			<!-- Phones in portrait: the band between the info row and the pad. Party, Here, the newest chat
 			     line; a row that does not fit wraps out of sight, the last first (CSS, nothing measured). -->
 			<div class="strip">
+				<BattleAdvice />
 				{#if me.mode === 'rookie' || guide.open}
 					<div class="s-guide">
 						{#if me.mode === 'rookie'}
@@ -840,6 +842,7 @@
 
 	<!-- Column 2: Here + Your Run -->
 	<section class="mid-col" aria-label="Here and Your Run">
+		<BattleAdvice />
 		<WhatNow />
 		<div class="card here-card" class:off={standing?.off}>
 			<span class="label">HERE</span>

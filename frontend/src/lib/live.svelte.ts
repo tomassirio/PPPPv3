@@ -1,7 +1,7 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type WhatNow } from './api.ts';
+import { alerts, liveSocket, type Advice, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type WhatNow } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { mergeGround } from './ground.ts';
@@ -30,6 +30,8 @@ class Live {
 	giftsWaiting = $state(0);
 	/** The brain's next story step for this save (What now?), pushed on change and on connect. */
 	whatNow = $state<WhatNow | null>(null);
+	/** A Rookie's battle advice, while a battle is on. */
+	battle = $state<Advice | null>(null);
 	#ws: WebSocket | undefined;
 	#on = false;
 	#wait = 1000;
@@ -58,6 +60,7 @@ class Live {
 		this.unread = 0;
 		this.giftsWaiting = 0;
 		this.whatNow = null;
+		this.battle = null;
 		this.bubbles = [];
 	}
 
@@ -112,6 +115,8 @@ class Live {
 				this.giftsWaiting = w.n;
 			} else if (m?.t === 'whatnow') {
 				this.whatNow = m as WhatNow;
+			} else if (m?.t === 'battle') {
+				this.battle = m.on ? (m as Advice) : null;
 			} else if (m?.t === 'link') {
 				this.linkTick++;
 			} else if (m?.t === 'invasion' && m.invasion) {

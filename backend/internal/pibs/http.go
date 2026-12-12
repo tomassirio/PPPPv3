@@ -85,6 +85,7 @@ type Handlers struct {
 	PibOf          func(context.Context) int64
 	ValidateSprite func(ctx context.Context, pib int64, sprite string) error
 	OnSprite       func(pib int64, sprite string)
+	OnAdvice       func(pib int64, on bool) // after battle advice is turned on or off
 }
 
 // SetHandle takes {"handle": "JO"}: 400 for a malformed one, 409 for a taken one.
@@ -156,4 +157,25 @@ func (h Handlers) SetMode(w http.ResponseWriter, r *http.Request) {
 	default:
 		web.JSON(w, http.StatusOK, p)
 	}
+}
+
+// SetAdvice takes {"on": false} to turn battle advice off, true to turn it back on.
+func (h Handlers) SetAdvice(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		On bool `json:"on"`
+	}
+	if err := web.Decode(r, &in); err != nil {
+		web.Error(w, http.StatusBadRequest, "bad advice")
+		return
+	}
+	pib := h.PibOf(r.Context())
+	p, err := h.S.SetAdvice(r.Context(), pib, in.On)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if h.OnAdvice != nil {
+		h.OnAdvice(pib, in.On)
+	}
+	web.JSON(w, http.StatusOK, p)
 }

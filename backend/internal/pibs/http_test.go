@@ -93,3 +93,32 @@ func TestSetModeHandler(t *testing.T) {
 		t.Fatalf("rookie up to nuzlocke = %d %s, want 409", w.Code, w.Body)
 	}
 }
+
+func TestSetAdviceHandler(t *testing.T) {
+	ctx := context.Background()
+	s := pibs.New(testkit.Postgres(t))
+	a, _ := s.Ensure(ctx, "a@x.io", "Ana")
+	var told []bool
+	h := pibs.Handlers{S: s, PibOf: func(context.Context) int64 { return a.ID }, OnAdvice: func(pib int64, on bool) {
+		if pib != a.ID {
+			t.Fatalf("told %d", pib)
+		}
+		told = append(told, on)
+	}}
+	for body, code := range map[string]int{`{"on":false}`: 200, `nope`: 400} {
+		w := httptest.NewRecorder()
+		h.SetAdvice(w, httptest.NewRequest("PUT", "/", strings.NewReader(body)))
+		if w.Code != code {
+			t.Errorf("advice %s = %d %s, want %d", body, w.Code, w.Body, code)
+		}
+		if code == 200 && !strings.Contains(w.Body.String(), `"advice":false`) {
+			t.Errorf("body %s", w.Body)
+		}
+	}
+	if p, _ := s.ByID(ctx, a.ID); p.Advice {
+		t.Fatal("stored on")
+	}
+	if len(told) != 1 || told[0] {
+		t.Fatalf("told %v", told)
+	}
+}

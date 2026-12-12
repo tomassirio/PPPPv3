@@ -36,6 +36,7 @@ type world struct {
 	feed   *feed.Service
 	said   []said
 	online map[int64]bool
+	asks   map[int64]time.Time // open help requests
 }
 
 func newWorld(t *testing.T) *world {
@@ -45,7 +46,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	ps := pibs.New(db)
-	w := &world{t: t, db: db, tick: time.Now(), feed: feed.New(db), online: map[int64]bool{}}
+	w := &world{t: t, db: db, tick: time.Now(), feed: feed.New(db), online: map[int64]bool{}, asks: map[int64]time.Time{}}
 	w.s = watch.New(db, testkit.Redis(t), runs.New(db, cs, ps), ps)
 	w.s.On = true
 	w.s.Tick = func(context.Context) (time.Time, error) { return w.tick, nil }
@@ -56,6 +57,15 @@ func newWorld(t *testing.T) *world {
 	}
 	w.s.Playing = func(pib int64) bool { return w.online[pib] }
 	w.s.Intel = func(_ context.Context, r runs.Run) (any, error) { return map[string]any{"run": r.ID}, nil }
+	w.s.Help = func(_ context.Context, pibs []int64) (map[int64]time.Time, error) {
+		out := map[int64]time.Time{}
+		for _, p := range pibs {
+			if at, ok := w.asks[p]; ok {
+				out[p] = at
+			}
+		}
+		return out, nil
+	}
 	return w
 }
 
@@ -188,12 +198,16 @@ func TestMayAndWall(t *testing.T) {
 	if err := w.s.SaveStill(ctx, jo, []byte("PNG"), at); err != nil {
 		t.Fatal(err)
 	}
+	until := at.Add(15 * time.Minute)
+	w.asks[mo], w.asks[jo] = until, until // the spy target's request is their side's business
 	wall, err := w.s.Wall(ctx, ana)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(wall) != 2 || wall[0].Pib != mo || !wall[0].Online || wall[0].Spy || wall[0].Handle != "mo" || wall[0].Side != runs.Magma ||
-		wall[1].Pib != jo || !wall[1].Spy || wall[1].Online || wall[1].LastSeen == nil || !wall[1].LastSeen.Equal(at) || wall[1].Game != carts.GameEmerald {
+		wall[0].Help == nil || !wall[0].Help.Equal(until) ||
+		wall[1].Pib != jo || !wall[1].Spy || wall[1].Online || wall[1].LastSeen == nil || !wall[1].LastSeen.Equal(at) || wall[1].Game != carts.GameEmerald ||
+		wall[1].Help != nil {
 		t.Fatalf("wall = %+v", wall)
 	}
 

@@ -7,6 +7,9 @@
 	// greyed last frame, then the chat. Today's spy target is framed in the other side's colour.
 	// Clicking a screen moves it into the spotlight. Phones: a strip to switch, one screen, then the
 	// chat or the intel. All heights from CSS. No sound plays from a watched screen.
+	// Help me (spec 2026-12-12-help-me): a teammate asking for help wears "Needs help" and comes to the
+	// spotlight (?pib= from their alert picks them); there you tap or draw on their screen, and they see
+	// it over their game. Marks are pictures only: nothing here sends game input.
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { page } from '$app/state';
@@ -23,12 +26,19 @@
 	import Empty from '#lib/Empty.svelte';
 	import Party from '#lib/Party.svelte';
 	import WatchScreen from '#lib/WatchScreen.svelte';
+	import HelpMarks from '#lib/HelpMarks.svelte';
+	import { live as liveSocket } from '#lib/live.svelte.ts';
+	import { markOf, pointIn, type Point } from '#lib/help.ts';
 
 	const GAP = 10;
 	const phone = new MediaQuery('(max-width: 767px)');
 	let tiles = $state<brain.WatchTile[] | null>(null);
 	let run = $state<brain.Run | null | undefined>(undefined);
 	let picked = $state<number | null>(null);
+	$effect(() => {
+		const p = Number(page.url.searchParams.get('pib')); // a help alert's link: that Pib in the spotlight
+		if (p) picked = p;
+	});
 	let intel = $state<brain.Intel | null>(null);
 	let names = $state<string[]>([]);
 	let now = $state(Date.now());
@@ -40,12 +50,17 @@
 	// The spotlight: the picked one, kept; else today's spy target if they play, else the first
 	// teammate who plays, else the spy target, else the first.
 	const spyT = $derived(tiles?.find((t) => t.spy));
-	const focus = $derived(tiles?.find((t) => t.pib === picked) ?? (spyT?.online ? spyT : (live[0] ?? spyT ?? tiles?.[0])) ?? null);
+	const asks = (t: brain.WatchTile) => !t.spy && liveSocket.help[t.pib] !== undefined;
+	const focus = $derived(tiles?.find((t) => t.pib === picked) ?? tiles?.find(asks) ?? (spyT?.online ? spyT : (live[0] ?? spyT ?? tiles?.[0])) ?? null);
 	// Everyone else, smaller: the spy target first, then who plays, then the rest.
 	const wall = $derived([...live, ...away].filter((t) => t.pib !== focus?.pib).toSorted((a, b) => +b.spy - +a.spy || +b.online - +a.online));
 	const zoneAt = $derived(intel?.zone ? centreOf(intel.zone.id) : undefined);
 
-	const loadWall = () => brain.watchWall().then((t) => (tiles = t), () => {});
+	const loadWall = () =>
+		brain.watchWall().then((t) => {
+			tiles = t;
+			for (const x of t) liveSocket.asking(x.pib, x.help);
+		}, () => {});
 	onMount(() => {
 		brain.run().then((r) => (run = r), () => (run = null));
 		loadWall();
@@ -68,6 +83,50 @@
 		return () => clearInterval(t);
 	});
 
+	// Drawing on an asking teammate's screen: a press that barely moves is a tap, else a line sent when
+	// it lifts. Your own marks fade over their screen here as they do on theirs.
+	let mine = $state<brain.ShownMark[]>([]);
+	let stroke = $state<Point[] | null>(null);
+	let drawErr = $state('');
+	let markKey = 0;
+	let pointer = -1; // the pointer that began the stroke: others are ignored
+	$effect(() => {
+		void focus?.pib;
+		mine = [];
+		stroke = null;
+		drawErr = '';
+	});
+	const at = (e: PointerEvent) => pointIn(e.clientX, e.clientY, (e.currentTarget as Element).getBoundingClientRect());
+	function press(e: PointerEvent) {
+		if (!e.isPrimary || e.button > 0) return;
+		(e.currentTarget as Element).setPointerCapture(e.pointerId);
+		pointer = e.pointerId;
+		stroke = [at(e)];
+	}
+	// A long drag stays cheap: a point closer than 1% of the screen to the last is skipped.
+	function move(e: PointerEvent) {
+		if (!stroke || e.pointerId !== pointer) return;
+		const p = at(e);
+		const [x, y] = stroke[stroke.length - 1];
+		if (Math.hypot(p[0] - x, p[1] - y) >= 0.01) stroke.push(p);
+	}
+	function lift(e: PointerEvent, t: brain.WatchTile) {
+		if (!stroke || e.pointerId !== pointer) return;
+		const last = at(e);
+		if (stroke.length > 1) stroke.push(last);
+		const m = markOf(stroke); // at most the brain's 64 points
+		stroke = null;
+		if (!asks(t)) return; // the request closed while drawing
+		drawErr = '';
+		brain.sendMark(t.pib, m).then(
+			() => {
+				const me = liveSocket.hello?.me;
+				mine = [...mine, { ...m, key: ++markKey, from: { pib: me?.pib ?? 0, handle: me?.handle ?? 'You', side: t.side } }];
+			},
+			(e) => (drawErr = e.message)
+		);
+	}
+
 	const seen = (t: brain.WatchTile) => {
 		if (t.online) return 'Online';
 		if (!t.lastSeen) return 'Never seen';
@@ -86,6 +145,41 @@
 	<i class="dot" class:on={t.online} aria-hidden="true"></i>
 	<b class="ink" data-side={t.side} style:color={inkOf(t)}>{t.handle}</b>
 	{#if t.spy}{@render badge()}{/if}
+	{#if asks(t)}<span class="help-tag">Needs help</span>{/if}
+{/snippet}
+
+{#snippet bar(t: brain.WatchTile)}
+	{#if asks(t)}
+		<p class="draw-bar" data-side={t.side}>
+			Draw on <b style:color={inkOf(t)}>{t.handle}</b>'s screen: tap to point, drag to draw a line
+			{#if drawErr}<span class="draw-err" role="status">{drawErr}</span>{/if}
+		</p>
+	{/if}
+{/snippet}
+
+<!-- A screen; while its Pib asks for help, a surface to tap and draw on (pointer input only). -->
+{#snippet screen(t: brain.WatchTile)}
+	{@const draw = asks(t)}
+	<div
+		class="draw"
+		class:on={draw}
+		role={draw ? 'application' : undefined}
+		aria-label={draw ? `Draw on ${t.handle}'s screen` : undefined}
+		onpointerdown={draw ? press : undefined}
+		onpointermove={move}
+		onpointerup={(e) => lift(e, t)}
+		onpointercancel={(e) => e.pointerId === pointer && (stroke = null)}
+	>
+		{#key t.pib}<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />{/key}
+		{#if draw}
+			<HelpMarks marks={mine} done={(k) => (mine = mine.filter((m) => m.key !== k))} />
+			{#if stroke && stroke.length > 1}
+				<svg class="preview" viewBox="0 0 240 160" aria-hidden="true">
+					<polyline points={stroke.map(([x, y]) => `${x * 240},${y * 160}`).join(' ')} style:stroke={inkOf(liveSocket.hello?.me ?? {})} />
+				</svg>
+			{/if}
+		{/if}
+	</div>
 {/snippet}
 
 {#snippet intelPanel(t: brain.WatchTile)}
@@ -171,13 +265,14 @@
 					<div class="strip" role="tablist" aria-label="Pick a screen">
 						{#each [...live, ...away].toSorted((a, b) => +b.spy - +a.spy) as t (t.pib)}
 							<button role="tab" aria-selected={focus?.pib === t.pib} class:spy={t.spy} data-side={t.spy ? t.side : null} onclick={() => (picked = t.pib)}>
-								<i class="dot" class:on={t.online} aria-hidden="true"></i>{t.handle}{#if t.spy}{@render badge()}{/if}
+								<i class="dot" class:on={t.online} aria-hidden="true"></i>{t.handle}{#if t.spy}{@render badge()}{:else if asks(t)}<span class="help-tag">Help</span>{/if}
 							</button>
 						{/each}
 					</div>
 					{#if focus}
+						{@render bar(focus)}
 						<div class="one" class:spy={focus.spy} data-side={focus.spy ? focus.side : null}>
-							{#key focus.pib}<WatchScreen pib={focus.pib} online={focus.online} lastSeen={focus.lastSeen} {now} />{/key}
+							{@render screen(focus)}
 							<span class="over">{@render tag(focus)}<small>{gameName[focus.game]} · {seen(focus)}</small></span>
 						</div>
 					{/if}
@@ -198,7 +293,8 @@
 								<span class="who">{@render tag(t)}</span>
 								<span class="muted small">{sideName[t.side]} · {gameName[t.game]} · {seen(t)}</span>
 							</div>
-							<div class="fit">{#key t.pib}<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />{/key}</div>
+							{@render bar(t)}
+							<div class="fit">{@render screen(t)}</div>
 							{@render intelPanel(t)}
 						</article>
 					{/if}
@@ -209,7 +305,7 @@
 									<button type="button" onclick={() => (picked = t.pib)} aria-label="Watch {t.handle}">
 										<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />
 									</button>
-									{#if t.spy}<span class="corner">{@render badge()}</span>{/if}
+									{#if t.spy}<span class="corner">{@render badge()}</span>{:else if asks(t)}<span class="corner help-tag">Needs help</span>{/if}
 									<span class="over"><i class="dot" class:on={t.online} aria-hidden="true"></i><b class="ink" data-side={t.side} style:color={inkOf(t)}>{t.handle}</b><small>{t.spy ? 'Spy target' : gameName[t.game]}</small></span>
 								</li>
 							{/each}
@@ -370,6 +466,64 @@
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 2.4;
+	}
+	/* Help me: the tag on an asking teammate, the bar over their screen, the surface you draw on. */
+	.help-tag {
+		flex: none;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--gold);
+		color: #1b180e;
+		font-size: 12px;
+		line-height: 16px;
+		font-weight: 800;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+		animation: help-tag 1.6s ease-in-out infinite;
+	}
+	@keyframes help-tag {
+		50% {
+			box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 35%, transparent);
+		}
+	}
+	.draw-bar {
+		flex: none;
+		margin: 0;
+		padding: 6px 12px;
+		border-radius: 8px;
+		border: 1px solid var(--gold);
+		background: color-mix(in srgb, var(--gold) 12%, var(--panel));
+		font-size: 14px;
+	}
+	.draw-err {
+		display: block;
+		color: var(--alert);
+		font-size: 13px;
+	}
+	.draw {
+		position: relative;
+	}
+	.draw.on {
+		cursor: crosshair;
+		touch-action: none;
+		border-radius: 8px;
+		outline: 2px solid var(--gold);
+	}
+	.preview {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+		filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.9));
+	}
+	.preview polyline {
+		fill: none;
+		stroke: var(--gold);
+		stroke-width: 3;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	.corner {
 		position: absolute;

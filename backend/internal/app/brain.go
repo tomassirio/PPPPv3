@@ -30,6 +30,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/guide"
+	"github.com/tomassirio/PPPPv3/backend/internal/help"
 	"github.com/tomassirio/PPPPv3/backend/internal/link"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
@@ -153,6 +154,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	watchSvc.On, watchSvc.Tick, watchSvc.Played = cfg.Spy, latestTick(turfSvc), feedSvc.Played
 	watchSvc.Announce, watchSvc.Playing, watchSvc.Intel = chatSvc.AnnounceTeam, consoles.Playing, intel(feedSvc, turfSvc, scoreSvc.Card, turfSvc.Map)
 	consoles.OnStill = stills(ctx, watchSvc)
+	// Help me: a Rookie's request rings the side's bells; teammates' marks go to the Rookie's tabs.
+	helpSvc := help.New(rdb, runsSvc, pibsSvc)
+	helpSvc.Zone, helpSvc.Alert, helpSvc.Send = helpZone(feedSvc), helpAlert(alertsSvc), hub.Send
+	watchSvc.Help = helpSvc.OpenMany // the wall's "Needs help"
 	turfSvc.OnTick = func(ctx context.Context) {
 		if err := scoreSvc.AchieveAll(ctx); err != nil {
 			slog.Error("achievements after the tick", "err", err)
@@ -307,6 +312,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			return watchSvc.May(ctx, pibOf(ctx), pib)
 		}},
 		watch: watch.Handlers{S: watchSvc, PibOf: pibOf},
+		help:  help.Handlers{S: helpSvc, PibOf: pibOf},
 		link:  link.Handlers{S: linkSvc, PibOf: pibOf},
 		live:  hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last)),
 		chat:  chat.Handlers{S: chatSvc, Me: meOf},

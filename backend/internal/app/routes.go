@@ -14,6 +14,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
+	"github.com/tomassirio/PPPPv3/backend/internal/help"
 	"github.com/tomassirio/PPPPv3/backend/internal/link"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
@@ -50,6 +51,7 @@ type handlers struct {
 	alerts alerts.Handlers
 	report report.Handlers
 	watch  watch.Handlers
+	help   help.Handlers
 	link   link.Handlers
 	system system
 	gate   gate
@@ -138,6 +140,12 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/watch/{pib}/intel", h.watch.Intel)   // {progress, zone, today: {catches, badges, tipped}}
 	signedIn("GET /api/v1/watch/{pib}/last.png", h.watch.Last) // the last frame, Last-Modified its time; 404 before one
 	signedIn("GET /ws/watch/{pib}", h.play.Watch)              // frames only; closes 4404 offline, 4403 at a new spy target
+
+	// Help me: a Rookie asks their side; teammates tap or draw on their screen while it is open
+	signedIn("GET /api/v1/help", h.help.Mine)              // your open request, or null
+	signedIn("POST /api/v1/help", h.help.Ask)              // 201 the request; 403 not a Rookie, 409 no run or {error, until} cooling down
+	signedIn("DELETE /api/v1/help", h.help.Done)           // 204
+	signedIn("POST /api/v1/help/{pib}/marks", h.help.Mark) // {"kind": "tap"|"line", "points": [[x, y]]} (0–1) → 204; 403, 404 none open, 429
 
 	// The site-wide live socket (out only: hello, here) and the character sprite sheets
 	signedIn("GET /ws/live", h.live)

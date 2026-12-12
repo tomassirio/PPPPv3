@@ -107,3 +107,10 @@ test('giftsWaitingLine: only while gifts wait and the player is not free', () =>
 	assert.equal(giftsWaitingLine(2, true), '');
 	assert.equal(giftsWaitingLine(0, false), '');
 });
+
+test('a call for help leads to the Rookie on Watch', () => {
+	const a = { kind: 'help' as const, text: 'ROO needs help in Route 104', ref: '7' };
+	assert.equal(alertHref(a), '/team/watch?pib=7');
+	assert.deepEqual(card(a), { title: 'ROO needs help in Route 104', line: 'Open their screen, then tap or draw on it to show the way.', action: 'Help', href: '/team/watch?pib=7' });
+	assert.equal(alertHref({ kind: 'help', ref: '' }), null);
+});

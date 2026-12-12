@@ -26,6 +26,7 @@ const (
 	Flip    Kind = "flip"        // ref: the zone id
 	Stain   Kind = "stain"       // ref: the stain id
 	Achieve Kind = "achievement" // ref: "<pib>:<achievement id>" (the card it is on)
+	Help    Kind = "help"        // ref: the Rookie's pib (their screen on /team/watch)
 )
 
 type Alert struct {
@@ -115,7 +116,7 @@ func (s *Service) Prune(ctx context.Context) error {
 	return err
 }
 
-// Digest mails each opted-in Pib their unread alerts older than 5 minutes that no mail carried yet,
+// Digest mails each opted-in Pib their unread alerts (help ones never: too late by then) older than 5 minutes that no mail carried yet,
 // unless they got a mail in the last Every; then stamps them. A failed mail is logged, ends the
 // round and is tried again at the next call.
 func (s *Service) Digest(ctx context.Context) error {
@@ -129,7 +130,7 @@ func (s *Service) Digest(ctx context.Context) error {
 	}
 	now := s.Now()
 	rows, err := s.db.Query(ctx, `SELECT a.pib, a.id, a.text FROM alerts a
-		WHERE a.pib = ANY($1) AND a.read_at IS NULL AND a.emailed_at IS NULL AND a.at <= $2
+		WHERE a.pib = ANY($1) AND a.read_at IS NULL AND a.emailed_at IS NULL AND a.kind <> 'help' AND a.at <= $2
 		AND NOT EXISTS (SELECT 1 FROM alerts b WHERE b.pib = a.pib AND b.emailed_at > $3)
 		ORDER BY a.pib, a.id`, ids, now.Add(-quiet), now.Add(-s.Every))
 	if err != nil {

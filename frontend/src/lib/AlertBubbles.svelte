@@ -17,6 +17,7 @@
 		stain: icons.bell,
 		title: icons.scores,
 		achievement: icons.scores,
+		help: icons.help,
 		dex: icons.dex,
 		gift: icons.gift
 	};

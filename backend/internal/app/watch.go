@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
@@ -81,12 +82,8 @@ func intel(f *feed.Service, t *turf.Service, card func(context.Context, int64) (
 		if err == nil {
 			out.Progress = &p
 			out.BadgeFlags = 1<<p.Badges - 1 // the first n, until the card says which
-			if id, ok := gen3.ZoneOf(gen3.Game(r.Game), int8(p.MapGroup), int8(p.MapNum)); ok {
-				for _, z := range gen3.Zones {
-					if z.ID == id {
-						out.Zone = &intelZone{ID: z.ID, Name: z.Name}
-					}
-				}
+			if z, ok := zoneAt(r.Game, p); ok {
+				out.Zone = &intelZone{ID: z.ID, Name: z.Name}
 			}
 		}
 		c, err := card(ctx, r.PibID)
@@ -127,4 +124,15 @@ func intel(f *feed.Service, t *turf.Service, card func(context.Context, int64) (
 		}
 		return out, nil
 	}
+}
+
+// zoneAt is the zone a run's latest report stands in; ok false on a map of no zone.
+func zoneAt(g carts.Game, p feed.Progress) (gen3.Zone, bool) {
+	id, ok := gen3.ZoneOf(gen3.Game(g), int8(p.MapGroup), int8(p.MapNum))
+	for _, z := range gen3.Zones {
+		if ok && z.ID == id {
+			return z, true
+		}
+	}
+	return gen3.Zone{}, false
 }

@@ -596,6 +596,11 @@ func (c *console) watchGame() {
 		if !ok {
 			continue
 		}
+		if b, ok := gen3.ReadBattle(c.cart.Game, c.peek); ok {
+			s.Battle = b
+		} else if have {
+			s.Battle = last.Battle // mid-turn or the transition: the last choosing point's
+		}
 		var ev []gen3.Event
 		if have {
 			ev = gen3.Diff(last, s)
@@ -603,9 +608,10 @@ func (c *console) watchGame() {
 		if blackedOut(ev) {
 			go c.replay() // the ring holds the battle's last seconds: ask before it rolls on
 		}
+		prevBattle := last.Battle
 		last, have = s, true
 		mine = c.turfWeather(s, c.f.looksNow(), mine)
-		if len(ev) > 0 || time.Since(reported) >= progressEvery {
+		if len(ev) > 0 || !last.Battle.Equal(prevBattle) || time.Since(reported) >= progressEvery { // a battle change: advice at once
 			c.f.OnProgress(c.cart.RunID, s, ev, c.active())
 			reported = time.Now()
 		}

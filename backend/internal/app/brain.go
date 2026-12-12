@@ -173,7 +173,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		slog.Error("spy targets at start", "err", err)
 	}
 	go turfSvc.Loop(ctx)
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), whatNow(guideSvc, runsSvc.ByID, hub.Send), give)
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), whatNow(guideSvc, runsSvc.ByID, hub.Send),
+		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), give)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	go chatSvc.Loop(ctx)
@@ -312,6 +313,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		me: pibs.Handlers{
 			S:     pibsSvc,
 			PibOf: pibOf,
+			OnAdvice: func(pib int64, on bool) {
+				if !on { // mid-battle: the panel goes now
+					hub.Send(pib, battleOff)
+				}
+			},
 			ValidateSprite: func(ctx context.Context, pib int64, sprite string) error {
 				if sprite == "" {
 					return nil
@@ -390,10 +396,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 // recorder stores progress and pays turf points off the consoles' path: a game never waits on
 // Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
 // its events are lost). Earnings are toasted to the Pib's play sockets; the Score and the Pokédex
-// take it; then marks has the report (stains, footprints), What now? the step, and give, in its own goroutine (it waits
+// take it; then marks has the report (stains, footprints), What now? the step, battle advice the battle, and give, in its own goroutine (it waits
 // on the worker), delivers the run's Pib's claimed gifts.
 func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, notify func(pib int64, text string),
-	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow func(context.Context, int64, gen3.Snapshot), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
+	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow, advise func(context.Context, int64, gen3.Snapshot), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		run    int64
 		snap   gen3.Snapshot
@@ -426,6 +432,7 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.S
 				}
 				marks(wctx, u.run, u.snap, u.events, u.active)
 				whatNow(wctx, u.run, u.snap)
+				advise(wctx, u.run, u.snap)
 				cancel()
 				go give(u.run)
 			}

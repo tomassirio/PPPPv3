@@ -3,6 +3,10 @@
 
 export type WhatNow = { t: 'whatnow'; step: string; text: string; stuck: boolean };
 export type Mode = 'rookie' | 'experienced' | 'nuzlocke';
+/** Battle advice (a Rookie's, /ws/live): mult 0 to 4, -1 for a move without power. */
+export type Hit = { move: string; foe: string; type: string; mult: number; label: string; best?: boolean };
+export type Foe = { name: string; types: string[] };
+export type Advice = { t: 'battle'; on: boolean; foes?: Foe[]; mons?: { name: string; moves: Hit[] }[]; double?: boolean; catch?: string };
 export type Pib = {
 	id: number;
 	email: string;
@@ -18,6 +22,8 @@ export type Pib = {
 	emailAlerts: boolean;
 	/** Rookie mode: '' until picked on /mode. */
 	mode: Mode | '';
+	/** Battle advice for a Rookie; on by default. */
+	advice: boolean;
 };
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; picture?: string; createdAt: string };
@@ -486,6 +492,7 @@ export const people = () => api<Person[]>('GET', '/api/v1/people');
 export const setHandle = (handle: string) => api<Pib>('PUT', '/api/v1/me/handle', { handle });
 export const setSprite = (sprite: string) => api<Pib>('PUT', '/api/v1/me/sprite', { sprite });
 export const setMode = (mode: Mode) => api<Pib>('PUT', '/api/v1/me/mode', { mode });
+export const setAdvice = (on: boolean) => api<Pib>('PUT', '/api/v1/me/advice', { on });
 export const mutePib = (pib: number, length: '10m' | '1h' | '24h' | '0') => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mute`, { for: length });
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
 export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>

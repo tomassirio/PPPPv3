@@ -72,6 +72,7 @@ type Snapshot struct {
 	Held        [52]byte  // bit n-1 = national dex n is in the party or a PC box (eggs excluded)
 	Shinies     []uint32  // personalities of the shiny Pokémon in the party and PC boxes (eggs excluded)
 	Contest     int       // contest ribbons over the party and PC boxes
+	Battle      Battle    // the worker's ReadBattle, not Read's: the battle on screen
 }
 
 const (

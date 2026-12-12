@@ -3,7 +3,7 @@ package gen3
 import "slices"
 
 type Event struct {
-	// badge, catch, catch_any, trainer, blackout, level, faint, map; for the Score: seen, evolve,
+	// badge, catch, catch_any, trainer, blackout, level, faint, map, battle; for the Score: seen, evolve,
 	// hatch, shiny, e4, champion, ribbon, tower, frontier, base, berry
 	Kind string         `json:"kind"`
 	Data map[string]any `json:"data"`

@@ -7,6 +7,7 @@
 	import HandleForm from '#lib/HandleForm.svelte';
 	import GoDark from '#lib/GoDark.svelte';
 	import { me } from '#lib/mode.svelte.ts';
+	import { modes } from '#lib/modes.ts';
 	import {
 		BUTTON_LABELS,
 		BUTTON_ORDER,
@@ -181,14 +182,13 @@
 			{#if pib}
 				<section class="panel mode">
 					<h2>Play mode</h2>
-					<label class="check">
-						<input type="radio" name="mode" checked={pib.mode === 'rookie'} onchange={() => pickMode('rookie')} />
-						Rookie: What now? when you are stuck, and battle advice beside the screen
-					</label>
-					<label class="check">
-						<input type="radio" name="mode" checked={pib.mode === 'normal'} onchange={() => pickMode('normal')} />
-						Normal: just the game, help in the menu
-					</label>
+					{#each modes as m (m.id)}
+						<label class="check">
+							<input type="radio" name="mode" checked={pib.mode === m.id} onchange={() => pickMode(m.id)} />
+							{m.name}
+						</label>
+					{/each}
+					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.text ?? ''}</p>
 				</section>
 				<section class="panel alerts">
 					<h2>Alerts</h2>

@@ -35,7 +35,7 @@ type Pib struct {
 	Handle      string     `json:"handle"`               // for @mentions and name tags; unique, case-blind
 	MutedUntil  *time.Time `json:"mutedUntil,omitempty"` // an admin's mute: no chat lines, no notes
 	EmailAlerts bool       `json:"emailAlerts"`          // a digest of unread alerts by email (Settings)
-	Mode        string     `json:"mode"`                 // "rookie" or "normal"; "" until picked on /mode
+	Mode        string     `json:"mode"`                 // "rookie", "experienced" or "nuzlocke"; "" until picked on /mode
 }
 
 // Muted says whether the Pib may not send lines or leave notes at now.
@@ -53,7 +53,7 @@ var (
 	ErrNotFound    = errors.New("pib not found")
 	ErrBadHandle   = errors.New("a handle is 2 to 16 letters, digits or _")
 	ErrHandleTaken = errors.New("that handle is taken")
-	ErrBadMode     = errors.New("a mode is rookie or normal")
+	ErrBadMode     = errors.New("a mode is rookie, experienced or nuzlocke")
 )
 
 type Service struct{ db *pgxpool.Pool }
@@ -208,9 +208,9 @@ func (s *Service) Seen(ctx context.Context, id int64) error {
 	return err
 }
 
-// SetMode sets the Pib's play mode: rookie or normal.
+// SetMode sets the Pib's play mode. Nuzlocke is the Ultra Super Omega Archi Big-D Never Taxi Trainer.
 func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, error) {
-	if mode != "rookie" && mode != "normal" {
+	if mode != "rookie" && mode != "experienced" && mode != "nuzlocke" {
 		return Pib{}, ErrBadMode
 	}
 	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1 RETURNING "+cols, id, mode))

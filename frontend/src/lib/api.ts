@@ -1,7 +1,7 @@
 // Every call to the brain, by name. No URL is written anywhere else in the frontend (the brain's
 // own table is backend/internal/app/routes.go).
 
-export type Mode = 'rookie' | 'normal';
+export type Mode = 'rookie' | 'experienced' | 'nuzlocke';
 export type Pib = {
 	id: number;
 	email: string;

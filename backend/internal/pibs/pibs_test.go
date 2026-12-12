@@ -195,7 +195,7 @@ func TestMode(t *testing.T) {
 	if a.Mode != "" {
 		t.Fatalf("new pib mode = %q", a.Mode)
 	}
-	for _, m := range []string{"rookie", "normal"} {
+	for _, m := range []string{"rookie", "nuzlocke", "experienced"} {
 		p, err := s.SetMode(ctx, a.ID, m)
 		if err != nil || p.Mode != m {
 			t.Fatalf("set %s = %q %v", m, p.Mode, err)
@@ -207,7 +207,7 @@ func TestMode(t *testing.T) {
 	if _, err := s.SetMode(ctx, 999, "rookie"); !errors.Is(err, pibs.ErrNotFound) {
 		t.Fatalf("unknown pib: %v", err)
 	}
-	if p, _ := s.ByID(ctx, a.ID); p.Mode != "normal" {
+	if p, _ := s.ByID(ctx, a.ID); p.Mode != "experienced" {
 		t.Fatalf("stored = %q", p.Mode)
 	}
 }

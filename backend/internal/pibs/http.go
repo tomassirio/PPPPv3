@@ -136,7 +136,7 @@ func (h Handlers) SetSprite(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, p)
 }
 
-// SetMode takes {"mode": "rookie"} or {"mode": "normal"}: 400 for anything else.
+// SetMode takes {"mode": "rookie"}, "experienced" or "nuzlocke": 400 for anything else.
 func (h Handlers) SetMode(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Mode string `json:"mode"`

@@ -3,14 +3,11 @@
 	import * as brain from '#lib/api.ts';
 	import type { Mode } from '#lib/api.ts';
 	import { me } from '#lib/mode.svelte.ts';
+	import { modes } from '#lib/modes.ts';
 
 	// Right after the side pick (canvas ModePickDesk). No run yet: the side comes first.
 	brain.run().then((r) => void (r || goto('/start', { replaceState: true })), () => {});
 
-	const modes: { id: Mode; name: string; text: string }[] = [
-		{ id: 'rookie', name: 'Rookie', text: 'What now? shows up when you are stuck, and battle advice beside the screen.' },
-		{ id: 'normal', name: 'Normal', text: 'Just the game. What now? and advice are in the menu if you want them.' }
-	];
 	let picked = $state<Mode>();
 	let error = $state('');
 
@@ -37,7 +34,7 @@
 		{/each}
 	</div>
 	<button class="primary pill" disabled={!picked} onclick={go}>
-		{picked === 'rookie' ? 'Start as a Rookie' : picked === 'normal' ? 'Start as Normal' : 'Pick one'}
+		{modes.find((m) => m.id === picked)?.start ?? 'Pick one'}
 	</button>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	<p class="muted small">Change any time in Settings</p>
@@ -60,7 +57,7 @@
 	}
 	.modes {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 18rem));
+		grid-template-columns: repeat(3, minmax(0, 18rem));
 		gap: 1rem;
 	}
 	.mode {
@@ -77,7 +74,7 @@
 	.small {
 		font-size: 0.85rem;
 	}
-	@media (max-width: 600px) {
+	@media (max-width: 900px) {
 		.modes {
 			grid-template-columns: minmax(0, 1fr);
 		}

@@ -15,8 +15,11 @@
 
 <svg class="help-marks" viewBox="0 0 {X} {Y}" aria-hidden="true">
 	{#each marks as m (m.key)}
-		{@const [x, y] = m.points[0]}
+		{@const [x, y] = m.points[m.points.length - 1]}
 		{@const left = x > 0.7}
+		{@const w = m.from.handle.length * 3.3 + 6}
+		{@const tx = x * X + (left ? -6 - w : 6)}
+		{@const ty = y * Y + (y < 0.1 ? 4 : -13)}
 		<g class="mark" data-side={m.from.side} style:color={inkOf(m.from)} onanimationend={(e) => e.target === e.currentTarget && done(m.key)}>
 			{#if m.kind === 'tap'}
 				<circle class="ring" cx={x * X} cy={y * Y} r="11" />
@@ -25,7 +28,9 @@
 				<polyline class="under" points={line(m)} />
 				<polyline class="stroke" points={line(m)} />
 			{/if}
-			<text x={x * X + (left ? -9 : 9)} y={y * Y + (y < 0.12 ? 15 : -8)} text-anchor={left ? 'end' : 'start'}>{m.from.handle}</text>
+			<!-- The helper's name: a small tag in their tone where the mark ends. -->
+			<rect class="tag" x={tx} y={ty} width={w} height="9" rx="4.5" />
+			<text x={tx + w / 2} y={ty + 6.4} text-anchor="middle">{m.from.handle}</text>
 		</g>
 	{/each}
 </svg>
@@ -55,8 +60,9 @@
 	.ring {
 		fill: none;
 		stroke: currentColor;
-		stroke-width: 2.5;
-		filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9));
+		stroke-width: 2;
+		stroke-opacity: 0.7;
+		filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.5));
 		transform-box: fill-box;
 		transform-origin: center;
 		animation: help-ring 1s ease-out 3 forwards;
@@ -73,7 +79,8 @@
 	}
 	.dot {
 		fill: currentColor;
-		stroke: rgb(0 0 0 / 0.8);
+		fill-opacity: 0.8;
+		stroke: rgb(0 0 0 / 0.4);
 		stroke-width: 1;
 	}
 	.under,
@@ -83,20 +90,22 @@
 		stroke-linejoin: round;
 	}
 	.under {
-		stroke: rgb(0 0 0 / 0.7);
-		stroke-width: 5.5;
+		stroke: rgb(0 0 0 / 0.2);
+		stroke-width: 4.5;
 	}
+	/* Translucent: the game stays readable under a mark. */
 	.stroke {
 		stroke: currentColor;
-		stroke-width: 3;
+		stroke-opacity: 0.55;
+		stroke-width: 2.5;
+	}
+	.tag {
+		fill: currentColor;
+		fill-opacity: 0.8;
 	}
 	text {
-		font: 700 9px var(--font-body);
-		fill: currentColor;
-		stroke: rgb(0 0 0 / 0.85);
-		stroke-width: 2.5px;
-		stroke-linejoin: round;
-		paint-order: stroke;
+		font: 700 5.5px var(--font-body);
+		fill: rgb(0 0 0 / 0.8);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.ring {

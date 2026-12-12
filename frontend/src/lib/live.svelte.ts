@@ -1,7 +1,7 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, type Advice, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type WhatNow } from './api.ts';
+import { alerts, liveSocket, type Advice, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type WhatNow } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { mergeGround } from './ground.ts';
@@ -33,6 +33,11 @@ class Live {
 	whatNow = $state<WhatNow | null>(null);
 	/** A Rookie's battle advice, while a battle is on. */
 	battle = $state<Advice | null>(null);
+	/** Help me: your side's open requests, pib to when each ends; one leaves at its end by itself. */
+	help = $state<Record<number, string>>({});
+	#helpEnds = new Map<number, ReturnType<typeof setTimeout>>();
+	/** Help me: teammates' marks on your screen, each until its fade ends (whoever shows it calls unmark). */
+	marks = $state<ShownMark[]>([]);
 	#ws: WebSocket | undefined;
 	#on = false;
 	#wait = 1000;
@@ -63,6 +68,10 @@ class Live {
 		this.whatNow = null;
 		this.battle = null;
 		this.bubbles = [];
+		for (const t of this.#helpEnds.values()) clearTimeout(t);
+		this.#helpEnds.clear();
+		this.help = {};
+		this.marks = [];
 	}
 
 	/** Puts a bubble on screen (alerts, titles and firsts come by themselves; /play adds its toasts and chat lines). */
@@ -72,6 +81,19 @@ class Live {
 
 	drop(key: number) {
 		this.bubbles = this.bubbles.filter((b) => b.key !== key);
+	}
+
+	/** Sets pib's request open until then, or closed (null, or a time gone). */
+	asking(pib: number, until: string | null) {
+		clearTimeout(this.#helpEnds.get(pib));
+		const left = until ? Date.parse(until) - Date.now() : 0;
+		const { [pib]: _, ...rest } = this.help;
+		this.help = left > 0 ? { ...rest, [pib]: until! } : rest;
+		if (left > 0) this.#helpEnds.set(pib, setTimeout(() => this.asking(pib, null), left));
+	}
+
+	unmark(key: number) {
+		this.marks = this.marks.filter((m) => m.key !== key);
 	}
 
 	#open() {
@@ -121,6 +143,11 @@ class Live {
 				this.whatNow = m as WhatNow;
 			} else if (m?.t === 'battle') {
 				this.battle = m.on ? (m as Advice) : null;
+			} else if (m?.t === 'help') {
+				this.asking(m.pib, m.open ? m.until : null);
+			} else if (m?.t === 'mark') {
+				// ponytail: at most 60 on screen; a hidden tab runs no fades, so the oldest go first.
+				this.marks = [...this.marks, { kind: m.kind, points: m.points, from: m.from, key: ++this.#key }].slice(-60);
 			} else if (m?.t === 'link') {
 				this.linkTick++;
 			} else if (m?.t === 'invasion' && m.invasion) {

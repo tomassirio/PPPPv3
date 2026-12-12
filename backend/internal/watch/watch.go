@@ -39,6 +39,7 @@ type Service struct {
 	Announce func(ctx context.Context, side runs.Side, pib int64, text string) error // a system line on side's team chat
 	Playing  func(pib int64) bool                                                    // the Pib's player has their console open (fleet.Playing)
 	Intel    func(ctx context.Context, r runs.Run) (any, error)                      // party, location, today's activity
+	Help     func(ctx context.Context, pibs []int64) (map[int64]time.Time, error)    // when each open help request ends (help.OpenMany)
 }
 
 func New(db *pgxpool.Pool, rdb *redis.Client, r *runs.Service, p *pibs.Service) *Service {
@@ -163,6 +164,7 @@ type Tile struct {
 	Online   bool       `json:"online"`   // their player has the console open: the stream is live
 	LastSeen *time.Time `json:"lastSeen"` // when the last frame was kept; null: none yet
 	Spy      bool       `json:"spy"`      // today's spy target
+	Help     *time.Time `json:"help"`     // a teammate's open help request: when it ends; null: none (never the spy target's)
 }
 
 // Wall is me's teammates (me left out) by id, then their side's spy target of the day, if any.
@@ -188,6 +190,10 @@ func (s *Service) Wall(ctx context.Context, me int64) ([]Tile, error) {
 	if spy {
 		ids = append(ids, t)
 	}
+	asks, err := s.Help(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("wall: %w", err)
+	}
 	out := make([]Tile, 0, len(ids))
 	for _, id := range ids {
 		p, err := s.pibs.ByID(ctx, id)
@@ -199,6 +205,9 @@ func (s *Service) Wall(ctx context.Context, me int64) ([]Tile, error) {
 			return nil, fmt.Errorf("wall: %w", err)
 		}
 		tile := Tile{Pib: id, Handle: p.Handle, Side: r.Side, Game: r.Game, Online: s.Playing(id), Spy: spy && id == t}
+		if until, ok := asks[id]; ok && !tile.Spy {
+			tile.Help = &until
+		}
 		if at, err := s.rdb.HGet(ctx, stillKey(id), "at").Int64(); err == nil {
 			seen := time.UnixMilli(at)
 			tile.LastSeen = &seen

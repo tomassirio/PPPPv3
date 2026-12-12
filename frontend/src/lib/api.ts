@@ -278,7 +278,7 @@ export class WaitError extends Error {
 }
 /** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain, an achievement
  * (ref "<pib>:<id>"). Also pushed live as {t: 'alert', ...}. */
-export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement'; text: string; ref: string; at: string; read: boolean };
+export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement' | 'help'; text: string; ref: string; at: string; read: boolean };
 export type Alerts = { alerts: Alert[]; unread: number };
 /** The daily report (4c): the latest tick as you read it. A zone's share is Magma's (0–1). */
 export type ReportZone = { id: string; name: string; share: number };
@@ -540,7 +540,7 @@ export const footprints = () => api<Record<string, string>>('GET', '/api/v1/foot
 export const goDark = () => api<{ until: string }>('POST', '/api/v1/me/dark');
 
 /** A screen on /watch: a teammate, or today's spy target (spy). Online: their player has it open. */
-export type WatchTile = { pib: number; handle: string; side: Side; game: Game; online: boolean; lastSeen: string | null; spy: boolean };
+export type WatchTile = { pib: number; handle: string; side: Side; game: Game; online: boolean; lastSeen: string | null; spy: boolean; help: string | null };
 /** A watched Pib's side panel: party, the zone they stand in, and since the latest tick. */
 export type Intel = {
 	progress: Progress | null;
@@ -560,6 +560,20 @@ export const watchLast = (pib: number, n = 0) => `/api/v1/watch/${pib}/last.png?
 /** A read-only stream: binary 'V' frames as /ws/play sends them, nothing else. Closes 4404 when
  * nobody plays that console, 4403 when the tick picks another spy target. */
 export const watchSocket = (pib: number) => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/watch/${pib}`);
+
+/** A Rookie's open request for help (Help me): it ends at until, or when they tap Done. */
+export type HelpRequest = { pib: number; handle: string; side: Side; zone: string; until: string };
+/** A mark on a Rookie's screen: points 0–1 across and down; a tap has one, a line 2 to 64. */
+export type Mark = { kind: 'tap' | 'line'; points: [number, number][] };
+/** A mark as it is shown: who made it, and a key unique in the tab. */
+export type ShownMark = Mark & { key: number; from: { pib: number; handle: string; side: Side } };
+/** Your open request, or null. */
+export const myHelp = () => api<HelpRequest | null>('GET', '/api/v1/help');
+/** 403 not a Rookie; 409 no run, or a WaitError with when you may ask again. */
+export const askHelp = () => api<HelpRequest>('POST', '/api/v1/help');
+export const doneHelp = () => api<void>('DELETE', '/api/v1/help');
+/** A tap or line on pib's screen while they ask: 403, 404 (not asking), 429. */
+export const sendMark = (pib: number, m: Mark) => api<void>('POST', `/api/v1/help/${pib}/marks`, m);
 
 // Cable Club (2–4 player cross-pod GBA link) and Dark Souls-style overworld invasions
 export type LinkKind = 'trade' | 'battle' | 'multi' | 'mix';

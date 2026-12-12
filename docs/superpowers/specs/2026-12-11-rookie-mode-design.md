@@ -27,6 +27,28 @@ battle advice (later specs) read it; this spec only stores it and lets the Pib c
 - **For now** the mode changes nothing else. No buddy offer, no suggestion from v2 data: how the
   pick is suggested is decided later and slots into `/mode`.
 
+## Rates (decided 2026-12-12)
+
+Each mode multiplies what a Pib earns, at the moment it is earned (a later step down does not
+rewrite old rows):
+
+| Mode | Rate |
+|---|---|
+| Rookie | ×0.75 |
+| Experienced, and no mode yet | ×1.0 |
+| Nuzlocke (Never Taxi) | ×1.6 |
+
+- **Turf points:** the rate joins the existing multiplier (home ground × side handicap) on every
+  `turf_points` row, so it shows in the stored `multiplier`. Caps stay on `base`, unchanged.
+- **Points** (`trainer_points`): stored `points = round(base × rate)`, at least 1. Caps (repeat
+  catches, berries, Emerald's Tower and Frontier) count the unscaled value, a new `base` column, so
+  a rate never changes how many awards a cap allows. ponytail: 1-point awards round to 1 for Rookies
+  and 2 for Never Taxi; fine while awards are mostly 5 and up.
+- **Trainer Score:** never. It measures the run (0–1000, capped); a Rookie Champion reads as one.
+- **Shown:** each mode's rate on its `/mode` card and in Settings ("×0.75 points").
+- Rookie is the lowest rate on purpose: stepping down to Rookie never pays; Rookies get help and
+  gifts instead.
+
 ## Backend
 
 - Migration `0023_pib_mode.sql`: `ALTER TABLE pibs ADD COLUMN IF NOT EXISTS mode text CHECK (mode IN ('rookie', 'experienced', 'nuzlocke'));`
@@ -60,6 +82,5 @@ battle advice (later specs) read it; this spec only stores it and lets the Pib c
 
 - **Nuzlocke rules:** how the game enforces them: one catch per area, fainted is gone. Fly is
   allowed, and legendaries and mythicals may always be caught.
-- **Points by mode:** Rookies, Experienced and Nuzlocke earn differently.
 - **Gifts to Rookies:** teammates give their side's Rookies gifts that make them stronger, so a
   side gains from strong Rookies who keep playing.

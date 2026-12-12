@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	// Other Pibs on your map, over the game in GBA pixels (social spec, "Ghosts"): their game's player
 	// sprite, translucent, a name tag above; pinned to the edge with an arrow when off screen. Placed in
 	// percentages of the 240x160 screen and sized with cqw: nothing is measured in JS.
@@ -73,9 +74,9 @@
 						style:background-position="{(s.frame / 8) * 100}% 0"
 					></span>
 					{#if oninvade}
-						<button type="button" class="tag clickable" title="Invade {s.g.handle}" onclick={() => oninvade(s.g)}>{s.g.handle}</button>
+						<button type="button" class="tag clickable" title="Invade {s.g.handle}" onclick={() => oninvade(s.g)} style:color={inkOf(s.g)}>{s.g.handle}</button>
 					{:else}
-						<span class="tag">{s.g.handle}</span>
+						<span class="tag" style:color={inkOf(s.g)}>{s.g.handle}</span>
 					{/if}
 				</div>
 			{/if}
@@ -85,7 +86,7 @@
 		{#if !s.spot.on}
 			<div class="pin" data-side={s.g.side} style:left={left(s.spot.x)} style:top={top(s.spot.y)}>
 				<span class="arrow" style:rotate="{s.spot.angle}deg"></span>
-				<span class="tag">{s.g.handle}</span>
+				<span class="tag" style:color={inkOf(s.g)}>{s.g.handle}</span>
 			</div>
 		{/if}
 	{/each}

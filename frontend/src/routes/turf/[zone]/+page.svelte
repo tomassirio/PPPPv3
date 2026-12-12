@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	import { page } from '$app/state';
 	import Badge from '#lib/Badge.svelte';
 	import * as brain from '#lib/api.ts';
@@ -133,7 +134,7 @@
 				<h2>Top this week</h2>
 				{#each detail.top as t (t.pib)}
 					<div class="top">
-						<span class="who ink" data-side={t.side}>{t.name}</span>
+						<span class="who ink" data-side={t.side} style:color={inkOf(t)}>{t.name}</span>
 						<span class="track"><span data-side={t.side} style:width="{(t.points / best) * 100}%"></span></span>
 						<span class="num">{t.points.toFixed(1)}</span>
 					</div>
@@ -147,7 +148,7 @@
 				{#each feed as e (e.id)}
 					<div class="log">
 						<span class="num muted">{time(e.at)}</span>
-						<span><b class="ink" data-side={e.side}>{e.name}</b> {said(e.source)}</span>
+						<span><b class="ink" data-side={e.side} style:color={inkOf(e)}>{e.name}</b> {said(e.source)}</span>
 						<span class="ink" data-side={e.side}>+{e.points.toFixed(1)}</span>
 					</div>
 				{:else}

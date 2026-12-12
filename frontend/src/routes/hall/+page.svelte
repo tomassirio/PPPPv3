@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	// The Hall of Fame (4e): closed seasons, Grand Champions, server firsts and each record's holder,
 	// newest first. Ceremonial: side colours, the pixel font for headings, gold for firsts.
 	import * as brain from '#lib/api.ts';
@@ -16,7 +17,7 @@
 <svelte:head><title>Hall of Fame · PPPPv3</title></svelte:head>
 
 {#snippet who(w: { pib: number; name: string; side: brain.Side | '' })}
-	<a class="who" href="/trainer/{w.pib}" data-side={w.side || undefined}><i aria-hidden="true"></i>{w.name}</a>
+	<a class="who" href="/trainer/{w.pib}" data-side={w.side || undefined}><i aria-hidden="true"></i><span style:color={inkOf(w)}>{w.name}</span></a>
 {/snippet}
 
 <main>

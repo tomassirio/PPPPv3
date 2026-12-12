@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	// Team watch (spec 2026-12-10-team-watch), the Team page's Watch tab (/watch leads here). Three
 	// columns and no page scroll (only the chat's lines scroll): the spotlight (one Pib's screen as
 	// big as the column allows, their party, where they are and what they did since the tick), then
@@ -83,7 +84,7 @@
 
 {#snippet tag(t: brain.WatchTile)}
 	<i class="dot" class:on={t.online} aria-hidden="true"></i>
-	<b class="ink" data-side={t.side}>{t.handle}</b>
+	<b class="ink" data-side={t.side} style:color={inkOf(t)}>{t.handle}</b>
 	{#if t.spy}{@render badge()}{/if}
 {/snippet}
 
@@ -209,7 +210,7 @@
 										<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />
 									</button>
 									{#if t.spy}<span class="corner">{@render badge()}</span>{/if}
-									<span class="over"><i class="dot" class:on={t.online} aria-hidden="true"></i><b class="ink" data-side={t.side}>{t.handle}</b><small>{t.spy ? 'Spy target' : gameName[t.game]}</small></span>
+									<span class="over"><i class="dot" class:on={t.online} aria-hidden="true"></i><b class="ink" data-side={t.side} style:color={inkOf(t)}>{t.handle}</b><small>{t.spy ? 'Spy target' : gameName[t.game]}</small></span>
 								</li>
 							{/each}
 						</ul>

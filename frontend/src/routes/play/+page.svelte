@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import Avatar from '#lib/Avatar.svelte';
 	import Badge from '#lib/Badge.svelte';
@@ -716,7 +717,7 @@
 				<span class="grow"></span>
 				{#if live.here && live.here.pibs.length > 0}
 					<span class="faces" aria-hidden="true">
-						{#each live.here.pibs.slice(0, 3) as g (g.pib)}<span class="face" data-side={g.side}>{initials(g.handle)}</span>{/each}
+						{#each live.here.pibs.slice(0, 3) as g (g.pib)}<span class="face" data-side={g.side} style:color={inkOf(g)}>{initials(g.handle)}</span>{/each}
 					</span>
 					<span class="info-dim">{live.here.pibs.length} nearby</span>
 				{/if}
@@ -766,7 +767,7 @@
 				{/if}
 				{#if lastLine}
 					<button type="button" class="s-row" onclick={openChat}>
-						<span class="s-text"><b class="ink" data-side={lastLine.from.side}>{lastLine.from.handle}:</b> {lastLine.text}</span>
+						<span class="s-text"><b class="ink" data-side={lastLine.from.side} style:color={inkOf(lastLine.from)}>{lastLine.from.handle}:</b> {lastLine.text}</span>
 					</button>
 				{/if}
 			</div>
@@ -968,7 +969,7 @@
 						<span class="s-avatar"><Avatar name={row.name} picture={row.picture} /></span>
 						<div class="s-info">
 							<div class="s-name-row">
-								<b class="s-name">{row.name}</b>
+								<b class="s-name" style:color={inkOf(row)}>{row.name}</b>
 								{#if isMe}<span class="you-pill">You</span>{/if}
 							</div>
 							<span class="s-where">

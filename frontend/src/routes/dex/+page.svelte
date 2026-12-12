@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	// The Pibs' Pokédex: one for the server. Tabs Hoenn (default) and National, chips and a search,
 	// jump links by fifty, a dense grid of sprite-only tiles (one label rule: caught, the sprite with the
 	// first catcher's side; seen, its silhouette; unknown, the number; the number on hover or focus,
@@ -73,7 +74,7 @@
 <svelte:head><title>Pibs' Pokédex · PPPPv3</title></svelte:head>
 
 {#snippet who(w: DexWho)}
-	<a class="who" href="/trainer/{w.pib}" data-side={w.side}>{sideWord[w.side]} {w.name}</a>
+	<a class="who" href="/trainer/{w.pib}" data-side={w.side}>{sideWord[w.side]} <span style:color={inkOf(w)}>{w.name}</span></a>
 	<small class="muted">{when(w.at, now)}</small>
 {/snippet}
 
@@ -210,7 +211,7 @@
 				<h2>Most first catches</h2>
 				<ol>
 					{#each data?.leaders ?? [] as l (l.pib)}
-						<li data-side={l.side}><a href="/trainer/{l.pib}">{sideWord[l.side]} {l.name}</a><b class="num">{l.firsts}</b></li>
+						<li data-side={l.side}><a href="/trainer/{l.pib}">{sideWord[l.side]} <span style:color={inkOf(l)}>{l.name}</span></a><b class="num">{l.firsts}</b></li>
 					{:else}
 						<li class="muted">No first catches yet.</li>
 					{/each}

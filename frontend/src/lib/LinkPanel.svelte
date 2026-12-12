@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	import { onMount } from 'svelte';
 	import * as brain from '#lib/api.ts';
 	import type { Ghost, Invasion, LinkKind, LinkState } from '#lib/api.ts';
@@ -131,7 +132,7 @@
 				{#each data.session.members as m (m.pib)}
 					<li data-side={m.side}>
 						<span class="slot-num">P{m.slot + 1}</span>
-						<b>{m.handle || `Pib #${m.pib}`}</b>
+						<b style:color={inkOf(m)}>{m.handle || `Pib #${m.pib}`}</b>
 						<span class="role">{m.slot === 0 ? 'Master' : 'Slave'}</span>
 					</li>
 				{/each}
@@ -159,7 +160,7 @@
 				{#each data.room.members as m (m.pib)}
 					<li data-side={m.side}>
 						<span class="slot-num">P{m.slot + 1}</span>
-						<b>{m.handle || `Pib #${m.pib}`}</b>
+						<b style:color={inkOf(m)}>{m.handle || `Pib #${m.pib}`}</b>
 						<span class="role">{m.slot === 0 ? 'Host (Master)' : 'Ready'}</span>
 					</li>
 				{/each}
@@ -219,7 +220,7 @@
 				{#each nearby as g (g.pib)}
 					<li>
 						<div>
-							<b data-side={g.side}>{g.handle}</b>
+							<b data-side={g.side} style:color={inkOf(g)}>{g.handle}</b>
 							<span class="muted">· ({g.x}, {g.y})</span>
 						</div>
 						<button type="button" class="pill danger" disabled={busy || !canInvade} onclick={() => triggerInvade(g)}>

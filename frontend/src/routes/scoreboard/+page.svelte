@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { inkOf } from '#lib/tones.svelte.ts';
 	// The scoreboard (canvas SlateScoreDesk, SlateScorePhone): Trainer Score ranks, points this week
 	// show small and the sort can rank by them. Desktop: a half-height podium, then the table; phones:
 	// the compact list with your row pinned to the bottom.
@@ -36,7 +37,7 @@
 {#snippet who(r: brain.ScoreRow, mine: boolean)}
 	<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 	<span class="who">
-		<span class="name-line"><a href="/trainer/{r.pib}"><b>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}</span>
+		<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}</span>
 		<small class="title-line">{r.title} · {r.grade}</small>
 		<small class="where" class:away={!r.where.online}>{whereLine(r.where, now)}</small>
 	</span>
@@ -93,7 +94,7 @@
 			<span class="num muted rank-n">{r.rank}</span>
 			<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 			<span class="who">
-				<span class="name-line"><a href="/trainer/{r.pib}"><b>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}</span>
+				<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}</span>
 				<small>{sideName[r.side]} · set {day(r.at)}</small>
 			</span>
 			<b class="num rec-v">{recordValue(record, r.value)}</b>
@@ -149,7 +150,7 @@
 					<div class="sum-item">
 						<span class="label">TOP THIS WEEK</span>
 						<div class="sum-mover">
-							<a class="ink" data-side={topMover.side} href="/trainer/{topMover.pib}"><b>{topMover.name}</b></a>
+							<a class="ink" data-side={topMover.side} href="/trainer/{topMover.pib}"><b style:color={inkOf(topMover)}>{topMover.name}</b></a>
 							<span class="num muted">+{topMover.week}</span>
 						</div>
 					</div>

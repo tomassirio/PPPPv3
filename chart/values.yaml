@@ -44,6 +44,7 @@ brain:
     PPPP_FOOTPRINTS_PER_MAP: "300"                   # a map's newest prints kept
     PPPP_DARK_FOR: 1h                                # going dark hides a Pib's footprints this long...
     PPPP_DARK_EVERY: 24h                             # ...at most once this often
+    PPPP_WHATNOW_STUCK: 1h                           # play time on one story step before What now? opens by itself for a Rookie
   secretName: ppppv3-backend-env
   resources:
     requests: { cpu: 100m, memory: 128Mi }

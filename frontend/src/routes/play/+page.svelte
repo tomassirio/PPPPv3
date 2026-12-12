@@ -21,6 +21,10 @@
 	import { direction, earnsHere, holderChip, lead, mapShare, nearestAtRisk, sourceReason, stoodIn } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
+	import WhatNow from '#lib/WhatNow.svelte';
+	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
+	import { opensItself } from '#lib/whatnow.ts';
+	import { me } from '#lib/mode.svelte.ts';
 	import { onTile } from '#lib/ground.ts';
 	import { HoldA } from '#lib/hold.ts';
 	import NoteGlows from '#lib/NoteGlows.svelte';
@@ -563,6 +567,11 @@
 		return () => (handheld.play = null);
 	});
 
+	// A stuck Rookie gets What now? opened once per step (PPPP_WHATNOW_STUCK of play on it).
+	$effect(() => {
+		if (opensItself(me.mode, live.whatNow, guide.closed)) guide.open = true;
+	});
+
 	function hpClass(hp: number, maxHp: number): string {
 		if (!maxHp) return 'ok';
 		const pct = (hp / maxHp) * 100;
@@ -669,6 +678,9 @@
 			</div>
 
 			<div class="monitor-bar">
+				{#if me.mode === 'rookie'}
+					<button type="button" class="m-btn" class:on={guide.open} aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>? What now</button>
+				{/if}
 				<button
 					type="button"
 					class="m-btn"
@@ -718,6 +730,14 @@
 			<!-- Phones in portrait: the band between the info row and the pad. Party, Here, the newest chat
 			     line; a row that does not fit wraps out of sight, the last first (CSS, nothing measured). -->
 			<div class="strip">
+				{#if me.mode === 'rookie' || guide.open}
+					<div class="s-guide">
+						{#if me.mode === 'rookie'}
+							<button type="button" class="m-btn" class:on={guide.open} aria-label="What now?" aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>?</button>
+						{/if}
+						<WhatNow />
+					</div>
+				{/if}
 				{#if progress?.party.length}
 					<ul class="s-party" aria-label="Party">
 						{#each progress.party as mon, i (i)}
@@ -820,6 +840,7 @@
 
 	<!-- Column 2: Here + Your Run -->
 	<section class="mid-col" aria-label="Here and Your Run">
+		<WhatNow />
 		<div class="card here-card" class:off={standing?.off}>
 			<span class="label">HERE</span>
 			{#if hereZone && run}
@@ -2224,9 +2245,9 @@
 			overflow: clip; /* focus never scrolls a hidden row in */
 			container-type: size;
 		}
-		/* The first row never wraps away: too short for it whole, it hides (party 59px, a row 44px). */
+		/* The first row never wraps away: too short for it whole, it hides (59px, any row 44px). */
 		@container (height < 59px) {
-			.s-party {
+			.strip > :first-child {
 				visibility: hidden;
 			}
 		}
@@ -2238,6 +2259,14 @@
 		.strip > * {
 			width: 100%;
 			flex-shrink: 0;
+		}
+		.s-guide {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+		}
+		.s-guide > button {
+			align-self: flex-start;
 		}
 		.s-party {
 			list-style: none;

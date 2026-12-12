@@ -1,0 +1,228 @@
+# "What now?" story steps, in story order: the current step is the first whose `done` is false. Numbers are from pret/pokeruby and pret/pokeemerald (include/constants/flags.h, vars.h, data/maps/*/scripts.inc).
+- id: set-clock
+  done: {flag: {rs: 0x051, e: 0x051}}  # FLAG_SET_WALL_CLOCK
+  say: Go upstairs in your house and set the clock on the wall.
+
+- id: meet-rival
+  done: {var: {rs: [0x4050, 1], e: [0x4050, 1]}}  # rs: VAR_LITTLEROOT_STATE, e: VAR_LITTLEROOT_TOWN_STATE (1 = met rival)
+  say: Visit the house next door and go upstairs to meet {rival}, Prof. Birch's kid.
+
+- id: rescue-birch
+  done: {flag: {rs: 0x052, e: 0x052}}  # FLAG_RESCUED_BIRCH
+  say: "Walk north out of Littleroot to Route 101. Prof. Birch is being chased: open his bag, pick a Pokémon and win the battle."
+
+- id: rival-route103
+  done: {flag: {rs: 0x082, e: 0x082}}  # FLAG_DEFEATED_RIVAL_ROUTE103
+  say: Go north through Oldale Town to Route 103 and battle {rival}.
+
+- id: get-pokedex
+  done: {flag: {rs: 0x801, e: 0x861}}  # FLAG_SYS_POKEDEX_GET
+  say: Head back south to Prof. Birch's lab in Littleroot to get your Pokédex and Poké Balls.
+
+- id: reach-petalburg
+  done: {flag: {rs: 0x816, e: 0x876}}  # FLAG_VISITED_PETALBURG_CITY
+  say: From Oldale, take Route 102 west to Petalburg City.
+
+- id: wally-tutorial
+  done: {var: {rs: [0x4085, 2], e: [0x4085, 2]}}  # VAR_PETALBURG_GYM_STATE (2 = Wally tutorial done)
+  say: Visit the Petalburg Gym to meet your dad, Norman, then help Wally catch his first Pokémon.
+
+- id: reach-rustboro
+  done: {flag: {rs: 0x819, e: 0x879}}  # FLAG_VISITED_RUSTBORO_CITY
+  say: Go west from Petalburg to Route 104, then north through Petalburg Woods to Rustboro City.
+
+- id: badge-1
+  done: {flag: {rs: 0x807, e: 0x867}}  # FLAG_BADGE01_GET
+  say: "Beat Roxanne at the Rustboro Gym. Rock types: bring Water or Grass."
+
+- id: devon-goods
+  done: {flag: {rs: 0x08F, e: 0x08F}}  # FLAG_RECOVERED_DEVON_GOODS
+  say: A Team {villain} grunt stole the Devon Goods. Chase him east from Rustboro along Route 116 into Rusturf Tunnel.
+  say_e: A Team Aqua grunt stole the Devon Goods. Chase him east from Rustboro along Route 116 into Rusturf Tunnel.
+
+- id: get-pokenav
+  done: {flag: {rs: 0x0BC, e: 0x0BC}}  # FLAG_RECEIVED_POKENAV
+  say: Bring the goods back to the Devon building in Rustboro and go to the top floor to meet the president.
+
+- id: sail-to-dewford
+  done: {flag: {rs: 0x811, e: 0x871}}  # FLAG_VISITED_DEWFORD_TOWN
+  say: Go back south through Petalburg Woods to Mr. Briney's cottage on Route 104 and ask him to sail you to Dewford Town.
+
+- id: steven-letter
+  done: {flag: {rs: 0x0BD, e: 0x0BD}}  # FLAG_DELIVERED_STEVEN_LETTER
+  say: Take the letter to Steven deep inside Granite Cave, north of Dewford Town.
+
+- id: badge-2
+  done: {flag: {rs: 0x808, e: 0x868}}  # FLAG_BADGE02_GET
+  say: "Beat Brawly at the Dewford Gym. Fighting types: bring Flying or Psychic."
+
+- id: reach-slateport
+  done: {flag: {rs: 0x817, e: 0x877}}  # FLAG_VISITED_SLATEPORT_CITY
+  say: Talk to Mr. Briney in Dewford and sail to Slateport City.
+
+- id: deliver-goods
+  done: {flag: {rs: 0x095, e: 0x095}}  # FLAG_DELIVERED_DEVON_GOODS
+  say: Take the Devon Goods to Captain Stern in Slateport's Oceanic Museum, upstairs.
+
+- id: reach-mauville
+  done: {flag: {rs: 0x818, e: 0x878}}  # FLAG_VISITED_MAUVILLE_CITY
+  say: Go north from Slateport along Route 110 to Mauville City.
+
+- id: get-bike
+  done: {any: [{flag: {rs: 0x05A, e: 0x05A}}, {badges: 3}]}  # FLAG_RECEIVED_BIKE; a 3rd badge without one: move on
+  say: Get a free bike at Rydel's Cycles in Mauville City.
+
+- id: wally-mauville
+  only: e
+  done: {flag: {e: 0x0BE}}  # FLAG_DEFEATED_WALLY_MAUVILLE
+  say: Wally is waiting in front of the Mauville Gym. Talk to him and win the battle.
+
+- id: badge-3
+  done: {flag: {rs: 0x809, e: 0x869}}  # FLAG_BADGE03_GET
+  say: "Beat Wattson at the Mauville Gym. Electric types: bring Ground."
+
+- id: reach-fallarbor
+  done: {flag: {rs: 0x813, e: 0x873}}  # FLAG_VISITED_FALLARBOR_TOWN
+  say: Go north from Mauville to Route 111, west on Route 112, through the Fiery Path, then west along Route 113 to Fallarbor Town.
+
+- id: meteor-falls
+  done: {var: {rs: [0x40BF, 1], e: [0x40BF, 1]}}  # VAR_METEOR_FALLS_STATE (1 = met the villains there)
+  say: Go west on Route 114 to Meteor Falls, where Team {villain} is after Prof. Cozmo's meteorite.
+  say_e: Go west on Route 114 to Meteor Falls, where Team Magma is after Prof. Cozmo's meteorite.
+
+- id: mt-chimney
+  done: {flag: {rs: 0x08B, e: 0x08B}}  # FLAG_DEFEATED_EVIL_TEAM_MT_CHIMNEY
+  say: Go back to Route 112 and ride the cable car up Mt. Chimney. Stop Team {villain}'s leader at the summit.
+  say_e: Go back to Route 112 and ride the cable car up Mt. Chimney. Stop Maxie and Team Magma at the summit.
+
+- id: badge-4
+  done: {flag: {rs: 0x80A, e: 0x86A}}  # FLAG_BADGE04_GET
+  say: "Walk down Jagged Pass to Lavaridge Town and beat Flannery. Fire types: bring Water, Ground or Rock."
+
+- id: badge-5
+  done: {flag: {rs: 0x80B, e: 0x86B}}  # FLAG_BADGE05_GET
+  say: "Go back to Petalburg City and beat your dad, Norman. Normal types: bring Fighting."
+
+- id: hm-surf
+  done: {flag: {rs: 0x07A, e: 0x07A}}  # FLAG_RECEIVED_HM_SURF
+  say: Visit Wally's house next to the Petalburg Gym. His dad gives you HM Surf.
+
+- id: weather-institute
+  done: {var: {rs: [0x40B3, 1], e: [0x40B3, 1]}}  # VAR_WEATHER_INSTITUTE_STATE (the flag stays unset with a full party)
+  say: Surf east from Mauville along Route 118, then go north up Route 119 and drive Team {villain} out of the Weather Institute.
+  say_e: Surf east from Mauville along Route 118, then go north up Route 119 and drive Team Aqua out of the Weather Institute.
+
+- id: hm-fly
+  done: {flag: {rs: 0x06E, e: 0x06E}}  # rs: FLAG_RECEIVED_HM02, e: FLAG_RECEIVED_HM_FLY
+  say: Keep going north on Route 119. {rival} battles you by the bridge and gives you HM Fly.
+
+- id: reach-fortree
+  done: {flag: {rs: 0x81A, e: 0x87A}}  # FLAG_VISITED_FORTREE_CITY
+  say: Continue north and west on Route 119 to Fortree City.
+
+- id: devon-scope
+  done: {flag: {rs: 0x11D, e: 0x11D}}  # FLAG_RECEIVED_DEVON_SCOPE
+  say: Go east from Fortree to Route 120. Steven is on the bridge and gives you the Devon Scope to reveal hidden Kecleon.
+  say_e: Something invisible blocks the Fortree Gym. Go east to Route 120, where Steven gives you the Devon Scope, then use it on the gym door.
+
+- id: badge-6
+  done: {flag: {rs: 0x80C, e: 0x86C}}  # FLAG_BADGE06_GET
+  say: "Beat Winona at the Fortree Gym. Flying types: bring Electric, Ice or Rock."
+
+- id: reach-lilycove
+  done: {flag: {rs: 0x81B, e: 0x87B}}  # FLAG_VISITED_LILYCOVE_CITY
+  say: Go south down Route 120, then east along Route 121 to Lilycove City.
+
+- id: mt-pyre
+  done: {var: {rs: [0x40B9, 1], e: [0x40B9, 1]}}  # VAR_MT_PYRE_STATE (1 = orb stolen at the summit)
+  say: Team {villain} is heading for Mt. Pyre. Surf south from Route 122 to the mountain and climb to the summit.
+  say_e: Teams Aqua and Magma are heading for Mt. Pyre. Surf south from Route 122 to the mountain and climb to the summit.
+
+- id: magma-hideout
+  only: e
+  done: {flag: {e: 0x06F}}  # FLAG_GROUDON_AWAKENED_MAGMA_HIDEOUT
+  say: Take the Magma Emblem to Jagged Pass, below Mt. Chimney, and find Team Magma's hidden base. Stop Maxie inside.
+
+- id: slateport-harbor
+  done: {var: {rs: [0x40A0, 2], e: [0x40A0, 2]}}  # VAR_SLATEPORT_HARBOR_STATE (2 = submarine stolen)
+  say: Fly to Slateport City and go to the harbor, where Team {villain} is after Captain Stern's submarine.
+  say_e: Fly to Slateport City and go to the harbor, where Team Aqua is after Captain Stern's submarine.
+
+- id: villain-hideout
+  done: {flag: {rs: 0x070, e: 0x070}}  # rs: FLAG_EVIL_TEAM_ESCAPED_IN_SUBMARINE, e: FLAG_TEAM_AQUA_ESCAPED_IN_SUBMARINE
+  say: Team {villain}'s hideout is in the cove at the east end of Lilycove City. Surf there and fight your way to the submarine dock.
+  say_e: Team Aqua's hideout is in the cove at the east end of Lilycove City. Surf there and fight your way to the submarine dock.
+
+- id: reach-mossdeep
+  done: {flag: {rs: 0x81C, e: 0x87C}}  # FLAG_VISITED_MOSSDEEP_CITY
+  say: Surf east from Lilycove along Route 124 to Mossdeep City.
+
+- id: badge-7
+  done: {flag: {rs: 0x80D, e: 0x86D}}  # FLAG_BADGE07_GET
+  say: "Beat Tate and Liza at the Mossdeep Gym, a double battle. Psychic types: bring Dark, Ghost or Bug."
+
+- id: space-center
+  only: e
+  done: {var: {e: [0x405D, 3]}}  # VAR_MOSSDEEP_CITY_STATE (3 = Magma beaten at the Space Center)
+  say: Team Magma is raiding the Mossdeep Space Center. Go upstairs and win the double battle with Steven.
+
+- id: hm-dive
+  done: {flag: {rs: 0x07B, e: 0x07B}}  # rs: FLAG_RECEIVED_HM08, e: FLAG_RECEIVED_HM_DIVE
+  say: Visit Steven's house in Mossdeep City for HM Dive.
+
+- id: seafloor-cavern
+  done: {flag: {rs: 0x081, e: 0x081}}  # rs: FLAG_LEGEND_ESCAPED_SEAFLOOR_CAVERN, e: FLAG_KYOGRE_ESCAPED_SEAFLOOR_CAVERN
+  say: Surf to Route 128, southwest of Mossdeep, and Dive in the dark water to reach Seafloor Cavern. Stop Team {villain}'s leader at the bottom.
+  say_e: Surf to Route 128, southwest of Mossdeep, and Dive in the dark water to reach Seafloor Cavern. Stop Archie at the bottom.
+
+- id: sootopolis-steven
+  only: rs
+  done: {var: {rs: [0x405E, 2]}}  # VAR_SOOTOPOLIS_STATE (2 = Steven led you to Wallace)
+  say: Dive on Route 126, west of Mossdeep, to enter Sootopolis City from below. Find Steven there.
+
+- id: cave-of-origin
+  only: rs
+  done: {flag: {rs: 0x071}}  # FLAG_LEGENDARY_BATTLE_COMPLETED
+  say: Go into the Cave of Origin in Sootopolis and down to the bottom to face the legendary Pokémon. HM Waterfall lies on the way.
+
+- id: sootopolis-steven-e
+  only: e
+  done: {flag: {e: 0x133}}  # FLAG_STEVEN_GUIDES_TO_CAVE_OF_ORIGIN
+  say: Dive on Route 126, west of Mossdeep, to enter Sootopolis City from below. Find Steven there.
+
+- id: cave-of-origin-e
+  only: e
+  done: {flag: {e: 0x137}}  # FLAG_WALLACE_GOES_TO_SKY_PILLAR
+  say: Go into the Cave of Origin in Sootopolis and talk to Wallace inside.
+
+- id: sky-pillar
+  only: e
+  done: {var: {e: [0x40CA, 1]}}  # VAR_SKY_PILLAR_STATE (1 = Rayquaza woken)
+  say: Fly to Pacifidlog, surf to Route 131 and enter the Sky Pillar. Climb to the top on the Mach Bike and wake Rayquaza.
+
+- id: hm-waterfall
+  only: e
+  done: {flag: {e: 0x138}}  # FLAG_RECEIVED_HM_WATERFALL
+  say: Fly back to Sootopolis to watch Rayquaza calm things down, then talk to Wallace for HM Waterfall.
+
+- id: badge-8
+  done: {flag: {rs: 0x80E, e: 0x86E}}  # FLAG_BADGE08_GET
+  say: "Beat Wallace at the Sootopolis Gym. Water types: bring Electric or Grass."
+  say_e: "Beat Juan at the Sootopolis Gym. Water types: bring Electric or Grass."
+
+- id: reach-ever-grande
+  done: {flag: {rs: 0x81E, e: 0x87E}}  # FLAG_VISITED_EVER_GRANDE_CITY
+  say: Surf east from Route 128 and climb the waterfall with Waterfall to reach Ever Grande City.
+
+- id: victory-road
+  done: {flag: {rs: 0x07E, e: 0x07E}}  # FLAG_DEFEATED_WALLY_VICTORY_ROAD
+  say: Enter Victory Road north of Ever Grande City. Wally is waiting to battle you.
+
+- id: enter-league
+  done: {flag: {rs: 0x107, e: 0x107}}  # FLAG_ENTERED_ELITE_FOUR
+  say: Make it through Victory Road to the Pokémon League and show your badges to the guards.
+
+- id: champion
+  done: {flag: {rs: 0x804, e: 0x864}}  # FLAG_SYS_GAME_CLEAR
+  say: Beat the Elite Four - Sidney, Phoebe, Glacia, Drake - and then Champion Steven. Stock up on healing items first.
+  say_e: Beat the Elite Four - Sidney, Phoebe, Glacia, Drake - and then Champion Wallace. Stock up on healing items first.

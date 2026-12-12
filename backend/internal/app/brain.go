@@ -29,6 +29,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
+	"github.com/tomassirio/PPPPv3/backend/internal/guide"
 	"github.com/tomassirio/PPPPv3/backend/internal/link"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
@@ -55,6 +56,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
 	defer rdb.Close()
 
+	guideSvc, err := guide.New(rdb, cfg.WhatNowStuck)
+	if err != nil {
+		return err
+	}
 	pibsSvc := pibs.New(db)
 	if err := pibsSvc.SeedAdmins(ctx, cfg.Admins); err != nil {
 		return fmt.Errorf("seed admins: %w", err)
@@ -168,7 +173,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		slog.Error("spy targets at start", "err", err)
 	}
 	go turfSvc.Loop(ctx)
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), give)
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), whatNow(guideSvc, runsSvc.ByID, hub.Send), give)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	go chatSvc.Loop(ctx)
@@ -300,7 +305,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		}},
 		watch: watch.Handlers{S: watchSvc, PibOf: pibOf},
 		link:  link.Handlers{S: linkSvc, PibOf: pibOf},
-		live:  hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen)),
+		live:  hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last)),
 		chat:  chat.Handlers{S: chatSvc, Me: meOf},
 		me: pibs.Handlers{
 			S:     pibsSvc,
@@ -383,10 +388,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 // recorder stores progress and pays turf points off the consoles' path: a game never waits on
 // Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
 // its events are lost). Earnings are toasted to the Pib's play sockets; the Score and the Pokédex
-// take it; then marks has the report (stains, footprints), and give, in its own goroutine (it waits
+// take it; then marks has the report (stains, footprints), What now? the step, and give, in its own goroutine (it waits
 // on the worker), delivers the run's Pib's claimed gifts.
 func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, notify func(pib int64, text string),
-	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
+	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow func(context.Context, int64, gen3.Snapshot), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		run    int64
 		snap   gen3.Snapshot
@@ -418,6 +423,7 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.S
 					slog.Error("pokédex not recorded", "run", u.run, "err", err) // the next report has it again
 				}
 				marks(wctx, u.run, u.snap, u.events, u.active)
+				whatNow(wctx, u.run, u.snap)
 				cancel()
 				go give(u.run)
 			}

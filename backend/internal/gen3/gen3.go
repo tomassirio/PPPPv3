@@ -53,10 +53,12 @@ type Snapshot struct {
 	PlayMinutes uint8
 	PlaySeconds uint8
 	Party       []Mon
-	Captures    uint32 // the game's own counter: every catch, not only new species
-	TopLevel    uint8  // highest level in the party, eggs excluded
-	Trainers    []byte // bit n = trainer n beaten (flag 0x500+n)
-	Weather     uint8  // SaveBlock1's weather: the map's own, or turf weather once written
+	Captures    uint32   // the game's own counter: every catch, not only new species
+	TopLevel    uint8    // highest level in the party, eggs excluded
+	Trainers    []byte   // bit n = trainer n beaten (flag 0x500+n)
+	Flags       []byte   // SaveBlock1's flags bitfield (story flags, for What now?): bit n = flag n
+	Vars        []uint16 // SaveBlock1's vars: Vars[i] = VAR 0x4000+i
+	Weather     uint8    // SaveBlock1's weather: the map's own, or turf weather once written
 
 	GameClear   bool      // FLAG_SYS_GAME_CLEAR: entered the Hall of Fame
 	NationalDex bool      // FLAG_SYS_NATIONAL_DEX
@@ -103,7 +105,7 @@ const (
 // PC boxes (pokeruby.sym gPokemonStorage, every R/S revision; pokeemerald.sym gPokemonStoragePtr,
 // a pointer: the block moves).
 type family struct {
-	flags, stats, trainers                 int // SaveBlock1 flags and gameStats; trainer flag bytes
+	flags, flagsLen, stats, trainers       int // SaveBlock1 flags and gameStats; trainer flag bytes; flags bytes (vars, 256 u16, follow)
 	firstBadge, gameClear, nationalDex, e4 int // FLAG_BADGE01_GET, FLAG_SYS_GAME_CLEAR, FLAG_SYS_NATIONAL_DEX, FLAG_DEFEATED_ELITE_4_SIDNEY
 	keyItems, keySlots, tmhm, trees        int // SaveBlock1 bagPocket_KeyItems and its slots, bagPocket_TMHM, berryTrees
 	ownBase, tower                         int // SaveBlock1 secretBases[0].secretBaseId; SaveBlock2 record streaks
@@ -111,11 +113,11 @@ type family struct {
 }
 
 var (
-	rsFamily = family{flags: 0x1220, stats: 0x1540, trainers: 87, // 693 trainers
+	rsFamily = family{flags: 0x1220, flagsLen: 0x120, stats: 0x1540, trainers: 87, // 693 trainers
 		firstBadge: 0x807, gameClear: 0x804, nationalDex: 0x836, e4: 0x4DD,
 		keyItems: 0x5B0, keySlots: 20, tmhm: 0x640, trees: 0x1608,
 		ownBase: 0x1A08, tower: 0x560, storage: 0x020300A0} // battleTower (0xA8) + recordWinStreaks (0x4B8)
-	eFamily = family{flags: 0x1270, stats: 0x159C, trainers: 108, // MAX_TRAINERS_COUNT 864
+	eFamily = family{flags: 0x1270, flagsLen: 0x12C, stats: 0x159C, trainers: 108, // MAX_TRAINERS_COUNT 864
 		firstBadge: 0x867, gameClear: 0x864, nationalDex: 0x896, e4: 0x4FB,
 		keyItems: 0x5D8, keySlots: 30, tmhm: 0x690, trees: 0x169C,
 		ownBase: 0x1A9C, tower: 0xCF0, storage: 0x03005D94} // frontier.towerRecordWinStreaks[4][2]
@@ -166,6 +168,11 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	s.Captures = le.Uint32(b1[f.stats+4*statCaptures:]) ^ key
 	t := f.flags + trainerFlags/8
 	s.Trainers = bytes.Clone(b1[t : t+f.trainers]) // read may hand back memory it reuses
+	s.Flags = bytes.Clone(b1[f.flags : f.flags+f.flagsLen])
+	s.Vars = make([]uint16, 256)
+	for i := range s.Vars {
+		s.Vars[i] = le.Uint16(b1[f.flags+f.flagsLen+2*i:])
+	}
 	s.GameClear, s.NationalDex = flag(f.gameClear), flag(f.nationalDex)
 	for i := range 4 {
 		if flag(f.e4 + i) {

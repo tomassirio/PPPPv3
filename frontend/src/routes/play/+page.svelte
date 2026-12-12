@@ -90,6 +90,16 @@
 	let tintColour = $state<Side>('magma'); // the last one: a fade-out keeps its colour
 	// The key legend shows by itself for the first five sessions, then behind "Keys and controls".
 	let keysOpen = $state(false);
+	// The ⋯ menu under the screen: a <details>, closed on a pick or a click anywhere else.
+	let moreEl = $state<HTMLDetailsElement>();
+	const closeMore = () => moreEl?.removeAttribute('open');
+	function closeOutside(el: HTMLElement) {
+		const off = (e: PointerEvent) => {
+			if (!el.contains(e.target as Node)) el.removeAttribute('open');
+		};
+		window.addEventListener('pointerdown', off);
+		return () => window.removeEventListener('pointerdown', off);
+	}
 	let linkOpen = $state(false);
 	let linkPanel: LinkPanel | undefined = $state();
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's (the Party card)
@@ -606,8 +616,8 @@
 {/snippet}
 
 {#snippet helpButton()}
-	<button type="button" class="m-btn help-btn" class:asking={helpOpen} aria-pressed={helpOpen} onclick={toggleHelp}>
-		{#if helpOpen}<i aria-hidden="true"></i>Helpers can draw on your screen · <b>Done</b>{:else}Help me{/if}
+	<button type="button" class="m-btn help-btn" class:asking={helpOpen} aria-pressed={helpOpen} title={helpOpen ? 'Teammates can tap and draw on your screen. Done ends it.' : 'Ask your side for help: they can draw on your screen'} onclick={toggleHelp}>
+		{#if helpOpen}<i aria-hidden="true"></i>Asking for help · <b>Done</b>{:else}Help me{/if}
 	</button>
 {/snippet}
 
@@ -708,28 +718,39 @@
 
 			<div class="monitor-bar">
 				{#if me.mode === 'rookie'}
-					<button type="button" class="m-btn" class:on={guide.open} aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>? What now</button>
+					<button type="button" class="m-btn" class:on={guide.open} aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>
+						{@render icon(icons.help, 16)}What now
+					</button>
 					{@render helpButton()}
 				{/if}
+				<span class="grow"></span>
 				<button
 					type="button"
-					class="m-btn"
+					class="m-btn ico"
 					class:on={fast || inInvasionBattle}
 					class:blurred={inInvasionBattle}
 					disabled={inInvasionBattle}
 					aria-pressed={fast}
+					aria-label={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4×'}
+					title={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4× (Tab)'}
 					onclick={() => setFast(!fast)}
-				>{inInvasionBattle ? '▶▶ 2× PvP' : '▶▶ 4× Fast'}</button>
-				<button type="button" class="m-btn" class:on={!prefs.muted} aria-label={prefs.muted ? 'Sound off' : 'Sound on'} onclick={toggleMute}>
-					{prefs.muted ? 'Muted' : 'Sound'}
+				>{@render icon(icons.fast, 16)}</button>
+				<button type="button" class="m-btn ico" class:on={!prefs.muted} aria-pressed={!prefs.muted} aria-label="Sound" title={prefs.muted ? 'Sound off' : 'Sound on'} onclick={toggleMute}>
+					{@render icon(prefs.muted ? icons.soundOff : icons.sound, 16)}
 				</button>
-				<button type="button" class="m-btn" onclick={toggleFullscreen}>Fullscreen</button>
-				<button type="button" class="m-btn" class:on={linkOpen} onclick={() => (linkOpen = true)}>Cable Club</button>
-				<button type="button" class="m-btn" disabled={resetting || status !== 'playing'} onclick={resetGameboy}>
-					{resetting ? 'Restarting…' : 'Restart'}
-				</button>
-				<span class="grow"></span>
-				<button type="button" class="m-btn" aria-expanded={keysOpen} aria-controls="play-keys" onclick={() => (keysOpen = !keysOpen)}>? Keys and controls</button>
+				<button type="button" class="m-btn ico" aria-label="Fullscreen" title="Fullscreen" onclick={toggleFullscreen}>{@render icon(icons.fullscreen, 16)}</button>
+				<details class="more" bind:this={moreEl} {@attach closeOutside}>
+					<summary class="m-btn ico" aria-label="More" title="More">⋯</summary>
+					<div class="more-menu" role="menu">
+						<button type="button" role="menuitem" onclick={() => { linkOpen = true; closeMore(); }}>Cable Club</button>
+						<button type="button" role="menuitem" aria-expanded={keysOpen} aria-controls="play-keys" onclick={() => { keysOpen = !keysOpen; closeMore(); }}>
+							{keysOpen ? 'Hide keys and controls' : 'Keys and controls'}
+						</button>
+						<button type="button" role="menuitem" class="danger" disabled={resetting || status !== 'playing'} onclick={() => { closeMore(); resetGameboy(); }}>
+							{resetting ? 'Restarting…' : 'Restart Game Boy'}
+						</button>
+					</div>
+				</details>
 				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 			</div>
 
@@ -1178,6 +1199,67 @@
 		border: 1px solid var(--border);
 		text-decoration: none;
 		cursor: pointer;
+	}
+	.m-btn :global(svg) {
+		flex: none;
+	}
+	.monitor-bar > .m-btn:not(.ico) {
+		gap: 6px;
+	}
+	.m-btn.ico {
+		width: 30px;
+		padding: 0;
+	}
+	.more {
+		position: relative;
+	}
+	.more summary {
+		list-style: none;
+		font-size: 1rem;
+		line-height: 1;
+	}
+	.more summary::-webkit-details-marker {
+		display: none;
+	}
+	.more[open] summary {
+		color: var(--text);
+		border-color: var(--border-strong);
+	}
+	.more-menu {
+		position: absolute;
+		right: 0;
+		bottom: calc(100% + 6px);
+		z-index: 20;
+		display: grid;
+		min-width: 190px;
+		padding: 4px;
+		border-radius: 9px;
+		background: var(--panel);
+		border: 1px solid var(--border-strong);
+		box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+	}
+	.more-menu button {
+		padding: 8px 10px;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		color: var(--text-2);
+		font: inherit;
+		font-size: 0.8rem;
+		text-align: left;
+		justify-content: flex-start;
+		cursor: pointer;
+	}
+	.more-menu button:hover:not(:disabled) {
+		color: var(--text);
+		background: color-mix(in srgb, var(--text) 8%, transparent);
+	}
+	.more-menu button:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+	.more-menu .danger {
+		color: var(--danger, #e06c6c);
 	}
 	.m-btn:hover {
 		color: var(--text);

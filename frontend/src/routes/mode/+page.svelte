@@ -29,6 +29,7 @@
 		{#each modes as m (m.id)}
 			<button class="panel mode" role="radio" aria-checked={picked === m.id} onclick={() => (picked = m.id)}>
 				<h2>{m.name}</h2>
+				<p class="rate">×{m.rate} points</p>
 				<p class="muted">{m.text}</p>
 			</button>
 		{/each}
@@ -70,6 +71,9 @@
 	}
 	.mode[aria-checked='true'] {
 		border-color: var(--accent);
+	}
+	.rate {
+		font-weight: 600;
 	}
 	.small {
 		font-size: 0.85rem;

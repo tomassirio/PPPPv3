@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
@@ -183,6 +184,14 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 	if len(ids) == 0 && snap == nil {
 		return nil
 	}
+	rate := 1.0
+	if len(ids) > 0 {
+		p, err := s.pibs.ByID(ctx, pib)
+		if err != nil {
+			return fmt.Errorf("achieve: %w", err)
+		}
+		rate = pibs.Rate(p.Mode)
+	}
 	var unlocked []Entry
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if len(ids) > 0 {
@@ -200,8 +209,9 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 				if !slices.Contains(won, e.ID) {
 					continue
 				}
-				if _, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, points, at)
-					VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, pib, r.ID, srcAchievement, ref(e.ID), TierPoints[e.Tier], now); err != nil {
+				if _, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at)
+					VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`, pib, r.ID, srcAchievement, ref(e.ID), TierPoints[e.Tier],
+					scaled(TierPoints[e.Tier], rate), now); err != nil {
 					return err
 				}
 				unlocked = append(unlocked, e)

@@ -185,7 +185,7 @@
 					{#each modes as m (m.id)}
 						<label class="check">
 							<input type="radio" name="mode" checked={pib.mode === m.id} disabled={pib.mode !== '' && rank(m.id) > rank(pib.mode)} onchange={() => pickMode(m.id)} />
-							{m.name}
+							{m.name} <span class="muted">×{m.rate} points</span>
 						</label>
 					{/each}
 					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.text ?? ''}</p>

@@ -213,6 +213,18 @@ func (s *Service) Seen(ctx context.Context, id int64) error {
 // Never Taxi Trainer, then Experienced, then Rookie), so nobody starts a Nuzlocke with a full bag.
 var modeRank = map[string]int{"rookie": 0, "experienced": 1, "nuzlocke": 2}
 
+// Rate is what a mode multiplies a Pib's turf points and Points by, as they are earned (never the
+// Trainer Score): Rookie less, Never Taxi more, Experienced and no mode yet as they are.
+func Rate(mode string) float64 {
+	switch mode {
+	case "rookie":
+		return 0.75
+	case "nuzlocke":
+		return 1.6
+	}
+	return 1
+}
+
 // SetMode sets the Pib's play mode: any first pick, then only down (ErrModeUp).
 func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, error) {
 	rank, ok := modeRank[mode]

@@ -399,7 +399,7 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 			return nil, err
 		}
 		pt := func(source string, ref int64, pts int, at time.Time) {
-			points = append(points, []any{p.id, p.run, source, ref, pts, at})
+			points = append(points, []any{p.id, p.run, source, ref, pts, pts, at}) // seed Pibs have no mode: ×1
 		}
 		ev := func(kind string, data map[string]any, at time.Time) {
 			b, _ := json.Marshal(data)
@@ -665,7 +665,7 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 		cols  []string
 		rows  [][]any
 	}{
-		{"trainer_points", []string{"pib_id", "run_id", "source", "ref", "points", "at"}, points},
+		{"trainer_points", []string{"pib_id", "run_id", "source", "ref", "base", "points", "at"}, points},
 		{"dex_owners", []string{"pib_id", "species", "kind", "at"}, owners},
 		{"game_events", []string{"run_id", "kind", "payload", "at"}, events},
 		{"turf_points", []string{"pib_id", "run_id", "side", "zone", "source", "base", "multiplier", "points", "at", "tick", "ref"}, turfRows},
@@ -677,7 +677,7 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 	// Server firsts: whoever got there first among the seed Pibs, unless a real Pib already has it.
 	for k, f := range firsts {
 		source := []string{"first_catch", "first_badge", "first_champion"}[k[0]]
-		if _, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, points, at) VALUES ($1, $2, $3, $4, $5, $6)
+		if _, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at) VALUES ($1, $2, $3, $4, $5, $5, $6)
 			ON CONFLICT DO NOTHING`, f.pib, f.run, source, k[1], f.pts, f.at); err != nil {
 			return nil, err
 		}

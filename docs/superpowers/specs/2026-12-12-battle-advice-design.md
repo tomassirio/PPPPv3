@@ -1,0 +1,125 @@
+# Battle advice (roadmap 5, part 2)
+
+During a battle a Rookie sees, beside the screen, how well each of their moves works against each
+opponent, and in a wild battle whether the opponent is new for their Pokédex. Rookie only, with an
+on/off switch (on by default). Builds on What now? (`2026-12-12-what-now-design.md`, PR #51).
+Canvas `ModeRookieDesk`: "Water Gun vs Geodude: super effective ×4". RAM facts and sources:
+`2026-12-12-battle-ram-notes.md` (pret symbol files; not yet read from a live mGBA).
+
+Decided with the user 2026-12-12: move matchups plus "worth catching" (no switch advice, no "types
+you have learned"); Rookie only; Rookies can turn it off; the brain works it out.
+
+## Reading the battle (gen3)
+
+`gen3.ReadBattle(g Game, read func(addr, n uint32) []byte) Battle`, called by the worker with the
+snapshot every second, put on `Snapshot.Battle`:
+
+```go
+type Battle struct {
+	On     bool
+	Wild   bool          // BATTLE_TYPE_TRAINER (0x08) clear
+	Mons   []BattleMon   // battlers present: not absent, hp above 0
+}
+type BattleMon struct {
+	Foe     bool         // gBattlerPositions[i] & 1
+	Species uint16       // internal species id
+	Types   [2]uint8     // type1, type2 (equal when single-typed)
+	Moves   [4]uint16    // the player's battlers only; zeros for foes
+}
+```
+
+| | R/S (every revision) | Emerald |
+|---|---|---|
+| gMain.inBattle (bit 0x02) | 0x03001BAD | 0x030026F9 |
+| gBattleTypeFlags (u32) | 0x020239F8 | 0x02022FEC |
+| gBattlersCount (u8) | 0x02024A68 | 0x0202406C |
+| gBattlerPositions (u8[4]) | 0x02024A72 | 0x02024076 |
+| gBattleMons (4 × 0x58) | 0x02024A80 | 0x02024084 |
+| gAbsentBattlerFlags (u8) | 0x02024C0C | 0x02024210 |
+| gBattleMainFunc (u32) | 0x030042D4 | 0x03005D04 |
+| HandleTurnActionSelectionState | 0x08012324 | 0x0803BE74 |
+
+BattlePokemon: species +0x00 (u16), moves +0x0C (4 × u16), type1 +0x21, type2 +0x22, hp +0x28 (u16).
+
+- gBattleMons holds the previous battle's data while the transition plays. A battle's data counts as
+  valid from the first read where `gBattleMainFunc == HandleTurnActionSelectionState | 1` (the
+  player choosing an action) until `inBattle` clears; the worker keeps the last valid `Battle` in
+  between (later turns re-read it at each choosing point, so a switch-in or a learned move shows).
+- Safari battles (type bit 0x80): the player's battler is empty: Mons holds only the foe.
+- Link battles (0x02): `On` false (Cable Club battles are not the Rookie's to be advised on).
+- `gen3.Diff` emits a `battle` event when `Battle` changes (on, off, a different set of mons or
+  moves), so the worker reports at once instead of within 30 s.
+
+## Type chart (gen3)
+
+`gen3.Effect(attack uint8, defend [2]uint8) float64`: the Gen 3 chart hardcoded (types 0–17, Mystery
+9 never matches), the product over both defending types (type2 only when it differs). The Foresight
+entries (Normal and Fighting vs Ghost) are ordinary ×0 entries here. ponytail: abilities
+(Levitate, Wonder Guard, Flash Fire, Thick Fat …) and Hidden Power's type are ignored; add them when
+a Rookie is misled by one.
+
+## Advice (guide)
+
+`(*Guide).Advice(b gen3.Battle, owned [52]byte, n Names) Advice`, where `Names` is
+`{Species func(uint16) string; Move func(uint16) (name string, typ, power uint8); Dex func(uint16) int}`
+from the run's cartridge (gen3 ROM columns gSpeciesNames, gMoveNames, gBattleMoves; internal species
+to national dex as dex.go does).
+
+```go
+type Advice struct {
+	T     string   `json:"t"`      // "battle"
+	On    bool     `json:"on"`
+	Mons  []Fight  `json:"mons"`   // one per player battler
+	Catch string   `json:"catch"`  // "" or the line
+}
+type Fight struct {
+	Name  string   `json:"name"`
+	Moves []Hit    `json:"moves"`
+}
+type Hit struct {
+	Move  string   `json:"move"`
+	Foe   string   `json:"foe"`
+	Mult  float64  `json:"mult"`   // 0, 0.25, 0.5, 1, 2, 4; -1 for a move without power
+	Label string   `json:"label"`  // "No effect", "Not very effective", "", "Super effective ×2", "Super effective ×4"
+}
+```
+
+- One `Hit` per (move, foe): a single battle has one foe, a double up to two.
+- `Catch`: wild battle, one foe, its national dex number not owned →
+  `New for your Pokédex: catch <Name>! Weaken it first, then throw a ball.`
+- Off: `{"t":"battle","on":false}`.
+
+## Brain
+
+- The recorder hook (beside What now?) on a snapshot whose `battle` event fired, or whose
+  `Battle.On` differs from the last sent: looks the run and the Pib up; only `mode == rookie` and
+  `advice` on; computes `Advice` with the run's cartridge names; sends it on /ws/live
+  (`hub.Send`). Off is always sent when a battle ends, so a panel never sticks.
+- Names come from the cartridge the run plays (carts service, as dex and gifts read ROM columns).
+- Migration `0026_pib_advice.sql`: `ALTER TABLE pibs ADD COLUMN IF NOT EXISTS advice boolean NOT
+  NULL DEFAULT true;`. `pibs.Pib.Advice bool` (JSON `advice`), `PUT /api/v1/me/advice`
+  `{"on": bool}` → 200 with the Pib. Turning it off mid-battle sends an off at once.
+
+## Page
+
+- `live.battle = $state<Advice | null>`, set on `t: 'battle'`, cleared on `on: false` and in `stop()`.
+- `lib/BattleAdvice.svelte`: shown while `live.battle?.on`. Per player Pokémon its name, then each
+  move as a row: move name, the foe (only in a double), the label as a coloured chip (super effective
+  in the side colour, not very effective muted, no effect struck through, none for neutral; a
+  powerless move shows "Status"). The catch line below in a highlighted box. A small "Turn off" button
+  (calls the endpoint; Settings turns it back on).
+- /play: desktop, a card at the top of the middle column, above What now?; phone portrait, the first
+  row of the strip; phone landscape: hidden (no room beside the game, like What now?). Never over
+  the game screen.
+- Settings → Play mode: for Rookies a "Battle advice" checkbox bound to `advice`.
+
+## Testing
+
+- gen3: `ReadBattle` on synthetic memory for R/S and Emerald (wild single, trainer double, absent and
+  fainted battlers skipped, stale data before the choosing point ignored, link battle off, safari);
+  `Effect` table cases (Water vs Rock/Ground ×4, Electric vs Ground ×0, Normal vs Ghost ×0, Fire vs
+  Water/Dragon ×0.25, neutral ×1); `Diff` emits `battle` on change only.
+- guide: `Advice` labels, the catch line (owned vs not, trainer battle, double), powerless moves.
+- app: the hook sends only to a Rookie with advice on, always sends off at the end.
+- pibs: `SetAdvice` and the endpoint.
+- Frontend: `npm run check`; the label/chip mapping as a pure function with a unit test.

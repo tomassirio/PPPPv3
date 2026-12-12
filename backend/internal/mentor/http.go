@@ -21,7 +21,7 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotMentor), errors.Is(err, ErrNotRookie), errors.Is(err, ErrOtherSide):
 		web.Error(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, ErrNoRun), errors.Is(err, ErrFull), errors.Is(err, ErrSwitched), errors.Is(err, ErrNoPupil),
+	case errors.Is(err, ErrNoRun), errors.Is(err, ErrPupilNoRun), errors.Is(err, ErrFull), errors.Is(err, ErrSwitched), errors.Is(err, ErrNoPupil),
 		errors.Is(err, ErrOnce), errors.Is(err, ErrAllowance):
 		web.Error(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrBadGift):

@@ -151,7 +151,7 @@ func routes(h handlers) *http.ServeMux {
 
 	// Mentors and gifts for Rookies
 	signedIn("GET /api/v1/mentor", h.mentor.Get)                   // the Mentor panel, or a Rookie's mentors
-	signedIn("POST /api/v1/mentor/pupil", h.mentor.Pick)           // {"pib": n} → 200 the view; 403 not a mentor, not a Rookie or other side, 409 full, switched or no run
+	signedIn("POST /api/v1/mentor/pupil", h.mentor.Pick)           // {"pib": n} → 200 the view; 403 not a mentor, not a Rookie or other side, 409 full, switched, no run or the Rookie has no run yet
 	signedIn("POST /api/v1/mentor/gifts", h.mentor.Send)           // {"gift": "rare-candy"} → 201 the view; 400 no such gift, 409 no pupil, sent already or none left this week
 	signedIn("DELETE /api/v1/mentor/mentors/{pib}", h.mentor.Drop) // a Rookie drops a mentor → 204
 

@@ -154,12 +154,13 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 		return err
 	}
 	var was, title, grade string
+	b := s.bonusFor(ctx, r.PibID, len(awards) > 0)
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// One Pib at a time: caps are read and paid under it. Namespace 5 (turf's Earn is 3).
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5, $1)", int32(r.PibID)); err != nil {
 			return err
 		}
-		if err := s.pay(ctx, tx, r, pibs.PointsRate(pib.Mode), awards, day, now); err != nil {
+		if err := s.pay(ctx, tx, b, r, pibs.PointsRate(pib.Mode), awards, day, now); err != nil {
 			return err
 		}
 		var planted bool
@@ -207,9 +208,8 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 // the capped sources clipped to what is left (today's repeat catches and berries; Emerald's Tower
 // and Frontier ever). Each row's points are its base × the Pib's mode rate; the caps count base. Each
 // row pays the Pib's mentors their bonus.
-func (s *Service) pay(ctx context.Context, tx pgx.Tx, r runs.Run, rate float64, awards []Award, day, now time.Time) error {
+func (s *Service) pay(ctx context.Context, tx pgx.Tx, b *bonus, r runs.Run, rate float64, awards []Award, day, now time.Time) error {
 	var catches, berries, frontier int
-	b := s.bonusFor(r.PibID)
 	if err := tx.QueryRow(ctx, `SELECT coalesce(sum(base) FILTER (WHERE source = 'catch_any' AND at >= $2), 0),
 			coalesce(sum(base) FILTER (WHERE source IN ('plant', 'pick') AND at >= $2), 0),
 			coalesce(sum(base) FILTER (WHERE source IN ('tower', 'frontier')), 0)
@@ -257,29 +257,30 @@ type Mentor struct{ Pib, Run int64 }
 
 const srcMentor = "mentor"
 
-// bonus pays a pupil's mentors (asked once, at the first row) a quarter of each of the pupil's Points
-// rows, rounded down, as their own row: source mentor, ref the pupil's row. Never on a mentor row, so
-// a bonus is never shared again.
+// bonus pays a pupil's mentors a quarter of each of the pupil's Points rows, rounded down, as their
+// own row: source mentor, ref the pupil's row. Never on a mentor row, so a bonus is never shared
+// again. The mentors are read once, before the transaction opens (bonusFor), not through the pool
+// during it.
 type bonus struct {
-	s       *Service
 	pupil   int64
 	mentors []Mentor
-	asked   bool
 }
 
-func (s *Service) bonusFor(pupil int64) *bonus { return &bonus{s: s, pupil: pupil} }
+// bonusFor reads pupil's mentors when load; a failed read is logged and the pupil's own Points still land.
+func (s *Service) bonusFor(ctx context.Context, pupil int64, load bool) *bonus {
+	b := &bonus{pupil: pupil}
+	if load && s.Mentors != nil {
+		var err error
+		if b.mentors, err = s.Mentors(ctx, pupil); err != nil {
+			slog.Error("score: mentors not found, no mentor bonus", "pupil", pupil, "err", err)
+		}
+	}
+	return b
+}
 
 func (b *bonus) pay(ctx context.Context, tx pgx.Tx, row int64, points int, now time.Time) error {
-	if b.s.Mentors == nil || points/4 == 0 {
+	if points/4 == 0 {
 		return nil
-	}
-	if !b.asked {
-		b.asked = true
-		ms, err := b.s.Mentors(ctx, b.pupil)
-		if err != nil { // the pupil's own Points still land
-			slog.Error("score: mentors not found, no mentor bonus", "pupil", b.pupil, "err", err)
-		}
-		b.mentors = ms
 	}
 	for _, m := range b.mentors {
 		if _, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at)

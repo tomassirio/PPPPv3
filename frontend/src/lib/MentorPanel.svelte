@@ -45,10 +45,6 @@
 			<a href="/trainer/{p.pib}"><b class="ink" data-side={side} style:color={inkOf({ pib: p.pib, side })}>{p.name}</b></a>
 			<span class="muted">{['Rookie', row && whereLine(row.where, now), row && badges(row.badges)].filter(Boolean).join(' · ')}</span>
 		</p>
-		<p class="allow">
-			<b>Gifts this week: {view.sent} of {view.perWeek}</b>
-			<span class="muted">{left <= 0 ? `· ${view.perWeek} more on Monday` : '· they land in their PC'}</span>
-		</p>
 		<div class="gifts">
 			{#each cards(view.gifts) as group (group[0].id)}
 				{@const g = group.find((x) => x.id === stone) ?? group[0]}
@@ -74,15 +70,19 @@
 			{/each}
 		</div>
 		{#if error}<p class="down" role="alert">{error}</p>{/if}
-		{#if view.week.length}
-			<span class="label">SENT THIS WEEK</span>
-			<ul class="sent" aria-label="Sent this week">
-				{#each view.week as s (s.id)}
-					<li><span>{s.what} to {s.to}</span><span class="state" data-state={s.state}>{stateLine(s)}</span></li>
-				{/each}
-			</ul>
-		{/if}
 		{#if view.switchAt}<p class="muted small">You can pick a new pupil {day(view.switchAt)}.</p>{/if}
+	{/if}
+	<p class="allow">
+		<b>Gifts this week: {view.sent} of {view.perWeek}</b>
+		<span class="muted">{left <= 0 ? `· ${view.perWeek} more on Monday` : view.pupil ? '· they land in their PC' : ''}</span>
+	</p>
+	{#if view.week.length}
+		<span class="label">SENT THIS WEEK</span>
+		<ul class="sent" aria-label="Sent this week">
+			{#each view.week as s (s.id)}
+				<li><span>{s.what} to {s.to}</span><span class="state" data-state={s.state}>{stateLine(s)}</span></li>
+			{/each}
+		</ul>
 	{/if}
 </section>
 
@@ -123,8 +123,13 @@
 	}
 	.gifts {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 0.6rem;
+	}
+	@media (max-width: 640px) {
+		.gifts {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 	.gift {
 		display: flex;

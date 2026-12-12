@@ -20,7 +20,8 @@ Defaults chosen (the user asked to build without further questions):
   Rookie's side can mentor. A mentor has one pupil; switching to another pupil at most once per 7
   days. The Rookie may drop a mentor at any time (the mentor can pick again after the 7 days).
 - Mentor bonus: 25% of the Points the pupil earns while paired, rounded down per payment, as a
-  Points award to the mentor (source `mentor`, shown as "Mentor bonus"). Turf is not shared.
+  Points award to the mentor (source `mentor`, shown as "Mentor bonus", and "Mentor bonus · NAME" in
+  the history, NAME the pupil). Turf is not shared.
   The bonus is not itself shared again (no chains). Pairing ends when either side's run ends or a
   side changes.
 - Allowance: 3 gifts per mentor per week, the week starting Monday 00:00 in `PPPP_TURF_TZ`.
@@ -42,7 +43,8 @@ call: `app`'s delivery loop (`gifts`, run after every report) takes the report's
 the mentors', and writes each through `fleet.Gift` → `worker` → `gen3.PCItems`:
 
 - `ErrNotNow` (menu, script, PC): stays pending, the next report tries again.
-- `ErrPCFull`: `full_at` set (the mentor sees "NAME's PC is full"), tried again after the next report.
+- `ErrPCFull`: `full_at` set (the mentor sees "NAME's PC is full"), tried again after the next report. Full boxes (`ErrBoxesFull`, a Pokémon) hold back only that
+  parcel: the items behind it are still tried.
 - Written: `delivered_at` set, the pupil gets the live gift toast "Gift from Dante: 3× Rare Candy"
   (`from` on the `gift` message) and a `mentor` alert "Dante sent you 3 Rare Candies. Pick them up at
   any Pokémon Center PC." (ref `gift:<mentor>`, on the bell only: the toast says it), the mentor an
@@ -62,7 +64,8 @@ A gift sent before a pairing ended is still delivered.
   with a pick; a once-only item already sent is greyed "Sent already"); Send → "Send to NAME" /
   Cancel → the list again with the count; "SENT THIS WEEK" with each gift's state (Waiting for NAME
   to play / NAME's PC is full / In NAME's PC); "Mentor bonus earned: N points". With no pupil: how
-  to pick one and what it pays.
+  to pick one and what it pays, and still "Gifts this week" and "SENT THIS WEEK". Gift cards: 4 a row,
+  2 on phones. Picking a Rookie with no run: 409 "they have no run yet".
 - A Rookie: "Your mentors" on /team (right column, top) and in Settings: names in their tone, Drop
   (a confirm).
 - /play: no "gifts in your PC" line (we cannot see when they withdraw); the gift toast on delivery

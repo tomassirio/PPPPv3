@@ -175,6 +175,9 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 					msg["full"] = true
 					send(r.PibID, msg)
 				}
+				if errors.Is(err, fleet.ErrBoxesFull) {
+					continue // boxes only hold Pokémon: the items behind it still fit
+				}
 				return
 			default: // not running, not on the overworld, no worker: the next report tries again
 				if errors.Is(err, fleet.ErrNotNow) {

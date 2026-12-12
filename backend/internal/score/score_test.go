@@ -388,4 +388,10 @@ func TestMentorBonus(t *testing.T) {
 		WHERE m.source = 'mentor' AND (p.pib_id IS DISTINCT FROM $1 OR m.points <> p.points / 4 OR m.pib_id <> $2)`, a.PibID, c.PibID).Scan(&bad); err != nil || bad != 0 {
 		t.Errorf("%d mentor rows not a quarter of a's row %v", bad, err)
 	}
+	h, err := w.s.History(ctx, c.PibID, 0)
+	var handle string
+	_ = w.db.QueryRow(ctx, "SELECT handle FROM pibs WHERE id = $1", a.PibID).Scan(&handle)
+	if err != nil || len(h) == 0 || h[0].Source != "mentor" || h[0].Name == "" || h[0].Name != handle {
+		t.Errorf("c's history %+v %v, want mentor rows naming a (%q)", h, err, handle)
+	}
 }

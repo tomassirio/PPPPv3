@@ -27,16 +27,17 @@ const (
 )
 
 var (
-	ErrNotMentor = errors.New("only Experienced and Never Taxi players can mentor")
-	ErrNoRun     = errors.New("start a run first")
-	ErrNotRookie = errors.New("they are not a Rookie")
-	ErrOtherSide = errors.New("they are not on your side")
-	ErrFull      = errors.New("they have 2 mentors already")
-	ErrSwitched  = errors.New("you can pick a new pupil once every 7 days")
-	ErrNoPupil   = errors.New("pick a pupil first")
-	ErrBadGift   = errors.New("no such gift")
-	ErrOnce      = errors.New("you sent them that one already")
-	ErrAllowance = errors.New("you sent your 3 gifts this week")
+	ErrNotMentor  = errors.New("only Experienced and Never Taxi players can mentor")
+	ErrNoRun      = errors.New("start a run first")
+	ErrNotRookie  = errors.New("they are not a Rookie")
+	ErrOtherSide  = errors.New("they are not on your side")
+	ErrPupilNoRun = errors.New("they have no run yet")
+	ErrFull       = errors.New("they have 2 mentors already")
+	ErrSwitched   = errors.New("you can pick a new pupil once every 7 days")
+	ErrNoPupil    = errors.New("pick a pupil first")
+	ErrBadGift    = errors.New("no such gift")
+	ErrOnce       = errors.New("you sent them that one already")
+	ErrAllowance  = errors.New("you sent your 3 gifts this week")
 )
 
 // Gift is an entry of the list mentors send from. The client names its ID, never an item or a count.
@@ -256,19 +257,36 @@ func (s *Service) Pick(ctx context.Context, mentor, pupil int64) error {
 		return fmt.Errorf("pick: %w", err)
 	}
 	pr, err := s.runs.Current(ctx, pupil)
-	if errors.Is(err, runs.ErrNoRun) || err == nil && pr.Side != mr.Side {
+	if errors.Is(err, runs.ErrNoRun) {
+		return ErrPupilNoRun
+	}
+	if err == nil && pr.Side != mr.Side {
 		return ErrOtherSide
 	}
 	if err != nil {
 		return fmt.Errorf("pick: %w", err)
 	}
+	// Read through the pool before the transaction opens, not during it. Under the lock the count is
+	// checked again in SQL: the live mentors read here, plus any picked since.
 	now := s.Now()
+	cur, ok, err := s.pupilOf(ctx, mentor)
+	if err != nil {
+		return fmt.Errorf("pick: %w", err)
+	}
+	if ok && cur.pupil == pupil {
+		return nil
+	}
+	live := []int64{}
+	ms, err := s.Mentors(ctx, pupil)
+	if err != nil {
+		return fmt.Errorf("pick: %w", err)
+	}
+	for _, m := range ms {
+		live = append(live, m.Pib)
+	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// One pick per pupil at a time: the count of their mentors holds until commit. Namespace 7.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(7, $1)", int32(pupil)); err != nil {
-			return err
-		}
-		if cur, ok, err := s.pupilOf(ctx, mentor); err != nil || ok && cur.pupil == pupil {
 			return err
 		}
 		var picked time.Time
@@ -279,11 +297,13 @@ func (s *Service) Pick(ctx context.Context, mentor, pupil int64) error {
 		if err == nil && now.Before(picked.Add(SwitchEvery)) {
 			return ErrSwitched
 		}
-		if ms, err := s.Mentors(ctx, pupil); err != nil || len(ms) >= MaxMentors {
-			if err == nil {
-				err = ErrFull
-			}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM mentors WHERE pupil_id = $1 AND mentor_id <> $2
+			AND (mentor_id = ANY($3) OR picked_at >= $4)`, pupil, mentor, live, now).Scan(&n); err != nil {
 			return err
+		}
+		if n >= MaxMentors {
+			return ErrFull
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO mentors (mentor_id, mentor_run, pupil_id, pupil_run, picked_at) VALUES ($1, $2, $3, $4, $5)
 			ON CONFLICT (mentor_id) DO UPDATE SET mentor_run = EXCLUDED.mentor_run, pupil_id = EXCLUDED.pupil_id,

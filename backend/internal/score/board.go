@@ -64,7 +64,7 @@ type Recent struct {
 	Ref    int64     `json:"ref"`
 	Points int       `json:"points"`
 	At     time.Time `json:"at"`
-	Name   string    `json:"name,omitempty"` // an achievement's
+	Name   string    `json:"name,omitempty"` // an achievement's; a mentor bonus's pupil
 }
 
 type Card struct {
@@ -217,16 +217,18 @@ const HistoryPage = 20
 
 // History is a page of a Pib's awards, newest first: the latest, or those before award id before.
 func (s *Service) History(ctx context.Context, pib, before int64) ([]Recent, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, source, ref, points, at FROM trainer_points
-		WHERE pib_id = $1 AND ($2 = 0 OR (at, id) < (SELECT at, id FROM trainer_points WHERE id = $2))
-		ORDER BY at DESC, id DESC LIMIT $3`, pib, before, HistoryPage)
+	rows, err := s.db.Query(ctx, `SELECT t.id, t.source, t.ref, t.points, t.at, coalesce(p.handle, '') FROM trainer_points t
+		LEFT JOIN trainer_points src ON t.source = $4 AND src.id = t.ref LEFT JOIN pibs p ON p.id = src.pib_id
+		WHERE t.pib_id = $1 AND ($2 = 0 OR (t.at, t.id) < (SELECT at, id FROM trainer_points WHERE id = $2))
+		ORDER BY t.at DESC, t.id DESC LIMIT $3`, pib, before, HistoryPage, srcMentor)
 	if err != nil {
 		return nil, fmt.Errorf("awards: %w", err)
 	}
 	rs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Recent, error) {
 		var r Recent
-		err := row.Scan(&r.ID, &r.Source, &r.Ref, &r.Points, &r.At)
+		err := row.Scan(&r.ID, &r.Source, &r.Ref, &r.Points, &r.At, &r.Name) // a mentor row's: the pupil's handle
 		if r.Source == srcAchievement {
+			r.Name = ""
 			for _, e := range Entries {
 				if ref(e.ID) == r.Ref {
 					r.Name = e.Name

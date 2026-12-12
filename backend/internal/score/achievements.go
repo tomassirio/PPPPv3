@@ -193,7 +193,7 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 		rate = pibs.PointsRate(p.Mode)
 	}
 	var unlocked []Entry
-	b := s.bonusFor(pib)
+	b := s.bonusFor(ctx, pib, len(ids) > 0)
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if len(ids) > 0 {
 			// The row is the arbiter: of checks racing, only the one that inserts it pays and announces.

@@ -112,6 +112,7 @@ func TestPick(t *testing.T) {
 	rookie := w.pib("ROOM", "rookie", runs.Magma)
 	none := w.pib("NONE", "", runs.Magma)
 	runless := w.pib("NORUN", "experienced", "")
+	rooless := w.pib("ROOLESS", "rookie", "")
 
 	for _, c := range []struct {
 		name          string
@@ -123,6 +124,7 @@ func TestPick(t *testing.T) {
 		{"no run", runless, roo, mentor.ErrNoRun},
 		{"not a Rookie", exp, nuz, mentor.ErrNotRookie},
 		{"the other side", exp, foeRoo, mentor.ErrOtherSide},
+		{"a Rookie with no run", exp, rooless, mentor.ErrPupilNoRun},
 	} {
 		if err := w.s.Pick(ctx, c.mentor, c.pupil); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.want)

@@ -24,7 +24,8 @@ Defaults chosen (the user asked to build without further questions):
   The bonus is not itself shared again (no chains). Pairing ends when either side's run ends or a
   side changes.
 - Allowance: 3 gifts per mentor per week, the week starting Monday 00:00 in `PPPP_TURF_TZ`.
-- Gift list (Gen 3 item ids from pret, same in R/S/E):
+- Gift list (Gen 3 item ids from pret, same in R/S/E; checked against pokeemerald's
+  `include/constants/items.h`):
   - Rare Candy ×3 (68), Ultra Ball ×5 (2), Full Restore ×2 (19), Max Revive ×2 (25), PP Up ×1 (69)
   - one evolution stone of the mentor's choice ×1: Fire (95), Water (97), Thunder (96), Leaf (98),
     Moon (94)
@@ -33,27 +34,48 @@ Defaults chosen (the user asked to build without further questions):
 
 ## Delivery
 
-Reuse the existing gift path (`report` gift queue and `fleet.Gift` → `worker` `gen3.PCItems`):
-a gift is stored in Postgres as pending (lose it and it hurts), delivered when the pupil's console
-runs with the player free on the overworld, retried on later reports while `ErrNotNow`, held with a
-"PC full" state on `ErrPCFull` (retried after the next report anyway). Delivered: the pupil gets a
-toast and an alert "Dante sent you 3 Rare Candy. Pick it up at any Pokémon Center PC.", the mentor
-an alert "Your gift reached NAME". If the existing queue fits, use it; otherwise a `mentor` module
-with its own table and the same delivery call.
+Built (2026-12-12): a `mentor` module with its own table, `mentor_gifts`, not the report's `gifts`
+queue. The report's rows belong to a claim (`tick`, its dev Reset deletes by tick) and the mentor
+rules need the sender, the pupil, the week and the once-only check in one transaction; a unique
+index (`mentor_gifts_once`) holds Exp. Share and Lucky Egg to once per pair. Delivery is the same
+call: `app`'s delivery loop (`gifts`, run after every report) takes the report's pending gifts, then
+the mentors', and writes each through `fleet.Gift` → `worker` → `gen3.PCItems`:
+
+- `ErrNotNow` (menu, script, PC): stays pending, the next report tries again.
+- `ErrPCFull`: `full_at` set (the mentor sees "NAME's PC is full"), tried again after the next report.
+- Written: `delivered_at` set, the pupil gets the live gift toast "Gift from Dante: 3× Rare Candy"
+  (`from` on the `gift` message) and a `mentor` alert "Dante sent you 3 Rare Candies. Pick them up at
+  any Pokémon Center PC." (ref `gift:<mentor>`, on the bell only: the toast says it), the mentor an
+  alert "Your gift reached NAME" (ref `reached:<pupil>`). Alert kind `mentor`: migration 0028.
+
+A gift sent before a pairing ended is still delivered.
 
 ## Page
 
-- /team (or the team member card): on a Rookie of your side, if you can mentor, "Be their mentor"
-  (disabled with the reason: already 2 mentors, switched this week, you are a Rookie). Your pupil is
-  marked "Your pupil".
-- A "Mentor" panel (on /team, top, for a mentor): your pupil's name in their tone, mode, location,
-  badges; "Gifts this week 2 of 3", the gift list as cards (item name, count, a short "why":
-  "Levels up any Pokémon by one" …; once-only items greyed when used); send → confirm → sent, with
-  the delivery state (waiting for NAME to play / delivered / PC full); "Mentor bonus earned: N".
-- Rookie side: a "Your mentors" box on /team and in Settings: names, "Drop".
-- /play for a Rookie with gifts not yet picked up: a small line under the bar "2 gifts in your PC:
-  visit a Pokémon Center" — skip if it needs more than the delivered state (we cannot see when they
-  withdraw); show "Gift from Dante: 3 Rare Candy (in your PC)" as a toast on delivery only.
+- /team, Members: on each Rookie of your side in the roster, for an Experienced or Never Taxi
+  player, "Be their mentor" (a confirm, then the panel shows them), disabled with its reason
+  underneath: "Has 2 mentors", "Next pick on Wed 16 Dec". Your pupil is marked "YOUR PUPIL". A
+  Rookie sees no such buttons (not "disabled: you are a Rookie" on every row: clutter).
+- The Mentor panel (/team, top, for Experienced and Never Taxi): "YOUR PUPIL" with the name in their
+  tone, Rookie · location · badges (the scoreboard's row); "Gifts this week: 2 of 3"; the gift list
+  as cards (item ×count, the why, "Once per pupil"; the five stones are one "Evolution stone" card
+  with a pick; a once-only item already sent is greyed "Sent already"); Send → "Send to NAME" /
+  Cancel → the list again with the count; "SENT THIS WEEK" with each gift's state (Waiting for NAME
+  to play / NAME's PC is full / In NAME's PC); "Mentor bonus earned: N points". With no pupil: how
+  to pick one and what it pays.
+- A Rookie: "Your mentors" on /team (right column, top) and in Settings: names in their tone, Drop
+  (a confirm).
+- /play: no "gifts in your PC" line (we cannot see when they withdraw); the gift toast on delivery
+  only.
+
+API: `GET /api/v1/mentor` (the panel, or a Rookie's mentors), `POST /api/v1/mentor/pupil {pib}`,
+`POST /api/v1/mentor/gifts {gift}` (an id of the list: never an item id or a count),
+`DELETE /api/v1/mentor/mentors/{pib}` (a Rookie drops a mentor).
+
+Bonus: `score` pays it in the same transaction as the pupil's row (awards and achievements), as a
+`mentor` row with the pupil's row id as ref (so once), a quarter rounded down (rows under 4 pay
+nothing); `score.Mentors` asks `mentor.Mentors` (live pairs only: both runs still the active ones,
+the mentor not a Rookie). A mentor row never pays a bonus itself.
 
 ## Testing
 

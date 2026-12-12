@@ -63,6 +63,8 @@ type Config struct {
 	StepsPerMap   int           // PPPP_FOOTPRINTS_PER_MAP, a map's newest prints kept (300)
 	DarkFor       time.Duration // PPPP_DARK_FOR, how long going dark hides a Pib (1h)
 	DarkEvery     time.Duration // PPPP_DARK_EVERY, how often a Pib may go dark (24h)
+
+	WhatNowStuck time.Duration // PPPP_WHATNOW_STUCK: play time on one step before What now? opens for a Rookie (1h)
 }
 
 func FromEnv() (Config, error) {
@@ -137,6 +139,7 @@ func FromEnv() (Config, error) {
 	c.StepsPerMap = num("PPPP_FOOTPRINTS_PER_MAP", 300)
 	c.DarkFor = pos("PPPP_DARK_FOR", time.Hour)
 	c.DarkEvery = pos("PPPP_DARK_EVERY", 24*time.Hour)
+	c.WhatNowStuck = pos("PPPP_WHATNOW_STUCK", time.Hour)
 	if at := os.Getenv("PPPP_LAUNCH_AT"); at != "" {
 		loc, err := time.LoadLocation(c.TurfTZ)
 		if err == nil {

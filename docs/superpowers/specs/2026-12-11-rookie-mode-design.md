@@ -10,15 +10,19 @@ battle advice (later specs) read it; this spec only stores it and lets the Pib c
 - **Pick screen** `/mode`, right after the side pick: "How do you want to start?", two cards, nothing
   three cards, nothing preselected, button "Pick one" (disabled) becoming "Start as a Rookie" /
   "Start as Experienced" / "Start as a Never Taxi Trainer". Copy lives in `#lib/modes.ts`.
-  Footer: "Change any time in Settings". Saving goes to `/play`.
+  Footer: "Later you can step down in Settings (Never Taxi to Experienced to Rookie), never up."
+  Saving goes to `/play`.
   - Rookie: "What now? shows up when you are stuck, and battle advice beside the screen."
   - Experienced: "Just the game. What now? and advice are in the menu if you want them."
   - Ultra Super Omega Archi Big-D Never Taxi Trainer: "Nuzlocke: one catch per route, and a Pokémon
-    that faints is gone for good. The rules arrive soon; until then it plays like Experienced."
+    that faints is gone for good. Fly, legendaries and mythicals are fine. The rules arrive soon;
+    until then it plays like Experienced."
 - **Who sees it:** any signed-in Pib with no mode, on any page but `/`, `/pending`, `/start` and
   `/mode`, is sent to `/mode`. A Pib on `/mode` without a run is sent to `/start` first. Existing
   Pibs therefore pick once on their next visit; new Pibs pick right after their side.
-- **Settings:** a "Play mode" section, the same two options as radios, saved on change.
+- **Down only:** the first pick is free; after it a Pib only steps down, Nuzlocke to Experienced to
+  Rookie (skipping one is fine), never up. Someone with a full bag can't start a Nuzlocke.
+- **Settings:** a "Play mode" section, the three modes as radios (higher ones disabled), saved on change.
 - **Header:** a "Rookie" chip beside the side chip for Rookies. The other modes show nothing.
 - **For now** the mode changes nothing else. No buddy offer, no suggestion from v2 data: how the
   pick is suggested is decided later and slots into `/mode`.
@@ -30,7 +34,8 @@ battle advice (later specs) read it; this spec only stores it and lets the Pib c
 - `pibs.Pib.Mode string` (`json:"mode"`, `""` when NULL, read with `coalesce(mode, '')`), in `cols`.
 - `pibs.Service.SetMode(ctx, id, mode string) error`: `ErrBadMode` unless one of the three,
   `ErrNotFound` for no row.
-- `PUT /api/v1/me/mode` `{"mode": "rookie"}`: 200 with the Pib; 400 for a bad mode; signed in.
+- `PUT /api/v1/me/mode` `{"mode": "rookie"}`: 200 with the Pib; 400 for a bad mode; 409
+  (`ErrModeUp`) for a step up; signed in.
   Handler in `pibs.Handlers` (beside the handle).
 - `reset-world` keeps the mode (it is the Pib's, not the world's).
 
@@ -53,8 +58,8 @@ battle advice (later specs) read it; this spec only stores it and lets the Pib c
 
 ## Later (own specs)
 
-- **Nuzlocke rules:** how the game enforces them (one catch per route, fainted is gone).
+- **Nuzlocke rules:** how the game enforces them: one catch per area, fainted is gone. Fly is
+  allowed, and legendaries and mythicals may always be caught.
 - **Points by mode:** Rookies, Experienced and Nuzlocke earn differently.
 - **Gifts to Rookies:** teammates give their side's Rookies gifts that make them stronger, so a
   side gains from strong Rookies who keep playing.
-- **Mode lock:** whether a Pib may leave Nuzlocke (or switch at all) once points differ by mode.

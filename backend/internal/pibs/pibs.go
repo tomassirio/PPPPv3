@@ -54,6 +54,7 @@ var (
 	ErrBadHandle   = errors.New("a handle is 2 to 16 letters, digits or _")
 	ErrHandleTaken = errors.New("that handle is taken")
 	ErrBadMode     = errors.New("a mode is rookie, experienced or nuzlocke")
+	ErrModeUp      = errors.New("modes only go down: Never Taxi, then Experienced, then Rookie")
 )
 
 type Service struct{ db *pgxpool.Pool }
@@ -208,10 +209,22 @@ func (s *Service) Seen(ctx context.Context, id int64) error {
 	return err
 }
 
-// SetMode sets the Pib's play mode. Nuzlocke is the Ultra Super Omega Archi Big-D Never Taxi Trainer.
+// modeRank orders the modes: a Pib may only move down (Nuzlocke, the Ultra Super Omega Archi Big-D
+// Never Taxi Trainer, then Experienced, then Rookie), so nobody starts a Nuzlocke with a full bag.
+var modeRank = map[string]int{"rookie": 0, "experienced": 1, "nuzlocke": 2}
+
+// SetMode sets the Pib's play mode: any first pick, then only down (ErrModeUp).
 func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, error) {
-	if mode != "rookie" && mode != "experienced" && mode != "nuzlocke" {
+	rank, ok := modeRank[mode]
+	if !ok {
 		return Pib{}, ErrBadMode
+	}
+	p, err := s.ByID(ctx, id)
+	if err != nil {
+		return Pib{}, err
+	}
+	if p.Mode != "" && rank > modeRank[p.Mode] {
+		return Pib{}, ErrModeUp
 	}
 	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1 RETURNING "+cols, id, mode))
 }

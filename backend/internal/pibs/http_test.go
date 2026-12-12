@@ -87,4 +87,9 @@ func TestSetModeHandler(t *testing.T) {
 	if p, _ := s.ByID(ctx, a.ID); p.Mode != "rookie" {
 		t.Fatalf("stored = %q", p.Mode)
 	}
+	w := httptest.NewRecorder()
+	h.SetMode(w, httptest.NewRequest("PUT", "/", strings.NewReader(`{"mode":"nuzlocke"}`)))
+	if w.Code != 409 {
+		t.Fatalf("rookie up to nuzlocke = %d %s, want 409", w.Code, w.Body)
+	}
 }

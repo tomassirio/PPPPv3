@@ -37,7 +37,7 @@
 		{modes.find((m) => m.id === picked)?.start ?? 'Pick one'}
 	</button>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
-	<p class="muted small">Change any time in Settings</p>
+	<p class="muted small">Later you can step down in Settings (Never Taxi to Experienced to Rookie), never up.</p>
 </main>
 
 <style>

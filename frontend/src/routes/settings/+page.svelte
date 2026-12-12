@@ -7,7 +7,7 @@
 	import HandleForm from '#lib/HandleForm.svelte';
 	import GoDark from '#lib/GoDark.svelte';
 	import { me } from '#lib/mode.svelte.ts';
-	import { modes } from '#lib/modes.ts';
+	import { modes, rank } from '#lib/modes.ts';
 	import {
 		BUTTON_LABELS,
 		BUTTON_ORDER,
@@ -184,11 +184,12 @@
 					<h2>Play mode</h2>
 					{#each modes as m (m.id)}
 						<label class="check">
-							<input type="radio" name="mode" checked={pib.mode === m.id} onchange={() => pickMode(m.id)} />
+							<input type="radio" name="mode" checked={pib.mode === m.id} disabled={pib.mode !== '' && rank(m.id) > rank(pib.mode)} onchange={() => pickMode(m.id)} />
 							{m.name}
 						</label>
 					{/each}
 					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.text ?? ''}</p>
+					<p class="muted hint">Modes only go down: Never Taxi to Experienced to Rookie, never back up.</p>
 				</section>
 				<section class="panel alerts">
 					<h2>Alerts</h2>

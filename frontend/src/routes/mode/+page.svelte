@@ -28,6 +28,7 @@
 	<div class="modes" role="radiogroup" aria-label="Play mode">
 		{#each modes as m (m.id)}
 			<button class="panel mode" role="radio" aria-checked={picked === m.id} onclick={() => (picked = m.id)}>
+				<img src="/modes/{m.id}.webp" alt="" width="1200" height="903" />
 				<h2>{m.name}</h2>
 				<p class="rate">×{m.rate} points</p>
 				<p class="muted">{m.text}</p>
@@ -58,7 +59,7 @@
 	}
 	.modes {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 18rem));
+		grid-template-columns: repeat(3, minmax(0, 20rem));
 		gap: 1rem;
 	}
 	.mode {
@@ -68,6 +69,17 @@
 		text-align: left;
 		cursor: pointer;
 		border: 2px solid transparent;
+	}
+	/* The mode's picture bleeds to the card's edges (art in static/modes, 1200 px WebP). */
+	.mode img {
+		width: calc(100% + 2.5rem);
+		height: auto;
+		aspect-ratio: 4 / 3;
+		object-fit: cover;
+		margin: -1.25rem -1.25rem 0.25rem;
+		border-radius: inherit;
+		border-bottom-left-radius: 0;
+		border-bottom-right-radius: 0;
 	}
 	.mode[aria-checked='true'] {
 		border-color: var(--accent);
@@ -81,6 +93,9 @@
 	@media (max-width: 900px) {
 		.modes {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.mode img {
+			aspect-ratio: 16 / 7;
 		}
 	}
 </style>

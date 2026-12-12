@@ -11,8 +11,9 @@ you have learned"); Rookie only; Rookies can turn it off; the brain works it out
 
 ## Reading the battle (gen3)
 
-`gen3.ReadBattle(g Game, read func(addr, n uint32) []byte) Battle`, called by the worker with the
-snapshot every second, put on `Snapshot.Battle`:
+`gen3.ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool)`, called by the worker with
+the snapshot every second, put on `Snapshot.Battle`; `ok` false (in a battle, not at the choosing
+point, or a short read) means the worker keeps the last one:
 
 ```go
 type Battle struct {
@@ -60,17 +61,18 @@ a Rookie is misled by one.
 
 ## Advice (guide)
 
-`(*Guide).Advice(b gen3.Battle, owned [52]byte, n Names) Advice`, where `Names` is
-`{Species func(uint16) string; Move func(uint16) (name string, typ, power uint8); Dex func(uint16) int}`
-from the run's cartridge (gen3 ROM columns gSpeciesNames, gMoveNames, gBattleMoves; internal species
-to national dex as dex.go does).
+`guide.Advice(b gen3.Battle, owned [52]byte, n gen3.Names) BattleAdvice` (a plain func: it needs no
+Guide state, and `Advice` cannot name both the func and the type), where `gen3.Names` is
+`{Species []string; Moves []gen3.Move{Name; Type, Power}}` by internal id, read once per cartridge by
+`gen3.ReadNames(rom)` (ROM columns gSpeciesNames, gMoveNames, gBattleMoves); the national dex number
+comes from `gen3.NationalDex`.
 
 ```go
-type Advice struct {
-	T     string   `json:"t"`      // "battle"
+type BattleAdvice struct {
+	T     string   `json:"t"`               // "battle"
 	On    bool     `json:"on"`
-	Mons  []Fight  `json:"mons"`   // one per player battler
-	Catch string   `json:"catch"`  // "" or the line
+	Mons  []Fight  `json:"mons,omitempty"`  // one per player battler (none in a Safari battle)
+	Catch string   `json:"catch,omitempty"` // "" or the line
 }
 type Fight struct {
 	Name  string   `json:"name"`
@@ -91,10 +93,12 @@ type Hit struct {
 
 ## Brain
 
-- The recorder hook (beside What now?) on a snapshot whose `battle` event fired, or whose
-  `Battle.On` differs from the last sent: looks the run and the Pib up; only `mode == rookie` and
-  `advice` on; computes `Advice` with the run's cartridge names; sends it on /ws/live
-  (`hub.Send`). Off is always sent when a battle ends, so a panel never sticks.
+- The recorder hook (beside What now?, `app/advice.go`) on a snapshot whose `Battle` differs from
+  the last one it saw for the run (kept in memory only while a battle is on): looks the run and the
+  Pib up; only `mode == rookie` and `advice` on; computes `Advice` with the run's cartridge names;
+  sends it on /ws/live (`hub.Send`). Off is always sent when a battle ends (to any mode), so a panel
+  never sticks. ponytail: a tab that connects mid-battle sees the panel from the next change; add it
+  to the live hello if Rookies miss it.
 - Names come from the cartridge the run plays (carts service, as dex and gifts read ROM columns).
 - Migration `0026_pib_advice.sql`: `ALTER TABLE pibs ADD COLUMN IF NOT EXISTS advice boolean NOT
   NULL DEFAULT true;`. `pibs.Pib.Advice bool` (JSON `advice`), `PUT /api/v1/me/advice`

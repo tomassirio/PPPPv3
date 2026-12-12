@@ -133,11 +133,20 @@ func game(g Game) (memory, []byte, []byte) {
 
 func TestRead(t *testing.T) {
 	for _, g := range []Game{Ruby, Sapphire, Emerald} {
-		m, _, b2 := game(g)
+		m, b1, b2 := game(g)
 		b2[8] = 1 // playerGender: May
+		f := rsFamily
+		if g == Emerald {
+			f = eFamily
+		}
+		b1[f.flags+0x0BA/8] |= 1 << (0x0BA % 8)                          // a story flag
+		binary.LittleEndian.PutUint16(b1[f.flags+f.flagsLen+2*0x50:], 3) // VAR 0x4050 = 3
 		s, ok := Read(g, m.read)
 		if !ok {
 			t.Fatalf("%s: not ok", g)
+		}
+		if len(s.Flags) != f.flagsLen || s.Flags[0x0BA/8]>>(0x0BA%8)&1 != 1 || len(s.Vars) != 256 || s.Vars[0x50] != 3 {
+			t.Fatalf("%s: flags %d bytes, vars %v", g, len(s.Flags), s.Vars[0x4E:0x52])
 		}
 		if s.Name != "MAY" || s.Gender != 1 || s.Badges != 0b101 || s.DexOwned != 2 || s.DexSeen != 3 || s.MapNum != 9 || s.X != 12 || s.Y != -2 ||
 			s.PlayHours != 4 || s.PlayMinutes != 21 || s.PlaySeconds != 7 {

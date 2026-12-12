@@ -14,7 +14,7 @@ func TestTrack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := g.Last(ctx, 4); ok || err != nil {
+	if _, _, ok, err := g.Last(ctx, 4); ok || err != nil {
 		t.Fatalf("last before any: %v %v", ok, err)
 	}
 	type call struct {
@@ -40,7 +40,7 @@ func TestTrack(t *testing.T) {
 			t.Fatalf("call %d: %+v changed %v err %v, want stuck %v changed %v", i, now, changed, err, c.stuck, c.changed)
 		}
 	}
-	if last, ok, err := g.Last(ctx, 4); !ok || err != nil || last != (Now{T: "whatnow", Step: "b", Text: "text b", Stuck: true}) {
+	if last, run, ok, err := g.Last(ctx, 4); !ok || err != nil || run != 8 || last != (Now{T: "whatnow", Step: "b", Text: "text b", Stuck: true}) {
 		t.Fatalf("last %+v %v %v", last, ok, err)
 	}
 }

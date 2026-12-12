@@ -75,11 +75,18 @@ func TestParseRefuses(t *testing.T) {
 		"no say":           "- {id: a, done: {party: true}}",
 		"no id":            "- {done: {party: true}, say: x}",
 		"villain in e":     "- {id: a, done: {party: true}, say: 'Team {villain}'}",
+		"flag lacks e":     "- {id: a, done: {flag: {rs: 1}}, say: x}",
+		"var lacks rs":     "- {id: a, only: rs, done: {var: {e: [0x4001, 1]}}, say: x}",
+		"map lacks e":      "- {id: a, only: e, done: {map: {rs: [1, 2]}}, say: x}",
+		"nested lacks e":   "- {id: a, done: {not: {any: [{flag: {rs: 1}}]}}, say: x}",
 		"nested bad":       "- {id: a, done: {not: {all: [{badges: 1, party: true}]}}, say: x}",
 	} {
 		if _, err := Parse([]byte(y)); err == nil {
 			t.Errorf("%s: parsed", name)
 		}
+	}
+	if _, err := Parse([]byte("- {id: a, only: e, done: {flag: {e: 1}}, say: x}\n- {id: b, only: rs, done: {flag: {rs: 1}}, say: x}")); err != nil {
+		t.Errorf("one-family step refused: %v", err)
 	}
 	if _, err := Parse([]byte("- {id: a, only: rs, done: {party: true}, say: 'Team {villain}'}\n- {id: b, done: {party: true}, say: 'Team {villain}', say_e: Team Aqua}")); err != nil {
 		t.Errorf("villain outside Emerald refused: %v", err)

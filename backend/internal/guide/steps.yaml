@@ -108,7 +108,7 @@
   say: Visit Wally's house next to the Petalburg Gym. His dad gives you HM Surf.
 
 - id: weather-institute
-  done: {flag: {rs: 0x097, e: 0x097}}  # FLAG_RECEIVED_CASTFORM
+  done: {var: {rs: [0x40B3, 1], e: [0x40B3, 1]}}  # VAR_WEATHER_INSTITUTE_STATE (the flag stays unset with a full party)
   say: Surf east from Mauville along Route 118, then go north up Route 119 and drive Team {villain} out of the Weather Institute.
   say_e: Surf east from Mauville along Route 118, then go north up Route 119 and drive Team Aqua out of the Weather Institute.
 

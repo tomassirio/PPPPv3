@@ -63,11 +63,12 @@ func (g *Guide) Track(ctx context.Context, pib, run int64, id, text string, play
 	return now, changed, err
 }
 
-// Last is what a new tab gets: the step last tracked, ok false before any.
-func (g *Guide) Last(ctx context.Context, pib int64) (Now, bool, error) {
+// Last is what a new tab gets: the step last tracked and the run it was for, ok false before any.
+func (g *Guide) Last(ctx context.Context, pib int64) (Now, int64, bool, error) {
 	h, err := g.rdb.HGetAll(ctx, key(pib)).Result()
 	if err != nil || h["step"] == "" {
-		return Now{}, false, err
+		return Now{}, 0, false, err
 	}
-	return Now{T: "whatnow", Step: h["step"], Text: h["text"], Stuck: h["stuck"] == "true"}, true, nil
+	run, _ := strconv.ParseInt(h["run"], 10, 64)
+	return Now{T: "whatnow", Step: h["step"], Text: h["text"], Stuck: h["stuck"] == "true"}, run, true, nil
 }

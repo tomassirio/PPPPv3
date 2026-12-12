@@ -74,7 +74,11 @@ func Parse(b []byte) (*Guide, error) {
 		if s.Only != "rs" && strings.Contains(emerald(s), "{villain}") {
 			return nil, fmt.Errorf("%s: Emerald has both teams: write say_e without {villain}", at)
 		}
-		if err := s.Done.valid(); err != nil {
+		fams := []string{"rs", "e"}
+		if s.Only != "" {
+			fams = []string{s.Only}
+		}
+		if err := s.Done.valid(fams); err != nil {
 			return nil, fmt.Errorf("%s: %w", at, err)
 		}
 	}
@@ -88,7 +92,9 @@ func emerald(s step) string {
 	return s.Say
 }
 
-func (c check) valid() error {
+// valid checks the keys; fams are the families the step applies to, and each flag, var and map
+// leaf must name all of them.
+func (c check) valid(fams []string) error {
 	n := 0
 	for _, set := range []bool{c.Badges != nil, c.Flag != nil, c.Var != nil, c.Map != nil, c.Party != nil, c.All != nil, c.Any != nil, c.Not != nil} {
 		if set {
@@ -98,44 +104,63 @@ func (c check) valid() error {
 	if n != 1 {
 		return errors.New("a check has exactly one key: badges, flag, var, map, party, all, any or not")
 	}
-	fams := func(keys []string) error {
-		for _, k := range keys {
+	leaf := func(keys func(func(string))) error {
+		have := map[string]bool{}
+		var bad error
+		keys(func(k string) {
+			have[k] = true
 			if k != "rs" && k != "e" {
-				return fmt.Errorf("family %q: want rs or e", k)
+				bad = fmt.Errorf("family %q: want rs or e", k)
+			}
+		})
+		if bad != nil {
+			return bad
+		}
+		for _, f := range fams {
+			if !have[f] {
+				return fmt.Errorf("no %s entry for a step that applies to %s", f, f)
 			}
 		}
 		return nil
 	}
 	switch {
 	case c.Flag != nil:
-		for k, f := range c.Flag {
-			if err := fams([]string{k}); err != nil {
-				return err
+		if err := leaf(func(f func(string)) {
+			for k := range c.Flag {
+				f(k)
 			}
+		}); err != nil {
+			return err
+		}
+		for _, f := range c.Flag {
 			if f < 0 || f >= 0x900 {
 				return fmt.Errorf("flag %#x: want below 0x900", f)
 			}
 		}
 	case c.Var != nil:
-		for k, v := range c.Var {
-			if err := fams([]string{k}); err != nil {
-				return err
+		if err := leaf(func(f func(string)) {
+			for k := range c.Var {
+				f(k)
 			}
+		}); err != nil {
+			return err
+		}
+		for _, v := range c.Var {
 			if v[0] < 0x4000 || v[0] > 0x40FF {
 				return fmt.Errorf("var %#x: want 0x4000-0x40FF", v[0])
 			}
 		}
 	case c.Map != nil:
-		for k := range c.Map {
-			if err := fams([]string{k}); err != nil {
-				return err
+		return leaf(func(f func(string)) {
+			for k := range c.Map {
+				f(k)
 			}
-		}
+		})
 	case c.Not != nil:
-		return c.Not.valid()
+		return c.Not.valid(fams)
 	}
 	for _, sub := range append(c.All, c.Any...) {
-		if err := sub.valid(); err != nil {
+		if err := sub.valid(fams); err != nil {
 			return err
 		}
 	}

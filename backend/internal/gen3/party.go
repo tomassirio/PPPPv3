@@ -49,8 +49,12 @@ func box(b []byte) (Mon, bool) {
 		},
 		Egg: le.Uint32(misc[4:])>>30&1 == 1,
 		// The shiny rule: trainer id and secret id against the personality's halves.
-		Shiny:   uint16(otid>>16)^uint16(otid)^uint16(pid>>16)^uint16(pid) < 8,
-		Ribbons: uint16(le.Uint32(misc[8:]) & 0x7FFF), // the five contest ranks, the misc substructure's ribbons
+		Shiny:    uint16(otid>>16)^uint16(otid)^uint16(pid>>16)^uint16(pid) < 8,
+		Ribbons:  uint16(le.Uint32(misc[8:]) & 0x7FFF), // the five contest ranks, the misc substructure's ribbons
+		OTID:     otid,
+		Nick:     name(b[8 : 8+nameLen]), // outside the encrypted substructures
+		Met:      misc[1],
+		MetLevel: misc[2] & 0x7F,
 	}
 	if m.Species == 0 {
 		return Mon{}, false

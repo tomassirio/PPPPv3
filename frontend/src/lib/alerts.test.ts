@@ -128,3 +128,12 @@ test('a call for help leads to the Rookie on Watch', () => {
 	assert.deepEqual(card(a), { title: 'ROO needs help in Route 104', line: 'Open their screen, then tap or draw on it to show the way.', action: 'Help', href: '/team/watch?pib=7' });
 	assert.equal(alertHref({ kind: 'help', ref: '' }), null);
 });
+
+test('champion alerts lead to Settings', () => {
+	assert.deepEqual(card({ kind: 'champion', text: "You beat the Champion! You're Experienced now.", ref: '3' }), {
+		title: "You beat the Champion! You're Experienced now.",
+		line: 'Your play mode and rates are in Settings.',
+		action: 'Open Settings',
+		href: '/settings'
+	});
+});

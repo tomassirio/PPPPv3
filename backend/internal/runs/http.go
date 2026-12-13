@@ -72,6 +72,29 @@ func (h Handlers) Start(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusCreated, run)
 }
 
+// Ended serves the Pib's ended run (the Game over screen), 404 while they play or never ended one.
+func (h Handlers) Ended(w http.ResponseWriter, r *http.Request) {
+	run, err := h.S.Ended(r.Context(), h.PibOf(r.Context()))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, run)
+}
+
+// Again starts the next run after one ended: same game and side, a fresh save; 201 with it.
+func (h Handlers) Again(w http.ResponseWriter, r *http.Request) {
+	run, err := h.S.Again(r.Context(), h.PibOf(r.Context()))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if t, err := h.S.Tones(r.Context(), run.PibID); err == nil && len(t) == 1 && h.OnStart != nil {
+		h.OnStart(t[0])
+	}
+	web.JSON(w, http.StatusCreated, run)
+}
+
 func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNoRun):

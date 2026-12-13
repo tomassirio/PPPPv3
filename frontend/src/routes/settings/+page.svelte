@@ -8,6 +8,7 @@
 	import GoDark from '#lib/GoDark.svelte';
 	import YourMentors from '#lib/YourMentors.svelte';
 	import { me } from '#lib/mode.svelte.ts';
+	import { championLine } from '#lib/nuzlocke.ts';
 	import { modes, rank, rates } from '#lib/modes.ts';
 	import {
 		BUTTON_LABELS,
@@ -205,6 +206,7 @@
 						</label>
 					{/each}
 					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.tag ?? ''}</p>
+					{#if championLine(run)}<p class="hint">{championLine(run)}</p>{/if}
 					<p class="muted hint">Modes only go down: Never Taxi to Experienced to Rookie, never back up.</p>
 					{#if pib.mode === 'rookie'}
 						<label class="check">

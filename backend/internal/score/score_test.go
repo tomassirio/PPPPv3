@@ -238,6 +238,23 @@ func TestBoard(t *testing.T) {
 	if _, err := w.s.Card(ctx, 999); !errors.Is(err, score.ErrNoScore) {
 		t.Errorf("no card: %v", err)
 	}
+
+	// A Nuzlocke game over ends c's run and starts another: c is on the board once, with the new run.
+	if err := w.rs.End(ctx, w.runs["c"].ID, "nuzlocke"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := w.rs.Again(ctx, w.runs["c"].PibID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.runs["c"] = again
+	w.record(t, "c", gen3.Snapshot{Badges: 1})
+	if got := rank(runs.Magma, ""); fmtList(got) != "[a c]" {
+		t.Errorf("after a game over Board = %v, want [a c]", got)
+	}
+	if c, _ := w.s.Card(ctx, again.PibID); c.BadgeFlags != 1 {
+		t.Errorf("c's card is the ended run's: %+v", c)
+	}
 }
 
 func TestWeekAndHistory(t *testing.T) {
@@ -339,6 +356,14 @@ func TestModeRate(t *testing.T) {
 	}
 	if totals[0] != totals[1] || totals[1] != totals[2] || totals[0] == 0 {
 		t.Errorf("trainer scores %v, want all equal and > 0", totals)
+	}
+	// After the game clear a Never Taxi Pib earns ×1: a repeat catch (cap spent) pays nothing, badge 2 is 50 + 100 (the server's first).
+	if _, err := w.db.Exec(ctx, "UPDATE runs SET cleared_at = now(), cleared_mode = 'nuzlocke' WHERE id = $1", w.runs["b"].ID); err != nil {
+		t.Fatal(err)
+	}
+	w.record(t, "b", gen3.Snapshot{Badges: 3, Captures: 24}, ev("badge", map[string]any{"badge": 2.0}))
+	if got := w.points(t, "b"); got != 240+40+150 {
+		t.Errorf("cleared Never Taxi has %d points, want %d", got, 240+40+150)
 	}
 }
 

@@ -2,13 +2,14 @@
 	// A Rookie's mentors (/team and Settings): who they are, and Drop.
 	import * as brain from './api.ts';
 	import type { Mentee, Side } from './api.ts';
+	import { ask } from './confirm.ts';
 	import { inkOf } from './tones.svelte.ts';
 
 	let { mentors, side, ondrop }: { mentors: Mentee[]; side?: Side; ondrop: (pib: number) => void } = $props();
 	let error = $state('');
 
 	async function drop(m: Mentee) {
-		if (!confirm(`Drop ${m.name} as your mentor?`)) return;
+		if (!(await ask({ title: `Drop ${m.name} as your mentor?`, body: 'You can pick another mentor afterwards.', ok: 'Drop', danger: true }))) return;
 		error = '';
 		try {
 			await brain.dropMentor(m.pib);

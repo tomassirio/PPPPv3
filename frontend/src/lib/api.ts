@@ -29,7 +29,51 @@ export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; picture?: string; createdAt: string };
 export type Game = 'ruby' | 'sapphire' | 'emerald';
 export type Side = 'magma' | 'aqua';
-export type Run = { id: number; game: Game; side: Side; active: boolean; startedAt: string; tone: number };
+export type Run = {
+	id: number;
+	game: Game;
+	side: Side;
+	active: boolean;
+	startedAt: string;
+	tone: number;
+	/** A Never Taxi game over. */
+	endedAt?: string;
+	endReason?: 'nuzlocke';
+	/** Entered the Hall of Fame, in this mode: it sets the rates from then on. */
+	clearedAt?: string;
+	clearedMode?: Mode;
+};
+/** A Never Taxi Pokémon key: personality and original trainer. */
+export type MonKey = { personality: number; otid: number };
+/** A region map section and its box on hoenn.ts' grid. */
+export type Section = { id: number; name: string; x: number; y: number; w: number; h: number };
+/** The area the player is in (/play's Nuzlocke panel); here: its section, wild Pokémon or not (the Nuzlocke page's pin). */
+export type AreaStatus = { here?: Section; kind: '' | 'free' | 'encounter' | 'used' | 'shiny' | 'static' | 'dupe' | 'noballs'; species?: string };
+/** A fainted Never Taxi Pokémon. */
+export type Grave = { key: MonKey; cause: 'fainted'; nickname: string; species: number; speciesName: string; level: number; area: string; at: string };
+/** An area with wild Pokémon (a region map section, its box on hoenn.ts' grid) and its encounter: species 0 not met yet. */
+export type AreaRow = Section & {
+	species?: number;
+	speciesName?: string;
+	caught?: boolean;
+	/** The caught one's nickname, when known; dead: it fainted. */
+	nickname?: string;
+	dead?: boolean;
+	/** Shinies caught here (the shiny clause: free). */
+	shinies?: { species: number; speciesName: string; nickname: string }[];
+};
+/** GET /api/v1/nuzlocke: the run (endedAt on a game over), the panel, the Graveyard, how far an ended run got, every area, who is alive where. */
+export type NuzlockeView = {
+	run: Run;
+	status: AreaStatus;
+	graves: Grave[];
+	far?: { badges: number; dexOwned: number; playSeconds: number };
+	areas: AreaRow[];
+	/** Known after a report since the brain started. */
+	alive?: { party: number; pc: number; daycare: number };
+};
+/** The live "nuzlocke" message: the area status for the Here card, or on false take it down. died: the Graveyard grew; newGame: a new game started the run's Nuzlocke over. */
+export type NuzlockePanel = { t: 'nuzlocke'; on: boolean; status: AreaStatus; died?: boolean; newGame?: boolean };
 /** One active run's name tone (GET /api/v1/tones, and the live "tone" message when a run starts). */
 export type Tone = { pib: number; handle: string; name: string; side: Side; tone: number };
 export type SideState = { strength: number; open: boolean };
@@ -278,7 +322,7 @@ export class WaitError extends Error {
 }
 /** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain, an achievement
  * (ref "<pib>:<id>"). Also pushed live as {t: 'alert', ...}. */
-export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement' | 'help' | 'mentor'; text: string; ref: string; at: string; read: boolean };
+export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement' | 'help' | 'mentor' | 'champion'; text: string; ref: string; at: string; read: boolean };
 export type Alerts = { alerts: Alert[]; unread: number };
 /** The daily report (4c): the latest tick as you read it. A zone's share is Magma's (0–1). */
 export type ReportZone = { id: string; name: string; share: number };
@@ -361,6 +405,8 @@ export type StainView = {
 	reactions: Partial<Record<Face, number>>;
 	mine_face: Face | '';
 	mine: boolean;
+	/** A Never Taxi party wipe: the fallen (National Dex), over when it ended the run. */
+	wipe?: { over?: boolean; fallen: { nickname: string; species: number; level: number }[] };
 };
 /** A print in the game: a Pib of side passed (x, y) going dir by gait, at (unix ms). Never your own. */
 export type Step = { x: number; y: number; side: Side; dir: 'up' | 'down' | 'left' | 'right'; gait: 'walk' | 'run' | 'bike' | 'mach' | 'jump'; pib: number; at: number };
@@ -428,6 +474,12 @@ export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 
 /** The Pib's game as last read, or null before the first read. */
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
 export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST', '/api/v1/run', { side: side ?? '', game });
+/** The run that ended (a Never Taxi game over), while there is no other; null otherwise. */
+export const endedRun = () => api<Run | null>('GET', '/api/v1/run/ended', undefined, [404]);
+/** After a game over: a new run, same game and side, a fresh save. */
+export const startOver = () => api<Run>('POST', '/api/v1/run/again');
+export const nuzlocke = () => api<NuzlockeView | null>('GET', '/api/v1/nuzlocke', undefined, [404]);
+export const graveyard = (pib: number) => api<Grave[]>('GET', `/api/v1/trainers/${pib}/graveyard`);
 
 export const tones = () => api<Tone[]>('GET', '/api/v1/tones');
 

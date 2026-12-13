@@ -145,7 +145,7 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 	if err != nil {
 		return nil, fmt.Errorf("earn: %w", err)
 	}
-	rate := pibs.Rate(pib.Mode)
+	rate := pibs.Rate(pib.Mode, r.ClearedMode)
 	var out []Earning
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		out = nil
@@ -215,7 +215,7 @@ func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.
 		return Earning{}, fmt.Errorf("award invasion: %w", err)
 	}
 	z := zones[zoneID]
-	mult := home(r.Side, z.Sea) * s.handicapOf(r.Side) * pibs.Rate(p.Mode)
+	mult := home(r.Side, z.Sea) * s.handicapOf(r.Side) * pibs.Rate(p.Mode, r.ClearedMode)
 	pts := round1(base * mult)
 	now := s.Now()
 	if _, err := s.db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)

@@ -3,6 +3,7 @@
 	// A side's page (canvas SlateTeamDesk): where we are needed (never empty), the team's activity
 	// and chat, this week's MVP and the roster by points this week.
 	import { page } from '$app/state';
+	import { ask } from '#lib/confirm.ts';
 	import * as brain from '#lib/api.ts';
 	import type { Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
@@ -25,10 +26,10 @@
 	let mentorError = $state('');
 	brain.mentor().then((v) => (mv = v), () => {});
 	async function pick(p: { pib: number; name: string }) {
-		const ask = mv?.pupil
-			? `Make ${p.name} your pupil instead of ${mv.pupil.name}? You can switch again after 7 days.`
-			: `Be ${p.name}'s mentor? You can pick someone else after 7 days.`;
-		if (!confirm(ask)) return;
+		const swap = mv?.pupil;
+		const title = swap ? `Make ${p.name} your pupil?` : `Be ${p.name}'s mentor?`;
+		const body = swap ? `Instead of ${swap.name}. You can switch again after 7 days.` : 'You can pick someone else after 7 days.';
+		if (!(await ask({ title, body }))) return;
 		mentorError = '';
 		try {
 			mv = await brain.pickPupil(p.pib);

@@ -39,6 +39,10 @@ in the turf war (changed 2026-12-12):
 | Experienced, and no mode yet | ×1.0 | ×1.0 |
 | Nuzlocke (Never Taxi) | ×1.6 | ×1.6 |
 
+After the game clear the rates follow the mode the game was cleared in (2026-12-13, see
+`2026-12-13-nuzlocke-design.md`): Never Taxi ×1.6 turf, ×1 Points; Experienced ×1.2, ×1; a Rookie
+becomes Experienced at ×1, ×1.
+
 - **Turf points** (`pibs.Rate`): the rate joins the existing multiplier (home ground × side
   handicap) on every `turf_points` row, so it shows in the stored `multiplier`. Caps stay on
   `base`, unchanged.

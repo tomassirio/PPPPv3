@@ -366,12 +366,6 @@ type codeSite struct {
 	orig, new []byte
 }
 
-// thumbBL is the Thumb BL at from that calls to.
-func thumbBL(from, to uint32) []byte {
-	off := (to - from - 4) >> 1
-	return []byte{byte(off >> 11), 0xF0 | byte(off>>19)&0x07, byte(off), 0xF8 | byte(off>>8)&0x07}
-}
-
 func patchCode(rom []byte, sites []codeSite) {
 	for _, s := range sites {
 		o := int(s.addr) - romBase

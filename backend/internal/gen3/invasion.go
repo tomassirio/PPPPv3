@@ -250,31 +250,6 @@ func ReadLiveParty(g Game, read func(addr, n uint32) []byte) ([]Mon, bool) {
 // any ROM patch). Returns ok=false if the game is not idle in the overworld or foeParty has no
 // non-egg Pokémon.
 func InvasionBattleWrites(g Game, read func(addr, n uint32) []byte, foeName string, foeGender uint8, foeTrainerID uint16, foeParty []Mon) ([]Write, bool) {
-	le := binary.LittleEndian
-	save1, sbOff := uint32(rsSave1), uint32(RSSecretBasesOffset)
-	statusAddr, ctxAddr, lockAddr := uint32(rsScriptStatus), uint32(rsScriptCtx), uint32(rsLock)
-	battleSpecial := uint16(rsSpecialStartBattle)
-	if g == Emerald {
-		p := read(eSave1, 4)
-		if len(p) != 4 {
-			return nil, false
-		}
-		save1 = le.Uint32(p)
-		if !inEWRAM(save1, save1Len) {
-			return nil, false
-		}
-		sbOff = EmeraldSecretBasesOffset
-		statusAddr, ctxAddr, lockAddr = eScriptStatus, eScriptCtx, eLock
-		battleSpecial = eSpecialDoSpecialBattle
-	}
-
-	// Only inject when no script or dialogue is running and field controls are unlocked.
-	st := read(statusAddr, 1)
-	lk := read(lockAddr, 1)
-	if len(st) != 1 || st[0] != scriptContextShutdown || len(lk) != 1 || lk[0] != 0 {
-		return nil, false
-	}
-
 	hasMon := false
 	for _, m := range foeParty {
 		if !m.Egg && m.Species != 0 {
@@ -285,27 +260,71 @@ func InvasionBattleWrites(g Game, read func(addr, n uint32) []byte, foeName stri
 	if !hasMon {
 		return nil, false
 	}
+	battleSpecial := uint16(rsSpecialStartBattle)
+	if g == Emerald {
+		battleSpecial = eSpecialDoSpecialBattle
+	}
+	recAddr, start, ok := scriptStart(g, read)
+	if !ok {
+		return nil, false
+	}
 
 	rec := BuildSecretBaseRecord(foeName, foeGender, foeTrainerID, foeParty, 0)
 	rec[0x0D] = 2 // LANGUAGE_ENGLISH
 
 	// Embed the 28-byte invasion bytecode script in rec[0x12..0x2D] (decorations/decorationPositions,
 	// 32 bytes that CreateSecretBaseEnemyParty never reads).
-	script := buildInvasionScript(invasionSecretBaseSlot, battleSpecial)
-	copy(rec[invasionScriptInRecord:], script)
+	copy(rec[invasionScriptInRecord:], buildInvasionScript(invasionSecretBaseSlot, battleSpecial))
+	return append([]Write{{Addr: recAddr, Data: rec[:]}}, start...), true
+}
 
-	recAddr := save1 + sbOff + invasionSecretBaseSlot*SecretBaseRecordLen
-	scriptAddr := recAddr + invasionScriptInRecord
+// HealWrites runs `special HealPlayerParty; release; end` on the overworld, as the AI invasion's
+// script ends: a live PvP battle returns through CB2_ReturnToField, which gives no party back, so
+// the worker heals after it to leave every party as an invasion does. ok false when the game is
+// not idle on the overworld.
+func HealWrites(g Game, read func(addr, n uint32) []byte) ([]Write, bool) {
+	recAddr, start, ok := scriptStart(g, read)
+	if !ok {
+		return nil, false
+	}
+	script := []byte{0x25, specialHealPlayerParty, 0, 0x6C, 0x02}
+	return append([]Write{{Addr: recAddr + invasionScriptInRecord, Data: script}}, start...), true
+}
+
+// scriptStart is where an injected script goes, SaveBlock1's last secret base record (its script at
+// +0x12, 32 bytes a battle never reads), and the writes that run it on the next frame:
+// sGlobalScriptContext pointed at it, field controls locked (the script releases them), the
+// context running. ok false while a script, a dialogue or a lock holds the player.
+func scriptStart(g Game, read func(addr, n uint32) []byte) (rec uint32, ws []Write, ok bool) {
+	le := binary.LittleEndian
+	save1, sbOff := uint32(rsSave1), uint32(RSSecretBasesOffset)
+	statusAddr, ctxAddr, lockAddr := uint32(rsScriptStatus), uint32(rsScriptCtx), uint32(rsLock)
+	if g == Emerald {
+		p := read(eSave1, 4)
+		if len(p) != 4 {
+			return 0, nil, false
+		}
+		save1 = le.Uint32(p)
+		if !inEWRAM(save1, save1Len) {
+			return 0, nil, false
+		}
+		sbOff = EmeraldSecretBasesOffset
+		statusAddr, ctxAddr, lockAddr = eScriptStatus, eScriptCtx, eLock
+	}
+	st := read(statusAddr, 1)
+	lk := read(lockAddr, 1)
+	if len(st) != 1 || st[0] != scriptContextShutdown || len(lk) != 1 || lk[0] != 0 {
+		return 0, nil, false
+	}
+	rec = save1 + sbOff + invasionSecretBaseSlot*SecretBaseRecordLen
 
 	// First 12 bytes of struct ScriptContext (leaving cmdTable/cmdTableEnd untouched):
 	// +0x00 stackDepth=0, +0x01 mode=SCRIPT_MODE_BYTECODE(1), +0x02 comparisonResult=0, +0x03 pad=0
-	// +0x04 nativePtr=0, +0x08 scriptPtr=scriptAddr
+	// +0x04 nativePtr=0, +0x08 scriptPtr
 	var ctxHdr [12]byte
 	ctxHdr[1] = scriptModeBytecode
-	le.PutUint32(ctxHdr[8:12], scriptAddr)
-
-	return []Write{
-		{Addr: recAddr, Data: rec[:]},
+	le.PutUint32(ctxHdr[8:12], rec+invasionScriptInRecord)
+	return rec, []Write{
 		{Addr: ctxAddr, Data: ctxHdr[:]},
 		{Addr: lockAddr, Data: []byte{1}},
 		{Addr: statusAddr, Data: []byte{scriptContextRunning}},

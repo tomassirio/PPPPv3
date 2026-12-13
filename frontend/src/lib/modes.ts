@@ -1,9 +1,9 @@
 import type { Mode } from './api.ts';
 
 // The play modes, lowest first, for /mode and Settings. A Pib only moves down the list's order
-// (Nuzlocke to Experienced to Rookie), never up. Nuzlocke's rules come later. turf multiplies the
+// (Nuzlocke to Experienced to Rookie), never up; a game over clears the mode. turf multiplies the
 // turf points a Pib earns (pibs.Rate on the server), points its Points (pibs.PointsRate); neither
-// touches the Trainer Score.
+// touches the Trainer Score. After the game clear the rates change (nuzlocke.ts ratesOf).
 export const modes: { id: Mode; name: string; start: string; tag: string; perks: string[]; turf: number; points: number }[] = [
 	{
 		id: 'rookie',
@@ -19,7 +19,7 @@ export const modes: { id: Mode; name: string; start: string; tag: string; perks:
 		name: 'Experienced',
 		start: 'Start as Experienced',
 		tag: 'You know your way around Hoenn.',
-		perks: ['Just the game', 'What now? and advice wait in the menu'],
+		perks: ['Just the game', 'What now? and advice wait in the menu', 'Beat the Champion: turf ×1.2 after'],
 		turf: 1,
 		points: 1
 	},
@@ -29,10 +29,12 @@ export const modes: { id: Mode; name: string; start: string; tag: string; perks:
 		start: 'Start as a Never Taxi Trainer',
 		tag: 'A Nuzlocke. Pain, on purpose.',
 		perks: [
-			'One catch per area',
+			'One catch per area: the first wild Pokémon you meet there',
 			'A Pokémon that faints is gone for good',
-			'Fly, legendaries and mythicals are fine',
-			'Rules arrive soon: until then it plays like Experienced'
+			'Every Pokémon gets a nickname',
+			'Shinies, gifts and legendaries are free; Fly is fine',
+			'No Pokémon left: game over, start again in any mode',
+			'Beat the Champion and the rules end (Points ×1 after)'
 		],
 		turf: 1.6,
 		points: 1.6
@@ -44,3 +46,15 @@ export const rates = (m: { turf: number; points: number }) => `Turf ×${m.turf} 
 
 // rank orders the modes; a Pib may switch to one of the same or a lower rank.
 export const rank = (mode: Mode | '' | undefined) => modes.findIndex((m) => m.id === mode);
+
+// Pages a Pib without a mode may stay on.
+const pickFree = ['/', '/pending', '/start', '/mode', '/gameover'];
+
+/** Where a signed-in Pib belongs instead of path, or null to stay: after a Never Taxi game over
+ * (ended: no active run, an ended one) the Game over screen, until Start over; without a mode, /mode.
+ * mode undefined: not known yet; ended undefined: still asking the brain, so no detour through /mode. */
+export function belongs(path: string, s: { mode: Mode | '' | undefined; ended: boolean | undefined }): string | null {
+	if (s.ended) return path === '/gameover' || path === '/' || path === '/pending' ? null : '/gameover';
+	if (s.mode !== '' || s.ended === undefined || pickFree.includes(path)) return null;
+	return '/mode';
+}

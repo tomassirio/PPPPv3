@@ -216,6 +216,35 @@ func TestMode(t *testing.T) {
 	if p, _ := s.ByID(ctx, a.ID); p.Mode != "rookie" {
 		t.Fatalf("stored = %q", p.Mode)
 	}
+	// The game's own changes go any way: up to Experienced (a Rookie Champion), cleared (a game over).
+	if p, err := s.ResetMode(ctx, a.ID, "experienced"); err != nil || p.Mode != "experienced" {
+		t.Fatalf("reset to experienced = %q %v", p.Mode, err)
+	}
+	if p, err := s.ResetMode(ctx, a.ID, ""); err != nil || p.Mode != "" {
+		t.Fatalf("reset to none = %q %v", p.Mode, err)
+	}
+	if _, err := s.ResetMode(ctx, a.ID, "pro"); !errors.Is(err, pibs.ErrBadMode) {
+		t.Fatalf("reset to pro: %v", err)
+	}
+	if p, err := s.SetMode(ctx, a.ID, "nuzlocke"); err != nil || p.Mode != "nuzlocke" {
+		t.Fatalf("pick after a game over = %q %v", p.Mode, err)
+	}
+}
+
+// TestRates: turf and Points rates by mode, and after the game clear by the mode it was cleared in.
+func TestRates(t *testing.T) {
+	for _, c := range []struct {
+		mode, cleared string
+		turf, points  float64
+	}{
+		{"", "", 1, 1}, {"rookie", "", 0.75, 1}, {"experienced", "", 1, 1}, {"nuzlocke", "", 1.6, 1.6},
+		{"nuzlocke", "nuzlocke", 1.6, 1}, {"experienced", "experienced", 1.2, 1}, {"experienced", "rookie", 1, 1},
+		{"rookie", "experienced", 1.2, 1}, // stepped down after the clear: the clear's mode counts
+	} {
+		if tr, pt := pibs.Rate(c.mode, c.cleared), pibs.PointsRate(c.mode, c.cleared); tr != c.turf || pt != c.points {
+			t.Errorf("%q cleared %q: turf %v points %v, want %v %v", c.mode, c.cleared, tr, pt, c.turf, c.points)
+		}
+	}
 }
 
 func TestAdvice(t *testing.T) {

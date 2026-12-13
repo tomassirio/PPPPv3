@@ -4,11 +4,14 @@
 	import type { Game, Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import { fullText, gameOpen, sideOf } from '#lib/sides.ts';
+	import Cartridge from '#lib/Cartridge.svelte';
 
-	// One run per Pib, for good: a Pib who has one plays it.
+	// One run per Pib, for good: a Pib who has one plays it; after a Never Taxi game over, the next run
+	// starts from the Game over screen (same game and side).
 	const load = () =>
-		Promise.all([brain.sides(), brain.games(), brain.run()]).then(async ([sides, games, run]) => {
+		Promise.all([brain.sides(), brain.games(), brain.run(), brain.endedRun()]).then(async ([sides, games, run, ended]) => {
 			if (run) await goto('/play');
+			else if (ended) await goto('/gameover', { replaceState: true });
 			return [sides, games] as const;
 		});
 	let choices = $state(load());
@@ -16,9 +19,12 @@
 	let chosen = $state<Side>();
 	let error = $state('');
 	const side = $derived(game ? sideOf(game, chosen) : undefined);
-	const always: Record<Game, string> = { ruby: 'Always Magma', emerald: 'You pick', sapphire: 'Always Aqua' };
+	const always: Record<Game, string> = { ruby: 'Fights for Magma', emerald: 'You pick the side', sapphire: 'Fights for Aqua' };
 	const home: Record<Side, string> = { magma: '×1.15 on land', aqua: '×1.3 at sea' };
 	const short: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
+	const verdict = $derived(
+		!game ? 'Pick a cartridge' : side ? `${gameName[game]} fights for ${short[side]}` : `${gameName[game]}: pick your side`
+	);
 
 	async function go() {
 		if (!game || !side) return;
@@ -37,46 +43,64 @@
 	}
 </script>
 
-{#snippet panel(s: Side, sides: Record<Side, brain.SideState>)}
-	{@const open = sides[s].open}
-	<section class="team" style:grid-area={s} data-side={s} class:picked={side === s} class:closed={!open}>
-		<span class="emb" data-side={s}></span>
-		<h2>{sideName[s]}</h2>
-		<p>Strength <b class="num">{Math.round(sides[s].strength)}</b> · {home[s]}</p>
-		{#if !open}<p>Full for now</p>{/if}
-		<button class="primary pill" aria-pressed={side === s} disabled={game !== 'emerald' || !open} onclick={() => (chosen = s)}>
-			{side === s ? 'Your side' : `Join ${short[s]}`}
-		</button>
-	</section>
-{/snippet}
-
 <main>
 	{#await choices then [sides, games]}
-		<div class="pick">
-			<div class="mid">
+		<div class="pick" data-side={side}>
+			<header>
 				<h1>Choose your side</h1>
 				<p class="muted">
-					Your cartridge decides: Ruby fights for Magma, Sapphire for Aqua. Emerald lets you choose. It is for good: one game,
-					one side.
+					Your cartridge decides: Ruby fights for Magma, Sapphire for Aqua, Emerald lets you choose. It is for good: one game, one
+					side.
 				</p>
-				{#if games.length === 0}
-					<p class="muted">No cartridges yet: ask an admin.</p>
-				{:else}
-					<div class="carts">
-						{#each games as g (g)}
-							{@const s = sideOf(g)}
-							{@const open = gameOpen(g, sides)}
-							<button class="cart {g}" class:picked={game === g} aria-pressed={game === g} disabled={!open} onclick={() => (game = g)}>
-								<span class="body"><span class="sticker">{gameName[g]}</span></span>
-								<small>{s && !open ? fullText(s) : always[g]}</small>
-							</button>
-						{/each}
-					</div>
-				{/if}
-			</div>
-			{@render panel('magma', sides)}
-			{@render panel('aqua', sides)}
-			<div class="go" data-side={side}>
+			</header>
+			{#if games.length === 0}
+				<p class="muted">No cartridges yet: ask an admin.</p>
+			{:else}
+				<div class="carts" class:chosen={!!game}>
+					{#each games as g (g)}
+						{@const s = sideOf(g)}
+						{@const open = gameOpen(g, sides)}
+						{@const note = s && !open ? `${short[s]} is full` : always[g]}
+						<button
+							class="cart"
+							class:picked={game === g}
+							aria-pressed={game === g}
+							aria-label="{gameName[g]}: {note}"
+							title={s && !open ? fullText(s) : undefined}
+							disabled={!open}
+							onclick={() => (game = g)}
+						>
+							<span class="art"><Cartridge game={g} /></span>
+							<small class:down={!open}>{note}</small>
+						</button>
+					{/each}
+				</div>
+			{/if}
+			<section class="sides" aria-label="Side">
+				<h2>{verdict}</h2>
+				<div class="pair">
+					{#each ['magma', 'aqua'] as const as s (s)}
+						{@const open = sides[s].open}
+						<button
+							class="side"
+							data-side={s}
+							class:picked={side === s}
+							class:out={(side && side !== s) || !open}
+							aria-pressed={side === s}
+							disabled={game !== 'emerald' || !open}
+							onclick={() => (chosen = s)}
+						>
+							<span class="emb" data-side={s}></span>
+							<span class="txt">
+								<b>{sideName[s]}</b>
+								<span class="muted"><span class="num">{Math.round(sides[s].strength)}</span> strength · {home[s]}</span>
+							</span>
+							{#if !open}<span class="tag full">Full for now</span>{:else if side === s}<span class="tag">Your side</span>{/if}
+						</button>
+					{/each}
+				</div>
+			</section>
+			<div class="go">
 				<button class="primary pill" disabled={!side} onclick={go}>Start</button>
 				{#if error}<p class="down" role="alert">{error}</p>{/if}
 			</div>
@@ -88,194 +112,269 @@
 
 <style>
 	main {
-		padding: 0;
+		padding-block: 0;
 	}
 	.pick {
+		box-sizing: border-box;
 		min-height: 100svh;
 		min-height: 100dvh;
-		display: grid;
-		grid-template-columns: 1fr minmax(0, 30rem) 1fr;
-		grid-template-rows: 1fr auto;
-		grid-template-areas: 'magma mid aqua' 'magma go aqua';
-	}
-	.team {
-		box-sizing: border-box;
-		padding: 3.5rem 2.5rem;
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 1rem;
-		background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 16%, var(--accent-deep)) 0%, var(--accent-deep) 70%);
-		border-right: 2px solid var(--border);
-		color: var(--accent-tint);
-		transition: box-shadow 140ms ease;
-	}
-	.team[data-side='aqua'] {
-		align-items: flex-end;
-		text-align: right;
-		border-right: 0;
-		border-left: 2px solid var(--border);
-	}
-	.team .emb {
-		--s: 128px;
-	}
-	.team h2 {
-		font-size: clamp(1.85rem, 3.5vw, 2.75rem);
-		font-weight: 800;
-		letter-spacing: -0.03em;
-		line-height: 1;
-		color: var(--accent-tint);
-	}
-	.team p {
-		margin: 0;
-	}
-	.team button {
-		margin-top: auto;
-		height: 46px;
-		padding: 0 1.75rem;
-		font-size: 0.95rem;
-	}
-	.team.picked {
-		box-shadow: inset 0 0 0 2px var(--accent);
-	}
-	.team.closed {
-		filter: grayscale(1);
-	}
-	.mid {
-		grid-area: mid;
-		box-sizing: border-box;
-		padding: 3.5rem 2rem 1.5rem;
+		padding: 2.5rem 0;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 1.5rem;
+		justify-content: center;
+		gap: 2.25rem;
 		text-align: center;
 	}
-	.mid p {
+	header {
+		max-width: 34rem;
+		display: grid;
+		gap: 0.6rem;
+	}
+	header h1 {
+		font-size: clamp(1.75rem, 3vw, 2.4rem);
+		font-weight: 800;
+	}
+	header p {
 		margin: 0;
 		line-height: 1.5;
 	}
+
+	/* The cartridges: on a lit shelf, lift on hover, the picked one pops out in its colour. */
 	.carts {
 		display: flex;
-		gap: 1rem;
+		justify-content: center;
+		gap: clamp(1.5rem, 4vw, 3.5rem);
+		padding: 1.5rem 2rem 0;
+		background: radial-gradient(60% 70% at 50% 60%, rgb(255 255 255 / 0.045), transparent 70%);
 	}
 	.cart {
+		width: clamp(170px, 18vw, 260px);
 		flex-direction: column;
-		gap: 10px;
+		gap: 0.9rem;
 		padding: 0;
 		border: 0;
+		border-radius: 0;
 		background: transparent;
 		box-shadow: none;
-		min-height: 0;
 		color: var(--text-2);
 	}
-	.cart.ruby {
-		--c: #e03131;
-		--d: #8e1218;
+	.cart:hover:not(:disabled),
+	.cart:active:not(:disabled) {
+		background: transparent;
+		transform: none;
 	}
-	.cart.emerald {
-		--c: #2b9c56;
-		--d: #12532a;
+	.art {
+		position: relative;
+		width: 100%;
+		display: block;
+		transition:
+			transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+			filter 220ms ease;
 	}
-	.cart.sapphire {
-		--c: #2266e8;
-		--d: #12337a;
+	/* the cart's shadow on the shelf, shrinking as it rises */
+	.art::after {
+		content: '';
+		position: absolute;
+		left: 12%;
+		right: 12%;
+		bottom: -12px;
+		height: 12px;
+		border-radius: 50%;
+		background: rgb(0 0 0 / 0.55);
+		filter: blur(6px);
+		z-index: -1;
+		transition: transform 220ms ease, opacity 220ms ease;
 	}
-	.body {
-		width: 112px;
-		height: 124px;
-		border-radius: 10px;
-		border: 2px solid rgb(255 255 255 / 0.25);
-		display: grid;
-		place-items: center;
-		background: var(--c);
-		box-shadow:
-			inset 0 -14px 0 var(--d),
-			5px 5px 0 rgb(0 0 0 / 0.5);
+	.cart:hover:not(:disabled) .art {
+		transform: translateY(-6px);
 	}
-	.cart.picked .body {
-		border-color: var(--text);
-		box-shadow:
-			inset 0 -14px 0 var(--d),
-			0 0 0 3px var(--text),
-			6px 6px 0 rgb(0 0 0 / 0.6);
-		transform: translate(-1px, -2px);
+	.cart:hover:not(:disabled) .art::after {
+		transform: translateY(6px) scale(0.9);
+		opacity: 0.7;
 	}
-	.sticker {
-		width: 80px;
-		height: 64px;
-		border-radius: 6px;
-		display: grid;
-		place-items: center;
-		background: var(--text);
-		color: var(--c);
-		font-family: var(--font-display);
-		font-size: 13px;
+	.cart.picked .art {
+		transform: translateY(-14px) rotate(-4deg) scale(1.06);
+	}
+	.cart.picked .art::after {
+		transform: translateY(14px) scale(0.8);
+		opacity: 0.5;
+	}
+	.cart.picked .art :global(.gba) {
+		filter: drop-shadow(0 0 18px color-mix(in srgb, var(--glow) 70%, transparent))
+			drop-shadow(0 10px 18px rgb(0 0 0 / 0.5));
+	}
+	.carts.chosen .cart:not(.picked):not(:disabled) .art {
+		filter: saturate(0.65) brightness(0.8);
+	}
+	.cart:disabled {
+		opacity: 1;
+	}
+	.cart:disabled .art {
+		filter: grayscale(0.85) brightness(0.55);
+		opacity: 0.7;
 	}
 	.cart small {
-		max-width: 124px;
-		font-size: 13px;
+		min-height: 1.3em;
+		font-size: 0.85rem;
+		font-weight: 600;
 	}
+	.cart.picked small {
+		color: var(--text);
+	}
+
+	/* The sides: a pair of compact cards. Ruby and Sapphire decide it; Emerald lets you pick. */
+	.sides {
+		width: 100%;
+		max-width: 46rem;
+		display: grid;
+		gap: 0.85rem;
+	}
+	.sides h2 {
+		font-family: var(--font-label);
+		font-weight: 400;
+		font-size: 0.85rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--text-2);
+	}
+	.pair {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.85rem;
+	}
+	.side {
+		position: relative;
+		justify-content: flex-start;
+		gap: 0.9rem;
+		padding: 0.8rem 1rem 0.8rem 0.8rem;
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), var(--surface) 75%);
+		text-align: left;
+		transition:
+			border-color 140ms ease,
+			box-shadow 140ms ease;
+	}
+	.side:hover:not(:disabled) {
+		background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 22%, var(--surface)), var(--surface) 75%);
+		border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+	}
+	.side:disabled {
+		opacity: 1;
+	}
+	.side.picked {
+		border-color: var(--accent);
+		box-shadow:
+			0 0 0 1px var(--accent),
+			0 8px 28px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+	}
+	.side.out > :not(.tag) {
+		opacity: 0.45;
+		filter: saturate(0.4);
+	}
+	.side .emb {
+		--s: 64px;
+	}
+	.txt {
+		display: grid;
+		gap: 0.2rem;
+		min-width: 0;
+	}
+	.txt b {
+		font-size: 1.15rem;
+		font-weight: 800;
+		letter-spacing: -0.02em;
+		color: var(--accent-tint);
+	}
+	.txt .muted {
+		white-space: nowrap;
+		font-weight: 500;
+		font-size: 0.85rem;
+	}
+	.txt .num {
+		color: var(--text);
+	}
+	.tag {
+		position: absolute;
+		top: -0.7rem;
+		right: 0.9rem;
+		padding: 0.2rem 0.6rem;
+		border-radius: 999px;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-size: 0.75rem;
+		font-weight: 700;
+	}
+	.tag.full {
+		background: var(--alert);
+		color: #fff;
+	}
+
 	.go {
-		grid-area: go;
-		padding: 0 2.5rem 4rem;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 1rem;
+		display: grid;
+		justify-items: center;
+		gap: 0.75rem;
 	}
 	.go button {
-		height: 56px;
-		min-width: 14rem;
-		font-family: var(--font-display);
-		font-weight: 400;
-		font-size: 1.15rem;
+		height: 54px;
+		min-width: 15rem;
+		font-size: 1.1rem;
+		font-weight: 800;
+	}
+	.go button:disabled {
+		opacity: 1;
+		background: var(--raised);
+		color: var(--muted);
+		box-shadow: none;
 	}
 	.go p {
 		margin: 0;
-		text-align: center;
 	}
-	@media (max-width: 900px) {
+
+	/* Phones: the three carts in a row, the sides stacked, Start full width. */
+	@media (max-width: 767px) {
+		main {
+			padding-block: 0.5rem 1.5rem;
+		}
 		.pick {
 			min-height: 0;
-			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: none;
-			grid-template-areas: 'mid' 'magma' 'aqua' 'go';
-			gap: 12px;
-			padding: 0 1rem;
+			padding: 0.5rem 0 0;
+			justify-content: flex-start;
+			gap: 1.4rem;
 		}
-		.mid {
-			padding: 1.75rem 0 0.5rem;
-			align-items: flex-start;
-			text-align: left;
+		header h1 {
+			font-size: 1.6rem;
 		}
-		.team,
-		.team[data-side='aqua'] {
-			padding: 1.25rem;
-			border-radius: 22px;
-			align-items: flex-start;
-			text-align: left;
-		}
-		.team .emb {
-			--s: 64px;
-		}
-		.team button {
-			margin-top: 0.5rem;
+		header p {
+			font-size: 0.9rem;
 		}
 		.carts {
+			width: 100%;
+			gap: 0.7rem;
+			padding: 0.75rem 0 0;
+		}
+		.cart {
+			flex: 1;
+			min-width: 0;
 			gap: 0.6rem;
 		}
-		.body {
-			width: 84px;
-			height: 92px;
+		.cart small {
+			font-size: 0.72rem;
+			line-height: 1.25;
 		}
-		.sticker {
-			width: 64px;
-			height: 48px;
-			font-size: 10px;
+		.cart.picked .art {
+			transform: translateY(-8px) rotate(-4deg) scale(1.06);
+		}
+		.pair {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.6rem;
+		}
+		.side {
+			padding: 0.6rem 0.9rem 0.6rem 0.6rem;
 		}
 		.go {
-			padding: 0.5rem 0 1.5rem;
+			width: 100%;
 		}
 		.go button {
 			width: 100%;

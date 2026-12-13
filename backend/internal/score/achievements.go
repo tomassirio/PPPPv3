@@ -190,7 +190,7 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 		if err != nil {
 			return fmt.Errorf("achieve: %w", err)
 		}
-		rate = pibs.PointsRate(p.Mode)
+		rate = pibs.PointsRate(p.Mode, r.ClearedMode)
 	}
 	var unlocked []Entry
 	b := s.bonusFor(ctx, pib, len(ids) > 0)

@@ -4,9 +4,15 @@
 	import type { Mode } from '#lib/api.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { modes } from '#lib/modes.ts';
+	import { championLine } from '#lib/nuzlocke.ts';
 
-	// Right after the side pick (canvas ModePickDesk). No run yet: the side comes first.
-	brain.run().then((r) => void (r || goto('/start', { replaceState: true })), () => {});
+	// Right after the side pick (canvas ModePickDesk), and after a Never Taxi game over's Start over. No
+	// run yet: the side comes first (or the Game over screen, after one).
+	let run = $state<brain.Run | null>(null);
+	brain.run().then(
+		async (r) => void ((run = r) || goto((await brain.endedRun()) ? '/gameover' : '/start', { replaceState: true })),
+		() => {}
+	);
 
 	let picked = $state<Mode>();
 	// Phones show one card at a time (CSS scroll snap); at is the one in view, for the dots.
@@ -30,6 +36,7 @@
 
 <main>
 	<h1>How do you want to start?</h1>
+	{#if championLine(run)}<p class="champion">{championLine(run)}</p>{/if}
 	<div class="modes" role="radiogroup" aria-label="Play mode" bind:this={track} onscroll={() => track && (at = Math.round(track.scrollLeft / track.clientWidth))}>
 		{#each modes as m (m.id)}
 			<button class="panel mode" role="radio" aria-checked={picked === m.id} onclick={() => (picked = m.id)}>
@@ -132,6 +139,10 @@
 	}
 	.tag {
 		color: var(--muted);
+	}
+	.champion {
+		color: var(--accent);
+		font-weight: 600;
 	}
 	.stats {
 		display: grid;

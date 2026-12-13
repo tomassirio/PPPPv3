@@ -78,11 +78,12 @@ func TestNicknamePatch(t *testing.T) {
 			}
 			t.Logf("%d bytes changed, all read back", changed)
 			// The question is not printed: printstring STRINGID_GIVENICKNAMECAPTURED (0x10 0x010D) is
-			// gone, four waitstates in its place, and the setbyte and trygivecaughtmonnick follow.
+			// gone, `pause 0` and the waitstate in its place (the same instruction boundaries), and the
+			// setbyte and trygivecaughtmonnick follow.
 			if o := nt.ask - 0x08000000; !bytes.Equal(rom[o:o+4], []byte{0x10, 0x0D, 0x01, 0x3A}) {
 				t.Fatalf("no printstring GIVENICKNAMECAPTURED at 0x%08X", nt.ask)
 			}
-			if got := k.Peek(nt.ask, 10); !bytes.Equal(got[:5], []byte{0x3A, 0x3A, 0x3A, 0x3A, 0x2E}) || got[9] != 0 {
+			if got := k.Peek(nt.ask, 10); !bytes.Equal(got[:5], []byte{0x39, 0x00, 0x00, 0x3A, 0x2E}) || got[9] != 0 {
 				t.Fatalf("nickname question reads % X", got)
 			}
 
@@ -137,7 +138,8 @@ func TestNicknamePatch(t *testing.T) {
 				}
 				return !onScreen() || k.Peek(data+nt.state, 1)[0] != 2
 			}
-			for _, refused := range [][]byte{nil, {0, 0, 0}, species} {
+			mixed := []byte{0xCE, 0xE6, 0xD9, 0xD9, 0xD7, 0xDF, 0xE3} // Treecko: case-blind, as the brain
+			for _, refused := range [][]byte{nil, {0, 0, 0}, species, mixed} {
 				if end(refused) {
 					t.Fatalf("END took % X", refused)
 				}

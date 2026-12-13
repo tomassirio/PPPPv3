@@ -58,6 +58,7 @@ func TestNuzlockeWrites(t *testing.T) {
 				}
 			}
 			run(300)
+			r, _ := gen3.Identify(rom)
 			read := func(addr, n uint32) []byte { return k.Peek(addr, n) }
 			poke := func(ws []gen3.Write) {
 				for _, w := range ws {
@@ -161,9 +162,23 @@ func TestNuzlockeWrites(t *testing.T) {
 			if len(s.Boxes) != 0 || len(s.Party) != 2 {
 				t.Fatalf("after the box removal: party %d, boxes %d", len(s.Party), len(s.Boxes))
 			}
+
+			// After a live PvP battle: a fainted one is healed by the game's HealPlayerParty.
+			k.Poke(partyAt+0x56, []byte{0, 0})
+			ws, ok = gen3.HealWrites(g, read)
+			if !ok {
+				t.Fatal("heal: the overworld is not idle")
+			}
+			poke(ws)
+			if s, _ = gen3.Read(g, read); s.Party[0].HP == 0 || s.Party[0].HP != s.Party[0].MaxHP {
+				t.Fatalf("after the heal: %+v", s.Party[0])
+			}
 			run(600)
 			if le.Uint32(k.Peek(mainAt[g]+4, 4))&^1 != cb2 {
 				t.Fatal("the overworld stopped")
+			}
+			if w, ok := gen3.ReadWhere(r, read); !ok || !w.Free {
+				t.Fatalf("the player is not free after the heal: %+v", w)
 			}
 		})
 	}

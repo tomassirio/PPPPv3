@@ -64,7 +64,7 @@ func (c *console) give(build build) error {
 		}
 		ws, werr := build(r, c)
 		if werr != nil {
-			if errors.Is(werr, ErrPCFull) || errors.Is(werr, ErrBoxesFull) || errors.Is(werr, gen3.ErrNoMon) {
+			if errors.Is(werr, ErrPCFull) || errors.Is(werr, ErrBoxesFull) || errors.Is(werr, gen3.ErrNoMon) || errors.Is(werr, gen3.ErrNoLiving) {
 				err = werr
 			}
 			return

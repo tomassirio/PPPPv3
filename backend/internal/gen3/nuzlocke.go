@@ -16,10 +16,15 @@ import (
 // ErrNoMon: no Pokémon with that key in the party or the boxes.
 var ErrNoMon = errors.New("no such Pokémon")
 
+// ErrNoLiving: Tidy would leave the party with no living Pokémon (the game cannot run on one).
+var ErrNoLiving = errors.New("no living Pokémon left for the party")
+
 const (
 	partyLen  = 100 // struct Pokemon
 	partyMax  = 6
 	mailNone  = 0xFF // MAIL_NONE
+	mailCount = 16   // MAIL_COUNT: SaveBlock1 mail[], 0x24 bytes each (R/S 0x2B4C, Emerald 0x2BE0)
+	mailLen   = 0x24 // struct Mail
 	shedinja  = 303  // internal species: max HP 1
 	nickBytes = nameLen
 )
@@ -51,7 +56,8 @@ func storageAt(g Game, read func(addr, n uint32) []byte) (uint32, bool) {
 // the boxes into it, box 1 slot 1 first, until it holds six: the party wipe rule. A moved Pokémon
 // gets its party half the way the game's BoxMonToMon makes it: level from its experience, stats
 // from base stats, IVs, EVs and nature, full HP, no status, no mail. moved is how many came up.
-// Nothing to do: no writes. ErrNoGame as BoxMon.
+// A party Pokémon taken out that held mail frees its SaveBlock1 mail slot, as ClearMail leaves it.
+// Nothing to do: no writes. ErrNoLiving rather than a party with no living Pokémon; ErrNoGame as BoxMon.
 func Tidy(rom []byte, read func(addr, n uint32) []byte, gone []Key) (ws []Write, moved int, err error) {
 	r, ok := Identify(rom)
 	if !ok {
@@ -80,10 +86,14 @@ func Tidy(rom []byte, read func(addr, n uint32) []byte, gone []Key) (ws []Write,
 	key := func(b []byte) Key { le := binary.LittleEndian; return Key{le.Uint32(b), le.Uint32(b[4:])} }
 
 	var kept [][]byte
+	var mails []byte // mail slots of the party Pokémon taken out
 	living := false
 	for i := range n {
 		e := p[partyLen*i : partyLen*(i+1)]
 		if slices.Contains(gone, key(e)) {
+			if e[0x55] < mailCount {
+				mails = append(mails, e[0x55])
+			}
 			continue
 		}
 		kept = append(kept, e)
@@ -122,6 +132,9 @@ func Tidy(rom []byte, read func(addr, n uint32) []byte, gone []Key) (ws []Write,
 		return nil, 0, nil
 	}
 	if len(kept) != n || moved > 0 {
+		if !living {
+			return nil, 0, ErrNoLiving
+		}
 		out := make([]byte, partyLen*partyMax)
 		for i, e := range kept {
 			copy(out[partyLen*i:], e)
@@ -130,6 +143,24 @@ func Tidy(rom []byte, read func(addr, n uint32) []byte, gone []Key) (ws []Write,
 	}
 	for _, i := range slices.Sorted(maps.Keys(changedBoxes)) {
 		ws = append(ws, Write{storage + uint32(i), bytes.Clone(boxes[i : i+boxMonLen])})
+	}
+	if len(mails) > 0 {
+		save1, off := uint32(rsSave1), uint32(0x2B4C)
+		if r.Game == Emerald {
+			b := read(eSave1, 4)
+			if len(b) != 4 {
+				return nil, 0, ErrNoGame
+			}
+			save1, off = binary.LittleEndian.Uint32(b), 0x2BE0
+			if !inEWRAM(save1, off+mailCount*mailLen) {
+				return nil, 0, ErrNoGame
+			}
+		}
+		empty := bytes.Repeat([]byte{0xFF}, 18+8)     // words (EC_EMPTY_WORD), playerName (EOS)
+		empty = append(empty, 0, 0, 0, 0, 1, 0, 0, 0) // trainerId, species 1 (Bulbasaur), itemId 0
+		for _, i := range mails {
+			ws = append(ws, Write{save1 + off + uint32(i)*mailLen, empty})
+		}
 	}
 	return ws, moved, nil
 }

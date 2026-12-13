@@ -2,6 +2,7 @@ package worker
 
 import (
 	"bytes"
+	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 )
@@ -117,5 +118,41 @@ func (f *Fleet) InjectPvPBattle(pib int64, localSlot uint16, foeSprite string, p
 		}
 		err = nil
 	})
+	if err == nil {
+		go c.healAfterBattle(r, time.Second, 20*time.Minute)
+	}
 	return err
+}
+
+// healAfterBattle heals the party (gen3.HealWrites) once the battle just launched is over and the
+// player stands free on the overworld again, as an AI invasion's script does: a live PvP battle
+// returns through CB2_ReturnToField and gives nothing back, so its fainted would stay at 0 HP.
+// It looks every `every` and gives up after `within` (a console parked or stopped meanwhile).
+func (c *console) healAfterBattle(r gen3.ROM, every, within time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	give := time.After(within)
+	fought, healed := false, false
+	for !healed {
+		select {
+		case <-c.stop:
+			return
+		case <-give:
+			return
+		case <-tick.C:
+		}
+		c.hold(func() {
+			w, ok := gen3.ReadWhere(r, c.peek)
+			switch {
+			case !ok:
+			case !w.OW:
+				fought = true
+			case fought && w.Free:
+				if ws, ok := gen3.HealWrites(r.Game, c.peek); ok {
+					c.poke(ws)
+					healed = true
+				}
+			}
+		})
+	}
 }

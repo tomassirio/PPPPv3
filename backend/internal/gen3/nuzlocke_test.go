@@ -64,12 +64,37 @@ func TestTidy(t *testing.T) {
 		if s, _ = Read(c.g, m.read); n != 0 || len(s.Party) != 2 || s.Party[1].Species != 277 {
 			t.Fatalf("%s after Mewtwo: %+v", c.g, s.Party)
 		}
+		// The last living one cannot go: never a party without one.
+		if ws, _, err := Tidy(rom, m.read, []Key{s.Party[1].Key()}); !errors.Is(err, ErrNoLiving) || ws != nil {
+			t.Fatalf("%s no living left: %v %v", c.g, ws, err)
+		}
 		// A dead one in the boxes is zeroed there.
 		egg := s.Boxes[0].Key()
 		ws, _, _ = Tidy(rom, m.read, []Key{egg})
 		apply(m, ws)
 		if s, _ = Read(c.g, m.read); len(s.Boxes) != 0 || len(s.Party) != 2 {
 			t.Fatalf("%s egg from the box: %+v %+v", c.g, s.Party, s.Boxes)
+		}
+	}
+	// Mail: a party Pokémon that goes frees its SaveBlock1 mail slot.
+	for _, c := range []struct {
+		g    Game
+		code string
+		mail uint32
+	}{{Ruby, "AXVE0", rsSave1 + 0x2B4C}, {Emerald, "BPEE0", 0x02010000 + 0x2BE0}} {
+		rom, _ := fakeROM(t, c.code)
+		m, _, _ := game(c.g)
+		m[c.mail] = bytes.Repeat([]byte{0x11}, 16*0x24)
+		_, at := party(c.g)
+		m.read(at, partyLen)[0x55] = 3 // the Treecko holds mail 3
+		ws, _, err := Tidy(rom, m.read, []Key{{0x12345678, 0xCAFEBABE}})
+		if err != nil {
+			t.Fatalf("%s mail: %v", c.g, err)
+		}
+		apply(m, ws)
+		slot := m.read(c.mail+3*0x24, 0x24)
+		if slot[0] != 0xFF || slot[25] != 0xFF || slot[26] != 0 || slot[30] != 1 || slot[32] != 0 || m.read(c.mail+2*0x24, 1)[0] != 0x11 {
+			t.Fatalf("%s mail slot after: % x", c.g, slot)
 		}
 	}
 	rom, _ := fakeROM(t, "BPEE0")

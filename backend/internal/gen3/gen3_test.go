@@ -171,6 +171,20 @@ func TestRead(t *testing.T) {
 			!s.SecretBase || len(s.Berries) != 128 || s.Berries[5] != 3 || s.Berries[4] != 0 {
 			t.Fatalf("%s: %+v", g, s)
 		}
+		if len(s.Daycare) != 0 {
+			t.Fatalf("%s daycare: %+v", g, s.Daycare)
+		}
+		// Day Care: the second slot (Emerald's DaycareMon carries mail and steps; R/S's are back to back).
+		base := uint32(rsSave1)
+		if g == Emerald {
+			base = 0x02010000
+		}
+		dc := make([]byte, f.daycareStep+boxMonLen)
+		copy(dc[f.daycareStep:], encodeBox(0x42, 0x43, 280, false, 0))
+		m[base+uint32(f.daycare)] = dc
+		if s, _ := Read(g, m.read); len(s.Daycare) != 1 || s.Daycare[0].Key() != (Key{0x42, 0x43}) {
+			t.Fatalf("%s daycare: %+v", g, s.Daycare)
+		}
 		// Held: the party's Treecko (#252; its egg is not), the boxed Treecko and Mewtwo.
 		if s.Party[0].Dex != 252 || s.Party[0].Shiny || count(s.Held[:]) != 2 || s.Held[(252-1)/8]>>((252-1)%8)&1 != 1 ||
 			s.Held[(150-1)/8]>>((150-1)%8)&1 != 1 || !slices.Equal(s.Shinies, []uint32{0x00010001}) || s.Contest != 3 {

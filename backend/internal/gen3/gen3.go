@@ -86,6 +86,7 @@ type Snapshot struct {
 	Contest     int       // contest ribbons over the party and PC boxes
 	Battle      Battle    // the worker's ReadBattle, not Read's: the battle on screen
 	Boxes       []Mon     // the PC boxes' Pokémon, box 1 slot 1 first (no level, HP: a box keeps none)
+	Daycare     []Mon     // the Day Care's Pokémon (SaveBlock1 daycare), as Boxes
 }
 
 const (
@@ -123,6 +124,7 @@ type family struct {
 	firstBadge, gameClear, nationalDex, e4 int // FLAG_BADGE01_GET, FLAG_SYS_GAME_CLEAR, FLAG_SYS_NATIONAL_DEX, FLAG_DEFEATED_ELITE_4_SIDNEY
 	keyItems, keySlots, tmhm, trees        int // SaveBlock1 bagPocket_KeyItems and its slots, bagPocket_TMHM, berryTrees
 	ownBase, tower                         int // SaveBlock1 secretBases[0].secretBaseId; SaveBlock2 record streaks
+	daycare, daycareStep                   int // SaveBlock1 daycare: its first BoxPokemon and the distance to the second
 	storage                                uint32
 }
 
@@ -130,11 +132,11 @@ var (
 	rsFamily = family{flags: 0x1220, flagsLen: 0x120, stats: 0x1540, trainers: 87, // 693 trainers
 		firstBadge: 0x807, gameClear: 0x804, nationalDex: 0x836, e4: 0x4DD,
 		keyItems: 0x5B0, keySlots: 20, tmhm: 0x640, trees: 0x1608,
-		ownBase: 0x1A08, tower: 0x560, storage: 0x020300A0} // battleTower (0xA8) + recordWinStreaks (0x4B8)
+		ownBase: 0x1A08, tower: 0x560, daycare: 0x2F9C, daycareStep: boxMonLen, storage: 0x020300A0} // battleTower (0xA8) + recordWinStreaks (0x4B8)
 	eFamily = family{flags: 0x1270, flagsLen: 0x12C, stats: 0x159C, trainers: 108, // MAX_TRAINERS_COUNT 864
 		firstBadge: 0x867, gameClear: 0x864, nationalDex: 0x896, e4: 0x4FB,
 		keyItems: 0x5D8, keySlots: 30, tmhm: 0x690, trees: 0x169C,
-		ownBase: 0x1A9C, tower: 0xCF0, storage: 0x03005D94} // frontier.towerRecordWinStreaks[4][2]
+		ownBase: 0x1A9C, tower: 0xCF0, daycare: 0x3030, daycareStep: 0x8C, storage: 0x03005D94} // DaycareMon: BoxPokemon, mail, steps // frontier.towerRecordWinStreaks[4][2]
 )
 
 // Read takes a snapshot through read(addr, n). ok is false when memory does not hold a game in
@@ -257,6 +259,15 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	boxes := read(storage+4, boxesLen)
 	if len(boxes) != boxesLen {
 		return Snapshot{}, false
+	}
+	dc := read(a1+uint32(f.daycare), uint32(f.daycareStep+boxMonLen))
+	if len(dc) != f.daycareStep+boxMonLen || g == Emerald && !inEWRAM(a1, uint32(f.daycare+f.daycareStep+boxMonLen)) {
+		return Snapshot{}, false
+	}
+	for _, at := range []int{0, f.daycareStep} {
+		if m, ok := box(dc[at : at+boxMonLen]); ok {
+			s.Daycare = append(s.Daycare, m)
+		}
 	}
 	held := slices.Clone(s.Party)
 	for i := 0; i < boxesLen; i += boxMonLen {

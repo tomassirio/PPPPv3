@@ -52,8 +52,8 @@ func TestTurfWeatherHold(t *testing.T) {
 		pausedBefore, pauseDuring bool
 		want                      []wire.Kind
 	}{
-		{"watched", false, false, []wire.Kind{wire.Pause, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Poke, wire.Resume}},
-		{"lifecycle paused it meanwhile", false, true, []wire.Kind{wire.Pause, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Poke}},
+		{"watched", false, false, []wire.Kind{wire.Pause, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Poke, wire.Resume}},
+		{"lifecycle paused it meanwhile", false, true, []wire.Kind{wire.Pause, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Peek, wire.Poke}},
 		{"paused already", true, false, nil},
 	} {
 		// gen3's save1Len and save2Len: SaveBlock2's read overlaps SaveBlock1, so read tries SaveBlock1 first.

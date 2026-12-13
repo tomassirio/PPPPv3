@@ -37,6 +37,7 @@ func battleMem(g Game, choosing bool, flags uint32, absent byte, mons ...[8]uint
 		a.mainFunc:  le.AppendUint32(nil, fn),
 		a.typeFlags: le.AppendUint32(nil, flags),
 		a.count:     b,
+		map[Game]uint32{Ruby: rsMain, Emerald: eMain}[g] + 8: le.AppendUint32(nil, 0x08000001), // gMain.savedCallback
 	}
 }
 
@@ -72,6 +73,18 @@ func TestReadBattle(t *testing.T) {
 		le.PutUint32(foe[0x48:], 0x12345678^0x00030000)
 		if b, ok := ReadBattle(g, m.read); !ok || !b.Static || !b.Mons[1].Shiny || b.Mons[0].Shiny {
 			t.Errorf("%s legendary shiny = %+v %v", g, b, ok)
+		}
+		// Birch's first battle is not a wild encounter; a scripted wild battle (Kecleon, the
+		// Electrode balls, Sudowoodo: no flag, CB2_EndScriptedWildBattle) is static.
+		if b, ok := ReadBattle(g, battleMem(g, true, 0x10, 0, mudkip, geodude).read); !ok || !b.On || b.Wild {
+			t.Errorf("%s first battle = %+v %v", g, b, ok)
+		}
+		for _, cb := range map[Game][]uint32{Ruby: {0x08081CED, 0x08081D0D}, Emerald: {0x080B0B6D}}[g] {
+			m := battleMem(g, true, 0, 0, mudkip, geodude)
+			m[map[Game]uint32{Ruby: rsMain, Emerald: eMain}[g]+8] = le.AppendUint32(nil, cb)
+			if b, ok := ReadBattle(g, m.read); !ok || !b.Wild || !b.Static {
+				t.Errorf("%s scripted wild %#x = %+v %v", g, cb, b, ok)
+			}
 		}
 		// Wally's tutorial is off in both families; Palace, Pyramid, partner and recorded only in Emerald.
 		for _, f := range []uint32{0x200, 1 << 17, 1 << 21, 1 << 22, 1 << 24} {

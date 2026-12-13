@@ -343,17 +343,21 @@
 		send(b, true);
 	}
 
-	// Space toggles fast mode (the console runs 4 frames a tick); it is always off on a fresh socket.
+	// Space toggles fast mode (the console runs 4 frames a tick). Your choice outlives the page: a new
+	// socket (another screen and back, a reload) starts the way you left it.
+	const FAST_KEY = 'pppp:fast';
+	const wantFast = () => globalThis.localStorage?.getItem(FAST_KEY) === '1';
 	let fast = $state(false);
 	function setFast(on: boolean) {
 		if (on && inInvasionBattle) return;
 		fast = on;
+		globalThis.localStorage?.setItem(FAST_KEY, on ? '1' : '0');
 		speaker.start();
 		send('fast', on);
 	}
 
 	function connect() {
-		fast = false;
+		fast = wantFast();
 		inInvasionBattle = false;
 		invasionLeftOverworld = false;
 		clearInvasionIntro();
@@ -366,7 +370,7 @@
 		tint = null;
 		ws = playSocket();
 		ws.binaryType = 'arraybuffer';
-		ws.onopen = () => ws?.send(JSON.stringify({ b: 'fast', d: false })); // the worker keeps keys across sockets
+		ws.onopen = () => ws?.send(JSON.stringify({ b: 'fast', d: fast })); // the worker keeps keys across sockets: say which
 		ws.onmessage = (e) => {
 			if (typeof e.data === 'string') {
 				let m;

@@ -4,10 +4,13 @@
 	import Splash from '#lib/Splash.svelte';
 	import SignIn from '#lib/SignIn.svelte';
 
-	// Signed in: to the game, or first to picking a side, then a mode. Signed out: the sign-in page.
+	// Signed in: to the game, or first to picking a side, then a mode; after a Never Taxi game over, to
+	// its screen. Signed out: the sign-in page.
 	const signedOut = brain.me().then(async (p) => {
 		if (!p) return true;
-		await goto(!(await brain.run()) ? '/start' : p.mode ? '/play' : '/mode', { replaceState: true });
+		const run = await brain.run();
+		const to = run ? (p.mode ? '/play' : '/mode') : (await brain.endedRun()) ? '/gameover' : '/start';
+		await goto(to, { replaceState: true });
 		return false;
 	});
 </script>

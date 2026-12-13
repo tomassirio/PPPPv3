@@ -55,6 +55,7 @@ export function alertHref(a: Pick<Alert, 'kind' | 'ref'>): string | null {
 	if (a.kind === 'flip') return a.ref ? `/turf/${a.ref}` : null;
 	if (a.kind === 'help') return /^\d+$/.test(a.ref) ? `/team/watch?pib=${a.ref}` : null;
 	if (a.kind === 'mentor') return '/team';
+	if (a.kind === 'champion') return '/settings';
 	if (a.kind === 'achievement') {
 		const pib = /^(\d+):/.exec(a.ref)?.[1];
 		return pib ? `/trainer/${pib}#achievements` : null;
@@ -78,6 +79,7 @@ export function card(a: Pick<Alert, 'kind' | 'text' | 'ref'>): Card {
 	if (a.kind === 'achievement') return { title: a.text, line: 'Your trainer card has it.', action: href ? 'Open card' : '', href };
 	if (a.kind === 'help') return { title: a.text, line: 'Open their screen, then tap or draw on it to show the way.', action: href ? 'Help' : '', href };
 	if (a.kind === 'mentor') return { title: a.text, line: '', action: 'Open team', href };
+	if (a.kind === 'champion') return { title: a.text, line: 'Your play mode and rates are in Settings.', action: 'Open Settings', href };
 	const i = a.text.indexOf(': ');
 	if ((a.kind === 'dm' || a.kind === 'mention') && i > 0) {
 		const who = a.text.slice(0, i);

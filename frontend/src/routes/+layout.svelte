@@ -46,10 +46,17 @@
 		if (pib === null && page.url.pathname !== '/' && page.url.pathname !== '/pending') goto('/', { replaceState: true });
 	});
 	// No mode yet: pick one first (/start sends here after the side; /mode sends to /start without a run).
-	const pickFree = ['/', '/pending', '/start', '/mode'];
+	const pickFree = ['/', '/pending', '/start', '/mode', '/gameover'];
 	$effect(() => {
 		if (gated || me.mode !== '' || pickFree.includes(page.url.pathname)) return;
 		goto('/mode', { replaceState: true });
+	});
+	// A Never Taxi game over: every tab goes to the Game over screen (the brain cleared the mode).
+	$effect(() => {
+		if (!live.gameOver) return;
+		live.gameOver = false;
+		me.mode = '';
+		goto('/gameover', { replaceState: true });
 	});
 	// One live socket per tab while signed in, plus the live Turf Broadcast bar.
 	$effect(() => {

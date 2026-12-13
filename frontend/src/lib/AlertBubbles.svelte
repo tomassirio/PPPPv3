@@ -20,7 +20,8 @@
 		help: icons.help,
 		mentor: icons.gift,
 		dex: icons.dex,
-		gift: icons.gift
+		gift: icons.gift,
+		champion: icons.scores
 	};
 </script>
 

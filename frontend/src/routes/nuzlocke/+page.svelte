@@ -40,7 +40,7 @@
 	const ruled = $derived(!!view?.run.active && !view.run.clearedAt && !view.run.endedAt);
 	const legend = [
 		['caught', 'Caught'],
-		['dead', 'Caught, fainted'],
+		['dead', 'In the Graveyard'],
 		['away', 'Got away'],
 		['open', 'Not met yet']
 	] as const;

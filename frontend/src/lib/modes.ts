@@ -46,3 +46,15 @@ export const rates = (m: { turf: number; points: number }) => `Turf ×${m.turf} 
 
 // rank orders the modes; a Pib may switch to one of the same or a lower rank.
 export const rank = (mode: Mode | '' | undefined) => modes.findIndex((m) => m.id === mode);
+
+// Pages a Pib without a mode may stay on.
+const pickFree = ['/', '/pending', '/start', '/mode', '/gameover'];
+
+/** Where a signed-in Pib belongs instead of path, or null to stay: after a Never Taxi game over
+ * (ended: no active run, an ended one) the Game over screen, until Start over; without a mode, /mode.
+ * mode undefined: not known yet; ended undefined: still asking the brain, so no detour through /mode. */
+export function belongs(path: string, s: { mode: Mode | '' | undefined; ended: boolean | undefined }): string | null {
+	if (s.ended) return path === '/gameover' || path === '/' || path === '/pending' ? null : '/gameover';
+	if (s.mode !== '' || s.ended === undefined || pickFree.includes(path)) return null;
+	return '/mode';
+}

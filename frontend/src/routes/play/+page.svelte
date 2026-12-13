@@ -26,6 +26,7 @@
 	import HelpMarks from '#lib/HelpMarks.svelte';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import NuzlockePanel from '#lib/NuzlockePanel.svelte';
+	import GameOver from '#lib/GameOver.svelte';
 	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
 	import { opensItself } from '#lib/whatnow.ts';
 	import { me } from '#lib/mode.svelte.ts';
@@ -45,6 +46,13 @@
 	import InvasionIntro, { type Fighter } from '#lib/InvasionIntro.svelte';
 
 	let canvas: HTMLCanvasElement;
+	// A Never Taxi game over: the Game over sequence over the screen, then the layout sends the tab on.
+	let dying = $state(false);
+	$effect(() => {
+		if (!live.gameOver) return;
+		live.gameOver = false;
+		dying = true;
+	});
 	let status = $state<Status>('connecting');
 	let lastData = Date.now(); // the last video or audio from the console
 	let quiet = $state(0); // ms since then, every second
@@ -644,7 +652,7 @@
 		<div class="monitor-card">
 			<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (prints, stains, note glows), ghosts, chat bubbles,
 			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
-			<div class="screen" bind:this={screenEl}>
+			<div class="screen" class:dying bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
 				<div class="tint" data-side={tintColour} class:on={tint !== null} aria-hidden="true"></div>
 				<Prints />
@@ -653,6 +661,7 @@
 				<Ghosts oninvade={promptInvadeGhost} />
 				<HelpMarks marks={live.marks.filter(live.fresh)} done={(k) => live.unmark(k)} />
 				<Bubbles />
+				{#if dying}<GameOver ondone={() => ((me.mode = ''), (me.ended = true))} />{/if}
 				{#if invadeTarget}
 					<div class="invade-prompt" data-side={invadeTarget.side} role="alertdialog" aria-label="Invade {invadeTarget.handle}">
 						<p class="ip-title">INVADE <b>{invadeTarget.handle}</b>?</p>
@@ -1336,6 +1345,32 @@
 		background: var(--sunk);
 		border: 1px solid var(--border);
 		color: var(--text-2);
+	}
+	.screen.dying {
+		animation: shake 0.45s linear 1s;
+	}
+	@keyframes shake {
+		0%,
+		100% {
+			translate: 0 0;
+		}
+		20% {
+			translate: -6px 3px;
+		}
+		40% {
+			translate: 5px -4px;
+		}
+		60% {
+			translate: -4px -2px;
+		}
+		80% {
+			translate: 3px 3px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.screen.dying {
+			animation: none;
+		}
 	}
 	.screen:fullscreen {
 		width: 100vw;

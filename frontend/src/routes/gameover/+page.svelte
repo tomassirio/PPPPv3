@@ -10,7 +10,7 @@
 	let view = $state<brain.NuzlockeView | null>();
 	brain.nuzlocke().then(
 		(v) => {
-			if (!v?.run.endedAt) return void goto(v ? '/play' : '/', { replaceState: true });
+			if (!v?.run.endedAt) return void ((me.ended = false), goto(v ? '/play' : '/', { replaceState: true }));
 			view = v;
 		},
 		() => (view = null)
@@ -24,6 +24,7 @@
 		try {
 			await brain.startOver();
 			me.mode = '';
+			me.ended = false;
 			await goto('/mode');
 		} catch (e) {
 			error = (e as Error).message;
@@ -119,5 +120,14 @@
 	}
 	h2 {
 		font-size: 1rem;
+	}
+	/* Fades in after the Game over sequence (or straight from another page): never a hard cut. */
+	main > :global(*) {
+		animation: fade-in 0.9s ease-out both;
+	}
+	@keyframes fade-in {
+		from {
+			opacity: 0;
+		}
 	}
 </style>

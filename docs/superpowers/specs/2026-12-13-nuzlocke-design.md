@@ -78,15 +78,11 @@ cartridge, and the fallback below.
   ROM's 0xFF tail at 0x08FFF800); END (A on OK) does nothing while the name is only spaces or
   equals the species' name, case-blind (a-z folded to A-Z before the compare, as the brain's check):
   a routine in the same free space replaces `sKeyboardKeyHandlers[OK]`.
-- Fallback (unknown ROM or a Pokémon found without a nickname): a required "Name your POKéMON" box
-  beside the screen on /play; the brain writes the typed name (game charset, ≤ 10 chars) into the
-  Pokémon's nickname field (outside the encrypted substructures, so no checksum change).
-  Built (this branch): a Pokémon whose nickname equals its species name (case-blind) is unnamed;
-  `POST /api/v1/nuzlocke/name` checks the name (letters, digits, space, `. , ' ! ? - / ♂ ♀`, not the
-  species', case-blind) and the brain writes it (`gen3.Nickname`) at every report until one shows
-  it; 409 when the Pib is not Never Taxi or the run is cleared. A typed name whose Pokémon left the
-  party and the boxes is dropped.
-  ponytail: typed names wait in the brain's memory; a restart before the write asks again.
+- No fallback (user, 2026-12-13): the site's "Name your POKéMON" box, `POST /api/v1/nuzlocke/name`,
+  the typed names and the nickname write (`gen3.Nickname`) are gone; the box showed for the starter
+  while the game's own patched naming screen was open. Known gaps (ponytail in `cartOf`): an
+  unpatched revision enforces no nicknames, and R/S Castform and hatched eggs have no prompt to
+  patch, so they may keep their species' name.
 - When the patch applies: `cartOf` patches only for a Never Taxi Pib whose run is not cleared, when
   the console boots. ponytail: a run cleared mid-session keeps the patch until the console restarts.
 
@@ -96,7 +92,7 @@ cartridge, and the fallback below.
   Emerald 0x864), already read as `Snapshot.GameClear`. The first report of an active run with it
   set records `runs.cleared_at` and `runs.cleared_mode` (the Pib's mode then; none counts as
   Experienced), once.
-- Never Taxi: every rule stops (deaths, areas, releases, refills, game over, the nickname box; the
+- Never Taxi: every rule stops (deaths, areas, releases, refills, game over; the
   patch at the next console boot). Toast and alert: "You beat the Champion! The Nuzlocke rules are over."
 - Rookie: becomes Experienced (Rookie features go with the mode); a failed write is tried again at
   each report until it holds. "You beat the Champion! You're
@@ -111,8 +107,8 @@ cartridge, and the fallback below.
 ## Delivery
 
 - Every report of a Never Taxi run runs `nuzlocke.Step`; what the game must lose (dead and released
-  Pokémon still in the party or the boxes), the party refill and typed names go to the worker in one
-  `nuzlocke` op (names, then `gen3.Tidy`), only while the player is free on the overworld; refused,
+  Pokémon still in the party or the boxes) and the party refill go to the worker in one
+  `nuzlocke` op (`gen3.Tidy`), only while the player is free on the overworld; refused,
   it is tried again every 3 s, 10 times, then at the next report. Nothing is queued: each report
   works out again what is pending from the stored dead and the snapshot.
 - Faints in a battle that is not real are never deaths (review fix):
@@ -147,10 +143,40 @@ cartridge, and the fallback below.
   `POST /api/v1/run/again`: the same game and side, the newest cartridge, a fresh save (saves go by
   run id); the ended run is inactive and archived at the next brain start.
 - Toasts: "NAME fainted and is gone", illegal catch, "Your party is gone: N Pokémon came from the PC".
+- After a game over a Pib belongs on /gameover until Start over, on any page and after a reload
+  (`belongs` in `modes.ts`: no mode, no active run, an ended one; the layout asks `GET
+  /api/v1/run/ended` when the mode is empty and sends nowhere until it knows), never /mode first.
+- The Game over sequence (added 2026-12-13): the live `gameover` on /play plays ~4.6 s over the
+  screen (`GameOver.svelte`, CSS only): the last frame drains to grey and darkens, the screen shakes,
+  GAME OVER drops in letter by letter in the pixel font, the fallen's nicknames pass, black; then
+  /gameover, whose content fades in. Reduced motion: a fade to black. Other tabs fade straight to
+  /gameover. The save: `runs.End` makes the run inactive; its files go to `<data>/archive` at the
+  next brain start; Start over (`Again`) starts a fresh save (saves go by run id).
+
+## The Nuzlocke page (added 2026-12-13)
+
+- `/nuzlocke`, a rail and drawer entry for Never Taxi Pibs only (still there after the Hall of Fame,
+  as history; a game over clears the mode and so the entry). Others: "Only for Never Taxi players."
+- Header: "Rules active", the Champion line after the game clear, or Game over; counts: living in
+  the party and the PC (+ Day Care) from the latest report since the brain started (hidden when
+  unknown, e.g. after the clear), fainted, areas used of the areas with wild Pokémon, shinies.
+- The map: the turf map's region picture and hoenn.ts grid. Towns and routes are their grid cells;
+  caves, woods, the sea floor and the rest are dots at their `gRegionMapEntries` box (side by side
+  when they share one). Caught (green), caught then fainted (red), got away (hatched grey), not met
+  yet (outline), ★ a shiny caught there. Tap for the area's encounter (sprite, nickname); the list
+  below is the same data for phones and screen readers. The area you are in starts selected.
+- No outcome column: an area's encounter that is not caught (`caught_pid` null) got away. The
+  Pokémon's nickname and shininess come from the latest report (`Result.Mons`), the fainted from the
+  Graveyard.
+- `GET /api/v1/nuzlocke` adds `areas` (`nuzlocke.Map`: `gen3.Areas.Wild`, the areas with wild
+  Pokémon from the ROM's encounter headers, and the stored encounters) and `alive`.
+- The rules in plain words, the dupe and shiny clauses and what is free; one setting, "Area hints on
+  Play" (`pibs.area_hints`, migration 0030, `PUT /api/v1/me/area-hints`): hides the area line on
+  /play.
 
 ## Storage
 
-- Migration `0029_nuzlocke.sql`. Postgres: `nuzlocke_areas (run_id, area, species, caught_pid,
+- Migration `0029_nuzlocke.sql`; `0030_pib_area_hints.sql` (the page's setting). Postgres: `nuzlocke_areas (run_id, area, species, caught_pid,
   caught_otid, at)` (no shiny column: a shiny never uses an area), `nuzlocke_dead (run_id,
   personality, otid, cause fainted|released, nickname, species, species_name, level, area, at)`;
   `runs.ended_at, end_reason ('nuzlocke'), cleared_at, cleared_mode`; alert kind `champion`.

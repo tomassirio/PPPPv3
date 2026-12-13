@@ -41,14 +41,19 @@ battle reading of battle advice (`2026-12-12-battle-advice-design.md`).
      last wild battle the brain saw was against its species. Then these are free too: eggs, met level
      0 (hatched), met location 0xFF (fateful: the season prizes), another trainer's OT id (in-game
      trades), shiny, and a static battle (gBattleTypeFlags ROAMER 0x400, KYOGRE_GROUDON 0x1000,
-     LEGENDARY 0x2000, REGI 0x4000, the same bits in both families). ponytail: scripted statics with
-     no flag (Kecleon, the Voltorb and Electrode balls, Sudowoodo) count as the area's wild encounter.
+     LEGENDARY 0x2000, REGI 0x4000, the same bits in both families). Scripted statics with no flag
+     (Kecleon, the Voltorb and Electrode balls, Sudowoodo; review fix) are static too: every scripted
+     wild battle (`dowildbattle`, BattleSetup_StartScriptedWildBattle, and the legendaries') sets
+     `gMain.savedCallback = CB2_EndScriptedWildBattle` (Emerald 0x080B0B6C; R/S 1.0 0x08081CEC,
+     1.1/1.2 0x08081D0C), which `gen3.ReadBattle` reads, where a grass battle returns through
+     CB2_EndWildBattle. So they never use the area and are never illegal.
+   - Birch's first battle (BATTLE_TYPE_FIRST_BATTLE 0x10) is no wild battle: it never uses Route 101.
    - A catch in an area with no recorded encounter (the brain missed the battle) becomes that area's
      encounter. Catching a dupe uses the area. One catch per area: a second one there is released.
    - Pokémon present at the first report after a brain start are known, not judged.
 6. **Party wipe.** When the party holds no living Pokémon and the PC does, the brain moves up to 6
    living Pokémon from the PC into the party (first box order), on the next free moment.
-7. **Game over.** No living Pokémon in party or PC (eggs do not count): the run ends with a reason
+7. **Game over.** No living Pokémon in party, PC or Day Care (eggs do not count): the run ends with a reason
    `nuzlocke`. The player sees a Game over screen (their Graveyard, how far they got), then starts a
    new run on the same side with a fresh save and picks any mode. Points and turf stay in history.
 
@@ -62,24 +67,28 @@ checked on Emerald, Ruby 1.2 and Sapphire 1.2 only; any other revision → no pa
 cartridge, and the fallback below.
 
 - After a catch: no question and no yes/no. The script's `printstring STRINGID_GIVENICKNAMECAPTURED;
-  waitstate` become four `waitstate`s, and `trygivecaughtmonnick` case 0 does what YES does
+  waitstate` (10 0D 01 3A) becomes `pause 0; waitstate` (39 00 00 3A): same length and the same
+  instruction boundaries, so a save state taken inside it on either ROM resumes cleanly on the
+  other. And `trygivecaughtmonnick` case 0 does what YES does
   (state 2, fade), so the naming screen follows "Gotcha!" (or the Pokédex page) directly.
 - Gift prompts: every `msgbox <nickname text>, MSGBOX_YESNO` (Emerald 14 + Birch's starter, R/S
   3 + Birch's) becomes `setvar VAR_RESULT, YES`: no question, straight to the naming screen.
   Gifts with no prompt at all (R/S Castform) need the fallback.
 - Naming screen (every Pokémon one, Name Rater too): title "Name your POKéMON!" (a string in the
   ROM's 0xFF tail at 0x08FFF800); END (A on OK) does nothing while the name is only spaces or
-  equals the species' name: a routine in the same free space replaces `sKeyboardKeyHandlers[OK]`.
+  equals the species' name, case-blind (a-z folded to A-Z before the compare, as the brain's check):
+  a routine in the same free space replaces `sKeyboardKeyHandlers[OK]`.
 - Fallback (unknown ROM or a Pokémon found without a nickname): a required "Name your POKéMON" box
   beside the screen on /play; the brain writes the typed name (game charset, ≤ 10 chars) into the
   Pokémon's nickname field (outside the encrypted substructures, so no checksum change).
   Built (this branch): a Pokémon whose nickname equals its species name (case-blind) is unnamed;
   `POST /api/v1/nuzlocke/name` checks the name (letters, digits, space, `. , ' ! ? - / ♂ ♀`, not the
-  species') and the brain writes it (`gen3.Nickname`) at every report until one shows it.
+  species', case-blind) and the brain writes it (`gen3.Nickname`) at every report until one shows
+  it; 409 when the Pib is not Never Taxi or the run is cleared. A typed name whose Pokémon left the
+  party and the boxes is dropped.
   ponytail: typed names wait in the brain's memory; a restart before the write asks again.
-- When the patch applies: `worker.Cart.Nuzlocke` is true for a Pib in Never Taxi whose run is not
-  cleared (set by the brain when the console boots). The patch must check it, so a Champion's game
-  boots unpatched.
+- When the patch applies: `cartOf` patches only for a Never Taxi Pib whose run is not cleared, when
+  the console boots. ponytail: a run cleared mid-session keeps the patch until the console restarts.
 
 ## Game clear (added 2026-12-13)
 
@@ -87,9 +96,10 @@ cartridge, and the fallback below.
   Emerald 0x864), already read as `Snapshot.GameClear`. The first report of an active run with it
   set records `runs.cleared_at` and `runs.cleared_mode` (the Pib's mode then; none counts as
   Experienced), once.
-- Never Taxi: every rule stops (deaths, areas, releases, refills, game over, the nickname box, and
-  the patch through `Cart.Nuzlocke`). Toast and alert: "You beat the Champion! The Nuzlocke rules are over."
-- Rookie: becomes Experienced (Rookie features go with the mode). "You beat the Champion! You're
+- Never Taxi: every rule stops (deaths, areas, releases, refills, game over, the nickname box; the
+  patch at the next console boot). Toast and alert: "You beat the Champion! The Nuzlocke rules are over."
+- Rookie: becomes Experienced (Rookie features go with the mode); a failed write is tried again at
+  each report until it holds. "You beat the Champion! You're
   Experienced now."
 - Experienced: "You beat the Champion! Your turf counts ×1.2 from now on."
 - Rates (`pibs.Rate(mode, cleared)`, `pibs.PointsRate(mode, cleared)`) follow the mode the game was
@@ -105,11 +115,25 @@ cartridge, and the fallback below.
   `nuzlocke` op (names, then `gen3.Tidy`), only while the player is free on the overworld; refused,
   it is tried again every 3 s, 10 times, then at the next report. Nothing is queued: each report
   works out again what is pending from the stored dead and the snapshot.
-- Deaths are not counted in a link battle (`Battle.Link`) or for 30 s after one: the game gives the
-  party back after a link battle (Cable Club, invasions).
-- ponytail: Battle Tower and Frontier faints count as deaths.
-- Snapshots now carry the PC boxes' Pokémon (`Snapshot.Boxes`) and each Pokémon's OT id, nickname,
-  met location and met level.
+- Faints in a battle that is not real are never deaths (review fix):
+  - a link battle (`Battle.Link`) and 30 s after it, counted from the first report out of it;
+  - an invasion or live PvP battle: `link.Service.Battling(pib)`, from Invade until the Pib is back on
+    the overworld (ponytail: an end never seen stops counting 30 min after it began);
+  - a Battle Tent or Frontier challenge, and R/S's Battle Tower (`gen3.Held`: their lobbies,
+    corridors and battle rooms; the game puts the party back after). On those maps the rules only
+    watch: rentals are not judged, named or removed, and there is no game over.
+  A Pokémon seen at 0 HP then is spared until a report shows it with HP again (a real faint while
+  spared is not caught: ponytail, it has to be healed first anyway).
+- After a live PvP battle every party is healed (`gen3.HealWrites`, the game's HealPlayerParty, run by
+  the worker once the battle is seen over and the player is free), as an AI invasion's script
+  already does: before, a PvP battle returned through CB2_ReturnToField with its fainted at 0 HP.
+- A game over's result is never delivered, and no write goes to a run no longer under the rules
+  (mode changed, cleared); `gen3.Tidy` refuses to write a party with no living Pokémon
+  (`ErrNoLiving`). A party Pokémon removed while holding mail frees its SaveBlock1 mail slot.
+- A failed Postgres write reloads the stored rows at the next report but keeps the memory of the
+  reports (known Pokémon, last foe, link window, spared), forgetting only that report's new Pokémon.
+- Snapshots now carry the PC boxes' and the Day Care's Pokémon (`Snapshot.Boxes`, `Snapshot.Daycare`)
+  and each Pokémon's OT id, nickname, met location and met level.
 
 ## Site
 

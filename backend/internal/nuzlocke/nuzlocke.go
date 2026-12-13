@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -40,12 +41,18 @@ func New(db *pgxpool.Pool) *Service {
 	return &Service{db: db, Now: time.Now, runs: map[int64]*State{}, last: map[int64]Result{}, names: map[int64]World{}}
 }
 
-// state is the run's State, loaded from Postgres on first use. s.mu held.
+// state is the run's State, its stored rows loaded from Postgres on first use and again after a
+// failed write (Areas nil); the memory of the reports (known Pokémon, the last foe, the link window,
+// the spared) stays. s.mu held.
 func (s *Service) state(ctx context.Context, run int64) (*State, error) {
-	if st := s.runs[run]; st != nil {
+	st := s.runs[run]
+	if st != nil && st.Areas != nil {
 		return st, nil
 	}
-	st := NewState()
+	if st == nil {
+		st = NewState()
+	}
+	areas, gone := map[uint8]Area{}, map[gen3.Key]Grave{}
 	rows, err := s.db.Query(ctx, "SELECT area, species, caught_pid, caught_otid, at FROM nuzlocke_areas WHERE run_id = $1", run)
 	if err != nil {
 		return nil, err
@@ -57,7 +64,7 @@ func (s *Service) state(ctx context.Context, run int64) (*State, error) {
 		if pid != nil && otid != nil {
 			a.Caught = &gen3.Key{PID: uint32(*pid), OTID: uint32(*otid)}
 		}
-		st.Areas[a.ID] = a
+		areas[a.ID] = a
 		return nil
 	}); err != nil {
 		return nil, err
@@ -67,23 +74,26 @@ func (s *Service) state(ctx context.Context, run int64) (*State, error) {
 		return nil, err
 	}
 	for _, g := range graves {
-		st.Gone[g.Key] = g
+		gone[g.Key] = g
 	}
+	st.Areas, st.Gone = areas, gone
 	s.runs[run] = st
 	return st, nil
 }
 
 // Report runs the rules on one report of a Never Taxi run and stores what they found (new areas,
-// the dead and the released). A failed write drops the run's memory: the next report reloads it
-// and finds the same again.
-func (s *Service) Report(ctx context.Context, run int64, snap gen3.Snapshot, w World) (Result, error) {
+// the dead and the released); invaded: an invasion or live PvP battle is on for the Pib (Step). A
+// failed write reloads the stored rows at the next report and forgets this report's new Pokémon, so
+// it finds the same again.
+func (s *Service) Report(ctx context.Context, run int64, snap gen3.Snapshot, w World, invaded bool) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.state(ctx, run)
 	if err != nil {
 		return Result{}, fmt.Errorf("nuzlocke: %w", err)
 	}
-	res := Step(st, snap, w, s.Now())
+	known := maps.Clone(st.known)
+	res := Step(st, snap, w, s.Now(), invaded)
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		for _, a := range res.Areas {
 			var pid, otid *int64
@@ -107,7 +117,7 @@ func (s *Service) Report(ctx context.Context, run int64, snap gen3.Snapshot, w W
 		return nil
 	})
 	if err != nil {
-		delete(s.runs, run)
+		st.Areas, st.known = nil, known
 		return Result{}, fmt.Errorf("nuzlocke: %w", err)
 	}
 	s.last[run], s.names[run] = res, w

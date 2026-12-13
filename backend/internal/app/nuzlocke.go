@@ -32,6 +32,7 @@ type rules struct {
 	endGame  func(pib int64) error                                               // fleet.End: the console of an ended run goes
 	toast    func(pib int64, text string)                                        // on the game screen (fleet.Notify)
 	send     func(pib int64, v any)                                              // the live socket
+	invaded  func(pib int64) bool                                                // link.Battling: an invasion or live PvP battle is on
 	svc      *nuzlocke.Service
 	retry    time.Duration // between tries of a write while the player is not free; 3 s
 	attempts int           // tries per delivery; 10
@@ -70,8 +71,11 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 			mu.Unlock()
 		}()
 		for try := 0; try < x.attempts; try++ {
+			if !ruled(x, pib, run) {
+				return
+			}
 			res, ok := x.svc.Last(run)
-			if !ok || len(res.Remove) == 0 && !res.Refill && len(res.Names) == 0 {
+			if !ok || res.Over || len(res.Remove) == 0 && !res.Refill && len(res.Names) == 0 {
 				return
 			}
 			var names []worker.Named
@@ -117,7 +121,13 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 				r.ClearedAt = &now
 			}
 		}
+		if r.ClearedAt != nil && p.Mode == "rookie" { // a Champion; tried again at each report until it holds
+			if _, err := x.setMode(ctx, p.ID, "experienced"); err != nil {
+				slog.Error("champion: rookie not made experienced", "pib", p.ID, "err", err)
+			}
+		}
 		down := func() {
+			x.svc.Forget(run)
 			if _, up := last[r.PibID]; up {
 				delete(last, r.PibID)
 				x.send(r.PibID, panel{T: "nuzlocke"})
@@ -131,7 +141,7 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 		if !ok {
 			return
 		}
-		res, err := x.svc.Report(ctx, run, snap, w)
+		res, err := x.svc.Report(ctx, run, snap, w, x.invaded(r.PibID))
 		if err != nil {
 			slog.Error("nuzlocke rules", "run", run, "err", err) // the next report reads it again
 			return
@@ -165,10 +175,7 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 func champion(ctx context.Context, x rules, r runs.Run, p pibs.Pib) {
 	text := "You beat the Champion! Your turf counts ×1.2 from now on."
 	switch p.Mode {
-	case "rookie":
-		if _, err := x.setMode(ctx, p.ID, "experienced"); err != nil {
-			slog.Error("champion: rookie not made experienced", "pib", p.ID, "err", err)
-		}
+	case "rookie": // the hook makes them Experienced
 		text = "You beat the Champion! You're Experienced now."
 	case "nuzlocke":
 		x.svc.Forget(r.ID)
@@ -178,6 +185,17 @@ func champion(ctx context.Context, x rules, r runs.Run, p pibs.Pib) {
 	if _, err := x.alert(ctx, p.ID, alerts.Champion, text, fmt.Sprint(r.ID)); err != nil {
 		slog.Error("champion alert", "pib", p.ID, "err", err)
 	}
+}
+
+// ruled says whether run is still under the Nuzlocke rules: active, not cleared, its Pib Never Taxi.
+func ruled(x rules, pib, run int64) bool {
+	ctx := context.Background()
+	r, err := x.run(ctx, run)
+	if err != nil || !r.Active || r.ClearedAt != nil {
+		return false
+	}
+	p, err := x.pib(ctx, pib)
+	return err == nil && p.Mode == "nuzlocke"
 }
 
 // gameOver ends a Never Taxi run with no living Pokémon: the run ends (its Points and turf stay), the
@@ -214,10 +232,11 @@ func nuzlockeWorld(cs *carts.Service) func(context.Context, int64) (nuzlocke.Wor
 		}
 		a, ok1 := gen3.ReadAreas(rom)
 		n, ok2 := gen3.ReadNames(rom)
-		if !ok1 || !ok2 {
+		r, ok3 := gen3.Identify(rom)
+		if !ok1 || !ok2 || !ok3 {
 			return nuzlocke.World{}, false
 		}
-		cache[cart] = nuzlocke.World{Areas: a, Species: n.Species}
+		cache[cart] = nuzlocke.World{Game: r.Game, Areas: a, Species: n.Species}
 		return cache[cart], true
 	}
 }

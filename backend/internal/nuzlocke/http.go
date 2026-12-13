@@ -20,12 +20,13 @@ type Far struct {
 }
 
 // Handlers serve the Nuzlocke panel, the Game over screen and the Graveyard. URLs and guards are in
-// app/routes.go. Far gives an ended run's progress (feed, through app); OnName hears a typed name,
-// so app writes it at once instead of at the next report.
+// app/routes.go. ModeOf is the signed-in Pib's mode. Far gives an ended run's progress (feed,
+// through app); OnName hears a typed name, so app writes it at once instead of at the next report.
 type Handlers struct {
 	S      *Service
 	Runs   *runs.Service
 	PibOf  func(context.Context) int64
+	ModeOf func(context.Context) string
 	Far    func(ctx context.Context, run int64) (Far, error)
 	OnName func(pib, run int64)
 }
@@ -103,7 +104,8 @@ func (h Handlers) Graveyard(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, g)
 }
 
-// Name takes {"key": {"personality", "otid"}, "name": "Pip"}: 204, then the name goes into the game.
+// Name takes {"key": {"personality", "otid"}, "name": "Pip"}: 204, then the name goes into the game;
+// 409 when the Pib is not Never Taxi or the run is past the Hall of Fame.
 func (h Handlers) Name(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Key  gen3.Key `json:"key"`
@@ -118,6 +120,10 @@ func (h Handlers) Name(w http.ResponseWriter, r *http.Request) {
 	run, err := h.Runs.Current(ctx, pib)
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if h.ModeOf(ctx) != "nuzlocke" || run.ClearedAt != nil {
+		fail(w, ErrNoMon)
 		return
 	}
 	if err := h.S.Name(run.ID, in.Key, in.Name); err != nil {

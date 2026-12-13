@@ -42,8 +42,10 @@ type Unnamed struct {
 	Level   uint8    `json:"level"`
 }
 
-// World is what the rules need of the run's cartridge: its areas and its species' names by internal id.
+// World is what the rules need of the run's cartridge: its game, its areas and its species' names by
+// internal id.
 type World struct {
+	Game    gen3.Game
 	Areas   gen3.Areas
 	Species []string
 }
@@ -66,13 +68,15 @@ type State struct {
 		dex  uint16
 		free bool // shiny or static: catching it uses nothing
 	}
-	linkUntil time.Time
+	wasLink   bool                // the last report was in a link battle
+	linkUntil time.Time           // the link battle's faints are not deaths until then
+	spared    map[gen3.Key]bool   // fainted in a battle that is not real (link, invasion, a challenge): not dead until seen with HP again
 	pending   map[gen3.Key][]byte // nicknames typed on /play, written until a report shows them
 }
 
 // NewState is an empty State.
 func NewState() *State {
-	return &State{Areas: map[uint8]Area{}, Gone: map[gen3.Key]Grave{}, pending: map[gen3.Key][]byte{}}
+	return &State{Areas: map[uint8]Area{}, Gone: map[gen3.Key]Grave{}, spared: map[gen3.Key]bool{}, pending: map[gen3.Key][]byte{}}
 }
 
 // Result is what one report changed and what the game needs done.
@@ -89,7 +93,8 @@ type Result struct {
 }
 
 // linkFor is how long after a link battle a fainted Pokémon is not taken for dead: the game gives
-// the party back after a link battle, a few reads after the battle flag is gone.
+// the party back after a link battle, a few reads after the battle flag is gone. It starts at the
+// first report out of the link battle.
 const linkFor = 30 * time.Second
 
 // Step applies the rules to one report of the run: deaths, the area's first encounter (dupe and
@@ -100,30 +105,47 @@ const linkFor = 30 * time.Second
 // last wild battle the brain saw was against its species; then eggs, hatched ones (met level 0),
 // fateful encounters (met location 0xFF: the season prizes), other trainers' (in-game trades),
 // shiny ones, and those from a static battle (legendary, Regi, roamer, Kyogre/Groudon flags) are
-// free too. ponytail: scripted statics without a battle flag (Kecleon, Voltorb and Electrode
-// balls, Sudowoodo) count as the area's wild encounter; a list when someone trips on one.
+// free too (gen3.Battle.Static covers the scripted ones without a flag: Kecleon, the Voltorb and
+// Electrode balls, Sudowoodo). Birch's first battle is no wild battle (gen3.Battle.Wild).
+//
+// Faints in a battle that is not real are never deaths: a link battle (and linkFor after it), an
+// invasion or live PvP battle (invaded: the brain's link service has one active for the Pib), and a
+// Battle Tent or Frontier challenge (gen3.Held: the game puts the party back). A Pokémon seen at 0 HP
+// then is spared until a report shows it with HP again. On a Held map the rules only watch: the
+// party is rentals or a copy, so no catch is judged, nothing is removed or named, and no game over.
+// The Day Care's Pokémon count as living.
 // Pokémon present at the first report after a brain start are known, not judged (a catch made in
 // the seconds before a restart goes unjudged).
-func Step(st *State, snap gen3.Snapshot, w World, now time.Time) Result {
+func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) Result {
 	var res Result
 	areaID, here := w.Areas.Of(snap.MapGroup, snap.MapNum)
 	areaName := w.Areas.Name(areaID)
 	all := append(append([]gen3.Mon{}, snap.Party...), snap.Boxes...)
+	held := gen3.Held(w.Game, snap.MapGroup, snap.MapNum)
 
-	// Deaths: a party Pokémon at 0 HP. Not in or just after a link battle.
-	if snap.Battle.Link {
-		st.linkUntil = now.Add(linkFor)
+	// Deaths: a party Pokémon at 0 HP, unless it fainted in a battle that is not real.
+	switch {
+	case snap.Battle.Link:
+		st.wasLink = true
+	case st.wasLink:
+		st.wasLink, st.linkUntil = false, now.Add(linkFor)
 	}
-	if now.After(st.linkUntil) {
-		for _, m := range snap.Party {
-			if m.Egg || m.HP > 0 || m.MaxHP == 0 {
+	notReal := invaded || held || st.wasLink || now.Before(st.linkUntil)
+	for _, m := range snap.Party {
+		k := m.Key()
+		switch {
+		case m.Egg || m.MaxHP == 0:
+		case m.HP > 0:
+			delete(st.spared, k)
+		case notReal:
+			st.spared[k] = true
+		case st.spared[k]:
+		default:
+			if _, gone := st.Gone[k]; gone {
 				continue
 			}
-			if _, gone := st.Gone[m.Key()]; gone {
-				continue
-			}
-			g := Grave{Key: m.Key(), Cause: "fainted", Nick: m.Nick, Species: m.Dex, Name: w.name(m.Species), Level: m.Level, Area: areaName, At: now}
-			st.Gone[g.Key] = g
+			g := Grave{Key: k, Cause: "fainted", Nick: m.Nick, Species: m.Dex, Name: w.name(m.Species), Level: m.Level, Area: areaName, At: now}
+			st.Gone[k] = g
 			res.Graves = append(res.Graves, g)
 			res.Toasts = append(res.Toasts, fmt.Sprintf("%s fainted and is gone", m.Nick))
 		}
@@ -131,7 +153,7 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time) Result {
 
 	// The area's first encounter: the first wild battle there that is not shiny, static or a dupe.
 	var foe *gen3.BattleMon
-	if snap.Battle.On && snap.Battle.Wild {
+	if snap.Battle.On && snap.Battle.Wild && !held {
 		for i, m := range snap.Battle.Mons {
 			if m.Foe {
 				foe = &snap.Battle.Mons[i]
@@ -152,8 +174,10 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time) Result {
 	}
 
 	// New catches.
-	if st.known == nil {
-		st.known = map[gen3.Key]bool{}
+	if st.known == nil || held {
+		if st.known == nil {
+			st.known = map[gen3.Key]bool{}
+		}
 		for _, m := range all {
 			st.known[m.Key()] = true
 		}
@@ -186,9 +210,19 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time) Result {
 		res.Areas = append(res.Areas, a)
 	}
 
+	if held {
+		res.Status = Status{Area: areaName, Kind: "free"}
+		if !here {
+			res.Status = Status{}
+		}
+		return res
+	}
+
 	// What the game must lose, the party wipe, game over, the Pokémon without a nickname.
 	partyLiving, boxLiving, dead := 0, 0, false
+	present := map[gen3.Key]bool{}
 	for i, m := range all {
+		present[m.Key()] = true
 		if _, gone := st.Gone[m.Key()]; gone {
 			res.Remove = append(res.Remove, m.Key())
 			continue
@@ -209,11 +243,22 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time) Result {
 			delete(st.pending, m.Key()) // the game shows its name now
 		}
 	}
+	for k := range st.pending {
+		if !present[k] { // released, traded, deposited at the Day Care: nothing to name
+			delete(st.pending, k)
+		}
+	}
+	daycare := 0
+	for _, m := range snap.Daycare {
+		if _, gone := st.Gone[m.Key()]; !gone && !m.Egg {
+			daycare++
+		}
+	}
 	for _, g := range st.Gone {
 		dead = dead || g.Cause == "fainted"
 	}
 	res.Refill = partyLiving == 0 && boxLiving > 0
-	res.Over = dead && partyLiving+boxLiving == 0
+	res.Over = dead && partyLiving+boxLiving+daycare == 0
 	if len(st.pending) > 0 {
 		res.Names = map[gen3.Key][]byte{}
 		for k, b := range st.pending {

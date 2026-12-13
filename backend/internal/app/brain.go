@@ -186,46 +186,6 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		slog.Error("spy targets at start", "err", err)
 	}
 	go turfSvc.Loop(ctx)
-	// Game clear and the Nuzlocke rules: each report of an active run.
-	nuzSvc := nuzlocke.New(db)
-	nuzHook, nuzDeliver := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
-		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzlockeWorld(cartsSvc), write: consoles.Nuzlocke, endGame: consoles.End,
-		toast: consoles.Notify, send: hub.Send, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), whatNow(guideSvc, runsSvc.ByID, hub.Send),
-		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, give)
-	go groundSvc.Loop(ctx)
-	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
-	go chatSvc.Loop(ctx)
-	go marksSvc.Loop(ctx)
-	consoles.OnReplay = replays(marksSvc) // a blackout's last 5 s, on its stain
-	secret, local := cfg.WorkerSecret, make(chan error, 1)
-	if secret == "" { // local dev: one worker in this process, over the same link
-		secret = rand.Text()
-		slog.Warn("PPPP_WORKER_SECRET is empty: consoles run in the brain's process")
-		go func() { local <- work(ctx, cfg, secret) }()
-	} else {
-		local <- nil
-	}
-	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))
-	var google *auth.Google
-	if cfg.GoogleClientID != "" {
-		if google, err = auth.NewGoogle(ctx, cfg.GoogleClientID, cfg.GoogleClientSecret,
-			cfg.PublicURL+googleCallback); err != nil {
-			return fmt.Errorf("google: %w", err)
-		}
-	} else {
-		slog.Warn("PPPP_GOOGLE_CLIENT_ID is empty: Google sign-in is off")
-	}
-	if cfg.DevLogin {
-		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
-	}
-	if g := gateOf(cfg); g.on {
-		slog.Warn("PPPP_COMING_SOON is on: only admins get in", "closed", g.isClosed(), "launch_at", g.launchAt())
-	}
-	if cfg.DevTools {
-		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
-	}
-
 	linkSvc := link.New(link.Deps{
 		LinkStart:        consoles.LinkStart,
 		LinkStop:         consoles.LinkStop,
@@ -294,6 +254,46 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		},
 	})
 	groundSvc.CooldownUntil = linkSvc.CooldownUntil
+	// Game clear and the Nuzlocke rules: each report of an active run.
+	nuzSvc := nuzlocke.New(db)
+	nuzHook, nuzDeliver := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
+		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzlockeWorld(cartsSvc), write: consoles.Nuzlocke, endGame: consoles.End,
+		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), whatNow(guideSvc, runsSvc.ByID, hub.Send),
+		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, give)
+	go groundSvc.Loop(ctx)
+	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
+	go chatSvc.Loop(ctx)
+	go marksSvc.Loop(ctx)
+	consoles.OnReplay = replays(marksSvc) // a blackout's last 5 s, on its stain
+	secret, local := cfg.WorkerSecret, make(chan error, 1)
+	if secret == "" { // local dev: one worker in this process, over the same link
+		secret = rand.Text()
+		slog.Warn("PPPP_WORKER_SECRET is empty: consoles run in the brain's process")
+		go func() { local <- work(ctx, cfg, secret) }()
+	} else {
+		local <- nil
+	}
+	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))
+	var google *auth.Google
+	if cfg.GoogleClientID != "" {
+		if google, err = auth.NewGoogle(ctx, cfg.GoogleClientID, cfg.GoogleClientSecret,
+			cfg.PublicURL+googleCallback); err != nil {
+			return fmt.Errorf("google: %w", err)
+		}
+	} else {
+		slog.Warn("PPPP_GOOGLE_CLIENT_ID is empty: Google sign-in is off")
+	}
+	if cfg.DevLogin {
+		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
+	}
+	if g := gateOf(cfg); g.on {
+		slog.Warn("PPPP_COMING_SOON is on: only admins get in", "closed", g.isClosed(), "launch_at", g.launchAt())
+	}
+	if cfg.DevTools {
+		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
+	}
+
 	consoles.OnWhere = func(pib int64, w gen3.Where) {
 		groundSvc.Move(pib, w)
 		linkSvc.ObserveWhere(pib, w.OW, w.BattleOutcome)
@@ -327,7 +327,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf},
 		help:   help.Handlers{S: helpSvc, PibOf: pibOf},
 		mentor: mentor.Handlers{S: mentorSvc, PibOf: pibOf},
-		nuzlocke: nuzlocke.Handlers{S: nuzSvc, Runs: runsSvc, PibOf: pibOf, OnName: func(pib, run int64) { go nuzDeliver(pib, run) },
+		nuzlocke: nuzlocke.Handlers{S: nuzSvc, Runs: runsSvc, PibOf: pibOf, ModeOf: func(ctx context.Context) string { return meOf(ctx).Mode }, OnName: func(pib, run int64) { go nuzDeliver(pib, run) },
 			Far: func(ctx context.Context, run int64) (nuzlocke.Far, error) {
 				p, err := feedSvc.Progress(ctx, run)
 				if err != nil {
@@ -548,8 +548,9 @@ func meOf(ctx context.Context) pibs.Pib {
 }
 
 // cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite
-// and, with nicknames (a Never Taxi Pib) on a run not past the Hall of Fame, the Nuzlocke nickname patch and Cart.Nuzlocke; and the run. SHA1 is computed from the
-// unpatched ROM so save states stay valid across both (neither moves code or memory layout).
+// and, with nicknames (a Never Taxi Pib) on a run not past the Hall of Fame, the Nuzlocke nickname
+// patch; and the run. SHA1 is computed from the unpatched ROM so save states stay valid across both
+// (neither moves code or memory layout).
 func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string, nicknames bool) (fleet.Cart, runs.Run, error) {
 	run, err := rs.Current(ctx, pib)
 	if errors.Is(err, runs.ErrNoRun) {
@@ -566,15 +567,17 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	if sprite != "" {
 		gen3.PatchSprite(rom, sprite)
 	}
-	nuzlocke := nicknames && run.ClearedAt == nil // the rules end at the Hall of Fame
-	if nuzlocke {
+	// ponytail: the patch is chosen when the console boots; a run cleared (or a mode changed) mid-session
+	// keeps it until the console restarts (park, crash, rollout). The rules themselves stop at once
+	// (the hook reads ClearedAt and the mode at each report); restart the console there if it matters.
+	if nicknames && run.ClearedAt == nil { // the rules end at the Hall of Fame
 		if err := gen3.PatchNicknames(rom); err != nil {
 			if _, seen := noNickPatch.LoadOrStore(run.CartridgeID, true); !seen {
 				slog.Warn("Nuzlocke nickname patch not applied: the brain's fallback names them", "cartridge", run.CartridgeID, "err", err)
 			}
 		}
 	}
-	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:]), Nuzlocke: nuzlocke}, run, nil
+	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }
 
 // noNickPatch: cartridges whose nickname patch failed, logged once each.

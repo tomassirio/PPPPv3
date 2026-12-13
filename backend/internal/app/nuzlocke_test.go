@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -30,6 +31,9 @@ type fakeRules struct {
 	ended    string
 	notNow   int // the first writes refused: the player is not free
 	consoles int // consoles ended
+	invaded  bool
+	modeErr  int   // the first setMode calls fail
+	endErr   error // end fails
 }
 
 func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
@@ -69,12 +73,19 @@ func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
 		end: func(_ context.Context, _ int64, reason string) error {
 			f.mu.Lock()
 			defer f.mu.Unlock()
+			if f.endErr != nil {
+				return f.endErr
+			}
 			f.ended, f.run.Active = reason, false
 			return nil
 		},
 		setMode: func(_ context.Context, _ int64, mode string) (pibs.Pib, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
+			if f.modeErr > 0 {
+				f.modeErr--
+				return f.pib, errors.New("db down")
+			}
 			f.pib.Mode = mode
 			return f.pib, nil
 		},
@@ -98,6 +109,7 @@ func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
 		endGame: func(int64) error { f.mu.Lock(); defer f.mu.Unlock(); f.consoles++; return nil },
 		toast:   func(_ int64, s string) { f.mu.Lock(); defer f.mu.Unlock(); f.toasts = append(f.toasts, s) },
 		send:    func(_ int64, v any) { f.mu.Lock(); defer f.mu.Unlock(); f.sent = append(f.sent, v) },
+		invaded: func(int64) bool { f.mu.Lock(); defer f.mu.Unlock(); return f.invaded },
 		svc:     nuzlocke.New(db), retry: time.Millisecond, attempts: 5,
 	}
 }
@@ -146,8 +158,12 @@ func TestNuzlockeHook(t *testing.T) {
 func TestChampion(t *testing.T) {
 	ctx := context.Background()
 	f, x := newFakeRules(t, "rookie")
+	f.modeErr = 1 // the first try to make them Experienced fails: the next report tries again
 	hook, _ := nuzlockeHook(x)
 	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true})
+	if f.pib.Mode != "rookie" {
+		t.Fatalf("mode after a failed write: %q", f.pib.Mode)
+	}
 	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true})
 	if f.run.ClearedMode != "rookie" || f.pib.Mode != "experienced" || !slices.Equal(f.alerts, []string{"You beat the Champion! You're Experienced now."}) {
 		t.Fatalf("rookie: run %+v mode %q alerts %q", f.run, f.pib.Mode, f.alerts)
@@ -162,5 +178,64 @@ func TestChampion(t *testing.T) {
 	last, _ := f.sent[len(f.sent)-1].(panel)
 	if f.run.ClearedMode != "nuzlocke" || f.pib.Mode != "nuzlocke" || f.ended != "" || last.On || len(f.toasts) != 1 || f.toasts[0] != "You beat the Champion! The Nuzlocke rules are over." {
 		t.Fatalf("nuzlocke: run %+v ended %q toasts %q last %+v", f.run, f.ended, f.toasts, f.sent)
+	}
+}
+
+// TestNuzlockeNotReal: an invasion's faints are no deaths; a run that is no longer under the rules
+// (mode changed) gets no writes and its memory goes; a game over's result is never delivered.
+func TestNuzlockeNotReal(t *testing.T) {
+	ctx := context.Background()
+	f, x := newFakeRules(t, "nuzlocke")
+	hook, deliver := nuzlockeHook(x)
+	leafy, zig := partyMon(1, 277, "Leafy", 20), partyMon(2, 288, "Zig", 20)
+	s := gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{leafy, zig}}
+	hook(ctx, f.run.ID, s)
+	f.invaded = true
+	s.Party[0].HP = 0
+	hook(ctx, f.run.ID, s)
+	f.invaded = false
+	hook(ctx, f.run.ID, s) // the invasion is over, Leafy still at 0 HP
+	time.Sleep(20 * time.Millisecond)
+	f.mu.Lock()
+	if len(f.toasts) != 0 || len(f.writes) != 0 {
+		t.Fatalf("invasion: toasts %q writes %v", f.toasts, f.writes)
+	}
+	f.mu.Unlock()
+
+	// Zig dies for real; the Pib leaves Never Taxi before the write lands: no write, memory gone.
+	s.Party[0].HP, s.Party[1].HP = 20, 0
+	f.notNow = 100
+	hook(ctx, f.run.ID, s)
+	f.mu.Lock()
+	f.pib.Mode, f.notNow = "experienced", 0
+	f.mu.Unlock()
+	deliver(f.pib.ID, f.run.ID)
+	hook(ctx, f.run.ID, s)
+	time.Sleep(20 * time.Millisecond)
+	f.mu.Lock()
+	if len(f.writes) != 0 {
+		t.Fatalf("written after the mode changed: %v", f.writes)
+	}
+	f.mu.Unlock()
+	if _, ok := x.svc.Last(f.run.ID); ok {
+		t.Fatal("the rules' memory stayed after the mode changed")
+	}
+
+	// Game over whose run could not be ended: its removals are never delivered.
+	f, x = newFakeRules(t, "nuzlocke")
+	hook, deliver = nuzlockeHook(x)
+	f.endErr, f.notNow = errors.New("db down"), 100
+	s = gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{leafy}}
+	hook(ctx, f.run.ID, s)
+	s.Party[0].HP = 0
+	hook(ctx, f.run.ID, s)
+	f.mu.Lock()
+	f.notNow = 0
+	f.mu.Unlock()
+	deliver(f.pib.ID, f.run.ID)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.writes) != 0 {
+		t.Fatalf("a game over's removal written: %v", f.writes)
 	}
 }

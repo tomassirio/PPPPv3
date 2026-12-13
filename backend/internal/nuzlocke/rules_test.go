@@ -50,41 +50,41 @@ func TestArea(t *testing.T) {
 	starter := mon(1, 277, 16)
 	starter.Nick = "Leafy"
 	party := []gen3.Mon{starter}
-	r := Step(st, own(snap(0, party, nil, gen3.Battle{}), 277), world, t0)
+	r := Step(st, own(snap(0, party, nil, gen3.Battle{}), 277), world, t0, false)
 	if r.Status != (Status{"Route 104", "free", ""}) || len(r.Areas) != 0 {
 		t.Fatalf("before: %+v", r)
 	}
 	// The first wild battle uses the area, whatever happens.
-	r = Step(st, own(snap(0, party, nil, wild(265)), 277), world, t0)
+	r = Step(st, own(snap(0, party, nil, wild(265)), 277), world, t0, false)
 	if len(r.Areas) != 1 || r.Areas[0].Species != 265 || r.Status.Kind != "encounter" || r.Status.Species != "Wurmple" {
 		t.Fatalf("first battle: %+v", r)
 	}
-	r = Step(st, own(snap(0, party, nil, wild(288)), 277), world, t0)
+	r = Step(st, own(snap(0, party, nil, wild(288)), 277), world, t0, false)
 	if len(r.Areas) != 0 || r.Status != (Status{"Route 104", "used", "Wurmple"}) {
 		t.Fatalf("second battle: %+v", r)
 	}
 	// Route 102: a shiny is free and uses nothing; a dupe (Treecko's family caught) neither.
 	sh := wild(290)
 	sh.Mons[1].Shiny = true
-	if r = Step(st, own(snap(1, party, nil, sh), 277), world, t0); r.Status.Kind != "shiny" || len(r.Areas) != 0 {
+	if r = Step(st, own(snap(1, party, nil, sh), 277), world, t0, false); r.Status.Kind != "shiny" || len(r.Areas) != 0 {
 		t.Fatalf("shiny: %+v", r)
 	}
-	if r = Step(st, own(snap(1, party, nil, wild(277)), 277), world, t0); r.Status.Kind != "dupe" || r.Status.Species != "Treecko" || len(r.Areas) != 0 {
+	if r = Step(st, own(snap(1, party, nil, wild(277)), 277), world, t0, false); r.Status.Kind != "dupe" || r.Status.Species != "Treecko" || len(r.Areas) != 0 {
 		t.Fatalf("dupe: %+v", r)
 	}
 	// A legendary: static.
 	lg := wild(380)
 	lg.Static = true
-	if r = Step(st, own(snap(1, party, nil, lg), 277), world, t0); r.Status.Kind != "static" || len(r.Areas) != 0 {
+	if r = Step(st, own(snap(1, party, nil, lg), 277), world, t0, false); r.Status.Kind != "static" || len(r.Areas) != 0 {
 		t.Fatalf("static: %+v", r)
 	}
 	// Trainer battles never count.
 	tb := wild(290)
 	tb.Wild = false
-	if r = Step(st, own(snap(1, party, nil, tb), 277), world, t0); len(r.Areas) != 0 || r.Status.Kind != "free" {
+	if r = Step(st, own(snap(1, party, nil, tb), 277), world, t0, false); len(r.Areas) != 0 || r.Status.Kind != "free" {
 		t.Fatalf("trainer: %+v", r)
 	}
-	if r = Step(st, own(snap(1, party, nil, wild(290)), 277), world, t0); len(r.Areas) != 1 || r.Areas[0].ID != 17 {
+	if r = Step(st, own(snap(1, party, nil, wild(290)), 277), world, t0, false); len(r.Areas) != 1 || r.Areas[0].ID != 17 {
 		t.Fatalf("Route 102 after the dupe: %+v", r)
 	}
 }
@@ -94,26 +94,26 @@ func TestCatches(t *testing.T) {
 	starter := mon(1, 277, 16)
 	starter.Nick = "Leafy"
 	party := []gen3.Mon{starter}
-	Step(st, snap(0, party, nil, gen3.Battle{}), world, t0) // the baseline
-	Step(st, snap(0, party, nil, wild(265)), world, t0)     // Route 104: Wurmple
+	Step(st, snap(0, party, nil, gen3.Battle{}), world, t0, false) // the baseline
+	Step(st, snap(0, party, nil, wild(265)), world, t0, false)     // Route 104: Wurmple
 	// Caught the Wurmple: legal, credited.
 	wurmple := mon(2, 265, 16)
 	party = append(party, wurmple)
-	r := Step(st, snap(0, party, nil, gen3.Battle{}), world, t0)
+	r := Step(st, snap(0, party, nil, gen3.Battle{}), world, t0, false)
 	if len(r.Graves) != 0 || len(r.Areas) != 1 || *r.Areas[0].Caught != wurmple.Key() {
 		t.Fatalf("legal catch: %+v", r)
 	}
 	// A Zigzagoon caught on Route 104 after: released, the toast says why; it goes into the box.
-	Step(st, snap(0, party, nil, wild(288)), world, t0)
+	Step(st, snap(0, party, nil, wild(288)), world, t0, false)
 	zig := mon(3, 288, 16)
-	r = Step(st, snap(0, party, []gen3.Mon{zig}, gen3.Battle{}), world, t0)
+	r = Step(st, snap(0, party, []gen3.Mon{zig}, gen3.Battle{}), world, t0, false)
 	want := "You already had your Route 104 encounter (Wurmple). ZIGZAGOON was released."
 	if len(r.Graves) != 1 || r.Graves[0].Cause != "released" || !slices.Equal(r.Toasts, []string{want}) || !slices.Equal(r.Remove, []gen3.Key{zig.Key()}) {
 		t.Fatalf("illegal catch: %+v", r)
 	}
 	// A second Wurmple there: released too (the area's catch is made).
-	Step(st, snap(0, party, nil, wild(265)), world, t0)
-	if r = Step(st, snap(0, party, []gen3.Mon{mon(4, 265, 16)}, gen3.Battle{}), world, t0); len(r.Graves) != 1 {
+	Step(st, snap(0, party, nil, wild(265)), world, t0, false)
+	if r = Step(st, snap(0, party, []gen3.Mon{mon(4, 265, 16)}, gen3.Battle{}), world, t0, false); len(r.Graves) != 1 {
 		t.Fatalf("second Wurmple: %+v", r)
 	}
 	// Gifts: no battle against the species (Castform-like), an egg, a hatched one, a prize, a trade, a shiny.
@@ -124,19 +124,19 @@ func TestCatches(t *testing.T) {
 	prize := mon(12, 288, 0xFF)
 	trade := mon(13, 288, 16)
 	trade.OTID = 0x99
-	Step(st, snap(0, party, nil, wild(288)), world, t0)
-	r = Step(st, snap(0, party, []gen3.Mon{shiny, hatched, prize, trade}, gen3.Battle{}), world, t0)
+	Step(st, snap(0, party, nil, wild(288)), world, t0, false)
+	r = Step(st, snap(0, party, []gen3.Mon{shiny, hatched, prize, trade}, gen3.Battle{}), world, t0, false)
 	if len(r.Graves) != 0 {
 		t.Fatalf("exempt released: %+v", r.Graves)
 	}
-	Step(st, snap(0, party, nil, wild(265)), world, t0) // the last battle: a Wurmple
-	if r = Step(st, snap(0, party, []gen3.Mon{mon(14, 290, 16)}, gen3.Battle{}), world, t0); len(r.Graves) != 0 {
+	Step(st, snap(0, party, nil, wild(265)), world, t0, false) // the last battle: a Wurmple
+	if r = Step(st, snap(0, party, []gen3.Mon{mon(14, 290, 16)}, gen3.Battle{}), world, t0, false); len(r.Graves) != 0 {
 		t.Fatalf("a gift Wingull released: %+v", r.Graves)
 	}
 	// A catch in an area whose battle was missed: it is that area's encounter.
-	Step(st, snap(1, party, nil, gen3.Battle{On: true, Wild: true, Static: true, Mons: wild(290).Mons}), world, t0)
+	Step(st, snap(1, party, nil, gen3.Battle{On: true, Wild: true, Static: true, Mons: wild(290).Mons}), world, t0, false)
 	st.foe.free = false
-	r = Step(st, snap(1, party, []gen3.Mon{mon(15, 290, 17)}, gen3.Battle{}), world, t0)
+	r = Step(st, snap(1, party, []gen3.Mon{mon(15, 290, 17)}, gen3.Battle{}), world, t0, false)
 	if len(r.Graves) != 0 || len(r.Areas) != 1 || r.Areas[0].ID != 17 || r.Areas[0].Species != 290 {
 		t.Fatalf("missed battle: %+v", r)
 	}
@@ -146,38 +146,52 @@ func TestDeath(t *testing.T) {
 	st := NewState()
 	a, b := mon(1, 277, 16), mon(2, 265, 16)
 	a.Nick = "Leafy"
-	Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0)
+	Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false)
 	a.HP = 0
-	r := Step(st, snap(0, []gen3.Mon{a, b}, nil, wild(288)), world, t0)
+	r := Step(st, snap(0, []gen3.Mon{a, b}, nil, wild(288)), world, t0, false)
 	if len(r.Graves) != 1 || r.Graves[0].Nick != "Leafy" || r.Graves[0].Area != "Route 104" || r.Graves[0].Name != "Treecko" ||
 		!slices.Equal(r.Toasts, []string{"Leafy fainted and is gone"}) || !slices.Equal(r.Remove, []gen3.Key{a.Key()}) || r.Over || r.Refill {
 		t.Fatalf("death: %+v", r)
 	}
 	// Healed at a Center, still dead: still removed, never buried twice.
 	a.HP = 20
-	if r = Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0); len(r.Graves) != 0 || len(r.Remove) != 1 {
+	if r = Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false); len(r.Graves) != 0 || len(r.Remove) != 1 {
 		t.Fatalf("healed: %+v", r)
 	}
-	// A link battle's faint is not a death, nor one just after it.
+	// A link battle's faint is not a death, nor one just after it: the window starts at the first
+	// report out of the battle, however long the battle ran after its last report.
 	b.HP = 0
-	r = Step(st, snap(0, []gen3.Mon{b}, nil, gen3.Battle{Link: true}), world, t0)
-	if r = Step(st, snap(0, []gen3.Mon{b}, nil, gen3.Battle{}), world, t0.Add(10*time.Second)); len(r.Graves) != 0 {
+	Step(st, snap(0, []gen3.Mon{b}, nil, gen3.Battle{Link: true}), world, t0, false)
+	if r = Step(st, snap(0, []gen3.Mon{b}, nil, gen3.Battle{}), world, t0.Add(5*time.Minute), false); len(r.Graves) != 0 {
 		t.Fatalf("link faint: %+v", r)
 	}
+	// Spared until it is seen with HP again, even after the window.
+	if r = Step(st, snap(0, []gen3.Mon{b}, nil, gen3.Battle{}), world, t0.Add(10*time.Minute), false); len(r.Graves) != 0 {
+		t.Fatalf("link faint after the window: %+v", r)
+	}
+	b.HP = 20
+	Step(st, snap(0, []gen3.Mon{b}, nil, gen3.Battle{}), world, t0.Add(11*time.Minute), false)
+	b.HP = 0
 	// The party wipe: the last one dies, the box has a living one.
 	boxed := mon(3, 290, 17)
-	r = Step(st, snap(0, []gen3.Mon{b}, []gen3.Mon{boxed}, gen3.Battle{}), world, t0.Add(time.Minute))
+	r = Step(st, snap(0, []gen3.Mon{b}, []gen3.Mon{boxed}, gen3.Battle{}), world, t0.Add(12*time.Minute), false)
 	if len(r.Graves) != 1 || !r.Refill || r.Over {
 		t.Fatalf("party wipe: %+v", r)
 	}
 	// Game over: nobody living anywhere (an egg does not count).
 	egg := mon(4, 290, 0)
 	egg.Egg = true
-	if r = Step(st, snap(0, nil, []gen3.Mon{egg}, gen3.Battle{}), world, t0.Add(time.Minute)); !r.Over || r.Refill {
+	// One in the Day Care still lives; then nobody living anywhere (an egg does not count).
+	s := snap(0, nil, []gen3.Mon{egg}, gen3.Battle{})
+	s.Daycare = []gen3.Mon{mon(5, 288, 16)}
+	if r = Step(st, s, world, t0.Add(time.Minute), false); r.Over {
+		t.Fatalf("game over with one in the Day Care: %+v", r)
+	}
+	if r = Step(st, snap(0, nil, []gen3.Mon{egg}, gen3.Battle{}), world, t0.Add(time.Minute), false); !r.Over || r.Refill {
 		t.Fatalf("game over: %+v", r)
 	}
 	// A new game with no Pokémon yet is no game over.
-	if r = Step(NewState(), snap(0, nil, nil, gen3.Battle{}), world, t0); r.Over {
+	if r = Step(NewState(), snap(0, nil, nil, gen3.Battle{}), world, t0, false); r.Over {
 		t.Fatal("game over before the starter")
 	}
 }
@@ -186,16 +200,86 @@ func TestUnnamed(t *testing.T) {
 	st := NewState()
 	a, b := mon(1, 277, 16), mon(2, 265, 16)
 	b.Nick = "Fuzz"
-	r := Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0)
+	r := Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false)
 	if len(r.Unnamed) != 1 || r.Unnamed[0] != (Unnamed{a.Key(), "Treecko", 5}) {
 		t.Fatalf("unnamed: %+v", r.Unnamed)
 	}
 	st.pending[a.Key()] = []byte{1}
-	if r = Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0); len(r.Unnamed) != 0 || len(r.Names) != 1 {
+	if r = Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false); len(r.Unnamed) != 0 || len(r.Names) != 1 {
 		t.Fatalf("typed: %+v", r)
 	}
 	a.Nick = "Leafy"
-	if r = Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0); len(r.Names) != 0 || len(st.pending) != 0 {
+	if r = Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false); len(r.Names) != 0 || len(st.pending) != 0 {
 		t.Fatalf("written: %+v", r)
+	}
+}
+
+// TestNotReal: faints in an invasion or live PvP battle, or in a Battle Tent or Frontier challenge,
+// are never deaths, and the Pokémon seen fainted then are spared until they have HP again.
+func TestNotReal(t *testing.T) {
+	st := NewState()
+	a, b := mon(1, 277, 16), mon(2, 265, 16)
+	a.Nick, b.Nick = "Leafy", "Fuzz"
+	Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false)
+	// An AI invasion: a trainer battle, no link bit. Both faint: no death, no game over.
+	a.HP, b.HP = 0, 0
+	tb := wild(288)
+	tb.Wild = false
+	if r := Step(st, snap(0, []gen3.Mon{a, b}, nil, tb), world, t0, true); len(r.Graves) != 0 || r.Over {
+		t.Fatalf("invasion: %+v", r)
+	}
+	// The invasion is over (live PvP leaves them at 0 HP until healed): still no death.
+	if r := Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0.Add(time.Minute), false); len(r.Graves) != 0 || r.Over {
+		t.Fatalf("after the invasion: %+v", r)
+	}
+	// Healed; a later faint in a real battle is a death.
+	a.HP, b.HP = 20, 20
+	Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0.Add(2*time.Minute), false)
+	a.HP = 0
+	if r := Step(st, snap(0, []gen3.Mon{a, b}, nil, tb), world, t0.Add(3*time.Minute), false); len(r.Graves) != 1 {
+		t.Fatalf("a real faint after: %+v", r)
+	}
+
+	// A Battle Tent (Emerald's Slateport tent, a battle room): the party is rentals; one faints, none
+	// is judged, named, removed, and no game over. Back outside, the party is the player's again.
+	st = NewState()
+	w := world
+	w.Game = gen3.Emerald
+	b.HP = 20
+	Step(st, snap(0, []gen3.Mon{b}, nil, gen3.Battle{}), w, t0, false)
+	g, n := tent(t)
+	rental := mon(9, 288, 16)
+	rental.HP = 0
+	s := snap(n, []gen3.Mon{rental}, nil, tb)
+	s.MapGroup = g
+	if r := Step(st, s, w, t0, false); len(r.Graves) != 0 || r.Over || len(r.Unnamed) != 0 || len(r.Remove) != 0 || r.Refill {
+		t.Fatalf("tent: %+v", r)
+	}
+	if r := Step(st, snap(0, []gen3.Mon{b}, nil, gen3.Battle{}), w, t0.Add(time.Minute), false); len(r.Graves) != 0 || r.Over {
+		t.Fatalf("after the tent: %+v", r)
+	}
+}
+
+// tent is the map of Slateport's Battle Tent battle room in Emerald.
+func tent(t *testing.T) (int8, int8) {
+	for g := int8(0); g < 40; g++ {
+		for n := int8(0); n < 100; n++ {
+			if gen3.MapKey(gen3.Emerald, g, n) == "MAP_SLATEPORT_CITY_BATTLE_TENT_BATTLE_ROOM" {
+				return g, n
+			}
+		}
+	}
+	t.Fatal("no Slateport Battle Tent")
+	return 0, 0
+}
+
+// TestPendingGone: a typed name whose Pokémon left (released, traded) is dropped.
+func TestPendingGone(t *testing.T) {
+	st := NewState()
+	a, b := mon(1, 277, 16), mon(2, 265, 16)
+	Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false)
+	st.pending[b.Key()] = []byte{1}
+	if r := Step(st, snap(0, []gen3.Mon{a}, nil, gen3.Battle{}), world, t0, false); len(r.Names) != 0 || len(st.pending) != 0 {
+		t.Fatalf("pending for a Pokémon gone: %+v %v", r.Names, st.pending)
 	}
 }

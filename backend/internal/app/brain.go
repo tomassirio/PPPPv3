@@ -534,7 +534,8 @@ func meOf(ctx context.Context) pibs.Pib {
 
 // cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite;
 // and the run. SHA1 is computed from the unpatched ROM so save states stay valid across sprite
-// changes (PatchSprite only edits data tables, never code or memory layout).
+// changes (PatchSprite only edits data tables and free space, never code or memory layout). It runs
+// for the default sprite too: see PatchSprite.
 func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string) (fleet.Cart, runs.Run, error) {
 	run, err := rs.Current(ctx, pib)
 	if errors.Is(err, runs.ErrNoRun) {
@@ -548,9 +549,7 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 		return fleet.Cart{}, run, err
 	}
 	sum := sha1.Sum(rom)
-	if sprite != "" {
-		gen3.PatchSprite(rom, sprite)
-	}
+	gen3.PatchSprite(rom, sprite)
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }
 

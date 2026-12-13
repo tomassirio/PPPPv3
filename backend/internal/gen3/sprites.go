@@ -211,50 +211,70 @@ func SpriteSheet(rom []byte, id string) (*image.Paletted, bool) {
 	return img, true
 }
 
-// PatchSprite patches rom in place so the player uses sprite id for:
-//  1. Overworld walking & running (gObjectEventGraphicsInfo_BrendanNormal & _MayNormal),
-//  2. GBA Trainer Card front portrait (gTrainerFrontPicTable / PaletteTable / Coords),
+// The player's own copies in free space. The rival's graphics infos (OBJ_EVENT_GFX_RIVAL_BRENDAN_NORMAL,
+// _MAY_NORMAL) share the player's pic tables, and R/S rival battles read gTrainerFrontPicTable[0/1]:
+// PatchSprite never writes those, it points the player's own references at these copies.
+const (
+	ownBrendan  = freeSprites         // 18 SpriteFrameImages for gfx 0: walk 0..8, run 9..17
+	ownMay      = freeSprites + 0x90  // the same for gfx 89
+	ownCardPics = freeSprites + 0x120 // R/S Trainer Card: gTrainerFrontPicTable[0..1]
+	ownCardPals = freeSprites + 0x130 // R/S Trainer Card: gTrainerFrontPicPaletteTable[0..1]
+	ownEnd      = freeSprites + 0x140
+)
+
+// PatchSprite patches rom in place so the player, and only the player, uses sprite id for:
+//  1. Overworld walking & running (gObjectEventGraphicsInfo_BrendanNormal & _MayNormal: their
+//     palette tags, and their pic tables repointed to copies in free space),
+//  2. GBA Trainer Card front portrait,
 //  3. Battle back sprite (whenever the ROM has a matching back sprite for id).
 //
+// id "" (default Brendan/May) still repoints 1 to copies of the originals: a state taken with a
+// custom sprite holds the copy's address in the player's sprite and must find frames there.
 // No code or struct sizes are changed, so existing save states stay compatible.
 func PatchSprite(rom []byte, id string) bool {
-	if id == "" {
-		return true
-	}
 	r, ok := Identify(rom)
-	if !ok {
+	if !ok || int(ownEnd-romBase) > len(rom) {
 		return false
 	}
-	spec, ok := findSprite(id)
-	if !ok || spec.ow(r.Game) < 0 {
-		return false
+	spec := spriteSpec{owEm: -1, owRS: -1, frontEm: -1, frontRS: -1, backEm: -1, backRS: -1}
+	if id != "" {
+		if spec, ok = findSprite(id); !ok || spec.ow(r.Game) < 0 {
+			return false
+		}
 	}
 
-	// 1. Overworld walking + running (patch both Brendan=0 and May=89 player slots).
-	srcInfo, ok := objGfxInfo(rom, r, spec.ow(r.Game))
-	if !ok || srcInfo+0x24 > len(rom) {
-		return false
-	}
-	srcImgs, ok := romPtr(rom, srcInfo+0x1C)
-	if !ok || srcImgs+walkFrames*8 > len(rom) {
-		return false
-	}
-	for _, dstGfx := range []int{0, 89} {
-		dstInfo, ok := objGfxInfo(rom, r, dstGfx)
+	// 1. Overworld walking + running, for both player slots (Brendan=0, May=89).
+	for _, slot := range []struct {
+		gfx int
+		own uint32
+	}{{0, ownBrendan}, {89, ownMay}} {
+		dstInfo, ok := objGfxInfo(rom, r, slot.gfx)
 		if !ok || dstInfo+0x24 > len(rom) {
 			return false
 		}
-		dstImgs, ok := romPtr(rom, dstInfo+0x1C)
-		if !ok || dstImgs+walkFrames*2*8 > len(rom) {
+		srcGfx := spec.ow(r.Game)
+		if srcGfx < 0 {
+			srcGfx = slot.gfx
+		}
+		srcInfo, ok := objGfxInfo(rom, r, srcGfx)
+		if !ok || srcInfo+0x24 > len(rom) {
 			return false
 		}
+		srcImgs, ok := romPtr(rom, srcInfo+0x1C)
+		if !ok || srcImgs+walkFrames*2*8 > len(rom) {
+			return false
+		}
+		run := srcImgs + walkFrames*8 // a player's own running frames
+		if srcGfx != 0 && srcGfx != 89 {
+			run = srcImgs // an NPC has none: walk frames again, so Running Shoes never crash
+		}
+		own := int(slot.own - romBase)
+		copy(rom[own:own+walkFrames*8], rom[srcImgs:srcImgs+walkFrames*8])
+		copy(rom[own+walkFrames*8:own+walkFrames*2*8], rom[run:run+walkFrames*8])
 		// Copy paletteTag (Emerald +0x02..+0x04; R/S paletteTag1+paletteTag2 +0x02..+0x06).
 		copy(rom[dstInfo+0x02:dstInfo+0x06], rom[srcInfo+0x02:srcInfo+0x06])
-		// Copy 9 walk frames into both walk (0..8) and run (9..17) slots so Running Shoes never crash.
-		copy(rom[dstImgs:dstImgs+walkFrames*8], rom[srcImgs:srcImgs+walkFrames*8])
-		copy(rom[dstImgs+walkFrames*8:dstImgs+walkFrames*2*8], rom[srcImgs:srcImgs+walkFrames*8])
+		binary.LittleEndian.PutUint32(rom[dstInfo+0x1C:], slot.own)
 	}
-
 	// 2. GBA Trainer Card front portrait.
 	if front := spec.front(r.Game); front >= 0 {
 		if r.facilityClassPics != 0 && r.trainerCardPics != 0 {
@@ -271,17 +291,21 @@ func PatchSprite(rom []byte, id string) bool {
 				rom[picBase+0x4E] = byte(front)
 				rom[picBase+0x4F] = byte(front)
 			}
-		} else {
+		} else if r.trainerCardPool != 0 {
+			// R/S: the Trainer Card reads gTrainerFrontPicTable[gender].data and the palette's
+			// through LoadTrainerGfx_TrainerCard's literal pool; rival battles read the same
+			// entries 0/1. Point that pool at private two-entry copies.
+			pool := int(r.trainerCardPool - romBase)
 			pics := int(r.trainerFrontPics - romBase)
 			pals := int(r.trainerFrontPals - romBase)
-			coords := int(r.trainerFrontCoords - romBase)
-			for _, dst := range [2]int{0, 1} {
-				// CompressedSpriteSheet: {u32 data, u16 size, u16 tag} — preserve dst.tag.
-				copy(rom[pics+dst*8:pics+dst*8+6], rom[pics+front*8:pics+front*8+6])
-				// CompressedSpritePalette: {u32 data, u16 tag, u16 pad} — preserve dst.tag.
-				copy(rom[pals+dst*8:pals+dst*8+4], rom[pals+front*8:pals+front*8+4])
-				// MonCoords: 4 bytes.
-				copy(rom[coords+dst*4:coords+dst*4+4], rom[coords+front*4:coords+front*4+4])
+			if binary.LittleEndian.Uint32(rom[pool:]) == r.trainerFrontPics &&
+				binary.LittleEndian.Uint32(rom[pool+4:]) == r.trainerFrontPals {
+				for g := range 2 {
+					copy(rom[int(ownCardPics-romBase)+g*8:][:8], rom[pics+front*8:][:8])
+					copy(rom[int(ownCardPals-romBase)+g*8:][:8], rom[pals+front*8:][:8])
+				}
+				binary.LittleEndian.PutUint32(rom[pool:], ownCardPics)
+				binary.LittleEndian.PutUint32(rom[pool+4:], ownCardPals)
 			}
 		}
 	}

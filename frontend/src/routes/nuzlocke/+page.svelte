@@ -37,7 +37,7 @@
 	);
 	// You are here: the live Nuzlocke panel's section as you move (sent when it changes), else the page's
 	// (the last report's map, after a restart too). Any section: a town without wild Pokémon gets the pin.
-	const here = $derived(live.nuzlocke ? live.nuzlocke.status.here : view?.status.here);
+	const here = $derived(live.nuzlocke?.status.here ?? view?.status.here); // a report with no position keeps the last known
 	const youAt = $derived(hereAt(here, rows));
 	const cur = $derived(sel ?? here?.id ?? null);
 	const picked = $derived(rows.find((r) => r.id === cur));

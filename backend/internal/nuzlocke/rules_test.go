@@ -250,6 +250,16 @@ func TestNoParty(t *testing.T) {
 			t.Fatalf("%s: %+v", name, r)
 		}
 	}
+	// Where you are still counts once you are named (before the starter); never in the intro, whose
+	// map reads as a real town.
+	if r := Step(st, gen3.Snapshot{Name: "KENNY"}, world, t0, false); r.Status.Here != nil {
+		t.Errorf("intro has a place: %+v", r.Status.Here)
+	}
+	named := snap(0, nil, nil, gen3.Battle{})
+	named.OTID = 7
+	if r := Step(st, named, world, t0, false); r.Status.Here == nil {
+		t.Error("a named trainer before the starter has no place")
+	}
 }
 
 // TestNotReal: faints in an invasion or live PvP battle, or in a Battle Tent or Frontier challenge,

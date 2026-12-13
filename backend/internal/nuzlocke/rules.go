@@ -135,7 +135,11 @@ const linkFor = 30 * time.Second
 // starter). Nothing is judged from it: no death, catch, party wipe or game over.
 func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) Result {
 	if len(snap.Party) == 0 {
-		return Result{Used: slices.Sorted(maps.Keys(st.Areas)), Allow: st.allow}
+		res := Result{Used: slices.Sorted(maps.Keys(st.Areas)), Allow: st.allow}
+		if snap.OTID != 0 { // named: the map is real (in the intro it reads Petalburg)
+			res.Status.Here = Here(w, snap.MapGroup, snap.MapNum)
+		}
+		return res
 	}
 	var res Result
 	areaID, here := w.Areas.Of(snap.MapGroup, snap.MapNum)

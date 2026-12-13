@@ -111,6 +111,10 @@
 		gap: 0.75rem;
 		width: 100%;
 		padding: 1rem;
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		background: var(--panel);
+		box-sizing: border-box;
 		text-align: left;
 	}
 	h2 {

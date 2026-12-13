@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
 	import type { AccessRequest, Cartridge, Console, Person, Report as ReportData, Snapshot } from '#lib/api.ts';
+	import { ask } from '#lib/confirm.ts';
 	import { gameName } from '#lib/names.ts';
 	import { scenarios, type Scenario } from '#lib/reportScenarios.ts';
 	import Report from '#lib/Report.svelte';
@@ -138,12 +139,9 @@
 	}
 
 	async function restore(c: Console, s: Snapshot) {
-		if (
-			!confirm(
-				`Restore ${c.name || 'Pib ' + c.pibId} to ${new Date(s.time).toLocaleString()}? Their console restarts; the state it is in now stays listed.`
-			)
-		)
-			return;
+		const who = c.name || 'Pib ' + c.pibId;
+		const when = new Date(s.time).toLocaleString();
+		if (!(await ask({ title: `Restore ${who}?`, body: `Back to ${when}. Their console restarts; the state it is in now stays listed.`, ok: 'Restore', danger: true }))) return;
 		error = '';
 		try {
 			await brain.restoreSnapshot(c.pibId, s.stamp);
@@ -333,8 +331,8 @@
 						type="button"
 						class="btn-danger"
 						disabled={busy}
-						onclick={() => {
-							if (confirm('Reset all ticks, seasons, and report claims back to Season 1 Day 1?')) {
+						onclick={async () => {
+							if (await ask({ title: 'Reset the cycle?', body: 'All ticks, seasons, and report claims go back to Season 1 Day 1.', ok: 'Reset', danger: true })) {
 								runAction('Cycle reset to Season 1 Day 1', brain.resetSeason);
 							}
 						}}

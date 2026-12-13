@@ -12,6 +12,7 @@
 	import { countdown, mapShare, seasonBanner } from '#lib/turf.ts';
 	import AlertBubbles from '#lib/AlertBubbles.svelte';
 	import Report from '#lib/Report.svelte';
+	import Confirm from '#lib/Confirm.svelte';
 	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
@@ -149,6 +150,8 @@
 {#snippet wordmark()}
 	<span class="wordmark">PPPP<span class="v">v</span><span class="three">3</span></span>
 {/snippet}
+
+<Confirm />
 
 {#if gate === undefined || (gate.closed && pib === undefined)}
 	<!-- asking the brain: nothing yet -->

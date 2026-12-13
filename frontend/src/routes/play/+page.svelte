@@ -6,6 +6,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { ask } from '#lib/confirm.ts';
 	import * as brain from '#lib/api.ts';
 	import { playSocket, today as fetchToday, type Ghost, type Today, type Side } from '#lib/api.ts';
 	import { camOf, CAM_LEN, Frames, W, H, streamBadge, type Status } from '#lib/screen.ts';
@@ -555,7 +556,7 @@
 	let resetting = $state(false);
 	async function resetGameboy() {
 		if (resetting) return;
-		if (!confirm('Restart your Game Boy? Any unsaved progress since your last in-game save will be lost.')) return;
+		if (!(await ask({ title: 'Restart your Game Boy?', body: 'Anything since your last in-game save is lost.', ok: 'Restart', danger: true }))) return;
 		resetting = true;
 		try {
 			await brain.resetConsole();

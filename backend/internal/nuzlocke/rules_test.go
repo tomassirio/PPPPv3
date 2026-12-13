@@ -215,17 +215,40 @@ func TestDeath(t *testing.T) {
 	egg := mon(4, 290, 0)
 	egg.Egg = true
 	// One in the Day Care still lives; then nobody living anywhere (an egg does not count).
-	s := snap(0, nil, []gen3.Mon{egg}, gen3.Battle{})
+	s := snap(0, []gen3.Mon{b}, []gen3.Mon{egg}, gen3.Battle{})
 	s.Daycare = []gen3.Mon{mon(5, 288, 16)}
 	if r = Step(st, s, world, t0.Add(time.Minute), false); r.Over {
 		t.Fatalf("game over with one in the Day Care: %+v", r)
 	}
-	if r = Step(st, snap(0, nil, []gen3.Mon{egg}, gen3.Battle{}), world, t0.Add(time.Minute), false); !r.Over || r.Refill {
+	if r = Step(st, snap(0, []gen3.Mon{b}, []gen3.Mon{egg}, gen3.Battle{}), world, t0.Add(time.Minute), false); !r.Over || r.Refill {
 		t.Fatalf("game over: %+v", r)
 	}
 	// A new game with no Pokémon yet is no game over.
 	if r = Step(NewState(), snap(0, nil, nil, gen3.Battle{}), world, t0, false); r.Over {
 		t.Fatal("game over before the starter")
+	}
+}
+
+// TestNoParty: a report with no party (the intro and before the starter, or a saved game's title
+// screen: its PC loaded, its party not yet) judges nothing, even with the dead of the run: no game
+// over, no party wipe, nothing removed; the catch block stays as it was.
+func TestNoParty(t *testing.T) {
+	st := NewState()
+	a, b := mon(1, 277, 16), mon(2, 265, 16)
+	Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false)
+	Step(st, snap(0, []gen3.Mon{a, b}, nil, wild(288)), world, t0, false) // Route 104's encounter
+	a.HP = 0
+	if r := Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false); len(r.Graves) != 1 {
+		t.Fatalf("death: %+v", r)
+	}
+	for name, s := range map[string]gen3.Snapshot{
+		"intro": {Name: "KENNY"},
+		"title": snap(0, nil, []gen3.Mon{a, b}, gen3.Battle{}),
+	} {
+		r := Step(st, s, world, t0, false)
+		if r.Over || r.Refill || len(r.Remove) != 0 || len(r.Graves) != 0 || r.Mons != nil || !slices.Equal(r.Used, []uint8{16}) {
+			t.Fatalf("%s: %+v", name, r)
+		}
 	}
 }
 

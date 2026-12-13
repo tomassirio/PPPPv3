@@ -62,6 +62,16 @@ battle reading of battle advice (`2026-12-12-battle-advice-design.md`).
 7. **Game over.** No living Pokémon in party, PC or Day Care (eggs do not count): the run ends with a reason
    `nuzlocke`. The player sees a Game over screen (their Graveyard, how far they got), then starts a
    new run on the same side with a fresh save and picks any mode. Points and turf stay in history.
+8. **No party, no rules** (added 2026-12-13). A report with no party (Birch's intro and the truck
+   before the starter; a saved game's title screen, whose save is loaded but whose party comes only at
+   Continue) judges nothing: no death, catch, party wipe or game over. The game never runs on an empty
+   party after the starter (`gen3.Tidy` refuses one).
+9. **A new game** (added 2026-12-13). A report whose trainer (`gen3.Snapshot.OTID`: the trainer id
+   and secret id, 0 until the intro ends) differs from the one the run's Nuzlocke has seen is a new
+   game in the cartridge (no in-game save, a console restart, New Game): the run's Nuzlocke starts
+   over with fresh rules (areas, Graveyard, the Poké Ball flag and the memory go; the catch block
+   empties; the live `nuzlocke` message carries `newGame` and /nuzlocke reloads). Same run, same
+   mode, rates and turf: a game over stays the only way to change the mode.
 
 ## The patched game (nicknames)
 
@@ -239,6 +249,8 @@ bag, the way it says "The BOX is full."; the ball stays, A goes back to the bag.
 
 ## Storage
 
+- Migration `0031_nuzlocke_trainer.sql`: `nuzlocke_trainer (run_id, otid)`, the trainer the run's
+  Nuzlocke belongs to; filled for older runs from a caught encounter's `caught_otid`.
 - Migration `0030_nuzlocke_balls.sql`: `nuzlocke_balls (run_id, at)`, the run's first Poké Ball.
 - Migration `0029_nuzlocke.sql`. Postgres: `nuzlocke_areas (run_id, area, species, caught_pid,
   caught_otid, at)` (no shiny column: a shiny never uses an area), `nuzlocke_dead (run_id,

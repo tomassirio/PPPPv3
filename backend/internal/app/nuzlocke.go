@@ -28,11 +28,11 @@ type rules struct {
 	setMode  func(ctx context.Context, pib int64, mode string) (pibs.Pib, error)
 	alert    func(ctx context.Context, pib int64, kind alerts.Kind, text, ref string) (alerts.Alert, error)
 	world    func(ctx context.Context, cart int64) (nuzlocke.World, bool)
-	write    func(pib int64, gone []gen3.Key) (int, error) // fleet.Nuzlocke
-	endGame  func(pib int64) error                         // fleet.End: the console of an ended run goes
-	toast    func(pib int64, text string)                  // on the game screen (fleet.Notify)
-	send     func(pib int64, v any)                        // the live socket
-	invaded  func(pib int64) bool                          // link.Battling: an invasion or live PvP battle is on
+	write    func(pib int64, gone []gen3.Key) (int, error)     // fleet.Nuzlocke
+	endGame  func(pib int64) error                             // fleet.End: the console of an ended run goes
+	toast    func(pib int64, text string)                      // on the game screen (fleet.Notify)
+	send     func(pib int64, v any)                            // the live socket
+	invaded  func(pib int64) bool                              // link.Battling: an invasion or live PvP battle is on
 	block    func(pib int64, used []uint8, allow uint32) error // fleet.CatchBlock: the patched game's catch block
 	svc      *nuzlocke.Service
 	retry    time.Duration // between tries of a write while the player is not free; 3 s
@@ -40,13 +40,14 @@ type rules struct {
 }
 
 // panel is the live message for /play's Nuzlocke panel: {"t": "nuzlocke", "on": true, "status":
-// {...}, "died": true when the Graveyard grew}; {"t": "nuzlocke", "on": false} takes it down (the game
-// was cleared, the mode changed).
+// {...}, "died": true when the Graveyard grew, "newGame": true when a new game started the run's
+// Nuzlocke over}; {"t": "nuzlocke", "on": false} takes it down (the game was cleared, the mode changed).
 type panel struct {
-	T      string          `json:"t"`
-	On     bool            `json:"on"`
-	Status nuzlocke.Status `json:"status"`
-	Died   bool            `json:"died,omitempty"`
+	T       string          `json:"t"`
+	On      bool            `json:"on"`
+	Status  nuzlocke.Status `json:"status"`
+	Died    bool            `json:"died,omitempty"`
+	NewGame bool            `json:"newGame,omitempty"`
 }
 
 // nuzlockeHook is the recorder's hook for the game clear and the Nuzlocke rules. On every report:
@@ -164,10 +165,10 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 			delete(last, r.PibID)
 			return
 		}
-		pn := panel{T: "nuzlocke", On: true, Status: res.Status, Died: len(res.Graves) > 0}
-		if l, up := last[r.PibID]; !up || pn.Died || !reflect.DeepEqual(l, pn) {
+		pn := panel{T: "nuzlocke", On: true, Status: res.Status, Died: len(res.Graves) > 0, NewGame: res.NewGame}
+		if l, up := last[r.PibID]; !up || pn.Died || pn.NewGame || !reflect.DeepEqual(l, pn) {
 			x.send(r.PibID, pn)
-			pn.Died = false
+			pn.Died, pn.NewGame = false, false
 			last[r.PibID] = pn
 		}
 		if len(res.Remove) > 0 || res.Refill {

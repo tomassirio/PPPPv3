@@ -72,8 +72,8 @@ export type NuzlockeView = {
 	/** Known after a report since the brain started. */
 	alive?: { party: number; pc: number; daycare: number };
 };
-/** The live "nuzlocke" message: the area status for the Here card, or on false take it down. died: the Graveyard grew. */
-export type NuzlockePanel = { t: 'nuzlocke'; on: boolean; status: AreaStatus; died?: boolean };
+/** The live "nuzlocke" message: the area status for the Here card, or on false take it down. died: the Graveyard grew; newGame: a new game started the run's Nuzlocke over. */
+export type NuzlockePanel = { t: 'nuzlocke'; on: boolean; status: AreaStatus; died?: boolean; newGame?: boolean };
 /** One active run's name tone (GET /api/v1/tones, and the live "tone" message when a run starts). */
 export type Tone = { pib: number; handle: string; name: string; side: Side; tone: number };
 export type SideState = { strength: number; open: boolean };

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
 	import Graveyard from '#lib/Graveyard.svelte';
 	import { grid, W, H } from '#lib/hoenn.ts';
@@ -13,10 +14,16 @@
 	let view = $state<brain.NuzlockeView | null>();
 	let pic = $state(false); // the region map loaded
 	let sel = $state<number | null>(null); // tapped; until then the area you are in
-	brain.nuzlocke().then(
-		(v) => (view = v),
-		() => (view = null)
-	);
+	const load = () =>
+		brain.nuzlocke().then(
+			(v) => (view = v),
+			() => (view = null)
+		);
+	load();
+	// A new game started the run's Nuzlocke over, or the Graveyard grew: what the page shows is stale.
+	$effect(() => {
+		if (live.nuzlocke?.newGame || live.nuzlocke?.died) untrack(load);
+	});
 
 	const rows = $derived(areaNames(view?.areas ?? []));
 	const byZone = $derived(new Map(rows.flatMap((r) => (areaZone(r.name) ? [[areaZone(r.name)!, r] as const] : []))));

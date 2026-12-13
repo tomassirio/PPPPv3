@@ -58,9 +58,12 @@ func (s *Service) state(ctx context.Context, run int64) (*State, error) {
 	for _, g := range graves {
 		gone[g.Key] = g
 	}
-	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM nuzlocke_balls WHERE run_id = $1)", run).Scan(&st.Balls); err != nil {
+	var trainer int64
+	if err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM nuzlocke_balls WHERE run_id = $1),
+		COALESCE((SELECT otid FROM nuzlocke_trainer WHERE run_id = $1), 0)`, run).Scan(&st.Balls, &trainer); err != nil {
 		return nil, err
 	}
+	st.Trainer = uint32(trainer)
 	st.Areas, st.Gone = areas, gone
 	s.runs[run] = st
 	return st, nil
@@ -70,12 +73,41 @@ func (s *Service) state(ctx context.Context, run int64) (*State, error) {
 // the dead and the released); invaded: an invasion or live PvP battle is on for the Pib (Step). A
 // failed write reloads the stored rows at the next report and forgets this report's new Pokémon, so
 // it finds the same again.
+//
+// A trainer other than the run's (gen3.Snapshot.OTID; 0 through the intro) is a new game in the
+// cartridge: the run's Nuzlocke starts over (its areas, dead, Poké Ball and memory go; Result.NewGame).
+// The run, its mode and turf stay.
 func (s *Service) Report(ctx context.Context, run int64, snap gen3.Snapshot, w World, invaded bool) (Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := s.state(ctx, run)
 	if err != nil {
 		return Result{}, fmt.Errorf("nuzlocke: %w", err)
+	}
+	newGame := false
+	if snap.OTID != 0 && snap.OTID != st.Trainer {
+		newGame = st.Trainer != 0
+		err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+			if newGame {
+				for _, t := range []string{"nuzlocke_areas", "nuzlocke_dead", "nuzlocke_balls"} {
+					if _, err := tx.Exec(ctx, "DELETE FROM "+t+" WHERE run_id = $1", run); err != nil {
+						return err
+					}
+				}
+			}
+			_, err := tx.Exec(ctx, `INSERT INTO nuzlocke_trainer (run_id, otid) VALUES ($1, $2)
+				ON CONFLICT (run_id) DO UPDATE SET otid = excluded.otid`, run, int64(snap.OTID))
+			return err
+		})
+		if err != nil {
+			return Result{}, fmt.Errorf("nuzlocke: new game: %w", err)
+		}
+		if newGame {
+			st = NewState()
+			s.runs[run] = st
+			delete(s.last, run)
+		}
+		st.Trainer = snap.OTID
 	}
 	known := maps.Clone(st.known)
 	res := Step(st, snap, w, s.Now(), invaded)
@@ -110,9 +142,10 @@ func (s *Service) Report(ctx context.Context, run int64, snap gen3.Snapshot, w W
 		st.Areas, st.known = nil, known
 		return Result{}, fmt.Errorf("nuzlocke: %w", err)
 	}
-	if res.Mons == nil { // a Held map's rentals: the run's own Pokémon are the last ones seen
+	if res.Mons == nil { // a Held map's rentals or no party yet: the run's own Pokémon are the last ones seen
 		res.Mons = s.last[run].Mons
 	}
+	res.NewGame = newGame
 	s.last[run] = res
 	return res, nil
 }

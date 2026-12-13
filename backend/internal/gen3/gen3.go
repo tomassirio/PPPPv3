@@ -53,7 +53,8 @@ type Snapshot struct {
 	Name        string
 	Gender      uint8 // SaveBlock2.playerGender: 0 Brendan, 1 May
 	TrainerID   uint16
-	Badges      uint8 // bit n-1 = badge n
+	OTID        uint32 // SaveBlock2 playerTrainerId whole: TrainerID, then the secret id (a Pokémon's OTID when the player caught it); 0 until the intro ends
+	Badges      uint8  // bit n-1 = badge n
 	MapGroup    int8
 	MapNum      int8
 	X, Y        int16 // SaveBlock1.pos: the player's tile (a battle leaves it where the battle was)
@@ -166,6 +167,7 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	s.Name = strings.TrimSpace(text(b2[:7]))
 	s.Gender = b2[8]
 	s.TrainerID = le.Uint16(b2[0x0A:])
+	s.OTID = le.Uint32(b2[0x0A:])
 	s.PlayHours = le.Uint16(b2[0x0E:])
 	s.PlayMinutes, s.PlaySeconds = b2[0x10], b2[0x11]
 	copy(s.Owned[:], b2[0x28:])

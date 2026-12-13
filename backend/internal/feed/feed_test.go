@@ -70,6 +70,13 @@ func TestRecordAndProgress(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"dexOwned":1`) {
 		t.Fatalf("mine = %d %s", w.Code, w.Body)
 	}
+	// The Game Boy was power-cycled: the card's party is gone until the next report.
+	if err := s.ClearParty(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := s.Progress(ctx, run); err != nil || p.Party == nil || len(p.Party) != 0 || p.Trainer != "MAY" {
+		t.Fatalf("cleared = %+v %v", p, err)
+	}
 	h.RunOf = func(context.Context) (int64, bool) { return 0, false }
 	w = httptest.NewRecorder()
 	h.Mine(w, httptest.NewRequest("GET", "/", nil))

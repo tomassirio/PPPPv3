@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -105,5 +106,61 @@ func TestService(t *testing.T) {
 	r, err = s.Report(ctx, run2.ID, snap(0, []gen3.Mon{c, d, caught}, nil, gen3.Battle{}), world, false)
 	if err != nil || len(r.Areas) != 1 || r.Areas[0].Caught == nil || *r.Areas[0].Caught != caught.Key() {
 		t.Fatalf("after a failed write: %+v %v", r, err)
+	}
+}
+
+// TestNewGame: a report with another trainer is a new game in the cartridge: the run's areas, dead and
+// Poké Ball go, in Postgres and in memory, once. The intro's reports (trainer 0, no party) change
+// nothing and judge nothing.
+func TestNewGame(t *testing.T) {
+	ctx := context.Background()
+	db := testkit.Postgres(t)
+	if _, err := db.Exec(ctx, "INSERT INTO cartridges (game, revision, sha1) VALUES ('ruby', '1.0', 'r')"); err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := carts.New(db, t.TempDir())
+	ps := pibs.New(db)
+	rs := runs.New(db, cs, ps)
+	p, _ := ps.Ensure(ctx, "a@x.io", "a")
+	run, err := rs.Start(ctx, p.ID, runs.Magma, carts.GameRuby)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(db)
+	s.Now = func() time.Time { return t0 }
+	old := func(sn gen3.Snapshot) gen3.Snapshot { sn.OTID = 0xABCD0000 | trainer; return sn }
+	a, b := mon(1, 277, 16), mon(2, 265, 16)
+	s.Report(ctx, run.ID, old(snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{})), world, false)
+	s.Report(ctx, run.ID, old(snap(0, []gen3.Mon{a, b}, nil, wild(288))), world, false)
+	a.HP = 0
+	if r, err := s.Report(ctx, run.ID, old(snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{})), world, false); err != nil || len(r.Graves) != 1 || r.NewGame {
+		t.Fatalf("old game: %+v %v", r, err)
+	}
+	// The intro of the new game: no trainer yet, no party. Nothing starts over, nothing is judged.
+	r, err := s.Report(ctx, run.ID, gen3.Snapshot{Name: "KENNY"}, world, false)
+	if err != nil || r.NewGame || r.Over || r.Refill || !slices.Equal(r.Used, []uint8{16}) {
+		t.Fatalf("intro: %+v %v", r, err)
+	}
+	// The truck: the new trainer, still no party. The run's Nuzlocke starts over.
+	truck := gen3.Snapshot{Name: "MAY", TrainerID: 0x5678, OTID: 0x11115678}
+	if r, err = s.Report(ctx, run.ID, truck, world, false); err != nil || !r.NewGame || r.Over || len(r.Used) != 0 {
+		t.Fatalf("new game: %+v %v", r, err)
+	}
+	if r, err = s.Report(ctx, run.ID, truck, world, false); err != nil || r.NewGame {
+		t.Fatalf("again: %+v %v", r, err)
+	}
+	s.Forget(run.ID) // and from Postgres
+	areas, _ := s.Areas(ctx, run.ID)
+	graves, _ := s.graves(ctx, run.ID, "")
+	st, err := s.state(ctx, run.ID)
+	if err != nil || len(areas) != 0 || len(graves) != 0 || st.Balls || st.Trainer != 0x11115678 {
+		t.Fatalf("stored: areas %v graves %v state %+v %v", areas, graves, st, err)
+	}
+	// The starter: Route 104 is free again.
+	starter := mon(9, 280, 16)
+	starter.OTID = 0x11115678
+	truck.Party, truck.Balls = []gen3.Mon{starter}, 5
+	if r, err = s.Report(ctx, run.ID, truck, world, false); err != nil || r.NewGame || r.Status.Kind != "free" || len(r.Mons) != 1 {
+		t.Fatalf("starter: %+v %v", r, err)
 	}
 }

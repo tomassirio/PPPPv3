@@ -327,6 +327,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			return cart, err
 		}, Secret: secret, MayWatch: func(ctx context.Context, pib int64) (bool, bool, error) {
 			return watchSvc.May(ctx, pibOf(ctx), pib)
+		}, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
+			if err := feedSvc.ClearParty(ctx, c.RunID); err != nil {
+				slog.Error("reset: party not cleared", "run", c.RunID, "err", err)
+			}
+			hub.Send(c.PibID, map[string]any{"t": "party"})
 		}},
 		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf},
 		help:   help.Handlers{S: helpSvc, PibOf: pibOf},

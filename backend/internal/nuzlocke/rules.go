@@ -67,11 +67,12 @@ func (w World) dexName(dex uint16) string { return w.name(gen3.SpeciesOf(dex)) }
 
 // State is a run's rules memory. Areas and Gone are the stored rows; the rest lives in memory only.
 type State struct {
-	Areas map[uint8]Area
-	Gone  map[gen3.Key]Grave
-	Balls bool              // the run has had a Poké Ball: its wild battles use areas from then on, for good
-	known map[gen3.Key]bool // every Pokémon seen in the run since this State was made; nil until the first report
-	foe   struct {
+	Areas   map[uint8]Area
+	Gone    map[gen3.Key]Grave
+	Balls   bool              // the run has had a Poké Ball: its wild battles use areas from then on, for good
+	Trainer uint32            // the game's trainer (gen3.Snapshot.OTID), stored; 0 before the first report with one
+	known   map[gen3.Key]bool // every Pokémon seen in the run since this State was made; nil until the first report
+	foe     struct {
 		dex  uint16
 		free bool // shiny or static: catching it uses nothing
 	}
@@ -88,15 +89,16 @@ func NewState() *State {
 
 // Result is what one report changed and what the game needs done.
 type Result struct {
-	Areas  []Area     // new or changed rows
-	Graves []Grave    // new rows
-	Toasts []string   // for the player
-	Remove []gen3.Key // gone Pokémon still in the party or the boxes
-	Refill bool       // no living Pokémon in the party, some in the boxes
-	Over   bool       // no living Pokémon left, after at least one death
-	Balls  bool       // the run's first Poké Ball: to store
-	Status Status
-	Mons   []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
+	Areas   []Area     // new or changed rows
+	Graves  []Grave    // new rows
+	Toasts  []string   // for the player
+	Remove  []gen3.Key // gone Pokémon still in the party or the boxes
+	Refill  bool       // no living Pokémon in the party, some in the boxes
+	Over    bool       // no living Pokémon left, after at least one death
+	Balls   bool       // the run's first Poké Ball: to store
+	NewGame bool       // a new game in the cartridge: the run's Nuzlocke started over (Service.Report)
+	Status  Status
+	Mons    []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
 	// The catch block in the patched game (gen3.CatchBlockWrite): the areas whose encounter is used,
 	// and the personality of the wild Pokémon that is an area's encounter (its ball is still thrown).
 	Used  []uint8
@@ -127,7 +129,14 @@ const linkFor = 30 * time.Second
 // The Day Care's Pokémon count as living.
 // Pokémon present at the first report after a brain start are known, not judged (a catch made in
 // the seconds before a restart goes unjudged).
+//
+// A report with no party is no game to rule yet: before the starter, or a saved game's title screen
+// (the save is loaded, its party only at Continue; the game never runs on an empty party after the
+// starter). Nothing is judged from it: no death, catch, party wipe or game over.
 func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) Result {
+	if len(snap.Party) == 0 {
+		return Result{Used: slices.Sorted(maps.Keys(st.Areas)), Allow: st.allow}
+	}
 	var res Result
 	areaID, here := w.Areas.Of(snap.MapGroup, snap.MapNum)
 	areaName := w.Areas.Name(areaID)

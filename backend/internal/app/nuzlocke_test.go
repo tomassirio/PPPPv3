@@ -32,8 +32,8 @@ type fakeRules struct {
 	notNow   int // the first writes refused: the player is not free
 	consoles int // consoles ended
 	invaded  bool
-	modeErr  int   // the first setMode calls fail
-	endErr   error // end fails
+	modeErr  int      // the first setMode calls fail
+	endErr   error    // end fails
 	blocks   []string // the catch blocks sent: used areas and allow, %v %X
 	blockErr int      // the first block sends fail
 }
@@ -122,7 +122,7 @@ func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
 			f.blocks = append(f.blocks, fmt.Sprintf("%v %X", used, allow))
 			return nil
 		},
-		svc:     nuzlocke.New(db), retry: time.Millisecond, attempts: 5,
+		svc: nuzlocke.New(db), retry: time.Millisecond, attempts: 5,
 	}
 }
 
@@ -295,4 +295,39 @@ func TestCatchBlockHook(t *testing.T) {
 	f.mu.Unlock()
 	hook(ctx, f.run.ID, s)
 	wait("[] 0", "[16] BEEF", "[] 0")
+}
+
+// TestNewGameHook: a new game in the cartridge starts the run's Nuzlocke over: /nuzlocke hears it, the
+// catch block empties, the run goes on. The intro before it (no trainer, no party), with the old
+// game's dead, is no game over and no party wipe.
+func TestNewGameHook(t *testing.T) {
+	ctx := context.Background()
+	f, x := newFakeRules(t, "nuzlocke")
+	hook, _ := nuzlockeHook(x)
+	leafy, zig := partyMon(1, 277, "Leafy", 20), partyMon(2, 288, "Zig", 20)
+	s := gen3.Snapshot{TrainerID: 0x1234, OTID: 0x1234, Party: []gen3.Mon{leafy, zig}, Balls: 5}
+	hook(ctx, f.run.ID, s)
+	s.Battle = gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{{Species: 277}, {Foe: true, Species: gen3.SpeciesOf(288), PID: 0xBEEF}}}
+	hook(ctx, f.run.ID, s) // Route 104's encounter
+	s.Battle, s.Party[0].HP = gen3.Battle{}, 0
+	hook(ctx, f.run.ID, s)                            // Leafy dies
+	hook(ctx, f.run.ID, gen3.Snapshot{Name: "KENNY"}) // the console restarted: Birch's intro
+	time.Sleep(20 * time.Millisecond)
+	f.mu.Lock()
+	if f.ended != "" || len(f.writes) > 1 || !f.run.Active {
+		t.Fatalf("intro: ended %q writes %v", f.ended, f.writes)
+	}
+	n := len(f.sent)
+	f.mu.Unlock()
+	hook(ctx, f.run.ID, gen3.Snapshot{Name: "MAY", TrainerID: 0x5678, OTID: 0x99995678}) // the truck
+	time.Sleep(20 * time.Millisecond)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fresh := slices.ContainsFunc(f.sent[n:], func(v any) bool { p, ok := v.(panel); return ok && p.On && p.NewGame })
+	if !fresh || f.ended != "" || f.blocks[len(f.blocks)-1] != "[] 0" {
+		t.Fatalf("new game: sent %+v blocks %q ended %q", f.sent[n:], f.blocks, f.ended)
+	}
+	if g, _ := x.svc.Graveyard(ctx, f.run.ID); len(g) != 0 {
+		t.Fatalf("graveyard after a new game: %+v", g)
+	}
 }

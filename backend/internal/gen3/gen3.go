@@ -31,7 +31,19 @@ type Mon struct {
 	Ribbons     uint16    `json:"ribbons,omitempty"` // contest ranks, 3 bits each: Cool, Beauty, Cute, Smart, Tough
 	HeldItem    uint16    `json:"heldItem,omitempty"`
 	Moves       [4]uint16 `json:"moves,omitempty"`
+	OTID        uint32    `json:"otid,omitempty"`     // original trainer: trainer id (low half) and secret id
+	Nick        string    `json:"nick,omitempty"`     // the nickname as the game shows it (the species name when none was given)
+	Met         uint8     `json:"met,omitempty"`      // metLocation: the map section it was caught or hatched in; 0xFF a fateful encounter
+	MetLevel    uint8     `json:"metLevel,omitempty"` // 0: hatched from an egg
 }
+
+// Key is what tells one Pokémon from every other: personality and original trainer.
+type Key struct {
+	PID  uint32 `json:"personality"`
+	OTID uint32 `json:"otid"`
+}
+
+func (m Mon) Key() Key { return Key{m.Personality, m.OTID} }
 
 // Rank is the Pokémon's contest rank in category c (0 Cool .. 4 Tough): 0 none, 1 Normal .. 4
 // Master. A rank of n is n ribbons.
@@ -73,6 +85,7 @@ type Snapshot struct {
 	Shinies     []uint32  // personalities of the shiny Pokémon in the party and PC boxes (eggs excluded)
 	Contest     int       // contest ribbons over the party and PC boxes
 	Battle      Battle    // the worker's ReadBattle, not Read's: the battle on screen
+	Boxes       []Mon     // the PC boxes' Pokémon, box 1 slot 1 first (no level, HP: a box keeps none)
 }
 
 const (
@@ -249,6 +262,7 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	for i := 0; i < boxesLen; i += boxMonLen {
 		if m, ok := box(boxes[i : i+boxMonLen]); ok {
 			held = append(held, m)
+			s.Boxes = append(s.Boxes, m)
 		}
 	}
 	for _, m := range held {

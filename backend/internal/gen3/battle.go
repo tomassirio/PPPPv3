@@ -7,9 +7,11 @@ import (
 
 // Battle is the battle on screen, for battle advice: who fights and with which moves.
 type Battle struct {
-	On   bool
-	Wild bool // BATTLE_TYPE_TRAINER clear
-	Mons []BattleMon
+	On     bool
+	Wild   bool // BATTLE_TYPE_TRAINER clear
+	Static bool // a legendary, Regi, roamer or Kyogre/Groudon battle: a static encounter, not the area's grass
+	Link   bool // a link battle (Cable Club, invasions): On is false; its faints are not real (the party comes back)
+	Mons   []BattleMon
 }
 
 // BattleMon is one battler present: not absent, HP above 0.
@@ -18,11 +20,12 @@ type BattleMon struct {
 	Species uint16    // internal species id
 	Types   [2]uint8  // type1, type2 (equal when single-typed)
 	Moves   [4]uint16 // the player's battlers only; zeros for foes
+	Shiny   bool      // personality (+0x48) against otId (+0x54)
 }
 
 // Equal says whether two reads show the same battle.
 func (b Battle) Equal(o Battle) bool {
-	return b.On == o.On && b.Wild == o.Wild && slices.Equal(b.Mons, o.Mons)
+	return b.On == o.On && b.Wild == o.Wild && b.Static == o.Static && b.Link == o.Link && slices.Equal(b.Mons, o.Mons)
 }
 
 // Battle RAM from pret's .sym files (every R/S revision agrees): docs/superpowers/specs/
@@ -42,6 +45,8 @@ var (
 const (
 	battleLink    = 0x02
 	battleTrainer = 0x08
+	// BATTLE_TYPE_ROAMER, KYOGRE_GROUDON, LEGENDARY, REGI: the same bits in pokeruby and pokeemerald.
+	battleStatic = 0x400 | 0x1000 | 0x2000 | 0x4000
 
 	// Wally's tutorial (both families); in Emerald also Battle Palace, Pyramid, the in-game partner
 	// and recorded battles. R/S's flag set stops at 1<<14 (u16): the rest mean nothing there.
@@ -82,21 +87,25 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 		return Battle{}, false
 	}
 	flags := le.Uint32(b)
-	if flags&(battleLink|a.special) != 0 {
+	if flags&battleLink != 0 {
+		return Battle{Link: true}, true
+	}
+	if flags&a.special != 0 {
 		return Battle{}, true
 	}
 	b = read(a.count, battlersLen)
 	if len(b) != battlersLen {
 		return Battle{}, false
 	}
-	out := Battle{On: true, Wild: flags&battleTrainer == 0}
+	out := Battle{On: true, Wild: flags&battleTrainer == 0, Static: flags&battleStatic != 0}
 	for i := range min(int(b[0]), 4) {
 		m := b[battleMonsAt+i*battleMonSize:][:battleMonSize]
 		sp, hp := le.Uint16(m), le.Uint16(m[0x28:])
 		if b[absentAt]&(1<<i) != 0 || sp == 0 || sp >= speciesCount || hp == 0 { // a Safari battle's player is species 0
 			continue
 		}
-		bm := BattleMon{Foe: b[positionsAt+i]&1 == 1, Species: sp, Types: [2]uint8{m[0x21], m[0x22]}}
+		bm := BattleMon{Foe: b[positionsAt+i]&1 == 1, Species: sp, Types: [2]uint8{m[0x21], m[0x22]},
+			Shiny: shiny(le.Uint32(m[0x54:]), le.Uint32(m[0x48:]))}
 		if !bm.Foe {
 			for j := range 4 {
 				bm.Moves[j] = le.Uint16(m[0x0C+2*j:])

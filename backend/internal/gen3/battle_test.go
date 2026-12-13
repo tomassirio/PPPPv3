@@ -26,6 +26,7 @@ func battleMem(g Game, choosing bool, flags uint32, absent byte, mons ...[8]uint
 		le.PutUint16(at, m[0])
 		at[0x21], at[0x22] = byte(m[1]), byte(m[2])
 		le.PutUint16(at[0x28:], m[3])
+		le.PutUint32(at[0x54:], 0x12345678) // otId: personality 0 is then not shiny
 		for j := range 4 {
 			le.PutUint16(at[0x0C+2*j:], m[4+j])
 		}
@@ -61,8 +62,16 @@ func TestReadBattle(t *testing.T) {
 			t.Errorf("%s: read before the player chooses", g)
 		}
 		// A link battle: off.
-		if b, ok := ReadBattle(g, battleMem(g, true, 0x02|0x08, 0, mudkip, geodude).read); !ok || b.On {
+		if b, ok := ReadBattle(g, battleMem(g, true, 0x02|0x08, 0, mudkip, geodude).read); !ok || b.On || !b.Link {
 			t.Errorf("%s link = %+v %v", g, b, ok)
+		}
+		// A legendary: a static encounter. A shiny foe: personality against otId under 8.
+		m := battleMem(g, true, 0x2000, 0, mudkip, geodude)
+		foe := m[map[Game]uint32{Ruby: rsBattleRAM.count, Emerald: eBattleRAM.count}[g]][battleMonsAt+battleMonSize:]
+		le := binary.LittleEndian
+		le.PutUint32(foe[0x48:], 0x12345678^0x00030000)
+		if b, ok := ReadBattle(g, m.read); !ok || !b.Static || !b.Mons[1].Shiny || b.Mons[0].Shiny {
+			t.Errorf("%s legendary shiny = %+v %v", g, b, ok)
 		}
 		// Wally's tutorial is off in both families; Palace, Pyramid, partner and recorded only in Emerald.
 		for _, f := range []uint32{0x200, 1 << 17, 1 << 21, 1 << 22, 1 << 24} {

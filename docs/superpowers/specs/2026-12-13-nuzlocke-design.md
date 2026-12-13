@@ -19,6 +19,8 @@ battle reading of battle advice (`2026-12-12-battle-advice-design.md`).
   they do not use an area's encounter. They must be nicknamed and the death rule applies.
 - A Never Taxi game starts after the mode is chosen, so there is nothing from before to grandfather.
 - No refunds: Points and turf earned before a death or a game over are kept.
+- Game clear (added 2026-12-13): entering the Hall of Fame ends the Nuzlocke rules for that run; see
+  "Game clear" below.
 
 ## Rules, exactly
 
@@ -35,9 +37,15 @@ battle reading of battle advice (`2026-12-12-battle-advice-design.md`).
    by another species, not shiny, not a gift/static) is removed at the next free overworld moment;
    the player gets a toast: "You already had your Route 104 encounter (Wurmple). ZIGZAGOON was
    released."
-   - Gift/static detection: the met location / origin fields (pret `metLocation`, egg flag, fateful
-     encounter / met-level conventions) or catching outside a wild battle — whatever is reliable,
-     documented in code.
+   - Gift/static detection (built, `nuzlocke.Step`): a new Pokémon counts as a catch only when the
+     last wild battle the brain saw was against its species. Then these are free too: eggs, met level
+     0 (hatched), met location 0xFF (fateful: the season prizes), another trainer's OT id (in-game
+     trades), shiny, and a static battle (gBattleTypeFlags ROAMER 0x400, KYOGRE_GROUDON 0x1000,
+     LEGENDARY 0x2000, REGI 0x4000, the same bits in both families). ponytail: scripted statics with
+     no flag (Kecleon, the Voltorb and Electrode balls, Sudowoodo) count as the area's wild encounter.
+   - A catch in an area with no recorded encounter (the brain missed the battle) becomes that area's
+     encounter. Catching a dupe uses the area. One catch per area: a second one there is released.
+   - Pokémon present at the first report after a brain start are known, not judged.
 6. **Party wipe.** When the party holds no living Pokémon and the PC does, the brain moves up to 6
    living Pokémon from the PC into the party (first box order), on the next free moment.
 7. **Game over.** No living Pokémon in party or PC (eggs do not count): the run ends with a reason
@@ -58,25 +66,76 @@ and the fallback below.
 - Fallback (unknown ROM or a Pokémon found without a nickname): a required "Name your POKéMON" box
   beside the screen on /play; the brain writes the typed name (game charset, ≤ 10 chars) into the
   Pokémon's nickname field (outside the encrypted substructures, so no checksum change).
+  Built (this branch): a Pokémon whose nickname equals its species name (case-blind) is unnamed;
+  `POST /api/v1/nuzlocke/name` checks the name (letters, digits, space, `. , ' ! ? - / ♂ ♀`, not the
+  species') and the brain writes it (`gen3.Nickname`) at every report until one shows it.
+  ponytail: typed names wait in the brain's memory; a restart before the write asks again.
+- When the patch applies: `worker.Cart.Nuzlocke` is true for a Pib in Never Taxi whose run is not
+  cleared (set by the brain when the console boots). The patch must check it, so a Champion's game
+  boots unpatched.
+
+## Game clear (added 2026-12-13)
+
+- Game clear = the Hall of Fame: `FLAG_SYS_GAME_CLEAR` (pret SYSTEM_FLAGS + 0x4; R/S 0x804,
+  Emerald 0x864), already read as `Snapshot.GameClear`. The first report of an active run with it
+  set records `runs.cleared_at` and `runs.cleared_mode` (the Pib's mode then; none counts as
+  Experienced), once.
+- Never Taxi: every rule stops (deaths, areas, releases, refills, game over, the nickname box, and
+  the patch through `Cart.Nuzlocke`). Toast and alert: "You beat the Champion! The Nuzlocke rules are over."
+- Rookie: becomes Experienced (Rookie features go with the mode). "You beat the Champion! You're
+  Experienced now."
+- Experienced: "You beat the Champion! Your turf counts ×1.2 from now on."
+- Rates (`pibs.Rate(mode, cleared)`, `pibs.PointsRate(mode, cleared)`) follow the mode the game was
+  cleared in, whatever the mode later: Never Taxi turf ×1.6, Points ×1; Experienced turf ×1.2,
+  Points ×1; Rookie ×1, ×1. Not cleared: the mode's rates as before.
+- Settings and /mode say it: "Champion: Nuzlocke rules are over. Turf ×1.6 · Points ×1",
+  "Champion: Turf ×1.2 · Points ×1". The alert (kind `champion`) leads to Settings.
+
+## Delivery
+
+- Every report of a Never Taxi run runs `nuzlocke.Step`; what the game must lose (dead and released
+  Pokémon still in the party or the boxes), the party refill and typed names go to the worker in one
+  `nuzlocke` op (names, then `gen3.Tidy`), only while the player is free on the overworld; refused,
+  it is tried again every 3 s, 10 times, then at the next report. Nothing is queued: each report
+  works out again what is pending from the stored dead and the snapshot.
+- Deaths are not counted in a link battle (`Battle.Link`) or for 30 s after one: the game gives the
+  party back after a link battle (Cable Club, invasions).
+- ponytail: Battle Tower and Frontier faints count as deaths.
+- Snapshots now carry the PC boxes' Pokémon (`Snapshot.Boxes`) and each Pokémon's OT id, nickname,
+  met location and met level.
 
 ## Site
 
 - /play (Never Taxi): the current area's status beside the screen: "First encounter available",
-  "Used: Wurmple", "Shiny: catch it, it's free".
+  "Used: Wurmple", "Shiny: catch it, it's free"; also "This Wurmple is your encounter here" (the
+  area's first wild battle is on), "A special Pokémon: catch it, it's free" (static) and "You
+  already have Zigzagoon's family: this one doesn't count" (a dupe).
 - Graveyard (trainer page tab and /play side panel): nickname, species, level, area, time of death.
-- Game over screen as above; mode picker afterwards (all three modes).
+- Game over screen as above (`/gameover`: Graveyard, badges, Pokédex caught, play time, Start over);
+  mode picker afterwards (all three modes: the game over clears the mode). Start over is
+  `POST /api/v1/run/again`: the same game and side, the newest cartridge, a fresh save (saves go by
+  run id); the ended run is inactive and archived at the next brain start.
 - Toasts: "NAME fainted and is gone", illegal catch, "Your party is gone: N Pokémon came from the PC".
 
 ## Storage
 
-- Postgres (lose it and it hurts): `nuzlocke_areas (run, area, species, shiny, at)`,
-  `nuzlocke_dead (run, personality, otid, nickname, species, level, area, at)`, families caught
-  (derivable from the run's catches; store if simpler).
-- Removals and refills are pending actions retried until they land, like gifts.
+- Migration `0029_nuzlocke.sql`. Postgres: `nuzlocke_areas (run_id, area, species, caught_pid,
+  caught_otid, at)` (no shiny column: a shiny never uses an area), `nuzlocke_dead (run_id,
+  personality, otid, cause fainted|released, nickname, species, species_name, level, area, at)`;
+  `runs.ended_at, end_reason ('nuzlocke'), cleared_at, cleared_mode`; alert kind `champion`.
+- Families caught are not stored: the dupe clause reads the Pokédex's caught flags of the report
+  (dead ones stay caught there), with `gen3.Family` (first stages, generated once from the ROMs'
+  gEvolutionTable).
+- Removals and refills are worked out again at every report until they land (see Delivery).
 
 ## Testing
 
 - gen3: party removal and PC-to-party writes on real save states (`PPPP_TEST_ROMS`), read back.
+  Built: `emu.TestNuzlockeWrites` boots each of the three ROMs to a new game (no .sav), puts Mews
+  into the PC (`gen3.BoxMon`), refills the empty party from the PC, renames one, removes one from
+  the party and one from the boxes, and reads it all back after the game ran on. The moved
+  Pokémon's stats are checked against the formula from the IVs read back, not against the game's
+  own CalculateMonStats.
 - rules: death detection from snapshots, area first encounter with dupe and shiny clauses, illegal
   catch detection, gifts exempt, party wipe, game over.
 - patch: on each of the three ROMs, boot, apply, verify the patched bytes; an emulator test that

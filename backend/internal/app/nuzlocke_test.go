@@ -1,0 +1,166 @@
+package app
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
+	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
+	"github.com/tomassirio/PPPPv3/backend/internal/worker"
+)
+
+// fakeRules is a rules over one Pib and run, the Nuzlocke service on a real database.
+type fakeRules struct {
+	mu       sync.Mutex
+	run      runs.Run
+	pib      pibs.Pib
+	toasts   []string
+	sent     []any
+	alerts   []string
+	writes   [][]gen3.Key
+	ended    string
+	notNow   int // the first writes refused: the player is not free
+	consoles int // consoles ended
+}
+
+func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
+	ctx := context.Background()
+	db := testkit.Postgres(t)
+	if _, err := db.Exec(ctx, "INSERT INTO cartridges (game, revision, sha1) VALUES ('ruby', '1.0', 'r')"); err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := carts.New(db, t.TempDir())
+	ps := pibs.New(db)
+	rs := runs.New(db, cs, ps)
+	p, _ := ps.Ensure(ctx, "a@x.io", "a")
+	run, err := rs.Start(ctx, p.ID, runs.Magma, carts.GameRuby)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Mode = mode
+	f := &fakeRules{run: run, pib: p}
+	names := make([]string, 412)
+	names[277], names[gen3.SpeciesOf(288)] = "Treecko", "Zigzagoon"
+	areas := make([]string, 20)
+	areas[16] = "Route 104"
+	world := nuzlocke.World{Areas: gen3.NewAreas([][]uint8{{16}}, areas), Species: names}
+	return f, rules{
+		run: func(context.Context, int64) (runs.Run, error) { f.mu.Lock(); defer f.mu.Unlock(); return f.run, nil },
+		pib: func(context.Context, int64) (pibs.Pib, error) { f.mu.Lock(); defer f.mu.Unlock(); return f.pib, nil },
+		clear: func(_ context.Context, _ int64, mode string) (bool, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.run.ClearedAt != nil {
+				return false, nil
+			}
+			now := time.Now()
+			f.run.ClearedAt, f.run.ClearedMode = &now, mode
+			return true, nil
+		},
+		end: func(_ context.Context, _ int64, reason string) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.ended, f.run.Active = reason, false
+			return nil
+		},
+		setMode: func(_ context.Context, _ int64, mode string) (pibs.Pib, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.pib.Mode = mode
+			return f.pib, nil
+		},
+		alert: func(_ context.Context, _ int64, _ alerts.Kind, text, _ string) (alerts.Alert, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.alerts = append(f.alerts, text)
+			return alerts.Alert{}, nil
+		},
+		world: func(context.Context, int64) (nuzlocke.World, bool) { return world, true },
+		write: func(_ int64, gone []gen3.Key, _ []worker.Named) (int, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.notNow > 0 {
+				f.notNow--
+				return 0, fleet.ErrNotNow
+			}
+			f.writes = append(f.writes, gone)
+			return 1, nil
+		},
+		endGame: func(int64) error { f.mu.Lock(); defer f.mu.Unlock(); f.consoles++; return nil },
+		toast:   func(_ int64, s string) { f.mu.Lock(); defer f.mu.Unlock(); f.toasts = append(f.toasts, s) },
+		send:    func(_ int64, v any) { f.mu.Lock(); defer f.mu.Unlock(); f.sent = append(f.sent, v) },
+		svc:     nuzlocke.New(db), retry: time.Millisecond, attempts: 5,
+	}
+}
+
+func partyMon(pid uint32, dex uint16, nick string, hp uint16) gen3.Mon {
+	return gen3.Mon{Personality: pid, OTID: 0x1234, Species: gen3.SpeciesOf(dex), Dex: dex, Level: 5, HP: hp, MaxHP: 20, Met: 16, MetLevel: 5, Nick: nick}
+}
+
+// TestNuzlockeHook: a death is toasted and removed (tried again while the player is not free), the
+// party refills from the PC, the panel goes out on change, and the last death ends the run.
+func TestNuzlockeHook(t *testing.T) {
+	f, x := newFakeRules(t, "nuzlocke")
+	hook, deliver := nuzlockeHook(x)
+	ctx := context.Background()
+	leafy, boxed := partyMon(1, 277, "Leafy", 20), partyMon(2, 288, "ZIGZAGOON", 20)
+	s := gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{leafy}, Boxes: []gen3.Mon{boxed}}
+	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s) // nothing changed: no second panel
+	if len(f.sent) != 1 || !f.sent[0].(panel).On || len(f.sent[0].(panel).Unnamed) != 1 || f.sent[0].(panel).Status.Kind != "free" {
+		t.Fatalf("panel = %+v", f.sent)
+	}
+	f.notNow = 2
+	s.Party[0].HP = 0
+	hook(ctx, f.run.ID, s)
+	deliver(f.pib.ID, f.run.ID) // the hook's own delivery runs in a goroutine; this one waits (one at a time per Pib)
+	time.Sleep(50 * time.Millisecond)
+	f.mu.Lock()
+	if !slices.Contains(f.toasts, "Leafy fainted and is gone") || !slices.Contains(f.toasts, "Your party is gone: 1 Pokémon came from the PC") ||
+		len(f.writes) == 0 || !slices.Equal(f.writes[0], []gen3.Key{leafy.Key()}) || !f.sent[1].(panel).Died {
+		t.Fatalf("death: toasts %q writes %v sent %+v", f.toasts, f.writes, f.sent)
+	}
+	f.mu.Unlock()
+	// The Zigzagoon dies too, and nobody is left: game over.
+	s = gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{partyMon(2, 288, "ZIGZAGOON", 0)}}
+	hook(ctx, f.run.ID, s)
+	time.Sleep(20 * time.Millisecond)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ended != "nuzlocke" || f.pib.Mode != "" || f.consoles != 1 || f.sent[len(f.sent)-1].(map[string]any)["t"] != "gameover" {
+		t.Fatalf("game over: ended %q mode %q consoles %d last %+v", f.ended, f.pib.Mode, f.consoles, f.sent[len(f.sent)-1])
+	}
+}
+
+// TestChampion: the game clear is recorded once with the mode; a Rookie becomes Experienced; a Never
+// Taxi run's rules stop and its panel goes.
+func TestChampion(t *testing.T) {
+	ctx := context.Background()
+	f, x := newFakeRules(t, "rookie")
+	hook, _ := nuzlockeHook(x)
+	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true})
+	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true})
+	if f.run.ClearedMode != "rookie" || f.pib.Mode != "experienced" || !slices.Equal(f.alerts, []string{"You beat the Champion! You're Experienced now."}) {
+		t.Fatalf("rookie: run %+v mode %q alerts %q", f.run, f.pib.Mode, f.alerts)
+	}
+
+	f, x = newFakeRules(t, "nuzlocke")
+	hook, _ = nuzlockeHook(x)
+	dead := gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{partyMon(1, 277, "Leafy", 20)}}
+	hook(ctx, f.run.ID, dead)
+	dead.GameClear, dead.Party[0].HP = true, 0
+	hook(ctx, f.run.ID, dead) // cleared: a faint is no death, no game over
+	last, _ := f.sent[len(f.sent)-1].(panel)
+	if f.run.ClearedMode != "nuzlocke" || f.pib.Mode != "nuzlocke" || f.ended != "" || last.On || len(f.toasts) != 1 || f.toasts[0] != "You beat the Champion! The Nuzlocke rules are over." {
+		t.Fatalf("nuzlocke: run %+v ended %q toasts %q last %+v", f.run, f.ended, f.toasts, f.sent)
+	}
+}

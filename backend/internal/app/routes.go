@@ -17,6 +17,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/help"
 	"github.com/tomassirio/PPPPv3/backend/internal/link"
 	"github.com/tomassirio/PPPPv3/backend/internal/mentor"
+	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 	"github.com/tomassirio/PPPPv3/backend/internal/report"
@@ -34,29 +35,30 @@ const workerLink = "/internal/worker"
 
 // handlers is everything the route table points at.
 type handlers struct {
-	auth   *auth.Auth
-	signIn auth.Handlers
-	pibs   pibs.AdminHandlers
-	carts  carts.Handlers
-	runs   runs.Handlers
-	play   fleet.Handlers
-	fleet  fleet.AdminHandlers
-	feed   feed.Handlers
-	turf   turf.Handlers
-	score  score.Handlers
-	dex    dex.Handlers
-	ground ground.Handlers
-	live   http.HandlerFunc
-	chat   chat.Handlers
-	me     pibs.Handlers
-	alerts alerts.Handlers
-	report report.Handlers
-	watch  watch.Handlers
-	help   help.Handlers
-	mentor mentor.Handlers
-	link   link.Handlers
-	system system
-	gate   gate
+	auth     *auth.Auth
+	signIn   auth.Handlers
+	pibs     pibs.AdminHandlers
+	carts    carts.Handlers
+	runs     runs.Handlers
+	play     fleet.Handlers
+	fleet    fleet.AdminHandlers
+	feed     feed.Handlers
+	turf     turf.Handlers
+	score    score.Handlers
+	dex      dex.Handlers
+	ground   ground.Handlers
+	live     http.HandlerFunc
+	chat     chat.Handlers
+	me       pibs.Handlers
+	alerts   alerts.Handlers
+	report   report.Handlers
+	watch    watch.Handlers
+	help     help.Handlers
+	mentor   mentor.Handlers
+	nuzlocke nuzlocke.Handlers
+	link     link.Handlers
+	system   system
+	gate     gate
 
 	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
 }
@@ -152,10 +154,13 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/help/{pib}/marks", h.help.Mark) // {"kind": "tap"|"line", "points": [[x, y]]} (0–1) → 204; 403, 404 none open, 429
 
 	// Mentors and gifts for Rookies
-	signedIn("GET /api/v1/mentor", h.mentor.Get)                   // the Mentor panel, or a Rookie's mentors
-	signedIn("POST /api/v1/mentor/pupil", h.mentor.Pick)           // {"pib": n} → 200 the view; 403 not a mentor, not a Rookie or other side, 409 full, switched, no run or the Rookie has no run yet
-	signedIn("POST /api/v1/mentor/gifts", h.mentor.Send)           // {"gift": "rare-candy"} → 201 the view; 400 no such gift, 409 no pupil, sent already or none left this week
-	signedIn("DELETE /api/v1/mentor/mentors/{pib}", h.mentor.Drop) // a Rookie drops a mentor → 204
+	signedIn("GET /api/v1/mentor", h.mentor.Get)                           // the Mentor panel, or a Rookie's mentors
+	signedIn("POST /api/v1/mentor/pupil", h.mentor.Pick)                   // {"pib": n} → 200 the view; 403 not a mentor, not a Rookie or other side, 409 full, switched, no run or the Rookie has no run yet
+	signedIn("POST /api/v1/mentor/gifts", h.mentor.Send)                   // {"gift": "rare-candy"} → 201 the view; 400 no such gift, 409 no pupil, sent already or none left this week
+	signedIn("DELETE /api/v1/mentor/mentors/{pib}", h.mentor.Drop)         // a Rookie drops a mentor → 204
+	signedIn("GET /api/v1/nuzlocke", h.nuzlocke.Get)                       // {run, status, unnamed, graves, far}: the current run, else the ended one; 404 never played
+	signedIn("POST /api/v1/nuzlocke/name", h.nuzlocke.Name)                // {"key": {"personality", "otid"}, "name": "Pip"} → 204; 400 a bad name, 409 not asked for
+	signedIn("GET /api/v1/trainers/{pib}/graveyard", h.nuzlocke.Graveyard) // the Pib's fainted Never Taxi Pokémon, latest first
 
 	// The site-wide live socket (out only: hello, here) and the character sprite sheets
 	signedIn("GET /ws/live", h.live)

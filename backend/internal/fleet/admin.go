@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 	"github.com/tomassirio/PPPPv3/backend/internal/worker"
 )
@@ -189,4 +190,20 @@ func (f *Fleet) GiftMon(pib int64, dex uint16, level uint8) error {
 		return ErrNotRunning
 	}
 	return c.l.ask(pib, worker.AdminAsk{Op: "mon", Species: dex, Level: level}, nil)
+}
+
+// Nuzlocke does the Nuzlocke rules' writes in the Pib's console on its worker (worker.Fleet.Nuzlocke):
+// names, removals, the party refill; moved is how many came up from the boxes. ErrNotRunning when it
+// is not placed, ErrNotNow from the worker. It waits for the worker's answer: never call it on a
+// link's read loop.
+func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key, names []worker.Named) (int, error) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return 0, ErrNotRunning
+	}
+	var moved int
+	err := c.l.ask(pib, worker.AdminAsk{Op: "nuzlocke", Gone: gone, Names: names}, &moved)
+	return moved, err
 }

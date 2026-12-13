@@ -47,6 +47,9 @@ type Cart struct {
 	Game         gen3.Game
 	ROM          []byte
 	SHA1         string // of ROM, after patches: a state made from another ROM is never loaded
+	// Nuzlocke: the Pib plays Never Taxi and the run has not entered the Hall of Fame. The rules
+	// (and the nickname patch) apply only then; after the game clear they stop.
+	Nuzlocke bool
 }
 
 type Fleet struct {

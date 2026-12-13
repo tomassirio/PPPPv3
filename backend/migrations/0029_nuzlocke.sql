@@ -34,3 +34,7 @@ CREATE TABLE IF NOT EXISTS nuzlocke_dead (
     at           timestamptz NOT NULL,
     PRIMARY KEY (run_id, personality, otid)
 );
+
+-- Beating the Champion rings the bell (ref: the run's id).
+ALTER TABLE alerts DROP CONSTRAINT alerts_kind_check,
+    ADD CONSTRAINT alerts_kind_check CHECK (kind IN ('dm', 'mention', 'flip', 'stain', 'achievement', 'help', 'mentor', 'champion'));

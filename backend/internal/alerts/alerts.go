@@ -21,13 +21,14 @@ import (
 type Kind string
 
 const (
-	DM      Kind = "dm"          // ref: "dm:<sender's pib>" (before 2026-12: the message id)
-	Mention Kind = "mention"     // ref: "<channel>:<message id>" (before 2026-12: the message id)
-	Flip    Kind = "flip"        // ref: the zone id
-	Stain   Kind = "stain"       // ref: the stain id
-	Achieve Kind = "achievement" // ref: "<pib>:<achievement id>" (the card it is on)
-	Help    Kind = "help"        // ref: the Rookie's pib (their screen on /team/watch)
-	Mentor  Kind = "mentor"      // a mentor's gift landed; ref: "gift:<mentor's pib>" (the pupil's) or "reached:<pupil's pib>" (the mentor's)
+	DM       Kind = "dm"          // ref: "dm:<sender's pib>" (before 2026-12: the message id)
+	Mention  Kind = "mention"     // ref: "<channel>:<message id>" (before 2026-12: the message id)
+	Flip     Kind = "flip"        // ref: the zone id
+	Stain    Kind = "stain"       // ref: the stain id
+	Achieve  Kind = "achievement" // ref: "<pib>:<achievement id>" (the card it is on)
+	Help     Kind = "help"        // ref: the Rookie's pib (their screen on /team/watch)
+	Champion Kind = "champion"    // the Pib beat the Champion (a Rookie became Experienced, Never Taxi rules ended); ref: the run id
+	Mentor   Kind = "mentor"      // a mentor's gift landed; ref: "gift:<mentor's pib>" (the pupil's) or "reached:<pupil's pib>" (the mentor's)
 )
 
 type Alert struct {

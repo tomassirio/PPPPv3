@@ -77,6 +77,7 @@ type Snapshot struct {
 	EliteFour   uint8     // bit n: Elite Four member n+1 beaten (Sidney, Phoebe, Glacia, Drake) since the last reset
 	Symbols     uint16    // Emerald: bit 2i silver, 2i+1 gold of facility i (Tower, Dome, Palace, Arena, Factory, Pike, Pyramid)
 	KeyItems    []uint16  // item ids in the bag's key items pocket
+	Balls       int       // Poké Balls of any kind in the bag's ball pocket (the Nuzlocke's encounters count once there are)
 	HMs         uint8     // bit n: HM0(n+1) in the TM case
 	Tower       [2]uint16 // record Battle Tower streaks: level 50, open level (Emerald: the best of its battle modes)
 	SecretBase  bool      // the player has a secret base
@@ -107,10 +108,12 @@ const (
 	save1Len = 0x1AA0 // through the player's own secret base (Emerald 0x1A9C)
 	save2Len = 0xD00  // through Emerald's Battle Tower record streaks (0xCF0 + 16); R/S end earlier
 
-	statCaptures = 11                  // GAME_STAT_POKEMON_CAPTURES
-	trainerFlags = 0x500               // TRAINER_FLAGS_START: trainer n is flag 0x500+n
-	symbolFlags  = 0x8C4               // Emerald FLAG_SYS_TOWER_SILVER; gold next, then the other six facilities
-	hm01         = 339                 // ITEM_HM01: the eight HMs in a row
+	statCaptures = 11    // GAME_STAT_POKEMON_CAPTURES
+	trainerFlags = 0x500 // TRAINER_FLAGS_START: trainer n is flag 0x500+n
+	symbolFlags  = 0x8C4 // Emerald FLAG_SYS_TOWER_SILVER; gold next, then the other six facilities
+	hm01         = 339   // ITEM_HM01: the eight HMs in a row
+	ballFirst    = 1     // ITEM_MASTER_BALL .. ITEM_PREMIER_BALL: every ball
+	ballLast     = 12
 	treeLen      = 8                   // struct BerryTree: stage is the low 7 bits of byte 1
 	boxesLen     = 14 * 30 * boxMonLen // PokemonStorage.boxes, at +4 (after currentBox)
 )
@@ -193,6 +196,12 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	for i := range 4 {
 		if flag(f.e4 + i) {
 			s.EliteFour |= 1 << i
+		}
+	}
+	balls := f.keyItems + 4*f.keySlots // bagPocket_PokeBalls: 16 slots after the key items; Emerald XORs quantities with the key's low half
+	for i := range 16 {
+		if id := le.Uint16(b1[balls+4*i:]); id >= ballFirst && id <= ballLast {
+			s.Balls += int(le.Uint16(b1[balls+4*i+2:]) ^ uint16(key))
 		}
 	}
 	for i := range f.keySlots {

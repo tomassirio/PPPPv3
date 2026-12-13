@@ -3,6 +3,7 @@
 	import Graveyard from '#lib/Graveyard.svelte';
 	import { grid, W, H } from '#lib/hoenn.ts';
 	import { centreOf } from '#lib/marks.ts';
+	import { live } from '#lib/live.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { areaNames, areaState, areaWords, areaZone, championLine, pins } from '#lib/nuzlocke.ts';
 
@@ -30,6 +31,14 @@
 			return c ? [{ r, x: c.x + (areaZone(r.name) ? 0.5 : 0), y: c.y + (areaZone(r.name) ? 0.5 : 0) }] : [];
 		})
 	);
+	// You are here: the live Nuzlocke panel's area as you move (sent when it changes), else the page's.
+	const hereName = $derived(live.nuzlocke ? (live.nuzlocke.status.area ?? '') : (view?.status.area ?? ''));
+	const youAt = $derived.by(() => {
+		const r = rows.find((r) => r.name === hereName);
+		const z = r && areaZone(r.name);
+		const c = z ? centreOf(z) : offGrid.find((p) => p.row === r);
+		return c && { x: c.x + (z ? 0.5 : 0), y: c.y + (z ? 0.5 : 0), name: r!.name };
+	});
 	const picked = $derived(rows.find((r) => r.id === sel));
 	const used = $derived(rows.filter((r) => r.species).length);
 	const shinies = $derived(rows.reduce((n, r) => n + (r.shinies?.length ?? 0), 0));
@@ -70,6 +79,7 @@
 					<div class="legend">
 						{#each legend as [k, text] (k)}<span><i class="cell" data-state={k}></i>{text}</span>{/each}
 						<span><i class="star">★</i>Shiny</span>
+						<span><i class="you-dot"></i>You are here</span>
 					</div>
 					<div class="map" class:pic style:--w={W} style:--h={H}>
 						<img class="region" src={brain.regionMap} alt="" onload={() => (pic = true)} onerror={() => (pic = false)} />
@@ -98,6 +108,11 @@
 						{#each shinyAt as s (s.r.id)}
 							<span class="star on-map" style:left="{(s.x / W) * 100}%" style:top="{(s.y / H) * 100}%">★</span>
 						{/each}
+						{#if youAt}
+							<span class="you" style:left="{(youAt.x / W) * 100}%" style:top="{(youAt.y / H) * 100}%" title="You are here: {youAt.name}">
+								<i aria-hidden="true"></i><b>YOU</b>
+							</span>
+						{/if}
 					</div>
 					<p class="muted hint">Squares are towns and routes; dots are caves, woods and the sea floor. Tap one for its encounter.</p>
 				</section>
@@ -152,6 +167,7 @@
 					<ol>
 						<li><b>Fainted is dead.</b> It leaves your party for good and goes to the Graveyard.</li>
 						<li><b>One per area.</b> Only your first wild encounter in each area counts. If it flees, faints or you run, the area is used.</li>
+						<li><b>Poké Balls first.</b> Encounters count once you have Poké Balls.</li>
 						<li><b>Dupe clause.</b> A first encounter from an evolution family you already caught doesn't count; the next new one does.</li>
 						<li><b>Shiny clause.</b> A shiny may always be caught and never uses an area.</li>
 						<li><b>Nicknames.</b> Your game asks for one after every catch and gift.</li>
@@ -423,6 +439,68 @@
 		z-index: 4;
 	}
 
+	/* You are here: a gold ring (the turf map's own pin colour) pulsing over your area. */
+	.you {
+		position: absolute;
+		z-index: 5;
+		translate: -50% -50%;
+		display: grid;
+		place-items: center;
+		pointer-events: none;
+	}
+	.you i,
+	.you-dot {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: #facc15;
+		box-shadow: 0 0 0 2px var(--bg), 0 2px 6px rgb(0 0 0 / 0.8);
+	}
+	.you-dot {
+		width: 10px;
+		height: 10px;
+	}
+	.you i::after {
+		content: '';
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 14px;
+		height: 14px;
+		translate: -50% -50%;
+		border-radius: 50%;
+		border: 2px solid #facc15;
+		animation: you-pulse 1.6s ease-out infinite;
+	}
+	.you b {
+		position: absolute;
+		top: calc(100% + 1px);
+		padding: 0 4px;
+		border-radius: 4px;
+		background: rgb(0 0 0 / 0.75);
+		color: #facc15;
+		font-size: 9px;
+		letter-spacing: 0.06em;
+		line-height: 1.4;
+	}
+	@keyframes you-pulse {
+		from {
+			opacity: 0.9;
+			scale: 1;
+		}
+		to {
+			opacity: 0;
+			scale: 2.6;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.you i::after {
+			animation: none;
+			opacity: 0.5;
+			scale: 1.6;
+		}
+	}
+
 	.areas ul {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
@@ -572,7 +650,69 @@
 		.map {
 			gap: 1px;
 		}
-		.areas ul {
+		/* You are here: a gold ring (the turf map's own pin colour) pulsing over your area. */
+	.you {
+		position: absolute;
+		z-index: 5;
+		translate: -50% -50%;
+		display: grid;
+		place-items: center;
+		pointer-events: none;
+	}
+	.you i,
+	.you-dot {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: #facc15;
+		box-shadow: 0 0 0 2px var(--bg), 0 2px 6px rgb(0 0 0 / 0.8);
+	}
+	.you-dot {
+		width: 10px;
+		height: 10px;
+	}
+	.you i::after {
+		content: '';
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 14px;
+		height: 14px;
+		translate: -50% -50%;
+		border-radius: 50%;
+		border: 2px solid #facc15;
+		animation: you-pulse 1.6s ease-out infinite;
+	}
+	.you b {
+		position: absolute;
+		top: calc(100% + 1px);
+		padding: 0 4px;
+		border-radius: 4px;
+		background: rgb(0 0 0 / 0.75);
+		color: #facc15;
+		font-size: 9px;
+		letter-spacing: 0.06em;
+		line-height: 1.4;
+	}
+	@keyframes you-pulse {
+		from {
+			opacity: 0.9;
+			scale: 1;
+		}
+		to {
+			opacity: 0;
+			scale: 2.6;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.you i::after {
+			animation: none;
+			opacity: 0.5;
+			scale: 1.6;
+		}
+	}
+
+	.areas ul {
 			grid-template-columns: minmax(0, 1fr);
 		}
 		.areas li button {

@@ -19,6 +19,8 @@ export function areaLine(s: AreaStatus): string {
 			return "A special Pokémon: catch it, it's free";
 		case 'dupe':
 			return `Already have ${s.species}'s family: this one doesn't count`;
+		case 'noballs':
+			return "No Poké Balls yet: this one doesn't count";
 	}
 	return '';
 }

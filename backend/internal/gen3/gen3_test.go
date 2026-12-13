@@ -141,9 +141,21 @@ func TestRead(t *testing.T) {
 		}
 		b1[f.flags+0x0BA/8] |= 1 << (0x0BA % 8)                          // a story flag
 		binary.LittleEndian.PutUint16(b1[f.flags+f.flagsLen+2*0x50:], 3) // VAR 0x4050 = 3
+		key := uint16(0)
+		if g == Emerald {
+			key = 0xBEEF // the low half of the game's key, as gen3_test's game() set it
+		}
+		balls := f.keyItems + 4*f.keySlots                      // bagPocket_PokeBalls follows the key items
+		binary.LittleEndian.PutUint16(b1[balls+4:], 4)          // Poké Ball
+		binary.LittleEndian.PutUint16(b1[balls+6:], 5^key)      // ×5
+		binary.LittleEndian.PutUint16(b1[balls+4*15:], 2)       // Ultra Ball, the last slot
+		binary.LittleEndian.PutUint16(b1[balls+4*15+2:], 1^key) // ×1
 		s, ok := Read(g, m.read)
 		if !ok {
 			t.Fatalf("%s: not ok", g)
+		}
+		if s.Balls != 6 {
+			t.Fatalf("%s: %d balls, want 6", g, s.Balls)
 		}
 		if len(s.Flags) != f.flagsLen || s.Flags[0x0BA/8]>>(0x0BA%8)&1 != 1 || len(s.Vars) != 256 || s.Vars[0x50] != 3 {
 			t.Fatalf("%s: flags %d bytes, vars %v", g, len(s.Flags), s.Vars[0x4E:0x52])

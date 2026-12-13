@@ -9,6 +9,7 @@ test('areaLine', () => {
 	assert.equal(areaLine({ kind: 'used', species: 'Wurmple' }), 'Encounter used: Wurmple');
 	assert.equal(areaLine({ kind: 'encounter', species: 'Wurmple' }), 'Encounter used: Wurmple');
 	assert.equal(areaLine({ kind: 'shiny' }), "Shiny: catch it, it's free");
+	assert.equal(areaLine({ kind: 'noballs', area: 'Route 101' }), "No Poké Balls yet: this one doesn't count");
 	assert.equal(areaLine({ kind: '' }), '');
 });
 

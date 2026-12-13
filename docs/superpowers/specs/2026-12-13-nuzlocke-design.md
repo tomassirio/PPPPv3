@@ -30,6 +30,12 @@ battle reading of battle advice (`2026-12-12-battle-advice-design.md`).
 2. **Areas.** An area is the region-map section (the `where` zone / map section). The first wild
    battle in an area, ending any way (catch, flee, faint, run), uses the area's encounter: record the
    species. Trainer battles never count.
+   Only once the run has had a Poké Ball (added 2026-12-13): before, a wild battle uses nothing,
+   and the Here line says "No Poké Balls yet: this one doesn't count" (status `noballs`). Any ball
+   item (ids 1–12) with a quantity in the bag's ball pocket (`Snapshot.Balls`: SaveBlock1
+   bagPocket_PokeBalls, 16 slots after the key items, R/S 0x600, Emerald 0x650 with quantities XORed
+   with the key's low half) counts. Having had one is stored for the run (`nuzlocke_balls`): running
+   out later frees nothing. Catches need balls anyway, so the illegal-catch rule is unchanged.
 3. **Dupe clause.** A first encounter whose evolution family the run has already caught (dead ones
    included) does not use the area; the next new family does.
 4. **Shiny clause.** A shiny wild Pokémon may always be caught and never uses the area.
@@ -171,7 +177,10 @@ cartridge, and the fallback below.
   Graveyard.
 - `GET /api/v1/nuzlocke` adds `areas` (`nuzlocke.Map`: `gen3.Areas.Wild`, the areas with wild
   Pokémon from the ROM's encounter headers, and the stored encounters) and `alive`.
-- The rules in plain words, the dupe and shiny clauses and what is free. No settings.
+- You are here (added 2026-12-13): a pulsing gold pin (the turf map's own pin colour) with "YOU"
+  on the area you are in: its cell's centre, or its dot. From the live `nuzlocke` message's area
+  (sent when the area status changes, so as you move), else the page's own status.
+- The rules in plain words (with "Encounters count once you have Poké Balls."), the dupe and shiny clauses and what is free. No settings.
 
 ## Bloodstains (added 2026-12-13)
 
@@ -189,6 +198,7 @@ cartridge, and the fallback below.
 
 ## Storage
 
+- Migration `0030_nuzlocke_balls.sql`: `nuzlocke_balls (run_id, at)`, the run's first Poké Ball.
 - Migration `0029_nuzlocke.sql`. Postgres: `nuzlocke_areas (run_id, area, species, caught_pid,
   caught_otid, at)` (no shiny column: a shiny never uses an area), `nuzlocke_dead (run_id,
   personality, otid, cause fainted|released, nickname, species, species_name, level, area, at)`;

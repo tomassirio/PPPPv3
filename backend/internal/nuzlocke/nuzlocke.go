@@ -58,6 +58,9 @@ func (s *Service) state(ctx context.Context, run int64) (*State, error) {
 	for _, g := range graves {
 		gone[g.Key] = g
 	}
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM nuzlocke_balls WHERE run_id = $1)", run).Scan(&st.Balls); err != nil {
+		return nil, err
+	}
 	st.Areas, st.Gone = areas, gone
 	s.runs[run] = st
 	return st, nil
@@ -86,6 +89,11 @@ func (s *Service) Report(ctx context.Context, run int64, snap gen3.Snapshot, w W
 			if _, err := tx.Exec(ctx, `INSERT INTO nuzlocke_areas (run_id, area, species, caught_pid, caught_otid, at) VALUES ($1, $2, $3, $4, $5, $6)
 				ON CONFLICT (run_id, area) DO UPDATE SET caught_pid = excluded.caught_pid, caught_otid = excluded.caught_otid`,
 				run, a.ID, a.Species, pid, otid, a.At); err != nil {
+				return err
+			}
+		}
+		if res.Balls {
+			if _, err := tx.Exec(ctx, "INSERT INTO nuzlocke_balls (run_id, at) VALUES ($1, $2) ON CONFLICT DO NOTHING", run, s.Now()); err != nil {
 				return err
 			}
 		}

@@ -46,7 +46,7 @@ export type Run = {
 /** A Never Taxi Pokémon key: personality and original trainer. */
 export type MonKey = { personality: number; otid: number };
 /** The area the player is in (/play's Nuzlocke panel). */
-export type AreaStatus = { area?: string; kind: '' | 'free' | 'encounter' | 'used' | 'shiny' | 'static' | 'dupe'; species?: string };
+export type AreaStatus = { area?: string; kind: '' | 'free' | 'encounter' | 'used' | 'shiny' | 'static' | 'dupe' | 'noballs'; species?: string };
 /** A fainted Never Taxi Pokémon. */
 export type Grave = { key: MonKey; cause: 'fainted'; nickname: string; species: number; speciesName: string; level: number; area: string; at: string };
 /** An area with wild Pokémon (a region map section, its box on hoenn.ts' grid) and its encounter: species 0 not met yet. */

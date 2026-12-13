@@ -63,6 +63,13 @@ func TestService(t *testing.T) {
 	if err != nil || len(g) != 1 || g[0].Nick != "Leafy" || g[0].Name != "Treecko" || g[0].Area != "Route 104" || g[0].Level != 5 || !g[0].At.Equal(t0) {
 		t.Fatalf("graveyard: %+v %v", g, err)
 	}
+	// Having had Poké Balls is stored: out of them after a restart, Route 102's encounter still counts.
+	s.Forget(run.ID)
+	out := snap(1, []gen3.Mon{a, b}, nil, wild(290))
+	out.Balls = 0
+	if r, err = s.Report(ctx, run.ID, out, world, false); err != nil || len(r.Areas) != 1 || r.Areas[0].ID != 17 {
+		t.Fatalf("balls reloaded: %+v %v", r, err)
+	}
 
 	// A failed write (a nickname Postgres refuses) keeps the memory of the reports: the next report
 	// still knows the foe and judges the Pokémon caught meanwhile (not taken as a new baseline).

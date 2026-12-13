@@ -1646,7 +1646,8 @@
 	}
 	.nuz-line[data-kind='used'],
 	.nuz-line[data-kind='encounter'],
-	.nuz-line[data-kind='dupe'] {
+	.nuz-line[data-kind='dupe'],
+	.nuz-line[data-kind='noballs'] {
 		color: var(--muted);
 	}
 	.nuz-line[data-kind='shiny'] {

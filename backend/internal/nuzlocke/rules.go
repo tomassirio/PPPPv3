@@ -31,7 +31,7 @@ type Grave struct {
 // Status is what /play shows beside the screen about the area the player is in.
 type Status struct {
 	Area    string `json:"area,omitempty"`
-	Kind    string `json:"kind"`              // free, encounter (this battle is it), used, shiny, static, dupe; "" for no area
+	Kind    string `json:"kind"`              // free, encounter (this battle is it), used, shiny, static, dupe, noballs (no Poké Ball yet: it does not count); "" for no area
 	Species string `json:"species,omitempty"` // used: the area's encounter; dupe: the foe
 }
 
@@ -67,6 +67,7 @@ func (w World) dexName(dex uint16) string { return w.name(gen3.SpeciesOf(dex)) }
 type State struct {
 	Areas map[uint8]Area
 	Gone  map[gen3.Key]Grave
+	Balls bool              // the run has had a Poké Ball: its wild battles use areas from then on, for good
 	known map[gen3.Key]bool // every Pokémon seen in the run since this State was made; nil until the first report
 	foe   struct {
 		dex  uint16
@@ -90,6 +91,7 @@ type Result struct {
 	Remove []gen3.Key // gone Pokémon still in the party or the boxes
 	Refill bool       // no living Pokémon in the party, some in the boxes
 	Over   bool       // no living Pokémon left, after at least one death
+	Balls  bool       // the run's first Poké Ball: to store
 	Status Status
 	Mons   []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
 }
@@ -100,7 +102,7 @@ type Result struct {
 const linkFor = 30 * time.Second
 
 // Step applies the rules to one report of the run: deaths, the area's first encounter (dupe and
-// shiny clauses), new catches judged (illegal ones released), what to take out of the game, the
+// shiny clauses; only once the run has had a Poké Ball), new catches judged (illegal ones released), what to take out of the game, the
 // party wipe, game over, the area status and the living Pokémon.
 //
 // Gifts and statics are exempt from the area rule: a new Pokémon counts as a catch only when the
@@ -124,6 +126,9 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 	areaName := w.Areas.Name(areaID)
 	all := append(append([]gen3.Mon{}, snap.Party...), snap.Boxes...)
 	held := gen3.Held(w.Game, snap.MapGroup, snap.MapNum)
+	if snap.Balls > 0 && !st.Balls {
+		st.Balls, res.Balls = true, true
+	}
 
 	// Deaths: a party Pokémon at 0 HP, unless it fainted in a battle that is not real.
 	switch {
@@ -168,7 +173,7 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		dex := gen3.NationalDex(foe.Species)
 		st.foe.dex, st.foe.free = dex, foe.Shiny || snap.Battle.Static
 		dupe = owned(snap.Owned, gen3.Family(dex))
-		if _, used := st.Areas[areaID]; here && !used && !st.foe.free && !dupe {
+		if _, used := st.Areas[areaID]; here && !used && !st.foe.free && !dupe && st.Balls {
 			a := Area{ID: areaID, Species: dex, At: now}
 			st.Areas[areaID] = a
 			res.Areas = append(res.Areas, a)
@@ -257,6 +262,8 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		res.Status.Area = areaName
 		a, used := st.Areas[areaID]
 		switch {
+		case foe != nil && !st.Balls:
+			res.Status.Kind = "noballs"
 		case foe != nil && foe.Shiny:
 			res.Status.Kind = "shiny"
 		case foe != nil && snap.Battle.Static:

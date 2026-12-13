@@ -33,7 +33,7 @@ func wild(dex uint16) gen3.Battle {
 }
 
 func snap(num int8, party []gen3.Mon, boxes []gen3.Mon, b gen3.Battle) gen3.Snapshot {
-	return gen3.Snapshot{TrainerID: trainer, MapNum: num, Party: party, Boxes: boxes, Battle: b}
+	return gen3.Snapshot{TrainerID: trainer, MapNum: num, Party: party, Boxes: boxes, Battle: b, Balls: 5}
 }
 
 func own(s gen3.Snapshot, dex ...uint16) gen3.Snapshot {
@@ -86,6 +86,34 @@ func TestArea(t *testing.T) {
 	}
 	if r = Step(st, own(snap(1, party, nil, wild(290)), 277), world, t0, false); len(r.Areas) != 1 || r.Areas[0].ID != 17 {
 		t.Fatalf("Route 102 after the dupe: %+v", r)
+	}
+}
+
+// Encounters count once the run has had a Poké Ball: before, a wild battle uses nothing and says so;
+// having had one is for good (Balls), running out later frees nothing.
+func TestNoBalls(t *testing.T) {
+	st := NewState()
+	party := []gen3.Mon{mon(1, 277, 16)}
+	s := own(snap(0, party, nil, wild(265)), 277)
+	s.Balls = 0
+	r := Step(st, s, world, t0, false)
+	if len(r.Areas) != 0 || r.Balls || r.Status != (Status{"Route 104", "noballs", ""}) {
+		t.Fatalf("no balls: %+v", r)
+	}
+	s.Battle = gen3.Battle{}
+	if r = Step(st, s, world, t0, false); r.Status.Kind != "free" {
+		t.Fatalf("after it: %+v", r)
+	}
+	s.Balls = 3 // bought some
+	if r = Step(st, s, world, t0, false); !r.Balls || !st.Balls {
+		t.Fatalf("first balls: %+v", r)
+	}
+	if r = Step(st, s, world, t0, false); r.Balls {
+		t.Fatal("balls stored again")
+	}
+	s.Balls, s.Battle = 0, wild(265) // all thrown: the encounter still counts
+	if r = Step(st, s, world, t0, false); len(r.Areas) != 1 || r.Status.Kind != "encounter" {
+		t.Fatalf("out of balls later: %+v", r)
 	}
 }
 

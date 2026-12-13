@@ -49,10 +49,10 @@
 			const next = updated.sprite ?? '';
 			onchange?.(next);
 			if (!next) {
-				note = 'Reset to default Brendan / May. Reopen Play to apply.';
+				note = 'Reset to default Brendan / May: your game shows it the next time it draws you.';
 			} else {
 				const ch = choices.find((c) => c.id === next);
-				note = `${ch?.name ?? next} applied — overworld & Trainer Card will update on next Play.`;
+				note = `${ch?.name ?? next} applied: your game shows it the next time it draws you.`;
 			}
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not save sprite';

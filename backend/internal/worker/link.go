@@ -32,7 +32,8 @@ type Where struct {
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
-	Op           string // list, restart, reset, snapshots, restore, end, gift, mon, party, invade, pvp, nuzlocke, block
+	Op           string // list, restart, reset, snapshots, restore, end, recart, gift, mon, party, invade, pvp, nuzlocke, block
+	Cart         *Cart  // recart
 	Run, Stamp   int64
 	Item, Qty    uint16                    // gift
 	Species      uint16                    // mon: National Dex number
@@ -66,6 +67,12 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		err = f.Restore(pib, a.Run, a.Stamp)
 	case "end":
 		f.End(pib, "You switched cartridge")
+	case "recart":
+		if a.Cart == nil || a.Cart.PibID != pib {
+			err = fmt.Errorf("missing cart")
+		} else {
+			err = f.Recart(*a.Cart)
+		}
 	case "gift":
 		err = f.Gift(pib, a.Item, a.Qty)
 	case "mon":

@@ -375,9 +375,23 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				}
 				return nil
 			},
-			OnSprite: func(pib int64, sprite string) {
+			OnSprite: func(ctx context.Context, pib int64, sprite string) {
 				groundSvc.SetSprite(pib, sprite)
-				if err := consoles.End(pib); err != nil {
+				// The running game takes the new sprite in place: unsaved progress (the intro) stays.
+				p, err := pibsSvc.ByID(ctx, pib)
+				if err != nil {
+					slog.Warn("sprite recart", "pib", pib, "err", err)
+					return
+				}
+				cart, _, err := cartOf(ctx, runsSvc, cartsSvc, pib, sprite, p.Mode == "nuzlocke") // the same patches as a boot: the Nuzlocke ones stay
+				if err == nil {
+					err = consoles.Recart(cart)
+				}
+				if err == nil || errors.Is(err, fleet.ErrNoCart) {
+					return
+				}
+				slog.Warn("sprite recart", "pib", pib, "err", err)
+				if err := consoles.End(pib); err != nil { // a state, then the next Watch boots the new sprite
 					slog.Warn("sprite console end", "pib", pib, "err", err)
 				}
 			},
@@ -563,7 +577,7 @@ func meOf(ctx context.Context) pibs.Pib {
 // cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite
 // and, with nicknames (a Never Taxi Pib) on a run not past the Hall of Fame, the Nuzlocke nickname
 // patch and catch block; and the run. SHA1 is computed from the unpatched ROM so save states stay valid across both
-// (neither moves code or memory layout).
+// (neither moves memory layout). PatchSprite runs for the default sprite too: see PatchSprite.
 func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string, nicknames bool) (fleet.Cart, runs.Run, error) {
 	run, err := rs.Current(ctx, pib)
 	if errors.Is(err, runs.ErrNoRun) {
@@ -577,9 +591,7 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 		return fleet.Cart{}, run, err
 	}
 	sum := sha1.Sum(rom)
-	if sprite != "" {
-		gen3.PatchSprite(rom, sprite)
-	}
+	gen3.PatchSprite(rom, sprite)
 	// ponytail: the patch is chosen when the console boots; a run cleared (or a mode changed) mid-session
 	// keeps it until the console restarts (park, crash, rollout). The rules themselves stop at once
 	// (the hook reads ClearedAt and the mode at each report); restart the console there if it matters.

@@ -348,9 +348,18 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				}
 				return nil
 			},
-			OnSprite: func(pib int64, sprite string) {
+			OnSprite: func(ctx context.Context, pib int64, sprite string) {
 				groundSvc.SetSprite(pib, sprite)
-				if err := consoles.End(pib); err != nil {
+				// The running game takes the new sprite in place: unsaved progress (the intro) stays.
+				cart, _, err := cartOf(ctx, runsSvc, cartsSvc, pib, sprite)
+				if err == nil {
+					err = consoles.Recart(cart)
+				}
+				if err == nil || errors.Is(err, fleet.ErrNoCart) {
+					return
+				}
+				slog.Warn("sprite recart", "pib", pib, "err", err)
+				if err := consoles.End(pib); err != nil { // a state, then the next Watch boots the new sprite
 					slog.Warn("sprite console end", "pib", pib, "err", err)
 				}
 			},

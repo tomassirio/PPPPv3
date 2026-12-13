@@ -165,6 +165,20 @@ func (f *Fleet) End(pib int64) error {
 	return c.l.ask(pib, worker.AdminAsk{Op: "end"}, nil)
 }
 
+// Recart gives the Pib's running console cart's ROM in place, without a restart
+// (worker.Fleet.Recart): a sprite change shows in the game as it is. Not placed: nothing to do.
+//
+// ponytail: the whole ROM travels for a few hundred changed bytes, as on every first viewer.
+func (f *Fleet) Recart(cart Cart) error {
+	f.mu.Lock()
+	c := f.consoles[cart.PibID]
+	f.mu.Unlock()
+	if c == nil {
+		return nil
+	}
+	return c.l.ask(cart.PibID, worker.AdminAsk{Op: "recart", Cart: &cart}, nil)
+}
+
 // Gift puts qty of item into the PC of the Pib's console on its worker (worker.Fleet.Gift):
 // ErrNotRunning when it is not placed, ErrNotNow or ErrPCFull from the worker. It waits for the
 // worker's answer: never call it on a link's read loop.

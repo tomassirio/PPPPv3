@@ -183,6 +183,36 @@ func (f *Fleet) End(pib int64, reason string) {
 	f.detach(pib, c, reason)
 }
 
+// Recart gives the Pib's running console cart's ROM in place, without a restart (a sprite change):
+// the bytes that differ go into the live ROM between two frames, so what the game draws next is
+// cart's, and a crash restart boots cart. Unsaved progress stays. Not running (or another run): nil,
+// the next Watch boots cart. An error while it (re)starts or for another cartridge: End it instead.
+func (f *Fleet) Recart(cart Cart) error {
+	f.mu.Lock()
+	c := f.consoles[cart.PibID]
+	f.mu.Unlock()
+	if c == nil || c.cart.RunID != cart.RunID {
+		return nil
+	}
+	if c.cart.SHA1 != cart.SHA1 || len(c.cart.ROM) != len(cart.ROM) {
+		return errors.New("another cartridge")
+	}
+	c.mu.Lock()
+	up := c.conn != nil
+	c.mu.Unlock()
+	if !up {
+		return errors.New("the console is starting")
+	}
+	ws := gen3.ROMWrites(c.cart.ROM, cart.ROM)
+	// ponytail: c.cart.ROM changes in place, unlocked: a crash restart booting at this very moment
+	// could read half of it. Lock the ROM if sprite changes ever race restarts.
+	for _, w := range ws {
+		copy(c.cart.ROM[w.Addr-0x08000000:], w.Data)
+	}
+	c.poke(ws)
+	return nil
+}
+
 // quiesce writes a state and halts the console; a state being written finishes and no other starts.
 func (c *console) quiesce() {
 	c.snapshot()

@@ -84,7 +84,7 @@ type Handlers struct {
 	S              *Service
 	PibOf          func(context.Context) int64
 	ValidateSprite func(ctx context.Context, pib int64, sprite string) error
-	OnSprite       func(pib int64, sprite string)
+	OnSprite       func(ctx context.Context, pib int64, sprite string)
 	OnAdvice       func(pib int64, on bool) // after battle advice is turned on or off
 }
 
@@ -132,7 +132,7 @@ func (h Handlers) SetSprite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.OnSprite != nil {
-		h.OnSprite(pib, in.Sprite)
+		h.OnSprite(r.Context(), pib, in.Sprite)
 	}
 	web.JSON(w, http.StatusOK, p)
 }

@@ -10,7 +10,8 @@ import "fmt"
 // real ROMs by the ROM tests: gen3/rom_test.go (sprites), gen3/words_test.go (note words),
 // emu/where_test.go (CB2_Overworld), gen3/dex_test.go (base stats), gen3/pokedex_test.go (front
 // sprites, wild slots), gen3/region_test.go (the region map), gen3/sprites_rival_test.go (the R/S
-// Trainer Card pool, Ruby and Sapphire 1.2 only), emu/playerpic_test.go (Birch's intro pic).
+// Trainer Card pool and the naming screen's icon, Ruby and Sapphire 1.2 only), emu/playerpic_test.go
+// (Birch's intro pic), emu/livesprite_test.go (a sprite change in a running intro).
 type ROM struct {
 	Game      Game
 	overworld uint32 // CB2_Overworld: gMain.callback2 holds it, Thumb bit set, while the overworld runs

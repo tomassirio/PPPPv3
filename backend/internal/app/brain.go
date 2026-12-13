@@ -334,6 +334,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 					return nuzlocke.Far{}, nil // no report ever: nothing to show
 				}
 				return nuzlocke.Far{Badges: p.Badges, DexOwned: p.DexOwned, PlaySeconds: p.PlaySeconds}, nil
+			},
+			Where: func(ctx context.Context, run int64) (int8, int8, bool) {
+				p, err := feedSvc.Progress(ctx, run)
+				return int8(p.MapGroup), int8(p.MapNum), err == nil
 			}},
 		link: link.Handlers{S: linkSvc, PibOf: pibOf},
 		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last)),

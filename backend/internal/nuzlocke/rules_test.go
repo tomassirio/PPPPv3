@@ -22,6 +22,11 @@ var world = func() World {
 
 const trainer = 0x1234
 
+// is says whether s is in the area named here, of kind, about species.
+func is(s Status, here, kind, species string) bool {
+	return s.Here != nil && s.Here.Name == here && s.Kind == kind && s.Species == species
+}
+
 // mon is a Pokémon of dex caught at met by the player (OT trainer), named after its species.
 func mon(pid uint32, dex uint16, met uint8) gen3.Mon {
 	return gen3.Mon{Personality: pid, OTID: 0xABCD0000 | trainer, Species: gen3.SpeciesOf(dex), Dex: dex, Level: 5, HP: 20, MaxHP: 20,
@@ -51,7 +56,7 @@ func TestArea(t *testing.T) {
 	starter.Nick = "Leafy"
 	party := []gen3.Mon{starter}
 	r := Step(st, own(snap(0, party, nil, gen3.Battle{}), 277), world, t0, false)
-	if r.Status != (Status{"Route 104", "free", ""}) || len(r.Areas) != 0 {
+	if !is(r.Status, "Route 104", "free", "") || len(r.Areas) != 0 {
 		t.Fatalf("before: %+v", r)
 	}
 	// The first wild battle uses the area, whatever happens.
@@ -60,7 +65,7 @@ func TestArea(t *testing.T) {
 		t.Fatalf("first battle: %+v", r)
 	}
 	r = Step(st, own(snap(0, party, nil, wild(288)), 277), world, t0, false)
-	if len(r.Areas) != 0 || r.Status != (Status{"Route 104", "used", "Wurmple"}) {
+	if len(r.Areas) != 0 || !is(r.Status, "Route 104", "used", "Wurmple") {
 		t.Fatalf("second battle: %+v", r)
 	}
 	// Route 102: a shiny is free and uses nothing; a dupe (Treecko's family caught) neither.
@@ -97,7 +102,7 @@ func TestNoBalls(t *testing.T) {
 	s := own(snap(0, party, nil, wild(265)), 277)
 	s.Balls = 0
 	r := Step(st, s, world, t0, false)
-	if len(r.Areas) != 0 || r.Balls || r.Status != (Status{"Route 104", "noballs", ""}) {
+	if len(r.Areas) != 0 || r.Balls || !is(r.Status, "Route 104", "noballs", "") {
 		t.Fatalf("no balls: %+v", r)
 	}
 	s.Battle = gen3.Battle{}

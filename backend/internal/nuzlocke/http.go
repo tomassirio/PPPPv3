@@ -20,13 +20,15 @@ type Far struct {
 
 // Handlers serve the Nuzlocke page, the /play panel, the Game over screen and the Graveyard. URLs and
 // guards are in app/routes.go. Far gives an ended run's progress (feed, through app); World is a
-// cartridge's World, for the map of areas.
+// cartridge's World, for the map of areas. Where is the map of the run's latest stored report (feed,
+// through app): the pin when this brain has no report of the run yet (a restart, /play closed).
 type Handlers struct {
 	S     *Service
 	Runs  *runs.Service
 	PibOf func(context.Context) int64
 	Far   func(ctx context.Context, run int64) (Far, error)
 	World func(ctx context.Context, cart int64) (World, bool)
+	Where func(ctx context.Context, run int64) (group, num int8, ok bool)
 }
 
 // View is GET /api/v1/nuzlocke: the Pib's run (its endedAt set on a game over), the area status,
@@ -90,6 +92,11 @@ func (h Handlers) Get(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		v.Areas = Map(world, areas, v.Graves, last.Mons)
+		if run.Active && v.Status.Here == nil {
+			if g, n, ok := h.Where(ctx, run.ID); ok {
+				v.Status.Here = Here(world, g, n)
+			}
+		}
 	}
 	if run.EndedAt != nil && h.Far != nil {
 		f, err := h.Far(ctx, run.ID)

@@ -28,11 +28,12 @@ type Grave struct {
 	At      time.Time `json:"at"`
 }
 
-// Status is what /play shows beside the screen about the area the player is in.
+// Status is what /play shows beside the screen about the area the player is in. Here is that
+// section, wild Pokémon or not (nil off the table): the Nuzlocke page's pin.
 type Status struct {
-	Area    string `json:"area,omitempty"`
-	Kind    string `json:"kind"`              // free, encounter (this battle is it), used, shiny, static, dupe, noballs (no Poké Ball yet: it does not count); "" for no area
-	Species string `json:"species,omitempty"` // used: the area's encounter; dupe: the foe
+	Here    *gen3.Section `json:"here,omitempty"`
+	Kind    string        `json:"kind"`              // free, encounter (this battle is it), used, shiny, static, dupe, noballs (no Poké Ball yet: it does not count); "" for no area
+	Species string        `json:"species,omitempty"` // used: the area's encounter; dupe: the foe
 }
 
 // Mon is a living Pokémon of a report, for the Nuzlocke page: where it is (party, pc, daycare), the
@@ -124,6 +125,7 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 	var res Result
 	areaID, here := w.Areas.Of(snap.MapGroup, snap.MapNum)
 	areaName := w.Areas.Name(areaID)
+	sec := Here(w, snap.MapGroup, snap.MapNum)
 	all := append(append([]gen3.Mon{}, snap.Party...), snap.Boxes...)
 	held := gen3.Held(w.Game, snap.MapGroup, snap.MapNum)
 	if snap.Balls > 0 && !st.Balls {
@@ -218,7 +220,7 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 	}
 
 	if held {
-		res.Status = Status{Area: areaName, Kind: "free"}
+		res.Status = Status{Here: sec, Kind: "free"}
 		if !here {
 			res.Status = Status{}
 		}
@@ -259,7 +261,7 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 	res.Over = dead && partyLiving+boxLiving+daycare == 0
 
 	if here {
-		res.Status.Area = areaName
+		res.Status.Here = sec
 		a, used := st.Areas[areaID]
 		switch {
 		case foe != nil && !st.Balls:
@@ -279,6 +281,19 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		}
 	}
 	return res
+}
+
+// Here is the section of map group.num, for the pin on the Nuzlocke page; nil for a map off the table.
+func Here(w World, group, num int8) *gen3.Section {
+	id, ok := w.Areas.Of(group, num)
+	if !ok {
+		return nil
+	}
+	s, ok := w.Areas.Section(id)
+	if !ok {
+		return nil
+	}
+	return &s
 }
 
 // living is m as the Nuzlocke page shows it; a shiny counts as caught by the player with their OT, met

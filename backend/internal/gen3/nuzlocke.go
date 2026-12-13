@@ -218,12 +218,12 @@ func partyMon(r ROM, rom, b []byte) ([]byte, bool) {
 // belongs to (its header's regionMapSectionId), their names (gRegionMapEntries) and the ones with
 // wild Pokémon.
 type Areas struct {
-	of    [][]uint8
-	names []string
-	wild  []Section
+	of   [][]uint8
+	all  []Section // by id
+	wild []Section
 }
 
-// Section is an area with wild Pokémon and its box on the region map grid (gRegionMapEntries' x, y,
+// Section is a region map section (an area) and its box on the region map grid (gRegionMapEntries' x, y,
 // width, height: the cells of hoenn.ts' grid, MapW x MapH).
 type Section struct {
 	ID   uint8  `json:"id"`
@@ -251,7 +251,8 @@ func ReadAreas(rom []byte) (Areas, bool) {
 		if !ok1 || !ok2 {
 			return Areas{}, false
 		}
-		a.names = append(a.names, strings.ReplaceAll(title(name(raw[:min(32, len(raw))])), " Of ", " of "))
+		box, _ := span(rom, r.mapSections+8*uint32(id), 4)
+		a.all = append(a.all, Section{ID: uint8(id), Name: strings.ReplaceAll(title(name(raw[:min(32, len(raw))])), " Of ", " of "), X: box[0], Y: box[1], W: box[2], H: box[3]})
 	}
 	for g, maps := range tab {
 		group, ok := pointer(rom, r.mapGroups, g)
@@ -283,8 +284,7 @@ func ReadAreas(rom []byte) (Areas, bool) {
 			continue
 		}
 		seen[id] = true
-		box, _ := span(rom, r.mapSections+8*uint32(id), 4)
-		a.wild = append(a.wild, Section{ID: id, Name: a.names[id], X: box[0], Y: box[1], W: box[2], H: box[3]})
+		a.wild = append(a.wild, a.all[id])
 	}
 	slices.SortFunc(a.wild, func(x, y Section) int { return int(x.ID) - int(y.ID) })
 	return a, true
@@ -294,9 +294,18 @@ func ReadAreas(rom []byte) (Areas, bool) {
 func (a Areas) Wild() []Section { return a.wild }
 
 // NewAreas is Areas from a table: of[group][num] is the map's area, names[id] the area's name, wild
-// the areas with wild Pokémon.
+// the areas with wild Pokémon (their boxes are the only ones known).
 func NewAreas(of [][]uint8, names []string, wild ...Section) Areas {
-	return Areas{of: of, names: names, wild: wild}
+	all := make([]Section, len(names))
+	for id, n := range names {
+		all[id] = Section{ID: uint8(id), Name: n}
+	}
+	for _, s := range wild {
+		if int(s.ID) < len(all) {
+			all[s.ID] = s
+		}
+	}
+	return Areas{of: of, all: all, wild: wild}
 }
 
 // Of is the area of map group.num; ok is false for a map the table lacks.
@@ -309,8 +318,15 @@ func (a Areas) Of(group, num int8) (uint8, bool) {
 
 // Name is area id's name ("Route 104", "Petalburg Woods"); "" for none.
 func (a Areas) Name(id uint8) string {
-	if int(id) >= len(a.names) {
-		return ""
+	s, _ := a.Section(id)
+	return s.Name
+}
+
+// Section is area id and its box, wild Pokémon or not (a town, an indoor map's town); ok is false
+// for an id past the table (MAPSEC_NONE).
+func (a Areas) Section(id uint8) (Section, bool) {
+	if int(id) >= len(a.all) {
+		return Section{}, false
 	}
-	return a.names[id]
+	return a.all[id], true
 }

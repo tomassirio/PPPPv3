@@ -1,15 +1,15 @@
 // node --test (npm test): Never Taxi's words and the rates after the game clear.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { areaLine, areaNames, areaState, areaWords, areaZone, championLine, pins, playTime, ratesOf } from './nuzlocke.ts';
+import { areaLine, areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, playTime, ratesOf } from './nuzlocke.ts';
 import type { AreaRow } from './api.ts';
 
 test('areaLine', () => {
-	assert.equal(areaLine({ kind: 'free', area: 'Route 104' }), 'First encounter available');
+	assert.equal(areaLine({ kind: 'free' }), 'First encounter available');
 	assert.equal(areaLine({ kind: 'used', species: 'Wurmple' }), 'Encounter used: Wurmple');
 	assert.equal(areaLine({ kind: 'encounter', species: 'Wurmple' }), 'Encounter used: Wurmple');
 	assert.equal(areaLine({ kind: 'shiny' }), "Shiny: catch it, it's free");
-	assert.equal(areaLine({ kind: 'noballs', area: 'Route 101' }), "No Poké Balls yet: this one doesn't count");
+	assert.equal(areaLine({ kind: 'noballs' }), "No Poké Balls yet: this one doesn't count");
 	assert.equal(areaLine({ kind: '' }), '');
 });
 
@@ -64,4 +64,21 @@ test('pins: areas off the grid sit at their box, side by side when they share on
 			[59, 0.5, 8.5]
 		]
 	);
+});
+
+test('hereAt', () => {
+	const rows: AreaRow[] = [
+		{ id: 16, name: 'Route 104', x: 0, y: 7, w: 1, h: 3 },
+		{ id: 24, name: 'Petalburg Woods', x: 0, y: 7, w: 1, h: 3 }
+	];
+	assert.equal(hereAt(undefined, rows), undefined);
+	// A town without wild Pokémon (not a row): its square on the grid.
+	const l = hereAt({ id: 0, name: 'Littleroot Town', x: 4, y: 11, w: 1, h: 1 }, rows);
+	assert.equal(l?.name, 'Littleroot Town');
+	assert.ok(l && Number.isInteger(l.x - 0.5) && Number.isInteger(l.y - 0.5));
+	// An area off the grid: its dot.
+	assert.deepEqual(hereAt({ id: 24, name: 'Petalburg Woods', x: 0, y: 7, w: 1, h: 3 }, rows), { x: 0.5, y: 8.5, name: 'Petalburg Woods' });
+	// Neither a row nor a zone: its box's middle; no box, no pin.
+	assert.deepEqual(hereAt({ id: 70, name: 'Battle Frontier', x: 22, y: 12, w: 2, h: 1 }, rows), { x: 23, y: 12.5, name: 'Battle Frontier' });
+	assert.equal(hereAt({ id: 90, name: 'Secret Base', x: 0, y: 0, w: 0, h: 0 }, rows), undefined);
 });

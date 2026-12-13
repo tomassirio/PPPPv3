@@ -1,5 +1,6 @@
-import type { AreaRow, AreaStatus, Mode, Run } from './api.ts';
+import type { AreaRow, AreaStatus, Mode, Run, Section } from './api.ts';
 import { zoneIds } from './hoenn.ts';
+import { centreOf } from './marks.ts';
 
 // Never Taxi (Nuzlocke) words for /play, the Graveyard and the Game over screen, and the rates after
 // the game clear. The brain enforces the rules; this only says them.
@@ -95,4 +96,17 @@ export function pins(rows: AreaRow[]): { row: AreaRow; x: number; y: number }[] 
 		const i = same.indexOf(r);
 		return { row: r, x: Math.round((r.x + r.w / 2 + (i - (same.length - 1) / 2) * 0.6) * 100) / 100, y: r.y + r.h / 2 };
 	});
+}
+
+/** Where the You are here pin goes, in cells: the area's square or dot when here is a row (areaNames'), else its town's or route's square, else its box's middle; undefined for none. */
+export function hereAt(here: Section | undefined, rows: AreaRow[]): { x: number; y: number; name: string } | undefined {
+	if (!here) return undefined;
+	const r = rows.find((o) => o.id === here.id);
+	const name = r?.name ?? here.name;
+	const z = areaZone(name);
+	const c = z ? centreOf(z) : undefined;
+	if (c) return { x: c.x + 0.5, y: c.y + 0.5, name };
+	const p = r && pins(rows).find((o) => o.row === r);
+	if (p) return { x: p.x, y: p.y, name };
+	return here.w > 0 ? { x: here.x + here.w / 2, y: here.y + here.h / 2, name } : undefined;
 }

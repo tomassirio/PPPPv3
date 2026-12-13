@@ -145,6 +145,11 @@ func TestAreasROMs(t *testing.T) {
 		if _, ok := wild["Littleroot Town"]; ok {
 			t.Errorf("%s: Littleroot Town has wild Pokémon", filepath.Base(path))
 		}
+		// A section without wild Pokémon still has its box (the Nuzlocke page's pin).
+		id, _ := a.Of(0, 9)
+		if s, ok := a.Section(id); !ok || s.Name != "Littleroot Town" || s.X != 4 || s.Y != 11 || s.W != 1 || s.H != 1 {
+			t.Errorf("%s Littleroot Town: %+v %v", filepath.Base(path), s, ok)
+		}
 	}
 	if ran == 0 {
 		t.Skip("PPPP_TEST_ROMS has no Ruby, Sapphire or Emerald")

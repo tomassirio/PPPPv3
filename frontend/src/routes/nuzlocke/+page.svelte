@@ -5,19 +5,16 @@
 	import { centreOf } from '#lib/marks.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
-	import { areaNames, areaState, areaWords, areaZone, championLine, pins } from '#lib/nuzlocke.ts';
+	import { areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins } from '#lib/nuzlocke.ts';
 
 	// A Never Taxi run at a glance: every area with wild Pokémon on the region map (caught, fainted,
 	// got away, not met yet; shinies starred), the same as a list, the Graveyard, the rules.
 	// Kept after the Hall of Fame, as history.
 	let view = $state<brain.NuzlockeView | null>();
 	let pic = $state(false); // the region map loaded
-	let sel = $state<number | null>(null);
+	let sel = $state<number | null>(null); // tapped; until then the area you are in
 	brain.nuzlocke().then(
-		(v) => {
-			view = v;
-			sel = v?.areas.find((r) => r.name === v.status.area)?.id ?? null; // the area you are in
-		},
+		(v) => (view = v),
 		() => (view = null)
 	);
 
@@ -31,15 +28,12 @@
 			return c ? [{ r, x: c.x + (areaZone(r.name) ? 0.5 : 0), y: c.y + (areaZone(r.name) ? 0.5 : 0) }] : [];
 		})
 	);
-	// You are here: the live Nuzlocke panel's area as you move (sent when it changes), else the page's.
-	const hereName = $derived(live.nuzlocke ? (live.nuzlocke.status.area ?? '') : (view?.status.area ?? ''));
-	const youAt = $derived.by(() => {
-		const r = rows.find((r) => r.name === hereName);
-		const z = r && areaZone(r.name);
-		const c = z ? centreOf(z) : offGrid.find((p) => p.row === r);
-		return c && { x: c.x + (z ? 0.5 : 0), y: c.y + (z ? 0.5 : 0), name: r!.name };
-	});
-	const picked = $derived(rows.find((r) => r.id === sel));
+	// You are here: the live Nuzlocke panel's section as you move (sent when it changes), else the page's
+	// (the last report's map, after a restart too). Any section: a town without wild Pokémon gets the pin.
+	const here = $derived(live.nuzlocke ? live.nuzlocke.status.here : view?.status.here);
+	const youAt = $derived(hereAt(here, rows));
+	const cur = $derived(sel ?? here?.id ?? null);
+	const picked = $derived(rows.find((r) => r.id === cur));
 	const used = $derived(rows.filter((r) => r.species).length);
 	const shinies = $derived(rows.reduce((n, r) => n + (r.shinies?.length ?? 0), 0));
 	const stateLine = $derived(!view ? '' : view.run.endedAt ? 'Game over: no living Pokémon were left' : view.run.clearedAt ? championLine(view.run) : 'Rules active');
@@ -87,7 +81,7 @@
 							{#each line as zone, x (x)}
 								{@const r = zone ? byZone.get(zone) : undefined}
 								{#if r}
-									<button class="cell" data-state={areaState(r)} class:sel={sel === r.id} title="{r.name}: {areaWords(r)}" tabindex="-1" onclick={() => (sel = r.id)}></button>
+									<button class="cell" data-state={areaState(r)} class:sel={cur === r.id} title="{r.name}: {areaWords(r)}" tabindex="-1" onclick={() => (sel = r.id)}></button>
 								{:else}
 									<span class="cell" class:land={!!zone}></span>
 								{/if}
@@ -97,7 +91,7 @@
 							<button
 								class="pin"
 								data-state={areaState(p.row)}
-								class:sel={sel === p.row.id}
+								class:sel={cur === p.row.id}
 								style:left="{(p.x / W) * 100}%"
 								style:top="{(p.y / H) * 100}%"
 								title="{p.row.name}: {areaWords(p.row)}"
@@ -122,7 +116,7 @@
 					<ul>
 						{#each rows as r (r.id)}
 							<li>
-								<button class:sel={sel === r.id} data-state={areaState(r)} onclick={() => (sel = r.id)}>
+								<button class:sel={cur === r.id} data-state={areaState(r)} onclick={() => (sel = r.id)}>
 									<i class="cell" data-state={areaState(r)}></i>
 									<span class="name">{r.name}</span>
 									<span class="what">{r.caught ? `${r.speciesName}${r.nickname ? ` · ${r.nickname}` : ''}` : areaWords(r)}{#each r.shinies ?? [] as s (s.nickname)}<span class="shiny">{` · ★ ${s.speciesName}`}</span>{/each}</span>
@@ -152,6 +146,9 @@
 								<span><b>★ {s.nickname}</b><small class="muted">A shiny {s.speciesName}: free under the shiny clause.</small></span>
 							</div>
 						{/each}
+					{:else if here && cur === here.id}
+						<p class="label">{here.name.toUpperCase()}</p>
+						<p class="muted">You are here. No wild Pokémon here: nothing to catch.</p>
 					{:else}
 						<p class="muted">Tap an area on the map or in the list to see its encounter.</p>
 					{/if}
@@ -290,7 +287,7 @@
 		--c: var(--hp-low);
 	}
 	[data-state='away'] {
-		--c: #6c7a82;
+		--c: #ff8a1c; /* amber: apart from caught green, fainted red, the gold star and pin */
 	}
 	[data-state='open'] {
 		--c: transparent;
@@ -347,8 +344,10 @@
 		background: rgb(255 255 255 / 0.04);
 		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.28);
 	}
-	.cell[data-state='away'] {
-		background: repeating-linear-gradient(45deg, var(--c) 0 2px, transparent 2px 5px);
+	/* Got away: solid amber struck through by one dark slash, on cells, dots and swatches alike. */
+	.cell[data-state='away'],
+	.pin[data-state='away'] {
+		background: linear-gradient(135deg, var(--c) 0 38%, #1a0e04 38% 62%, var(--c) 62%) padding-box;
 	}
 	span.cell {
 		box-shadow: none;
@@ -421,9 +420,6 @@
 		border-color: transparent;
 		background: rgb(0 0 0 / 0.35);
 		box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.6);
-	}
-	.pin[data-state='away'] {
-		background: repeating-linear-gradient(45deg, var(--c) 0 2px, var(--sunk) 2px 4px);
 	}
 	.star {
 		color: var(--gold);

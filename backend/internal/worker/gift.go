@@ -92,6 +92,40 @@ func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key) (moved int, err error) {
 	})
 	if err != nil {
 		moved = 0
+	} else {
+		f.reportSoon(pib) // the site's party card follows at once
 	}
 	return moved, err
+}
+
+// CatchBlock keeps the Nuzlocke catch block (gen3.CatchBlockWrite: the used areas, the area
+// encounter's personality) in the Pib's running console: written now and again at every read, so a
+// boot, a resumed state or a soft reset (each puts that RAM back to zero or older) has it within a
+// second. A plain RAM write the game only reads when a ball is used, so no hold and no free overworld.
+// Kept over the console's restarts on this worker; ErrNotRunning when it runs elsewhere or nowhere.
+func (f *Fleet) CatchBlock(pib int64, used []uint8, allow uint32) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	w := gen3.CatchBlockWrite(used, allow)
+	c.mu.Lock()
+	c.block = &w
+	c.mu.Unlock()
+	c.poke([]gen3.Write{w})
+	return nil
+}
+
+// reportSoon makes the console's next read report progress whatever changed.
+func (f *Fleet) reportSoon(pib int64) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c != nil {
+		c.mu.Lock()
+		c.reportNow = true
+		c.mu.Unlock()
+	}
 }

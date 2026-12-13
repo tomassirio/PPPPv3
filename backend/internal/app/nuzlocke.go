@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -32,6 +33,7 @@ type rules struct {
 	toast    func(pib int64, text string)                  // on the game screen (fleet.Notify)
 	send     func(pib int64, v any)                        // the live socket
 	invaded  func(pib int64) bool                          // link.Battling: an invasion or live PvP battle is on
+	block    func(pib int64, used []uint8, allow uint32) error // fleet.CatchBlock: the patched game's catch block
 	svc      *nuzlocke.Service
 	retry    time.Duration // between tries of a write while the player is not free; 3 s
 	attempts int           // tries per delivery; 10
@@ -92,6 +94,8 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 		}
 	}
 	last := map[int64]panel{} // what each Pib's panel shows
+	setBlock := blocks(x.block)
+	parties := map[int64][]gen3.Key{} // each Pib's party at the last report: a change refreshes /play's party card
 	hook = func(ctx context.Context, run int64, snap gen3.Snapshot) {
 		r, err := x.run(ctx, run)
 		if err != nil {
@@ -123,9 +127,11 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 		}
 		down := func() {
 			x.svc.Forget(run)
+			delete(parties, r.PibID)
 			if _, up := last[r.PibID]; up {
 				delete(last, r.PibID)
 				x.send(r.PibID, panel{T: "nuzlocke"})
+				setBlock(r.PibID, nil, 0) // a console still on the patched ROM blocks nothing
 			}
 		}
 		if p.Mode != "nuzlocke" || r.ClearedAt != nil {
@@ -144,6 +150,15 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 		for _, t := range res.Toasts {
 			x.toast(r.PibID, t)
 		}
+		setBlock(r.PibID, res.Used, res.Allow)
+		keys := make([]gen3.Key, len(snap.Party))
+		for i, m := range snap.Party {
+			keys[i] = m.Key()
+		}
+		if old, seen := parties[r.PibID]; seen && !slices.Equal(old, keys) {
+			x.send(r.PibID, map[string]any{"t": "party"}) // the brain took some out or refilled it: /play reloads it now
+		}
+		parties[r.PibID] = keys
 		if res.Over {
 			gameOver(ctx, x, r)
 			delete(last, r.PibID)
@@ -160,6 +175,50 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 		}
 	}
 	return hook, deliver
+}
+
+// blocks keeps each Pib's console's catch block as the latest report has it: sent through send
+// (fleet.CatchBlock) when it changes, one send per Pib at a time, the latest value; a failed send is
+// tried again at the next report. The worker keeps it over console restarts, and the play socket's
+// cart carries it to a new placement (cartOf).
+func blocks(send func(pib int64, used []uint8, allow uint32) error) func(pib int64, used []uint8, allow uint32) {
+	type block struct {
+		used  string
+		allow uint32
+	}
+	var mu sync.Mutex
+	want, sent, busy := map[int64]block{}, map[int64]block{}, map[int64]bool{}
+	return func(pib int64, used []uint8, allow uint32) {
+		mu.Lock()
+		defer mu.Unlock()
+		want[pib] = block{string(used), allow}
+		if s, ok := sent[pib]; busy[pib] || ok && s == want[pib] {
+			return
+		}
+		busy[pib] = true
+		go func() {
+			for {
+				mu.Lock()
+				b := want[pib]
+				if s, ok := sent[pib]; ok && s == b {
+					delete(busy, pib)
+					mu.Unlock()
+					return
+				}
+				mu.Unlock()
+				err := send(pib, []uint8(b.used), b.allow)
+				mu.Lock()
+				if err != nil { // not placed, no worker: the next report sends it again
+					delete(sent, pib)
+					delete(busy, pib)
+					mu.Unlock()
+					return
+				}
+				sent[pib] = b
+				mu.Unlock()
+			}
+		}()
+	}
 }
 
 // champion is the game clear's word to the Pib: a Rookie becomes Experienced; a Never Taxi run's

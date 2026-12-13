@@ -207,3 +207,17 @@ func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key) (int, error) {
 	err := c.l.ask(pib, worker.AdminAsk{Op: "nuzlocke", Gone: gone}, &moved)
 	return moved, err
 }
+
+// CatchBlock sets the Nuzlocke catch block in the Pib's console on its worker
+// (worker.Fleet.CatchBlock): the areas whose encounter is used and the area encounter's personality.
+// ErrNotRunning when it is not placed. It waits for the worker's answer: never call it on a link's
+// read loop.
+func (f *Fleet) CatchBlock(pib int64, used []uint8, allow uint32) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "block", Used: used, Allow: allow}, nil)
+}

@@ -25,6 +25,8 @@ class Live {
 	dexFirsts = $state(0);
 	/** Incremented when Cable Club rooms or sessions change on the brain. */
 	linkTick = $state(0);
+	/** Incremented when the brain changed your party (the Nuzlocke rules took some out, refilled it): /play reloads it. */
+	partyTick = $state(0);
 	/** Latest overworld invasion update involving this Pib. */
 	invasion = $state<Invasion | null>(null);
 	/** Gifts waiting for you to be free on the overworld (/play's notice); each one landing takes one off. */
@@ -166,6 +168,8 @@ class Live {
 			} else if (m?.t === 'nuzlocke') {
 				const n: NuzlockePanel = m;
 				this.nuzlocke = n.on ? n : null;
+			} else if (m?.t === 'party') {
+				this.partyTick++;
 			} else if (m?.t === 'gameover') {
 				this.nuzlocke = null;
 				this.gameOver = true;

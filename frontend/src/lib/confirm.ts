@@ -6,6 +6,7 @@ export type Question = Ask & { done: (yes: boolean) => void };
 export const host: { show?: (q: Question | null) => void; open?: Question } = {};
 
 export function ask(opts: Ask): Promise<boolean> {
+	if (!host.show) return Promise.resolve(confirm([opts.title, opts.body].filter(Boolean).join('\n\n'))); // no dialog mounted (e.g. a stale hot-reloaded module): never a dead button
 	host.open?.done(false); // ponytail: one question at a time; a new one cancels the old
 	return new Promise((resolve) => {
 		const q: Question = {

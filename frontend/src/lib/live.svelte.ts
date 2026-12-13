@@ -36,7 +36,6 @@ class Live {
 	/** Never Taxi: the area panel and the Pokémon still to name (null: not a Never Taxi run, or cleared). */
 	nuzlocke = $state<NuzlockePanel | null>(null);
 	/** Counts deaths since the tab opened: the Graveyard reads itself again when it moves. */
-	graves = $state(0);
 	/** The Never Taxi run just ended: the layout goes to the Game over screen. */
 	gameOver = $state(false);
 	/** Help me: your side's open requests, pib to when each ends; one leaves at its end by itself. */
@@ -167,7 +166,6 @@ class Live {
 			} else if (m?.t === 'nuzlocke') {
 				const n: NuzlockePanel = m;
 				this.nuzlocke = n.on ? n : null;
-				if (n.died) this.graves++;
 			} else if (m?.t === 'gameover') {
 				this.nuzlocke = null;
 				this.gameOver = true;

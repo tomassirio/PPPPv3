@@ -31,7 +31,6 @@
 		(p) => {
 			pib = p;
 			me.mode = p?.mode;
-			me.areaHints = p?.areaHints ?? true;
 			if (p?.mode !== '') me.ended = false; // a mode: no game over waiting
 			else brain.endedRun().then((r) => (me.ended = !!r), () => (me.ended = false));
 		},

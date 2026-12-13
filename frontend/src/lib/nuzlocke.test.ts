@@ -6,8 +6,8 @@ import type { AreaRow } from './api.ts';
 
 test('areaLine', () => {
 	assert.equal(areaLine({ kind: 'free', area: 'Route 104' }), 'First encounter available');
-	assert.equal(areaLine({ kind: 'used', species: 'Wurmple' }), 'Used: Wurmple');
-	assert.equal(areaLine({ kind: 'encounter', species: 'Wurmple' }), 'This Wurmple is your encounter here');
+	assert.equal(areaLine({ kind: 'used', species: 'Wurmple' }), 'Encounter used: Wurmple');
+	assert.equal(areaLine({ kind: 'encounter', species: 'Wurmple' }), 'Encounter used: Wurmple');
 	assert.equal(areaLine({ kind: 'shiny' }), "Shiny: catch it, it's free");
 	assert.equal(areaLine({ kind: '' }), '');
 });

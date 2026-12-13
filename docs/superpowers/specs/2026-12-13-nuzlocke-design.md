@@ -133,11 +133,12 @@ cartridge, and the fallback below.
 
 ## Site
 
-- /play (Never Taxi): the current area's status beside the screen: "First encounter available",
-  "Used: Wurmple", "Shiny: catch it, it's free"; also "This Wurmple is your encounter here" (the
-  area's first wild battle is on), "A special Pokémon: catch it, it's free" (static) and "You
-  already have Zigzagoon's family: this one doesn't count" (a dupe).
-- Graveyard (trainer page tab and /play side panel): nickname, species, level, area, time of death.
+- /play (Never Taxi): the current area's status as one line under the zone title of the Here card
+  (and in the Here row on phones), only while the rules are active: "First encounter available",
+  "Encounter used: Wurmple" (also while the area's first wild battle is on), "Shiny: catch it, it's
+  free", "A special Pokémon: catch it, it's free" (static), "Already have Zigzagoon's family: this
+  one doesn't count" (a dupe). No panel beside the screen, no Graveyard on /play.
+- Graveyard (trainer page tab and the /nuzlocke page): nickname, species, level, area, time of death.
 - Game over screen as above (`/gameover`: Graveyard, badges, Pokédex caught, play time, Start over);
   mode picker afterwards (all three modes: the game over clears the mode). Start over is
   `POST /api/v1/run/again`: the same game and side, the newest cartridge, a fresh save (saves go by
@@ -170,13 +171,11 @@ cartridge, and the fallback below.
   Graveyard.
 - `GET /api/v1/nuzlocke` adds `areas` (`nuzlocke.Map`: `gen3.Areas.Wild`, the areas with wild
   Pokémon from the ROM's encounter headers, and the stored encounters) and `alive`.
-- The rules in plain words, the dupe and shiny clauses and what is free; one setting, "Area hints on
-  Play" (`pibs.area_hints`, migration 0030, `PUT /api/v1/me/area-hints`): hides the area line on
-  /play.
+- The rules in plain words, the dupe and shiny clauses and what is free. No settings.
 
 ## Storage
 
-- Migration `0029_nuzlocke.sql`; `0030_pib_area_hints.sql` (the page's setting). Postgres: `nuzlocke_areas (run_id, area, species, caught_pid,
+- Migration `0029_nuzlocke.sql`. Postgres: `nuzlocke_areas (run_id, area, species, caught_pid,
   caught_otid, at)` (no shiny column: a shiny never uses an area), `nuzlocke_dead (run_id,
   personality, otid, cause fainted|released, nickname, species, species_name, level, area, at)`;
   `runs.ended_at, end_reason ('nuzlocke'), cleared_at, cleared_mode`; alert kind `champion`.

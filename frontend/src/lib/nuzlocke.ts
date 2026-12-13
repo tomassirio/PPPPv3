@@ -4,21 +4,21 @@ import { zoneIds } from './hoenn.ts';
 // Never Taxi (Nuzlocke) words for /play, the Graveyard and the Game over screen, and the rates after
 // the game clear. The brain enforces the rules; this only says them.
 
-/** The area panel's line: what the area the player is in allows. */
+/** The Here card's line: what the area the player is in allows. */
 export function areaLine(s: AreaStatus): string {
 	switch (s.kind) {
 		case 'free':
 			return 'First encounter available';
 		case 'encounter':
-			return `This ${s.species} is your encounter here`;
+			return `Encounter used: ${s.species}`;
 		case 'used':
-			return `Used: ${s.species}`;
+			return `Encounter used: ${s.species}`;
 		case 'shiny':
 			return "Shiny: catch it, it's free";
 		case 'static':
 			return "A special Pokémon: catch it, it's free";
 		case 'dupe':
-			return `You already have ${s.species}'s family: this one doesn't count`;
+			return `Already have ${s.species}'s family: this one doesn't count`;
 	}
 	return '';
 }

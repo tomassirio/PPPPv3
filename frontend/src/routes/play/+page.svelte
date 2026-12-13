@@ -22,10 +22,10 @@
 	import { direction, earnsHere, holderChip, lead, mapShare, nearestAtRisk, sourceReason, stoodIn } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
+	import { areaLine } from '#lib/nuzlocke.ts';
 	import WhatNow from '#lib/WhatNow.svelte';
 	import HelpMarks from '#lib/HelpMarks.svelte';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
-	import NuzlockePanel from '#lib/NuzlockePanel.svelte';
 	import GameOver from '#lib/GameOver.svelte';
 	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
 	import { opensItself } from '#lib/whatnow.ts';
@@ -70,6 +70,13 @@
 
 	let today = $state<Today | null>(null);
 	let run = $state<brain.Run | null>(null);
+	// Never Taxi: the Here card's area line. The brain pushes it on change (live.nuzlocke); the start is read once.
+	let nuzStart = $state<brain.AreaStatus | null>(null);
+	$effect(() => {
+		if (me.mode === 'nuzlocke') brain.nuzlocke().then((v) => (nuzStart = v?.run.active && !v.run.clearedAt ? v.status : null), () => {});
+	});
+	const nuz = $derived(me.mode === 'nuzlocke' ? (live.nuzlocke?.status ?? nuzStart) : null);
+	const nuzText = $derived(nuz ? areaLine(nuz) : '');
 	const shellStyle = $derived(resolveShell(prefs.shell, prefs.plastic, run?.side ?? null));
 	let progress = $state<brain.Progress | null>(null);
 	let turf = $state<brain.Turf | null>(null);
@@ -793,7 +800,6 @@
 			     line; a row that does not fit wraps out of sight, the last first (CSS, nothing measured). -->
 			<div class="strip">
 				<BattleAdvice />
-				<NuzlockePanel compact />
 				{#if me.mode === 'rookie' || guide.open}
 					<div class="s-guide">
 						{#if me.mode === 'rookie'}
@@ -827,6 +833,7 @@
 					<a class="s-row" href="/turf/{hereZone.id}">
 						<span class="holder-mark" data-side={chip.side} class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>
 						<b class="s-text">{hereZone.name}</b>
+						{#if nuzText}<span class="nuz-line" data-kind={nuz?.kind}>{nuzText}</span>{/if}
 						{#if hereZone.weight > 1}<span class="weight" data-side={chip.side}>×{hereZone.weight} map share</span>{/if}
 						{#if hereZone.magma + hereZone.aqua > 0}<span class="num"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
 						<span class="info-dim">You <b class="num">{share ? `${share.you}/${share.side}` : '…'}</b></span>
@@ -909,7 +916,6 @@
 	<!-- Column 2: Here + Your Run -->
 	<section class="mid-col" aria-label="Here and Your Run">
 		<BattleAdvice />
-		<NuzlockePanel />
 		<WhatNow />
 		<div class="card here-card" class:off={standing?.off}>
 			<span class="label">HERE</span>
@@ -921,6 +927,7 @@
 					<a class="here-name" href="/turf/{hereZone.id}">{hereZone.name}</a>
 					<span class="holder-chip" data-side={chip.side} class:contested={chip.text === 'Contested'}>{chip.text}</span>
 				</div>
+				{#if nuzText}<p class="nuz-line" data-kind={nuz?.kind}>{nuzText}</p>{/if}
 				{#if hereZone.weight > 1}<p class="here-weight"><span class="weight" data-side={chip.side}>×{hereZone.weight} map share</span> worth {hereZone.weight} zones when the season closes</p>{/if}
 				{#if standing?.off}<p class="muted off-note">Not a turf zone · last in {hereZone.name}</p>{/if}
 				{#if hereZone.magma + hereZone.aqua > 0}
@@ -1630,6 +1637,20 @@
 	}
 	.here-name:hover {
 		text-decoration: underline;
+	}
+	.nuz-line {
+		margin: 0;
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--accent);
+	}
+	.nuz-line[data-kind='used'],
+	.nuz-line[data-kind='encounter'],
+	.nuz-line[data-kind='dupe'] {
+		color: var(--muted);
+	}
+	.nuz-line[data-kind='shiny'] {
+		color: var(--gold);
 	}
 	.holder-chip {
 		flex-shrink: 0;

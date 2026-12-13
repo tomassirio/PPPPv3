@@ -24,8 +24,6 @@ export type Pib = {
 	mode: Mode | '';
 	/** Battle advice for a Rookie; on by default. */
 	advice: boolean;
-	/** Never Taxi: the area line beside the screen on /play; on by default. */
-	areaHints: boolean;
 };
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; picture?: string; createdAt: string };
@@ -78,7 +76,7 @@ export type NuzlockeView = {
 	/** Known after a report since the brain started. */
 	alive?: { party: number; pc: number; daycare: number };
 };
-/** The live "nuzlocke" message: the panel, or on false take it down. died: the Graveyard grew. */
+/** The live "nuzlocke" message: the area status for the Here card, or on false take it down. died: the Graveyard grew. */
 export type NuzlockePanel = { t: 'nuzlocke'; on: boolean; status: AreaStatus; died?: boolean };
 /** One active run's name tone (GET /api/v1/tones, and the live "tone" message when a run starts). */
 export type Tone = { pib: number; handle: string; name: string; side: Side; tone: number };
@@ -550,8 +548,6 @@ export const setHandle = (handle: string) => api<Pib>('PUT', '/api/v1/me/handle'
 export const setSprite = (sprite: string) => api<Pib>('PUT', '/api/v1/me/sprite', { sprite });
 export const setMode = (mode: Mode) => api<Pib>('PUT', '/api/v1/me/mode', { mode });
 export const setAdvice = (on: boolean) => api<Pib>('PUT', '/api/v1/me/advice', { on });
-/** Never Taxi: show or hide the area line on /play. */
-export const setAreaHints = (on: boolean) => api<Pib>('PUT', '/api/v1/me/area-hints', { on });
 export const mutePib = (pib: number, length: '10m' | '1h' | '24h' | '0') => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mute`, { for: length });
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
 export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>

@@ -7,12 +7,11 @@
 	import { areaNames, areaState, areaWords, areaZone, championLine, pins } from '#lib/nuzlocke.ts';
 
 	// A Never Taxi run at a glance: every area with wild Pokémon on the region map (caught, fainted,
-	// got away, not met yet; shinies starred), the same as a list, the Graveyard, the rules, and the
-	// one setting (the area line on /play). Kept after the Hall of Fame, as history.
+	// got away, not met yet; shinies starred), the same as a list, the Graveyard, the rules.
+	// Kept after the Hall of Fame, as history.
 	let view = $state<brain.NuzlockeView | null>();
 	let pic = $state(false); // the region map loaded
 	let sel = $state<number | null>(null);
-	let error = $state('');
 	brain.nuzlocke().then(
 		(v) => {
 			view = v;
@@ -42,17 +41,6 @@
 		['away', 'Got away'],
 		['open', 'Not met yet']
 	] as const;
-
-	async function toggleHints(e: Event) {
-		const box = e.currentTarget as HTMLInputElement;
-		error = '';
-		try {
-			me.areaHints = (await brain.setAreaHints(box.checked)).areaHints;
-		} catch (err) {
-			error = (err as Error).message;
-			box.checked = !box.checked;
-		}
-	}
 </script>
 
 <main>
@@ -175,18 +163,6 @@
 					</p>
 					<p class="muted">Beat the Champion and the rules end: your turf keeps counting ×1.6.</p>
 				</section>
-
-				{#if ruled}
-					<section class="panel settings">
-						<h2>Settings</h2>
-						<label class="check">
-							<input type="checkbox" checked={me.areaHints} onchange={toggleHints} />
-							Area hints on Play
-						</label>
-						<p class="muted hint">Beside the screen: what you may still catch in the area you're in.</p>
-						{#if error}<p class="down" role="alert">{error}</p>{/if}
-					</section>
-				{/if}
 			</aside>
 		</div>
 	{:else if view === null}
@@ -554,12 +530,6 @@
 	.rules p {
 		font-size: 0.85rem;
 	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		cursor: pointer;
-	}
 
 	/* One column: the map, then what you tapped, the Graveyard, the list, the rules. */
 	@media (max-width: 1023px) {
@@ -582,9 +552,6 @@
 		}
 		.rules {
 			order: 4;
-		}
-		.settings {
-			order: 5;
 		}
 	}
 	@media (max-width: 767px) {

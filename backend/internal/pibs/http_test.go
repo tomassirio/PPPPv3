@@ -122,23 +122,3 @@ func TestSetAdviceHandler(t *testing.T) {
 		t.Fatalf("told %v", told)
 	}
 }
-
-func TestSetAreaHintsHandler(t *testing.T) {
-	ctx := context.Background()
-	s := pibs.New(testkit.Postgres(t))
-	a, _ := s.Ensure(ctx, "a@x.io", "Ana")
-	if !a.AreaHints {
-		t.Fatal("area hints off by default")
-	}
-	h := pibs.Handlers{S: s, PibOf: func(context.Context) int64 { return a.ID }}
-	for body, code := range map[string]int{`{"on":false}`: 200, `nope`: 400} {
-		w := httptest.NewRecorder()
-		h.SetAreaHints(w, httptest.NewRequest("PUT", "/", strings.NewReader(body)))
-		if w.Code != code || code == 200 && !strings.Contains(w.Body.String(), `"areaHints":false`) {
-			t.Errorf("area hints %s = %d %s, want %d", body, w.Code, w.Body, code)
-		}
-	}
-	if p, _ := s.ByID(ctx, a.ID); p.AreaHints {
-		t.Fatal("stored on")
-	}
-}

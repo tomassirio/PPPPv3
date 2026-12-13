@@ -255,9 +255,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	})
 	groundSvc.CooldownUntil = linkSvc.CooldownUntil
 	// Game clear and the Nuzlocke rules: each report of an active run.
-	nuzSvc := nuzlocke.New(db)
+	nuzSvc, nuzWorld := nuzlocke.New(db), nuzlockeWorld(cartsSvc)
 	nuzHook, nuzDeliver := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
-		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzlockeWorld(cartsSvc), write: consoles.Nuzlocke, endGame: consoles.End,
+		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
 		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), whatNow(guideSvc, runsSvc.ByID, hub.Send),
 		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, give)
@@ -327,7 +327,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf},
 		help:   help.Handlers{S: helpSvc, PibOf: pibOf},
 		mentor: mentor.Handlers{S: mentorSvc, PibOf: pibOf},
-		nuzlocke: nuzlocke.Handlers{S: nuzSvc, Runs: runsSvc, PibOf: pibOf, ModeOf: func(ctx context.Context) string { return meOf(ctx).Mode }, OnName: func(pib, run int64) { go nuzDeliver(pib, run) },
+		nuzlocke: nuzlocke.Handlers{S: nuzSvc, Runs: runsSvc, World: nuzWorld, PibOf: pibOf, ModeOf: func(ctx context.Context) string { return meOf(ctx).Mode }, OnName: func(pib, run int64) { go nuzDeliver(pib, run) },
 			Far: func(ctx context.Context, run int64) (nuzlocke.Far, error) {
 				p, err := feedSvc.Progress(ctx, run)
 				if err != nil {

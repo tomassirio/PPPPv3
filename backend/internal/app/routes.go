@@ -158,7 +158,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/mentor/pupil", h.mentor.Pick)                   // {"pib": n} → 200 the view; 403 not a mentor, not a Rookie or other side, 409 full, switched, no run or the Rookie has no run yet
 	signedIn("POST /api/v1/mentor/gifts", h.mentor.Send)                   // {"gift": "rare-candy"} → 201 the view; 400 no such gift, 409 no pupil, sent already or none left this week
 	signedIn("DELETE /api/v1/mentor/mentors/{pib}", h.mentor.Drop)         // a Rookie drops a mentor → 204
-	signedIn("GET /api/v1/nuzlocke", h.nuzlocke.Get)                       // {run, status, unnamed, graves, far}: the current run, else the ended one; 404 never played
+	signedIn("GET /api/v1/nuzlocke", h.nuzlocke.Get)                       // {run, status, unnamed, graves, far, areas, alive}: the current run, else the ended one; 404 never played
 	signedIn("POST /api/v1/nuzlocke/name", h.nuzlocke.Name)                // {"key": {"personality", "otid"}, "name": "Pip"} → 204; 400 a bad name, 409 not asked for
 	signedIn("GET /api/v1/trainers/{pib}/graveyard", h.nuzlocke.Graveyard) // the Pib's fainted Never Taxi Pokémon, latest first
 
@@ -196,15 +196,16 @@ func routes(h handlers) *http.ServeMux {
 	}
 
 	// Chat (sending is HTTP; lines arrive on /ws/live)
-	signedIn("GET /api/v1/chat", h.chat.History)        // ?ch=team|all|dm&with=<pib>&before=<id>: 50, newest first
-	signedIn("GET /api/v1/chat/dms", h.chat.DMs)        // conversations: the other Pib and the last line
-	signedIn("POST /api/v1/chat", h.chat.Post)          // {"ch": "dm", "to": "JO", "text": "hi"} → 201 the line
-	signedIn("DELETE /api/v1/chat/{id}", h.chat.Delete) // own line, or any by an admin
-	signedIn("GET /api/v1/people", h.chat.People)       // every Pib: handle, name, side, online (@ list, DMs)
-	signedIn("PUT /api/v1/me/handle", h.me.SetHandle)   // {"handle": "JO"}
-	signedIn("PUT /api/v1/me/sprite", h.me.SetSprite)   // {"sprite": "steven"} ("" for default)
-	signedIn("PUT /api/v1/me/mode", h.me.SetMode)       // {"mode": "rookie"}, "experienced" or "nuzlocke"
-	signedIn("PUT /api/v1/me/advice", h.me.SetAdvice)   // {"on": false}: a Rookie's battle advice
+	signedIn("GET /api/v1/chat", h.chat.History)             // ?ch=team|all|dm&with=<pib>&before=<id>: 50, newest first
+	signedIn("GET /api/v1/chat/dms", h.chat.DMs)             // conversations: the other Pib and the last line
+	signedIn("POST /api/v1/chat", h.chat.Post)               // {"ch": "dm", "to": "JO", "text": "hi"} → 201 the line
+	signedIn("DELETE /api/v1/chat/{id}", h.chat.Delete)      // own line, or any by an admin
+	signedIn("GET /api/v1/people", h.chat.People)            // every Pib: handle, name, side, online (@ list, DMs)
+	signedIn("PUT /api/v1/me/handle", h.me.SetHandle)        // {"handle": "JO"}
+	signedIn("PUT /api/v1/me/sprite", h.me.SetSprite)        // {"sprite": "steven"} ("" for default)
+	signedIn("PUT /api/v1/me/mode", h.me.SetMode)            // {"mode": "rookie"}, "experienced" or "nuzlocke"
+	signedIn("PUT /api/v1/me/advice", h.me.SetAdvice)        // {"on": false}: a Rookie's battle advice
+	signedIn("PUT /api/v1/me/area-hints", h.me.SetAreaHints) // {"on": false}: hide the Nuzlocke area line on /play
 
 	// Workers: in-cluster only (not proxied), behind PPPP_WORKER_SECRET
 	open("GET "+workerLink, h.play.Worker)

@@ -2,6 +2,7 @@ package nuzlocke
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -76,6 +77,17 @@ func TestService(t *testing.T) {
 	r, err = s.Report(ctx, run.ID, snap(0, []gen3.Mon{a, b}, nil, wild(288)), world, false)
 	if err != nil || len(r.Graves) != 0 || len(r.Areas) != 0 || len(r.Remove) != 1 || r.Status.Kind != "encounter" {
 		t.Fatalf("reloaded: %+v %v", r, err)
+	}
+	// GET /api/v1/nuzlocke: the areas (Route 104's Zigzagoon got away) and who is alive where.
+	w := world
+	w.Areas = gen3.NewAreas([][]uint8{{16, 17}}, []string{16: "Route 104", 17: "Route 102"}, gen3.Section{ID: 16, Name: "Route 104"}, gen3.Section{ID: 17, Name: "Route 102"})
+	h := Handlers{S: s, Runs: rs, PibOf: func(context.Context) int64 { return p.ID }, World: func(context.Context, int64) (World, bool) { return w, true }}
+	rec := httptest.NewRecorder()
+	h.Get(rec, httptest.NewRequest("GET", "/api/v1/nuzlocke", nil))
+	var v View
+	if err := json.NewDecoder(rec.Body).Decode(&v); err != nil || len(v.Areas) != 2 || v.Areas[0].SpeciesName != "Zigzagoon" || v.Areas[0].Caught ||
+		v.Areas[1].Species != 0 || v.Alive == nil || *v.Alive != (Alive{Party: 1}) || len(v.Graves) != 1 {
+		t.Fatalf("view: %+v %v", v, err)
 	}
 	g, err := s.Graveyard(ctx, run.ID)
 	if err != nil || len(g) != 1 || g[0].Nick != "Leafy" || g[0].Name != "Treecko" || g[0].Area != "Route 104" || g[0].Level != 5 || !g[0].At.Equal(t0) {

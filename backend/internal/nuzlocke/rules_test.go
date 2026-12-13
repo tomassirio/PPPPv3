@@ -283,3 +283,51 @@ func TestPendingGone(t *testing.T) {
 		t.Fatalf("pending for a Pokémon gone: %+v %v", r.Names, st.pending)
 	}
 }
+
+// TestMons: a report's living Pokémon, where they are, and the shinies the player caught.
+func TestMons(t *testing.T) {
+	st := NewState()
+	a, b, c, d := mon(1, 277, 16), mon(2, 288, 17), mon(3, 265, 16), mon(4, 290, 16)
+	a.Nick, b.Shiny, c.HP, d.Nick = "Leafy", true, 0, "Gull"
+	s := snap(0, []gen3.Mon{a, c}, []gen3.Mon{b}, gen3.Battle{})
+	s.Daycare = []gen3.Mon{d}
+	Step(st, s, world, t0, false) // the first report: c faints in the next one
+	r := Step(st, s, world, t0, false)
+	want := []Mon{
+		{Key: a.Key(), Nick: "Leafy", Dex: 277, Area: 16, Where: "party"},
+		{Key: b.Key(), Nick: "ZIGZAGOON", Dex: 288, Area: 17, Shiny: true, Where: "pc"},
+		{Key: d.Key(), Nick: "Gull", Dex: 290, Area: 16, Where: "daycare"},
+	}
+	if !slices.Equal(r.Mons, want) {
+		t.Fatalf("mons: %+v", r.Mons)
+	}
+}
+
+// TestMap: every area with wild Pokémon with its encounter: caught (the nickname, dead or alive),
+// got away, not met yet; shiny catches marked; an encounter off the wild list still shows.
+func TestMap(t *testing.T) {
+	w := world
+	names := make([]string, 30)
+	names[16], names[17], names[18], names[25] = "Route 104", "Route 102", "Route 103", "Littleroot Town"
+	w.Areas = gen3.NewAreas([][]uint8{{16, 17}}, names, gen3.Section{ID: 16, Name: "Route 104", Y: 7, H: 3, W: 1}, gen3.Section{ID: 17, Name: "Route 102"}, gen3.Section{ID: 18, Name: "Route 103"})
+	alive, dead := gen3.Key{PID: 1}, gen3.Key{PID: 2}
+	areas := []Area{{ID: 16, Species: 265, Caught: &alive}, {ID: 17, Species: 288}, {ID: 25, Species: 290, Caught: &dead}}
+	graves := []Grave{{Key: dead, Nick: "Gull"}}
+	mons := []Mon{{Key: alive, Nick: "Wiggles", Dex: 266}, {Key: gen3.Key{PID: 3}, Nick: "Shine", Dex: 277, Area: 18, Shiny: true}}
+	got := Map(w, areas, graves, mons)
+	want := []AreaRow{
+		{Section: gen3.Section{ID: 16, Name: "Route 104", Y: 7, H: 3, W: 1}, Species: 265, SpeciesName: "Wurmple", Caught: true, Nick: "Wiggles"},
+		{Section: gen3.Section{ID: 17, Name: "Route 102"}, Species: 288, SpeciesName: "Zigzagoon"},
+		{Section: gen3.Section{ID: 18, Name: "Route 103"}, Shinies: []Shiny{{Dex: 277, Name: "Treecko", Nick: "Shine"}}},
+		{Section: gen3.Section{ID: 25, Name: "Littleroot Town"}, Species: 290, SpeciesName: "Wingull", Caught: true, Nick: "Gull", Dead: true},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("map: %+v", got)
+	}
+	for i := range want {
+		if g := got[i]; g.Section != want[i].Section || g.Species != want[i].Species || g.SpeciesName != want[i].SpeciesName ||
+			g.Caught != want[i].Caught || g.Nick != want[i].Nick || g.Dead != want[i].Dead || !slices.Equal(g.Shinies, want[i].Shinies) {
+			t.Errorf("row %d: %+v, want %+v", i, g, want[i])
+		}
+	}
+}

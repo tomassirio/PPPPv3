@@ -37,6 +37,7 @@ type Pib struct {
 	EmailAlerts bool       `json:"emailAlerts"`          // a digest of unread alerts by email (Settings)
 	Mode        string     `json:"mode"`                 // "rookie", "experienced" or "nuzlocke"; "" until picked on /mode
 	Advice      bool       `json:"advice"`               // battle advice for a Rookie (Settings); on by default
+	AreaHints   bool       `json:"areaHints"`            // a Never Taxi Pib's area line on /play (the Nuzlocke page); on by default
 }
 
 // Muted says whether the Pib may not send lines or leave notes at now.
@@ -64,11 +65,11 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice"
+const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, area_hints"
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.AreaHints)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -266,6 +267,11 @@ func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, erro
 		return Pib{}, ErrModeUp
 	}
 	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1 RETURNING "+cols, id, mode))
+}
+
+// SetAreaHints shows or hides the Pib's area line on /play.
+func (s *Service) SetAreaHints(ctx context.Context, id int64, on bool) (Pib, error) {
+	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET area_hints = $2 WHERE id = $1 RETURNING "+cols, id, on))
 }
 
 // SetAdvice turns the Pib's battle advice on or off.

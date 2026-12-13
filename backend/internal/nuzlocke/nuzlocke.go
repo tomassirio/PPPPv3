@@ -53,21 +53,12 @@ func (s *Service) state(ctx context.Context, run int64) (*State, error) {
 		st = NewState()
 	}
 	areas, gone := map[uint8]Area{}, map[gen3.Key]Grave{}
-	rows, err := s.db.Query(ctx, "SELECT area, species, caught_pid, caught_otid, at FROM nuzlocke_areas WHERE run_id = $1", run)
+	rows, err := s.Areas(ctx, run)
 	if err != nil {
 		return nil, err
 	}
-	var a Area
-	var pid, otid *int64
-	if _, err := pgx.ForEachRow(rows, []any{&a.ID, &a.Species, &pid, &otid, &a.At}, func() error {
-		a.Caught = nil
-		if pid != nil && otid != nil {
-			a.Caught = &gen3.Key{PID: uint32(*pid), OTID: uint32(*otid)}
-		}
+	for _, a := range rows {
 		areas[a.ID] = a
-		return nil
-	}); err != nil {
-		return nil, err
 	}
 	graves, err := s.graves(ctx, run, "")
 	if err != nil {
@@ -119,6 +110,9 @@ func (s *Service) Report(ctx context.Context, run int64, snap gen3.Snapshot, w W
 	if err != nil {
 		st.Areas, st.known = nil, known
 		return Result{}, fmt.Errorf("nuzlocke: %w", err)
+	}
+	if res.Mons == nil { // a Held map's rentals: the run's own Pokémon are the last ones seen
+		res.Mons = s.last[run].Mons
 	}
 	s.last[run], s.names[run] = res, w
 	return res, nil
@@ -174,6 +168,26 @@ func (s *Service) Name(run int64, k gen3.Key, name string) error {
 		return nil
 	}
 	return ErrNoMon
+}
+
+// Areas is the run's areas with an encounter.
+func (s *Service) Areas(ctx context.Context, run int64) ([]Area, error) {
+	rows, err := s.db.Query(ctx, "SELECT area, species, caught_pid, caught_otid, at FROM nuzlocke_areas WHERE run_id = $1 ORDER BY area", run)
+	if err != nil {
+		return nil, err
+	}
+	var out []Area
+	var a Area
+	var pid, otid *int64
+	_, err = pgx.ForEachRow(rows, []any{&a.ID, &a.Species, &pid, &otid, &a.At}, func() error {
+		a.Caught = nil
+		if pid != nil && otid != nil {
+			a.Caught = &gen3.Key{PID: uint32(*pid), OTID: uint32(*otid)}
+		}
+		out = append(out, a)
+		return nil
+	})
+	return out, err
 }
 
 // Graveyard is the run's fainted Pokémon, the latest first.

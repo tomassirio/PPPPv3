@@ -282,10 +282,23 @@ func EncodeName(s string) ([]byte, bool) {
 }
 
 // Areas are a cartridge's region map sections (the Nuzlocke rules' areas): which one each map
-// belongs to (its header's regionMapSectionId) and their names (gRegionMapEntries).
+// belongs to (its header's regionMapSectionId), their names (gRegionMapEntries) and the ones with
+// wild Pokémon.
 type Areas struct {
 	of    [][]uint8
 	names []string
+	wild  []Section
+}
+
+// Section is an area with wild Pokémon and its box on the region map grid (gRegionMapEntries' x, y,
+// width, height: the cells of hoenn.ts' grid, MapW x MapH).
+type Section struct {
+	ID   uint8  `json:"id"`
+	Name string `json:"name"`
+	X    uint8  `json:"x"`
+	Y    uint8  `json:"y"`
+	W    uint8  `json:"w"`
+	H    uint8  `json:"h"`
 }
 
 // ReadAreas reads Areas out of rom; ok is false for an unknown revision or a table off the ROM.
@@ -323,11 +336,35 @@ func ReadAreas(rom []byte) (Areas, bool) {
 		}
 		a.of = append(a.of, row)
 	}
+	seen := map[uint8]bool{}
+	for h := 0; ; h++ { // the wild encounter headers: mapGroup, mapNum, ...; 0xFF ends them
+		hdr, ok := span(rom, r.wild+uint32(wildHeader*h), 2)
+		if !ok {
+			return Areas{}, false
+		}
+		if hdr[0] == 0xFF {
+			break
+		}
+		id, ok := a.Of(int8(hdr[0]), int8(hdr[1]))
+		if !ok || seen[id] || int(id) >= sections {
+			continue
+		}
+		seen[id] = true
+		box, _ := span(rom, r.mapSections+8*uint32(id), 4)
+		a.wild = append(a.wild, Section{ID: id, Name: a.names[id], X: box[0], Y: box[1], W: box[2], H: box[3]})
+	}
+	slices.SortFunc(a.wild, func(x, y Section) int { return int(x.ID) - int(y.ID) })
 	return a, true
 }
 
-// NewAreas is Areas from a table: of[group][num] is the map's area, names[id] the area's name.
-func NewAreas(of [][]uint8, names []string) Areas { return Areas{of, names} }
+// Wild is the areas with wild Pokémon, by id.
+func (a Areas) Wild() []Section { return a.wild }
+
+// NewAreas is Areas from a table: of[group][num] is the map's area, names[id] the area's name, wild
+// the areas with wild Pokémon.
+func NewAreas(of [][]uint8, names []string, wild ...Section) Areas {
+	return Areas{of: of, names: names, wild: wild}
+}
 
 // Of is the area of map group.num; ok is false for a map the table lacks.
 func (a Areas) Of(group, num int8) (uint8, bool) {

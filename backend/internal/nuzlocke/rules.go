@@ -2,6 +2,7 @@ package nuzlocke
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -40,6 +41,17 @@ type Unnamed struct {
 	Key     gen3.Key `json:"key"`
 	Species string   `json:"species"`
 	Level   uint8    `json:"level"`
+}
+
+// Mon is a living Pokémon of a report, for the Nuzlocke page: where it is (party, pc, daycare), the
+// area it was met in, and whether it is a shiny the player caught (the shiny clause: free).
+type Mon struct {
+	Key   gen3.Key `json:"key"`
+	Nick  string   `json:"nickname"`
+	Dex   uint16   `json:"species"`
+	Area  uint8    `json:"area"`
+	Shiny bool     `json:"shiny,omitempty"`
+	Where string   `json:"where"`
 }
 
 // World is what the rules need of the run's cartridge: its game, its areas and its species' names by
@@ -90,6 +102,7 @@ type Result struct {
 	Over    bool // no living Pokémon left, after at least one death
 	Status  Status
 	Unnamed []Unnamed
+	Mons    []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
 }
 
 // linkFor is how long after a link battle a fainted Pokémon is not taken for dead: the game gives
@@ -221,6 +234,7 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 	// What the game must lose, the party wipe, game over, the Pokémon without a nickname.
 	partyLiving, boxLiving, dead := 0, 0, false
 	present := map[gen3.Key]bool{}
+	res.Mons = []Mon{}
 	for i, m := range all {
 		present[m.Key()] = true
 		if _, gone := st.Gone[m.Key()]; gone {
@@ -230,11 +244,14 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		if m.Egg {
 			continue
 		}
+		where := "pc"
 		if i < len(snap.Party) {
 			partyLiving++
+			where = "party"
 		} else {
 			boxLiving++
 		}
+		res.Mons = append(res.Mons, living(m, where, snap.TrainerID))
 		if n := w.name(m.Species); n != "" && strings.EqualFold(m.Nick, n) {
 			if _, typed := st.pending[m.Key()]; !typed {
 				res.Unnamed = append(res.Unnamed, Unnamed{m.Key(), n, m.Level})
@@ -252,6 +269,7 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 	for _, m := range snap.Daycare {
 		if _, gone := st.Gone[m.Key()]; !gone && !m.Egg {
 			daycare++
+			res.Mons = append(res.Mons, living(m, "daycare", snap.TrainerID))
 		}
 	}
 	for _, g := range st.Gone {
@@ -285,6 +303,92 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		}
 	}
 	return res
+}
+
+// living is m as the Nuzlocke page shows it; a shiny counts as caught by the player with their OT, met
+// in the wild (not hatched, not fateful).
+func living(m gen3.Mon, where string, trainer uint16) Mon {
+	shiny := m.Shiny && uint16(m.OTID) == trainer && m.MetLevel > 0 && m.Met != 0xFF
+	return Mon{Key: m.Key(), Nick: m.Nick, Dex: m.Dex, Area: m.Met, Shiny: shiny, Where: where}
+}
+
+// AreaRow is an area on the Nuzlocke page: its encounter (Species 0: not met yet), caught or got
+// away, the caught one's nickname when known and whether it fainted, and the shinies caught there.
+type AreaRow struct {
+	gen3.Section
+	Species     uint16  `json:"species,omitempty"` // National Dex
+	SpeciesName string  `json:"speciesName,omitempty"`
+	Caught      bool    `json:"caught,omitempty"`
+	Nick        string  `json:"nickname,omitempty"`
+	Dead        bool    `json:"dead,omitempty"`
+	Shinies     []Shiny `json:"shinies,omitempty"`
+}
+
+// Shiny is a shiny the player caught, free under the shiny clause.
+type Shiny struct {
+	Dex  uint16 `json:"species"`
+	Name string `json:"speciesName"`
+	Nick string `json:"nickname"`
+}
+
+// Map is every area of w with wild Pokémon and what the run did there, by id, then the areas off
+// that list the run has an encounter or a shiny in. graves: the fainted; mons: the living (the
+// latest report's, nil when unknown).
+func Map(w World, areas []Area, graves []Grave, mons []Mon) []AreaRow {
+	enc := map[uint8]Area{}
+	for _, a := range areas {
+		enc[a.ID] = a
+	}
+	dead, live, shinies := map[gen3.Key]Grave{}, map[gen3.Key]Mon{}, map[uint8][]Shiny{}
+	for _, g := range graves {
+		dead[g.Key] = g
+	}
+	for _, m := range mons {
+		live[m.Key] = m
+		if m.Shiny {
+			shinies[m.Area] = append(shinies[m.Area], Shiny{m.Dex, w.dexName(m.Dex), m.Nick})
+		}
+	}
+	rows, on := []AreaRow{}, map[uint8]bool{}
+	row := func(s gen3.Section) AreaRow {
+		r := AreaRow{Section: s, Shinies: shinies[s.ID]}
+		a, ok := enc[s.ID]
+		if !ok {
+			return r
+		}
+		r.Species, r.SpeciesName, r.Caught = a.Species, w.dexName(a.Species), a.Caught != nil
+		if g, ok := dead[ptr(a.Caught)]; ok && r.Caught {
+			r.Nick, r.Dead = g.Nick, true
+		} else if m, ok := live[ptr(a.Caught)]; ok && r.Caught {
+			r.Nick = m.Nick
+		}
+		return r
+	}
+	for _, s := range w.Areas.Wild() {
+		on[s.ID] = true
+		rows = append(rows, row(s))
+	}
+	var off []uint8
+	for id := range enc {
+		off = append(off, id)
+	}
+	for id := range shinies {
+		off = append(off, id)
+	}
+	slices.Sort(off)
+	for _, id := range slices.Compact(off) {
+		if !on[id] {
+			rows = append(rows, row(gen3.Section{ID: id, Name: w.Areas.Name(id)}))
+		}
+	}
+	return rows
+}
+
+func ptr(k *gen3.Key) gen3.Key {
+	if k == nil {
+		return gen3.Key{}
+	}
+	return *k
 }
 
 // owned says whether any species of family (its first stage) is caught in the Pokédex flags.

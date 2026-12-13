@@ -22,7 +22,9 @@ type Far struct {
 // Handlers serve the Nuzlocke panel, the Game over screen and the Graveyard. URLs and guards are in
 // app/routes.go. ModeOf is the signed-in Pib's mode. Far gives an ended run's progress (feed,
 // through app); OnName hears a typed name, so app writes it at once instead of at the next report.
+// World is a cartridge's World, for the map of areas.
 type Handlers struct {
+	World  func(ctx context.Context, cart int64) (World, bool)
 	S      *Service
 	Runs   *runs.Service
 	PibOf  func(context.Context) int64
@@ -32,13 +34,23 @@ type Handlers struct {
 }
 
 // View is GET /api/v1/nuzlocke: the Pib's run (its endedAt set on a game over), the area status,
-// the Pokémon without a name, the Graveyard, and for an ended run how far it got.
+// the Pokémon without a name, the Graveyard, for an ended run how far it got, every area and its
+// encounter (Map), and the living Pokémon by place (known after a report since the brain started).
 type View struct {
 	Run     runs.Run  `json:"run"`
 	Status  Status    `json:"status"`
 	Unnamed []Unnamed `json:"unnamed"`
 	Graves  []Grave   `json:"graves"`
 	Far     *Far      `json:"far,omitempty"`
+	Areas   []AreaRow `json:"areas"`
+	Alive   *Alive    `json:"alive,omitempty"`
+}
+
+// Alive counts a run's living Pokémon by place.
+type Alive struct {
+	Party   int `json:"party"`
+	PC      int `json:"pc"`
+	Daycare int `json:"daycare"`
 }
 
 func (h Handlers) Get(w http.ResponseWriter, r *http.Request) {
@@ -56,13 +68,33 @@ func (h Handlers) Get(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	v := View{Run: run, Unnamed: []Unnamed{}}
-	if last, ok := h.S.Last(run.ID); ok && run.Active {
+	v := View{Run: run, Unnamed: []Unnamed{}, Areas: []AreaRow{}}
+	last, ok := h.S.Last(run.ID)
+	if ok && run.Active {
 		v.Status, v.Unnamed = last.Status, append(v.Unnamed, last.Unnamed...)
+		v.Alive = &Alive{}
+		for _, m := range last.Mons {
+			switch m.Where {
+			case "party":
+				v.Alive.Party++
+			case "pc":
+				v.Alive.PC++
+			default:
+				v.Alive.Daycare++
+			}
+		}
 	}
 	if v.Graves, err = h.S.Graveyard(ctx, run.ID); err != nil {
 		fail(w, err)
 		return
+	}
+	if world, ok := h.World(ctx, run.CartridgeID); ok {
+		areas, err := h.S.Areas(ctx, run.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		v.Areas = Map(world, areas, v.Graves, last.Mons)
 	}
 	if run.EndedAt != nil && h.Far != nil {
 		f, err := h.Far(ctx, run.ID)

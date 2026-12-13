@@ -217,11 +217,14 @@ func gameOver(ctx context.Context, x rules, r runs.Run) {
 	}()
 }
 
-// nuzlockeWorld reads a cartridge's areas and species names once (rules.world). ponytail: never
-// evicted, a few kB per cartridge; only the recorder goroutine calls it, so no lock.
+// nuzlockeWorld reads a cartridge's areas and species names once (rules.world, the Nuzlocke page).
+// ponytail: never evicted, a few kB per cartridge; one lock over the first read of a ROM.
 func nuzlockeWorld(cs *carts.Service) func(context.Context, int64) (nuzlocke.World, bool) {
+	var mu sync.Mutex
 	cache := map[int64]nuzlocke.World{}
 	return func(ctx context.Context, cart int64) (nuzlocke.World, bool) {
+		mu.Lock()
+		defer mu.Unlock()
 		if w, ok := cache[cart]; ok {
 			return w, true
 		}

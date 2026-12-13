@@ -179,3 +179,20 @@ func (h Handlers) SetAdvice(w http.ResponseWriter, r *http.Request) {
 	}
 	web.JSON(w, http.StatusOK, p)
 }
+
+// SetAreaHints takes {"on": false} to hide the Nuzlocke area line on /play, true to show it again.
+func (h Handlers) SetAreaHints(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		On bool `json:"on"`
+	}
+	if err := web.Decode(r, &in); err != nil {
+		web.Error(w, http.StatusBadRequest, "bad area hints")
+		return
+	}
+	p, err := h.S.SetAreaHints(r.Context(), h.PibOf(r.Context()), in.On)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, p)
+}

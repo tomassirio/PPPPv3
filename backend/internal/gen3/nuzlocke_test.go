@@ -178,6 +178,21 @@ func TestAreasROMs(t *testing.T) {
 		if _, ok := a.Of(99, 0); ok {
 			t.Error("group 99 has an area")
 		}
+		// The areas with wild Pokémon, and where the region map puts them (gRegionMapEntries: the
+		// cells of the frontend's hoenn.ts grid).
+		wild := map[string]Section{}
+		for _, s := range a.Wild() {
+			wild[s.Name] = s
+		}
+		if s := wild["Route 104"]; s.X != 0 || s.Y != 7 || s.W != 1 || s.H != 3 {
+			t.Errorf("%s Route 104: %+v", filepath.Base(path), s)
+		}
+		if _, ok := wild["Petalburg Woods"]; !ok || len(wild) < 50 {
+			t.Errorf("%s: %d wild areas, Petalburg Woods %v", filepath.Base(path), len(wild), ok)
+		}
+		if _, ok := wild["Littleroot Town"]; ok {
+			t.Errorf("%s: Littleroot Town has wild Pokémon", filepath.Base(path))
+		}
 	}
 	if ran == 0 {
 		t.Skip("PPPP_TEST_ROMS has no Ruby, Sapphire or Emerald")

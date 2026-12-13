@@ -56,6 +56,14 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	})
 }
 
+// ClearParty empties a run's stored party: its game was power-cycled, and what comes up next (the
+// saved game, whose party loads at Continue, or a new game, whose first report comes once the player
+// is named) may hold another one or none. The next report fills it again.
+func (s *Service) ClearParty(ctx context.Context, runID int64) error {
+	_, err := s.db.Exec(ctx, "UPDATE progress SET party = '[]', updated_at = now() WHERE run_id = $1", runID)
+	return err
+}
+
 func (s *Service) Progress(ctx context.Context, runID int64) (Progress, error) {
 	var p Progress
 	err := s.db.QueryRow(ctx, `SELECT trainer, badges, dex_seen, dex_owned, map_group, map_num, play_seconds, party, updated_at

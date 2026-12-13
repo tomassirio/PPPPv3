@@ -16,6 +16,7 @@
 	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
+	import { belongs } from '#lib/modes.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
 
 	let { children } = $props();
@@ -27,7 +28,15 @@
 	let menu: HTMLDialogElement | undefined = $state();
 	handheld.openMenu = () => menu?.showModal();
 
-	brain.me().then((p) => ((pib = p), (me.mode = p?.mode)), () => (pib = null)); // 403 "coming soon": nobody, here
+	brain.me().then(
+		(p) => {
+			pib = p;
+			me.mode = p?.mode;
+			if (p?.mode !== '') me.ended = false; // a mode: no game over waiting
+			else brain.endedRun().then((r) => (me.ended = !!r), () => (me.ended = false));
+		},
+		() => (pib = null) // 403 "coming soon": nobody, here
+	);
 	// The launch gate: closed, and you are not an admin, every route is the Coming soon page. The brain
 	// refuses the rest anyway; unknown (brain down) counts as open.
 	let gate = $state<brain.Gate>();
@@ -46,11 +55,19 @@
 		if (gate === undefined || gate.closed) return; // the Coming soon page stays on any route
 		if (pib === null && page.url.pathname !== '/' && page.url.pathname !== '/pending') goto('/', { replaceState: true });
 	});
-	// No mode yet: pick one first (/start sends here after the side; /mode sends to /start without a run).
-	const pickFree = ['/', '/pending', '/start', '/mode'];
+	// A game over waits on the Game over screen; no mode yet picks one first (/start sends here after
+	// the side; /mode sends to /start without a run).
 	$effect(() => {
-		if (gated || me.mode !== '' || pickFree.includes(page.url.pathname)) return;
-		goto('/mode', { replaceState: true });
+		const to = gated ? null : belongs(page.url.pathname, me);
+		if (to) goto(to, { replaceState: true });
+	});
+	// A Never Taxi game over (the brain cleared the mode): every tab goes to the Game over screen, /play
+	// after its Game over sequence (it sets me.ended itself).
+	$effect(() => {
+		if (!live.gameOver || page.url.pathname === '/play') return;
+		live.gameOver = false;
+		me.mode = '';
+		me.ended = true;
 	});
 	// One live socket per tab while signed in, plus the live Turf Broadcast bar.
 	$effect(() => {
@@ -101,14 +118,16 @@
 	});
 	// The war bar is map share (4d): Magma's fill from the left, Aqua's from the right, nobody's between.
 	const ms = $derived(turf ? mapShare(turf.share) : null);
-	const mainNav = [
+	// Nuzlocke: Never Taxi Pibs only, after the Hall of Fame too (history); a game over clears the mode.
+	const mainNav = $derived([
 		{ href: '/play', label: 'Play', d: icons.play },
+		...(me.mode === 'nuzlocke' ? [{ href: '/nuzlocke', label: 'Nuzlocke', d: icons.nuzlocke }] : []),
 		{ href: '/turf', label: 'Turf', d: icons.turf },
 		{ href: '/team', label: 'Team', d: icons.team },
 		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
 		{ href: '/hall', label: 'Hall', d: icons.hall },
 		{ href: '/dex', label: 'Dex', d: icons.dex }
-	];
+	]);
 	const utilNav = $derived([
 		{ href: '/settings', label: 'Settings', d: icons.settings },
 		{ href: '/alerts', label: 'Alerts', d: icons.bell },

@@ -32,11 +32,14 @@ type Where struct {
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
-	Op           string // list, restart, reset, snapshots, restore, end, gift, mon, party, invade, pvp
+	Op           string // list, restart, reset, snapshots, restore, end, gift, mon, party, invade, pvp, nuzlocke, block
 	Run, Stamp   int64
 	Item, Qty    uint16                    // gift
 	Species      uint16                    // mon: National Dex number
 	Level        uint8                     // mon
+	Gone         []gen3.Key                // nuzlocke
+	Used         []uint8                   // block: region map sections whose encounter is used
+	Allow        uint32                    // block: the area encounter's personality
 	Invasion     *InvasionSpec             // invade
 	PvPPlayers   []gen3.LinkPlayerIdentity // pvp
 	PvPSlot      uint16                    // pvp: 0 = invader/master, 1 = target/slave
@@ -69,6 +72,10 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		err = f.GiftMon(pib, a.Species, a.Level)
 	case "party":
 		data, err = f.LiveParty(pib)
+	case "nuzlocke":
+		data, err = f.Nuzlocke(pib, a.Gone)
+	case "block":
+		err = f.CatchBlock(pib, a.Used, a.Allow)
 	case "invade":
 		if a.Invasion == nil {
 			err = fmt.Errorf("missing invasion spec")

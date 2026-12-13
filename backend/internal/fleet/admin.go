@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 	"github.com/tomassirio/PPPPv3/backend/internal/worker"
 )
@@ -189,4 +190,34 @@ func (f *Fleet) GiftMon(pib int64, dex uint16, level uint8) error {
 		return ErrNotRunning
 	}
 	return c.l.ask(pib, worker.AdminAsk{Op: "mon", Species: dex, Level: level}, nil)
+}
+
+// Nuzlocke does the Nuzlocke rules' writes in the Pib's console on its worker (worker.Fleet.Nuzlocke):
+// removals, the party refill; moved is how many came up from the boxes. ErrNotRunning when it
+// is not placed, ErrNotNow from the worker. It waits for the worker's answer: never call it on a
+// link's read loop.
+func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key) (int, error) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return 0, ErrNotRunning
+	}
+	var moved int
+	err := c.l.ask(pib, worker.AdminAsk{Op: "nuzlocke", Gone: gone}, &moved)
+	return moved, err
+}
+
+// CatchBlock sets the Nuzlocke catch block in the Pib's console on its worker
+// (worker.Fleet.CatchBlock): the areas whose encounter is used and the area encounter's personality.
+// ErrNotRunning when it is not placed. It waits for the worker's answer: never call it on a link's
+// read loop.
+func (f *Fleet) CatchBlock(pib int64, used []uint8, allow uint32) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "block", Used: used, Allow: allow}, nil)
 }

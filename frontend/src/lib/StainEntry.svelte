@@ -1,8 +1,9 @@
 <script lang="ts">
 	// A stain in the box (social spec, "The box"): who blacked out here and when, the six faces with
 	// their counts (yours lit; again takes it back; never on your own), Replay when it has one, Remove
-	// for its owner or an admin.
-	import { react, unreact, removeStain, type Face, type StainView } from '#lib/api.ts';
+	// for its owner or an admin. A Never Taxi wipe (Nuzlocke spec, "Bloodstains") says so: deep red, a
+	// skull, the fallen with their sprites.
+	import { dexSprite, react, unreact, removeStain, type Face, type StainView } from '#lib/api.ts';
 	import { ago } from '#lib/ground.ts';
 	import { playReplay } from '#lib/StainMarks.svelte';
 
@@ -18,12 +19,30 @@
 	const pick = (face: Face) => run(() => (stain.mine_face === face ? unreact(stain.id) : react(stain.id, face)));
 </script>
 
-<article class="entry">
+<article class="entry" class:wipe={stain.wipe}>
 	<p class="head">
-		<span class="dot" aria-hidden="true"></span>
-		<span class="handle">{stain.mine ? 'You' : stain.handle}</span>
-		<span class="sub">blacked out here · {ago(stain.at)}</span>
+		{#if stain.wipe}
+			<svg class="skull" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
+				<path fill="currentColor" fill-rule="evenodd" d="M2 0h4v1h1v1h1v3H7v1H6v2H2V6H1V5H0V2h1V1h1zM1 2h2v2H1zM5 2h2v2H5zM3 5h2v1H3z" />
+			</svg>
+			<span><span class="handle">{stain.mine ? 'Your' : stain.handle}</span>{stain.mine ? '' : "'s"}</span>
+			<span class="sub">{stain.wipe.over ? 'run ended here' : 'party was wiped out here'} · {ago(stain.at)}</span>
+		{:else}
+			<span class="dot" aria-hidden="true"></span>
+			<span class="handle">{stain.mine ? 'You' : stain.handle}</span>
+			<span class="sub">blacked out here · {ago(stain.at)}</span>
+		{/if}
 	</p>
+	{#if stain.wipe}
+		<ul class="fallen">
+			{#each stain.wipe.fallen as f, i (i)}
+				<li title="{f.nickname} · Lv {f.level}">
+					<img src={dexSprite(f.species)} alt="" width="32" height="32" />
+					<span>† {f.nickname}</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	<div class="acts">
 		<div class="faces">
 			{#each faces as face (face)}
@@ -57,6 +76,46 @@
 		background: #ef4452;
 		box-shadow: 0 0 6px rgb(239 68 82 / 0.7);
 		flex-shrink: 0;
+	}
+	.wipe {
+		margin: 0 -6px;
+		padding: 5px 6px;
+		border-radius: 6px;
+		border: 1px solid #5c0b16;
+		background: linear-gradient(180deg, rgb(92 11 22 / 0.55), rgb(40 4 10 / 0.6));
+	}
+	.wipe .handle,
+	.skull {
+		color: #ff6b78;
+	}
+	.wipe .sub {
+		color: #d9a3a8;
+	}
+	.skull {
+		width: 0.95em;
+		height: 0.95em;
+		flex-shrink: 0;
+		filter: drop-shadow(0 0 4px rgb(239 68 82 / 0.7));
+	}
+	.fallen {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 6px;
+		margin: 4px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.fallen li {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		min-width: 40px;
+		font-size: 0.78em;
+		color: #e8c4c7;
+	}
+	.fallen img {
+		image-rendering: pixelated;
+		filter: grayscale(1) sepia(0.6) hue-rotate(-30deg) saturate(2.2) brightness(0.8);
 	}
 	.handle {
 		font-weight: 700;

@@ -39,7 +39,11 @@ type Run struct {
 	Side        Side       `json:"side"`
 	Active      bool       `json:"active"`
 	StartedAt   time.Time  `json:"startedAt"`
-	Tone        int        `json:"tone"` // the shade of the side's colour this Pib's name wears; unique per side among active runs
+	Tone        int        `json:"tone"`                  // the shade of the side's colour this Pib's name wears; unique per side among active runs
+	EndedAt     *time.Time `json:"endedAt,omitempty"`     // a Never Taxi run with no living Pokémon left (game over)
+	EndReason   string     `json:"endReason,omitempty"`   // "nuzlocke"
+	ClearedAt   *time.Time `json:"clearedAt,omitempty"`   // entered the Hall of Fame
+	ClearedMode string     `json:"clearedMode,omitempty"` // the Pib's mode then: it sets the rates from then on (pibs.Rate)
 }
 
 type SideState struct {
@@ -86,11 +90,11 @@ func New(db *pgxpool.Pool, c *carts.Service, p *pibs.Service) *Service {
 	return &Service{db: db, carts: c, pibs: p}
 }
 
-const cols = "id, pib_id, cartridge_id, game, side, active, started_at, coalesce(tone, 0)"
+const cols = "id, pib_id, cartridge_id, game, side, active, started_at, coalesce(tone, 0), ended_at, coalesce(end_reason, ''), cleared_at, coalesce(cleared_mode, '')"
 
 func scan(row pgx.Row) (Run, error) {
 	var r Run
-	err := row.Scan(&r.ID, &r.PibID, &r.CartridgeID, &r.Game, &r.Side, &r.Active, &r.StartedAt, &r.Tone)
+	err := row.Scan(&r.ID, &r.PibID, &r.CartridgeID, &r.Game, &r.Side, &r.Active, &r.StartedAt, &r.Tone, &r.EndedAt, &r.EndReason, &r.ClearedAt, &r.ClearedMode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, ErrNoRun
 	}
@@ -190,7 +194,69 @@ func (s *Service) Start(ctx context.Context, pibID int64, side Side, game carts.
 	return r, err
 }
 
-// Archived is every inactive run: the runs Pibs left when one run per Pib came (migration 0010).
+// End ends an active run for reason ("nuzlocke": no living Pokémon left): it becomes an inactive row
+// whose files the brain archives at its next start, and the Pib has no run until Again. ErrNoRun
+// when it is not active.
+func (s *Service) End(ctx context.Context, runID int64, reason string) error {
+	tag, err := s.db.Exec(ctx, "UPDATE runs SET active = false, ended_at = now(), end_reason = $2 WHERE id = $1 AND active", runID, reason)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNoRun
+	}
+	return err
+}
+
+// Ended is the Pib's latest ended run, while they have no active one: the Game over screen's.
+func (s *Service) Ended(ctx context.Context, pibID int64) (Run, error) {
+	return scan(s.db.QueryRow(ctx, "SELECT "+cols+` FROM runs WHERE pib_id = $1 AND ended_at IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1 AND active) ORDER BY ended_at DESC LIMIT 1`, pibID))
+}
+
+// Again starts the Pib's next run after one ended: the same game and side, the newest cartridge of
+// that game, a fresh save (saves go by run). No strength guard: the Pib was already on that side.
+// ErrNoRun without an ended run, ErrHasRun with an active one.
+func (s *Service) Again(ctx context.Context, pibID int64) (Run, error) {
+	last, err := s.Ended(ctx, pibID)
+	if errors.Is(err, ErrNoRun) {
+		if _, cur := s.Current(ctx, pibID); cur == nil {
+			return Run{}, ErrHasRun
+		}
+	}
+	if err != nil {
+		return Run{}, err
+	}
+	c, err := s.cartFor(ctx, last.Game)
+	if err != nil {
+		return Run{}, err
+	}
+	var r Run
+	for try := 0; try < 2; try++ { // a tone taken in the same instant: once more, as Start
+		r, err = scan(s.db.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side, tone)
+			SELECT $1, $2, $3, $4, (SELECT min(n) FROM generate_series(0, 1000) n
+				WHERE NOT EXISTS (SELECT 1 FROM runs WHERE side = $4 AND active AND tone = n))
+			RETURNING `+cols, pibID, c.ID, last.Game, last.Side))
+		if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "runs_side_tone" {
+			continue
+		}
+		break
+	}
+	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return Run{}, ErrHasRun // runs_one_active: a second click
+	}
+	return r, err
+}
+
+// Clear records that the run entered the Hall of Fame, with the Pib's mode then; once: false when
+// it was already cleared (or is not active).
+func (s *Service) Clear(ctx context.Context, runID int64, mode string) (bool, error) {
+	if mode == "" {
+		mode = "experienced"
+	}
+	tag, err := s.db.Exec(ctx, "UPDATE runs SET cleared_at = now(), cleared_mode = $2 WHERE id = $1 AND active AND cleared_at IS NULL", runID, mode)
+	return err == nil && tag.RowsAffected() == 1, err
+}
+
+// Archived is every inactive run: the runs Pibs left when one run per Pib came (migration 0010) and
+// the runs that ended (End).
 func (s *Service) Archived(ctx context.Context) ([]Run, error) {
 	rows, err := s.db.Query(ctx, "SELECT "+cols+" FROM runs WHERE NOT active ORDER BY id")
 	if err != nil {

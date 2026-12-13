@@ -23,9 +23,11 @@
 	import { direction, earnsHere, holderChip, lead, mapShare, nearestAtRisk, sourceReason, stoodIn } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
+	import { areaLine } from '#lib/nuzlocke.ts';
 	import WhatNow from '#lib/WhatNow.svelte';
 	import HelpMarks from '#lib/HelpMarks.svelte';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
+	import GameOver from '#lib/GameOver.svelte';
 	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
 	import { opensItself } from '#lib/whatnow.ts';
 	import { me } from '#lib/mode.svelte.ts';
@@ -45,6 +47,13 @@
 	import InvasionIntro, { type Fighter } from '#lib/InvasionIntro.svelte';
 
 	let canvas: HTMLCanvasElement;
+	// A Never Taxi game over: the Game over sequence over the screen, then the layout sends the tab on.
+	let dying = $state(false);
+	$effect(() => {
+		if (!live.gameOver) return;
+		live.gameOver = false;
+		dying = true;
+	});
 	let status = $state<Status>('connecting');
 	let lastData = Date.now(); // the last video or audio from the console
 	let quiet = $state(0); // ms since then, every second
@@ -62,6 +71,13 @@
 
 	let today = $state<Today | null>(null);
 	let run = $state<brain.Run | null>(null);
+	// Never Taxi: the Here card's area line. The brain pushes it on change (live.nuzlocke); the start is read once.
+	let nuzStart = $state<brain.AreaStatus | null>(null);
+	$effect(() => {
+		if (me.mode === 'nuzlocke') brain.nuzlocke().then((v) => (nuzStart = v?.run.active && !v.run.clearedAt ? v.status : null), () => {});
+	});
+	const nuz = $derived(me.mode === 'nuzlocke' ? (live.nuzlocke?.status ?? nuzStart) : null);
+	const nuzText = $derived(nuz ? areaLine(nuz) : '');
 	const shellStyle = $derived(resolveShell(prefs.shell, prefs.plastic, run?.side ?? null));
 	let progress = $state<brain.Progress | null>(null);
 	let turf = $state<brain.Turf | null>(null);
@@ -138,6 +154,9 @@
 			progress = p;
 			if (names.length && p?.party.some((m) => !m.egg && !names[m.dex - 1])) loadNames();
 		}, () => {});
+	$effect(() => {
+		if (live.partyTick) untrack(loadProgress); // the brain changed the party: now, not at the next poll
+	});
 	const loadWorld = () => {
 		now = Date.now();
 		brain.turf().then((t) => (turf = t), () => {});
@@ -648,7 +667,7 @@
 		<div class="monitor-card">
 			<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (prints, stains, note glows), ghosts, chat bubbles,
 			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
-			<div class="screen" bind:this={screenEl}>
+			<div class="screen" class:dying bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
 				<div class="tint" data-side={tintColour} class:on={tint !== null} aria-hidden="true"></div>
 				<Prints />
@@ -657,6 +676,7 @@
 				<Ghosts oninvade={promptInvadeGhost} />
 				<HelpMarks marks={live.marks.filter(live.fresh)} done={(k) => live.unmark(k)} />
 				<Bubbles />
+				{#if dying}<GameOver ondone={() => ((me.mode = ''), (me.ended = true))} />{/if}
 				{#if invadeTarget}
 					<div class="invade-prompt" data-side={invadeTarget.side} role="alertdialog" aria-label="Invade {invadeTarget.handle}">
 						<p class="ip-title">INVADE <b>{invadeTarget.handle}</b>?</p>
@@ -821,6 +841,7 @@
 					<a class="s-row" href="/turf/{hereZone.id}">
 						<span class="holder-mark" data-side={chip.side} class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>
 						<b class="s-text">{hereZone.name}</b>
+						{#if nuzText}<span class="nuz-line" data-kind={nuz?.kind}>{nuzText}</span>{/if}
 						{#if hereZone.weight > 1}<span class="weight" data-side={chip.side}>×{hereZone.weight} map share</span>{/if}
 						{#if hereZone.magma + hereZone.aqua > 0}<span class="num"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
 						<span class="info-dim">You <b class="num">{share ? `${share.you}/${share.side}` : '…'}</b></span>
@@ -914,6 +935,7 @@
 					<a class="here-name" href="/turf/{hereZone.id}">{hereZone.name}</a>
 					<span class="holder-chip" data-side={chip.side} class:contested={chip.text === 'Contested'}>{chip.text}</span>
 				</div>
+				{#if nuzText}<p class="nuz-line" data-kind={nuz?.kind}>{nuzText}</p>{/if}
 				{#if hereZone.weight > 1}<p class="here-weight"><span class="weight" data-side={chip.side}>×{hereZone.weight} map share</span> worth {hereZone.weight} zones when the season closes</p>{/if}
 				{#if standing?.off}<p class="muted off-note">Not a turf zone · last in {hereZone.name}</p>{/if}
 				{#if hereZone.magma + hereZone.aqua > 0}
@@ -1339,6 +1361,32 @@
 		border: 1px solid var(--border);
 		color: var(--text-2);
 	}
+	.screen.dying {
+		animation: shake 0.45s linear 1s;
+	}
+	@keyframes shake {
+		0%,
+		100% {
+			translate: 0 0;
+		}
+		20% {
+			translate: -6px 3px;
+		}
+		40% {
+			translate: 5px -4px;
+		}
+		60% {
+			translate: -4px -2px;
+		}
+		80% {
+			translate: 3px 3px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.screen.dying {
+			animation: none;
+		}
+	}
 	.screen:fullscreen {
 		width: 100vw;
 		height: 100vh;
@@ -1597,6 +1645,21 @@
 	}
 	.here-name:hover {
 		text-decoration: underline;
+	}
+	.nuz-line {
+		margin: 0;
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--accent);
+	}
+	.nuz-line[data-kind='used'],
+	.nuz-line[data-kind='encounter'],
+	.nuz-line[data-kind='dupe'],
+	.nuz-line[data-kind='noballs'] {
+		color: var(--muted);
+	}
+	.nuz-line[data-kind='shiny'] {
+		color: var(--gold);
 	}
 	.holder-chip {
 		flex-shrink: 0;

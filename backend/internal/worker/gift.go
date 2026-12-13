@@ -64,7 +64,7 @@ func (c *console) give(build build) error {
 		}
 		ws, werr := build(r, c)
 		if werr != nil {
-			if errors.Is(werr, ErrPCFull) || errors.Is(werr, ErrBoxesFull) {
+			if errors.Is(werr, ErrPCFull) || errors.Is(werr, ErrBoxesFull) || errors.Is(werr, gen3.ErrNoLiving) {
 				err = werr
 			}
 			return
@@ -78,4 +78,54 @@ func (c *console) give(build build) error {
 		err = nil
 	})
 	return err
+}
+
+// Nuzlocke does the Nuzlocke rules' writes in the Pib's running console, while the player stands free
+// on the overworld: every Pokémon in gone out of the party and the boxes and an empty party refilled
+// from the boxes (gen3.Tidy).
+// moved is how many came up from the boxes. ErrNotRunning or ErrNotNow otherwise.
+func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key) (moved int, err error) {
+	err = f.give(pib, func(_ gen3.ROM, c *console) ([]gen3.Write, error) {
+		ws, n, err := gen3.Tidy(c.cart.ROM, c.peek, gone)
+		moved = n
+		return ws, err
+	})
+	if err != nil {
+		moved = 0
+	} else {
+		f.reportSoon(pib) // the site's party card follows at once
+	}
+	return moved, err
+}
+
+// CatchBlock keeps the Nuzlocke catch block (gen3.CatchBlockWrite: the used areas, the area
+// encounter's personality) in the Pib's running console: written now and again at every read, so a
+// boot, a resumed state or a soft reset (each puts that RAM back to zero or older) has it within a
+// second. A plain RAM write the game only reads when a ball is used, so no hold and no free overworld.
+// Kept over the console's restarts on this worker; ErrNotRunning when it runs elsewhere or nowhere.
+func (f *Fleet) CatchBlock(pib int64, used []uint8, allow uint32) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	w := gen3.CatchBlockWrite(used, allow)
+	c.mu.Lock()
+	c.block = &w
+	c.mu.Unlock()
+	c.poke([]gen3.Write{w})
+	return nil
+}
+
+// reportSoon makes the console's next read report progress whatever changed.
+func (f *Fleet) reportSoon(pib int64) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c != nil {
+		c.mu.Lock()
+		c.reportNow = true
+		c.mu.Unlock()
+	}
 }

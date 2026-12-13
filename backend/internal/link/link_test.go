@@ -3,6 +3,7 @@ package link
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 )
@@ -163,8 +164,14 @@ func TestObserveWhereAwardsInvasionWinner(t *testing.T) {
 			winners = append(winners, winnerPib)
 		},
 	})
+	if s.Battling(1) {
+		t.Fatal("battling before the invasion")
+	}
 	if _, err := s.Invade(1, 2, "battle"); err != nil {
 		t.Fatalf("Invade: %v", err)
+	}
+	if !s.Battling(1) || !s.Battling(2) || s.Battling(3) {
+		t.Fatal("not battling during the invasion")
 	}
 	// Still in overworld: stale battleOutcome ignored
 	s.ObserveWhere(1, true, gen3.BattleOutcomeWon)
@@ -189,5 +196,18 @@ func TestObserveWhereAwardsInvasionWinner(t *testing.T) {
 	s.ObserveWhere(1, true, gen3.BattleOutcomeLost)
 	if len(unplugged) != 1 || unplugged[0] != 1 {
 		t.Fatalf("unplugged = %v, want [1]", unplugged)
+	}
+	if s.Battling(1) || s.Battling(2) {
+		t.Fatal("still battling after the invasion")
+	}
+	// A battle whose end is never seen stops counting after battleCap.
+	s.ResetCooldown(0)
+	if _, err := s.Invade(1, 2, "battle"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	s.now = func() time.Time { return now.Add(battleCap + time.Minute) }
+	if s.Battling(1) {
+		t.Fatal("battling forever")
 	}
 }

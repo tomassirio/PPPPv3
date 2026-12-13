@@ -31,7 +31,19 @@ type Mon struct {
 	Ribbons     uint16    `json:"ribbons,omitempty"` // contest ranks, 3 bits each: Cool, Beauty, Cute, Smart, Tough
 	HeldItem    uint16    `json:"heldItem,omitempty"`
 	Moves       [4]uint16 `json:"moves,omitempty"`
+	OTID        uint32    `json:"otid,omitempty"`     // original trainer: trainer id (low half) and secret id
+	Nick        string    `json:"nick,omitempty"`     // the nickname as the game shows it (the species name when none was given)
+	Met         uint8     `json:"met,omitempty"`      // metLocation: the map section it was caught or hatched in; 0xFF a fateful encounter
+	MetLevel    uint8     `json:"metLevel,omitempty"` // 0: hatched from an egg
 }
+
+// Key is what tells one Pokémon from every other: personality and original trainer.
+type Key struct {
+	PID  uint32 `json:"personality"`
+	OTID uint32 `json:"otid"`
+}
+
+func (m Mon) Key() Key { return Key{m.Personality, m.OTID} }
 
 // Rank is the Pokémon's contest rank in category c (0 Cool .. 4 Tough): 0 none, 1 Normal .. 4
 // Master. A rank of n is n ribbons.
@@ -41,7 +53,8 @@ type Snapshot struct {
 	Name        string
 	Gender      uint8 // SaveBlock2.playerGender: 0 Brendan, 1 May
 	TrainerID   uint16
-	Badges      uint8 // bit n-1 = badge n
+	OTID        uint32 // SaveBlock2 playerTrainerId whole: TrainerID, then the secret id (a Pokémon's OTID when the player caught it); 0 until the intro ends
+	Badges      uint8  // bit n-1 = badge n
 	MapGroup    int8
 	MapNum      int8
 	X, Y        int16 // SaveBlock1.pos: the player's tile (a battle leaves it where the battle was)
@@ -65,6 +78,7 @@ type Snapshot struct {
 	EliteFour   uint8     // bit n: Elite Four member n+1 beaten (Sidney, Phoebe, Glacia, Drake) since the last reset
 	Symbols     uint16    // Emerald: bit 2i silver, 2i+1 gold of facility i (Tower, Dome, Palace, Arena, Factory, Pike, Pyramid)
 	KeyItems    []uint16  // item ids in the bag's key items pocket
+	Balls       int       // Poké Balls of any kind in the bag's ball pocket (the Nuzlocke's encounters count once there are)
 	HMs         uint8     // bit n: HM0(n+1) in the TM case
 	Tower       [2]uint16 // record Battle Tower streaks: level 50, open level (Emerald: the best of its battle modes)
 	SecretBase  bool      // the player has a secret base
@@ -73,6 +87,8 @@ type Snapshot struct {
 	Shinies     []uint32  // personalities of the shiny Pokémon in the party and PC boxes (eggs excluded)
 	Contest     int       // contest ribbons over the party and PC boxes
 	Battle      Battle    // the worker's ReadBattle, not Read's: the battle on screen
+	Boxes       []Mon     // the PC boxes' Pokémon, box 1 slot 1 first (no level, HP: a box keeps none)
+	Daycare     []Mon     // the Day Care's Pokémon (SaveBlock1 daycare), as Boxes
 }
 
 const (
@@ -93,10 +109,12 @@ const (
 	save1Len = 0x1AA0 // through the player's own secret base (Emerald 0x1A9C)
 	save2Len = 0xD00  // through Emerald's Battle Tower record streaks (0xCF0 + 16); R/S end earlier
 
-	statCaptures = 11                  // GAME_STAT_POKEMON_CAPTURES
-	trainerFlags = 0x500               // TRAINER_FLAGS_START: trainer n is flag 0x500+n
-	symbolFlags  = 0x8C4               // Emerald FLAG_SYS_TOWER_SILVER; gold next, then the other six facilities
-	hm01         = 339                 // ITEM_HM01: the eight HMs in a row
+	statCaptures = 11    // GAME_STAT_POKEMON_CAPTURES
+	trainerFlags = 0x500 // TRAINER_FLAGS_START: trainer n is flag 0x500+n
+	symbolFlags  = 0x8C4 // Emerald FLAG_SYS_TOWER_SILVER; gold next, then the other six facilities
+	hm01         = 339   // ITEM_HM01: the eight HMs in a row
+	ballFirst    = 1     // ITEM_MASTER_BALL .. ITEM_PREMIER_BALL: every ball
+	ballLast     = 12
 	treeLen      = 8                   // struct BerryTree: stage is the low 7 bits of byte 1
 	boxesLen     = 14 * 30 * boxMonLen // PokemonStorage.boxes, at +4 (after currentBox)
 )
@@ -110,6 +128,7 @@ type family struct {
 	firstBadge, gameClear, nationalDex, e4 int // FLAG_BADGE01_GET, FLAG_SYS_GAME_CLEAR, FLAG_SYS_NATIONAL_DEX, FLAG_DEFEATED_ELITE_4_SIDNEY
 	keyItems, keySlots, tmhm, trees        int // SaveBlock1 bagPocket_KeyItems and its slots, bagPocket_TMHM, berryTrees
 	ownBase, tower                         int // SaveBlock1 secretBases[0].secretBaseId; SaveBlock2 record streaks
+	daycare, daycareStep                   int // SaveBlock1 daycare: its first BoxPokemon and the distance to the second
 	storage                                uint32
 }
 
@@ -117,11 +136,11 @@ var (
 	rsFamily = family{flags: 0x1220, flagsLen: 0x120, stats: 0x1540, trainers: 87, // 693 trainers
 		firstBadge: 0x807, gameClear: 0x804, nationalDex: 0x836, e4: 0x4DD,
 		keyItems: 0x5B0, keySlots: 20, tmhm: 0x640, trees: 0x1608,
-		ownBase: 0x1A08, tower: 0x560, storage: 0x020300A0} // battleTower (0xA8) + recordWinStreaks (0x4B8)
+		ownBase: 0x1A08, tower: 0x560, daycare: 0x2F9C, daycareStep: boxMonLen, storage: 0x020300A0} // battleTower (0xA8) + recordWinStreaks (0x4B8)
 	eFamily = family{flags: 0x1270, flagsLen: 0x12C, stats: 0x159C, trainers: 108, // MAX_TRAINERS_COUNT 864
 		firstBadge: 0x867, gameClear: 0x864, nationalDex: 0x896, e4: 0x4FB,
 		keyItems: 0x5D8, keySlots: 30, tmhm: 0x690, trees: 0x169C,
-		ownBase: 0x1A9C, tower: 0xCF0, storage: 0x03005D94} // frontier.towerRecordWinStreaks[4][2]
+		ownBase: 0x1A9C, tower: 0xCF0, daycare: 0x3030, daycareStep: 0x8C, storage: 0x03005D94} // DaycareMon: BoxPokemon, mail, steps // frontier.towerRecordWinStreaks[4][2]
 )
 
 // Read takes a snapshot through read(addr, n). ok is false when memory does not hold a game in
@@ -148,6 +167,7 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	s.Name = strings.TrimSpace(text(b2[:7]))
 	s.Gender = b2[8]
 	s.TrainerID = le.Uint16(b2[0x0A:])
+	s.OTID = le.Uint32(b2[0x0A:])
 	s.PlayHours = le.Uint16(b2[0x0E:])
 	s.PlayMinutes, s.PlaySeconds = b2[0x10], b2[0x11]
 	copy(s.Owned[:], b2[0x28:])
@@ -178,6 +198,12 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	for i := range 4 {
 		if flag(f.e4 + i) {
 			s.EliteFour |= 1 << i
+		}
+	}
+	balls := f.keyItems + 4*f.keySlots // bagPocket_PokeBalls: 16 slots after the key items; Emerald XORs quantities with the key's low half
+	for i := range 16 {
+		if id := le.Uint16(b1[balls+4*i:]); id >= ballFirst && id <= ballLast {
+			s.Balls += int(le.Uint16(b1[balls+4*i+2:]) ^ uint16(key))
 		}
 	}
 	for i := range f.keySlots {
@@ -245,10 +271,20 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	if len(boxes) != boxesLen {
 		return Snapshot{}, false
 	}
+	dc := read(a1+uint32(f.daycare), uint32(f.daycareStep+boxMonLen))
+	if len(dc) != f.daycareStep+boxMonLen || g == Emerald && !inEWRAM(a1, uint32(f.daycare+f.daycareStep+boxMonLen)) {
+		return Snapshot{}, false
+	}
+	for _, at := range []int{0, f.daycareStep} {
+		if m, ok := box(dc[at : at+boxMonLen]); ok {
+			s.Daycare = append(s.Daycare, m)
+		}
+	}
 	held := slices.Clone(s.Party)
 	for i := 0; i < boxesLen; i += boxMonLen {
 		if m, ok := box(boxes[i : i+boxMonLen]); ok {
 			held = append(held, m)
+			s.Boxes = append(s.Boxes, m)
 		}
 	}
 	for _, m := range held {

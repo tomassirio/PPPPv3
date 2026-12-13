@@ -9,6 +9,7 @@
 	import Empty from '#lib/Empty.svelte';
 	import Badge from '#lib/Badge.svelte';
 	import TrainerPicker from '#lib/TrainerPicker.svelte';
+	import Graveyard from '#lib/Graveyard.svelte';
 	import { icons } from '#lib/icons.ts';
 	import { achievementColour, achievementGroups, advice, badgeList, badgeNames, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
 
@@ -18,7 +19,8 @@
 	let recent = $state<brain.Award[]>([]);
 	let more = $state(false);
 	let loading = $state(false);
-	let tab = $state<'party' | 'badges'>('party');
+	let tab = $state<'party' | 'badges' | 'graves'>('party');
+	let graves = $state<brain.Grave[]>([]); // a Never Taxi run's fainted Pokémon
 	let achs = $state<brain.Achievement[]>([]);
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
@@ -30,6 +32,8 @@
 		card = null;
 		error = null;
 		achs = [];
+		graves = [];
+		brain.graveyard(pib).then((g) => (graves = g), () => {});
 		brain.achievements(pib).then((a) => (achs = a), () => {}); // the card stands without them
 		brain.trainer(pib).then(
 			(c) => {
@@ -125,9 +129,10 @@
 				</div>
 			</section>
 
-			<div class="seg tabs" role="tablist" aria-label="Party or badges">
+			<div class="seg tabs" role="tablist" aria-label="Party, badges{graves.length ? ' or graveyard' : ' or'}">
 				<button role="tab" aria-selected={tab === 'party'} onclick={() => (tab = 'party')}>Party</button>
 				<button role="tab" aria-selected={tab === 'badges'} onclick={() => (tab = 'badges')}>Badges</button>
+				{#if graves.length}<button role="tab" aria-selected={tab === 'graves'} onclick={() => (tab = 'graves')}>Graveyard</button>{/if}
 			</div>
 
 			<div class="cols" data-tab={tab}>
@@ -173,6 +178,13 @@
 					{#if more}<button class="older" onclick={older} disabled={loading}>{loading ? 'Loading…' : 'Load older'}</button>{/if}
 					{#if error}<p class="down" role="alert">{error.message}</p>{/if}
 				</section>
+
+				{#if graves.length}
+					<section class="win graves-col" id="graveyard">
+						<h2>Graveyard <small class="label">{graves.length} FAINTED</small></h2>
+						<Graveyard {graves} />
+					</section>
+				{/if}
 			</div>
 
 			{#if c.records?.length}
@@ -356,6 +368,9 @@
 	.tabs {
 		display: none;
 		align-self: flex-start;
+	}
+	.graves-col {
+		grid-column: 1 / -1;
 	}
 	.cols {
 		display: grid;
@@ -562,12 +577,14 @@
 		.tabs {
 			display: inline-flex;
 		}
-		.cols[data-tab='party'] .badges-col,
-		.cols[data-tab='badges'] .party-col {
+		.cols:not([data-tab='badges']) .badges-col,
+		.cols:not([data-tab='party']) .party-col,
+		.cols:not([data-tab='graves']) .graves-col {
 			display: none;
 		}
 		.party-col h2,
-		.badges-col h2 {
+		.badges-col h2,
+		.graves-col h2 {
 			display: none; /* the tabs name them */
 		}
 		.total b {

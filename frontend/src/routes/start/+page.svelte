@@ -6,10 +6,12 @@
 	import { fullText, gameOpen, sideOf } from '#lib/sides.ts';
 	import Cartridge from '#lib/Cartridge.svelte';
 
-	// One run per Pib, for good: a Pib who has one plays it.
+	// One run per Pib, for good: a Pib who has one plays it; after a Never Taxi game over, the next run
+	// starts from the Game over screen (same game and side).
 	const load = () =>
-		Promise.all([brain.sides(), brain.games(), brain.run()]).then(async ([sides, games, run]) => {
+		Promise.all([brain.sides(), brain.games(), brain.run(), brain.endedRun()]).then(async ([sides, games, run, ended]) => {
 			if (run) await goto('/play');
+			else if (ended) await goto('/gameover', { replaceState: true });
 			return [sides, games] as const;
 		});
 	let choices = $state(load());

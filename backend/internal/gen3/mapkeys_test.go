@@ -72,3 +72,41 @@ func TestMapKeyTables(t *testing.T) {
 		t.Fatalf("%d split maps, %d link rooms; the generator gave 47 and 5", split, links)
 	}
 }
+
+func TestHeld(t *testing.T) {
+	at := func(g Game, key string) (int8, int8) {
+		tab := rsMapKeys
+		if g == Emerald {
+			tab = eMapKeys
+		}
+		for gr, maps := range tab {
+			for n, k := range maps {
+				if k == key {
+					return int8(gr), int8(n)
+				}
+			}
+		}
+		t.Fatalf("%s: no %s", g, key)
+		return 0, 0
+	}
+	for _, c := range []struct {
+		g    Game
+		key  string
+		held bool
+	}{
+		{Emerald, "MAP_SLATEPORT_CITY_BATTLE_TENT_BATTLE_ROOM", true},
+		{Emerald, "MAP_VERDANTURF_TOWN_BATTLE_TENT_LOBBY", true},
+		{Emerald, "MAP_BATTLE_FRONTIER_BATTLE_FACTORY_PRE_BATTLE_ROOM", true},
+		{Emerald, "MAP_BATTLE_FRONTIER_BATTLE_PYRAMID_FLOOR", true},
+		{Ruby, "MAP_BATTLE_TOWER_CORRIDOR", true},
+		{Emerald, "MAP_BATTLE_FRONTIER_OUTSIDE_EAST", false},
+		{Emerald, "MAP_BATTLE_FRONTIER_LOUNGE1", false},
+		{Ruby, "MAP_BATTLE_TOWER_OUTSIDE", false},
+		{Emerald, "MAP_ROUTE101", false},
+	} {
+		gr, n := at(c.g, c.key)
+		if Held(c.g, gr, n) != c.held {
+			t.Errorf("%s %s: held %v", c.g, c.key, !c.held)
+		}
+	}
+}

@@ -7,9 +7,11 @@ import (
 
 // Battle is the battle on screen, for battle advice: who fights and with which moves.
 type Battle struct {
-	On   bool
-	Wild bool // BATTLE_TYPE_TRAINER clear
-	Mons []BattleMon
+	On     bool
+	Wild   bool // BATTLE_TYPE_TRAINER clear, and not Birch's first battle (BATTLE_TYPE_FIRST_BATTLE: its Poochyena is not catchable)
+	Static bool // a scripted encounter, not the area's grass: a legendary, Regi, roamer or Kyogre/Groudon flag, or any battle that ends in CB2_EndScriptedWildBattle (Kecleon, the Voltorb/Electrode balls, Sudowoodo)
+	Link   bool // a link battle (Cable Club, invasions): On is false; its faints are not real (the party comes back)
+	Mons   []BattleMon
 }
 
 // BattleMon is one battler present: not absent, HP above 0.
@@ -18,11 +20,13 @@ type BattleMon struct {
 	Species uint16    // internal species id
 	Types   [2]uint8  // type1, type2 (equal when single-typed)
 	Moves   [4]uint16 // the player's battlers only; zeros for foes
+	Shiny   bool      // personality (+0x48) against otId (+0x54)
+	PID     uint32    // personality: the Nuzlocke catch block lets the area's own encounter through
 }
 
 // Equal says whether two reads show the same battle.
 func (b Battle) Equal(o Battle) bool {
-	return b.On == o.On && b.Wild == o.Wild && slices.Equal(b.Mons, o.Mons)
+	return b.On == o.On && b.Wild == o.Wild && b.Static == o.Static && b.Link == o.Link && slices.Equal(b.Mons, o.Mons)
 }
 
 // Battle RAM from pret's .sym files (every R/S revision agrees): docs/superpowers/specs/
@@ -30,18 +34,24 @@ func (b Battle) Equal(o Battle) bool {
 // gAbsentBattlerFlags sit at the same offsets from gBattlersCount in both families, so one read.
 type battleRAM struct {
 	inBattle, mainFunc, typeFlags, count uint32
-	choosing                             uint32 // HandleTurnActionSelectionState (ROM, same in every revision of a family)
-	special                              uint32 // BATTLE_TYPE_ bits of battles that are not the Rookie's to be advised on
+	choosing                             uint32   // HandleTurnActionSelectionState (ROM, same in every revision of a family)
+	special                              uint32   // BATTLE_TYPE_ bits of battles that are not the Rookie's to be advised on
+	scripted                             []uint32 // CB2_EndScriptedWildBattle|1: gMain.savedCallback of every scripted wild battle (BattleSetup_StartScriptedWildBattle and the legendaries')
 }
 
 var (
-	rsBattleRAM = battleRAM{rsMain + 0x43D, 0x030042D4, rsBattleTypeFlags, 0x02024A68, 0x08012324, rsSpecial}
-	eBattleRAM  = battleRAM{eMain + 0x439, 0x03005D04, eBattleTypeFlags, 0x0202406C, 0x0803BE74, eSpecial}
+	// R/S: 1.0 and 1.1/1.2 put CB2_EndScriptedWildBattle in two places; each address is mid-function
+	// in the other revision, so it can never be a callback there.
+	rsBattleRAM = battleRAM{rsMain + 0x43D, 0x030042D4, rsBattleTypeFlags, 0x02024A68, 0x08012324, rsSpecial, []uint32{0x08081CED, 0x08081D0D}}
+	eBattleRAM  = battleRAM{eMain + 0x439, 0x03005D04, eBattleTypeFlags, 0x0202406C, 0x0803BE74, eSpecial, []uint32{0x080B0B6D}}
 )
 
 const (
 	battleLink    = 0x02
 	battleTrainer = 0x08
+	battleFirst   = 0x10 // BATTLE_TYPE_FIRST_BATTLE: Birch's Poochyena on Route 101
+	// BATTLE_TYPE_ROAMER, KYOGRE_GROUDON, LEGENDARY, REGI: the same bits in pokeruby and pokeemerald.
+	battleStatic = 0x400 | 0x1000 | 0x2000 | 0x4000
 
 	// Wally's tutorial (both families); in Emerald also Battle Palace, Pyramid, the in-game partner
 	// and recorded battles. R/S's flag set stops at 1<<14 (u16): the rest mean nothing there.
@@ -82,21 +92,34 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 		return Battle{}, false
 	}
 	flags := le.Uint32(b)
-	if flags&(battleLink|a.special) != 0 {
+	if flags&battleLink != 0 {
+		return Battle{Link: true}, true
+	}
+	if flags&a.special != 0 {
 		return Battle{}, true
 	}
 	b = read(a.count, battlersLen)
 	if len(b) != battlersLen {
 		return Battle{}, false
 	}
-	out := Battle{On: true, Wild: flags&battleTrainer == 0}
+	main := uint32(rsMain)
+	if g == Emerald {
+		main = eMain
+	}
+	saved := read(main+8, 4) // gMain.savedCallback: where the battle returns to
+	if len(saved) != 4 {
+		return Battle{}, false
+	}
+	out := Battle{On: true, Wild: flags&(battleTrainer|battleFirst) == 0,
+		Static: flags&battleStatic != 0 || slices.Contains(a.scripted, le.Uint32(saved))}
 	for i := range min(int(b[0]), 4) {
 		m := b[battleMonsAt+i*battleMonSize:][:battleMonSize]
 		sp, hp := le.Uint16(m), le.Uint16(m[0x28:])
 		if b[absentAt]&(1<<i) != 0 || sp == 0 || sp >= speciesCount || hp == 0 { // a Safari battle's player is species 0
 			continue
 		}
-		bm := BattleMon{Foe: b[positionsAt+i]&1 == 1, Species: sp, Types: [2]uint8{m[0x21], m[0x22]}}
+		bm := BattleMon{Foe: b[positionsAt+i]&1 == 1, Species: sp, Types: [2]uint8{m[0x21], m[0x22]},
+			Shiny: shiny(le.Uint32(m[0x54:]), le.Uint32(m[0x48:])), PID: le.Uint32(m[0x48:])}
 		if !bm.Foe {
 			for j := range 4 {
 				bm.Moves[j] = le.Uint16(m[0x0C+2*j:])

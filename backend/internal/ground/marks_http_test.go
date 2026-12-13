@@ -47,7 +47,7 @@ func TestMarksHTTP(t *testing.T) {
 	}
 	ctx := context.Background()
 	g.Playing(1, ground.Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
-	if err := s.Stain(ctx, 1, gen3.Ruby, gen3.Event{Kind: "blackout", Data: map[string]any{"group": 0.0, "num": 16.0, "x": 5.0, "y": 7.0}}); err != nil {
+	if err := s.Stain(ctx, 1, gen3.Ruby, gen3.Event{Kind: "blackout", Data: map[string]any{"group": 0.0, "num": 16.0, "x": 5.0, "y": 7.0}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Replay(ctx, 1, []byte("GIF89a")); err != nil {

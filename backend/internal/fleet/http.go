@@ -23,11 +23,13 @@ var ErrNoCart = errors.New("no run yet: pick a side first")
 // CartOf gives the requesting Pib's cartridge, Secret is the workers' (PPPP_WORKER_SECRET).
 //
 // MayWatch says whether the requesting Pib may watch pib, and whether pib is their spy target.
+// OnReset, if set, runs after a Reset went through.
 type Handlers struct {
 	F        *Fleet
 	CartOf   func(context.Context) (Cart, error)
 	Secret   string
 	MayWatch func(ctx context.Context, pib int64) (ok, spy bool, err error)
+	OnReset  func(context.Context, Cart)
 }
 
 // Worker is a worker's link (worker.Fleet.Link), authenticated by "Authorization: Bearer <Secret>".
@@ -58,7 +60,11 @@ func (h Handlers) Reset(w http.ResponseWriter, r *http.Request) {
 		web.Error(w, http.StatusInternalServerError, "something went wrong")
 		return
 	}
-	adminFail(w, h.F.Reset(cart.PibID))
+	err = h.F.Reset(cart.PibID)
+	if err == nil && h.OnReset != nil {
+		h.OnReset(r.Context(), cart)
+	}
+	adminFail(w, err)
 }
 
 // Play is the Pib's own console over a WebSocket. Out: binary [kind byte][payload] for Video ('V')

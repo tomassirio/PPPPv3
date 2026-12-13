@@ -215,21 +215,41 @@ func (s *Service) Seen(ctx context.Context, id int64) error {
 var modeRank = map[string]int{"rookie": 0, "experienced": 1, "nuzlocke": 2}
 
 // Rate is what a mode multiplies a Pib's turf points by, as they are earned: its weight in the war.
-// Rookie less, Never Taxi more, Experienced and no mode yet as they are.
-func Rate(mode string) float64 {
+// Rookie less, Never Taxi more, Experienced and no mode yet as they are. After the run's game clear
+// (cleared: the mode it was cleared in, runs.Run.ClearedMode) a Champion's weight follows that mode:
+// Never Taxi ×1.6, Experienced ×1.2, Rookie ×1 (the Rookie became Experienced).
+func Rate(mode, cleared string) float64 {
+	switch cleared {
+	case "nuzlocke":
+		return 1.6
+	case "experienced":
+		return 1.2
+	case "rookie":
+		return 1
+	}
 	if mode == "rookie" {
 		return 0.75
 	}
-	return PointsRate(mode)
+	return PointsRate(mode, "")
 }
 
 // PointsRate is what a mode multiplies a Pib's Points by (never the Trainer Score): Rookies earn as
-// much as Experienced Pibs, only their turf counts less; Never Taxi earns more of both.
-func PointsRate(mode string) float64 {
-	if mode == "nuzlocke" {
+// much as Experienced Pibs, only their turf counts less; Never Taxi earns more of both until the
+// game clear (cleared not ""), then ×1 like everyone.
+func PointsRate(mode, cleared string) float64 {
+	if mode == "nuzlocke" && cleared == "" {
 		return 1.6
 	}
 	return 1
+}
+
+// ResetMode sets the Pib's mode whatever it was: the game's own changes, not the Pib's (a Never Taxi
+// game over clears it to "", none chosen; a Rookie who beats the Champion becomes Experienced).
+func (s *Service) ResetMode(ctx context.Context, id int64, mode string) (Pib, error) {
+	if _, ok := modeRank[mode]; !ok && mode != "" {
+		return Pib{}, ErrBadMode
+	}
+	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET mode = nullif($2, '') WHERE id = $1 RETURNING "+cols, id, mode))
 }
 
 // SetMode sets the Pib's play mode: any first pick, then only down (ErrModeUp).

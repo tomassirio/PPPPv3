@@ -726,3 +726,15 @@ func (s *Service) RespondInvasion(target int64, invasionID string, accept bool) 
 	s.notifyRooms()
 	return cp, nil
 }
+
+// Battling says whether pib is in an invasion or live PvP battle (from its start until it is back
+// on the overworld): its faints are not real, the Nuzlocke rules spare them. ponytail: a battle
+// whose end is never seen (nobody watched) counts for battleCap after it began, then no more.
+func (s *Service) Battling(pib int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ab := s.activeBattles[pib]
+	return ab != nil && s.now().Before(ab.inv.ExpiresAt.Add(battleCap))
+}
+
+const battleCap = 30 * time.Minute

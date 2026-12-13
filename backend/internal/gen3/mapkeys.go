@@ -1,5 +1,7 @@
 package gen3
 
+import "strings"
+
 // MapKey is the map's pret constant (MAP_ROUTE101): the same place in all three games, so Pibs of
 // different games meet there. "" for link rooms and maps out of range: no ghosts there.
 //
@@ -91,4 +93,14 @@ var eMapKeys = [][]string{
 	{"MAP_ROUTE123_BERRY_MASTERS_HOUSE"},
 	{"MAP_ROUTE119_WEATHER_INSTITUTE_1F", "MAP_ROUTE119_WEATHER_INSTITUTE_2F", "MAP_ROUTE119_HOUSE"},
 	{"MAP_ROUTE124_DIVING_TREASURE_HUNTERS_HOUSE"},
+}
+
+// Held says whether map (group, num) is one where a challenge holds the party: Emerald's Battle
+// Tents and Battle Frontier facilities, R/S's Battle Tower (lobbies, corridors, battle rooms; their
+// Pokémon are rentals or a copy, and the game puts the party back after). Faints there are not
+// real.
+func Held(g Game, group, num int8) bool {
+	k := MapKey(g, group, num)
+	return strings.Contains(k, "_BATTLE_TENT_") || strings.HasPrefix(k, "MAP_BATTLE_FRONTIER_BATTLE_") ||
+		strings.HasPrefix(k, "MAP_BATTLE_TOWER_") && k != "MAP_BATTLE_TOWER_OUTSIDE"
 }

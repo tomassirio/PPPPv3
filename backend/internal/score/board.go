@@ -83,7 +83,8 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 			s.party, s.game, s.map_group, s.map_num, s.updated_at, s.story, s.pokedex, s.team, s.key_items, s.side_quests,
 			s.rarities, s.hall_of_fame, coalesce((SELECT sum(points) FROM trainer_points p WHERE p.pib_id = s.pib_id), 0),
 			coalesce((SELECT sum(points) FROM trainer_points p WHERE p.pib_id = s.pib_id AND p.at >= $2), 0)
-		FROM scores s WHERE $1 = 0 OR s.pib_id = $1`
+		FROM (SELECT DISTINCT ON (s.pib_id) s.* FROM scores s JOIN runs r ON r.id = s.run_id
+			WHERE $1 = 0 OR s.pib_id = $1 ORDER BY s.pib_id, r.active DESC, s.updated_at DESC) s` // one row a Pib: its live run's (a game over leaves the ended run's)
 	all, err := s.pibs.All(ctx)
 	if err != nil {
 		return nil, nil, err

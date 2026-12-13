@@ -33,6 +33,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/help"
 	"github.com/tomassirio/PPPPv3/backend/internal/link"
 	"github.com/tomassirio/PPPPv3/backend/internal/mentor"
+	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/live"
@@ -185,41 +186,6 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		slog.Error("spy targets at start", "err", err)
 	}
 	go turfSvc.Loop(ctx)
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), whatNow(guideSvc, runsSvc.ByID, hub.Send),
-		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), give)
-	go groundSvc.Loop(ctx)
-	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
-	go chatSvc.Loop(ctx)
-	go marksSvc.Loop(ctx)
-	consoles.OnReplay = replays(marksSvc) // a blackout's last 5 s, on its stain
-	secret, local := cfg.WorkerSecret, make(chan error, 1)
-	if secret == "" { // local dev: one worker in this process, over the same link
-		secret = rand.Text()
-		slog.Warn("PPPP_WORKER_SECRET is empty: consoles run in the brain's process")
-		go func() { local <- work(ctx, cfg, secret) }()
-	} else {
-		local <- nil
-	}
-	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))
-	var google *auth.Google
-	if cfg.GoogleClientID != "" {
-		if google, err = auth.NewGoogle(ctx, cfg.GoogleClientID, cfg.GoogleClientSecret,
-			cfg.PublicURL+googleCallback); err != nil {
-			return fmt.Errorf("google: %w", err)
-		}
-	} else {
-		slog.Warn("PPPP_GOOGLE_CLIENT_ID is empty: Google sign-in is off")
-	}
-	if cfg.DevLogin {
-		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
-	}
-	if g := gateOf(cfg); g.on {
-		slog.Warn("PPPP_COMING_SOON is on: only admins get in", "closed", g.isClosed(), "launch_at", g.launchAt())
-	}
-	if cfg.DevTools {
-		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
-	}
-
 	linkSvc := link.New(link.Deps{
 		LinkStart:        consoles.LinkStart,
 		LinkStop:         consoles.LinkStop,
@@ -288,6 +254,46 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		},
 	})
 	groundSvc.CooldownUntil = linkSvc.CooldownUntil
+	// Game clear and the Nuzlocke rules: each report of an active run.
+	nuzSvc, nuzWorld := nuzlocke.New(db), nuzlockeWorld(cartsSvc)
+	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
+		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
+		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: consoles.CatchBlock, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
+		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, give)
+	go groundSvc.Loop(ctx)
+	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
+	go chatSvc.Loop(ctx)
+	go marksSvc.Loop(ctx)
+	consoles.OnReplay = replays(marksSvc) // a blackout's last 5 s, on its stain
+	secret, local := cfg.WorkerSecret, make(chan error, 1)
+	if secret == "" { // local dev: one worker in this process, over the same link
+		secret = rand.Text()
+		slog.Warn("PPPP_WORKER_SECRET is empty: consoles run in the brain's process")
+		go func() { local <- work(ctx, cfg, secret) }()
+	} else {
+		local <- nil
+	}
+	a := auth.New(auth.NewSessions(rdb, 30*24*time.Hour), pibsSvc, strings.HasPrefix(cfg.PublicURL, "https://"))
+	var google *auth.Google
+	if cfg.GoogleClientID != "" {
+		if google, err = auth.NewGoogle(ctx, cfg.GoogleClientID, cfg.GoogleClientSecret,
+			cfg.PublicURL+googleCallback); err != nil {
+			return fmt.Errorf("google: %w", err)
+		}
+	} else {
+		slog.Warn("PPPP_GOOGLE_CLIENT_ID is empty: Google sign-in is off")
+	}
+	if cfg.DevLogin {
+		slog.Warn("PPPP_DEV_LOGIN is on: anyone can sign in as anyone")
+	}
+	if g := gateOf(cfg); g.on {
+		slog.Warn("PPPP_COMING_SOON is on: only admins get in", "closed", g.isClosed(), "launch_at", g.launchAt())
+	}
+	if cfg.DevTools {
+		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
+	}
+
 	consoles.OnWhere = func(pib int64, w gen3.Where) {
 		groundSvc.Move(pib, w)
 		linkSvc.ObserveWhere(pib, w.OW, w.BattleOutcome)
@@ -310,20 +316,41 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			me, _ := auth.Current(ctx)
-			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, me.ID, me.Sprite)
+			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, me.ID, me.Sprite, me.Mode == "nuzlocke")
 			if err == nil { // the play socket opens: ground learns who this Pib's ghost is
 				groundSvc.Playing(me.ID, ground.Who{Handle: me.Handle, Side: string(run.Side), Game: cart.Game, Sprite: me.Sprite})
+			}
+			if res, ok := nuzSvc.Last(run.ID); err == nil && ok && me.Mode == "nuzlocke" && run.ClearedAt == nil {
+				w := gen3.CatchBlockWrite(res.Used, res.Allow) // a new placement starts with it (the hook sends changes)
+				cart.Block = &w
 			}
 			return cart, err
 		}, Secret: secret, MayWatch: func(ctx context.Context, pib int64) (bool, bool, error) {
 			return watchSvc.May(ctx, pibOf(ctx), pib)
+		}, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
+			if err := feedSvc.ClearParty(ctx, c.RunID); err != nil {
+				slog.Error("reset: party not cleared", "run", c.RunID, "err", err)
+			}
+			hub.Send(c.PibID, map[string]any{"t": "party"})
 		}},
 		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf},
 		help:   help.Handlers{S: helpSvc, PibOf: pibOf},
 		mentor: mentor.Handlers{S: mentorSvc, PibOf: pibOf},
-		link:   link.Handlers{S: linkSvc, PibOf: pibOf},
-		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last)),
-		chat:   chat.Handlers{S: chatSvc, Me: meOf},
+		nuzlocke: nuzlocke.Handlers{S: nuzSvc, Runs: runsSvc, World: nuzWorld, PibOf: pibOf,
+			Far: func(ctx context.Context, run int64) (nuzlocke.Far, error) {
+				p, err := feedSvc.Progress(ctx, run)
+				if err != nil {
+					return nuzlocke.Far{}, nil // no report ever: nothing to show
+				}
+				return nuzlocke.Far{Badges: p.Badges, DexOwned: p.DexOwned, PlaySeconds: p.PlaySeconds}, nil
+			},
+			Where: func(ctx context.Context, run int64) (int8, int8, bool) {
+				p, err := feedSvc.Progress(ctx, run)
+				return int8(p.MapGroup), int8(p.MapNum), err == nil
+			}},
+		link: link.Handlers{S: linkSvc, PibOf: pibOf},
+		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last)),
+		chat: chat.Handlers{S: chatSvc, Me: meOf},
 		me: pibs.Handlers{
 			S:     pibsSvc,
 			PibOf: pibOf,
@@ -410,10 +437,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 // recorder stores progress and pays turf points off the consoles' path: a game never waits on
 // Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
 // its events are lost). Earnings are toasted to the Pib's play sockets; the Score and the Pokédex
-// take it; then marks has the report (stains, footprints), What now? the step, battle advice the battle, and give, in its own goroutine (it waits
-// on the worker), delivers the run's Pib's claimed gifts.
+// take it; then rules has the game clear and the Nuzlocke rules, marks the report (stains, footprints), What now? the step,
+// battle advice the battle, and give, in its own goroutine (it waits on the worker), delivers the run's Pib's claimed gifts.
 func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, notify func(pib int64, text string),
-	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow, advise func(context.Context, int64, gen3.Snapshot), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
+	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow, advise, rules func(context.Context, int64, gen3.Snapshot), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		run    int64
 		snap   gen3.Snapshot
@@ -444,6 +471,7 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.S
 				if err := dx.Record(wctx, u.run, u.snap); err != nil {
 					slog.Error("pokédex not recorded", "run", u.run, "err", err) // the next report has it again
 				}
+				rules(wctx, u.run, u.snap) // before marks: a blackout's stain reads the deaths it stored
 				marks(wctx, u.run, u.snap, u.events, u.active)
 				whatNow(wctx, u.run, u.snap)
 				advise(wctx, u.run, u.snap)
@@ -532,10 +560,11 @@ func meOf(ctx context.Context) pibs.Pib {
 	return p
 }
 
-// cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite;
-// and the run. SHA1 is computed from the unpatched ROM so save states stay valid across sprite
-// changes (PatchSprite only edits data tables, never code or memory layout).
-func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string) (fleet.Cart, runs.Run, error) {
+// cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite
+// and, with nicknames (a Never Taxi Pib) on a run not past the Hall of Fame, the Nuzlocke nickname
+// patch and catch block; and the run. SHA1 is computed from the unpatched ROM so save states stay valid across both
+// (neither moves code or memory layout).
+func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string, nicknames bool) (fleet.Cart, runs.Run, error) {
 	run, err := rs.Current(ctx, pib)
 	if errors.Is(err, runs.ErrNoRun) {
 		return fleet.Cart{}, run, fleet.ErrNoCart
@@ -551,8 +580,31 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	if sprite != "" {
 		gen3.PatchSprite(rom, sprite)
 	}
+	// ponytail: the patch is chosen when the console boots; a run cleared (or a mode changed) mid-session
+	// keeps it until the console restarts (park, crash, rollout). The rules themselves stop at once
+	// (the hook reads ClearedAt and the mode at each report); restart the console there if it matters.
+	// ponytail: the patch is the only thing that makes Pokémon wear a nickname. Unknown revisions get
+	// no patch, and R/S Castform and hatched eggs have no prompt to patch: those may keep their
+	// species' name. A brain-side check (and write) if players skip names that way.
+	// ponytail: an unknown revision gets no catch block either: an illegal catch is only released
+	// afterwards (nuzlocke.Step), as on every ROM in the second before the block lands.
+	if nicknames && run.ClearedAt == nil { // the rules end at the Hall of Fame
+		if err := gen3.PatchNicknames(rom); err != nil {
+			if _, seen := noNickPatch.LoadOrStore(run.CartridgeID, true); !seen {
+				slog.Warn("Nuzlocke nickname patch not applied: nicknames are not enforced", "cartridge", run.CartridgeID, "err", err)
+			}
+		}
+		if err := gen3.PatchCatchBlock(rom); err != nil {
+			if _, seen := noCatchPatch.LoadOrStore(run.CartridgeID, true); !seen {
+				slog.Warn("Nuzlocke catch block not applied: illegal catches are only released after", "cartridge", run.CartridgeID, "err", err)
+			}
+		}
+	}
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }
+
+// noNickPatch and noCatchPatch: cartridges whose nickname patch or catch block failed, logged once each.
+var noNickPatch, noCatchPatch sync.Map
 
 func isAdmin(ctx context.Context) bool {
 	p, _ := auth.Current(ctx)

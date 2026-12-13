@@ -53,8 +53,9 @@ originals are checked by CRC-32, pointer symbols or all-0xFF). Addresses from th
 checked on Emerald, Ruby 1.2 and Sapphire 1.2 only; any other revision → no patch, logged once per
 cartridge, and the fallback below.
 
-- After a catch: `trygivecaughtmonnick` case 0 does what YES does (state 2, fade), so no yes/no;
-  the "Give a nickname to the captured X?" line still prints before the fade.
+- After a catch: no question and no yes/no. The script's `printstring STRINGID_GIVENICKNAMECAPTURED;
+  waitstate` become four `waitstate`s, and `trygivecaughtmonnick` case 0 does what YES does
+  (state 2, fade), so the naming screen follows "Gotcha!" (or the Pokédex page) directly.
 - Gift prompts: every `msgbox <nickname text>, MSGBOX_YESNO` (Emerald 14 + Birch's starter, R/S
   3 + Birch's) becomes `setvar VAR_RESULT, YES`: no question, straight to the naming screen.
   Gifts with no prompt at all (R/S Castform) need the fallback.

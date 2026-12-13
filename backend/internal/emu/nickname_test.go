@@ -17,10 +17,11 @@ import (
 var nickTest = map[string]struct {
 	slot0, player, mon, mainCB, gMain, data uint32
 	state, template, species, text          uint32
+	ask                                     uint32 // BattleScript_TryNicknameCaughtMon
 }{
-	"BPEE0": {0x0858BFD8, 0x0858BFA8, 0x0858BFC0, 0x080E4F58, 0x030022C0, 0x02039F94, 0x1E10, 0x1E2C, 0x1E34, 0x1800},
-	"AXVE2": {0x083CE3B4, 0x083CE390, 0x083CE3A8, 0x080B5AC0, 0x03001770, 0x083CE230, 0x00, 0x01, 0x3E, 0x11},
-	"AXPE2": {0x083CE410, 0x083CE3EC, 0x083CE404, 0x080B5AC0, 0x03001770, 0x083CE28C, 0x00, 0x01, 0x3E, 0x11},
+	"BPEE0": {0x0858BFD8, 0x0858BFA8, 0x0858BFC0, 0x080E4F58, 0x030022C0, 0x02039F94, 0x1E10, 0x1E2C, 0x1E34, 0x1800, 0x082DBDA5},
+	"AXVE2": {0x083CE3B4, 0x083CE390, 0x083CE3A8, 0x080B5AC0, 0x03001770, 0x083CE230, 0x00, 0x01, 0x3E, 0x11, 0x081D9EFB},
+	"AXPE2": {0x083CE410, 0x083CE3EC, 0x083CE404, 0x080B5AC0, 0x03001770, 0x083CE28C, 0x00, 0x01, 0x3E, 0x11, 0x081D9E8B},
 }
 
 // TestNicknamePatch patches each ROM in $PPPP_TEST_ROMS, checks every changed byte reads back from
@@ -28,7 +29,8 @@ var nickTest = map[string]struct {
 // to Birch's "your name?" screen, made the Pokémon's naming screen (its template, and templateNum
 // NICKNAME and a species poked in), and presses END: refused while the name is empty, spaces or the
 // species name; taken with another name. With $PPPP_TEST_SHOTS the screen is saved there as a PNG.
-// The catch and gift prompts are checked at byte level only: no fixture save reaches them.
+// The catch (question and yes/no gone) and gift prompts are checked at byte level only: no
+// fixture save reaches them.
 func TestNicknamePatch(t *testing.T) {
 	paths, _ := filepath.Glob(filepath.Join(os.Getenv("PPPP_TEST_ROMS"), "*.gba"))
 	ran := 0
@@ -75,6 +77,14 @@ func TestNicknamePatch(t *testing.T) {
 				}
 			}
 			t.Logf("%d bytes changed, all read back", changed)
+			// The question is not printed: printstring STRINGID_GIVENICKNAMECAPTURED (0x10 0x010D) is
+			// gone, four waitstates in its place, and the setbyte and trygivecaughtmonnick follow.
+			if o := nt.ask - 0x08000000; !bytes.Equal(rom[o:o+4], []byte{0x10, 0x0D, 0x01, 0x3A}) {
+				t.Fatalf("no printstring GIVENICKNAMECAPTURED at 0x%08X", nt.ask)
+			}
+			if got := k.Peek(nt.ask, 10); !bytes.Equal(got[:5], []byte{0x3A, 0x3A, 0x3A, 0x3A, 0x2E}) || got[9] != 0 {
+				t.Fatalf("nickname question reads % X", got)
+			}
 
 			u32 := func(a uint32) uint32 { return le.Uint32(k.Peek(a, 4)) }
 			onScreen := func() bool { return u32(nt.gMain+4) == nt.mainCB|1 }

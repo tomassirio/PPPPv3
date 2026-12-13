@@ -21,6 +21,9 @@ type nickPatch struct {
 	// Cmd_trygivecaughtmonnick (R/S atkF3): its case 0 (draws the yes/no), the CRC-32 of the 20
 	// bytes there, the function's epilogue, BeginFastPaletteFade, gBattleCommunication.
 	case0, case0CRC, epilogue, fade, battleComm uint32
+	// BattleScript_TryNicknameCaughtMon: `printstring STRINGID_GIVENICKNAMECAPTURED; waitstate`
+	// (4 bytes, CRC-32 askCRC), then the setbyte and trygivecaughtmonnick.
+	ask uint32
 	// &sKeyboardKeyHandlers[KEY_ROLE_OK] and KeyboardKeyHandler_OK it holds.
 	okSlot, okHandler uint32
 	// Where the naming screen's data is: Emerald &sNamingScreen (EWRAM), R/S &namingScreenDataPtr
@@ -41,25 +44,28 @@ type gift struct {
 }
 
 var nickPatches = map[string]nickPatch{
-	"BPEE0": {0x08056C2C, 0xAAA17031, 0x08056E62, 0x080A2390, 0x02024332,
+	"BPEE0": {0x08056C2C, 0xAAA17031, 0x08056E62, 0x080A2390, 0x02024332, 0x082DBDA5,
 		0x0858BF18 + 12, 0x080E45A4,
 		0x02039F94, 0x1E2C, 0x1800, 0x1E34,
 		0x0858BFC0 + 8, 0x085EEAD3,
 		0x0858BF58 + 8, 0x080E48E8, 0x080E4894,
 		[]gift{{0x08273374, 14}, {0x081FA8B1, 1}}}, // gText_NicknameThisPokemon, Birch's WhyNotGiveNicknameToMon
-	"AXVE2": {0x0802BCD0, 0x4C019D5C, 0x0802BEDA, 0x080744D0, 0x02024D1E,
+	"AXVE2": {0x0802BCD0, 0x4C019D5C, 0x0802BEDA, 0x080744D0, 0x02024D1E, 0x081D9EFB,
 		0x083CE25C + 12, 0x080B61B4,
 		0x083CE230, 0x01, 0x11, 0x3E,
 		0x083CE3A8 + 8, 0x0842C9E6,
 		0, 0, 0,
 		[]gift{{0x081A1122, 3}, {0x08173F18, 1}}}, // gText_NicknameReceivedPokemon, Birch's
-	"AXPE2": {0x0802BCD0, 0x4C019D5C, 0x0802BEDA, 0x080744D4, 0x02024D1E,
+	"AXPE2": {0x0802BCD0, 0x4C019D5C, 0x0802BEDA, 0x080744D4, 0x02024D1E, 0x081D9E8B,
 		0x083CE2B8 + 12, 0x080B61B4,
 		0x083CE28C, 0x01, 0x11, 0x3E,
 		0x083CE404 + 8, 0x0842CA46,
 		0, 0, 0,
 		[]gift{{0x081A10B2, 3}, {0x08173EA8, 1}}},
 }
+
+// askCRC is the CRC-32 of the nickname question's 4 script bytes, the same in all three games.
+const askCRC = 0xA692F323
 
 // ponytail: one fixed spot in the 0xFF tail of every 16 MB ROM (checked free before writing); a
 // second ROM patch wanting free space needs an allocator.
@@ -180,6 +186,17 @@ func PatchNicknames(rom []byte) error {
 	code = le.AppendUint16(code, thumbB(p.case0+12, p.epilogue))
 	code = append(code, 0xC0, 0x46)
 	copy(c0, le.AppendUint32(code, p.battleComm))
+
+	// The question itself: printstring and waitstate become four waitstates (0x3A: wait for the
+	// battle controllers, a no-op once idle), so nothing is printed before the fade.
+	ask, err := at(p.ask, 4)
+	if err != nil {
+		return err
+	}
+	if crc32.ChecksumIEEE(ask) != askCRC {
+		return fmt.Errorf("nickname patch: the nickname question at 0x%08X is not the expected script", p.ask)
+	}
+	copy(ask, []byte{0x3A, 0x3A, 0x3A, 0x3A})
 
 	// 2. Gift prompts: `loadword 0, text; callstd MSGBOX_YESNO` becomes `setvar VAR_RESULT, YES`
 	// and three nops, so the script takes its YES branch to the naming screen.

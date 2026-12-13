@@ -176,3 +176,48 @@ func TestHealAfterBattle(t *testing.T) {
 		t.Fatalf("status before %d, after %d, script % x", early, st[0], script)
 	}
 }
+
+// TestCatchBlock: the block is poked into the Pib's console at once and kept for every read; a Pib
+// with no console here is ErrNotRunning. A Nuzlocke write makes the next read report.
+func TestCatchBlock(t *testing.T) {
+	f := New(t.TempDir(), "")
+	if err := f.CatchBlock(3, []uint8{16}, 7); !errors.Is(err, ErrNotRunning) {
+		t.Fatalf("no console: %v", err)
+	}
+	ours, theirs := net.Pipe()
+	defer ours.Close()
+	c := &console{f: f, cart: Cart{PibID: 3}, conn: ours}
+	f.consoles[3] = c
+	got := make(chan []byte, 1)
+	go func() {
+		for {
+			k, p, err := wire.Read(theirs)
+			if err != nil {
+				return
+			}
+			if k == wire.Poke {
+				got <- p
+			}
+		}
+	}()
+	if err := f.CatchBlock(3, []uint8{16}, 7); err != nil {
+		t.Fatal(err)
+	}
+	w := gen3.CatchBlockWrite([]uint8{16}, 7)
+	want := append(binary.LittleEndian.AppendUint32(binary.LittleEndian.AppendUint32(nil, w.Addr), 36), w.Data...)
+	select {
+	case p := <-got:
+		if !bytes.Equal(p, want) {
+			t.Fatalf("poke % X", p)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no poke")
+	}
+	if c.block == nil || !bytes.Equal(c.block.Data, w.Data) {
+		t.Fatalf("kept %+v", c.block)
+	}
+	f.reportSoon(3)
+	if !c.reportNow {
+		t.Fatal("no report asked")
+	}
+}

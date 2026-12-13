@@ -258,7 +258,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	nuzSvc, nuzWorld := nuzlocke.New(db), nuzlockeWorld(cartsSvc)
 	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
 		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
-		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
+		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: consoles.CatchBlock, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
 		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, give)
 	go groundSvc.Loop(ctx)
@@ -319,6 +319,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, me.ID, me.Sprite, me.Mode == "nuzlocke")
 			if err == nil { // the play socket opens: ground learns who this Pib's ghost is
 				groundSvc.Playing(me.ID, ground.Who{Handle: me.Handle, Side: string(run.Side), Game: cart.Game, Sprite: me.Sprite})
+			}
+			if res, ok := nuzSvc.Last(run.ID); err == nil && ok && me.Mode == "nuzlocke" && run.ClearedAt == nil {
+				w := gen3.CatchBlockWrite(res.Used, res.Allow) // a new placement starts with it (the hook sends changes)
+				cart.Block = &w
 			}
 			return cart, err
 		}, Secret: secret, MayWatch: func(ctx context.Context, pib int64) (bool, bool, error) {
@@ -553,7 +557,7 @@ func meOf(ctx context.Context) pibs.Pib {
 
 // cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite
 // and, with nicknames (a Never Taxi Pib) on a run not past the Hall of Fame, the Nuzlocke nickname
-// patch; and the run. SHA1 is computed from the unpatched ROM so save states stay valid across both
+// patch and catch block; and the run. SHA1 is computed from the unpatched ROM so save states stay valid across both
 // (neither moves code or memory layout).
 func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string, nicknames bool) (fleet.Cart, runs.Run, error) {
 	run, err := rs.Current(ctx, pib)
@@ -577,18 +581,25 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	// ponytail: the patch is the only thing that makes Pokémon wear a nickname. Unknown revisions get
 	// no patch, and R/S Castform and hatched eggs have no prompt to patch: those may keep their
 	// species' name. A brain-side check (and write) if players skip names that way.
+	// ponytail: an unknown revision gets no catch block either: an illegal catch is only released
+	// afterwards (nuzlocke.Step), as on every ROM in the second before the block lands.
 	if nicknames && run.ClearedAt == nil { // the rules end at the Hall of Fame
 		if err := gen3.PatchNicknames(rom); err != nil {
 			if _, seen := noNickPatch.LoadOrStore(run.CartridgeID, true); !seen {
 				slog.Warn("Nuzlocke nickname patch not applied: nicknames are not enforced", "cartridge", run.CartridgeID, "err", err)
 			}
 		}
+		if err := gen3.PatchCatchBlock(rom); err != nil {
+			if _, seen := noCatchPatch.LoadOrStore(run.CartridgeID, true); !seen {
+				slog.Warn("Nuzlocke catch block not applied: illegal catches are only released after", "cartridge", run.CartridgeID, "err", err)
+			}
+		}
 	}
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }
 
-// noNickPatch: cartridges whose nickname patch failed, logged once each.
-var noNickPatch sync.Map
+// noNickPatch and noCatchPatch: cartridges whose nickname patch or catch block failed, logged once each.
+var noNickPatch, noCatchPatch sync.Map
 
 func isAdmin(ctx context.Context) bool {
 	p, _ := auth.Current(ctx)

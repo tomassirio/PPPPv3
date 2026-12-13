@@ -153,6 +153,9 @@
 			progress = p;
 			if (names.length && p?.party.some((m) => !m.egg && !names[m.dex - 1])) loadNames();
 		}, () => {});
+	$effect(() => {
+		if (live.partyTick) untrack(loadProgress); // the brain changed the party: now, not at the next poll
+	});
 	const loadWorld = () => {
 		now = Date.now();
 		brain.turf().then((t) => (turf = t), () => {});

@@ -46,7 +46,8 @@ type Cart struct {
 	RunID, PibID int64
 	Game         gen3.Game
 	ROM          []byte
-	SHA1         string // of ROM, after patches: a state made from another ROM is never loaded
+	SHA1         string      // of ROM, after patches: a state made from another ROM is never loaded
+	Block        *gen3.Write // the Nuzlocke catch block at placement (Fleet.CatchBlock keeps it after); nil none
 }
 
 type Fleet struct {
@@ -125,6 +126,9 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	v := &Viewer{C: ch, ch: ch, c: c}
 	c.mu.Lock()
 	c.viewers[v] = true
+	if cart.Block != nil {
+		c.block = cart.Block
+	}
 	if c.paused && !c.holding { // a hold resumes it when done
 		c.sendLocked(wire.Resume, nil) // under c.mu: a hold's Pause cannot slip in before it
 	}
@@ -214,6 +218,8 @@ type console struct {
 	up         time.Time   // when conn came up
 	crashes    []time.Time // the supervisor's, in the last minute when written
 	restarting bool        // an admin killed the process: not a crash
+	block      *gen3.Write // the Nuzlocke catch block, poked at every read (Fleet.CatchBlock)
+	reportNow  bool        // the next read reports progress (after a Nuzlocke write)
 
 	hmu    sync.Mutex // one hold at a time; taken before c.mu, never under it
 	wmu    sync.Mutex // one writer at a time on conn
@@ -586,11 +592,15 @@ func (c *console) watchGame() {
 			continue
 		}
 		c.mu.Lock()
-		up := c.conn != nil
+		up, block, now := c.conn != nil, c.block, c.reportNow
+		c.reportNow = false
 		c.mu.Unlock()
 		if !up {
 			have = false // a restarted console is a new baseline
 			continue
+		}
+		if block != nil {
+			c.poke([]gen3.Write{*block}) // not answered; cheap, and a boot or soft reset has it back within a second
 		}
 		s, ok := gen3.Read(c.cart.Game, c.peek)
 		if !ok {
@@ -611,7 +621,7 @@ func (c *console) watchGame() {
 		prevBattle := last.Battle
 		last, have = s, true
 		mine = c.turfWeather(s, c.f.looksNow(), mine)
-		if len(ev) > 0 || !last.Battle.Equal(prevBattle) || time.Since(reported) >= progressEvery { // a battle change: advice at once
+		if now || len(ev) > 0 || !last.Battle.Equal(prevBattle) || time.Since(reported) >= progressEvery { // a battle change: advice at once
 			c.f.OnProgress(c.cart.RunID, s, ev, c.active())
 			reported = time.Now()
 		}

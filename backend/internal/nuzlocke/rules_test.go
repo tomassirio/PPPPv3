@@ -335,3 +335,41 @@ func TestMap(t *testing.T) {
 		}
 	}
 }
+
+// The catch block's bitmap: an area is in Used once its encounter is recorded, never for a dupe,
+// shiny or static; Allow is the encounter's own wild Pokémon while its battle is on.
+func TestCatchBlock(t *testing.T) {
+	st := NewState()
+	party := []gen3.Mon{mon(1, 277, 16)}
+	b := wild(265)
+	b.Mons[1].PID = 0xBEEF
+	r := Step(st, own(snap(0, party, nil, gen3.Battle{}), 277), world, t0, false)
+	if len(r.Used) != 0 || r.Allow != 0 {
+		t.Fatalf("before: %+v", r)
+	}
+	if r = Step(st, own(snap(0, party, nil, b), 277), world, t0, false); !slices.Equal(r.Used, []uint8{16}) || r.Allow != 0xBEEF {
+		t.Fatalf("the encounter: used %v, allow %X", r.Used, r.Allow)
+	}
+	o := wild(288) // fled; another species there: blocked, not allowed
+	o.Mons[1].PID = 0xF00D
+	if r = Step(st, own(snap(0, party, nil, o), 277), world, t0, false); !slices.Equal(r.Used, []uint8{16}) || r.Allow != 0xBEEF {
+		t.Fatalf("second battle: used %v, allow %X", r.Used, r.Allow)
+	}
+	// Route 102: a dupe, a shiny and a static leave it out.
+	d := wild(277)
+	d.Mons[1].PID = 1
+	sh := wild(290)
+	sh.Mons[1].Shiny, sh.Mons[1].PID = true, 2
+	lg := wild(380)
+	lg.Static, lg.Mons[1].PID = true, 3
+	for _, x := range []gen3.Battle{d, sh, lg} {
+		if r = Step(st, own(snap(1, party, nil, x), 277), world, t0, false); !slices.Equal(r.Used, []uint8{16}) || r.Allow != 0xBEEF {
+			t.Fatalf("%+v: used %v, allow %X", x, r.Used, r.Allow)
+		}
+	}
+	w := wild(290)
+	w.Mons[1].PID = 4
+	if r = Step(st, own(snap(1, party, nil, w), 277), world, t0, false); !slices.Equal(r.Used, []uint8{16, 17}) || r.Allow != 4 {
+		t.Fatalf("Route 102's encounter: used %v, allow %X", r.Used, r.Allow)
+	}
+}

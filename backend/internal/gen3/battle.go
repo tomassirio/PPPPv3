@@ -21,6 +21,7 @@ type BattleMon struct {
 	Types   [2]uint8  // type1, type2 (equal when single-typed)
 	Moves   [4]uint16 // the player's battlers only; zeros for foes
 	Shiny   bool      // personality (+0x48) against otId (+0x54)
+	PID     uint32    // personality: the Nuzlocke catch block lets the area's own encounter through
 }
 
 // Equal says whether two reads show the same battle.
@@ -118,7 +119,7 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 			continue
 		}
 		bm := BattleMon{Foe: b[positionsAt+i]&1 == 1, Species: sp, Types: [2]uint8{m[0x21], m[0x22]},
-			Shiny: shiny(le.Uint32(m[0x54:]), le.Uint32(m[0x48:]))}
+			Shiny: shiny(le.Uint32(m[0x54:]), le.Uint32(m[0x48:])), PID: le.Uint32(m[0x48:])}
 		if !bm.Foe {
 			for j := range 4 {
 				bm.Moves[j] = le.Uint16(m[0x0C+2*j:])

@@ -92,6 +92,47 @@ cartridge, and the fallback below.
 - When the patch applies: `cartOf` patches only for a Never Taxi Pib whose run is not cleared, when
   the console boots. ponytail: a run cleared mid-session keeps the patch until the console restarts.
 
+## The patched game (catch block, added 2026-12-13)
+
+User report: on Route 101 the encounter was used (Wurmple), yet a ball caught a Poochyena, released
+only afterwards. Now the game refuses the ball: "You already caught a POKéMON in this area!" in the
+bag, the way it says "The BOX is full."; the ball stays, A goes back to the bag.
+
+- ROM (`gen3.PatchCatchBlock`, from `cartOf` next to the nickname patch, same condition): every
+  ball (items 1–12) has `gItems[i].battleUseFunc = ItemUseInBattle_PokeBall`; the twelve slots point
+  at a Thumb routine at 0x08FFF900 (the 0xFF tail after the nickname patch; PR #58's sprites take
+  0x08FFF000–0x08FFF7FF) that tail-calls the original unless: no trainer or static flag in
+  gBattleTypeFlags (TRAINER|ROAMER|KYOGRE_GROUDON|LEGENDARY|REGI), gMain.savedCallback is not
+  CB2_EndScriptedWildBattle (Kecleon, Voltorb balls, Sudowoodo, legendaries: the signal the rules
+  use), the bit of gMapHeader.regionMapSectionId is set, gEnemyParty[0]'s personality is not the
+  allowed one, and it is not shiny (personality vs otId). Then it runs the BOX-full branch with our
+  string (Emerald `DisplayItemMessage(task, FONT_NORMAL, text, CloseItemMessage)`; R/S
+  `Menu_EraseWindowRect(0,13,13,20)` and `DisplayItemMessageOnField(task, text,
+  CleanUpItemMenuMessage, 1)`). Originals checked: ItemUseInBattle_PokeBall's CRC-32 (which pins the
+  calls repeated), the twelve slots' pointer, free space all 0xFF. Emerald, Ruby 1.2, Sapphire 1.2.
+- RAM (`gen3.CatchBlockRAM` 0x0203FE00, 36 bytes): 32 bytes, one bit per region map section, then the
+  personality the block lets through. EWRAM past every game's last variable (pret .sym: Emerald ends
+  at 0x0203CF64, R/S at 0x0203A3D5; R/S's gSharedMem is the first 0x20000): nothing in the game
+  reads or writes it, no save holds it; a save state does (all of RAM). Zero at boot and after a soft
+  reset: nothing blocked until it is written again.
+- Who writes it: the brain sends `Result.Used` (the areas with a recorded encounter) and
+  `Result.Allow` (the wild Pokémon whose battle is an area's encounter, `BattleMon.PID`, so its own
+  ball is still thrown; the same species again after it got away too, as the rules allow) through
+  the worker's `block` op when they change (`app.blocks`: one send per Pib at a time, the latest,
+  a failed one again at the next report), zero when the rules stop. The play socket's cart carries
+  the latest to a new placement (`Cart.Block`). The worker keeps it on the console and pokes it at
+  every read (1 s), so a boot, a resumed state or a soft reset has it back within a second. A plain
+  RAM write the game only reads at a ball's use: no hold, no free-overworld wait.
+- Timing: the worker reads every second at the battle's choice and reports a battle change at once,
+  so the area is used ~1–2 s into its first battle; the next battle there is a new personality and
+  is blocked from its first turn. Residual: a first battle fled within a second of its menu is never
+  seen (by the rules either); an unpatched revision, or the second before the block lands, falls back
+  to the release after the catch (unchanged).
+- Not covered: the Safari Zone's own BALL command (no bag; a Safari catch in a used area is
+  released afterwards).
+- After a Nuzlocke write the worker reports at its next read, and a report whose party differs from
+  the last one sends the live `{"t": "party"}`: /play reloads its party card at once.
+
 ## Game clear (added 2026-12-13)
 
 - Game clear = the Hall of Fame: `FLAG_SYS_GAME_CLEAR` (pret SYSTEM_FLAGS + 0x4; R/S 0x804,
@@ -218,5 +259,12 @@ cartridge, and the fallback below.
   own CalculateMonStats.
 - rules: death detection from snapshots, area first encounter with dupe and shiny clauses, illegal
   catch detection, gifts exempt, party wipe, game over.
+- catch block (built): `emu.TestCatchBlock` patches each of the three ROMs (both patches), reads every
+  changed byte back, starts a new game, puts 5 Poké Balls in the bag, injects givemon,
+  setwildbattle and dowildbattle, and from a state at the battle's first choice opens the bag and
+  uses the ball under crafted RAM: area used → refused (5 balls left, the message, back in the bag
+  with A); area free, the allowed personality, a shiny, a scripted battle → thrown.
+  `gen3.TestCatchBlock` checks the routine's calls against the original's bl targets and pool;
+  `nuzlocke.TestCatchBlock`, `app.TestCatchBlockHook`, `worker.TestCatchBlock` the rest.
 - patch: on each of the three ROMs, boot, apply, verify the patched bytes; an emulator test that
   reaches the naming screen if a fixture save allows it, otherwise byte-level checks only (say so).

@@ -2,6 +2,7 @@ package nuzlocke
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -77,6 +78,7 @@ type State struct {
 	wasLink   bool              // the last report was in a link battle
 	linkUntil time.Time         // the link battle's faints are not deaths until then
 	spared    map[gen3.Key]bool // fainted in a battle that is not real (link, invasion, a challenge): not dead until seen with HP again
+	allow     uint32            // the personality of the latest area encounter's wild Pokémon: the catch block lets it through
 }
 
 // NewState is an empty State.
@@ -95,6 +97,10 @@ type Result struct {
 	Balls  bool       // the run's first Poké Ball: to store
 	Status Status
 	Mons   []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
+	// The catch block in the patched game (gen3.CatchBlockWrite): the areas whose encounter is used,
+	// and the personality of the wild Pokémon that is an area's encounter (its ball is still thrown).
+	Used  []uint8
+	Allow uint32
 }
 
 // linkFor is how long after a link battle a fainted Pokémon is not taken for dead: the game gives
@@ -180,6 +186,9 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 			st.Areas[areaID] = a
 			res.Areas = append(res.Areas, a)
 		}
+		if a, used := st.Areas[areaID]; here && used && a.Caught == nil && a.Species == dex && !st.foe.free {
+			st.allow = foe.PID // this battle is the area's encounter (or the same species again, which the rules allow)
+		}
 	}
 
 	// New catches.
@@ -218,6 +227,8 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		st.Areas[a.ID] = a
 		res.Areas = append(res.Areas, a)
 	}
+
+	res.Used, res.Allow = slices.Sorted(maps.Keys(st.Areas)), st.allow
 
 	if held {
 		res.Status = Status{Here: sec, Kind: "free"}

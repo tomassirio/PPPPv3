@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -33,6 +34,8 @@ type fakeRules struct {
 	invaded  bool
 	modeErr  int   // the first setMode calls fail
 	endErr   error // end fails
+	blocks   []string // the catch blocks sent: used areas and allow, %v %X
+	blockErr int      // the first block sends fail
 }
 
 func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
@@ -109,6 +112,16 @@ func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
 		toast:   func(_ int64, s string) { f.mu.Lock(); defer f.mu.Unlock(); f.toasts = append(f.toasts, s) },
 		send:    func(_ int64, v any) { f.mu.Lock(); defer f.mu.Unlock(); f.sent = append(f.sent, v) },
 		invaded: func(int64) bool { f.mu.Lock(); defer f.mu.Unlock(); return f.invaded },
+		block: func(_ int64, used []uint8, allow uint32) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.blockErr > 0 {
+				f.blockErr--
+				return fleet.ErrNotRunning
+			}
+			f.blocks = append(f.blocks, fmt.Sprintf("%v %X", used, allow))
+			return nil
+		},
 		svc:     nuzlocke.New(db), retry: time.Millisecond, attempts: 5,
 	}
 }
@@ -237,4 +250,49 @@ func TestNuzlockeNotReal(t *testing.T) {
 	if len(f.writes) != 0 {
 		t.Fatalf("a game over's removal written: %v", f.writes)
 	}
+}
+
+// TestCatchBlockHook: the catch block goes to the console when the used areas or the allowed
+// encounter change (a failed send is tried at the next report), zero when the rules stop; a party
+// the brain changed tells /play to reload it.
+func TestCatchBlockHook(t *testing.T) {
+	ctx := context.Background()
+	f, x := newFakeRules(t, "nuzlocke")
+	hook, _ := nuzlockeHook(x)
+	leafy := partyMon(1, 277, "Leafy", 20)
+	s := gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{leafy}, Balls: 5}
+	wait := func(want ...string) {
+		t.Helper()
+		for range 100 {
+			f.mu.Lock()
+			got := slices.Clone(f.blocks)
+			f.mu.Unlock()
+			if slices.Equal(got, want) {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("blocks %q, want %q", f.blocks, want)
+	}
+	hook(ctx, f.run.ID, s)
+	wait("[] 0")
+	hook(ctx, f.run.ID, s) // the same: not sent again
+	f.blockErr = 1
+	s.Battle = gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{{Species: 277}, {Foe: true, Species: gen3.SpeciesOf(288), PID: 0xBEEF}}}
+	hook(ctx, f.run.ID, s) // Route 104's encounter: the send fails
+	time.Sleep(20 * time.Millisecond)
+	wait("[] 0")
+	hook(ctx, f.run.ID, s)
+	wait("[] 0", "[16] BEEF")
+	// The brain took Leafy out and refilled from the PC: /play hears it.
+	s.Battle, s.Party = gen3.Battle{}, []gen3.Mon{partyMon(2, 288, "Zig", 20)}
+	hook(ctx, f.run.ID, s)
+	f.mu.Lock()
+	if !slices.ContainsFunc(f.sent, func(v any) bool { m, ok := v.(map[string]any); return ok && m["t"] == "party" }) {
+		t.Fatalf("after the party changed: %+v", f.sent)
+	}
+	f.pib.Mode = "experienced"
+	f.mu.Unlock()
+	hook(ctx, f.run.ID, s)
+	wait("[] 0", "[16] BEEF", "[] 0")
 }

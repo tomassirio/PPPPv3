@@ -48,8 +48,9 @@ func TestFreeSpaceROMs(t *testing.T) {
 
 // TestPatchSpriteOnlyPlayerROMs patches every sprite and checks (a) the player's references resolve
 // to it and (b) nothing else changed: every byte outside the player's own fields and PatchSprite's
-// free space is the unpatched ROM's, so the rival's graphics infos, their pic tables and frames,
-// palettes and trainer front pics are byte-identical (checked by name too).
+// free space (and its few code immediates) is the unpatched ROM's, so the rival's graphics infos,
+// their pic tables and frames, palettes and trainer front pics are byte-identical (checked by name
+// too).
 func TestPatchSpriteOnlyPlayerROMs(t *testing.T) {
 	for name, raw := range testROMs(t) {
 		r, _ := Identify(raw)
@@ -119,6 +120,25 @@ func TestPatchSpriteOnlyPlayerROMs(t *testing.T) {
 					}
 				}
 
+				// Birch's intro and the Hall of Fame load the sprite's pic (Emerald: via the card's slots).
+				if front >= 0 {
+					want := map[uint32][]byte{
+						r.playerPics[0]: {byte(front), 0x20}, r.playerPics[1]: {byte(front), 0x20},
+						r.playerPics[2]: {byte(front), 0x20, 0, 0},
+					}
+					if r.Game == Emerald {
+						want = map[uint32][]byte{
+							r.playerPics[0]: {0x4E, 0x20}, r.playerPics[1]: {0x4F, 0x20},
+							r.playerPics[2]: {0x4E, 0x30}, r.playerPics[3]: {0x4F, 0x30},
+						}
+					}
+					for a, b := range want {
+						if o := int(a) - romBase; !bytes.Equal(rom[o:o+len(b)], b) {
+							t.Errorf("%q: player pic code at %#x is % x, want % x", id, a, rom[o:o+len(b)], b)
+						}
+					}
+				}
+
 				// (b) Only the player's own bytes changed.
 				var own [][2]int
 				for _, gfx := range []int{0, 89} {
@@ -132,6 +152,15 @@ func TestPatchSpriteOnlyPlayerROMs(t *testing.T) {
 				}
 				if front >= 0 && r.trainerCardPool != 0 {
 					own = append(own, [2]int{int(r.trainerCardPool - romBase), int(r.trainerCardPool-romBase) + 8})
+				}
+				for i, a := range r.playerPics {
+					n := 2 // a Thumb immediate; R/S's Hall of Fame site is two instructions
+					if i == 2 && r.Game != Emerald {
+						n = 4
+					}
+					if front >= 0 && a != 0 {
+						own = append(own, [2]int{int(a) - romBase, int(a) - romBase + n})
+					}
 				}
 				if back >= 0 { // the battle back pics are the player's (and a link partner's), never the rival's
 					for _, tb := range [][2]uint32{{r.trainerBackPics, 8}, {r.trainerBackPals, 8}, {r.trainerBackCoords, 4}, {r.trainerBackTemplates, 24}, {r.trainerBackAnims, 4}} {

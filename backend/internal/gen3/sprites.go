@@ -1,6 +1,7 @@
 package gen3
 
 import (
+	"bytes"
 	"encoding/binary"
 	"image"
 )
@@ -225,12 +226,16 @@ const (
 // PatchSprite patches rom in place so the player, and only the player, uses sprite id for:
 //  1. Overworld walking & running (gObjectEventGraphicsInfo_BrendanNormal & _MayNormal: their
 //     palette tags, and their pic tables repointed to copies in free space),
-//  2. GBA Trainer Card front portrait,
-//  3. Battle back sprite (whenever the ROM has a matching back sprite for id).
+//  2. The trainer front pic: Trainer Card, Birch's intro (boy/girl and "are you ready?") and the
+//     Hall of Fame; both genders show the sprite's pic. Emerald's PlayerGenderToFrontTrainerPicId
+//     is left alone: it also draws link opponents (PvPOpponentSpriteWrites),
+//  3. Battle back sprite (whenever the ROM has a matching back sprite for id; otherwise the
+//     gender's own Brendan/May back pic stays).
 //
 // id "" (default Brendan/May) still repoints 1 to copies of the originals: a state taken with a
 // custom sprite holds the copy's address in the player's sprite and must find frames there.
-// No code or struct sizes are changed, so existing save states stay compatible.
+// Code changes are a few same-size immediates (playerPics), nothing moves, so existing save
+// states stay compatible.
 func PatchSprite(rom []byte, id string) bool {
 	r, ok := Identify(rom)
 	if !ok || int(ownEnd-romBase) > len(rom) {
@@ -290,6 +295,14 @@ func PatchSprite(rom []byte, id string) bool {
 				rom[cardBase+5] = 0x4F // FACILITY_CLASS_LEAF
 				rom[picBase+0x4E] = byte(front)
 				rom[picBase+0x4F] = byte(front)
+				// Birch's intro and the Hall of Fame read the same slots instead of 60/63.
+				pc := r.playerPics
+				patchCode(rom, []codeSite{
+					{pc[0], []byte{0x3C, 0x20}, []byte{0x4E, 0x20}}, // movs r0, #FACILITY_CLASS_BRENDAN
+					{pc[1], []byte{0x3F, 0x20}, []byte{0x4F, 0x20}}, // movs r0, #FACILITY_CLASS_MAY
+					{pc[2], []byte{0x3C, 0x30}, []byte{0x4E, 0x30}}, // adds r0, #FACILITY_CLASS_BRENDAN
+					{pc[3], []byte{0x3F, 0x30}, []byte{0x4F, 0x30}}, // adds r0, #FACILITY_CLASS_MAY
+				})
 			}
 		} else if r.trainerCardPool != 0 {
 			// R/S: the Trainer Card reads gTrainerFrontPicTable[gender].data and the palette's
@@ -307,6 +320,14 @@ func PatchSprite(rom []byte, id string) bool {
 				binary.LittleEndian.PutUint32(rom[pool:], ownCardPics)
 				binary.LittleEndian.PutUint32(rom[pool+4:], ownCardPals)
 			}
+			// Birch's intro and the Hall of Fame load gTrainerFrontPicTable[gender] by code: load
+			// the sprite's pic there instead. The rival's battles never run this code.
+			f, pc := byte(front), r.playerPics
+			patchCode(rom, []codeSite{
+				{pc[0], []byte{0x00, 0x20}, []byte{f, 0x20}},                   // movs r0, #0 (Brendan)
+				{pc[1], []byte{0x01, 0x20}, []byte{f, 0x20}},                   // movs r0, #1 (May)
+				{pc[2], []byte{0x00, 0x04, 0x00, 0x0C}, []byte{f, 0x20, 0, 0}}, // u16 trainerPicID = gender → movs r0, #front
+			})
 		}
 	}
 
@@ -330,6 +351,22 @@ func PatchSprite(rom []byte, id string) bool {
 		}
 	}
 	return true
+}
+
+// codeSite is a few bytes of code: written only while they still hold orig, so a wrong address
+// (an unchecked revision) leaves the code alone instead of breaking it.
+type codeSite struct {
+	addr      uint32
+	orig, new []byte
+}
+
+func patchCode(rom []byte, sites []codeSite) {
+	for _, s := range sites {
+		o := int(s.addr) - romBase
+		if s.addr != 0 && o >= 0 && o+len(s.orig) <= len(rom) && bytes.Equal(rom[o:o+len(s.orig)], s.orig) {
+			copy(rom[o:], s.new)
+		}
+	}
 }
 
 // PvPOpponentSpriteWrites returns the live ROM writes that set the Link PvP opponent's front

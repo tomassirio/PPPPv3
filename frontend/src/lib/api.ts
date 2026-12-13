@@ -409,6 +409,8 @@ export type StainView = {
 	reactions: Partial<Record<Face, number>>;
 	mine_face: Face | '';
 	mine: boolean;
+	/** A Never Taxi party wipe: the fallen (National Dex), over when it ended the run. */
+	wipe?: { over?: boolean; fallen: { nickname: string; species: number; level: number }[] };
 };
 /** A print in the game: a Pib of side passed (x, y) going dir by gait, at (unix ms). Never your own. */
 export type Step = { x: number; y: number; side: Side; dir: 'up' | 'down' | 'left' | 'right'; gait: 'walk' | 'run' | 'bike' | 'mach' | 'jump'; pib: number; at: number };

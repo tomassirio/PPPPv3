@@ -98,7 +98,7 @@ func TestSteps(t *testing.T) {
 func TestEnter(t *testing.T) {
 	s, b := marked(t)
 	ctx := context.Background()
-	if err := s.Stain(ctx, 2, gen3.Emerald, blackout(3, 3)); err != nil {
+	if err := s.Stain(ctx, 2, gen3.Emerald, blackout(3, 3), nil); err != nil {
 		t.Fatal(err)
 	}
 	s.pending["MAP_ROUTE101"] = []Step{{X: 4, Y: 4, Side: "aqua", Dir: "up", Gait: gen3.GaitWalk, Pib: 2, At: time.Now().UnixMilli()}}

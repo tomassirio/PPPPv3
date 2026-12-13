@@ -259,7 +259,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
 		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
 		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), whatNow(guideSvc, runsSvc.ByID, hub.Send),
+	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
 		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, give)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
@@ -424,8 +424,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 // recorder stores progress and pays turf points off the consoles' path: a game never waits on
 // Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
 // its events are lost). Earnings are toasted to the Pib's play sockets; the Score and the Pokédex
-// take it; then marks has the report (stains, footprints), What now? the step, battle advice the battle, rules the game clear and the
-// Nuzlocke rules, and give, in its own goroutine (it waits on the worker), delivers the run's Pib's claimed gifts.
+// take it; then rules has the game clear and the Nuzlocke rules, marks the report (stains, footprints), What now? the step,
+// battle advice the battle, and give, in its own goroutine (it waits on the worker), delivers the run's Pib's claimed gifts.
 func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, notify func(pib int64, text string),
 	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow, advise, rules func(context.Context, int64, gen3.Snapshot), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
@@ -458,10 +458,10 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.S
 				if err := dx.Record(wctx, u.run, u.snap); err != nil {
 					slog.Error("pokédex not recorded", "run", u.run, "err", err) // the next report has it again
 				}
+				rules(wctx, u.run, u.snap) // before marks: a blackout's stain reads the deaths it stored
 				marks(wctx, u.run, u.snap, u.events, u.active)
 				whatNow(wctx, u.run, u.snap)
 				advise(wctx, u.run, u.snap)
-				rules(wctx, u.run, u.snap)
 				cancel()
 				go give(u.run)
 			}

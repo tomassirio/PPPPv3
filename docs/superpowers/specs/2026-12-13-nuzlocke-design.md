@@ -173,6 +173,20 @@ cartridge, and the fallback below.
   Pokémon from the ROM's encounter headers, and the stored encounters) and `alive`.
 - The rules in plain words, the dupe and shiny clauses and what is free. No settings.
 
+## Bloodstains (added 2026-12-13)
+
+- A Never Taxi blackout is a party wipe: the stain says so. "NAME's party was wiped out here · 2 d
+  ago", or "NAME's run ended here" when it was the game over; deep red, a pixel skull, and the fallen
+  in a row (dex sprite, "† Nickname"). Reactions, Replay and Remove as before. On the screen the
+  stain is a larger, darker pool with a skull (24 px over its tile) instead of the red splat.
+- The join (`app.wipeOf`): the blackout report's party (eggs aside), by key (personality, OT id),
+  against the run's Graveyard. Every one must be there, or it is a plain stain (rules off or
+  cleared, a spared faint, a failed write). No time window: the party that blacked out is exactly
+  the party that fell. The recorder runs the rules before marks so the report's own deaths are
+  stored. Game over: the rules ended the run on that report (`runs.end_reason = 'nuzlocke'`).
+- Stored in the stain's Redis JSON (`wipe: {over, fallen: [{nickname, species, level}]}`), sent as
+  the live `ground` message's `wipe`; no migration (stains are Redis). Older stains have none.
+
 ## Storage
 
 - Migration `0029_nuzlocke.sql`. Postgres: `nuzlocke_areas (run_id, area, species, caught_pid,

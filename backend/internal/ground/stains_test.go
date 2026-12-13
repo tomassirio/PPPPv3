@@ -18,7 +18,7 @@ func blackout(x, y int16) gen3.Event {
 func TestStains(t *testing.T) {
 	s, b := marked(t)
 	ctx := context.Background()
-	if err := s.Stain(ctx, 1, gen3.Ruby, blackout(5, 7)); err != nil {
+	if err := s.Stain(ctx, 1, gen3.Ruby, blackout(5, 7), nil); err != nil {
 		t.Fatal(err)
 	}
 	g := lastOf[StainsHere](t, b, 2)
@@ -30,7 +30,7 @@ func TestStains(t *testing.T) {
 		t.Fatalf("ANA sees %+v", mine)
 	}
 	// A link room has no key: no stain.
-	if err := s.Stain(ctx, 1, gen3.Ruby, gen3.Event{Kind: "blackout", Data: map[string]any{"group": 25.0, "num": 25.0, "x": 1.0, "y": 1.0}}); err != nil {
+	if err := s.Stain(ctx, 1, gen3.Ruby, gen3.Event{Kind: "blackout", Data: map[string]any{"group": 25.0, "num": 25.0, "x": 1.0, "y": 1.0}}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -99,7 +99,7 @@ func TestStainTrim(t *testing.T) {
 	at := time.Now()
 	for i := range 3 {
 		s.now = func() time.Time { return at.Add(time.Duration(i) * time.Minute) }
-		if err := s.Stain(ctx, 1, gen3.Ruby, blackout(int16(i), 0)); err != nil {
+		if err := s.Stain(ctx, 1, gen3.Ruby, blackout(int16(i), 0), nil); err != nil {
 			t.Fatal(err)
 		}
 		if i == 0 {
@@ -126,7 +126,7 @@ func TestReplayAttach(t *testing.T) {
 	if err := s.Replay(ctx, 1, []byte("GIF89a-early")); err != nil { // before its stain
 		t.Fatal(err)
 	}
-	if err := s.Stain(ctx, 1, gen3.Ruby, blackout(5, 7)); err != nil {
+	if err := s.Stain(ctx, 1, gen3.Ruby, blackout(5, 7), nil); err != nil {
 		t.Fatal(err)
 	}
 	g := lastOf[StainsHere](t, b, 2)
@@ -145,7 +145,7 @@ func TestReplayAttach(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.now = func() time.Time { return at.Add(62 * time.Second) }
-	if err := s.Stain(ctx, 1, gen3.Ruby, blackout(6, 7)); err != nil {
+	if err := s.Stain(ctx, 1, gen3.Ruby, blackout(6, 7), nil); err != nil {
 		t.Fatal(err)
 	}
 	if g := lastOf[StainsHere](t, b, 2); len(g.Stains) != 2 || g.Stains[1].Replay {
@@ -161,5 +161,23 @@ func TestReplayAttach(t *testing.T) {
 	s.sweepGIFs()
 	if left, _ := os.ReadDir(s.replays); len(left) != 0 {
 		t.Fatalf("old GIF kept: %v", left)
+	}
+}
+
+// A Never Taxi wipe rides with its stain: the fallen and whether it ended the run. A plain one has none.
+func TestStainWipe(t *testing.T) {
+	s, b := marked(t)
+	ctx := context.Background()
+	w := &Wipe{Over: true, Fallen: []Fallen{{Nick: "BLAZE", Species: 255, Level: 12}, {Nick: "ZIGGY", Species: 263, Level: 9}}}
+	if err := s.Stain(ctx, 1, gen3.Ruby, blackout(5, 7), w); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Stain(ctx, 1, gen3.Ruby, blackout(6, 7), nil); err != nil {
+		t.Fatal(err)
+	}
+	g := lastOf[StainsHere](t, b, 2)
+	if len(g.Stains) != 2 || g.Stains[0].Wipe == nil || !g.Stains[0].Wipe.Over || len(g.Stains[0].Wipe.Fallen) != 2 ||
+		g.Stains[0].Wipe.Fallen[1] != (Fallen{Nick: "ZIGGY", Species: 263, Level: 9}) || g.Stains[1].Wipe != nil {
+		t.Fatalf("JO sees %+v", g.Stains)
 	}
 }

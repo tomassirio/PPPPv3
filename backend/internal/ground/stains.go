@@ -42,6 +42,21 @@ type stain struct {
 	Y      int16  `json:"y"`
 	At     int64  `json:"at"` // unix ms
 	Replay bool   `json:"replay"`
+	Wipe   *Wipe  `json:"wipe,omitempty"`
+}
+
+// Wipe is a Never Taxi blackout: every Pokémon in the party died under the Nuzlocke rules (the
+// Graveyard's rows for them), and Over when it ended the run (game over).
+type Wipe struct {
+	Over   bool     `json:"over,omitempty"`
+	Fallen []Fallen `json:"fallen"`
+}
+
+// Fallen is one of a wipe's dead: nickname, species (National Dex) and level at death.
+type Fallen struct {
+	Nick    string `json:"nickname"`
+	Species uint16 `json:"species"`
+	Level   uint8  `json:"level"`
 }
 
 // StainView is a stain as one Pib sees it (the live socket's "ground").
@@ -55,6 +70,7 @@ type StainView struct {
 	Reactions map[string]int `json:"reactions"`
 	MineFace  string         `json:"mine_face"` // "" when you have not reacted
 	Mine      bool           `json:"mine"`
+	Wipe      *Wipe          `json:"wipe,omitempty"` // a Never Taxi party wipe; nil for a plain blackout
 }
 
 // StainsHere is the stains' part of the live "ground" message (notes send theirs): always the
@@ -75,7 +91,7 @@ func (m mapStains) msg(key string, pib int64) StainsHere {
 	out := StainsHere{T: "ground", Map: key, Stains: []StainView{}}
 	me := strconv.FormatInt(pib, 10)
 	for i, st := range m.list {
-		v := StainView{ID: st.ID, X: st.X, Y: st.Y, Handle: st.Handle, At: time.UnixMilli(st.At), Replay: st.Replay,
+		v := StainView{ID: st.ID, X: st.X, Y: st.Y, Handle: st.Handle, At: time.UnixMilli(st.At), Replay: st.Replay, Wipe: st.Wipe,
 			Reactions: map[string]int{}, Mine: st.Pib == pib, MineFace: m.faces[i][me]}
 		for _, f := range m.faces[i] {
 			v.Reactions[f]++
@@ -95,9 +111,9 @@ func (s *Marks) gifPath(id string) string {
 }
 
 // Stain marks where pib blacked out (a gen3 "blackout" event, which carries the map and tile) and
-// shows it to everyone on that map. A map with no key (a link room) gets none. The Pib's oldest
-// stains past the limit go.
-func (s *Marks) Stain(ctx context.Context, pib int64, game gen3.Game, e gen3.Event) error {
+// shows it to everyone on that map; wipe, when not nil, is the Never Taxi party it killed. A map
+// with no key (a link room) gets none. The Pib's oldest stains past the limit go.
+func (s *Marks) Stain(ctx context.Context, pib int64, game gen3.Game, e gen3.Event, wipe *Wipe) error {
 	group, num, x, y, ok := e.Tile()
 	key := gen3.MapKey(game, group, num)
 	if !ok || key == "" {
@@ -109,7 +125,7 @@ func (s *Marks) Stain(ctx context.Context, pib int64, game gen3.Game, e gen3.Eve
 		handle = "PIB"
 	}
 	now := s.now()
-	st := stain{ID: rand.Text(), Pib: pib, Handle: handle, Map: key, X: x, Y: y, At: now.UnixMilli()}
+	st := stain{ID: rand.Text(), Pib: pib, Handle: handle, Map: key, X: x, Y: y, At: now.UnixMilli(), Wipe: wipe}
 	s.rmu.Lock()
 	defer s.rmu.Unlock()
 	if w, ok := s.gifs[pib]; ok && now.Sub(w.at) < replayFor {

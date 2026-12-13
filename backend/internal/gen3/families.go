@@ -34,3 +34,6 @@ func Family(dex uint16) uint16 {
 	}
 	return families[dex]
 }
+
+// SpeciesOf is National Dex number dex's internal species index (NationalDex's inverse); 0 for none.
+func SpeciesOf(dex uint16) uint16 { return internal(dex) }

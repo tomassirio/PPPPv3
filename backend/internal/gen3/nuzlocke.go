@@ -295,6 +295,9 @@ func ReadAreas(rom []byte) (Areas, bool) {
 	return a, true
 }
 
+// NewAreas is Areas from a table: of[group][num] is the map's area, names[id] the area's name.
+func NewAreas(of [][]uint8, names []string) Areas { return Areas{of, names} }
+
 // Of is the area of map group.num; ok is false for a map the table lacks.
 func (a Areas) Of(group, num int8) (uint8, bool) {
 	if group < 0 || int(group) >= len(a.of) || num < 0 || int(num) >= len(a.of[group]) {

@@ -858,4 +858,12 @@ func TestModeRate(t *testing.T) {
 			t.Fatalf("%q invasion = %+v %v, want %v", c.mode, inv, err, c.invasion)
 		}
 	}
+	// A Champion: the rate of the mode the game was cleared in (Experienced ×1.2).
+	pib, run := player(t, db, "champ", runs.Magma)
+	if _, err := db.Exec(ctx, "UPDATE runs SET cleared_at = now(), cleared_mode = 'experienced' WHERE id = $1", run); err != nil {
+		t.Fatal(err)
+	}
+	if inv, err := s.AwardInvasion(ctx, pib, gen3.Emerald, 0, 0, "pvp"); err != nil || inv.Points != 13.8 {
+		t.Fatalf("champion invasion = %+v %v, want 13.8", inv, err)
+	}
 }

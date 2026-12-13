@@ -313,3 +313,52 @@ func TestTones(t *testing.T) {
 		t.Errorf("inactive run %+v", r)
 	}
 }
+
+func TestEndAgainClear(t *testing.T) {
+	ctx := context.Background()
+	s, ps, _ := newService(t, "emerald")
+	fixed(s, 100, 100)
+	a, _ := ps.Ensure(ctx, "a@x.io", "a")
+	if _, err := s.Again(ctx, a.ID); !errors.Is(err, runs.ErrNoRun) {
+		t.Fatalf("again with no run: %v", err)
+	}
+	r, err := s.Start(ctx, a.ID, runs.Aqua, carts.GameEmerald)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Again(ctx, a.ID); !errors.Is(err, runs.ErrHasRun) {
+		t.Fatalf("again with a run: %v", err)
+	}
+	if _, err := s.Ended(ctx, a.ID); !errors.Is(err, runs.ErrNoRun) {
+		t.Fatalf("ended while playing: %v", err)
+	}
+	if ok, err := s.Clear(ctx, r.ID, "nuzlocke"); !ok || err != nil {
+		t.Fatalf("clear: %v %v", ok, err)
+	}
+	if ok, _ := s.Clear(ctx, r.ID, "rookie"); ok {
+		t.Fatal("cleared twice")
+	}
+	if err := s.End(ctx, r.ID, "nuzlocke"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.End(ctx, r.ID, "nuzlocke"); !errors.Is(err, runs.ErrNoRun) {
+		t.Fatalf("ended twice: %v", err)
+	}
+	if _, err := s.Current(ctx, a.ID); !errors.Is(err, runs.ErrNoRun) {
+		t.Fatalf("current after the end: %v", err)
+	}
+	e, err := s.Ended(ctx, a.ID)
+	if err != nil || e.ID != r.ID || e.EndReason != "nuzlocke" || e.EndedAt == nil || e.ClearedMode != "nuzlocke" || e.ClearedAt == nil {
+		t.Fatalf("ended = %+v %v", e, err)
+	}
+	n, err := s.Again(ctx, a.ID)
+	if err != nil || n.ID == r.ID || n.Side != runs.Aqua || n.Game != carts.GameEmerald || !n.Active || n.ClearedAt != nil {
+		t.Fatalf("again = %+v %v", n, err)
+	}
+	if _, err := s.Again(ctx, a.ID); !errors.Is(err, runs.ErrHasRun) {
+		t.Fatalf("again twice: %v", err)
+	}
+	if _, err := s.Ended(ctx, a.ID); !errors.Is(err, runs.ErrNoRun) {
+		t.Fatalf("ended after again: %v", err)
+	}
+}

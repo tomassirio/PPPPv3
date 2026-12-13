@@ -340,6 +340,14 @@ func TestModeRate(t *testing.T) {
 	if totals[0] != totals[1] || totals[1] != totals[2] || totals[0] == 0 {
 		t.Errorf("trainer scores %v, want all equal and > 0", totals)
 	}
+	// After the game clear a Never Taxi Pib earns ×1: a repeat catch (cap spent) pays nothing, badge 2 is 50 + 100 (the server's first).
+	if _, err := w.db.Exec(ctx, "UPDATE runs SET cleared_at = now(), cleared_mode = 'nuzlocke' WHERE id = $1", w.runs["b"].ID); err != nil {
+		t.Fatal(err)
+	}
+	w.record(t, "b", gen3.Snapshot{Badges: 3, Captures: 24}, ev("badge", map[string]any{"badge": 2.0}))
+	if got := w.points(t, "b"); got != 240+40+150 {
+		t.Errorf("cleared Never Taxi has %d points, want %d", got, 240+40+150)
+	}
 }
 
 // TestMentorBonus: each Points row a pupil is paid pays their mentors a quarter of it, rounded down

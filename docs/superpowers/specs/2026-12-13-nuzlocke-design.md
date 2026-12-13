@@ -46,15 +46,21 @@ battle reading of battle advice (`2026-12-12-battle-advice-design.md`).
 
 ## The patched game (nicknames)
 
-When a `nuzlocke` Pib's console boots, the ROM copy in memory is patched (files on disk untouched,
-nothing ROM-derived committed): addresses per game and revision (Ruby/Sapphire Rev 0/1/2, Emerald)
-from the pret disassemblies, chosen by the ROM's identity (`gen3.Identify`); unknown ROM → no patch
-and the fallback below.
+When a `nuzlocke` Pib's console boots (and the run is not cleared: rules end at the Hall of Fame),
+the brain patches the ROM copy it sends the console (`gen3.PatchNicknames`, from `cartOf`; files on
+disk untouched, SHA1 still the unpatched ROM's, so states stay valid; nothing ROM-derived committed:
+originals are checked by CRC-32, pointer symbols or all-0xFF). Addresses from the pret .sym files,
+checked on Emerald, Ruby 1.2 and Sapphire 1.2 only; any other revision → no patch, logged once per
+cartridge, and the fallback below.
 
-- After a catch: skip the yes/no and open the naming screen directly.
-- Gift Pokémon nickname prompts (script `ChangePokemonNickname` paths): the same.
-- Naming screen: title "Name your POKéMON!" (game charset); END refused while the name is empty or
-  equals the species' default name.
+- After a catch: `trygivecaughtmonnick` case 0 does what YES does (state 2, fade), so no yes/no;
+  the "Give a nickname to the captured X?" line still prints before the fade.
+- Gift prompts: every `msgbox <nickname text>, MSGBOX_YESNO` (Emerald 14 + Birch's starter, R/S
+  3 + Birch's) becomes `setvar VAR_RESULT, YES`: no question, straight to the naming screen.
+  Gifts with no prompt at all (R/S Castform) need the fallback.
+- Naming screen (every Pokémon one, Name Rater too): title "Name your POKéMON!" (a string in the
+  ROM's 0xFF tail at 0x08FFF800); END (A on OK) does nothing while the name is only spaces or
+  equals the species' name: a routine in the same free space replaces `sKeyboardKeyHandlers[OK]`.
 - Fallback (unknown ROM or a Pokémon found without a nickname): a required "Name your POKéMON" box
   beside the screen on /play; the brain writes the typed name (game charset, ≤ 10 chars) into the
   Pokémon's nickname field (outside the encrypted substructures, so no checksum change).

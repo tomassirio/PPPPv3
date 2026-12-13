@@ -316,8 +316,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			me, _ := auth.Current(ctx)
-			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, me.ID, me.Sprite)
-			cart.Nuzlocke = me.Mode == "nuzlocke" && run.ClearedAt == nil
+			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, me.ID, me.Sprite, me.Mode == "nuzlocke")
 			if err == nil { // the play socket opens: ground learns who this Pib's ghost is
 				groundSvc.Playing(me.ID, ground.Who{Handle: me.Handle, Side: string(run.Side), Game: cart.Game, Sprite: me.Sprite})
 			}
@@ -548,10 +547,10 @@ func meOf(ctx context.Context) pibs.Pib {
 	return p
 }
 
-// cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite;
-// and the run. SHA1 is computed from the unpatched ROM so save states stay valid across sprite
-// changes (PatchSprite only edits data tables, never code or memory layout).
-func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string) (fleet.Cart, runs.Run, error) {
+// cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite
+// and, with nicknames (a Never Taxi Pib) on a run not past the Hall of Fame, the Nuzlocke nickname patch and Cart.Nuzlocke; and the run. SHA1 is computed from the
+// unpatched ROM so save states stay valid across both (neither moves code or memory layout).
+func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string, nicknames bool) (fleet.Cart, runs.Run, error) {
 	run, err := rs.Current(ctx, pib)
 	if errors.Is(err, runs.ErrNoRun) {
 		return fleet.Cart{}, run, fleet.ErrNoCart
@@ -567,8 +566,19 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	if sprite != "" {
 		gen3.PatchSprite(rom, sprite)
 	}
-	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
+	nuzlocke := nicknames && run.ClearedAt == nil // the rules end at the Hall of Fame
+	if nuzlocke {
+		if err := gen3.PatchNicknames(rom); err != nil {
+			if _, seen := noNickPatch.LoadOrStore(run.CartridgeID, true); !seen {
+				slog.Warn("Nuzlocke nickname patch not applied: the brain's fallback names them", "cartridge", run.CartridgeID, "err", err)
+			}
+		}
+	}
+	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:]), Nuzlocke: nuzlocke}, run, nil
 }
+
+// noNickPatch: cartridges whose nickname patch failed, logged once each.
+var noNickPatch sync.Map
 
 func isAdmin(ctx context.Context) bool {
 	p, _ := auth.Current(ctx)

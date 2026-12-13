@@ -145,7 +145,7 @@ func TestPatchSpriteOnlyPlayerROMs(t *testing.T) {
 					i := info(raw, gfx)
 					own = append(own, [2]int{i + 2, i + 6}, [2]int{i + 0x1C, i + 0x20})
 				}
-				own = append(own, [2]int{freeSprites - romBase, ownEnd - romBase})
+				own = append(own, [2]int{freeSprites - romBase, ownEnd - romBase}, [2]int{int(r.namingIcon[0]) - romBase, int(r.namingIcon[0]) - romBase + 4})
 				if front >= 0 && r.Game == Emerald {
 					c, p := int(r.trainerCardPics-romBase), int(r.facilityClassPics-romBase)
 					own = append(own, [2]int{c + 4, c + 6}, [2]int{p + 0x4E, p + 0x50})
@@ -211,6 +211,36 @@ func TestPatchSpriteOnlyPlayerROMs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestNamingIconROMs: the naming screen's player icon calls GetRivalAvatarGraphicsIdByStateIdAndGender,
+// whose table's normal row is the rival's {100, 105}; PatchSprite points it at its twin,
+// GetPlayerAvatarGraphicsIdByStateIdAndGender (same code, the player's table: {0, 89}), for every sprite.
+func TestNamingIconROMs(t *testing.T) {
+	for name, raw := range testROMs(t) {
+		r, _ := Identify(raw)
+		site, rival, player := r.namingIcon[0], r.namingIcon[1], r.namingIcon[2]
+		at := func(rom []byte, a uint32, n int) []byte { return rom[a-romBase:][:n] }
+		if !bytes.Equal(at(raw, site, 4), thumbBL(site, rival)) {
+			t.Fatalf("%s: %#x is % x, not a BL to %#x", name, site, at(raw, site, 4), rival)
+		}
+		for fn, want := range map[uint32][2]byte{rival: {100, 105}, player: {0, 89}} {
+			if !bytes.Equal(at(raw, fn, 0x14), at(raw, rival, 0x14)) {
+				t.Fatalf("%s: %#x is not the rival function's twin", name, fn)
+			}
+			table := binary.LittleEndian.Uint32(at(raw, fn+0x14, 4))
+			if got := at(raw, table, 2); got[0] != want[0] || got[1] != want[1] {
+				t.Fatalf("%s: %#x's table starts % x, want % x", name, fn, got, want)
+			}
+		}
+		for _, id := range append([]string{""}, spriteIDs(r.Game)...) {
+			rom := bytes.Clone(raw)
+			PatchSprite(rom, id)
+			if !bytes.Equal(at(rom, site, 4), thumbBL(site, player)) {
+				t.Fatalf("%s %q: naming icon is % x", name, id, at(rom, site, 4))
+			}
+		}
 	}
 }
 

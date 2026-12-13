@@ -225,7 +225,8 @@ const (
 
 // PatchSprite patches rom in place so the player, and only the player, uses sprite id for:
 //  1. Overworld walking & running (gObjectEventGraphicsInfo_BrendanNormal & _MayNormal: their
-//     palette tags, and their pic tables repointed to copies in free space),
+//     palette tags, and their pic tables repointed to copies in free space), and the naming screen's
+//     player icon,
 //  2. The trainer front pic: Trainer Card, Birch's intro (boy/girl and "are you ready?") and the
 //     Hall of Fame; both genders show the sprite's pic. Emerald's PlayerGenderToFrontTrainerPicId
 //     is left alone: it also draws link opponents (PvPOpponentSpriteWrites),
@@ -279,6 +280,11 @@ func PatchSprite(rom []byte, id string) bool {
 		// Copy paletteTag (Emerald +0x02..+0x04; R/S paletteTag1+paletteTag2 +0x02..+0x06).
 		copy(rom[dstInfo+0x02:dstInfo+0x06], rom[srcInfo+0x02:srcInfo+0x06])
 		binary.LittleEndian.PutUint32(rom[dstInfo+0x1C:], slot.own)
+	}
+	// The naming screen's player icon asks for the rival's graphics id (same look, unpatched): ask for
+	// the player's instead. The rival's own callers (link players) keep theirs.
+	if n := r.namingIcon; n[0] != 0 {
+		patchCode(rom, []codeSite{{n[0], thumbBL(n[0], n[1]), thumbBL(n[0], n[2])}})
 	}
 	// 2. GBA Trainer Card front portrait.
 	if front := spec.front(r.Game); front >= 0 {
@@ -360,6 +366,12 @@ type codeSite struct {
 	orig, new []byte
 }
 
+// thumbBL is the Thumb BL at from that calls to.
+func thumbBL(from, to uint32) []byte {
+	off := (to - from - 4) >> 1
+	return []byte{byte(off >> 11), 0xF0 | byte(off>>19)&0x07, byte(off), 0xF8 | byte(off>>8)&0x07}
+}
+
 func patchCode(rom []byte, sites []codeSite) {
 	for _, s := range sites {
 		o := int(s.addr) - romBase
@@ -388,4 +400,22 @@ func PvPOpponentSpriteWrites(r ROM, foeSprite string) []Write {
 		{Addr: r.facilityClassPics + 0x3C, Data: []byte{malePic}},
 		{Addr: r.facilityClassPics + 0x3F, Data: []byte{femalePic}},
 	}
+}
+
+// ROMWrites is the writes that turn the live ROM old into new (same size): each run of differing
+// bytes, at its ROM address. A running game then reads new: a sprite change without a restart.
+func ROMWrites(old, new []byte) []Write {
+	var ws []Write
+	for i := 0; i < len(old) && i < len(new); i++ {
+		if old[i] == new[i] {
+			continue
+		}
+		j := i
+		for j < len(old) && j < len(new) && old[j] != new[j] {
+			j++
+		}
+		ws = append(ws, Write{Addr: romBase + uint32(i), Data: new[i:j]})
+		i = j
+	}
+	return ws
 }

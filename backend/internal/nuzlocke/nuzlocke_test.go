@@ -3,11 +3,7 @@ package nuzlocke
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
-	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +14,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
 )
 
-// TestService: what a report finds is stored, survives the run's memory, and a typed name is checked.
+// TestService: what a report finds is stored and survives the run's memory; the page's view.
 func TestService(t *testing.T) {
 	ctx := context.Background()
 	db := testkit.Postgres(t)
@@ -44,32 +40,6 @@ func TestService(t *testing.T) {
 	r, err := s.Report(ctx, run.ID, snap(0, []gen3.Mon{a, b}, nil, wild(288)), world, false)
 	if err != nil || len(r.Graves) != 1 || len(r.Areas) != 1 {
 		t.Fatalf("report: %+v %v", r, err)
-	}
-	// POST /api/v1/nuzlocke/name: only for a Never Taxi Pib whose run is not cleared.
-	post := func(mode string) int {
-		h := Handlers{S: s, Runs: rs, PibOf: func(context.Context) int64 { return p.ID }, ModeOf: func(context.Context) string { return mode }}
-		body := fmt.Sprintf(`{"key": {"personality": %d, "otid": %d}, "name": "Fuzz"}`, b.Personality, b.OTID)
-		w := httptest.NewRecorder()
-		h.Name(w, httptest.NewRequest("POST", "/api/v1/nuzlocke/name", strings.NewReader(body)))
-		return w.Code
-	}
-	if code := post("experienced"); code != http.StatusConflict {
-		t.Fatalf("name, not Never Taxi: %d", code)
-	}
-	// Names: only the Pokémon the report asked for, a name that fits, not the species'.
-	for name, want := range map[string]error{"": ErrBadName, "Way too long a name": ErrBadName, "wurmple": ErrSameName} {
-		if err := s.Name(run.ID, b.Key(), name); !errors.Is(err, want) {
-			t.Errorf("name %q: %v, want %v", name, err, want)
-		}
-	}
-	if err := s.Name(run.ID, gen3.Key{PID: 9}, "Pip"); !errors.Is(err, ErrNoMon) {
-		t.Errorf("name of nobody: %v", err)
-	}
-	if err := s.Name(run.ID, b.Key(), "Fuzz"); err != nil {
-		t.Fatal(err)
-	}
-	if last, _ := s.Last(run.ID); len(last.Unnamed) != 0 || len(last.Names) != 1 {
-		t.Fatalf("after the name: %+v", last)
 	}
 	// The memory goes (a restart): the dead and the area come back from Postgres.
 	s.Forget(run.ID)

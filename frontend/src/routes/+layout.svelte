@@ -26,7 +26,7 @@
 	let menu: HTMLDialogElement | undefined = $state();
 	handheld.openMenu = () => menu?.showModal();
 
-	brain.me().then((p) => ((pib = p), (me.mode = p?.mode)), () => (pib = null)); // 403 "coming soon": nobody, here
+	brain.me().then((p) => ((pib = p), (me.mode = p?.mode), (me.areaHints = p?.areaHints ?? true)), () => (pib = null)); // 403 "coming soon": nobody, here
 	// The launch gate: closed, and you are not an admin, every route is the Coming soon page. The brain
 	// refuses the rest anyway; unknown (brain down) counts as open.
 	let gate = $state<brain.Gate>();
@@ -107,14 +107,16 @@
 	});
 	// The war bar is map share (4d): Magma's fill from the left, Aqua's from the right, nobody's between.
 	const ms = $derived(turf ? mapShare(turf.share) : null);
-	const mainNav = [
+	// Nuzlocke: Never Taxi Pibs only, after the Hall of Fame too (history); a game over clears the mode.
+	const mainNav = $derived([
 		{ href: '/play', label: 'Play', d: icons.play },
+		...(me.mode === 'nuzlocke' ? [{ href: '/nuzlocke', label: 'Nuzlocke', d: icons.nuzlocke }] : []),
 		{ href: '/turf', label: 'Turf', d: icons.turf },
 		{ href: '/team', label: 'Team', d: icons.team },
 		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
 		{ href: '/hall', label: 'Hall', d: icons.hall },
 		{ href: '/dex', label: 'Dex', d: icons.dex }
-	];
+	]);
 	const utilNav = $derived([
 		{ href: '/settings', label: 'Settings', d: icons.settings },
 		{ href: '/alerts', label: 'Alerts', d: icons.bell },

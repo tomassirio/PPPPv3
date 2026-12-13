@@ -16,7 +16,6 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
-	"github.com/tomassirio/PPPPv3/backend/internal/worker"
 )
 
 // fakeRules is a rules over one Pib and run, the Nuzlocke service on a real database.
@@ -96,7 +95,7 @@ func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
 			return alerts.Alert{}, nil
 		},
 		world: func(context.Context, int64) (nuzlocke.World, bool) { return world, true },
-		write: func(_ int64, gone []gen3.Key, _ []worker.Named) (int, error) {
+		write: func(_ int64, gone []gen3.Key) (int, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			if f.notNow > 0 {
@@ -128,7 +127,7 @@ func TestNuzlockeHook(t *testing.T) {
 	s := gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{leafy}, Boxes: []gen3.Mon{boxed}}
 	hook(ctx, f.run.ID, s)
 	hook(ctx, f.run.ID, s) // nothing changed: no second panel
-	if len(f.sent) != 1 || !f.sent[0].(panel).On || len(f.sent[0].(panel).Unnamed) != 1 || f.sent[0].(panel).Status.Kind != "free" {
+	if len(f.sent) != 1 || !f.sent[0].(panel).On || f.sent[0].(panel).Status.Kind != "free" {
 		t.Fatalf("panel = %+v", f.sent)
 	}
 	f.notNow = 2

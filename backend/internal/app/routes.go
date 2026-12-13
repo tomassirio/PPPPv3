@@ -159,7 +159,6 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/mentor/gifts", h.mentor.Send)                   // {"gift": "rare-candy"} → 201 the view; 400 no such gift, 409 no pupil, sent already or none left this week
 	signedIn("DELETE /api/v1/mentor/mentors/{pib}", h.mentor.Drop)         // a Rookie drops a mentor → 204
 	signedIn("GET /api/v1/nuzlocke", h.nuzlocke.Get)                       // {run, status, unnamed, graves, far, areas, alive}: the current run, else the ended one; 404 never played
-	signedIn("POST /api/v1/nuzlocke/name", h.nuzlocke.Name)                // {"key": {"personality", "otid"}, "name": "Pip"} → 204; 400 a bad name, 409 not asked for
 	signedIn("GET /api/v1/trainers/{pib}/graveyard", h.nuzlocke.Graveyard) // the Pib's fainted Never Taxi Pokémon, latest first
 
 	// The site-wide live socket (out only: hello, here) and the character sprite sheets

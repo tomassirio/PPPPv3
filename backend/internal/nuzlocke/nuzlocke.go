@@ -8,10 +8,8 @@ package nuzlocke
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
-	"strings"
 	"sync"
 	"time"
 
@@ -21,24 +19,17 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 )
 
-var (
-	ErrBadName  = errors.New("a nickname is 1 to 10 letters, digits, spaces or . , ' ! ? - /")
-	ErrSameName = errors.New("give it a name of its own, not its species'")
-	ErrNoMon    = errors.New("that Pokémon does not need a name")
-)
-
 type Service struct {
 	db  *pgxpool.Pool
 	Now func() time.Time
 
-	mu    sync.Mutex
-	runs  map[int64]*State
-	last  map[int64]Result // each run's latest Step: what /play shows
-	names map[int64]World
+	mu   sync.Mutex
+	runs map[int64]*State
+	last map[int64]Result // each run's latest Step: what /play shows
 }
 
 func New(db *pgxpool.Pool) *Service {
-	return &Service{db: db, Now: time.Now, runs: map[int64]*State{}, last: map[int64]Result{}, names: map[int64]World{}}
+	return &Service{db: db, Now: time.Now, runs: map[int64]*State{}, last: map[int64]Result{}}
 }
 
 // state is the run's State, its stored rows loaded from Postgres on first use and again after a
@@ -114,11 +105,11 @@ func (s *Service) Report(ctx context.Context, run int64, snap gen3.Snapshot, w W
 	if res.Mons == nil { // a Held map's rentals: the run's own Pokémon are the last ones seen
 		res.Mons = s.last[run].Mons
 	}
-	s.last[run], s.names[run] = res, w
+	s.last[run] = res
 	return res, nil
 }
 
-// Last is the run's latest Result (the area status and the Pokémon without a name); ok false before
+// Last is the run's latest Result (the area status, the living Pokémon); ok false before
 // its first report since the brain started.
 func (s *Service) Last(run int64) (Result, bool) {
 	s.mu.Lock()
@@ -133,41 +124,6 @@ func (s *Service) Forget(run int64) {
 	defer s.mu.Unlock()
 	delete(s.runs, run)
 	delete(s.last, run)
-	delete(s.names, run)
-}
-
-// Name takes the nickname typed for Pokémon k of the run: it must be one of the latest report's
-// Pokémon without a name, the name must fit the game (gen3.EncodeName) and not be its species'.
-// The name is written into the game at each report until one shows it (app delivers it).
-// ponytail: typed names live in memory; a brain restart before the write asks for the name again.
-func (s *Service) Name(run int64, k gen3.Key, name string) error {
-	b, ok := gen3.EncodeName(name)
-	if !ok {
-		return ErrBadName
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, res := s.runs[run], s.last[run]
-	if st == nil {
-		return ErrNoMon
-	}
-	for i, u := range res.Unnamed {
-		if u.Key != k {
-			continue
-		}
-		if strings.EqualFold(strings.TrimSpace(name), u.Species) {
-			return ErrSameName
-		}
-		st.pending[k] = b
-		res.Unnamed = append(res.Unnamed[:i:i], res.Unnamed[i+1:]...)
-		if res.Names == nil {
-			res.Names = map[gen3.Key][]byte{}
-		}
-		res.Names[k] = b
-		s.last[run] = res
-		return nil
-	}
-	return ErrNoMon
 }
 
 // Areas is the run's areas with an encounter.

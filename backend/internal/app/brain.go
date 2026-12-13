@@ -256,7 +256,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	groundSvc.CooldownUntil = linkSvc.CooldownUntil
 	// Game clear and the Nuzlocke rules: each report of an active run.
 	nuzSvc, nuzWorld := nuzlocke.New(db), nuzlockeWorld(cartsSvc)
-	nuzHook, nuzDeliver := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
+	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
 		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
 		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID), whatNow(guideSvc, runsSvc.ByID, hub.Send),
@@ -327,7 +327,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf},
 		help:   help.Handlers{S: helpSvc, PibOf: pibOf},
 		mentor: mentor.Handlers{S: mentorSvc, PibOf: pibOf},
-		nuzlocke: nuzlocke.Handlers{S: nuzSvc, Runs: runsSvc, World: nuzWorld, PibOf: pibOf, ModeOf: func(ctx context.Context) string { return meOf(ctx).Mode }, OnName: func(pib, run int64) { go nuzDeliver(pib, run) },
+		nuzlocke: nuzlocke.Handlers{S: nuzSvc, Runs: runsSvc, World: nuzWorld, PibOf: pibOf,
 			Far: func(ctx context.Context, run int64) (nuzlocke.Far, error) {
 				p, err := feedSvc.Progress(ctx, run)
 				if err != nil {
@@ -570,10 +570,13 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	// ponytail: the patch is chosen when the console boots; a run cleared (or a mode changed) mid-session
 	// keeps it until the console restarts (park, crash, rollout). The rules themselves stop at once
 	// (the hook reads ClearedAt and the mode at each report); restart the console there if it matters.
+	// ponytail: the patch is the only thing that makes Pokémon wear a nickname. Unknown revisions get
+	// no patch, and R/S Castform and hatched eggs have no prompt to patch: those may keep their
+	// species' name. A brain-side check (and write) if players skip names that way.
 	if nicknames && run.ClearedAt == nil { // the rules end at the Hall of Fame
 		if err := gen3.PatchNicknames(rom); err != nil {
 			if _, seen := noNickPatch.LoadOrStore(run.CartridgeID, true); !seen {
-				slog.Warn("Nuzlocke nickname patch not applied: the brain's fallback names them", "cartridge", run.CartridgeID, "err", err)
+				slog.Warn("Nuzlocke nickname patch not applied: nicknames are not enforced", "cartridge", run.CartridgeID, "err", err)
 			}
 		}
 	}

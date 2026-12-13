@@ -16,7 +16,6 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
-	"github.com/tomassirio/PPPPv3/backend/internal/worker"
 )
 
 // rules is what the Nuzlocke hook needs from the other modules; brain.go fills it, tests fake it.
@@ -28,32 +27,32 @@ type rules struct {
 	setMode  func(ctx context.Context, pib int64, mode string) (pibs.Pib, error)
 	alert    func(ctx context.Context, pib int64, kind alerts.Kind, text, ref string) (alerts.Alert, error)
 	world    func(ctx context.Context, cart int64) (nuzlocke.World, bool)
-	write    func(pib int64, gone []gen3.Key, names []worker.Named) (int, error) // fleet.Nuzlocke
-	endGame  func(pib int64) error                                               // fleet.End: the console of an ended run goes
-	toast    func(pib int64, text string)                                        // on the game screen (fleet.Notify)
-	send     func(pib int64, v any)                                              // the live socket
-	invaded  func(pib int64) bool                                                // link.Battling: an invasion or live PvP battle is on
+	write    func(pib int64, gone []gen3.Key) (int, error) // fleet.Nuzlocke
+	endGame  func(pib int64) error                         // fleet.End: the console of an ended run goes
+	toast    func(pib int64, text string)                  // on the game screen (fleet.Notify)
+	send     func(pib int64, v any)                        // the live socket
+	invaded  func(pib int64) bool                          // link.Battling: an invasion or live PvP battle is on
 	svc      *nuzlocke.Service
 	retry    time.Duration // between tries of a write while the player is not free; 3 s
 	attempts int           // tries per delivery; 10
 }
 
 // panel is the live message for /play's Nuzlocke panel: {"t": "nuzlocke", "on": true, "status":
-// {...}, "unnamed": [...], "died": true when the Graveyard grew}; {"t": "nuzlocke", "on": false} takes
-// it down (the game was cleared, the mode changed).
+// {...}, "died": true when the Graveyard grew}; {"t": "nuzlocke", "on": false} takes it down (the game
+// was cleared, the mode changed).
 type panel struct {
-	T       string             `json:"t"`
-	On      bool               `json:"on"`
-	Status  nuzlocke.Status    `json:"status"`
-	Unnamed []nuzlocke.Unnamed `json:"unnamed"`
-	Died    bool               `json:"died,omitempty"`
+	T      string          `json:"t"`
+	On     bool            `json:"on"`
+	Status nuzlocke.Status `json:"status"`
+	Died   bool            `json:"died,omitempty"`
 }
 
 // nuzlockeHook is the recorder's hook for the game clear and the Nuzlocke rules. On every report:
 // a run that just entered the Hall of Fame is cleared once (its mode kept for the rates; a Rookie
 // becomes Experienced, a Never Taxi run's rules stop), and a Never Taxi run not cleared gets the
 // rules (nuzlocke.Step): toasts on the game screen, the panel on /play when it changed, the game's
-// writes delivered (deliver), and on game over the run ends. Only the recorder goroutine calls it.
+// writes delivered (deliver; tests call it to wait for one), and on game over the run ends. Only
+// the recorder goroutine calls it.
 func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), deliver func(pib, run int64)) {
 	var mu sync.Mutex
 	busy := map[int64]bool{}
@@ -75,14 +74,10 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 				return
 			}
 			res, ok := x.svc.Last(run)
-			if !ok || res.Over || len(res.Remove) == 0 && !res.Refill && len(res.Names) == 0 {
+			if !ok || res.Over || len(res.Remove) == 0 && !res.Refill {
 				return
 			}
-			var names []worker.Named
-			for k, b := range res.Names {
-				names = append(names, worker.Named{Key: k, Name: b})
-			}
-			moved, err := x.write(pib, res.Remove, names)
+			moved, err := x.write(pib, res.Remove)
 			switch {
 			case err == nil:
 				if moved > 0 {
@@ -154,16 +149,13 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 			delete(last, r.PibID)
 			return
 		}
-		pn := panel{T: "nuzlocke", On: true, Status: res.Status, Unnamed: res.Unnamed, Died: len(res.Graves) > 0}
-		if pn.Unnamed == nil {
-			pn.Unnamed = []nuzlocke.Unnamed{}
-		}
+		pn := panel{T: "nuzlocke", On: true, Status: res.Status, Died: len(res.Graves) > 0}
 		if l, up := last[r.PibID]; !up || pn.Died || !reflect.DeepEqual(l, pn) {
 			x.send(r.PibID, pn)
 			pn.Died = false
 			last[r.PibID] = pn
 		}
-		if len(res.Remove) > 0 || res.Refill || len(res.Names) > 0 {
+		if len(res.Remove) > 0 || res.Refill {
 			go deliver(r.PibID, run)
 		}
 	}

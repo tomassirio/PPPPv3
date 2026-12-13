@@ -14,7 +14,7 @@ import (
 // three Mews into the PC through gen3.BoxMon and then, on the real game, checks the Nuzlocke writes
 // read back after the game ran on: gen3.Tidy moves them up into the empty party (the party wipe
 // rule) with the stats the game's CalculateMonStats gives (Mew's base stats are all 100, so the
-// formula is checked against the IVs read back), gen3.Nickname renames one, and gen3.Tidy takes one
+// formula is checked against the IVs read back), and gen3.Tidy takes one
 // out of the party (the rest shift up) and one out of the boxes. The overworld keeps running.
 func TestNuzlockeWrites(t *testing.T) {
 	le := binary.LittleEndian
@@ -121,18 +121,6 @@ func TestNuzlockeWrites(t *testing.T) {
 				}
 			}
 
-			// A nickname: outside the checksum, so the Pokémon stays good.
-			nick, _ := gen3.EncodeName("Pip")
-			ws, err = gen3.Nickname(g, read, s.Party[1].Key(), nick)
-			if err != nil {
-				t.Fatal(err)
-			}
-			poke(ws)
-			s, _ = gen3.Read(g, read)
-			if len(s.Party) != 4 || s.Party[1].Nick != "Pip" || s.Party[1].Species != 151 {
-				t.Fatalf("after the nickname: %+v", s.Party)
-			}
-
 			// A death in the party: the rest shift up. Then one put back into the boxes, and taken out there.
 			second := s.Party[1].Key()
 			ws, moved, err = gen3.Tidy(rom, read, []gen3.Key{s.Party[0].Key()})
@@ -141,7 +129,7 @@ func TestNuzlockeWrites(t *testing.T) {
 			}
 			poke(ws)
 			s, _ = gen3.Read(g, read)
-			if len(s.Party) != 3 || s.Party[0].Key() != second || s.Party[0].Nick != "Pip" {
+			if len(s.Party) != 3 || s.Party[0].Key() != second {
 				t.Fatalf("after the party removal: %+v", s.Party)
 			}
 			ws, err = gen3.BoxMon(rom, read, 151, 5)

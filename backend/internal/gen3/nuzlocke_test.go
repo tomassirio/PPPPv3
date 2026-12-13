@@ -103,54 +103,6 @@ func TestTidy(t *testing.T) {
 	}
 }
 
-func TestNickname(t *testing.T) {
-	for _, g := range []Game{Ruby, Emerald} {
-		m, _, _ := game(g)
-		nick, ok := EncodeName("Sir Pip")
-		if !ok {
-			t.Fatal("Sir Pip not encoded")
-		}
-		for _, k := range []Key{{0x12345678, 0xCAFEBABE}, {0x55, 0x99}} { // the party's Treecko, the box's Mewtwo
-			ws, err := Nickname(g, m.read, k, nick)
-			if err != nil {
-				t.Fatalf("%s %v: %v", g, k, err)
-			}
-			apply(m, ws)
-		}
-		s, _ := Read(g, m.read)
-		if s.Party[0].Nick != "Sir Pip" || s.Boxes[2].Nick != "Sir Pip" || s.Party[0].Species != 277 {
-			t.Fatalf("%s nicknames %q %q (checksum kept: %d)", g, s.Party[0].Nick, s.Boxes[2].Nick, s.Party[0].Species)
-		}
-		if _, err := Nickname(g, m.read, Key{1, 2}, nick); !errors.Is(err, ErrNoMon) {
-			t.Fatalf("%s unknown: %v", g, err)
-		}
-	}
-}
-
-func TestEncodeName(t *testing.T) {
-	b, ok := EncodeName("Mr. Pip-2")
-	want := []byte{0xC7, 0xE6, 0xAD, 0x00, 0xCA, 0xDD, 0xE4, 0xAE, 0xA3, 0xFF}
-	if !ok || !bytes.Equal(b, want) {
-		t.Fatalf("Mr. Pip-2 = % x %v", b, ok)
-	}
-	if name(b) != "Mr. Pip-2" {
-		t.Fatalf("decoded %q", name(b))
-	}
-	for _, bad := range []string{"", "   ", "ElevenChars", "Pip😀"} {
-		if _, ok := EncodeName(bad); ok {
-			t.Errorf("%q encoded", bad)
-		}
-	}
-}
-
-func TestFamily(t *testing.T) {
-	for dex, want := range map[uint16]uint16{26: 172, 184: 298, 268: 265, 266: 265, 202: 360, 384: 384, 6: 4, 0: 0, 400: 0} {
-		if got := Family(dex); got != want {
-			t.Errorf("Family(%d) = %d, want %d", dex, got, want)
-		}
-	}
-}
-
 // TestAreasROMs reads the map sections from every ROM in $PPPP_TEST_ROMS: Petalburg City and Route
 // 104 (group 0), Petalburg Woods (the dungeons' group 24, map 11 in both families).
 func TestAreasROMs(t *testing.T) {

@@ -38,7 +38,6 @@ type AdminAsk struct {
 	Species      uint16                    // mon: National Dex number
 	Level        uint8                     // mon
 	Gone         []gen3.Key                // nuzlocke
-	Names        []Named                   // nuzlocke
 	Invasion     *InvasionSpec             // invade
 	PvPPlayers   []gen3.LinkPlayerIdentity // pvp
 	PvPSlot      uint16                    // pvp: 0 = invader/master, 1 = target/slave
@@ -72,7 +71,7 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 	case "party":
 		data, err = f.LiveParty(pib)
 	case "nuzlocke":
-		data, err = f.Nuzlocke(pib, a.Gone, a.Names)
+		data, err = f.Nuzlocke(pib, a.Gone)
 	case "invade":
 		if a.Invasion == nil {
 			err = fmt.Errorf("missing invasion spec")

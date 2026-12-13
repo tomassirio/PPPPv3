@@ -1,4 +1,5 @@
-import type { AreaStatus, Mode, Run } from './api.ts';
+import type { AreaRow, AreaStatus, Mode, Run } from './api.ts';
+import { zoneIds } from './hoenn.ts';
 
 // Never Taxi (Nuzlocke) words for /play, the Graveyard and the Game over screen, and the rates after
 // the game clear. The brain enforces the rules; this only says them.
@@ -19,19 +20,6 @@ export function areaLine(s: AreaStatus): string {
 		case 'dupe':
 			return `You already have ${s.species}'s family: this one doesn't count`;
 	}
-	return '';
-}
-
-// The characters the naming screen offers (gen3.EncodeName on the brain).
-const allowed = /^[A-Za-z0-9 .,'!?\-/♂♀]+$/;
-
-/** Why a typed nickname is refused; '' when it is fine. */
-export function nameError(name: string, species: string): string {
-	const n = name.trim();
-	if (!n) return 'Type a name.';
-	if ([...n].length > 10) return 'Ten characters at most.';
-	if (!allowed.test(n)) return "Letters, digits, spaces and . , ' ! ? - / only.";
-	if (n.toLowerCase() === species.toLowerCase()) return 'Give it a name of its own.';
 	return '';
 }
 
@@ -58,4 +46,51 @@ export function championLine(run: Pick<Run, 'clearedAt' | 'clearedMode'> | null 
 	const r = ratesOf('', run.clearedMode ?? 'experienced');
 	const rates = `Turf ×${r.turf} · Points ×${r.points}`;
 	return run.clearedMode === 'nuzlocke' ? `Champion: Nuzlocke rules are over. ${rates}` : `Champion: ${rates}`;
+}
+
+/** What the run did in an area: caught (alive or not known dead), dead (caught, then fainted), away (the encounter got away), open (not met yet). */
+export function areaState(r: AreaRow): 'caught' | 'dead' | 'away' | 'open' {
+	if (!r.species) return 'open';
+	if (!r.caught) return 'away';
+	return r.dead ? 'dead' : 'caught';
+}
+
+/** An area's line on the Nuzlocke page. */
+export function areaWords(r: AreaRow): string {
+	switch (areaState(r)) {
+		case 'open':
+			return 'Not met yet';
+		case 'away':
+			return `${r.speciesName} got away`;
+	}
+	return `Caught ${r.speciesName}${r.nickname ? ` · ${r.nickname}${r.dead ? ' fainted' : ''}` : r.dead ? ' · fainted' : ''}`;
+}
+
+/** The turf zone (hoenn.ts) an area is drawn as on the grid: towns and routes; undefined for caves and the like. */
+export function areaZone(name: string): string | undefined {
+	const id = name
+		.replace(/ (Town|City)$/, '')
+		.toLowerCase()
+		.replace(/ /g, '-');
+	return zoneIds.includes(id) ? id : undefined;
+}
+
+/** The rows, twin names ("Underwater") told apart by the town or route whose box they share. */
+export function areaNames(rows: AreaRow[]): AreaRow[] {
+	const twice = new Set(rows.filter((r, i) => rows.findIndex((o) => o.name === r.name) !== i).map((r) => r.name));
+	return rows.map((r) => {
+		if (!twice.has(r.name)) return r;
+		const under = rows.find((o) => o !== r && areaZone(o.name) && o.x === r.x && o.y === r.y && o.w === r.w && o.h === r.h);
+		return under ? { ...r, name: `${r.name} (${under.name})` } : r;
+	});
+}
+
+/** Areas off the grid (caves, woods, the sea floor) as pins at their box's middle, in cells; those sharing a box side by side. */
+export function pins(rows: AreaRow[]): { row: AreaRow; x: number; y: number }[] {
+	const off = rows.filter((r) => !areaZone(r.name) && r.w > 0);
+	return off.map((r) => {
+		const same = off.filter((o) => o.x === r.x && o.y === r.y && o.w === r.w && o.h === r.h);
+		const i = same.indexOf(r);
+		return { row: r, x: Math.round((r.x + r.w / 2 + (i - (same.length - 1) / 2) * 0.6) * 100) / 100, y: r.y + r.h / 2 };
+	});
 }

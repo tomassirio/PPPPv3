@@ -24,6 +24,8 @@ export type Pib = {
 	mode: Mode | '';
 	/** Battle advice for a Rookie; on by default. */
 	advice: boolean;
+	/** Never Taxi: the area line beside the screen on /play; on by default. */
+	areaHints: boolean;
 };
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; picture?: string; createdAt: string };
@@ -47,19 +49,37 @@ export type Run = {
 export type MonKey = { personality: number; otid: number };
 /** The area the player is in (/play's Nuzlocke panel). */
 export type AreaStatus = { area?: string; kind: '' | 'free' | 'encounter' | 'used' | 'shiny' | 'static' | 'dupe'; species?: string };
-export type Unnamed = { key: MonKey; species: string; level: number };
 /** A fainted Never Taxi Pokémon. */
 export type Grave = { key: MonKey; cause: 'fainted'; nickname: string; species: number; speciesName: string; level: number; area: string; at: string };
-/** GET /api/v1/nuzlocke: the run (endedAt on a game over), the panel, the Graveyard, how far an ended run got. */
+/** An area with wild Pokémon (a region map section, its box on hoenn.ts' grid) and its encounter: species 0 not met yet. */
+export type AreaRow = {
+	id: number;
+	name: string;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	species?: number;
+	speciesName?: string;
+	caught?: boolean;
+	/** The caught one's nickname, when known; dead: it fainted. */
+	nickname?: string;
+	dead?: boolean;
+	/** Shinies caught here (the shiny clause: free). */
+	shinies?: { species: number; speciesName: string; nickname: string }[];
+};
+/** GET /api/v1/nuzlocke: the run (endedAt on a game over), the panel, the Graveyard, how far an ended run got, every area, who is alive where. */
 export type NuzlockeView = {
 	run: Run;
 	status: AreaStatus;
-	unnamed: Unnamed[];
 	graves: Grave[];
 	far?: { badges: number; dexOwned: number; playSeconds: number };
+	areas: AreaRow[];
+	/** Known after a report since the brain started. */
+	alive?: { party: number; pc: number; daycare: number };
 };
 /** The live "nuzlocke" message: the panel, or on false take it down. died: the Graveyard grew. */
-export type NuzlockePanel = { t: 'nuzlocke'; on: boolean; status: AreaStatus; unnamed: Unnamed[]; died?: boolean };
+export type NuzlockePanel = { t: 'nuzlocke'; on: boolean; status: AreaStatus; died?: boolean };
 /** One active run's name tone (GET /api/v1/tones, and the live "tone" message when a run starts). */
 export type Tone = { pib: number; handle: string; name: string; side: Side; tone: number };
 export type SideState = { strength: number; open: boolean };
@@ -463,7 +483,6 @@ export const endedRun = () => api<Run | null>('GET', '/api/v1/run/ended', undefi
 /** After a game over: a new run, same game and side, a fresh save. */
 export const startOver = () => api<Run>('POST', '/api/v1/run/again');
 export const nuzlocke = () => api<NuzlockeView | null>('GET', '/api/v1/nuzlocke', undefined, [404]);
-export const nameMon = (key: MonKey, name: string) => api<void>('POST', '/api/v1/nuzlocke/name', { key, name });
 export const graveyard = (pib: number) => api<Grave[]>('GET', `/api/v1/trainers/${pib}/graveyard`);
 
 export const tones = () => api<Tone[]>('GET', '/api/v1/tones');
@@ -531,6 +550,8 @@ export const setHandle = (handle: string) => api<Pib>('PUT', '/api/v1/me/handle'
 export const setSprite = (sprite: string) => api<Pib>('PUT', '/api/v1/me/sprite', { sprite });
 export const setMode = (mode: Mode) => api<Pib>('PUT', '/api/v1/me/mode', { mode });
 export const setAdvice = (on: boolean) => api<Pib>('PUT', '/api/v1/me/advice', { on });
+/** Never Taxi: show or hide the area line on /play. */
+export const setAreaHints = (on: boolean) => api<Pib>('PUT', '/api/v1/me/area-hints', { on });
 export const mutePib = (pib: number, length: '10m' | '1h' | '24h' | '0') => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mute`, { for: length });
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
 export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>

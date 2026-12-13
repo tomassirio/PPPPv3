@@ -64,7 +64,7 @@ func (c *console) give(build build) error {
 		}
 		ws, werr := build(r, c)
 		if werr != nil {
-			if errors.Is(werr, ErrPCFull) || errors.Is(werr, ErrBoxesFull) || errors.Is(werr, gen3.ErrNoMon) || errors.Is(werr, gen3.ErrNoLiving) {
+			if errors.Is(werr, ErrPCFull) || errors.Is(werr, ErrBoxesFull) || errors.Is(werr, gen3.ErrNoLiving) {
 				err = werr
 			}
 			return
@@ -80,25 +80,11 @@ func (c *console) give(build build) error {
 	return err
 }
 
-// Named is a nickname for the Pokémon Key, in the games' character set (gen3.EncodeName).
-type Named struct {
-	Key  gen3.Key
-	Name []byte
-}
-
 // Nuzlocke does the Nuzlocke rules' writes in the Pib's running console, while the player stands free
-// on the overworld: each name (gen3.Nickname; a Pokémon gone already is skipped), then every Pokémon
-// in gone out of the party and the boxes and an empty party refilled from the boxes (gen3.Tidy).
+// on the overworld: every Pokémon in gone out of the party and the boxes and an empty party refilled
+// from the boxes (gen3.Tidy).
 // moved is how many came up from the boxes. ErrNotRunning or ErrNotNow otherwise.
-func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key, names []Named) (moved int, err error) {
-	for _, n := range names {
-		err := f.give(pib, func(r gen3.ROM, c *console) ([]gen3.Write, error) {
-			return gen3.Nickname(r.Game, c.peek, n.Key, n.Name)
-		})
-		if err != nil && !errors.Is(err, gen3.ErrNoMon) {
-			return 0, err
-		}
-	}
+func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key) (moved int, err error) {
 	err = f.give(pib, func(_ gen3.ROM, c *console) ([]gen3.Write, error) {
 		ws, n, err := gen3.Tidy(c.cart.ROM, c.peek, gone)
 		moved = n

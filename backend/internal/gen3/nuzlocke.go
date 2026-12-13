@@ -10,11 +10,8 @@ import (
 )
 
 // Writes for the Nuzlocke rules (Never Taxi): Pokémon out of the party and the PC boxes, living ones
-// from the boxes up into an empty party, and a nickname. Like PCItems and BoxMon they are built from
+// from the boxes up into an empty party. Like PCItems and BoxMon they are built from
 // a read and applied between two frames while the player is free on the overworld.
-
-// ErrNoMon: no Pokémon with that key in the party or the boxes.
-var ErrNoMon = errors.New("no such Pokémon")
 
 // ErrNoLiving: Tidy would leave the party with no living Pokémon (the game cannot run on one).
 var ErrNoLiving = errors.New("no living Pokémon left for the party")
@@ -26,7 +23,6 @@ const (
 	mailCount = 16   // MAIL_COUNT: SaveBlock1 mail[], 0x24 bytes each (R/S 0x2B4C, Emerald 0x2BE0)
 	mailLen   = 0x24 // struct Mail
 	shedinja  = 303  // internal species: max HP 1
-	nickBytes = nameLen
 )
 
 // party is where the live party is: gPlayerPartyCount and gPlayerParty (gen3.go).
@@ -214,69 +210,6 @@ func partyMon(r ROM, rom, b []byte) ([]byte, bool) {
 			v = v * 90 / 100
 		}
 		le.PutUint16(out[0x58+2*s:], uint16(v))
-	}
-	return out, true
-}
-
-// Nickname is the write that renames the Pokémon k in the party or the boxes: nick, from
-// EncodeName, into its 10 nickname bytes. They are outside the encrypted substructures, so the
-// checksum stays. ErrNoMon when no Pokémon has that key, ErrNoGame as BoxMon.
-func Nickname(g Game, read func(addr, n uint32) []byte, k Key, nick []byte) ([]Write, error) {
-	le := binary.LittleEndian
-	countAt, partyAt := party(g)
-	storage, ok := storageAt(g, read)
-	if !ok {
-		return nil, ErrNoGame
-	}
-	c, p := read(countAt, 1), read(partyAt, partyLen*partyMax)
-	if len(c) != 1 || c[0] > partyMax || len(p) != partyLen*partyMax {
-		return nil, ErrNoGame
-	}
-	for i := range int(c[0]) {
-		if e := p[partyLen*i:]; (Key{le.Uint32(e), le.Uint32(e[4:])}) == k {
-			return []Write{{partyAt + uint32(partyLen*i) + 8, nick}}, nil
-		}
-	}
-	boxes := read(storage, boxesLen)
-	if len(boxes) != boxesLen {
-		return nil, ErrNoGame
-	}
-	for i := 0; i < boxesLen; i += boxMonLen {
-		b := boxes[i:]
-		if (Key{le.Uint32(b), le.Uint32(b[4:])}) == k && !bytes.Equal(b[:boxMonLen], make([]byte, boxMonLen)) {
-			return []Write{{storage + uint32(i) + 8, nick}}, nil
-		}
-	}
-	return nil, ErrNoMon
-}
-
-// nameEncode is what a typed nickname may hold, in the games' character set (pret charmap.txt).
-var nameEncode = func() map[rune]byte {
-	m := map[rune]byte{' ': 0x00, '!': 0xAB, '?': 0xAC, '.': 0xAD, '-': 0xAE, '\'': 0xB4, '♂': 0xB5, '♀': 0xB6, ',': 0xB8, '/': 0xBA}
-	for i := range 10 {
-		m['0'+rune(i)] = 0xA1 + byte(i)
-	}
-	for i := range 26 {
-		m['A'+rune(i)], m['a'+rune(i)] = 0xBB+byte(i), 0xD5+byte(i)
-	}
-	return m
-}()
-
-// EncodeName is a nickname in the games' character set, 10 bytes padded with 0xFF; ok is false for
-// an empty name, one over 10 characters or one with a character the naming screen does not offer.
-func EncodeName(s string) ([]byte, bool) {
-	s = strings.TrimSpace(s)
-	r := []rune(s)
-	if len(r) == 0 || len(r) > nickBytes {
-		return nil, false
-	}
-	out := bytes.Repeat([]byte{0xFF}, nickBytes)
-	for i, c := range r {
-		b, ok := nameEncode[c]
-		if !ok {
-			return nil, false
-		}
-		out[i] = b
 	}
 	return out, true
 }

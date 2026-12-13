@@ -196,24 +196,6 @@ func TestDeath(t *testing.T) {
 	}
 }
 
-func TestUnnamed(t *testing.T) {
-	st := NewState()
-	a, b := mon(1, 277, 16), mon(2, 265, 16)
-	b.Nick = "Fuzz"
-	r := Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false)
-	if len(r.Unnamed) != 1 || r.Unnamed[0] != (Unnamed{a.Key(), "Treecko", 5}) {
-		t.Fatalf("unnamed: %+v", r.Unnamed)
-	}
-	st.pending[a.Key()] = []byte{1}
-	if r = Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false); len(r.Unnamed) != 0 || len(r.Names) != 1 {
-		t.Fatalf("typed: %+v", r)
-	}
-	a.Nick = "Leafy"
-	if r = Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false); len(r.Names) != 0 || len(st.pending) != 0 {
-		t.Fatalf("written: %+v", r)
-	}
-}
-
 // TestNotReal: faints in an invasion or live PvP battle, or in a Battle Tent or Frontier challenge,
 // are never deaths, and the Pokémon seen fainted then are spared until they have HP again.
 func TestNotReal(t *testing.T) {
@@ -252,7 +234,7 @@ func TestNotReal(t *testing.T) {
 	rental.HP = 0
 	s := snap(n, []gen3.Mon{rental}, nil, tb)
 	s.MapGroup = g
-	if r := Step(st, s, w, t0, false); len(r.Graves) != 0 || r.Over || len(r.Unnamed) != 0 || len(r.Remove) != 0 || r.Refill {
+	if r := Step(st, s, w, t0, false); len(r.Graves) != 0 || r.Over || len(r.Remove) != 0 || r.Refill {
 		t.Fatalf("tent: %+v", r)
 	}
 	if r := Step(st, snap(0, []gen3.Mon{b}, nil, gen3.Battle{}), w, t0.Add(time.Minute), false); len(r.Graves) != 0 || r.Over {
@@ -271,17 +253,6 @@ func tent(t *testing.T) (int8, int8) {
 	}
 	t.Fatal("no Slateport Battle Tent")
 	return 0, 0
-}
-
-// TestPendingGone: a typed name whose Pokémon left (released, traded) is dropped.
-func TestPendingGone(t *testing.T) {
-	st := NewState()
-	a, b := mon(1, 277, 16), mon(2, 265, 16)
-	Step(st, snap(0, []gen3.Mon{a, b}, nil, gen3.Battle{}), world, t0, false)
-	st.pending[b.Key()] = []byte{1}
-	if r := Step(st, snap(0, []gen3.Mon{a}, nil, gen3.Battle{}), world, t0, false); len(r.Names) != 0 || len(st.pending) != 0 {
-		t.Fatalf("pending for a Pokémon gone: %+v %v", r.Names, st.pending)
-	}
 }
 
 // TestMons: a report's living Pokémon, where they are, and the shinies the player caught.

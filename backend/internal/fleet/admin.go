@@ -193,10 +193,10 @@ func (f *Fleet) GiftMon(pib int64, dex uint16, level uint8) error {
 }
 
 // Nuzlocke does the Nuzlocke rules' writes in the Pib's console on its worker (worker.Fleet.Nuzlocke):
-// names, removals, the party refill; moved is how many came up from the boxes. ErrNotRunning when it
+// removals, the party refill; moved is how many came up from the boxes. ErrNotRunning when it
 // is not placed, ErrNotNow from the worker. It waits for the worker's answer: never call it on a
 // link's read loop.
-func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key, names []worker.Named) (int, error) {
+func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key) (int, error) {
 	f.mu.Lock()
 	c := f.consoles[pib]
 	f.mu.Unlock()
@@ -204,6 +204,6 @@ func (f *Fleet) Nuzlocke(pib int64, gone []gen3.Key, names []worker.Named) (int,
 		return 0, ErrNotRunning
 	}
 	var moved int
-	err := c.l.ask(pib, worker.AdminAsk{Op: "nuzlocke", Gone: gone, Names: names}, &moved)
+	err := c.l.ask(pib, worker.AdminAsk{Op: "nuzlocke", Gone: gone}, &moved)
 	return moved, err
 }

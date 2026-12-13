@@ -3,7 +3,6 @@ package nuzlocke
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -34,13 +33,6 @@ type Status struct {
 	Area    string `json:"area,omitempty"`
 	Kind    string `json:"kind"`              // free, encounter (this battle is it), used, shiny, static, dupe; "" for no area
 	Species string `json:"species,omitempty"` // used: the area's encounter; dupe: the foe
-}
-
-// Unnamed is a Pokémon still wearing its species' name: the nickname box asks for one.
-type Unnamed struct {
-	Key     gen3.Key `json:"key"`
-	Species string   `json:"species"`
-	Level   uint8    `json:"level"`
 }
 
 // Mon is a living Pokémon of a report, for the Nuzlocke page: where it is (party, pc, daycare), the
@@ -80,29 +72,26 @@ type State struct {
 		dex  uint16
 		free bool // shiny or static: catching it uses nothing
 	}
-	wasLink   bool                // the last report was in a link battle
-	linkUntil time.Time           // the link battle's faints are not deaths until then
-	spared    map[gen3.Key]bool   // fainted in a battle that is not real (link, invasion, a challenge): not dead until seen with HP again
-	pending   map[gen3.Key][]byte // nicknames typed on /play, written until a report shows them
+	wasLink   bool              // the last report was in a link battle
+	linkUntil time.Time         // the link battle's faints are not deaths until then
+	spared    map[gen3.Key]bool // fainted in a battle that is not real (link, invasion, a challenge): not dead until seen with HP again
 }
 
 // NewState is an empty State.
 func NewState() *State {
-	return &State{Areas: map[uint8]Area{}, Gone: map[gen3.Key]Grave{}, spared: map[gen3.Key]bool{}, pending: map[gen3.Key][]byte{}}
+	return &State{Areas: map[uint8]Area{}, Gone: map[gen3.Key]Grave{}, spared: map[gen3.Key]bool{}}
 }
 
 // Result is what one report changed and what the game needs done.
 type Result struct {
-	Areas   []Area     // new or changed rows
-	Graves  []Grave    // new rows
-	Toasts  []string   // for the player
-	Remove  []gen3.Key // gone Pokémon still in the party or the boxes
-	Refill  bool       // no living Pokémon in the party, some in the boxes
-	Names   map[gen3.Key][]byte
-	Over    bool // no living Pokémon left, after at least one death
-	Status  Status
-	Unnamed []Unnamed
-	Mons    []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
+	Areas  []Area     // new or changed rows
+	Graves []Grave    // new rows
+	Toasts []string   // for the player
+	Remove []gen3.Key // gone Pokémon still in the party or the boxes
+	Refill bool       // no living Pokémon in the party, some in the boxes
+	Over   bool       // no living Pokémon left, after at least one death
+	Status Status
+	Mons   []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
 }
 
 // linkFor is how long after a link battle a fainted Pokémon is not taken for dead: the game gives
@@ -112,7 +101,7 @@ const linkFor = 30 * time.Second
 
 // Step applies the rules to one report of the run: deaths, the area's first encounter (dupe and
 // shiny clauses), new catches judged (illegal ones released), what to take out of the game, the
-// party wipe, game over, and the area status and the Pokémon without a nickname.
+// party wipe, game over, the area status and the living Pokémon.
 //
 // Gifts and statics are exempt from the area rule: a new Pokémon counts as a catch only when the
 // last wild battle the brain saw was against its species; then eggs, hatched ones (met level 0),
@@ -231,12 +220,10 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		return res
 	}
 
-	// What the game must lose, the party wipe, game over, the Pokémon without a nickname.
+	// What the game must lose, the party wipe, game over, the living Pokémon.
 	partyLiving, boxLiving, dead := 0, 0, false
-	present := map[gen3.Key]bool{}
 	res.Mons = []Mon{}
 	for i, m := range all {
-		present[m.Key()] = true
 		if _, gone := st.Gone[m.Key()]; gone {
 			res.Remove = append(res.Remove, m.Key())
 			continue
@@ -252,18 +239,6 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 			boxLiving++
 		}
 		res.Mons = append(res.Mons, living(m, where, snap.TrainerID))
-		if n := w.name(m.Species); n != "" && strings.EqualFold(m.Nick, n) {
-			if _, typed := st.pending[m.Key()]; !typed {
-				res.Unnamed = append(res.Unnamed, Unnamed{m.Key(), n, m.Level})
-			}
-		} else {
-			delete(st.pending, m.Key()) // the game shows its name now
-		}
-	}
-	for k := range st.pending {
-		if !present[k] { // released, traded, deposited at the Day Care: nothing to name
-			delete(st.pending, k)
-		}
 	}
 	daycare := 0
 	for _, m := range snap.Daycare {
@@ -277,12 +252,6 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 	}
 	res.Refill = partyLiving == 0 && boxLiving > 0
 	res.Over = dead && partyLiving+boxLiving+daycare == 0
-	if len(st.pending) > 0 {
-		res.Names = map[gen3.Key][]byte{}
-		for k, b := range st.pending {
-			res.Names[k] = b
-		}
-	}
 
 	if here {
 		res.Status.Area = areaName

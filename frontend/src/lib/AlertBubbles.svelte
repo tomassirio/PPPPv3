@@ -18,6 +18,7 @@
 		title: icons.scores,
 		achievement: icons.scores,
 		help: icons.help,
+		mentor: icons.gift,
 		dex: icons.dex,
 		gift: icons.gift
 	};

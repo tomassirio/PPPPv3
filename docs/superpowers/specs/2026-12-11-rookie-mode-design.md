@@ -84,4 +84,4 @@ in the turf war (changed 2026-12-12):
 - **Nuzlocke rules:** how the game enforces them: one catch per area, fainted is gone. Fly is
   allowed, and legendaries and mythicals may always be caught.
 - **Gifts to Rookies:** teammates give their side's Rookies gifts that make them stronger, so a
-  side gains from strong Rookies who keep playing.
+  side gains from strong Rookies who keep playing. Built as mentors: `2026-12-12-gifts-design.md`.

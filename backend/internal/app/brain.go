@@ -32,6 +32,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/guide"
 	"github.com/tomassirio/PPPPv3/backend/internal/help"
 	"github.com/tomassirio/PPPPv3/backend/internal/link"
+	"github.com/tomassirio/PPPPv3/backend/internal/mentor"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/live"
@@ -94,6 +95,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	scoreSvc.OnTitle = func(pib int64, title, grade string) { // a toast on the Pib's open tabs
 		hub.Send(pib, map[string]string{"t": "title", "title": title, "grade": grade})
 	}
+	turfLoc, err := time.LoadLocation(cfg.TurfTZ) // SetTick checked it
+	if err != nil {
+		return err
+	}
+	mentorSvc := mentor.New(db, runsSvc, pibsSvc, turfLoc) // a mentor's week starts Monday 00:00 there
+	mentorSvc.Bonus, mentorSvc.Alert, scoreSvc.Mentors = scoreSvc.MentorBonus, mentorAlert(alertsSvc), mentorsOf(mentorSvc)
 	turfSvc := turf.New(db, runsSvc, pibsSvc)
 	runsSvc.Strength, turfSvc.Scores, scoreSvc.TurfOf = turfSvc.Strength, scoreSvc.Totals, turfSvc.Totals
 	turfSvc.OnFlip = flipAlerts(runsSvc, alertsSvc) // "Aqua took Route 104" to the side that held it
@@ -139,7 +146,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	reportSvc.Firsts, reportSvc.Standing = firsts(dexSvc), standing(scoreSvc)
 	reportSvc.Seasons, reportSvc.SeasonAt, reportSvc.Earned, reportSvc.MVPs = seasonsOf(turfSvc), seasonAt, turfSvc.Earned, mvps(turfSvc) // the season finale and prizes
 	reportSvc.Podium, reportSvc.ServerFirsts, reportSvc.Holders = podium(turfSvc), serverFirsts(scoreSvc), holders(scoreSvc)              // the Hall of Fame
-	give := gifts(runsSvc.ByID, reportSvc, giftInto(consoles), hub.Send)                                                                  // claimed rewards and prizes into the PCs
+	give := gifts(runsSvc.ByID, reportSvc, mentorSvc, giftInto(consoles), hub.Send)                                                       // claimed rewards, prizes and mentors' gifts into the PCs
 	chatSvc := chat.New(db, rdb, pibsSvc, runsSvc, chat.Limits{MaxLen: cfg.ChatMaxLen, Every: cfg.ChatEvery,
 		MassEvery: cfg.MassMentionEvery, Retention: cfg.ChatRetention})
 	chatSvc.Send, chatSvc.Online, chatSvc.Near = hub.Send, hub.Online, groundSvc.Near // lines out on /ws/live; say reaches the map
@@ -156,7 +163,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	consoles.OnStill = stills(ctx, watchSvc)
 	// Help me: a Rookie's request rings the side's bells; teammates' marks go to the Rookie's tabs.
 	helpSvc := help.New(rdb, runsSvc, pibsSvc)
-	helpSvc.Zone, helpSvc.Alert, helpSvc.Send = helpZone(feedSvc), helpAlert(alertsSvc), hub.Send
+	helpSvc.Zone, helpSvc.Alert, helpSvc.Send, helpSvc.Mentors = helpZone(feedSvc), helpAlert(alertsSvc), hub.Send, mentorSvc.MentorIDs
 	watchSvc.Help = helpSvc.OpenMany // the wall's "Needs help"
 	turfSvc.OnTick = func(ctx context.Context) {
 		if err := scoreSvc.AchieveAll(ctx); err != nil {
@@ -311,11 +318,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		}, Secret: secret, MayWatch: func(ctx context.Context, pib int64) (bool, bool, error) {
 			return watchSvc.May(ctx, pibOf(ctx), pib)
 		}},
-		watch: watch.Handlers{S: watchSvc, PibOf: pibOf},
-		help:  help.Handlers{S: helpSvc, PibOf: pibOf},
-		link:  link.Handlers{S: linkSvc, PibOf: pibOf},
-		live:  hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last)),
-		chat:  chat.Handlers{S: chatSvc, Me: meOf},
+		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf},
+		help:   help.Handlers{S: helpSvc, PibOf: pibOf},
+		mentor: mentor.Handlers{S: mentorSvc, PibOf: pibOf},
+		link:   link.Handlers{S: linkSvc, PibOf: pibOf},
+		live:   hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last)),
+		chat:   chat.Handlers{S: chatSvc, Me: meOf},
 		me: pibs.Handlers{
 			S:     pibsSvc,
 			PibOf: pibOf,

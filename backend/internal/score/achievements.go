@@ -193,6 +193,7 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 		rate = pibs.PointsRate(p.Mode)
 	}
 	var unlocked []Entry
+	b := s.bonusFor(ctx, pib, len(ids) > 0)
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if len(ids) > 0 {
 			// The row is the arbiter: of checks racing, only the one that inserts it pays and announces.
@@ -209,9 +210,14 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 				if !slices.Contains(won, e.ID) {
 					continue
 				}
-				if _, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at)
-					VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`, pib, r.ID, srcAchievement, ref(e.ID), TierPoints[e.Tier],
-					scaled(TierPoints[e.Tier], rate), now); err != nil {
+				var row int64
+				err := tx.QueryRow(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at)
+					VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING id`, pib, r.ID, srcAchievement, ref(e.ID), TierPoints[e.Tier],
+					scaled(TierPoints[e.Tier], rate), now).Scan(&row)
+				if err == nil {
+					err = b.pay(ctx, tx, row, scaled(TierPoints[e.Tier], rate), now)
+				}
+				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 					return err
 				}
 				unlocked = append(unlocked, e)

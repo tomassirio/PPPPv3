@@ -6,6 +6,7 @@
 	import * as brain from '#lib/api.ts';
 	import HandleForm from '#lib/HandleForm.svelte';
 	import GoDark from '#lib/GoDark.svelte';
+	import YourMentors from '#lib/YourMentors.svelte';
 	import { me } from '#lib/mode.svelte.ts';
 	import { modes, rank, rates } from '#lib/modes.ts';
 	import {
@@ -32,6 +33,8 @@
 
 	brain.me().then((p) => (pib = p), (e) => (error = e.message));
 	brain.run().then((r) => (run = r), () => {});
+	let mentors = $state<brain.Mentee[] | null>(null); // a Rookie's
+	brain.mentor().then((v) => (mentors = v.mentors), () => {});
 
 	const shellPreview = $derived(resolveShell(prefs.shell, prefs.plastic, run?.side ?? null));
 
@@ -211,6 +214,9 @@
 						<p class="muted hint">In a battle, how well each of your moves works, and when a wild Pokémon is new for your Pokédex.</p>
 					{/if}
 				</section>
+				{#if pib.mode === 'rookie' && mentors}
+					<YourMentors {mentors} side={run?.side} ondrop={(id) => (mentors = mentors?.filter((m) => m.pib !== id) ?? null)} />
+				{/if}
 				<section class="panel alerts">
 					<h2>Alerts</h2>
 					<label class="check">

@@ -164,7 +164,7 @@
 						<h3 class="label">{d.label.toUpperCase()} +{d.total}</h3>
 						<ul class="recent">
 							{#each d.items as p (p.id)}
-								<li><b class="num">+{p.points}</b><span>{#if (p.source === 'badge' || p.source === 'first_badge') && p.ref >= 1 && p.ref <= 8}<Badge n={p.ref} size={16} /> {/if}{p.name ? `${sourceLabel(p.source)}: ${p.name}` : sourceLabel(p.source)}</span><small class="muted num">{time(p.at)}</small></li>
+								<li><b class="num">+{p.points}</b><span>{#if (p.source === 'badge' || p.source === 'first_badge') && p.ref >= 1 && p.ref <= 8}<Badge n={p.ref} size={16} /> {/if}{p.name ? `${sourceLabel(p.source)}${p.source === 'mentor' ? ' · ' : ': '}${p.name}` : sourceLabel(p.source)}</span><small class="muted num">{time(p.at)}</small></li>
 							{/each}
 						</ul>
 					{:else}

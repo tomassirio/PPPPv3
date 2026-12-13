@@ -27,6 +27,7 @@ const (
 	Stain   Kind = "stain"       // ref: the stain id
 	Achieve Kind = "achievement" // ref: "<pib>:<achievement id>" (the card it is on)
 	Help    Kind = "help"        // ref: the Rookie's pib (their screen on /team/watch)
+	Mentor  Kind = "mentor"      // a mentor's gift landed; ref: "gift:<mentor's pib>" (the pupil's) or "reached:<pupil's pib>" (the mentor's)
 )
 
 type Alert struct {

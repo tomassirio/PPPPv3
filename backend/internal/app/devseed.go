@@ -172,6 +172,8 @@ func clearSeed(ctx context.Context, tx pgx.Tx) (int64, error) {
 		"DELETE FROM achievements WHERE pib_id" + in,
 		"DELETE FROM records WHERE pib_id" + in,
 		"DELETE FROM pack_picks WHERE pib_id" + in,
+		"DELETE FROM mentor_gifts WHERE mentor_id" + in + " OR pupil_id" + in,
+		"DELETE FROM mentors WHERE mentor_id" + in + " OR pupil_id" + in,
 		"DELETE FROM achievement_checks WHERE pib_id" + in,
 		"DELETE FROM notes_left WHERE pib_id" + in,
 		"DELETE FROM scores WHERE pib_id" + in,

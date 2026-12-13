@@ -150,6 +150,29 @@ func TestAsk(t *testing.T) {
 	}
 }
 
+// TestAskMentors: the Rookie's mentors read "Your pupil ROO needs help in Route 104"; other teammates the plain words.
+func TestAskMentors(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	rookie := w.pib("ROO", "rookie", runs.Magma)
+	mentor := w.pib("MEN", "experienced", runs.Magma)
+	mate := w.pib("MATE", "experienced", runs.Magma)
+	w.s.Mentors = func(_ context.Context, pupil int64) []int64 {
+		if pupil != rookie {
+			t.Fatalf("mentors of %d", pupil)
+		}
+		return []int64{mentor}
+	}
+	if _, err := w.s.Ask(ctx, rookie); err != nil {
+		t.Fatal(err)
+	}
+	ref := strconv.FormatInt(rookie, 10)
+	want := []alert{{mentor, "Your pupil ROO needs help in Route 104", ref}, {mate, "ROO needs help in Route 104", ref}}
+	if len(w.alerts) != 2 || w.alerts[0] != want[0] || w.alerts[1] != want[1] {
+		t.Errorf("alerts %+v", w.alerts)
+	}
+}
+
 func TestMark(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()

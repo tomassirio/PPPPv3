@@ -246,6 +246,16 @@ func TestRecordAndList(t *testing.T) {
 	if _, err := w.s.Sprite(ctx, 151); !errors.Is(err, dex.ErrNoSprite) {
 		t.Fatalf("a held species' sprite: %v", err)
 	}
+	// Trusted (a veterans Pokédex import): the same jump is recorded whole, once.
+	w.s.Trust(w.runs["c"].ID)
+	w.record(t, "c", set(1), set(1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13, 14))
+	if n := w.rows(t, "c"); n != 15 {
+		t.Fatalf("c's rows %d after a trusted import", n)
+	}
+	w.record(t, "c", set(1), set(1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26))
+	if n := w.rows(t, "c"); n != 15 {
+		t.Fatalf("c's rows %d: the trust was taken twice", n)
+	}
 }
 
 // TestCartridgeROMs reads names, sprites, the gym badges and where to find from the three ROMs in $PPPP_TEST_ROMS

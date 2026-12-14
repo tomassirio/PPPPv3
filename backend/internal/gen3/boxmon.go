@@ -56,59 +56,94 @@ func BoxMon(rom []byte, read func(addr, n uint32) []byte, dex uint16, level uint
 	if !ok {
 		return nil, ErrNoGame
 	}
-	le := binary.LittleEndian
-	save1, save2, storage, seen1, seen2 := uint32(rsSave1), uint32(rsSave2), rsFamily.storage, uint32(rsSeen1), uint32(rsSeen2)
-	if r.Game == Emerald {
-		p, s := read(eSave1, 8), read(eFamily.storage, 4)
-		if len(p) != 8 || len(s) != 4 {
-			return nil, ErrNoGame
-		}
-		save1, save2, storage, seen1, seen2 = le.Uint32(p), le.Uint32(p[4:]), le.Uint32(s), eSeen1, eSeen2
-		if !inEWRAM(save1, seen2+dexBytes) || !inEWRAM(save2, save2Len) || !inEWRAM(storage, 4+boxesLen) {
-			return nil, ErrNoGame
-		}
-	}
-	b2 := read(save2, 0x0E)
-	if len(b2) != 0x0E {
-		return nil, ErrNoGame
-	}
-	var t trainer
-	copy(t.name[:], b2) // decoded before the next read: read may hand back memory it reuses
-	t.gender, t.id = b2[8]&1, le.Uint32(b2[0x0A:])
-	boxes := read(storage+4, boxesLen)
-	if len(boxes) != boxesLen {
-		return nil, ErrNoGame
-	}
-	slot := -1
-	empty := make([]byte, boxMonLen)
-	for i := 0; i < boxesLen; i += boxMonLen {
-		if bytes.Equal(boxes[i:i+boxMonLen], empty) { // the games zero a slot a Pokémon leaves (ZeroBoxMonData)
-			slot = i
-			break
-		}
-	}
-	if slot < 0 {
-		return nil, ErrBoxesFull
-	}
-	pid := rand.Uint32()
-	for shiny(t.id, pid) {
-		pid = rand.Uint32()
-	}
-	mon, err := newMon(r, rom, dex, level, pid, rand.Uint32(), t)
+	b, err := blocksOf(r, read)
 	if err != nil {
 		return nil, err
 	}
-	ws := []Write{{storage + 4 + uint32(slot), mon}}
+	slot, err := b.free(read, false)
+	if err != nil {
+		return nil, err
+	}
+	pid := rand.Uint32()
+	for shiny(b.t.id, pid) {
+		pid = rand.Uint32()
+	}
+	mon, err := newMon(r, rom, dex, level, pid, rand.Uint32(), b.t)
+	if err != nil {
+		return nil, err
+	}
+	return b.place(read, slot, dex, mon)
+}
+
+// blocks is where a new Pokémon goes in the running game: SaveBlock1 and 2, the PC boxes, the two
+// copies of seen in SaveBlock1, and the player as an original trainer.
+type blocks struct {
+	save1, save2, storage, seen1, seen2 uint32
+	f                                   family
+	t                                   trainer
+}
+
+// blocksOf finds them: ErrNoGame when memory holds no game (Emerald's pointers not set, a short read).
+func blocksOf(r ROM, read func(addr, n uint32) []byte) (blocks, error) {
+	le := binary.LittleEndian
+	b := blocks{rsSave1, rsSave2, rsFamily.storage, rsSeen1, rsSeen2, rsFamily, trainer{}}
+	if r.Game == Emerald {
+		p, s := read(eSave1, 8), read(eFamily.storage, 4)
+		if len(p) != 8 || len(s) != 4 {
+			return b, ErrNoGame
+		}
+		b.save1, b.save2, b.storage, b.seen1, b.seen2, b.f = le.Uint32(p), le.Uint32(p[4:]), le.Uint32(s), eSeen1, eSeen2, eFamily
+		if !inEWRAM(b.save1, b.seen2+dexBytes) || !inEWRAM(b.save2, save2Len) || !inEWRAM(b.storage, 4+boxesLen) {
+			return b, ErrNoGame
+		}
+	}
+	b2 := read(b.save2, 0x0E)
+	if len(b2) != 0x0E {
+		return b, ErrNoGame
+	}
+	copy(b.t.name[:], b2) // decoded before the next read: read may hand back memory it reuses
+	b.t.gender, b.t.id = b2[8]&1, le.Uint32(b2[0x0A:])
+	return b, nil
+}
+
+// free is the address of the first empty slot of the PC boxes, box 1 slot 1 first; back: box 14
+// first (slot 1 first within a box), so veterans fill the PC from the end. ErrBoxesFull when every
+// slot is taken.
+func (b blocks) free(read func(addr, n uint32) []byte, back bool) (uint32, error) {
+	boxes := read(b.storage+4, boxesLen)
+	if len(boxes) != boxesLen {
+		return 0, ErrNoGame
+	}
+	empty := make([]byte, boxMonLen)
+	box := boxesLen / boxCount
+	for n := 0; n < boxCount; n++ {
+		at := n * box
+		if back {
+			at = (boxCount - 1 - n) * box
+		}
+		for i := at; i < at+box; i += boxMonLen {
+			if bytes.Equal(boxes[i:i+boxMonLen], empty) { // the games zero a slot a Pokémon leaves (ZeroBoxMonData)
+				return b.storage + 4 + uint32(i), nil
+			}
+		}
+	}
+	return 0, ErrBoxesFull
+}
+
+// place is the writes that put mon, an 80-byte BoxPokemon, at slot (free's) and its species, dex,
+// seen and caught.
+func (b blocks) place(read func(addr, n uint32) []byte, slot uint32, dex uint16, mon []byte) ([]Write, error) {
+	ws := []Write{{slot, mon}}
 	// The Pokédex, as GiveMon's caller and the catch do (GetSetPokedexFlag FLAG_SET_SEEN and
 	// FLAG_SET_CAUGHT): SaveBlock2's owned and seen, and SaveBlock1's two copies of seen, which the
 	// game checks against SaveBlock2's and clears all of when they differ.
 	i, bit := uint32(dex-1)/8, byte(1)<<((dex-1)%8)
-	for _, at := range []uint32{save2 + dexOwned, save2 + dexSeen, save1 + seen1, save1 + seen2} {
-		b := read(at+i, 1)
-		if len(b) != 1 {
+	for _, at := range []uint32{b.save2 + dexOwned, b.save2 + dexSeen, b.save1 + b.seen1, b.save1 + b.seen2} {
+		v := read(at+i, 1)
+		if len(v) != 1 {
 			return nil, ErrNoGame
 		}
-		ws = append(ws, Write{at + i, []byte{b[0] | bit}})
+		ws = append(ws, Write{at + i, []byte{v[0] | bit}})
 	}
 	return ws, nil
 }
@@ -167,22 +202,30 @@ func newMon(r ROM, rom []byte, dex uint16, level uint8, pid, ivs uint32, t train
 	le.PutUint16(misc[2:], uint16(level)|origin[r.Game]<<7|pokeBall<<11|otGender<<15)
 	le.PutUint32(misc[4:], ivs&(1<<30-1)) // not an egg, the first ability
 	le.PutUint32(misc[8:], fatefulFlag)
+	return seal(pid, t.id, name, t.name[:], data), nil
+}
+
+// seal is the 80-byte BoxPokemon around data, the four substructures in personality % 24's order:
+// its checksum (the u16 sum of the 48 plain bytes), then every u32 XORed with personality ^ otId
+// (EncryptBoxMon).
+func seal(pid, otid uint32, nick, ot []byte, data [48]byte) []byte {
+	le := binary.LittleEndian
 	var sum uint16
 	for i := 0; i < 48; i += 2 {
 		sum += le.Uint16(data[i:])
 	}
 	b := make([]byte, boxMonLen)
 	le.PutUint32(b, pid)
-	le.PutUint32(b[4:], t.id)
-	copy(b[8:8+nameLen], name)
+	le.PutUint32(b[4:], otid)
+	copy(b[8:8+nameLen], nick)
 	b[0x12], b[0x13] = english, hasSpecies
-	copy(b[0x14:0x1B], t.name[:])
+	copy(b[0x14:0x1B], ot)
 	le.PutUint16(b[0x1C:], sum)
-	key := pid ^ t.id
+	key := pid ^ otid
 	for i := 0; i < 48; i += 4 {
 		le.PutUint32(b[0x20+i:], le.Uint32(data[i:])^key)
 	}
-	return b, nil
+	return b
 }
 
 // learned is the moves internal species sp knows at level, as GiveBoxMonInitialMoveset gives them:

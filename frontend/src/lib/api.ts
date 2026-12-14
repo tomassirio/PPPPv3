@@ -183,6 +183,8 @@ export type ScoreRow = {
 	picture?: string;
 	sprite?: string;
 	side: Side;
+	/** Played PPPPv1 or PPPPv2: the tag. */
+	veteran?: VetTag;
 	title: string;
 	grade: string;
 	score: number;
@@ -648,6 +650,57 @@ export type MentorView = {
 	rookies: Record<number, '' | 'full' | 'switched'>;
 };
 export const mentor = () => api<MentorView>('GET', '/api/v1/mentor');
+
+/** Veterans: a Pokémon of an old save. state: '' to take, 'waiting' on its way into your PC,
+ * 'full' your PC had no room, 'hoenn' brought over. ivs, evs: HP, Atk, Def, Spe, SpA, SpD. */
+export type VetMon = {
+	id: number;
+	egg?: boolean;
+	dex: number;
+	species: string;
+	name?: string;
+	level?: number;
+	shiny?: boolean;
+	gender?: 'm' | 'f';
+	nature?: string;
+	item?: string;
+	moves?: string[];
+	ot?: string;
+	ivs: number[];
+	evs: number[];
+	ribbon?: string;
+	state?: '' | 'waiting' | 'full' | 'hoenn';
+};
+/** The veterans' tag: PPPPv1, PPPPv2 with the title and grade of the v2 Trainer Score (when imported). */
+export type VetTag = { v1?: boolean; v2?: boolean; title?: string; grade?: string };
+/** What opens a reward: Beat the Elite Four, 21 in a row at the Battle Tower, the Hoenn Pokédex. */
+export type VetNeed = 'hall_of_fame' | 'tower21' | 'hoenn_dex';
+export type VetLock = { open: boolean; at?: string; need: VetNeed; how: string };
+/** Your run's way toward them, from its latest report. tower: best streak; hoenn: caught of 200. */
+export type VetProgress = { badges: number; hallOfFame: boolean; tower: number; hoenn: number };
+/** A collection: v1's Red (everyone's) or your v2 save. dexAt: when its Pokédex reached your game. */
+export type VetSource = {
+	id: number;
+	source: 'v1' | 'v2';
+	game: 'red' | 'gold' | 'silver' | 'crystal';
+	trainer: string;
+	/** bit n-1 = badge n (Gold/Silver/Crystal: Johto's 8, then Kanto's); null: not read. */
+	badges: number | null;
+	/** Play time; null: not read. */
+	minutes: number | null;
+	mons: VetLock;
+	dex: VetLock;
+	seen: number;
+	caught: number;
+	dexAt: string | null;
+	party: VetMon[];
+	boxes: VetMon[][];
+};
+export type VeteransView = { v1: boolean; v2: boolean; progress: VetProgress | null; sources: VetSource[] };
+export const veterans = () => api<VeteransView>('GET', '/api/v1/veterans');
+/** Whether you played v1 and have a v2 collection: the sidebar's Veterans tab. */
+export const vetWho = () => api<{ v1: boolean; v2: boolean }>('GET', '/api/v1/veterans/me');
+export const withdrawVet = (mon: number) => api<VeteransView>('POST', '/api/v1/veterans/withdraw', { mon });
 export const pickPupil = (pib: number) => api<MentorView>('POST', '/api/v1/mentor/pupil', { pib });
 /** Only a gift id of the list: the brain knows each one's item and count. */
 export const sendGift = (gift: string) => api<MentorView>('POST', '/api/v1/mentor/gifts', { gift });

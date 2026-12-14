@@ -18,6 +18,7 @@ var rules = []struct {
 	{"internal/platform/", []string{"internal/platform/"}},
 	// Leaves: pure, testable with nothing else around.
 	{"internal/gen3", nil},
+	{"internal/gen12", []string{"internal/gen3"}},
 	{"internal/emu", []string{"internal/wire", "internal/gen3"}},
 	{"internal/wire", nil},
 	{"internal/worker", []string{"internal/platform/", "internal/wire", "internal/gen3"}},
@@ -36,6 +37,7 @@ var rules = []struct {
 	{"internal/mentor", []string{"internal/platform/", "internal/pibs", "internal/runs"}},
 	{"internal/nuzlocke", []string{"internal/platform/", "internal/gen3", "internal/runs"}},
 	{"internal/link", []string{"internal/platform/", "internal/gen3"}},
+	{"internal/veterans", []string{"internal/platform/", "internal/gen3", "internal/gen12"}},
 }
 
 // Go's test cache does not see `go list`'s input: run with -count=1 locally after moving imports (CI always does).

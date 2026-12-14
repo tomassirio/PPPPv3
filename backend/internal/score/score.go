@@ -41,6 +41,10 @@ type Service struct {
 	// BaseTotals reads base-stat totals from a cartridge (gen3.BaseTotals); ok false while there is
 	// none. Nil, or until it answers: every species F but the legends.
 	BaseTotals func(ctx context.Context) ([387]int, bool)
+	// Veterans gives the PPPPv1 players' and PPPPv2 veterans' emails, lower case
+	// (veterans.Service.Veterans): their rows wear the tag (a v2 Trainer Score imported counts as v2
+	// too, and gives the tag its tier). Nil: none but those scores.
+	Veterans func(context.Context) (v1, v2 map[string]bool, err error)
 	// TurfOf gives each Pib's turf points for their side, all time (turf.Totals). Nil: 0.
 	TurfOf func(ctx context.Context) (map[int64]float64, error)
 	// Online says whether a Pib has the site open (the live socket). Nil: nobody.
@@ -131,8 +135,10 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 		return nil
 	}
 	if torn(events) {
-		slog.Warn("score: report dropped as a torn read", "run", runID, "events", len(events))
-		return nil
+		if _, ok := trusted.LoadAndDelete(runID); !ok {
+			slog.Warn("score: report dropped as a torn read", "run", runID, "events", len(events))
+			return nil
+		}
 	}
 	t := s.tiersNow(ctx)
 	now := s.Now()
@@ -319,3 +325,11 @@ func (s *Service) Totals(ctx context.Context) (map[int64]int, error) {
 	_, err = pgx.ForEachRow(rows, []any{&pib, &total}, func() error { out[pib] = max(out[pib], total); return nil })
 	return out, err
 }
+
+// trusted runs: the next report that would look torn is a Pokédex import written on purpose
+// (veterans), recorded whole. Taken once.
+var trusted sync.Map
+
+// Trust lets run's next report through even when it looks torn: the brain just wrote a whole
+// Pokédex into its game.
+func (s *Service) Trust(run int64) { trusted.Store(run, true) }

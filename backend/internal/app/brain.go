@@ -42,6 +42,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
+	"github.com/tomassirio/PPPPv3/backend/internal/veterans"
 	"github.com/tomassirio/PPPPv3/backend/internal/watch"
 	"github.com/tomassirio/PPPPv3/backend/migrations"
 )
@@ -259,8 +260,24 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
 		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
 		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: consoles.CatchBlock, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
+	// Veterans: milestones after the Nuzlocke hook (it records the clear), rewards delivered with the gifts.
+	vetSvc := veterans.New(db)
+	dexSvc.Known = vetSvc.Species       // veterans' species show their sprites before anyone sees them
+	scoreSvc.Veterans = vetSvc.Veterans // the v2 veteran tag on the board and the card
+	vx := vets{trust: func(run int64) { dexSvc.Trust(run); scoreSvc.Trust(run) }, run: runsSvc.ByID, pib: pibsSvc.ByID, svc: vetSvc, mon: consoles.GiftVet, dex: consoles.GiftDex, toast: consoles.Notify, send: hub.Send}
+	vHook, vDeliver := vetHook(vx), vetDeliver(vx)
+	onReport := func(ctx context.Context, run int64, snap gen3.Snapshot) {
+		nuzHook(ctx, run, snap)
+		vHook(ctx, run, snap)
+	}
+	giveAll := func(run int64) {
+		give(run)
+		if r, err := runsSvc.ByID(context.Background(), run); err == nil && r.Active {
+			vDeliver(r.PibID, run)
+		}
+	}
 	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
-		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, give)
+		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), onReport, giveAll)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	go chatSvc.Loop(ctx)
@@ -336,6 +353,13 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf},
 		help:   help.Handlers{S: helpSvc, PibOf: pibOf},
 		mentor: mentor.Handlers{S: mentorSvc, PibOf: pibOf},
+		veterans: veterans.Handlers{S: vetSvc, Names: vetNames(cartsSvc),
+			Me: func(ctx context.Context) (int64, string) { p := meOf(ctx); return p.ID, p.Email },
+			RunOf: func(ctx context.Context, pib int64) (int64, bool) {
+				r, err := runsSvc.Current(ctx, pib)
+				return r.ID, err == nil
+			},
+			Deliver: func(pib, run int64) { go vDeliver(pib, run) }},
 		nuzlocke: nuzlocke.Handlers{S: nuzSvc, Runs: runsSvc, World: nuzWorld, PibOf: pibOf,
 			Far: func(ctx context.Context, run int64) (nuzlocke.Far, error) {
 				p, err := feedSvc.Progress(ctx, run)
@@ -592,6 +616,12 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	}
 	sum := sha1.Sum(rom)
 	gen3.PatchSprite(rom, sprite)
+	// Every console: a veteran Pokémon traded anywhere shows its PPPPv1 or PPPPv2 Ribbon.
+	if err := gen3.PatchRibbons(rom); err != nil {
+		if _, seen := noRibbonPatch.LoadOrStore(run.CartridgeID, true); !seen {
+			slog.Warn("veterans' ribbon patch not applied: they show as the Earth and World Ribbons", "cartridge", run.CartridgeID, "err", err)
+		}
+	}
 	// ponytail: the patch is chosen when the console boots; a run cleared (or a mode changed) mid-session
 	// keeps it until the console restarts (park, crash, rollout). The rules themselves stop at once
 	// (the hook reads ClearedAt and the mode at each report); restart the console there if it matters.
@@ -615,8 +645,8 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }
 
-// noNickPatch and noCatchPatch: cartridges whose nickname patch or catch block failed, logged once each.
-var noNickPatch, noCatchPatch sync.Map
+// noNickPatch, noCatchPatch and noRibbonPatch: cartridges whose nickname patch, catch block or ribbon patch failed, logged once each.
+var noNickPatch, noCatchPatch, noRibbonPatch sync.Map
 
 func isAdmin(ctx context.Context) bool {
 	p, _ := auth.Current(ctx)

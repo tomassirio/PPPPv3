@@ -3,6 +3,7 @@ package score_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -125,6 +126,12 @@ func TestRecordPoints(t *testing.T) {
 	if b := w.points(t, "b"); b != 76 {
 		t.Errorf("a torn report paid: b has %d", b)
 	}
+	// Trusted (a veterans Pokédex import): the same report pays.
+	w.s.Trust(w.runs["b"].ID)
+	w.record(t, "b", gen3.Snapshot{}, torn...)
+	if b := w.points(t, "b"); b == 76 {
+		t.Errorf("a trusted report paid nothing: b has %d", b)
+	}
 }
 
 func TestRecordScore(t *testing.T) {
@@ -206,6 +213,21 @@ func TestBoard(t *testing.T) {
 		if got := rank(c.side, c.sort); fmtList(got) != c.want {
 			t.Errorf("Board(%q, %q) = %v, want %s", c.side, c.sort, got, c.want)
 		}
+	}
+	// The veterans' tag: a v1 player; a v2 veteran with the tier of their v2 Trainer Score (650: Champion A).
+	w.s.Veterans = func(context.Context) (map[string]bool, map[string]bool, error) {
+		return map[string]bool{"a@x.io": true}, map[string]bool{"b@x.io": true}, nil
+	}
+	if _, err := w.db.Exec(ctx, "UPDATE pibs SET v2_trainer_score = 650 WHERE email = 'b@x.io'"); err != nil {
+		t.Fatal(err)
+	}
+	tags := map[string]string{}
+	rows, _ := w.s.Board(ctx, "", "")
+	for _, r := range rows {
+		tags[r.Name] = fmt.Sprint(r.Veteran)
+	}
+	if fmt.Sprint(tags) != "map[a:&{true false  } b:&{false true Champion A} c:<nil>]" {
+		t.Errorf("tags %v", tags)
 	}
 	if _, err := w.s.Board(ctx, "rocket", ""); !errors.Is(err, score.ErrBadSide) {
 		t.Errorf("bad side: %v", err)

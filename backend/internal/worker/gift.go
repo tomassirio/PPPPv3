@@ -29,6 +29,28 @@ func (f *Fleet) GiftMon(pib int64, dex uint16, level uint8) error {
 	return f.give(pib, mon(dex, level))
 }
 
+// GiftVet puts a veteran's Pokémon into the first empty slot of the PC boxes of the Pib's running
+// console (gen3.VetMon), as GiftMon does: ErrNotRunning, ErrNotNow or ErrBoxesFull otherwise.
+func (f *Fleet) GiftVet(pib int64, m gen3.Foreign) error {
+	err := f.give(pib, func(_ gen3.ROM, c *console) ([]gen3.Write, error) { return gen3.VetMon(c.cart.ROM, c.peek, m) })
+	if err == nil {
+		f.reportSoon(pib) // the site sees it in the PC at once
+	}
+	return err
+}
+
+// GiftDex marks a veteran Pokédex seen and caught in the Pib's running console and unlocks the
+// National Pokédex (gen3.DexImport), as Gift does: ErrNotRunning or ErrNotNow otherwise.
+func (f *Fleet) GiftDex(pib int64, seen, caught []byte) error {
+	err := f.give(pib, func(_ gen3.ROM, c *console) ([]gen3.Write, error) {
+		return gen3.DexImport(c.cart.ROM, c.peek, seen, caught)
+	})
+	if err == nil {
+		f.reportSoon(pib)
+	}
+	return err
+}
+
 // build is the writes of one gift, made inside the hold.
 type build func(gen3.ROM, *console) ([]gen3.Write, error)
 

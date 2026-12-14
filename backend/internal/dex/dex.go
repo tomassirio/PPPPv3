@@ -65,6 +65,9 @@ type Service struct {
 	Firsts func(ctx context.Context, run int64) (seen, caught map[uint16]time.Time, err error)
 	// Tiers is every species' tier, by National Dex number (score.Tiers). Nil: none shown.
 	Tiers func(ctx context.Context) [387]Tier
+	// Known, if set, says whether a species no Pib has seen may still show its sprite
+	// (veterans.Species: it is in an imported collection). Nil: only seen species.
+	Known func(ctx context.Context, dex uint16) (bool, error)
 	// OnFirst, if set, is told each server-first catch, after it is stored.
 	OnFirst func(First)
 
@@ -194,6 +197,12 @@ func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
 	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM dex_owners WHERE species = $1)", dex).Scan(&seen); err != nil {
 		return nil, fmt.Errorf("dex: %w", err)
 	}
+	if !seen && s.Known != nil {
+		var err error
+		if seen, err = s.Known(ctx, dex); err != nil {
+			return nil, err
+		}
+	}
 	if !seen {
 		return nil, ErrUnseen
 	}
@@ -293,9 +302,12 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot) e
 	if len(fresh) == 0 {
 		return nil
 	}
+	imported := false
 	if !first && len(fresh) > tornAt {
-		slog.Warn("dex: report dropped as a torn read", "run", runID, "species", len(fresh))
-		return nil
+		if _, imported = trusted.LoadAndDelete(runID); !imported {
+			slog.Warn("dex: report dropped as a torn read", "run", runID, "species", len(fresh))
+			return nil
+		}
 	}
 	now := s.Now()
 	at := func(mark) *time.Time { return &now }
@@ -326,7 +338,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot) e
 				ON CONFLICT DO NOTHING`, r.PibID, m.dex, m.kind, at(m)); err != nil {
 				return err
 			}
-			if first || m.kind != "caught" {
+			if first || imported || m.kind != "caught" { // an import toasts no server firsts
 				continue
 			}
 			var alone bool
@@ -395,3 +407,11 @@ func (s *Service) FirstsBetween(ctx context.Context, from, to time.Time) ([]Firs
 	}
 	return out, nil
 }
+
+// trusted runs: the next report that would look torn is a Pokédex import written on purpose
+// (veterans), recorded whole. Taken once.
+var trusted sync.Map
+
+// Trust lets run's next report through even when it looks torn: the brain just wrote a whole
+// Pokédex into its game.
+func (s *Service) Trust(run int64) { trusted.Store(run, true) }

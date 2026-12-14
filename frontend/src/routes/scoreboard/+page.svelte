@@ -10,6 +10,7 @@
 	import * as brain from '#lib/api.ts';
 	import type { RecordId, ScoreSort, Side } from '#lib/api.ts';
 	import { sideName } from '#lib/names.ts';
+	import VetTag from '#lib/VetTag.svelte';
 	import { gapAbove, recordChips, recordValue, sorts, whereLine } from '#lib/score.ts';
 
 	let side = $state<Side | ''>('');
@@ -37,7 +38,7 @@
 {#snippet who(r: brain.ScoreRow, mine: boolean)}
 	<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 	<span class="who">
-		<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}</span>
+		<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}<VetTag tag={r.veteran} /></span>
 		<small class="title-line">{r.title} · {r.grade}</small>
 		<small class="where" class:away={!r.where.online}>{whereLine(r.where, now)}</small>
 	</span>

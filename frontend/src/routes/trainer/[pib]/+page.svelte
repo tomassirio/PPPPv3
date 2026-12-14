@@ -6,6 +6,7 @@
 	import * as brain from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import Avatar from '#lib/Avatar.svelte';
+	import VetTag from '#lib/VetTag.svelte';
 	import Empty from '#lib/Empty.svelte';
 	import Badge from '#lib/Badge.svelte';
 	import TrainerPicker from '#lib/TrainerPicker.svelte';
@@ -78,7 +79,7 @@
 			<header class="win">
 				<span class="avatar"><Avatar name={c.name} picture={c.picture} /></span>
 				<div class="name">
-					<h1>{c.name}</h1>
+					<h1>{c.name}<VetTag tag={c.veteran} /></h1>
 					<p>{sideName[c.side]} · {gameName[c.game]} · #{c.rank}</p>
 					<p>{c.title} · grade {c.grade}</p>
 					<small class="muted">{whereLine(c.where, now)}</small>

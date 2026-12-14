@@ -61,6 +61,29 @@ func Words(rom []byte) (WordLists, bool) {
 	return w, true
 }
 
+// ItemNames is every item's name by id, as Words reads them (the "????????" placeholders left out).
+func ItemNames(rom []byte) (map[uint16]string, bool) {
+	r, ok := Identify(rom)
+	if !ok {
+		return nil, false
+	}
+	items := 349
+	if r.Game == Emerald {
+		items = 377
+	}
+	table := r.items - romBase
+	if int(table)+items*itemSize > len(rom) {
+		return nil, false
+	}
+	out := map[uint16]string{}
+	for i := uint32(1); i < uint32(items); i++ {
+		if n := title(name(rom[table+i*itemSize:][:itemLen])); n != "" && !strings.Contains(n, "?") {
+			out[uint16(i)] = n
+		}
+	}
+	return out, true
+}
+
 // More of the games' character set than text needs, for item and move names (pret charmap.txt).
 var nameChars = map[byte]string{
 	0x1B: "é", 0xAB: "!", 0xAC: "?", 0xAD: ".", 0xAE: "-", 0xB0: "…", 0xB1: `"`, 0xB2: `"`,

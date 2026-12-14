@@ -56,9 +56,11 @@ type ROM struct {
 // Free ROM space: 0xFF in every supported cartridge (TestFreeSpaceROMs), unused by the game. Each
 // patch owns one region; take a new one below the last instead of growing into a neighbour.
 const (
-	freeSprites  = 0x08FFF000 // ..0x08FFF7FF: PatchSprite's player copies (sprites.go)
-	freeNuzlocke = 0x08FFF800 // ..end: the Nuzlocke nickname patch (feat/nuzlocke)
-	freeEnd      = 0x09000000
+	freeRibbons    = 0x08FFC000 // ..0x08FFEFFF: PatchRibbons' hook, text and icons (ribbon.go)
+	freeRibbonsEnd = 0x08FFF000
+	freeSprites    = 0x08FFF000 // ..0x08FFF7FF: PatchSprite's player copies (sprites.go)
+	freeNuzlocke   = 0x08FFF800 // ..end: the Nuzlocke nickname patch (feat/nuzlocke)
+	freeEnd        = 0x09000000
 )
 
 // The note-word columns are checked on Emerald and on Ruby and Sapphire 1.2 (gen3/words_test.go);

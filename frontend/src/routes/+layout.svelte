@@ -7,6 +7,7 @@
 	import { icons } from '#lib/icons.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import Avatar from '#lib/Avatar.svelte';
+	import VetTag from '#lib/VetTag.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { badge } from '#lib/alerts.ts';
 	import { countdown, mapShare, seasonBanner } from '#lib/turf.ts';
@@ -118,6 +119,11 @@
 	});
 	// The war bar is map share (4d): Magma's fill from the left, Aqua's from the right, nobody's between.
 	const ms = $derived(turf ? mapShare(turf.share) : null);
+	// The Veterans tab: only for those who played PPPPv1 or have a PPPPv2 collection; asked once.
+	let vet = $state(false);
+	$effect(() => {
+		if (pib) brain.vetWho().then((w) => (vet = w.v1 || w.v2), () => {});
+	});
 	// Nuzlocke: Never Taxi Pibs only, after the Hall of Fame too (history); a game over clears the mode.
 	const mainNav = $derived([
 		{ href: '/play', label: 'Play', d: icons.play },
@@ -126,7 +132,8 @@
 		{ href: '/team', label: 'Team', d: icons.team },
 		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
 		{ href: '/hall', label: 'Hall', d: icons.hall },
-		{ href: '/dex', label: 'Dex', d: icons.dex }
+		{ href: '/dex', label: 'Dex', d: icons.dex },
+		...(vet ? [{ href: '/veterans', label: 'Veterans', d: icons.veterans }] : []) // PPPPv1 and v2 players only
 	]);
 	const utilNav = $derived([
 		{ href: '/settings', label: 'Settings', d: icons.settings },
@@ -196,7 +203,7 @@
 						<div class="menu">
 							<div class="menu-head">
 								<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
-								<span><b>{pib.name}</b>{#if myCard}<small class="muted">{myCard.title} · {myCard.score}</small>{/if}{#if me.mode === 'rookie'}<small class="muted">Rookie mode</small>{/if}</span>
+								<span><b>{pib.name}</b>{#if myCard}<small class="muted">{myCard.title} · {myCard.score}</small>{#if myCard.veteran}<small class="vet-line"><VetTag tag={myCard.veteran} /></small>{/if}{/if}{#if me.mode === 'rookie'}<small class="muted">Rookie mode</small>{/if}</span>
 							</div>
 							<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
 							<a href="/settings">{@render icon(icons.settings)}Settings</a>
@@ -453,6 +460,9 @@
 	}
 	.menu-head small {
 		font-size: 0.75rem;
+	}
+	.menu-head .vet-line {
+		margin: 4px 0 0 -0.4rem; /* the tag brings its own left margin */
 	}
 	.menu a,
 	.menu button {

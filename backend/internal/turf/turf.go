@@ -39,15 +39,15 @@ type Service struct {
 	// OnFlip, if set, is called after a tick commits, once for every zone a side held before it and
 	// does not now: to is the other side, or "" for nobody. Missed ticks run (and flip) in order.
 	OnFlip func(ctx context.Context, z gen3.Zone, from, to runs.Side)
-	// OnTick, if set, is called once after RunDue ran one or more ticks (achievements).
-	OnTick func(ctx context.Context)
+	// Clock appends an ev:world event (kind "tick" or "season_reset", at at) and returns once turf
+	// has applied it: the dev tools' ticks go the way the clock's do. app wires it.
+	Clock func(ctx context.Context, kind string, at time.Time) error
 	// Scores gives each Pib's Trainer Score (score.Totals) for their strength. Nil: v2's only.
 	Scores func(ctx context.Context) (map[int64]int, error)
 	// Dark says whether a Pib went dark (ground.Marks.Dark): the team's feed hides their zones. Nil: nobody.
 	Dark func(ctx context.Context, pib int64) bool
 
 	mu       sync.Mutex
-	handicap map[runs.Side]float64
 	looks    map[string]string   // OnLooks' last map
 	presence map[int64]*presence // by run
 	unknown  sync.Map            // maps with no zone, already logged
@@ -60,8 +60,7 @@ type presence struct {
 }
 
 func New(db *pgxpool.Pool, r *runs.Service, p *pibs.Service) *Service {
-	return &Service{db: db, runs: r, pibs: p, Now: time.Now, ZoneOf: gen3.ZoneOf,
-		handicap: map[runs.Side]float64{runs.Magma: 1, runs.Aqua: 1}, presence: map[int64]*presence{}}
+	return &Service{db: db, runs: r, pibs: p, Now: time.Now, ZoneOf: gen3.ZoneOf, presence: map[int64]*presence{}}
 }
 
 type pay struct {
@@ -228,9 +227,13 @@ func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.
 		return Earning{}, fmt.Errorf("award invasion: %w", err)
 	}
 	z := zones[zoneID]
-	mult := home(r.Side, z.Sea) * s.handicapOf(r.Side) * pibs.Rate(p.Mode, r.ClearedMode)
-	pts := round1(base * mult)
 	now := s.Now()
+	hc, err := handicapAt(ctx, s.db, now)
+	if err != nil {
+		return Earning{}, fmt.Errorf("award invasion: %w", err)
+	}
+	mult := home(r.Side, z.Sea) * hc[r.Side] * pibs.Rate(p.Mode, r.ClearedMode)
+	pts := round1(base * mult)
 	if _, err := s.db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)
 		VALUES ($1, $2, $3, $4, 'invasion', $5, $6, $7, $8)`,
 		r.PibID, r.ID, r.Side, zoneID, base, mult, pts, now); err != nil {

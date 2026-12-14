@@ -180,7 +180,8 @@ func SeasonAt(at time.Time) (SeasonStatus, bool) {
 }
 
 // AdvanceTick (dev tools) forces the next daily tick to run right now, even if it is in the future,
-// so admins/devs can step day-by-day through a season and inspect every daily & finale report.
+// so admins/devs can step day-by-day through a season and inspect every daily & finale report. It
+// goes through the brain's clock (Clock: ev:world, as every tick).
 func (s *Service) AdvanceTick(ctx context.Context) (time.Time, error) {
 	var last *time.Time
 	if err := s.db.QueryRow(ctx, "SELECT max(at) FROM ticks").Scan(&last); err != nil {
@@ -194,35 +195,23 @@ func (s *Service) AdvanceTick(ctx context.Context) (time.Time, error) {
 	} else {
 		next = LastTick(s.Now())
 	}
-	if err := s.tick(ctx, next); err != nil {
+	if err := s.Clock(ctx, "tick", next); err != nil {
 		return time.Time{}, fmt.Errorf("advance tick %s: %w", next, err)
-	}
-	if err := s.Refresh(ctx); err != nil {
-		return next, fmt.Errorf("advance tick refresh: %w", err)
 	}
 	return next.UTC(), nil
 }
 
-// ResetSeason (dev tools) clears ticks, zone_days, seasons, and daily_claims, then runs Season 1's
-// opening tick so devs can walk through Day 1 -> Daily -> Finale from a clean slate.
+// ResetSeason (dev tools) clears the daily claims and pack picks, then (ev:world's season_reset)
+// ticks, zone_days and seasons, then runs Season 1's opening tick so devs can walk through Day 1 ->
+// Daily -> Finale from a clean slate.
 func (s *Service) ResetSeason(ctx context.Context) (time.Time, error) {
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		for _, q := range []string{
-			"UPDATE turf_points SET tick = NULL",
-			"DELETE FROM daily_claims",
-			"DELETE FROM pack_picks",
-			"DELETE FROM seasons",
-			"DELETE FROM weeks",
-			"DELETE FROM zone_days",
-			"DELETE FROM ticks",
-		} {
-			if _, err := tx.Exec(ctx, q); err != nil {
-				return err
-			}
+	// ponytail: report's tables, written here (dev tools only) until claims are ev:player's (phase 4).
+	for _, q := range []string{"DELETE FROM daily_claims", "DELETE FROM pack_picks"} {
+		if _, err := s.db.Exec(ctx, q); err != nil {
+			return time.Time{}, fmt.Errorf("reset season: %w", err)
 		}
-		return nil
-	})
-	if err != nil {
+	}
+	if err := s.Clock(ctx, "season_reset", s.Now()); err != nil {
 		return time.Time{}, fmt.Errorf("reset season: %w", err)
 	}
 	return s.AdvanceTick(ctx)

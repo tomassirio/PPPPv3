@@ -318,7 +318,11 @@ func (s *Service) Team(ctx context.Context, mine runs.Side) (Team, error) {
 		return Team{}, fmt.Errorf("team: %w", err)
 	}
 	st := sum(ms)
-	t := Team{Side: mine, Roster: []Member{}, Handicap: s.Handicaps(),
+	hc, err := s.Handicaps(ctx)
+	if err != nil {
+		return Team{}, fmt.Errorf("team: %w", err)
+	}
+	t := Team{Side: mine, Roster: []Member{}, Handicap: hc,
 		Strength: map[runs.Side]float64{runs.Magma: round1(st[runs.Magma]), runs.Aqua: round1(st[runs.Aqua])},
 		Closed: map[runs.Side]bool{runs.Magma: runs.Closed(st[runs.Magma], st[runs.Aqua]),
 			runs.Aqua: runs.Closed(st[runs.Aqua], st[runs.Magma])}}

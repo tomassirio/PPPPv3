@@ -20,6 +20,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 	"github.com/tomassirio/PPPPv3/backend/internal/veterans"
+	"github.com/tomassirio/PPPPv3/backend/internal/watch"
 )
 
 // ev:game (docs/superpowers/specs/2026-12-14-events-design.md): the consoles' reports, and the
@@ -193,14 +194,33 @@ func (s *snaps) back(ctx context.Context, e events.Event) (map[string]json.RawMe
 }
 
 // effects is what projections do beyond their tables, in the brain only: `pppp3 replay` passes the zero
-// value (no toasts, no live messages).
+// value (no toasts, no live messages). tick and spy run after their event committed (Reader.After).
 type effects struct {
 	toast func(pib int64, text string)
 	send  func(pib int64, v any)
+	tick  func(ctx context.Context, flips []turf.Flip)           // turf applied a tick: bells, looks, the clock
+	spy   func(ctx context.Context, targets map[runs.Side]int64) // the day's spy targets: team chat, spies' streams end
 }
 
-// projections are ev:game's readers, one per module, each at its own offset. dx.Firsts is set here:
-// a Pib's first report takes its times from its own seen and catch events.
+// withWorld makes r a reader of ev:world too, after ev:game (ties: ev:game first): apply gets
+// ev:world's events with their data.
+func withWorld(r *events.Reader, apply func(ctx context.Context, tx pgx.Tx, e events.Event, d worldData) error) {
+	game := r.Apply
+	r.Topics = append(r.Topics, evWorld)
+	r.Apply = func(ctx context.Context, tx pgx.Tx, topic string, e events.Event) error {
+		if topic != evWorld {
+			return game(ctx, tx, topic, e)
+		}
+		var d worldData
+		if err := json.Unmarshal(e.Data, &d); err != nil {
+			return fmt.Errorf("%s %s: %w", evWorld, e.ID, err)
+		}
+		return apply(ctx, tx, e, d)
+	}
+}
+
+// projections are ev:game's and ev:world's readers, one per module, each at its own offset. dx.Firsts
+// is set here: a Pib's first report takes its times from its own seen and catch events.
 func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, vs *veterans.Service,
 	runOf func(context.Context, int64) (runs.Run, error), fx effects) []events.Reader {
 	reader := func(name string, apply func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error) events.Reader {
@@ -237,7 +257,26 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		}
 		return err
 	})
-	tr.Reset, tr.Settle = turf.Reset, turf.Settle
+	tr.Reset = turf.Reset
+	var flips []turf.Flip // the tick just applied (one goroutine), for After
+	withWorld(&tr, func(ctx context.Context, tx pgx.Tx, e events.Event, d worldData) (err error) {
+		switch e.Kind {
+		case "tick":
+			flips, err = turf.ApplyTick(ctx, tx, d.Tick)
+		case "ticked":
+			err = turf.ApplyHandicap(ctx, tx, e.At, d.Handicap)
+		case "season_reset":
+			err = turf.ApplySeasonReset(ctx, tx)
+		}
+		return err
+	})
+	if fx.tick != nil {
+		tr.After = func(ctx context.Context, topic string, e events.Event) {
+			if topic == evWorld && e.Kind == "tick" {
+				fx.tick(ctx, flips)
+			}
+		}
+	}
 	// imports is a reader's runs with a Pokédex import whose report has not come yet (dex_import).
 	imports := func() func(e events.Event) func() bool {
 		pending := map[int64]bool{}
@@ -257,6 +296,12 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		return sc.Apply(ctx, tx, e.At, e.Run, snap, d.Events, took)
 	})
 	sr.Reset = score.Reset
+	withWorld(&sr, func(ctx context.Context, tx pgx.Tx, e events.Event, d worldData) error {
+		if e.Kind != "ticked" {
+			return nil
+		}
+		return sc.Ticked(ctx, tx, e.At, d.Turf)
+	})
 	var cur events.Event // the dex reader's report being applied (one goroutine): dx.Firsts reads it
 	var curEvents []gen3.Event
 	dx.Firsts = func(context.Context, int64) (seen, caught map[uint16]time.Time, err error) {
@@ -284,5 +329,20 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 	dr.Reset = dex.Reset
 	vr := reader("veterans", vetApply(vs, runOf, fx))
 	vr.Reset = veterans.Reset
-	return []events.Reader{fr, tr, sr, dr, vr}
+	wr := events.Reader{Name: "watch", Reset: watch.Reset} // ev:world only
+	withWorld(&wr, func(ctx context.Context, tx pgx.Tx, e events.Event, d worldData) error {
+		if e.Kind != "spy" {
+			return nil
+		}
+		return watch.Apply(ctx, tx, d.Tick, d.Spy)
+	})
+	if fx.spy != nil {
+		wr.After = func(ctx context.Context, _ string, e events.Event) {
+			var d worldData
+			if e.Kind == "spy" && json.Unmarshal(e.Data, &d) == nil {
+				fx.spy(ctx, d.Spy)
+			}
+		}
+	}
+	return []events.Reader{fr, tr, sr, dr, vr, wr}
 }

@@ -30,10 +30,11 @@ import (
 // replayTables are each reader's tables, for the counts replay prints.
 var replayTables = map[string][]string{
 	"feed":     {"game_events", "progress"},
-	"turf":     {"turf_points", "turf_pibs"},
+	"turf":     {"turf_points", "turf_pibs", "ticks", "zone_days", "weeks", "seasons", "turf_handicaps"},
 	"score":    {"scores", "trainer_points", "achievements", "achievement_checks", "records"},
 	"dex":      {"dex_owners"},
 	"veterans": {"vet_progress", "vet_milestones"},
+	"watch":    {"spy_targets"},
 }
 
 // Replay is pppp3 replay READER… [--dry-run]: each reader's tables wiped back to genesis and rebuilt
@@ -48,7 +49,7 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 		case a == "--dry-run":
 			dry = true
 		case a == "all":
-			names = append(names, "feed", "turf", "score", "dex", "veterans")
+			names = append(names, "feed", "turf", "score", "dex", "veterans", "watch")
 		case replayTables[a] != nil:
 			names = append(names, a)
 		default:
@@ -56,7 +57,7 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 		}
 	}
 	if len(names) == 0 {
-		return errors.New("usage: pppp3 replay feed|turf|score|dex|veterans|all… [--dry-run]")
+		return errors.New("usage: pppp3 replay feed|turf|score|dex|veterans|watch|all… [--dry-run]")
 	}
 	db, err := postgres.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -143,11 +144,6 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 	if dry {
 		fmt.Fprintln(out, "replay: dry run, nothing changed")
 		return nil
-	}
-	if slices.Contains(names, "score") { // achievements only the tick or a good note unlock
-		if err := sc.AchieveAll(ctx); err != nil {
-			return fmt.Errorf("replay: achievements: %w", err)
-		}
 	}
 	fmt.Fprintln(out, "replay: done")
 	return nil

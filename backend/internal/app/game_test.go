@@ -105,7 +105,7 @@ func equalBools(a, b []bool) bool {
 	return true
 }
 
-// gameWorld is two Pibs with a run each and the four ev:game projections.
+// gameWorld is two Pibs with a run each and the ev:game and ev:world projections.
 type gameWorld struct {
 	db     *pgxpool.Pool
 	rdb    *redis.Client
@@ -121,6 +121,7 @@ func (w gameWorld) readers() []events.Reader {
 	tu := turf.New(w.db, w.rs, w.ps)
 	sc := score.New(w.db, w.rs, w.ps)
 	sc.DayStart, sc.WeekStart = turf.LastTick, turf.WeekStart
+	sc.Counts = func(context.Context, int64, bool) (score.Counts, error) { return score.Counts{}, nil } // turf's come in ticked
 	dx := dex.New(w.db, w.rs, w.ps, w.cs)
 	return projections(w.rdb, f, tu, sc, dx, veterans.New(w.db), w.rs.ByID, effects{})
 }
@@ -164,7 +165,8 @@ func TestReplayIsDeterministic(t *testing.T) {
 		return map[runs.Side]float64{runs.Magma: 1, runs.Aqua: 1}, nil
 	}
 	w := gameWorld{db: db, rdb: rdb, rs: rs, ps: ps, cs: cs, tables: []string{"game_events", "progress", "turf_points", "turf_pibs",
-		"scores", "trainer_points", "achievements", "achievement_checks", "records", "dex_owners", "vet_progress", "vet_milestones"}}
+		"scores", "trainer_points", "achievements", "achievement_checks", "records", "dex_owners", "vet_progress", "vet_milestones",
+		"ticks", "zone_days", "turf_handicaps", "spy_targets"}}
 	start := func(email string, side runs.Side, g carts.Game) runs.Run {
 		p, err := ps.Ensure(ctx, email, strings.TrimSuffix(email, "@x.io"))
 		if err != nil {
@@ -186,6 +188,13 @@ func TestReplayIsDeterministic(t *testing.T) {
 
 	g := newGameLog(rdb)
 	t0 := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	// a won invasions on 3 days before (not ev:game's: a replay keeps them): active, for the handicap.
+	for d := 1; d <= 3; d++ {
+		if _, err := db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)
+			VALUES ($1, $2, 'magma', 'route-101', 'invasion', 1, 1, 1, $3)`, w.a.PibID, w.a.ID, t0.AddDate(0, 0, -d)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ev := func(kind string, data map[string]any) gen3.Event { return gen3.Event{Kind: kind, Data: data} }
 	a := gen3.Snapshot{Name: "A", MapGroup: 0, MapNum: 9, TopLevel: 5, Party: []gen3.Mon{{Dex: 252, Level: 5}},
 		Seen: dexSet(252), Owned: dexSet(252), Held: dexSet(252), DexSeen: 1, DexOwned: 1}
@@ -235,17 +244,87 @@ func TestReplayIsDeterministic(t *testing.T) {
 	b.GameClear, b.Tower = true, [2]uint16{21, 0}
 	report(t0.Add(13*time.Minute), w.b, b)
 
-	// Live: the readers take every event.
-	for _, r := range w.readers() {
-		for {
-			n, err := r.Step(ctx, db, rdb)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if n == 0 {
-				break
+	// Live: the readers take every event, each time some came.
+	lr := w.readers()
+	step := func() {
+		t.Helper()
+		for _, r := range lr {
+			for {
+				n, err := r.Step(ctx, db, rdb)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n == 0 {
+					break
+				}
 			}
 		}
+	}
+	step()
+
+	// ev:world: the clock's tick at 00:00 UTC (21:00 Buenos Aires), then, once turf applied it, the
+	// handicap and the tick's achievement check, and the spy targets. A restarted clock appends none
+	// of them again.
+	tick1 := turf.NextTick(t0)
+	clockTurf := turf.New(db, rs, ps)
+	clockTurf.Scores = func(context.Context) (map[int64]int, error) { // a is far stronger: a handicap
+		return map[int64]int{w.a.PibID: 800, w.b.PibID: 100}, nil
+	}
+	clock := func(now time.Time) *world {
+		c := newWorld(db, rdb, clockTurf)
+		c.now = func() time.Time { return now }
+		c.spy = func(context.Context, time.Time) (map[runs.Side]int64, error) {
+			return map[runs.Side]int64{runs.Magma: w.b.PibID, runs.Aqua: w.a.PibID}, nil
+		}
+		return c
+	}
+	world1 := clock(tick1.Add(time.Second))
+	if err := world1.step(ctx); err != nil { // the tick
+		t.Fatal(err)
+	}
+	// A report stamped before the tick but appended after it (it waited in the recorder's queue): the
+	// tick decides by stream order, so the next tick counts it, live and on replay alike.
+	report(tick1.Add(-time.Second), w.a, a, ev("trainer", map[string]any{"trainer": 4}))
+	step()
+	for range 2 { // the ticked and spy events; then nothing: done
+		if err := world1.step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := clock(tick1.Add(time.Minute)).step(ctx); err != nil { // a brain restarted after the tick
+		t.Fatal(err)
+	}
+	if kinds := worldKinds(t, rdb); strings.Join(kinds, " ") != "tick ticked spy" {
+		t.Fatalf("ev:world %v, want one tick, ticked and spy", kinds)
+	}
+	step()
+	// After the tick: b plays, paid with the handicap the clock put in ticked.
+	b.TopLevel = 9
+	report(tick1.Add(time.Hour), w.b, b, ev("trainer", map[string]any{"trainer": 5}))
+	step()
+	tick2 := turf.NextTick(tick1)
+	world2 := clock(tick2.Add(time.Second))
+	for range 3 {
+		if err := world2.step(ctx); err != nil {
+			t.Fatal(err)
+		}
+		step()
+	}
+	if kinds := worldKinds(t, rdb); strings.Join(kinds, " ") != "tick ticked spy tick ticked spy" {
+		t.Fatalf("ev:world %v after the second tick", kinds)
+	}
+	var early, late int
+	if err := db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE tick = $1), count(*) FILTER (WHERE tick = $2 AND at < $1)
+		FROM turf_points`, tick1, tick2).Scan(&early, &late); err != nil || early == 0 || late != 1 {
+		t.Fatalf("rows counted by the first tick %d, the late report's by the second %d (want 1) %v", early, late, err)
+	}
+	var hm, ha float64
+	if err := db.QueryRow(ctx, "SELECT magma, aqua FROM turf_handicaps ORDER BY at LIMIT 1").Scan(&hm, &ha); err != nil || hm >= 1 || ha <= 1 {
+		t.Fatalf("handicap magma %v aqua %v %v: want Magma (a) handicapped", hm, ha, err)
+	}
+	var spies int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM spy_targets").Scan(&spies); err != nil || spies != 4 {
+		t.Fatalf("spy targets %d %v", spies, err)
 	}
 	live := w.dump(t)
 	for tb, rows := range live {
@@ -269,7 +348,7 @@ func TestReplayIsDeterministic(t *testing.T) {
 		t.Fatalf("presence rows %d %v", presence, err)
 	}
 
-	// Wiped and replayed: the same tables.
+	// Wiped and replayed: the same tables, ticks in the middle of reports included.
 	for _, r := range w.readers() {
 		if err := r.Replay(ctx, db, rdb, true); err != nil {
 			t.Fatal(err)
@@ -287,4 +366,17 @@ func TestReplayIsDeterministic(t *testing.T) {
 			t.Fatalf("%s after the replay: %d %v", r.Name, n, err)
 		}
 	}
+}
+
+// worldKinds is ev:world's events' kinds, oldest first.
+func worldKinds(t *testing.T, rdb *redis.Client) (out []string) {
+	t.Helper()
+	es, err := events.Range(context.Background(), rdb, evWorld, "0-0", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range es {
+		out = append(out, e.Kind)
+	}
+	return out
 }

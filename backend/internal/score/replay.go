@@ -8,8 +8,9 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 )
 
-// Reset puts the Score's ev:game tables back to before its first event (a replay). Achievements only
-// the tick or a good note unlock come back at the next AchieveAll.
+// Reset puts the Score's tables back to before its first event (a replay): ev:game's reports and
+// ev:world's tick checks write them. Achievements only a good note unlocks (ev:social, later) come
+// back at the next check.
 func Reset(ctx context.Context, tx pgx.Tx) error {
 	for _, t := range []string{"scores", "trainer_points", "achievements", "achievement_checks", "records"} {
 		if err := events.Restore(ctx, tx, t, ""); err != nil {

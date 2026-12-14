@@ -19,6 +19,7 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
@@ -55,9 +56,7 @@ func other(s runs.Side) runs.Side {
 
 var sideName = map[runs.Side]string{runs.Magma: "Magma", runs.Aqua: "Aqua"}
 
-// Pick gives each side a target from the other side for the latest tick, once: random among the Pibs
-// who played in the 3 days before it, avoiding the 7 days' earlier targets while anyone else
-// qualifies; nobody: no target that day. A new target is announced in its side's team chat only.
+// Pick is Choose for the latest tick, stored in a transaction of its own and told (tests, tools).
 func (s *Service) Pick(ctx context.Context) error {
 	if !s.On {
 		return nil
@@ -66,44 +65,84 @@ func (s *Service) Pick(ctx context.Context) error {
 	if err != nil || day.IsZero() {
 		return err
 	}
+	ts, err := s.Choose(ctx, day)
+	if err != nil {
+		return err
+	}
+	if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return Apply(ctx, tx, day, ts) }); err != nil {
+		return err
+	}
+	return s.Tell(ctx, ts)
+}
+
+// Choose gives each side without one yet a target from the other side for tick day: random among
+// the Pibs who played in the 3 days before it, avoiding the 7 days' earlier targets while anyone
+// else qualifies; nobody: no target that day. The brain's clock puts them in ev:world's spy.
+func (s *Service) Choose(ctx context.Context, day time.Time) (map[runs.Side]int64, error) {
 	played, err := s.Played(ctx, day.Add(-playedFor))
 	if err != nil {
-		return fmt.Errorf("spy: %w", err)
+		return nil, fmt.Errorf("spy: %w", err)
 	}
 	pool := map[runs.Side][]int64{}
 	for _, id := range played { // ponytail: a query per run that played; one join when sides are in the hundreds
 		r, err := s.runs.ByID(ctx, id)
 		if err != nil {
-			return fmt.Errorf("spy: %w", err)
+			return nil, fmt.Errorf("spy: %w", err)
 		}
 		if r.Active {
 			pool[r.Side] = append(pool[r.Side], r.PibID)
 		}
 	}
+	out := map[runs.Side]int64{}
 	for _, side := range []runs.Side{runs.Magma, runs.Aqua} {
 		them := pool[other(side)]
+		var picked bool
+		if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM spy_targets WHERE day = $1 AND side = $2)", day, side).Scan(&picked); err != nil {
+			return nil, fmt.Errorf("spy: %w", err)
+		}
+		if picked {
+			continue
+		}
 		rows, err := s.db.Query(ctx, "SELECT target_pib FROM spy_targets WHERE side = $1 AND day >= $2 AND day < $3",
 			side, day.Add(-freshFor), day)
 		if err != nil {
-			return fmt.Errorf("spy: %w", err)
+			return nil, fmt.Errorf("spy: %w", err)
 		}
 		past, err := pgx.CollectRows(rows, pgx.RowTo[int64])
 		if err != nil {
-			return fmt.Errorf("spy: %w", err)
+			return nil, fmt.Errorf("spy: %w", err)
 		}
 		if fresh := slices.DeleteFunc(slices.Clone(them), func(p int64) bool { return slices.Contains(past, p) }); len(fresh) > 0 {
 			them = fresh
 		}
-		if len(them) == 0 {
+		if len(them) > 0 {
+			out[side] = them[rand.IntN(len(them))]
+		}
+	}
+	return out, nil
+}
+
+// Apply stores tick day's targets (ev:world's spy) in tx; a side that has one keeps it.
+func Apply(ctx context.Context, tx pgx.Tx, day time.Time, targets map[runs.Side]int64) error {
+	for _, side := range []runs.Side{runs.Magma, runs.Aqua} {
+		if t, ok := targets[side]; ok {
+			if _, err := tx.Exec(ctx, "INSERT INTO spy_targets (day, side, target_pib) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", day, side, t); err != nil {
+				return fmt.Errorf("spy: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
+// Reset puts spy_targets back to before ev:world's first event (a replay).
+func Reset(ctx context.Context, tx pgx.Tx) error { return events.Restore(ctx, tx, "spy_targets", "") }
+
+// Tell announces each new target in its side's team chat only (live, after Apply).
+func (s *Service) Tell(ctx context.Context, targets map[runs.Side]int64) error {
+	for _, side := range []runs.Side{runs.Magma, runs.Aqua} {
+		target, ok := targets[side]
+		if !ok {
 			continue
-		}
-		target := them[rand.IntN(len(them))]
-		tag, err := s.db.Exec(ctx, "INSERT INTO spy_targets (day, side, target_pib) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", day, side, target)
-		if err != nil {
-			return fmt.Errorf("spy: %w", err)
-		}
-		if tag.RowsAffected() == 0 {
-			continue // already picked for this tick
 		}
 		p, err := s.pibs.ByID(ctx, target)
 		if err != nil {

@@ -253,7 +253,7 @@ func TestStrength(t *testing.T) {
 	if err := s.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if h := s.Handicaps(); h[runs.Magma] != 0.8 || h[runs.Aqua] != 1.25 {
+	if h, err := s.Handicaps(ctx); err != nil || h[runs.Magma] != 0.8 || h[runs.Aqua] != 1.25 {
 		t.Fatalf("handicaps = %v", h)
 	}
 	// A report pays with the handicap in force at its own time (ev:game), not the one now.

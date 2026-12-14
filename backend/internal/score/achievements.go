@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"log/slog"
 	"math/bits"
 	"slices"
 	"time"
@@ -112,7 +113,8 @@ func SnapHave(s gen3.Snapshot) map[string]int {
 
 // progress is every achievement's value for pib: the snapshot's (snap, or the latest check's when
 // nil), the ledger's and Counts' (full: with turf and seasons, which only change at the tick).
-func (s *Service) progress(ctx context.Context, q querier, pib int64, snap *gen3.Snapshot, full bool) (map[string]int, Counts, error) {
+// tc, if set, replaces Counts' turf values (the tick's, from ev:world).
+func (s *Service) progress(ctx context.Context, q querier, pib int64, snap *gen3.Snapshot, full bool, tc *TurfCounts) (map[string]int, Counts, error) {
 	have := map[string]int{}
 	if snap != nil {
 		have = SnapHave(*snap)
@@ -130,6 +132,9 @@ func (s *Service) progress(ctx context.Context, q querier, pib int64, snap *gen3
 		if c, err = s.Counts(ctx, pib, full); err != nil {
 			return nil, c, err
 		}
+	}
+	if tc != nil {
+		c.Zones, c.Heaviest, c.SeasonTurf = tc.Zones, tc.Heaviest, tc.SeasonTurf
 	}
 	have["evolve10"], have["hatch"], have["whiteout10"] = evolved, hatched, c.Blackouts
 	have["streak7"], have["streak30"], have["notes10"], have["good10"] = c.Streak, c.Streak, c.Notes, c.BestGood
@@ -163,7 +168,7 @@ func (s *Service) Achieve(ctx context.Context, pib int64, snap *gen3.Snapshot) e
 	if err != nil {
 		return fmt.Errorf("achieve: %w", err)
 	}
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.achieve(ctx, tx, r, snap, s.Now()) })
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.achieve(ctx, tx, r, snap, s.Now(), nil) })
 }
 
 // querier is a pool or a transaction.
@@ -171,14 +176,14 @@ type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// achieve is Achieve for r's Pib in tx at now (a report's check: its run and time).
-func (s *Service) achieve(ctx context.Context, tx pgx.Tx, r runs.Run, snap *gen3.Snapshot, now time.Time) error {
+// achieve is Achieve for r's Pib in tx at now (a report's check: its run and time; the tick's: tc).
+func (s *Service) achieve(ctx context.Context, tx pgx.Tx, r runs.Run, snap *gen3.Snapshot, now time.Time, tc *TurfCounts) error {
 	pib := r.PibID
 	var got []string
 	if err := tx.QueryRow(ctx, "SELECT array(SELECT id FROM achievements WHERE pib_id = $1)", pib).Scan(&got); err != nil {
 		return fmt.Errorf("achieve: %w", err)
 	}
-	have, c, err := s.progress(ctx, tx, pib, snap, snap == nil)
+	have, c, err := s.progress(ctx, tx, pib, snap, snap == nil, tc)
 	if err != nil {
 		return fmt.Errorf("achieve: %w", err)
 	}
@@ -250,10 +255,19 @@ func (s *Service) achieve(ctx context.Context, tx pgx.Tx, r runs.Run, snap *gen3
 	return nil
 }
 
-// AchieveAll checks every Pib with a Trainer Score (after the tick: turf, seasons, streaks). One
-// Pib's failure does not stop the others'.
-func (s *Service) AchieveAll(ctx context.Context) error {
-	rows, err := s.db.Query(ctx, "SELECT DISTINCT pib_id FROM scores")
+// TurfCounts is a Pib's turf for the tick's achievements, as the tick left it: carried by ev:world's
+// ticked so a replay checks what the tick saw.
+type TurfCounts struct {
+	Zones      int     `json:"zones"`
+	Heaviest   int     `json:"heaviest"`
+	SeasonTurf float64 `json:"seasonTurf,omitempty"`
+}
+
+// Ticked is the tick's achievement check (ev:world's ticked) in tx at at: every Pib with a Trainer
+// Score, their turf from turf (nil: Counts' own). One Pib's failure is logged and does not stop
+// the others'.
+func (s *Service) Ticked(ctx context.Context, tx pgx.Tx, at time.Time, turf map[int64]TurfCounts) error {
+	rows, err := tx.Query(ctx, "SELECT DISTINCT pib_id FROM scores ORDER BY pib_id")
 	if err != nil {
 		return fmt.Errorf("achieve all: %w", err)
 	}
@@ -261,18 +275,37 @@ func (s *Service) AchieveAll(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("achieve all: %w", err)
 	}
-	var errs []error
 	for _, p := range ps {
-		if err := s.Achieve(ctx, p, nil); err != nil {
-			errs = append(errs, fmt.Errorf("pib %d: %w", p, err))
+		var tc *TurfCounts
+		if turf != nil {
+			t := turf[p]
+			tc = &t
+		}
+		err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+			r, err := s.runs.Current(ctx, p)
+			if errors.Is(err, runs.ErrNoRun) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			return s.achieve(ctx, tx, r, nil, at, tc)
+		})
+		if err != nil {
+			slog.Error("achievements after the tick", "pib", p, "err", err)
 		}
 	}
-	return errors.Join(errs...)
+	return nil
+}
+
+// AchieveAll is Ticked in a transaction of its own, now, with Counts' turf (tests, tools).
+func (s *Service) AchieveAll(ctx context.Context) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Ticked(ctx, tx, s.Now(), nil) })
 }
 
 // Achievements is every achievement as pib has it.
 func (s *Service) Achievements(ctx context.Context, pib int64) ([]Achievement, error) {
-	have, _, err := s.progress(ctx, s.db, pib, nil, true)
+	have, _, err := s.progress(ctx, s.db, pib, nil, true, nil)
 	if err != nil {
 		return nil, fmt.Errorf("achievements: %w", err)
 	}

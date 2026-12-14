@@ -109,7 +109,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	turfSvc.OnLooks = consoles.SetLooks // zone looks: turf weather in the games, the tint on /play
-	if err := turfSvc.Refresh(ctx); err != nil {
+	if err := turfSvc.Looks(ctx); err != nil {
 		return fmt.Errorf("turf: %w", err)
 	}
 	feedSvc := feed.New(db)
@@ -166,26 +166,18 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	helpSvc := help.New(rdb, runsSvc, pibsSvc)
 	helpSvc.Zone, helpSvc.Alert, helpSvc.Send, helpSvc.Mentors = helpZone(feedSvc), helpAlert(alertsSvc), hub.Send, mentorSvc.MentorIDs
 	watchSvc.Help = helpSvc.OpenMany // the wall's "Needs help"
-	turfSvc.OnTick = func(ctx context.Context) {
-		if err := scoreSvc.AchieveAll(ctx); err != nil {
-			slog.Error("achievements after the tick", "err", err)
-		}
-		if err := watchSvc.Pick(ctx); err != nil {
-			slog.Error("spy targets after the tick", "err", err)
-		}
-		consoles.EndSpies()
-	}
 	notesSvc.OnGood = func(ctx context.Context, author int64) {
 		if err := scoreSvc.Achieve(ctx, author, nil); err != nil {
 			slog.Error("achievements after a good", "pib", author, "err", err)
 		}
 	}
-	// A brain that starts after the tick (a deploy, a restart) still gives today's spy targets;
-	// a no-op when they were picked.
-	if err := watchSvc.Pick(ctx); err != nil {
-		slog.Error("spy targets at start", "err", err)
+	// ev:world: the clock appends each tick, then (once turf applied it) the handicap and the tick's
+	// achievement check, and the spy targets; a brain that starts after a tick catches up, once.
+	clock := newWorld(db, rdb, turfSvc)
+	if cfg.Spy {
+		clock.spy = watchSvc.Choose
 	}
-	go turfSvc.Loop(ctx)
+	turfSvc.Clock = clock.force // the dev tools' ticks too
 	linkSvc := link.New(link.Deps{
 		LinkStart:        consoles.LinkStart,
 		LinkStop:         consoles.LinkStop,
@@ -277,9 +269,30 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			vDeliver(r.PibID, run)
 		}
 	}
-	for _, r := range projections(rdb, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, runsSvc.ByID, effects{toast: consoles.Notify, send: hub.Send}) {
+	fx := effects{toast: consoles.Notify, send: hub.Send,
+		tick: func(ctx context.Context, flips []turf.Flip) { // after a tick: "Aqua took Route 104" to the side that held it
+			for _, f := range flips {
+				for _, z := range gen3.Zones {
+					if z.ID == f.Zone {
+						turfSvc.OnFlip(ctx, z, f.From, f.To)
+					}
+				}
+			}
+			if err := turfSvc.Looks(ctx); err != nil {
+				slog.Error("zone looks after the tick", "err", err)
+			}
+			clock.nudge() // the handicap, the achievements and the spy follow
+		},
+		spy: func(ctx context.Context, targets map[runs.Side]int64) {
+			if err := watchSvc.Tell(ctx, targets); err != nil {
+				slog.Error("spy targets not announced", "err", err)
+			}
+			consoles.EndSpies()
+		}}
+	for _, r := range projections(rdb, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, runsSvc.ByID, fx) {
 		go r.Run(ctx, db, rdb)
 	}
+	go clock.loop(ctx)
 	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
 		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, giveAll)
 	go groundSvc.Loop(ctx)

@@ -217,7 +217,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 	}
 	// ponytail: a check on every report (every 30 s per player): a few small queries; skip reports
 	// without events if it ever shows.
-	return s.achieve(ctx, tx, r, &snap, now)
+	return s.achieve(ctx, tx, r, &snap, now, nil)
 }
 
 // pay inserts a report's awards: each (pib, source, ref) once, a server first once on the server,

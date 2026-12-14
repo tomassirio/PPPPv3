@@ -16,13 +16,29 @@ spec:
       containers:
         - name: redis
           image: {{ .Values.redis.image }}
-          args: [--save, "", --appendonly, "no"]  # nothing in Redis outlives a restart, by design
+          # The event streams are the record (docs/superpowers/specs/2026-12-14-events-design.md): an
+          # append-only file, fsynced every second. Full, Redis refuses writes rather than evict events.
+          args: [--save, "", --appendonly, "yes", --appendfsync, everysec, --dir, /data,
+                 --maxmemory, {{ .Values.redis.maxmemory | quote }}, --maxmemory-policy, noeviction]
           ports: [{ containerPort: 6379, name: redis }]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              {{- if .Values.data.existingClaim }}
+              subPath: redis
+              {{- end }}
           readinessProbe:
             exec: { command: [redis-cli, ping] }
             periodSeconds: 5
           resources:
             {{- toYaml .Values.redis.resources | nindent 12 }}
+      volumes:
+        - name: data
+          {{- if .Values.data.existingClaim }}
+          persistentVolumeClaim: { claimName: {{ .Values.data.existingClaim }} }
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
 ---
 apiVersion: v1
 kind: Service

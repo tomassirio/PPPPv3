@@ -183,6 +183,8 @@ export type ScoreRow = {
 	picture?: string;
 	sprite?: string;
 	side: Side;
+	/** A PPPPv2 veteran: the tag. */
+	veteran?: boolean;
 	title: string;
 	grade: string;
 	score: number;
@@ -648,6 +650,45 @@ export type MentorView = {
 	rookies: Record<number, '' | 'full' | 'switched'>;
 };
 export const mentor = () => api<MentorView>('GET', '/api/v1/mentor');
+
+/** Veterans: a Pokémon of an old save. state: '' to take, 'waiting' on its way into your PC,
+ * 'full' your PC had no room, 'hoenn' brought over. ivs, evs: HP, Atk, Def, Spe, SpA, SpD. */
+export type VetMon = {
+	id: number;
+	egg?: boolean;
+	dex: number;
+	species: string;
+	name?: string;
+	level?: number;
+	shiny?: boolean;
+	gender?: 'm' | 'f';
+	nature?: string;
+	item?: string;
+	moves?: string[];
+	ot?: string;
+	ivs: number[];
+	evs: number[];
+	ribbon?: string;
+	state?: '' | 'waiting' | 'full' | 'hoenn';
+};
+export type VetLock = { open: boolean; at?: string; how: string };
+/** A collection: v1's Red (everyone's) or your v2 save. dexAt: when its Pokédex reached your game. */
+export type VetSource = {
+	id: number;
+	source: 'v1' | 'v2';
+	game: 'red' | 'gold' | 'silver' | 'crystal';
+	trainer: string;
+	mons: VetLock;
+	dex: VetLock;
+	seen: number;
+	caught: number;
+	dexAt: string | null;
+	party: VetMon[];
+	boxes: VetMon[][];
+};
+export type VeteransView = { veteran: boolean; sources: VetSource[] };
+export const veterans = () => api<VeteransView>('GET', '/api/v1/veterans');
+export const withdrawVet = (mon: number) => api<VeteransView>('POST', '/api/v1/veterans/withdraw', { mon });
 export const pickPupil = (pib: number) => api<MentorView>('POST', '/api/v1/mentor/pupil', { pib });
 /** Only a gift id of the list: the brain knows each one's item and count. */
 export const sendGift = (gift: string) => api<MentorView>('POST', '/api/v1/mentor/gifts', { gift });

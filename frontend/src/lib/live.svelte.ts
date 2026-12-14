@@ -37,6 +37,8 @@ class Live {
 	battle = $state<Advice | null>(null);
 	/** Never Taxi: the area panel and the Pokémon still to name (null: not a Never Taxi run, or cleared). */
 	nuzlocke = $state<NuzlockePanel | null>(null);
+	/** Veterans: a milestone reached or a reward landed; the page reads itself again when it moves. */
+	veteransTick = $state(0);
 	/** Counts deaths since the tab opened: the Graveyard reads itself again when it moves. */
 	/** The Never Taxi run just ended: the layout goes to the Game over screen. */
 	gameOver = $state(false);
@@ -168,6 +170,8 @@ class Live {
 			} else if (m?.t === 'nuzlocke') {
 				const n: NuzlockePanel = m;
 				this.nuzlocke = n.on ? n : null;
+			} else if (m?.t === 'veterans') {
+				this.veteransTick++;
 			} else if (m?.t === 'party') {
 				this.partyTick++;
 			} else if (m?.t === 'gameover') {

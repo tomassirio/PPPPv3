@@ -37,7 +37,7 @@
 {#snippet who(r: brain.ScoreRow, mine: boolean)}
 	<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 	<span class="who">
-		<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}</span>
+		<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}{#if r.veteran}<span class="vet-chip label" title="Played PPPPv2">v2 VETERAN</span>{/if}</span>
 		<small class="title-line">{r.title} · {r.grade}</small>
 		<small class="where" class:away={!r.where.online}>{whereLine(r.where, now)}</small>
 	</span>
@@ -222,6 +222,14 @@
 </main>
 
 <style>
+	.vet-chip {
+		margin-left: 0.35rem;
+		padding: 0 0.35rem;
+		border-radius: 6px;
+		color: var(--gold);
+		border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent);
+		font-size: 0.65rem;
+	}
 	/* Badges: the count, after the latest badge (they come in order). */
 	.bdg {
 		display: inline-flex;

@@ -126,7 +126,8 @@
 		{ href: '/team', label: 'Team', d: icons.team },
 		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
 		{ href: '/hall', label: 'Hall', d: icons.hall },
-		{ href: '/dex', label: 'Dex', d: icons.dex }
+		{ href: '/dex', label: 'Dex', d: icons.dex },
+		{ href: '/veterans', label: 'Veterans', d: icons.veterans } // v1's rewards are everyone's
 	]);
 	const utilNav = $derived([
 		{ href: '/settings', label: 'Settings', d: icons.settings },

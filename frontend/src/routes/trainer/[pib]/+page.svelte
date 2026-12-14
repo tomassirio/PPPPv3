@@ -80,7 +80,7 @@
 				<div class="name">
 					<h1>{c.name}</h1>
 					<p>{sideName[c.side]} · {gameName[c.game]} · #{c.rank}</p>
-					<p>{c.title} · grade {c.grade}</p>
+					<p>{c.title} · grade {c.grade}{#if c.veteran} · <span class="vet" title="Played PPPPv2">v2 veteran</span>{/if}</p>
 					<small class="muted">{whereLine(c.where, now)}</small>
 					{#if rarest(achs).length}
 						<ul class="pills" aria-label="Rarest achievements">
@@ -231,6 +231,9 @@
 </main>
 
 <style>
+	.vet {
+		color: var(--gold);
+	}
 	.card {
 		display: flex;
 		flex-direction: column;

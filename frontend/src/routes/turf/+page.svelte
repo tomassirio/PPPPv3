@@ -9,6 +9,7 @@
 	import { ago } from '#lib/ground.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { whereLine } from '#lib/score.ts';
+	import { flipNews, flipped, remember, remembered, states, type ZoneState } from '#lib/motion.ts';
 
 	const FOOTPRINTS_WINDOW = 6 * 3_600_000; // PPPP_FOOTPRINTS_WINDOW's default: the brain sends only these
 
@@ -25,10 +26,37 @@
 	brain.yourWeek().then((w) => (week = w), () => {});
 	brain.me().then((p) => (mePib = p?.id ?? null), () => {});
 	const mySide = $derived(live.hello?.me.side ?? null);
+	// Zone flip (8d, canvas MotionDesk): the zones a side took since this browser last read the map
+	// ripple to the winner, the emblem lands, the news types out. The first read only remembers.
+	const SEEN = 'pppp.turf.seen';
+	type Flip = { z: brain.Zone; from: ZoneState; c: { x: number; y: number }; end: number };
+	let flips = $state<Flip[]>([]);
+	let flipN = $state(0); // a new set of flips restarts the moment
+	let news = $state('');
+	const fromColour: Record<ZoneState, string> = { magma: 'var(--magma)', aqua: 'var(--aqua)', contested: 'var(--contested)', nobody: 'var(--nobody)' };
+	// When a cell's pixels flip: rippling out from the zone's centre, a little jitter (whole 25 ms steps).
+	const rippleAt = (x: number, y: number, c: { x: number; y: number }) => Math.round(Math.hypot(x - c.x, y - c.y) * 90 + ((x * 37 + y * 11) % 7) * 25);
+	function took(t: brain.Turf) {
+		const seen = remembered<Record<string, ZoneState> | null>(SEEN, null);
+		remember(SEEN, states(t.zones));
+		const f = seen ? flipped(seen, t.zones) : [];
+		if (!f.length) return;
+		flips = f.flatMap((z) => {
+			const c = centreOf(z.id);
+			if (!c) return [];
+			let end = 0;
+			grid.forEach((row, y) => row.forEach((id, x) => id === z.id && (end = Math.max(end, rippleAt(x, y, c)))));
+			return [{ z, from: seen![z.id], c, end }];
+		});
+		flipN++;
+		news = flipNews(f);
+	}
+	const flipOf = $derived(new Map(flips.map((f) => [f.z.id, f])));
 	$effect(() => {
 		const side = mySide;
+		void live.ring; // a live alert (a flip among them): read the map now, not at the next poll
 		const load = () => {
-			brain.turf().then((t) => ((turf = t), (error = '')), (e) => (error = e.message));
+			brain.turf().then((t) => ((turf = t), (error = ''), took(t)), (e) => (error = e.message));
 			brain.footprints().then((f) => (seen = f), () => {});
 			if (side) brain.scoreboard(side, 'score').then((rows) => (mates = rows), () => {});
 		};
@@ -170,8 +198,10 @@
 							{#if id}
 								{@const mark = weatherMark(byId.get(id))}
 								{@const c = cellState(id)}
+								{@const f = flipOf.get(id)}
 								<a class={c.cls} data-side={c.side} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1">
 									{#if mark}<span class="wx">{mark}</span>{/if}
+									{#if f}{#key flipN}<i class="px" style:--from={fromColour[f.from]} style:--to={fromColour[f.z.holder ?? 'nobody']} style:--d="{rippleAt(x, y, f.c)}ms"></i>{/key}{/if}
 								</a>
 							{:else}
 								<span class="cell none"></span>
@@ -198,6 +228,11 @@
 							>
 						{/each}
 					{/if}
+					{#key flipN}
+						{#each flips as f (f.z.id)}
+							<img class="landed" src="/ui/{f.z.holder}.png" alt="" style:left="{((f.c.x + 0.5) / W) * 100}%" style:top="{((f.c.y + 0.5) / H) * 100}%" style:--d="{f.end + 250}ms" />
+						{/each}
+					{/key}
 					{#each teamPins as pin (pin.zone.id)}
 						{@const leadP = pin.people[0]}
 						{@const hasMe = leadP.pib === myId}
@@ -220,6 +255,14 @@
 						</a>
 					{/each}
 				</div>
+				{#if news}
+					{#key flipN}
+						<p class="win news" role="status" style:--d="{Math.max(0, ...flips.map((f) => f.end)) + 600}ms">
+							<span class="typed" role="img" aria-label={news}>{#each [...news] as ch, i (i)}<span aria-hidden="true" style:--i={i}>{ch}</span>{/each}</span>
+							<button class="cur" aria-label="Close" onclick={() => (news = '')}>▼</button>
+						</p>
+					{/key}
+				{/if}
 			</div>
 			{#if teamPins.length}
 				<section class="win team-strip" data-side={mySide ?? undefined} aria-label="Your team on the map">
@@ -572,6 +615,129 @@
 	/* Over the region map (once a cartridge is uploaded): Hoenn dimmed underneath, one cell a map
 	   section with no gaps so the cells sit on their routes and towns; the sides' cells translucent
 	   but still the strongest thing on the map, nobody's nearly clear. */
+	/* Zone flip: each cell's pixels flash white and land in the winner's colour, then show the cell. */
+	.px {
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		pointer-events: none;
+		animation: px 700ms steps(1) var(--d) both;
+	}
+	@keyframes px {
+		0% {
+			background: var(--from);
+			transform: scale(1);
+		}
+		15% {
+			background: #fff;
+			transform: scale(0.55);
+		}
+		35% {
+			background: var(--to);
+			transform: scale(1);
+		}
+		100% {
+			background: var(--to);
+			opacity: 0;
+		}
+	}
+	.landed {
+		position: absolute;
+		width: min(32px, calc(200% / var(--w))); /* two cells at most: neighbours' emblems never pile up */
+		z-index: 4;
+		translate: -50% -50%;
+		image-rendering: pixelated;
+		pointer-events: none;
+		filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.6));
+		animation: landed 3s ease-out var(--d) both;
+	}
+	@keyframes landed {
+		0% {
+			opacity: 0;
+			transform: scale(0.4);
+		}
+		12% {
+			opacity: 1;
+			transform: scale(1.15);
+		}
+		20%,
+		80% {
+			opacity: 1;
+			transform: scale(1);
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	/* The news types out like a game dialogue, then the ▼ blinks (it closes the line). */
+	.win.news {
+		flex-direction: row;
+		align-items: center;
+		padding: 6px 6px 6px 14px;
+		gap: 8px;
+		margin: 10px 0 0;
+		font-family: var(--font-pixel);
+		font-size: 15px;
+	}
+	.typed {
+		flex: 1;
+		white-space: pre-wrap;
+	}
+	.typed span {
+		animation: type 1ms linear calc(var(--d) + var(--i) * 50ms) both;
+	}
+	@keyframes type {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+	.news .cur {
+		padding: 0 4px;
+		border: 0;
+		background: none;
+		color: var(--accent-tint);
+		font-size: 11px;
+		animation: blink 0.6s steps(1) var(--d) infinite;
+	}
+	@keyframes blink {
+		50% {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.px {
+			animation: fade-out 600ms ease-out both;
+		}
+		.landed {
+			animation: fade 3s ease-out both;
+		}
+		.typed span,
+		.news .cur {
+			animation: none;
+		}
+	}
+	@keyframes fade-out {
+		0% {
+			background: var(--from);
+		}
+		100% {
+			background: var(--from);
+			opacity: 0;
+		}
+	}
+	@keyframes fade {
+		0%,
+		100% {
+			opacity: 0;
+		}
+		15%,
+		80% {
+			opacity: 1;
+		}
+	}
 	.map.pic {
 		gap: 0;
 		border-radius: 6px;

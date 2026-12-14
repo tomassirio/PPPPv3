@@ -1,0 +1,196 @@
+# Events as the source of truth
+
+Today each module writes its Postgres tables directly, and a lost or wrong write is lost for good.
+This moves PPPPv3 to Redis Streams as the record of what happened, with the Postgres tables as
+projections: each one can be wiped and rebuilt from the events, the same way every time.
+
+## Decisions (user, 2026-12-14)
+
+- **Topics.** Each topic is one Redis Stream with one writer and many readers. Every event carries
+  `at` (its own time), `pib`, `run` where it applies, a `kind`, and its data.
+- **Offsets.** Each reader (a projection) stores the last event id it applied in Postgres, in the same
+  transaction as its table changes. Applying an event twice is impossible, and a crash at any point
+  loses nothing.
+- **Determinism.** Replays follow stream ids. A reader of several topics merges them by id, with ties
+  broken by a fixed topic order. Handlers never read the clock (time comes from the event) and never
+  read another module's tables. Who was first on the server is decided by stream order.
+- **Topics and writers:**
+
+  | Topic | Writer | What |
+  | --- | --- | --- |
+  | `ev:game` | the brain, from the consoles' reports | each report: what happened, the snapshot fields that changed, a full snapshot every 5 min per run; a power cycle |
+  | `ev:player` | site actions | approval, side/mode pick, run start/restart/end, sprite/handle, claims, pack picks, withdrawals, mentor pick/drop, help requests, settings |
+  | `ev:delivery` | writes into games | gift, prize, veteran Pokémon, Pokédex import, Nuzlocke writes, catch block: asked, then delivered or PC full |
+  | `ev:world` | the brain's clock | turf tick, season open/close, daily cap reset, spy target, weekly mentor allowance |
+  | `ev:link` | link sessions | cable club trades, battle results, invasions |
+  | `ev:social` | the social modules | chat lines, deletes, notes on tiles, reactions, prayers |
+  | `ev:admin` | admins | mutes, god messages, restores, admin gifts, ending consoles, world reset, imports |
+
+  Readers of `ev:game`: feed, score, dex, turf, nuzlocke, veterans, guide.
+- **Not events** (ephemeral): sessions, presence, map positions and ghosts, frames, live socket
+  pushes, rate limit counters. Alerts and toasts are side effects of applying an event live; a
+  replay makes none.
+- **Durability.** Redis with AOF, `appendfsync everysec`, on the NAS data claim (as PPPPv2 did): the
+  Redis StatefulSet gets a volume (`subPath: redis` on `data.existingClaim`). Events are kept forever:
+  a monthly archive moves events older than N months out of Redis into compressed files on the NAS;
+  a replay reads the files, then Redis. The nightly checkpoint is the existing pg_dump: the readers'
+  offsets are in it, so restoring a dump and starting the brain replays from there by itself. A full
+  rebuild replays from the beginning.
+- **Per-player help** (later phase): an admin view listing one Pib's or run's events across topics,
+  in order.
+- **Phases**, each its own PR, the game working at every commit:
+  1. Infrastructure: the events package (`Append`, a `Reader` that runs a projection's handler over
+     one or more topics with its offsets stored in its transaction; live tail, and replay with side
+     effects off), Redis persistence in the chart, the offsets table, `pppp3 replay`.
+  2. `ev:game`: the report path appends to `ev:game`; feed, score, dex and turf become its
+     projections instead of being called by the recorder, deterministic (event time, no clock,
+     firsts by stream order).
+  3. `ev:world` ticks.
+  4. `ev:player` and `ev:delivery`.
+  5. `ev:link`, `ev:social`, `ev:admin`.
+  6. Prove it: wipe the projections on Docker Desktop, replay, compare.
+
+## Open points, decided (2026-12-14)
+
+### One Redis
+
+One Redis, made persistent. A second one only for events would be one more StatefulSet, Service and
+address for no gain: AOF `everysec` costs little, and the ephemeral keys (sessions, presence, stains,
+pub/sub) survive a restart harmlessly; they all have TTLs or are rebuilt. `reset-world` already
+deletes every key but sessions, so it deletes the streams too, consistent with it truncating the
+projections. Redis runs `--maxmemory` under its container limit with `noeviction`: full, it refuses
+writes (loud) instead of evicting events (silent) or being OOM-killed into a crash loop.
+
+### Existing data: a genesis copy, not baseline events
+
+Prod has data now, and `ev:game` starts empty. A replay that started from empty tables would drop
+everything from before go-live. Baseline events (one per run, built from the current tables) would
+need an encoder and a handler per table to reproduce ledger rows, NULL "before records" Pokédex
+times, achievement times and ids exactly, for one use.
+
+Instead, the migration that brings a topic in copies its projections' tables as they are into
+`genesis_<table>` (`CREATE TABLE genesis_x AS TABLE x`), once, before the first event of that topic
+exists. A reader's reset is: delete its rows, copy the genesis rows back (ids kept), then apply every
+event. Exact, a few lines of SQL, and part of every pg_dump. The genesis tables live in the public
+schema, so `reset-world` empties them with everything else. Each later phase copies the tables it
+brings in, in its own migration.
+
+### Stream size and archive
+
+A report comes on every game event (a map, a level, a battle turn) and at least every 30 s, roughly
+every 5 s while someone plays. A full snapshot is 5-20 KB of JSON (most of it the PC boxes; a full
+PC is ~70 KB); a report's changed fields are a few hundred bytes (play time, position, the party in a
+battle). The battle on screen (`Battle`) is left out of the event: it changes every turn and only
+battle advice, a live side effect, reads it.
+
+Per console-hour: ~700 deltas × ~0.6 KB + 12 fulls × ~15 KB ≈ 0.6 MB. At 10-30 console-hours a day
+that is 6-18 MB a day, 0.2-0.6 GB a month in Redis memory. So: Redis gets a 1 GiB limit
+(`maxmemory 768mb`), and the archive (a later phase, `pppp3 archive`) keeps one month in Redis.
+It writes `<data>/events/<topic>/<yyyy-mm>.jsonl.gz`, fsyncs, then `XTRIM MINID`; it never trims past
+any reader's offset, and keeps everything newer than the oldest kept pg_dump. Watch
+`MEMORY USAGE ev:game` the first week; if it grows faster, compress the full snapshots inside the
+event or lower their rate.
+
+## How it works
+
+### Package `internal/platform/events`
+
+No game words. An `Event` is `{ID, At, Kind, Pib, Run, Data json.RawMessage}`; `Append(ctx, rdb,
+topic, e)` is one `XADD topic * at … kind … pib … run … data …` and returns the id.
+
+A `Reader` is a name, its topics in their fixed order, and three functions:
+
+- `Apply(ctx, tx, topic, e)`: the projection; it changes its tables in `tx` only.
+- `Reset(ctx, tx)`: back to genesis (for a replay).
+- `Settle(ctx, tx)`, optional: after a replay's last event, in its transaction.
+
+`event_offsets (reader, topic, id)` holds where each reader is. `Run` (live) loops: read a batch
+after its offsets from every topic, merge it by id, and apply each event in its own transaction that
+first locks the reader's offset rows (`FOR UPDATE`), skips an event at or below the stored offset,
+applies it and stores its id. An event whose handler fails is retried three times, then logged and
+skipped (its offset stored), so one bad event never stops a projection. With nothing new it blocks
+on `XREAD` (5 s).
+
+`Replay` runs in one transaction: lock the offsets, `Reset`, apply every event of the topics from the
+start (each in a savepoint: a failing one is logged and skipped), `Settle`, store the offsets, and
+commit (or roll back: `--dry-run`). The live reader in the brain waits on the offset lock meanwhile;
+then it finds the offsets ahead and skips what the replay applied. Readers of the site see the old
+tables until the commit.
+
+Merging several topics: a batch of up to 256 from each, cut at the smallest last id among the topics
+that returned a full batch (beyond it a topic may hold earlier events not fetched yet), sorted by id,
+ties by topic order.
+
+### `pppp3 replay READER… [--dry-run]`
+
+Readers: `feed`, `turf`, `score`, `dex`, or `all`. Prints each table's rows before and after. Safe
+with the brain running. Side effects are off because the command never wires them (no toasts, bells,
+chat lines or broadcasts). Afterwards the score replay runs the tick's achievement check
+(`AchieveAll`): achievements only the tick or a good note unlock come back then (with that time)
+until `ev:world` and `ev:social` carry those.
+
+### `ev:game`
+
+The recorder (one goroutine, as before) appends each report of an active run, stamped with the
+brain's clock (`at`), the run and its Pib; a report of an inactive run is dropped there (it changed
+nothing in score and dex before). It keeps the last snapshot it appended per run: a run's first
+report since the brain started, or 5 min after its last full one, is `full`; otherwise only the
+top-level fields whose JSON changed. A power cycle (the play page's reset) is a `reset` event and
+forces the next report full. The live side effects stay on the recorder after the append: the
+Nuzlocke rules, marks, What now?, battle advice, gifts.
+
+```
+kind report  data {"full": true, "snap": {…}, "events": [gen3.Event…], "active": true}
+kind reset   data {}
+```
+
+Each projection keeps the last snapshot per run it rebuilt. A delta for a run it has none for (it
+started mid-stream) walks the stream back to that run's last full report and folds the deltas since.
+
+Readers, one per module, each its own offset (a replay rebuilds one module):
+
+| Reader | Applies | Its tables (reset to genesis) |
+| --- | --- | --- |
+| `feed` | `feed.Apply` (events and progress, at `at`); `reset` clears the party | `game_events`, `progress` |
+| `turf` | `turf.Apply` (points, presence, `turf_pibs`); toasts earnings live | `turf_points` (not `invasion` rows), `turf_pibs` |
+| `score` | `score.Apply` (Score, Points, the report's achievement check, records) | `scores`, `trainer_points`, `achievements`, `achievement_checks`, `records` |
+| `dex` | `dex.Apply` (owners, server firsts by stream order) | `dex_owners` |
+
+Made deterministic:
+
+- Every `now()` and `Now()` on these paths is the event's `at`.
+- Turf's handicap was in memory, recomputed from the strength at each tick and at start. It is now
+  also written to `turf_handicaps (at, magma, aqua)` by `Refresh`, and a report pays with the one in
+  force at its `at`. The table belongs to the tick (phase 3 makes it an `ev:world` event) and is not
+  reset by a replay.
+- A turf row's `tick` (the tick that counted it) is set by the tick, not the report. After a turf
+  replay, `Settle` stamps each row still without one with the first tick after it. ponytail: a report
+  applied after midnight's tick had run (projection lag) was counted by the next tick live; the
+  replay counts it in its own. Exact once ticks are `ev:world` events in the same merge (phase 3).
+- The Pokédex's first report for a Pib took its times from feed's `game_events` (another module's
+  table, and maybe not applied yet). It now takes them from the report's own `seen` and `catch`
+  events, which is where a new Pib's are; anything else stays "before records" as before.
+- Score's and the Pokédex's "inactive run" check moved to the recorder (above), and the report's
+  achievement check uses the report's run, not the Pib's current one: a replay of a run that has
+  ended since pays into the same run.
+
+Still read live from other modules through Go until their phase: runs and Pibs (side, mode, cleared
+mode: phase 4), mentors (phase 4), the achievement counts (feed's blackouts, report's streak, notes:
+phases 4-5). A replay is exact while those have not changed since; turf presence is in memory (a
+replay from a checkpoint starts it at 0, under 5 minutes of presence per run).
+
+Not projections (yet): nuzlocke's rules write into the games and stay on the recorder's live path
+until `ev:delivery` (phase 4). Invasion turf points are `ev:link` (phase 5): a turf reset keeps those
+rows.
+
+## Deploy notes (first rollout)
+
+- Redis gets a volume. The StatefulSet's pod is replaced: everything in Redis now is lost once
+  (sessions: everyone signs in again; presence, stains, footprints, chat rate limits). From then on
+  Redis keeps its data across restarts. Locally (`values-local.yaml`, no claim) it is an `emptyDir`.
+  The NAS folder `redis/` on the data claim must be writable by Redis (uid 999 in `redis:7-alpine`).
+- Migration `0032_events` creates `event_offsets`, `turf_handicaps` and the genesis copies of the
+  `ev:game` projections at the brain's first start. No seeding step: the genesis copy is the baseline.
+  It must run with no `ev:game` events yet, which holds on a first deploy (the streams are new).
+- Check after the rollout: `kubectl -n ppppv3 exec ppppv3-redis-0 -- redis-cli XLEN ev:game` grows while
+  someone plays; `SELECT * FROM event_offsets` follows it.

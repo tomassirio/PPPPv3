@@ -32,7 +32,7 @@ type Where struct {
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
-	Op           string // list, restart, reset, snapshots, restore, end, recart, gift, mon, party, invade, pvp, nuzlocke, block
+	Op           string // list, restart, reset, snapshots, restore, end, recart, gift, mon, vet, dex, party, invade, pvp, nuzlocke, block
 	Cart         *Cart  // recart
 	Run, Stamp   int64
 	Item, Qty    uint16                    // gift
@@ -45,6 +45,8 @@ type AdminAsk struct {
 	PvPPlayers   []gen3.LinkPlayerIdentity // pvp
 	PvPSlot      uint16                    // pvp: 0 = invader/master, 1 = target/slave
 	PvPFoeSprite string                    // pvp: opponent's custom sprite id (empty = default Brendan/May)
+	Vet          *gen3.Foreign             // vet: a veteran's Pokémon
+	Seen, Caught []byte                    // dex: a veteran Pokédex, bit n-1 = National Dex n
 }
 type AdminAnswer struct {
 	Err  string
@@ -77,6 +79,14 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		err = f.Gift(pib, a.Item, a.Qty)
 	case "mon":
 		err = f.GiftMon(pib, a.Species, a.Level)
+	case "vet":
+		if a.Vet == nil {
+			err = fmt.Errorf("missing pokémon")
+		} else {
+			err = f.GiftVet(pib, *a.Vet)
+		}
+	case "dex":
+		err = f.GiftDex(pib, a.Seen, a.Caught)
 	case "party":
 		data, err = f.LiveParty(pib)
 	case "nuzlocke":

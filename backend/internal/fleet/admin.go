@@ -206,6 +206,30 @@ func (f *Fleet) GiftMon(pib int64, dex uint16, level uint8) error {
 	return c.l.ask(pib, worker.AdminAsk{Op: "mon", Species: dex, Level: level}, nil)
 }
 
+// GiftVet puts a veteran's Pokémon into the PC boxes of the Pib's console on its worker
+// (worker.Fleet.GiftVet), as GiftMon. It waits for the worker's answer: never call it on a link's read loop.
+func (f *Fleet) GiftVet(pib int64, m gen3.Foreign) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "vet", Vet: &m}, nil)
+}
+
+// GiftDex writes a veteran Pokédex into the Pib's console on its worker (worker.Fleet.GiftDex):
+// ErrNotRunning, ErrNotNow. It waits for the worker's answer: never call it on a link's read loop.
+func (f *Fleet) GiftDex(pib int64, seen, caught []byte) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "dex", Seen: seen, Caught: caught}, nil)
+}
+
 // Nuzlocke does the Nuzlocke rules' writes in the Pib's console on its worker (worker.Fleet.Nuzlocke):
 // removals, the party refill; moved is how many came up from the boxes. ErrNotRunning when it
 // is not placed, ErrNotNow from the worker. It waits for the worker's answer: never call it on a

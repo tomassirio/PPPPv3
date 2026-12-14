@@ -615,6 +615,12 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	}
 	sum := sha1.Sum(rom)
 	gen3.PatchSprite(rom, sprite)
+	// Every console: a veteran Pokémon traded anywhere shows its PPPPv1 or PPPPv2 Ribbon.
+	if err := gen3.PatchRibbons(rom); err != nil {
+		if _, seen := noRibbonPatch.LoadOrStore(run.CartridgeID, true); !seen {
+			slog.Warn("veterans' ribbon patch not applied: they show as the Earth and World Ribbons", "cartridge", run.CartridgeID, "err", err)
+		}
+	}
 	// ponytail: the patch is chosen when the console boots; a run cleared (or a mode changed) mid-session
 	// keeps it until the console restarts (park, crash, rollout). The rules themselves stop at once
 	// (the hook reads ClearedAt and the mode at each report); restart the console there if it matters.
@@ -638,8 +644,8 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }
 
-// noNickPatch and noCatchPatch: cartridges whose nickname patch or catch block failed, logged once each.
-var noNickPatch, noCatchPatch sync.Map
+// noNickPatch, noCatchPatch and noRibbonPatch: cartridges whose nickname patch, catch block or ribbon patch failed, logged once each.
+var noNickPatch, noCatchPatch, noRibbonPatch sync.Map
 
 func isAdmin(ctx context.Context) bool {
 	p, _ := auth.Current(ctx)

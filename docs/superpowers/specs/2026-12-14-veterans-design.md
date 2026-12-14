@@ -29,8 +29,8 @@ Pokémon is a copy: every player who completes the Hoenn Pokédex may take the s
 Imported Pokédex entries count in scoring like any others (Trainer Score's Pokédex part, the Group Pokédex, Dex
 owners, achievements). The game's own Pokédex rewards (e.g. the diploma) may trigger from them; accepted.
 
-A run that ends (a Nuzlocke game over) keeps nothing of the game: rewards already withdrawn are gone with it, and
-the milestones must be reached again in the new run to withdraw again. The tag stays.
+Every milestone comes at or after the Hall of Fame, where the Nuzlocke rules end, so a game over can never take a
+reward away.
 
 ## The Veterans page
 

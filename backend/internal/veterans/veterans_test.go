@@ -54,7 +54,7 @@ func TestVeterans(t *testing.T) {
 	}
 	v1 := v.Sources[1]
 	if v1.Trainer != "AAAA" || v1.Seen != 2 || v1.Caught != 1 || len(v1.Party) != 1 || len(v1.Boxes) != 2 || len(v1.Boxes[1]) != 1 ||
-		v1.Party[0].Ribbon != "PPPPv1 Ribbon" || v1.Party[0].Moves[0] != "" || v1.Mons.How == "" {
+		v1.Party[0].Ribbon != "PPPPv1 Ribbon" || v1.Party[0].Moves[0] != "Move 84" || v1.Mons.How == "" {
 		t.Fatalf("v1 source %+v", v1)
 	}
 	if o, _ := s.View(ctx, other, "nobody@x.io", veterans.Names{}); o.Veteran || len(o.Sources) != 1 {

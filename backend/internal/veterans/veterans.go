@@ -446,13 +446,13 @@ func (s *Service) View(ctx context.Context, run int64, email string, names Names
 }
 
 func view(id int64, egg bool, f gen3.Foreign, n Names) MonView {
-	at := func(list []string, i int) string {
-		if i < 1 || i > len(list) {
-			return ""
+	at := func(list []string, i int, none string) string { // none: no cartridge to name it yet
+		if i < 1 || i > len(list) || list[i-1] == "" {
+			return fmt.Sprintf(none, i)
 		}
 		return list[i-1]
 	}
-	m := MonView{ID: id, Egg: egg, Dex: f.Dex, Species: at(n.Species, int(f.Dex))}
+	m := MonView{ID: id, Egg: egg, Dex: f.Dex, Species: at(n.Species, int(f.Dex), "#%03d")}
 	if egg {
 		return m
 	}
@@ -463,7 +463,7 @@ func view(id int64, egg bool, f gen3.Foreign, n Names) MonView {
 	m.Item = n.Items[f.Item]
 	for _, mv := range f.Moves {
 		if mv != 0 {
-			m.Moves = append(m.Moves, at(n.Moves, int(mv)))
+			m.Moves = append(m.Moves, at(n.Moves, int(mv), "Move %d"))
 		}
 	}
 	switch f.Ribbon {

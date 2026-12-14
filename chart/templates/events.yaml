@@ -1,0 +1,69 @@
+{{- /*
+The event streams' jobs, with the brain's image, settings and secrets, and its /data (the archive's
+files, and the ROMs a replay reads base stats from). Off without a claim: a pod of its own could
+not see the brain's emptyDir.
+
+archive: daily, `pppp3 archive` (days older than PPPP_EVENTS_KEEP from Redis to /data/events).
+replay: suspended, never scheduled; a replay is a Job made from it, in its own pod (not exec'd in
+the brain, which it would starve of its CPU). See CLAUDE.md:
+  kubectl -n ppppv3 create job --from=cronjob/ppppv3-replay replay-$(date +%s)
+*/}}
+{{- define "ppppv3.eventsPod" -}}
+spec:
+  restartPolicy: Never
+  securityContext: { runAsNonRoot: true }
+  containers:
+    - name: {{ .name }}
+      image: "{{ .root.Values.brain.image.repository }}:{{ .root.Values.brain.image.tag }}"
+      args: {{ toJson .args }}
+      env:
+        - name: POSTGRES_PASSWORD
+          valueFrom: { secretKeyRef: { name: {{ .root.Release.Name }}-postgres, key: password } }
+        - name: PPPP_DATABASE_URL
+          value: postgres://pppp3:$(POSTGRES_PASSWORD)@{{ .root.Release.Name }}-postgres:5432/pppp3?sslmode=disable
+        - name: PPPP_REDIS_ADDR
+          value: {{ .root.Release.Name }}-redis:6379
+        - name: PPPP_DATA_DIR
+          value: /data
+      envFrom:
+        - configMapRef: { name: {{ .root.Release.Name }}-brain-config }
+        - secretRef: { name: {{ .root.Values.brain.secretName }}, optional: true }
+      resources:
+        {{- toYaml .resources | nindent 8 }}
+      volumeMounts:
+        - { name: data, mountPath: /data, subPath: data }
+  volumes:
+    - name: data
+      persistentVolumeClaim: { claimName: {{ .root.Values.data.existingClaim }} }
+{{- end }}
+{{- if .Values.data.existingClaim }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-archive
+spec:
+  schedule: {{ .Values.events.archiveSchedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        {{- include "ppppv3.eventsPod" (dict "root" . "name" "archive" "args" (list "archive") "resources" .Values.events.resources) | nindent 8 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-replay
+spec:
+  suspend: true             # a template only: kubectl create job --from=cronjob/<release>-replay
+  schedule: "0 0 1 1 *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0       # a replay that failed rolled back: look, then run it again by hand
+      ttlSecondsAfterFinished: 604800
+      template:
+        {{- include "ppppv3.eventsPod" (dict "root" . "name" "replay" "args" (list "replay" "all") "resources" .Values.events.resources) | nindent 8 }}
+{{- end }}

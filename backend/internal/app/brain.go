@@ -36,6 +36,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/live"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
 	"github.com/tomassirio/PPPPv3/backend/internal/report"
@@ -108,13 +109,13 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	turfSvc.OnFlip = flipAlerts(runsSvc, alertsSvc) // "Aqua took Route 104" to the side that held it
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
+	prometheus.MustRegister(events.Collector(db, rdb))
 	turfSvc.OnLooks = consoles.SetLooks // zone looks: turf weather in the games, the tint on /play
-	if err := turfSvc.Refresh(ctx); err != nil {
+	if err := turfSvc.Looks(ctx); err != nil {
 		return fmt.Errorf("turf: %w", err)
 	}
 	feedSvc := feed.New(db)
 	dexSvc := dex.New(db, runsSvc, pibsSvc, cartsSvc)
-	dexSvc.Firsts = feedSvc.Firsts // a Pib's first report: times from their game's events
 	dexSvc.Tiers = func(ctx context.Context) (t [387]dex.Tier) {
 		for i, x := range scoreSvc.Tiers(ctx) {
 			t[i] = dex.Tier{Letter: x.Letter, Points: x.Pts}
@@ -167,26 +168,18 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	helpSvc := help.New(rdb, runsSvc, pibsSvc)
 	helpSvc.Zone, helpSvc.Alert, helpSvc.Send, helpSvc.Mentors = helpZone(feedSvc), helpAlert(alertsSvc), hub.Send, mentorSvc.MentorIDs
 	watchSvc.Help = helpSvc.OpenMany // the wall's "Needs help"
-	turfSvc.OnTick = func(ctx context.Context) {
-		if err := scoreSvc.AchieveAll(ctx); err != nil {
-			slog.Error("achievements after the tick", "err", err)
-		}
-		if err := watchSvc.Pick(ctx); err != nil {
-			slog.Error("spy targets after the tick", "err", err)
-		}
-		consoles.EndSpies()
-	}
 	notesSvc.OnGood = func(ctx context.Context, author int64) {
 		if err := scoreSvc.Achieve(ctx, author, nil); err != nil {
 			slog.Error("achievements after a good", "pib", author, "err", err)
 		}
 	}
-	// A brain that starts after the tick (a deploy, a restart) still gives today's spy targets;
-	// a no-op when they were picked.
-	if err := watchSvc.Pick(ctx); err != nil {
-		slog.Error("spy targets at start", "err", err)
+	// ev:world: the clock appends each tick, then (once turf applied it) the handicap and the tick's
+	// achievement check, and the spy targets; a brain that starts after a tick catches up, once.
+	clock := newWorld(db, rdb, turfSvc)
+	if cfg.Spy {
+		clock.spy = watchSvc.Choose
 	}
-	go turfSvc.Loop(ctx)
+	turfSvc.Clock = clock.force // the dev tools' ticks too
 	linkSvc := link.New(link.Deps{
 		LinkStart:        consoles.LinkStart,
 		LinkStop:         consoles.LinkStop,
@@ -260,24 +253,56 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
 		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
 		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: consoles.CatchBlock, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
-	// Veterans: milestones after the Nuzlocke hook (it records the clear), rewards delivered with the gifts.
+	// Reports go to ev:game; feed, turf, score, the Pokédex and the veterans' milestones are its
+	// projections; veterans' rewards are delivered with the gifts.
+	glog := newGameLog(rdb)
 	vetSvc := veterans.New(db)
 	dexSvc.Known = vetSvc.Species       // veterans' species show their sprites before anyone sees them
 	scoreSvc.Veterans = vetSvc.Veterans // the v2 veteran tag on the board and the card
-	vx := vets{trust: func(run int64) { dexSvc.Trust(run); scoreSvc.Trust(run) }, run: runsSvc.ByID, pib: pibsSvc.ByID, svc: vetSvc, mon: consoles.GiftVet, dex: consoles.GiftDex, toast: consoles.Notify, send: hub.Send}
-	vHook, vDeliver := vetHook(vx), vetDeliver(vx)
-	onReport := func(ctx context.Context, run int64, snap gen3.Snapshot) {
-		nuzHook(ctx, run, snap)
-		vHook(ctx, run, snap)
-	}
+	vx := vets{trust: func(pib, run int64) {
+		if err := glog.imported(context.Background(), time.Now(), pib, run); err != nil {
+			slog.Error("veterans: dex_import not appended: the report may be dropped as torn", "run", run, "err", err)
+		}
+	}, run: runsSvc.ByID, pib: pibsSvc.ByID, svc: vetSvc, mon: consoles.GiftVet, dex: consoles.GiftDex, toast: consoles.Notify, send: hub.Send}
+	vDeliver := vetDeliver(vx)
 	giveAll := func(run int64) {
 		give(run)
 		if r, err := runsSvc.ByID(context.Background(), run); err == nil && r.Active {
 			vDeliver(r.PibID, run)
 		}
 	}
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
-		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), onReport, giveAll)
+	fx := effects{toast: consoles.Notify, send: hub.Send,
+		tick: func(ctx context.Context, flips []turf.Flip) { // after a tick: "Aqua took Route 104" to the side that held it
+			for _, f := range flips {
+				for _, z := range gen3.Zones {
+					if z.ID == f.Zone {
+						turfSvc.OnFlip(ctx, z, f.From, f.To)
+					}
+				}
+			}
+			if err := turfSvc.Looks(ctx); err != nil {
+				slog.Error("zone looks after the tick", "err", err)
+			}
+			clock.nudge() // the handicap, the achievements and the spy follow
+		},
+		spy: func(ctx context.Context, targets map[runs.Side]int64) {
+			if err := watchSvc.Tell(ctx, targets); err != nil {
+				slog.Error("spy targets not announced", "err", err)
+			}
+			consoles.EndSpies()
+		}}
+	// The readers' own Redis client: each parks a connection in a blocking XREAD, so they get one
+	// each (and their walk-backs, in the same goroutine) apart from the pool sessions, rate limits
+	// and presence use.
+	evr := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, PoolSize: len(replayTables) + 4})
+	defer evr.Close()
+	for _, r := range projections(evr, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, runsSvc.ByID, fx) {
+		r.Archive = eventsDir(cfg.DataDir)
+		go r.Run(ctx, db, evr)
+	}
+	go clock.loop(ctx)
+	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
+		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, giveAll)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	go chatSvc.Loop(ctx)
@@ -345,7 +370,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		}, Secret: secret, MayWatch: func(ctx context.Context, pib int64) (bool, bool, error) {
 			return watchSvc.May(ctx, pibOf(ctx), pib)
 		}, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
-			if err := feedSvc.ClearParty(ctx, c.RunID); err != nil {
+			// ponytail: the card may ask before feed's reader applied it (milliseconds); wait for the
+			// reader's offset here if a stale party ever shows.
+			if err := glog.reset(ctx, time.Now(), c.PibID, c.RunID); err != nil {
 				slog.Error("reset: party not cleared", "run", c.RunID, "err", err)
 			}
 			hub.Send(c.PibID, map[string]any{"t": "party"})
@@ -472,14 +499,16 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	return nil
 }
 
-// recorder stores progress and pays turf points off the consoles' path: a game never waits on
-// Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
-// its events are lost). Earnings are toasted to the Pib's play sockets; the Score and the Pokédex
-// take it; then rules has the game clear and the Nuzlocke rules, marks the report (stains, footprints), What now? the step,
-// battle advice the battle, and give, in its own goroutine (it waits on the worker), delivers the run's Pib's claimed gifts.
-func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, notify func(pib int64, text string),
+// recorder appends each report of an active run to ev:game off the consoles' path (a game never
+// waits on Redis), stamped with when the brain got it; feed, turf, score and the Pokédex read it from
+// there. A full queue drops the update (the next one, at most 30 s later, carries the snapshot; its
+// events are lost). Then the live side effects: rules has the game clear and the Nuzlocke rules,
+// marks the report (stains, footprints), What now? the step, battle advice the battle, and give, in
+// its own goroutine (it waits on the worker), delivers the run's Pib's claimed gifts.
+func recorder(ctx context.Context, log *gameLog, runOf func(context.Context, int64) (runs.Run, error),
 	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow, advise, rules func(context.Context, int64, gen3.Snapshot), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
+		at     time.Time
 		run    int64
 		snap   gen3.Snapshot
 		events []gen3.Event
@@ -493,21 +522,15 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.S
 				return
 			case u := <-q:
 				wctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				if err := f.Record(wctx, u.run, u.snap, u.events); err != nil {
-					slog.Error("progress not recorded", "run", u.run, "events", len(u.events), "err", err)
-				}
-				earned, err := t.Earn(wctx, u.run, u.snap, u.events, u.active)
-				if err != nil {
-					slog.Error("turf points not recorded", "run", u.run, "events", len(u.events), "err", err)
-				}
-				for _, e := range earned {
-					notify(e.Pib, fmt.Sprintf("+%.1f %s", e.Points, e.ZoneName))
-				}
-				if err := sc.Record(wctx, u.run, u.snap, u.events); err != nil {
-					slog.Error("score not recorded", "run", u.run, "events", len(u.events), "err", err) // the bests stay
-				}
-				if err := dx.Record(wctx, u.run, u.snap); err != nil {
-					slog.Error("pokédex not recorded", "run", u.run, "err", err) // the next report has it again
+				r, err := runOf(wctx, u.run)
+				switch {
+				case err != nil:
+					slog.Error("report not appended: run", "run", u.run, "events", len(u.events), "err", err)
+				case !r.Active: // an old console of an archived run: it changes nothing
+				default:
+					if err := log.report(wctx, u.at, r, u.snap, u.events, u.active); err != nil {
+						slog.Error("report not appended to ev:game", "run", u.run, "events", len(u.events), "err", err)
+					}
 				}
 				rules(wctx, u.run, u.snap) // before marks: a blackout's stain reads the deaths it stored
 				marks(wctx, u.run, u.snap, u.events, u.active)
@@ -520,7 +543,7 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.S
 	}()
 	return func(run int64, snap gen3.Snapshot, events []gen3.Event, active bool) {
 		select {
-		case q <- update{run, snap, events, active}:
+		case q <- update{time.Now(), run, snap, events, active}:
 		default:
 			slog.Error("progress queue full: update dropped", "run", run, "events", len(events))
 		}

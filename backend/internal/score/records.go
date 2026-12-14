@@ -102,7 +102,7 @@ func recordValues(have map[string]int, snap *gen3.Snapshot, c Counts, full bool)
 
 // best writes pib's records that vals beat, in one statement: a record not beaten writes nothing.
 // A 0 is no record.
-func (s *Service) best(ctx context.Context, pib int64, vals map[string]float64, now time.Time) error {
+func (s *Service) best(ctx context.Context, tx pgx.Tx, pib int64, vals map[string]float64, now time.Time) error {
 	var ids, low []string
 	var vs []float64
 	for _, k := range RecordKinds {
@@ -116,7 +116,7 @@ func (s *Service) best(ctx context.Context, pib int64, vals map[string]float64, 
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := s.db.Exec(ctx, `INSERT INTO records (pib_id, id, value, at) SELECT $1, i, v, $4 FROM unnest($2::text[], $3::float8[]) AS u (i, v)
+	_, err := tx.Exec(ctx, `INSERT INTO records (pib_id, id, value, at) SELECT $1, i, v, $4 FROM unnest($2::text[], $3::float8[]) AS u (i, v)
 		ON CONFLICT (pib_id, id) DO UPDATE SET value = EXCLUDED.value, at = EXCLUDED.at
 		WHERE CASE WHEN records.id = ANY($5) THEN EXCLUDED.value < records.value ELSE EXCLUDED.value > records.value END`,
 		pib, ids, vs, now, low)

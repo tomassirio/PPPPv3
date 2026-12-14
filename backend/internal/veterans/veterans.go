@@ -18,6 +18,7 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen12"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 )
 
 // The milestones, each once per run.
@@ -163,14 +164,25 @@ type Progress struct {
 	Hoenn      int  `json:"hoenn"` // Hoenn Pokédex caught, of 200
 }
 
-// SetProgress stores the run's progress.
-func (s *Service) SetProgress(ctx context.Context, run int64, p Progress) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO vet_progress (run_id, badges, hall_of_fame, tower, hoenn) VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (run_id) DO UPDATE SET badges = $2, hall_of_fame = $3, tower = $4, hoenn = $5`, run, p.Badges, p.HallOfFame, p.Tower, p.Hoenn)
+// SetProgress stores the run's progress in tx (ev:game's veterans reader) and says whether the run
+// has entered the Hall of Fame: once it has, it stays so (a new game in the cartridge keeps it).
+func (s *Service) SetProgress(ctx context.Context, tx pgx.Tx, run int64, p Progress) (hallOfFame bool, err error) {
+	err = tx.QueryRow(ctx, `INSERT INTO vet_progress (run_id, badges, hall_of_fame, tower, hoenn) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (run_id) DO UPDATE SET badges = $2, hall_of_fame = vet_progress.hall_of_fame OR $3, tower = $4, hoenn = $5
+		RETURNING hall_of_fame`, run, p.Badges, p.HallOfFame, p.Tower, p.Hoenn).Scan(&hallOfFame)
 	if err != nil {
-		return fmt.Errorf("veterans: progress: %w", err)
+		return false, fmt.Errorf("veterans: progress: %w", err)
 	}
-	return nil
+	return hallOfFame, nil
+}
+
+// Reset puts the progress and milestones back to before ev:game's first event (a replay). The
+// imports, withdrawals and Pokédexes written are not ev:game's: they stay.
+func Reset(ctx context.Context, tx pgx.Tx) error {
+	if err := events.Restore(ctx, tx, "vet_progress", ""); err != nil {
+		return err
+	}
+	return events.Restore(ctx, tx, "vet_milestones", "")
 }
 
 // Species says whether any imported collection holds this species (not an egg): its sprite may show
@@ -184,9 +196,9 @@ func (s *Service) Species(ctx context.Context, dex uint16) (bool, error) {
 	return ok, nil
 }
 
-// Reach records the run's milestone kind; fresh when it is new.
-func (s *Service) Reach(ctx context.Context, run int64, kind string) (fresh bool, err error) {
-	tag, err := s.db.Exec(ctx, "INSERT INTO vet_milestones (run_id, kind, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", run, kind, s.Now())
+// Reach records the run's milestone kind in tx, reached at at (its report's time); fresh when it is new.
+func (s *Service) Reach(ctx context.Context, tx pgx.Tx, at time.Time, run int64, kind string) (fresh bool, err error) {
+	tag, err := tx.Exec(ctx, "INSERT INTO vet_milestones (run_id, kind, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", run, kind, at)
 	if err != nil {
 		return false, fmt.Errorf("milestone %s: %w", kind, err)
 	}

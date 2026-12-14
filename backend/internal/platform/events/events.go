@@ -1,0 +1,423 @@
+// Package events is the record of what happened: one Redis Stream per topic, one writer each, and
+// readers (projections) that apply every event to their Postgres tables in stream order, each
+// storing where it is in the same transaction as its changes. Tables can then be wiped and rebuilt
+// from the events (Replay), the same way every time.
+package events
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+)
+
+// Event is one fact on a topic. At is its own time: handlers take time from it, never the clock.
+type Event struct {
+	ID   string          `json:"id"` // the stream id ("1734180000000-0"), set when read
+	At   time.Time       `json:"at"`
+	Kind string          `json:"kind"`
+	Pib  int64           `json:"pib"` // 0: none
+	Run  int64           `json:"run"` // 0: none
+	Data json.RawMessage `json:"data"`
+}
+
+// Append adds e to topic and returns its id.
+func Append(ctx context.Context, rdb *redis.Client, topic string, e Event) (string, error) {
+	data := e.Data
+	if data == nil {
+		data = json.RawMessage("{}")
+	}
+	id, err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: topic, Values: []any{
+		"at", e.At.UTC().Format(time.RFC3339Nano), "kind", e.Kind, "pib", e.Pib, "run", e.Run, "data", string(data)}}).Result()
+	if err != nil {
+		return "", fmt.Errorf("append %s %s: %w", topic, e.Kind, err)
+	}
+	return id, nil
+}
+
+// Range is topic's events after id (exclusive; "0-0": from the start), oldest first, at most n.
+func Range(ctx context.Context, rdb *redis.Client, topic, after string, n int64) ([]Event, error) {
+	return parse(rdb.XRangeN(ctx, topic, "("+after, "+", n).Result())
+}
+
+// Before is topic's events before id (exclusive; "": from the newest), newest first, at most n.
+func Before(ctx context.Context, rdb *redis.Client, topic, before string, n int64) ([]Event, error) {
+	end := "+"
+	if before != "" {
+		end = "(" + before
+	}
+	return parse(rdb.XRevRangeN(ctx, topic, end, "-", n).Result())
+}
+
+func parse(msgs []redis.XMessage, err error) ([]Event, error) {
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Event, 0, len(msgs))
+	for _, m := range msgs {
+		e := Event{ID: m.ID}
+		s := func(k string) string { v, _ := m.Values[k].(string); return v }
+		var perr error
+		if e.At, perr = time.Parse(time.RFC3339Nano, s("at")); perr != nil {
+			return nil, fmt.Errorf("event %s: at: %w", m.ID, perr)
+		}
+		e.Kind, e.Data = s("kind"), json.RawMessage(s("data"))
+		e.Pib, _ = strconv.ParseInt(s("pib"), 10, 64)
+		e.Run, _ = strconv.ParseInt(s("run"), 10, 64)
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+// Less orders stream ids ("ms-seq") as Redis does.
+func Less(a, b string) bool { return compare(a, b) < 0 }
+
+func compare(a, b string) int {
+	am, as, _ := strings.Cut(a, "-")
+	bm, bs, _ := strings.Cut(b, "-")
+	x, _ := strconv.ParseUint(am, 10, 64)
+	y, _ := strconv.ParseUint(bm, 10, 64)
+	if c := cmp.Compare(x, y); c != 0 {
+		return c
+	}
+	x, _ = strconv.ParseUint(as, 10, 64)
+	y, _ = strconv.ParseUint(bs, 10, 64)
+	return cmp.Compare(x, y)
+}
+
+// Reader is a projection: Apply runs once for every event of Topics, in id order (ties: the order
+// of Topics), inside the transaction that stores the event's id as the reader's offset. Apply
+// changes its tables in tx only and never reads the clock or another module's tables.
+type Reader struct {
+	Name   string
+	Topics []string
+	Apply  func(ctx context.Context, tx pgx.Tx, topic string, e Event) error
+	// Reset puts the reader's tables back to before the first event (Replay): usually Restore.
+	Reset func(ctx context.Context, tx pgx.Tx) error
+	// Settle, if set, runs after a replay's last event, in its transaction.
+	Settle func(ctx context.Context, tx pgx.Tx) error
+	// Moved, if set, is called when the offsets moved under Step (a replay applied events it would
+	// have): a reader that keeps state in memory between events drops it.
+	Moved func()
+	// After, if set, runs once an event's transaction has committed, live only (Step, never
+	// Replay): side effects that must not happen twice or on a replay (bells, chat lines).
+	After func(ctx context.Context, topic string, e Event)
+	// Archive, if set, is the archive's folder (Archive): events trimmed from Redis are read there.
+	Archive string
+}
+
+const (
+	batch = 256
+	tries = 3
+)
+
+// item is an event with its topic.
+type item struct {
+	topic string
+	Event
+}
+
+// next is the reader's next events after offs, merged across topics in id order: a batch from
+// each (Redis's, or the rest of a day from the archive), cut at the smallest last id among the
+// topics that may hold more (past it, such a topic may hold events not fetched yet).
+func (r Reader) next(ctx context.Context, rdb *redis.Client, offs map[string]string) ([]item, error) {
+	var all []item
+	cut := ""
+	for _, t := range r.Topics {
+		var es []Event
+		var err error
+		if r.Archive != "" {
+			es, err = archived(ctx, rdb, r.Archive, t, offs[t])
+		}
+		more := len(es) > 0 // a day from the archive: Redis follows
+		if err == nil && !more {
+			es, err = Range(ctx, rdb, t, offs[t], batch)
+			more = len(es) == batch
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: read %s: %w", r.Name, t, err)
+		}
+		for _, e := range es {
+			all = append(all, item{t, e})
+		}
+		if more && (cut == "" || Less(es[len(es)-1].ID, cut)) {
+			cut = es[len(es)-1].ID
+		}
+	}
+	order := func(t string) int { return slices.Index(r.Topics, t) }
+	slices.SortStableFunc(all, func(a, b item) int {
+		return cmp.Or(compare(a.ID, b.ID), cmp.Compare(order(a.topic), order(b.topic)))
+	})
+	if cut != "" {
+		all = slices.DeleteFunc(all, func(it item) bool { return Less(cut, it.ID) })
+	}
+	return all, nil
+}
+
+func (r Reader) ensure(ctx context.Context, db *pgxpool.Pool) error {
+	_, err := db.Exec(ctx, `INSERT INTO event_offsets (reader, topic) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, r.Name, r.Topics)
+	return err
+}
+
+// read is the reader's offsets; in a transaction with lock, its rows stay locked until it ends.
+func (r Reader) read(ctx context.Context, q pgx.Tx, lock bool) (map[string]string, error) {
+	sql := "SELECT topic, id FROM event_offsets WHERE reader = $1 ORDER BY topic"
+	if lock {
+		sql += " FOR UPDATE"
+	}
+	rows, err := q.Query(ctx, sql, r.Name)
+	if err != nil {
+		return nil, err
+	}
+	offs := map[string]string{}
+	var t, id string
+	_, err = pgx.ForEachRow(rows, []any{&t, &id}, func() error { offs[t] = id; return nil })
+	return offs, err
+}
+
+// Step applies what is new, each event in its own transaction, and says how many events it went
+// through (applied, or skipped after failing tries times). An event another process applied
+// meanwhile (a replay) is skipped; when the offsets moved under it, Step stops and the next starts
+// from them.
+func (r Reader) Step(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) (int, error) {
+	if err := r.ensure(ctx, db); err != nil {
+		return 0, fmt.Errorf("%s: offsets: %w", r.Name, err)
+	}
+	var offs map[string]string
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) (err error) { offs, err = r.read(ctx, tx, false); return err }); err != nil {
+		return 0, fmt.Errorf("%s: offsets: %w", r.Name, err)
+	}
+	items, err := r.next(ctx, rdb, offs)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, it := range items {
+		moved, applied, err := r.one(ctx, db, offs, it)
+		if err != nil {
+			return n, err
+		}
+		if moved {
+			if r.Moved != nil {
+				r.Moved()
+			}
+			return n, nil
+		}
+		if applied && r.After != nil {
+			r.After(ctx, it.topic, it.Event)
+		}
+		offs[it.topic] = it.ID
+		n++
+	}
+	return n, nil
+}
+
+var errMoved = errors.New("offsets moved")
+
+// one applies it in a transaction with the offsets locked; moved: they are not what Step read.
+// A failing Apply is tried again, then skipped with its offset stored (applied false).
+func (r Reader) one(ctx context.Context, db *pgxpool.Pool, offs map[string]string, it item) (moved, applied bool, err error) {
+	for try := 1; ; try++ {
+		var applyErr error
+		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+			now, err := r.read(ctx, tx, true)
+			if err != nil {
+				return err
+			}
+			for t, id := range offs {
+				if now[t] != id {
+					return errMoved
+				}
+			}
+			if try <= tries {
+				if applyErr = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return r.Apply(ctx, tx, it.topic, it.Event) }); applyErr != nil {
+					return applyErr
+				}
+			} else {
+				slog.Error("event skipped: its handler kept failing", "reader", r.Name, "topic", it.topic, "id", it.ID, "kind", it.Kind)
+			}
+			_, err = tx.Exec(ctx, "UPDATE event_offsets SET id = $3 WHERE reader = $1 AND topic = $2", r.Name, it.topic, it.ID)
+			return err
+		})
+		switch {
+		case errors.Is(err, errMoved):
+			return true, false, nil
+		case err == nil:
+			return false, try <= tries, nil
+		case applyErr == nil || ctx.Err() != nil: // the offsets' own queries
+			return false, false, fmt.Errorf("%s: %s: %w", r.Name, it.ID, err)
+		}
+		slog.Warn("event handler failed", "reader", r.Name, "topic", it.topic, "id", it.ID, "kind", it.Kind, "try", try, "err", applyErr)
+		select {
+		case <-ctx.Done():
+			return false, false, ctx.Err()
+		case <-time.After(time.Duration(try) * 100 * time.Millisecond):
+		}
+	}
+}
+
+// Wait returns once reader's offset on topic is at or past id (it applied it), or ctx ends.
+func Wait(ctx context.Context, db *pgxpool.Pool, reader, topic, id string) error {
+	for {
+		var at string
+		err := db.QueryRow(ctx, "SELECT id FROM event_offsets WHERE reader = $1 AND topic = $2", reader, topic).Scan(&at)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil && !Less(at, id) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// Run applies events as they come until ctx ends; errors are logged and tried again.
+func (r Reader) Run(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) {
+	for ctx.Err() == nil {
+		n, err := r.Step(ctx, db, rdb)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.Error("events reader", "reader", r.Name, "err", err)
+				time.Sleep(5 * time.Second)
+			}
+			continue
+		}
+		if n > 0 {
+			continue
+		}
+		var offs map[string]string
+		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) (err error) { offs, err = r.read(ctx, tx, false); return err }); err != nil {
+			continue
+		}
+		streams := append([]string{}, r.Topics...)
+		for _, t := range r.Topics {
+			streams = append(streams, cmp.Or(offs[t], "0-0"))
+		}
+		// Wakes on anything new; the next Step reads it. redis.Nil: 5 s and nothing.
+		_ = rdb.XRead(ctx, &redis.XReadArgs{Streams: streams, Count: 1, Block: 5 * time.Second}).Err()
+	}
+}
+
+// Replay rebuilds the reader's tables in one transaction: Reset, every event of its topics from the
+// start (each in a savepoint: one that fails is logged and skipped), Settle, the offsets. commit
+// false rolls it all back (a dry run). A live reader meanwhile waits on the offsets' lock, then
+// finds them past what it would apply.
+//
+// ponytail: one transaction for the whole history: fine for months of reports; batch it (with the
+// live reader paused) when a replay takes too long to hold.
+func (r Reader) Replay(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client, commit bool) error {
+	if err := r.ensure(ctx, db); err != nil {
+		return fmt.Errorf("%s: offsets: %w", r.Name, err)
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(context.Background()) //nolint:errcheck
+	if _, err := r.read(ctx, tx, true); err != nil {
+		return fmt.Errorf("%s: offsets: %w", r.Name, err)
+	}
+	if r.Reset != nil {
+		if err := r.Reset(ctx, tx); err != nil {
+			return fmt.Errorf("%s: reset: %w", r.Name, err)
+		}
+	}
+	offs := map[string]string{}
+	for _, t := range r.Topics {
+		offs[t] = "0-0"
+	}
+	for {
+		items, err := r.next(ctx, rdb, offs)
+		if err != nil {
+			return err
+		}
+		if len(items) == 0 {
+			break
+		}
+		for _, it := range items {
+			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return r.Apply(ctx, tx, it.topic, it.Event) }); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				slog.Error("replay: event skipped", "reader", r.Name, "topic", it.topic, "id", it.ID, "kind", it.Kind, "err", err)
+			}
+			offs[it.topic] = it.ID
+		}
+	}
+	if r.Settle != nil {
+		if err := r.Settle(ctx, tx); err != nil {
+			return fmt.Errorf("%s: settle: %w", r.Name, err)
+		}
+	}
+	for t, id := range offs {
+		if _, err := tx.Exec(ctx, "UPDATE event_offsets SET id = $3 WHERE reader = $1 AND topic = $2", r.Name, t, id); err != nil {
+			return err
+		}
+	}
+	if !commit {
+		return nil
+	}
+	return tx.Commit(ctx)
+}
+
+// Restore puts table back to its genesis copy (genesis_<table>, made by the migration that
+// brought its topic in): its rows go, the copy's come back with their ids. keep, if not "", is a
+// condition on rows that are not the reader's (written elsewhere): those stay, and the copy's are
+// not brought back. Without keep, an identity id starts again after the copy's.
+func Restore(ctx context.Context, tx pgx.Tx, table, keep string) error {
+	t, g := pgx.Identifier{table}.Sanitize(), pgx.Identifier{"genesis_" + table}.Sanitize()
+	rows, err := tx.Query(ctx, `SELECT column_name FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = $1 ORDER BY ordinal_position`, "genesis_"+table)
+	if err != nil {
+		return err
+	}
+	cols, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	if len(cols) == 0 {
+		return fmt.Errorf("restore %s: no genesis_%s", table, table)
+	}
+	for i, c := range cols {
+		cols[i] = pgx.Identifier{c}.Sanitize()
+	}
+	list := strings.Join(cols, ", ")
+	not := ""
+	if keep != "" {
+		not = " WHERE NOT (" + keep + ")"
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM "+t+not); err != nil {
+		return fmt.Errorf("restore %s: %w", table, err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO "+t+" ("+list+") OVERRIDING SYSTEM VALUE SELECT "+list+" FROM "+g+not); err != nil {
+		return fmt.Errorf("restore %s: %w", table, err)
+	}
+	if keep != "" {
+		return nil
+	}
+	var seq *string
+	err = tx.QueryRow(ctx, `SELECT pg_get_serial_sequence($1, 'id') FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = $1 AND column_name = 'id'`, table).Scan(&seq)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && seq == nil {
+		return nil // no id, or not an identity
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "SELECT setval($1, coalesce((SELECT max(id) FROM "+t+"), 0) + 1, false)", *seq)
+	return err
+}

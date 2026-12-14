@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
@@ -126,9 +127,12 @@ func TestRecordPoints(t *testing.T) {
 	if b := w.points(t, "b"); b != 76 {
 		t.Errorf("a torn report paid: b has %d", b)
 	}
-	// Trusted (a veterans Pokédex import): the same report pays.
-	w.s.Trust(w.runs["b"].ID)
-	w.record(t, "b", gen3.Snapshot{}, torn...)
+	// Trusted (a veterans Pokédex import, ev:game's dex_import): the same report pays.
+	if err := pgx.BeginFunc(context.Background(), w.db, func(tx pgx.Tx) error {
+		return w.s.Apply(context.Background(), tx, time.Now(), w.runs["b"].ID, gen3.Snapshot{}, torn, func() bool { return true })
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if b := w.points(t, "b"); b == 76 {
 		t.Errorf("a trusted report paid nothing: b has %d", b)
 	}

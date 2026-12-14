@@ -10,7 +10,8 @@ This file is a guide, not a changelog: git history is the changelog, decisions g
 
 - `backend/` Go: one binary `pppp3`, a role per process. Module map and rules: `docs/architecture.md`.
 - `frontend/` SvelteKit 3 SPA (Svelte 5 runes, TS), static on nginx.
-- `chart/` one Helm chart: brain, workers (one per node, run the consoles), frontend, Postgres, Redis.
+- `chart/` one Helm chart: brain, workers (one per node, run the consoles), frontend, Postgres, Redis
+  (append-only file on the NAS claim: the event streams live there).
 - `.github/workflows/ci.yml` tests PRs; main releases and deploys to k3s namespace `ppppv3`.
 
 ## Run locally (macOS)
@@ -60,7 +61,9 @@ helm lint chart
 - Follow the module rules in `docs/architecture.md`; `backend/internal/arch_test.go` enforces them.
 - Lazy first: stdlib before a dependency, no interface with one implementation, no config before it
   varies. Deliberate shortcuts carry a `ponytail:` comment naming the ceiling.
-- Storage: lose it and it hurts → Postgres. Rebuildable → Redis. Saves, states, ROMs → files.
+- Storage: what happens → an event in a Redis Stream (`ev:*`); the tables it feeds are projections
+  (`docs/architecture.md` "Events"). Not an event yet and it hurts to lose → Postgres. Rebuildable →
+  Redis. Saves, states, ROMs → files.
 - Never commit ROMs, saves or secrets. Secrets live in turing-pi-server (sops).
 - Chart workloads are StatefulSets, never Deployments.
 - Phones: page height from `100dvh`/`100svh` in CSS, never measured in JS.
@@ -71,6 +74,13 @@ Push to main → version tag → arm64 images `ghcr.io/tomassirio/ppppv3-{backen
 the `prod` environment → `helm upgrade --install ppppv3 ./chart -n ppppv3`. turing-pi-server owns the
 namespace and the CI secrets (`config/github/PPPPv3.yaml`). Public URL: Cloudflare Tunnel route to
 `ppppv3-frontend.ppppv3:80`.
+
+Rebuild projections from the events (one transaction, safe with the brain up) in a Job of its own,
+never exec'd in the brain (it would take the brain's CPU): `kubectl --context turing -n ppppv3 create
+job --from=cronjob/ppppv3-replay replay-$(date +%s)` replays `all`; then `kubectl … logs job/replay-…`.
+Other readers (`feed|turf|score|dex|veterans|watch`) or `--dry-run` (rolls back): add `--dry-run=client
+-o json | jq '.spec.template.spec.containers[0].args=["replay","turf","--dry-run"]' | kubectl … create -f -`.
+The `ppppv3-archive` CronJob moves events older than `PPPP_EVENTS_KEEP` to `<data>/events` daily.
 
 v2 Trainer Scores (team strength), once: export `email,score` from v2's Redis (`pibs:trainer:<email>`
 hashes, field `score`) and pipe it in: `kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-v2 - < scores.csv`.

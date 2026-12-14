@@ -13,7 +13,16 @@ import (
 
 // Open connects and pings, so a bad URL fails at start, not at the first query.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	db, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	// A transaction (each ev:game reader's, a check's) can take a second connection for lookups
+	// (runs, Pibs, mentors), so a pool of pgx's default max(4, CPUs) starves once 4 hold one each.
+	// ponytail: a big pool, not lookups through the transaction; safe while transactions open at
+	// once stay under half of it (5 readers, the tick, handlers).
+	cfg.MaxConns = 32
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}

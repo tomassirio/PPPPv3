@@ -4,6 +4,7 @@ package turf
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/bits"
@@ -39,29 +40,21 @@ type Service struct {
 	// OnFlip, if set, is called after a tick commits, once for every zone a side held before it and
 	// does not now: to is the other side, or "" for nobody. Missed ticks run (and flip) in order.
 	OnFlip func(ctx context.Context, z gen3.Zone, from, to runs.Side)
-	// OnTick, if set, is called once after RunDue ran one or more ticks (achievements).
-	OnTick func(ctx context.Context)
+	// Clock appends an ev:world event (kind "tick" or "season_reset", at at) and returns once turf
+	// has applied it: the dev tools' ticks go the way the clock's do. app wires it.
+	Clock func(ctx context.Context, kind string, at time.Time) error
 	// Scores gives each Pib's Trainer Score (score.Totals) for their strength. Nil: v2's only.
 	Scores func(ctx context.Context) (map[int64]int, error)
 	// Dark says whether a Pib went dark (ground.Marks.Dark): the team's feed hides their zones. Nil: nobody.
 	Dark func(ctx context.Context, pib int64) bool
 
-	mu       sync.Mutex
-	handicap map[runs.Side]float64
-	looks    map[string]string   // OnLooks' last map
-	presence map[int64]*presence // by run
-	unknown  sync.Map            // maps with no zone, already logged
-}
-
-// presence is a run's active time not paid yet. ponytail: in memory, a restart loses under 5 minutes.
-type presence struct {
-	last time.Time
-	secs float64
+	mu      sync.Mutex
+	looks   map[string]string // OnLooks' last map
+	unknown sync.Map          // maps with no zone, already logged
 }
 
 func New(db *pgxpool.Pool, r *runs.Service, p *pibs.Service) *Service {
-	return &Service{db: db, runs: r, pibs: p, Now: time.Now, ZoneOf: gen3.ZoneOf,
-		handicap: map[runs.Side]float64{runs.Magma: 1, runs.Aqua: 1}, presence: map[int64]*presence{}}
+	return &Service{db: db, runs: r, pibs: p, Now: time.Now, ZoneOf: gen3.ZoneOf}
 }
 
 type pay struct {
@@ -71,15 +64,24 @@ type pay struct {
 	ref          *int64 // trainer id
 }
 
-// Earn pays a run's report: its events, and presence for its active time. Points past the day's
-// cap are dropped. It returns what the Pib earned for their own side. Reports of one run must not
-// be earned concurrently (the brain's recorder is one goroutine).
-func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, events []gen3.Event, active bool) ([]Earning, error) {
+// Earn is Apply in a transaction of its own, timed now (tests, tools).
+func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, events []gen3.Event, active bool) (out []Earning, err error) {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) (err error) {
+		out, err = s.Apply(ctx, tx, s.Now(), runID, snap, events, active)
+		return err
+	})
+	return out, err
+}
+
+// Apply pays a run's report (ev:game) in tx, at the report's time now: its events, and presence for
+// its active time, with the handicap in force then. Points past the day's cap are dropped. It
+// returns what the Pib earned for their own side. Reports must be applied in order, one at a time
+// (ev:game's turf reader).
+func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot, events []gen3.Event, active bool) ([]Earning, error) {
 	r, err := s.runs.ByID(ctx, runID)
 	if err != nil {
 		return nil, fmt.Errorf("earn: %w", err)
 	}
-	now := s.Now()
 	game := gen3.Game(r.Game)
 	here, known := s.ZoneOf(game, snap.MapGroup, snap.MapNum)
 	if !known {
@@ -87,27 +89,19 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 			slog.Warn("map has no zone", "game", game, "group", snap.MapGroup, "num", snap.MapNum)
 		}
 	}
-	// ponytail: a real report holds a few trainers and catches; more is a torn memory read. Drop it whole.
-	const tornAt = 10
-	trainers := 0
-	for _, e := range events {
-		if e.Kind == "trainer" {
-			trainers++
-		}
-		if trainers > tornAt || (e.Kind == "catch_any" && num(e.Data["n"]) > tornAt) {
-			slog.Warn("report dropped as a torn read", "run", runID, "events", len(events))
-			return nil, nil
-		}
+	if gen3.Torn(events) { // ev:game has none (app's recorder drops them) but a Pokédex import's
+		slog.Warn("report dropped as a torn read", "run", runID, "events", len(events))
+		return nil, nil
 	}
 	// ponytail: a Pib's side, run and strength here move only at their next accepted report, so a
 	// switch shows up in team strength up to 30 s late (longer if they stop playing); write it from
 	// runs.Switch if that lag matters.
-	if _, err := s.db.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level) VALUES ($1, $2, $3, $4, $5, $6)
+	if _, err := tx.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (pib_id) DO UPDATE SET run_id = EXCLUDED.run_id, side = EXCLUDED.side, game = EXCLUDED.game,
-			badges = EXCLUDED.badges, top_level = EXCLUDED.top_level, updated_at = now()
+			badges = EXCLUDED.badges, top_level = EXCLUDED.top_level, updated_at = EXCLUDED.updated_at
 		WHERE (turf_pibs.run_id, turf_pibs.side, turf_pibs.badges, turf_pibs.top_level) IS DISTINCT FROM
 			(EXCLUDED.run_id, EXCLUDED.side, EXCLUDED.badges, EXCLUDED.top_level)`,
-		r.PibID, r.ID, r.Side, string(r.Game), bits.OnesCount8(snap.Badges), int(snap.TopLevel)); err != nil {
+		r.PibID, r.ID, r.Side, string(r.Game), bits.OnesCount8(snap.Badges), int(snap.TopLevel), now); err != nil {
 		return nil, fmt.Errorf("earn: %w", err)
 	}
 
@@ -134,7 +128,11 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 		}
 		pays = append(pays, p)
 	}
-	if s.present(runID, now, active) && known {
+	paid, err := present(ctx, tx, runID, now, active)
+	if err != nil {
+		return nil, fmt.Errorf("earn: %w", err)
+	}
+	if paid && known {
 		pays = append(pays, pay{source: "presence", zone: here, base: 0.5 * float64(snap.TopLevel) / 25, side: r.Side})
 	}
 	if len(pays) == 0 {
@@ -147,7 +145,11 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 	}
 	rate := pibs.Rate(pib.Mode, r.ClearedMode)
 	var out []Earning
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	hc, err := handicapAt(ctx, tx, now)
+	if err != nil {
+		return nil, fmt.Errorf("earn: %w", err)
+	}
+	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
 		out = nil
 		// One Pib at a time: two reports of one Pib (a run switch) must not both read the same cap usage.
 		// Namespace 3 keeps clear of postgres.go's migration lock (single-int form).
@@ -168,7 +170,7 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 				continue
 			}
 			z := zones[p.zone]
-			mult := home(p.side, z.Sea) * s.handicapOf(p.side) * rate
+			mult := home(p.side, z.Sea) * hc[p.side] * rate
 			pts := round1(b * mult)
 			tag, err := tx.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at, ref)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (run_id, ref) WHERE source = 'trainer' DO NOTHING`, r.PibID, r.ID, p.side, p.zone, p.source, b, mult, pts, now, p.ref)
@@ -215,9 +217,13 @@ func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.
 		return Earning{}, fmt.Errorf("award invasion: %w", err)
 	}
 	z := zones[zoneID]
-	mult := home(r.Side, z.Sea) * s.handicapOf(r.Side) * pibs.Rate(p.Mode, r.ClearedMode)
-	pts := round1(base * mult)
 	now := s.Now()
+	hc, err := handicapAt(ctx, s.db, now)
+	if err != nil {
+		return Earning{}, fmt.Errorf("award invasion: %w", err)
+	}
+	mult := home(r.Side, z.Sea) * hc[r.Side] * pibs.Rate(p.Mode, r.ClearedMode)
+	pts := round1(base * mult)
 	if _, err := s.db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)
 		VALUES ($1, $2, $3, $4, 'invasion', $5, $6, $7, $8)`,
 		r.PibID, r.ID, r.Side, zoneID, base, mult, pts, now); err != nil {
@@ -226,25 +232,26 @@ func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.
 	return Earning{Pib: r.PibID, Zone: zoneID, ZoneName: z.Name, Points: pts}, nil
 }
 
-// present adds a report's active time to its run and says whether that completed 5 active minutes.
-// One report adds at most a minute, so a console that was away does not pay for the gap.
-func (s *Service) present(run int64, now time.Time, active bool) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	p := s.presence[run]
-	if p == nil {
-		p = &presence{}
-		s.presence[run] = p
+// present adds a report's active time to its run (turf_presence, in tx) and says whether that
+// completed 5 active minutes. One report adds at most a minute, so a console that was away (or
+// paused: ev:game has no report while nothing changes) does not pay for the gap.
+func present(ctx context.Context, tx pgx.Tx, run int64, now time.Time, active bool) (bool, error) {
+	var last time.Time
+	var secs float64
+	err := tx.QueryRow(ctx, "SELECT last, secs FROM turf_presence WHERE run_id = $1", run).Scan(&last, &secs)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
 	}
-	if active && !p.last.IsZero() {
-		p.secs += max(min(now.Sub(p.last), presenceGap), 0).Seconds()
+	if active && !last.IsZero() {
+		secs += max(min(now.Sub(last), presenceGap), 0).Seconds()
 	}
-	p.last = now
-	if p.secs < presenceEvery.Seconds() {
-		return false
+	paid := secs >= presenceEvery.Seconds()
+	if paid {
+		secs -= presenceEvery.Seconds()
 	}
-	p.secs -= presenceEvery.Seconds()
-	return true
+	_, err = tx.Exec(ctx, `INSERT INTO turf_presence (run_id, last, secs) VALUES ($1, $2, $3)
+		ON CONFLICT (run_id) DO UPDATE SET last = EXCLUDED.last, secs = EXCLUDED.secs`, run, now, secs)
+	return paid, err
 }
 
 // Today is the base points the Pib used of the day's cap.

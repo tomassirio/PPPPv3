@@ -2,6 +2,7 @@ package turf
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"time"
@@ -100,14 +101,32 @@ func (s *Service) Strength(ctx context.Context) (map[runs.Side]float64, error) {
 	return sum(ms), nil
 }
 
-// Refresh recomputes the handicap from the sides' strength now and each zone's look from the last
-// tick, and passes the looks to OnLooks. The tick calls it, and the brain on start.
-// ponytail: the handicap is held in memory, so a restart recomputes it from now rather than the last tick.
-func (s *Service) Refresh(ctx context.Context) error {
+// Handicap is each side's handicap from their strength now (the brain's clock puts it in ev:world's
+// ticked, after the tick).
+func (s *Service) Handicap(ctx context.Context) (map[runs.Side]float64, error) {
 	st, err := s.Strength(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	return map[runs.Side]float64{
+		runs.Magma: handicap(st[runs.Magma], st[runs.Aqua]),
+		runs.Aqua:  handicap(st[runs.Aqua], st[runs.Magma]),
+	}, nil
+}
+
+// ApplyHandicap is ev:world's ticked in tx: from at on, reports pay with h (Apply reads the one in
+// force at their own time).
+func ApplyHandicap(ctx context.Context, tx pgx.Tx, at time.Time, h map[runs.Side]float64) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO turf_handicaps (at, magma, aqua) VALUES ($1, $2, $3)
+		ON CONFLICT (at) DO UPDATE SET magma = EXCLUDED.magma, aqua = EXCLUDED.aqua`, at, h[runs.Magma], h[runs.Aqua]); err != nil {
+		return fmt.Errorf("handicap: %w", err)
+	}
+	return nil
+}
+
+// Looks recomputes each zone's look from the last tick and passes them to OnLooks: after a tick
+// and at the brain's start.
+func (s *Service) Looks(ctx context.Context) error {
 	z, err := s.zonesNow(ctx, false)
 	if err != nil {
 		return fmt.Errorf("looks: %w", err)
@@ -119,10 +138,6 @@ func (s *Service) Refresh(ctx context.Context) error {
 		}
 	}
 	s.mu.Lock()
-	s.handicap = map[runs.Side]float64{
-		runs.Magma: handicap(st[runs.Magma], st[runs.Aqua]),
-		runs.Aqua:  handicap(st[runs.Aqua], st[runs.Magma]),
-	}
 	s.looks = looks
 	s.mu.Unlock()
 	if s.OnLooks != nil {
@@ -131,21 +146,48 @@ func (s *Service) Refresh(ctx context.Context) error {
 	return nil
 }
 
+// Refresh is Handicap, stored from now on in a transaction of its own, and Looks (tests, tools).
+func (s *Service) Refresh(ctx context.Context) error {
+	h, err := s.Handicap(ctx)
+	if err != nil {
+		return err
+	}
+	if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return ApplyHandicap(ctx, tx, s.Now(), h) }); err != nil {
+		return err
+	}
+	return s.Looks(ctx)
+}
+
 func (s *Service) looksNow() map[string]string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.looks // replaced whole, never changed: safe to read after the lock
 }
 
-// Handicaps is what each side's points are multiplied by until the next tick.
-func (s *Service) Handicaps() map[runs.Side]float64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return maps.Clone(s.handicap)
+// Handicaps is what each side's points are multiplied by now, until the next tick.
+func (s *Service) Handicaps(ctx context.Context) (map[runs.Side]float64, error) {
+	return handicapAt(ctx, s.db, s.Now())
 }
 
-func (s *Service) handicapOf(side runs.Side) float64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.handicap[side]
+// handicapAt is the handicap in force at t: the last one stored at or before it (1 for both before any).
+func handicapAt(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, t time.Time) (map[runs.Side]float64, error) {
+	h := map[runs.Side]float64{runs.Magma: 1, runs.Aqua: 1}
+	var m, a float64
+	err := q.QueryRow(ctx, "SELECT magma, aqua FROM turf_handicaps WHERE at <= $1 ORDER BY at DESC LIMIT 1", t).Scan(&m, &a)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return h, nil
+	}
+	h[runs.Magma], h[runs.Aqua] = m, a
+	return h, err
+}
+
+// Pibs is every Pib who has reported (turf_pibs), by id.
+func (s *Service) Pibs(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.Query(ctx, "SELECT pib_id FROM turf_pibs ORDER BY pib_id")
+	if err != nil {
+		return nil, fmt.Errorf("turf pibs: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }

@@ -25,7 +25,6 @@ const (
 	dailyCatches = 20  // repeat catches paid a day
 	dailyBerries = 20  // plants and picks paid a day, together
 	frontierCap  = 280 // Emerald's Tower and Frontier together: what R/S's Tower pays, 2 × (10 + 30 + 100)
-	tornAt       = 10  // more of one event kind in one report is a torn memory read (turf's rule)
 )
 
 type Service struct {
@@ -107,25 +106,13 @@ func (s *Service) tiersNow(ctx context.Context) *Tiers {
 // Tiers is every species' tier as the Score counts it (the Pokédex shows them).
 func (s *Service) Tiers(ctx context.Context) Tiers { return *s.tiersNow(ctx) }
 
-// torn says whether a report looks like a torn memory read: too many of one kind of event.
-func torn(events []gen3.Event) bool {
-	n := map[string]int{}
-	for _, e := range events {
-		if n[e.Kind]++; n[e.Kind] > tornAt || e.Kind == "catch_any" && num(e.Data["n"]) > tornAt {
-			return true
-		}
-	}
-	return false
-}
-
 type dot struct {
 	Dex   uint16 `json:"dex"`
 	Level uint8  `json:"level"`
 }
 
-// Record updates a run's Score from a report and pays its events' Points. Reports of one run must
-// not be recorded concurrently (the brain's recorder is one goroutine). A report of an inactive run
-// (an old console during the one-run rollout) or a torn one changes nothing.
+// Record is Apply in a transaction of its own, timed now (tests, tools). A report of an inactive run
+// (an old console during the one-run rollout) changes nothing; ev:game has none (app drops them).
 func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, events []gen3.Event) error {
 	r, err := s.runs.ByID(ctx, runID)
 	if err != nil {
@@ -134,14 +121,25 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	if !r.Active {
 		return nil
 	}
-	if torn(events) {
-		if _, ok := trusted.LoadAndDelete(runID); !ok {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, s.Now(), runID, snap, events, nil) })
+}
+
+// Apply updates a run's Score from a report (ev:game) in tx, at the report's time now, pays its
+// events' Points and checks achievements. Reports must be applied in order, one at a time (ev:game's
+// score reader). A torn report changes nothing, unless imported (nil: never) says it is a Pokédex
+// written into the game on purpose (veterans: ev:game's dex_import before it); imported takes that once.
+func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot, events []gen3.Event, imported func() bool) error {
+	r, err := s.runs.ByID(ctx, runID)
+	if err != nil {
+		return fmt.Errorf("score: %w", err)
+	}
+	if gen3.Torn(events) {
+		if imported == nil || !imported() {
 			slog.Warn("score: report dropped as a torn read", "run", runID, "events", len(events))
 			return nil
 		}
 	}
 	t := s.tiersNow(ctx)
-	now := s.Now()
 	day := s.DayStart(now)
 	game := gen3.Game(r.Game)
 	awards := Awards(snap, events, t, day.Unix()/86400)
@@ -161,7 +159,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	}
 	var was, title, grade string
 	b := s.bonusFor(ctx, r.PibID, len(awards) > 0)
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
 		// One Pib at a time: caps are read and paid under it. Namespace 5 (turf's Earn is 3).
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5, $1)", int32(r.PibID)); err != nil {
 			return err
@@ -207,7 +205,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	}
 	// ponytail: a check on every report (every 30 s per player): a few small queries; skip reports
 	// without events if it ever shows.
-	return s.Achieve(ctx, r.PibID, &snap)
+	return s.achieve(ctx, tx, r, &snap, now, nil)
 }
 
 // pay inserts a report's awards: each (pib, source, ref) once, a server first once on the server,
@@ -325,11 +323,3 @@ func (s *Service) Totals(ctx context.Context) (map[int64]int, error) {
 	_, err = pgx.ForEachRow(rows, []any{&pib, &total}, func() error { out[pib] = max(out[pib], total); return nil })
 	return out, err
 }
-
-// trusted runs: the next report that would look torn is a Pokédex import written on purpose
-// (veterans), recorded whole. Taken once.
-var trusted sync.Map
-
-// Trust lets run's next report through even when it looks torn: the brain just wrote a whole
-// Pokédex into its game.
-func (s *Service) Trust(run int64) { trusted.Store(run, true) }

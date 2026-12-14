@@ -9,10 +9,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/veterans"
 )
@@ -26,36 +29,30 @@ type vets struct {
 	dex   func(pib int64, seen, caught []byte) error // fleet.GiftDex
 	toast func(pib int64, text string)               // on the game screen (fleet.Notify)
 	send  func(pib int64, v any)                     // the live socket: {"t": "veterans", ...}
-	trust func(run int64)                            // dex and score take the next report whole: a Pokédex import, not a torn read
+	trust func(pib, run int64)                       // ev:game's dex_import: dex and score take the next torn-looking report whole
 }
 
-// vetHook stores a run's progress toward the milestones when it moves (the page's locks show it), and
-// records its milestones at each report, only once it has entered the Hall of Fame
-// (where the Nuzlocke rules end: a game over never takes a reward away): the Hall of Fame itself, a
-// Battle Tower record streak of 21 (either level, any battle mode), the Hoenn Pokédex complete as the
-// game's diploma counts it (pokeemerald HasAllHoennMons: the first 200 Hoenn entries caught). Run
-// after the Nuzlocke hook, which records the clear.
-func vetHook(x vets) func(context.Context, int64, gen3.Snapshot) {
-	var mu sync.Mutex
-	last := map[int64]veterans.Progress{} // ponytail: one entry per run reporting since the brain started
-	return func(ctx context.Context, run int64, snap gen3.Snapshot) {
-		r, err := x.run(ctx, run)
-		if err != nil || !r.Active {
-			return
+// vetApply is ev:game's veterans reader: each report stores its run's progress toward the
+// milestones (the page's locks show it) and, once the run has entered the Hall of Fame (where the
+// Nuzlocke rules end: a game over never takes a reward away), records its milestones at the report's
+// time: the Hall of Fame itself, a Battle Tower record streak of 21 (either level, any battle mode),
+// the Hoenn Pokédex complete as the game's diploma counts it (pokeemerald HasAllHoennMons: the first
+// 200 Hoenn entries caught). The Hall of Fame is the report's game clear, a clear the run had by
+// then, or one stored before. A new milestone is sent and toasted live only (fx).
+func vetApply(vs *veterans.Service, runOf func(context.Context, int64) (runs.Run, error), fx effects) func(context.Context, pgx.Tx, events.Event, gen3.Snapshot, gameReport) error {
+	return func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, _ gameReport) error {
+		if e.Kind != "report" {
+			return nil
 		}
-		p := veterans.Progress{Badges: bits.OnesCount8(snap.Badges), HallOfFame: r.ClearedAt != nil,
-			Tower: int(max(snap.Tower[0], snap.Tower[1])), Hoenn: hoennCaught(snap.Owned)}
-		mu.Lock()
-		moved := last[run] != p
-		last[run] = p
-		mu.Unlock()
-		if moved {
-			if err := x.svc.SetProgress(ctx, run, p); err != nil {
-				slog.Error("veterans: progress", "run", run, "err", err)
-			}
+		r, err := runOf(ctx, e.Run)
+		if err != nil {
+			return fmt.Errorf("veterans: %w", err)
 		}
-		if r.ClearedAt == nil {
-			return
+		p := veterans.Progress{Badges: bits.OnesCount8(snap.Badges), Tower: int(max(snap.Tower[0], snap.Tower[1])), Hoenn: hoennCaught(snap.Owned),
+			HallOfFame: snap.GameClear || r.ClearedAt != nil && !r.ClearedAt.After(e.At)}
+		hof, err := vs.SetProgress(ctx, tx, e.Run, p)
+		if err != nil || !hof {
+			return err
 		}
 		kinds := []string{veterans.HallOfFame}
 		if p.Tower >= 21 {
@@ -65,18 +62,21 @@ func vetHook(x vets) func(context.Context, int64, gen3.Snapshot) {
 			kinds = append(kinds, veterans.HoennDex)
 		}
 		for _, k := range kinds {
-			fresh, err := x.svc.Reach(ctx, run, k)
+			fresh, err := vs.Reach(ctx, tx, e.At, e.Run, k)
 			if err != nil {
-				slog.Error("veterans: milestone", "run", run, "kind", k, "err", err)
+				return err
+			}
+			if !fresh {
 				continue
 			}
-			if fresh {
-				x.send(r.PibID, map[string]any{"t": "veterans", "milestone": k})
-				if msg := reached[k]; msg != "" {
-					x.toast(r.PibID, msg)
-				}
+			if fx.send != nil {
+				fx.send(e.Pib, map[string]any{"t": "veterans", "milestone": k})
+			}
+			if msg := reached[k]; msg != "" && fx.toast != nil {
+				fx.toast(e.Pib, msg)
 			}
 		}
+		return nil
 	}
 }
 
@@ -143,7 +143,7 @@ func vetDeliverOnce(x vets) func(pib, run int64) {
 			}
 		}()
 		for _, d := range dexes {
-			x.trust(run) // set first: the report after the write may come at once
+			x.trust(pib, run) // first: the report after the write may come at once
 			if err := x.dex(pib, d.Seen, d.Caught); err != nil {
 				return // not now, not running: the next report
 			}

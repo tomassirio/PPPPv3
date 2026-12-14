@@ -235,3 +235,43 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// A brain restarted between a Pokédex import and its report: the write's ev:delivery outcome lets
+// the next torn-looking report of that run through, once; the live trust is not taken twice.
+func TestTrustFromDelivery(t *testing.T) {
+	ctx := context.Background()
+	rdb := testkit.Redis(t)
+	t0 := time.Now()
+	r := runs.Run{ID: 5, PibID: 2}
+	var torn []gen3.Event
+	for n := 1; n <= 15; n++ {
+		torn = append(torn, gen3.Event{Kind: "seen", Data: map[string]any{"dex": n}})
+	}
+	reports := func() int64 { n, _ := rdb.XLen(ctx, evGame).Result(); return n }
+	delivered := func() {
+		if _, err := events.Append(ctx, rdb, evDelivery, events.Event{At: t0, Kind: "delivered", Run: r.ID, Data: events.Data(map[string]any{"what": "vet_dex", "id": 1})}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := newGameLog(rdb) // the brain before the restart wrote the Pokédex; this one never saw its import
+	delivered()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(g.report(ctx, t0.Add(time.Second), r, gen3.Snapshot{Name: "A"}, torn, true))
+	must(g.report(ctx, t0.Add(2*time.Second), r, gen3.Snapshot{Name: "B"}, torn, true))
+	if n := reports(); n != 1 {
+		t.Fatalf("after a restart: %d reports, want 1", n)
+	}
+	g = newGameLog(rdb) // live: the import's trust takes the report, the outcome after it takes none
+	must(g.imported(ctx, t0, r.PibID, r.ID))
+	must(g.report(ctx, t0.Add(3*time.Second), r, gen3.Snapshot{Name: "C"}, torn, true))
+	delivered()
+	must(g.report(ctx, t0.Add(4*time.Second), r, gen3.Snapshot{Name: "D"}, torn, true))
+	if n := reports(); n != 3 { // 1 + dex_import + C
+		t.Fatalf("live: %d events on ev:game, want 3", n)
+	}
+}

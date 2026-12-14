@@ -161,8 +161,8 @@ Veterans (added 2026-12-14, after #61): writing a whole old Pokédex into a game
 report jump by 200+ species, which dex and score drop as a torn read. The delivery appends
 `dex_import` to `ev:game` before the write; the dex and score readers take the next torn-looking
 report of that run whole, in stream order, live and on replay alike (it was a flag in process memory).
-ponytail: the flag lives in the reader between that event and the report (milliseconds); a brain
-restart right then drops the import's report as torn, as before. The milestones' Hall of Fame is the
+Since the hardening the recorder decides it before appending; since phase 4 a restart in between
+no longer drops it (the write's `ev:delivery` outcome stands in for the lost flag). The milestones' Hall of Fame is the
 report's game clear, a clear the run had by the report's time, or one stored before (it stays). The
 deliveries themselves (withdrawals, Pokédexes written) stay live side effects until `ev:delivery`.
 
@@ -305,7 +305,10 @@ Decisions (2026-12-14):
   running, no worker or not free on the overworld: no event, the next report tries again. A
   gift's "asked" is the `ev:player` event that queued it; a Pokédex's is its milestone. The
   Nuzlocke writes have no table (the rules' last result is their pending state): `asked` and the
-  outcome are the record. The veterans Pokédex import still appends `dex_import` to `ev:game` first.
+  outcome are the record. The veterans Pokédex import still appends `dex_import` to `ev:game` first. The recorder's
+  trust in the torn-looking report after it no longer dies with a restart: with no trust in
+  memory, a `delivered vet_dex` of that run on `ev:delivery` in the 10 minutes before lets one such
+  report through.
 - **Side effects live only:** console writes, toasts, live sends, bells (a mentor's gift that
   landed) and the tone broadcast happen in the handler or delivery loop after the wait: a replay
   never runs those.
@@ -360,7 +363,7 @@ From the test report of #63 (Docker Desktop and the NAS):
   berries, 2 turf points), and a replay repeated it. The recorder now drops a report whose events
   look torn (`gen3.Torn`, score's rule: more than 10 of one kind, or more than 10 catches at once)
   before `ev:game`, for every reader alike. A `dex_import` lets the run's next torn-looking report
-  through (in the recorder's memory, as the readers' flag; ponytail: a restart right then drops it),
+  through (in the recorder's memory; after a restart, the write's `delivered vet_dex` on `ev:delivery`),
   and dex and score take it whole as before. Dex keeps its own rule (species), score and turf apply
   `gen3.Torn` to what they are handed outside `ev:game` (tests, tools).
 - **No heartbeats.** A report where no snapshot field changed and nothing happened is not appended

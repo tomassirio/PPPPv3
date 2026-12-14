@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
@@ -211,5 +212,26 @@ func (b *mailbox[T]) take(ctx context.Context, id string) (T, bool) {
 	case <-ctx.Done():
 		var zero T
 		return zero, false
+	}
+}
+
+// pibUUIDs sets the events' Pib hooks (events.PibUUID, events.PibOf) to db's pibs: every event
+// about a Pib carries its uuid, and readers apply it to the Pib with that uuid. A uuid never
+// changes: the lookups are cached.
+func pibUUIDs(db *pgxpool.Pool) {
+	var cache sync.Map
+	events.PibUUID = func(ctx context.Context, pib int64) string {
+		if u, ok := cache.Load(pib); ok {
+			return u.(string)
+		}
+		var u string
+		if err := db.QueryRow(ctx, "SELECT uuid::text FROM pibs WHERE id = $1", pib).Scan(&u); err != nil {
+			return "" // no such Pib (yet): the numeric id alone
+		}
+		cache.Store(pib, u)
+		return u
+	}
+	events.PibOf = func(ctx context.Context, tx pgx.Tx, uuid string) (id int64, ok bool) {
+		return id, tx.QueryRow(ctx, "SELECT id FROM pibs WHERE uuid = $1", uuid).Scan(&id) == nil
 	}
 }

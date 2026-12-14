@@ -32,3 +32,13 @@ UPDATE genesis_pibs g SET muted_until = p.muted_until, v2_trainer_score = p.v2_t
 -- before are genesis.
 INSERT INTO genesis_turf_points SELECT * FROM turf_points
 WHERE source = 'invasion' AND id NOT IN (SELECT id FROM genesis_turf_points);
+
+-- Every Pib's permanent uuid: the handler makes it at sign-up, its joined event carries it, and every
+-- event about a Pib carries it beside the numeric id (events.PibUUID); readers find the Pib by it.
+ALTER TABLE pibs ADD COLUMN uuid uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE;
+ALTER TABLE genesis_pibs ADD COLUMN uuid uuid;
+UPDATE genesis_pibs g SET uuid = p.uuid FROM pibs p WHERE p.id = g.id;
+-- Every Pib so far, by email: a joined (or approved) event from before Pibs' ids were in their events
+-- (phase 4) is given the same id and uuid on a replay, whatever the tables hold. Never written again.
+CREATE TABLE genesis_pib_ids AS SELECT email, id, uuid FROM pibs;
+ALTER TABLE genesis_pib_ids ADD PRIMARY KEY (email);

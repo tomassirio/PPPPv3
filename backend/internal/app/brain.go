@@ -254,6 +254,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	glog.who = func(ctx context.Context, r runs.Run) (score.Who, error) { return scoreSvc.WhoOf(ctx, r, false) } // the readers read no other module
 	glog.invaded = linkSvc.Battling                                                                              // the Nuzlocke rules spare an invasion's faints
 	vetSvc := veterans.New(db)
+	pibUUIDs(db)                                                  // every event about a Pib carries its uuid
 	wire(db, rdb, pibsSvc, runsSvc, reportSvc, mentorSvc, vetSvc) // site actions to ev:player, writes into games to ev:delivery
 	dexSvc.Known = vetSvc.Species                                 // veterans' species show their sprites before anyone sees them
 	scoreSvc.Veterans = vetSvc.Veterans                           // the v2 veteran tag on the board and the card

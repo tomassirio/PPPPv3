@@ -358,10 +358,14 @@ phase 5.
   mentors and counts) as a snapshot field, sent when it changed; `ticked` carries every Pib's Who
   (full counts). Events from before fall back to reading them live. Toasts, titles, unlocks and dex
   firsts wait for the commit (`After`). Dex still maps a run to its Pib (immutable).
-- **Ids**: a Pib's id is reserved by the handler and carried in `joined`/`access_approved`; pibs and
-  runs bring back missing genesis rows (`events.Missing`), so a replay into emptied tables gives
-  every row its id. Older `joined` events have none: only a truncation (never the replay Job, whose
-  Reset keeps the rows) would renumber those Pibs.
+- **Ids and uuids**: every Pib has a permanent `uuid` (`pibs.uuid`, made at sign-up by the handler).
+  `joined`/`access_approved` carry the reserved id and the uuid, and every event about a Pib carries
+  the uuid beside the numeric id (`events.PibUUID` stamps it at `Append`); readers apply an event to
+  the Pib with that uuid (`events.PibOf`), the numeric id staying the internal key. Phase 4's
+  `joined` events have neither: migration 0038 keeps every Pib's email, id and uuid
+  (`genesis_pib_ids`, never written again) and the pibs reader gives such an event those. Pibs and
+  runs bring back missing genesis rows (`events.Missing`): a replay into emptied tables gives every
+  row its id. Data fields naming other Pibs (pibs, to, mentions) keep numeric ids.
 - **State at a time** (`GET /api/v1/admin/pibs/{pib}/state?at=|id=`): every reader rebuilds into
   temporary tables shadowing the real ones (pg_temp comes first) in a transaction always rolled back,
   up to the time or event id; the Pib's rows (by `pib_id`, `run_id`, `id`) come back. ponytail: a

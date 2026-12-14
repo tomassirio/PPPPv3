@@ -17,14 +17,16 @@ import (
 // changes); ev:admin's mutes and v2's Trainer Scores. Battle advice and email alerts are UI preferences, not events: written directly.
 
 type access struct {
-	ID      int64  `json:"id,omitempty"` // approved: the Pib's, reserved by the handler (older events: none)
+	ID      int64  `json:"id,omitempty"`   // approved: the Pib's, reserved by the handler (older events: none)
+	UUID    string `json:"uuid,omitempty"` // approved: the Pib's permanent id, made by the handler
 	Email   string `json:"email"`
 	Name    string `json:"name,omitempty"`
 	Picture string `json:"picture,omitempty"`
 }
 
 type joined struct {
-	ID    int64  `json:"id,omitempty"` // the Pib's, reserved by the handler (older events: none)
+	ID    int64  `json:"id,omitempty"`   // the Pib's, reserved by the handler (older events: none)
+	UUID  string `json:"uuid,omitempty"` // the Pib's permanent id, made by the handler
 	Email string `json:"email"`
 	Name  string `json:"name"`
 	Admin bool   `json:"admin,omitempty"`
@@ -32,8 +34,12 @@ type joined struct {
 
 // create makes the Pib with email, or finds it. A Pib a replay has not created yet holds a
 // placeholder handle (Reset): it gets its handle from its name now, as the insert's trigger gives it.
-const create = `INSERT INTO pibs (id, email, name, picture, role, created_at) OVERRIDING SYSTEM VALUE
-	VALUES (coalesce($6, nextval(pg_get_serial_sequence('pibs', 'id'))), $1, $2, $3, CASE WHEN $4 THEN 'admin' ELSE 'pib' END, $5)
+// Its id and uuid: the event's; an older event's (none), the ones the Pib had when migration 0038 ran
+// (genesis_pib_ids); else new.
+const create = `INSERT INTO pibs (id, uuid, email, name, picture, role, created_at) OVERRIDING SYSTEM VALUE
+	VALUES (coalesce($6, (SELECT id FROM genesis_pib_ids WHERE email = $1), nextval(pg_get_serial_sequence('pibs', 'id'))),
+		coalesce($7::uuid, (SELECT uuid FROM genesis_pib_ids WHERE email = $1), gen_random_uuid()),
+		$1, $2, $3, CASE WHEN $4 THEN 'admin' ELSE 'pib' END, $5)
 	ON CONFLICT (email) DO UPDATE SET
 		picture = CASE WHEN EXCLUDED.picture <> '' THEN EXCLUDED.picture ELSE pibs.picture END,
 		role = CASE WHEN $4 THEN 'admin' ELSE pibs.role END,
@@ -45,6 +51,14 @@ func nullID(id int64) *int64 {
 		return nil
 	}
 	return &id
+}
+
+// nullUUID is u, or NULL for "".
+func nullUUID(u string) *string {
+	if u == "" {
+		return nil
+	}
+	return &u
 }
 
 // Apply is the pibs reader's handler: e changes the tables in tx, at e.At.
@@ -73,12 +87,12 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		case errors.Is(err, pgx.ErrNoRows): // no such request: nothing
 			err = nil
 		case err == nil:
-			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At, nullID(d.ID))
+			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At, nullID(d.ID), nullUUID(d.UUID))
 		}
 	case "access_denied":
 		_, err = tx.Exec(ctx, "UPDATE access_requests SET status = 'denied' WHERE email = $1", d.Email)
 	case "joined":
-		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At, nullID(d.ID))
+		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At, nullID(d.ID), nullUUID(d.UUID))
 	case "handle": // taken meanwhile (two at once): the first keeps it
 		_, err = tx.Exec(ctx, `UPDATE pibs SET handle = $2 WHERE id = $1
 			AND NOT EXISTS (SELECT 1 FROM pibs WHERE lower(handle) = lower($2) AND id <> $1)`, e.Pib, d.Handle)

@@ -131,6 +131,7 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 	if err := turf.SetSeasons(cfg.Seasons, cfg.SeasonStart, cfg.SeasonTicks, cfg.SeasonCycle, cfg.SeasonNewCycle); err != nil {
 		return err
 	}
+	pibUUIDs(db) // events apply to the Pib with their uuid
 	readers, err := rebuilders(db, rdb, cfg)
 	if err != nil {
 		return err

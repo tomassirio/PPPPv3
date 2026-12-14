@@ -104,7 +104,9 @@ A reader of several topics applies them in one order by stream id, so a report a
 tick is that tick's, live and on replay alike. A reader skips the kinds it has nothing to do with
 (`Reader.Skip`) without a transaction. Each report carries its `Who` (the run, its Pib's mode,
 mentors and counts, as the recorder read them) and each `ticked` the Who of every Pib: no reader
-reads another module while applying. A reader that came after its topic had events (`Reader.Late`:
+reads another module while applying. Every event about a Pib carries the Pib's permanent `uuid` beside its numeric id, and readers apply
+it to the Pib with that uuid (`events.PibUUID`, `events.PibOf`, set by `app`). A reader that came
+after its topic had events (`Reader.Late`:
 `nuzlocke`) starts, and replays, from the topic's head when it first ran. Admin → Player History
 lists one Pib's events across topics (archive too) and rebuilds their rows at a time in temporary
 tables (`app/history.go`).

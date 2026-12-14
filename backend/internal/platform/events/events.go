@@ -26,9 +26,29 @@ type Event struct {
 	ID   string          `json:"id"` // the stream id ("1734180000000-0"), set when read
 	At   time.Time       `json:"at"`
 	Kind string          `json:"kind"`
-	Pib  int64           `json:"pib"` // 0: none
-	Run  int64           `json:"run"` // 0: none
+	Pib  int64           `json:"pib"`            // 0: none
+	Run  int64           `json:"run"`            // 0: none
+	UUID string          `json:"uuid,omitempty"` // the Pib's permanent id (PibUUID); "": none or an older event
 	Data json.RawMessage `json:"data"`
+}
+
+// PibUUID, if set, is the uuid of the Pib numbered pib ("" if none): Append stamps every event about
+// a Pib with it. PibOf, if set, is the Pib's number now for a uuid in tx: readers apply an event to
+// it, so a replay into tables whose numbers changed still finds the right Pib. app sets both.
+// ponytail: package-level hooks, set once at start; a field per reader if they ever differ.
+var (
+	PibUUID func(ctx context.Context, pib int64) string
+	PibOf   func(ctx context.Context, tx pgx.Tx, uuid string) (int64, bool)
+)
+
+// apply is r.Apply on it in tx, its Pib found by uuid (PibOf).
+func (r Reader) apply(ctx context.Context, tx pgx.Tx, it item) error {
+	if it.UUID != "" && PibOf != nil {
+		if id, ok := PibOf(ctx, tx, it.UUID); ok {
+			it.Pib = id
+		}
+	}
+	return r.Apply(ctx, tx, it.topic, it.Event)
 }
 
 // Append adds e to topic and returns its id.
@@ -37,8 +57,14 @@ func Append(ctx context.Context, rdb *redis.Client, topic string, e Event) (stri
 	if data == nil {
 		data = json.RawMessage("{}")
 	}
-	id, err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: topic, Values: []any{
-		"at", e.At.UTC().Format(time.RFC3339Nano), "kind", e.Kind, "pib", e.Pib, "run", e.Run, "data", string(data)}}).Result()
+	if e.UUID == "" && e.Pib != 0 && PibUUID != nil {
+		e.UUID = PibUUID(ctx, e.Pib)
+	}
+	values := []any{"at", e.At.UTC().Format(time.RFC3339Nano), "kind", e.Kind, "pib", e.Pib, "run", e.Run, "data", string(data)}
+	if e.UUID != "" {
+		values = append(values, "uuid", e.UUID)
+	}
+	id, err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: topic, Values: values}).Result()
 	if err != nil {
 		return "", fmt.Errorf("append %s %s: %w", topic, e.Kind, err)
 	}
@@ -71,7 +97,7 @@ func parse(msgs []redis.XMessage, err error) ([]Event, error) {
 		if e.At, perr = time.Parse(time.RFC3339Nano, s("at")); perr != nil {
 			return nil, fmt.Errorf("event %s: at: %w", m.ID, perr)
 		}
-		e.Kind, e.Data = s("kind"), json.RawMessage(s("data"))
+		e.Kind, e.Data, e.UUID = s("kind"), json.RawMessage(s("data")), s("uuid")
 		e.Pib, _ = strconv.ParseInt(s("pib"), 10, 64)
 		e.Run, _ = strconv.ParseInt(s("run"), 10, 64)
 		out = append(out, e)
@@ -300,7 +326,7 @@ func (r Reader) one(ctx context.Context, db *pgxpool.Pool, offs map[string]strin
 				}
 			}
 			if try <= tries {
-				if applyErr = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return r.Apply(ctx, tx, it.topic, it.Event) }); applyErr != nil {
+				if applyErr = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return r.apply(ctx, tx, it) }); applyErr != nil {
 					return applyErr
 				}
 			} else {
@@ -436,7 +462,7 @@ events:
 				offs[it.topic] = it.ID
 				continue
 			}
-			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return r.Apply(ctx, tx, it.topic, it.Event) }); err != nil {
+			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return r.apply(ctx, tx, it) }); err != nil {
 				if ctx.Err() != nil {
 					return nil, ctx.Err()
 				}

@@ -106,6 +106,8 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	var bells int
 	me.Alert = func(context.Context, int64, string, string) error { bells++; return nil }
 	vs := veterans.New(db)
+	pibUUIDs(db)
+	t.Cleanup(func() { events.PibUUID, events.PibOf = nil, nil })
 	wire(db, rdb, ps, rs, re, me, vs)
 	w := gameWorld{db: db, rdb: rdb, rs: rs, ps: ps, cs: cs, tables: projectionTables(), nz: func(context.Context, int64) (nuzlocke.World, bool) {
 		names := make([]string, 412)
@@ -129,6 +131,20 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+
+	// Olga joined in phase 4, when joined carried no id or uuid: migration 0038 kept hers by email
+	// (genesis_pib_ids), so a replay gives her the same, whatever the tables hold.
+	must(events.Do(ctx, db, writer(db, rdb, evPlayer, "pibs"), pibs.Apply, events.Event{Kind: "joined",
+		Data: events.Data(map[string]string{"email": "olga@x.io", "name": "Olga"})}))
+	olga, err := ps.ByEmail(ctx, "olga@x.io")
+	must(err)
+	var olgaUUID string
+	must(db.QueryRow(ctx, "INSERT INTO genesis_pib_ids SELECT email, id, uuid FROM pibs WHERE id = $1 RETURNING uuid::text", olga.ID).Scan(&olgaUUID))
+	_, err = ps.SetHandle(ctx, olga.ID, "Olga") // stamped with her uuid
+	must(err)
+	if last, err := events.Before(ctx, rdb, evPlayer, "", 1); err != nil || last[0].Kind != "handle" || last[0].UUID != olgaUUID {
+		t.Fatalf("olga's handle event %+v %v: want her uuid %s", last, err, olgaUUID)
 	}
 
 	// Rae asks for access and is let in; Dee is not; an admin joins.
@@ -302,6 +318,10 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 		if err := r.Replay(ctx, db, rdb, true); err != nil {
 			t.Fatal(err)
 		}
+	}
+	var id int64
+	if err := db.QueryRow(ctx, "SELECT id FROM pibs WHERE uuid = $1 AND email = 'olga@x.io' AND handle = 'Olga'", olgaUUID).Scan(&id); err != nil || id != olga.ID {
+		t.Fatalf("olga after the replay: id %d (want %d) %v", id, olga.ID, err)
 	}
 	after := w.dump(t)
 	for _, tb := range w.tables {

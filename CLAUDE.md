@@ -75,15 +75,21 @@ the `prod` environment → `helm upgrade --install ppppv3 ./chart -n ppppv3`. tu
 namespace and the CI secrets (`config/github/PPPPv3.yaml`). Public URL: Cloudflare Tunnel route to
 `ppppv3-frontend.ppppv3:80`.
 
-Rebuild projections from the events (one transaction, safe with the brain up) in a Job of its own,
-never exec'd in the brain (it would take the brain's CPU): `kubectl --context turing -n ppppv3 create
-job --from=cronjob/ppppv3-replay replay-$(date +%s)` replays `all`; then `kubectl … logs job/replay-…`.
-Other readers (`pibs|runs|feed|turf|score|dex|veterans|watch|report|mentor`) or `--dry-run` (rolls back): add `--dry-run=client
--o json | jq '.spec.template.spec.containers[0].args=["replay","turf","--dry-run"]' | kubectl … create -f -`.
+Rebuild from events (every projection table back to its genesis copy, then every event: one
+transaction, safe with the brain up) in a Job of its own, never exec'd in the brain (it would take
+the brain's CPU): `kubectl --context turing -n ppppv3 create job --from=cronjob/ppppv3-replay
+replay-$(date +%s)` replays `all`; then `kubectl … logs job/replay-…` (each table's rows before and
+after). Dry run first (rolls back): `kubectl … create job --from=cronjob/ppppv3-replay replay-dry
+--dry-run=client -o json | jq '.spec.template.spec.containers[0].args=["replay","all","--dry-run"]' |
+kubectl … create -f -`. One reader: `pibs|runs|feed|turf|score|dex|veterans|watch|report|mentor|nuzlocke|chat|notes`.
+Rows the log shows changing on a dry run are what the live tables lost; `TestPlayerReplayIsDeterministic`
+proves a truncate-and-replay of every table on testcontainers. One Pib's events and their rows at a
+time: Admin → Player History.
 The `ppppv3-archive` CronJob moves events older than `PPPP_EVENTS_KEEP` to `<data>/events` daily.
 
 v2 Trainer Scores (team strength), once: export `email,score` from v2's Redis (`pibs:trainer:<email>`
 hashes, field `score`) and pipe it in: `kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-v2 - < scores.csv`.
+The imports are `ev:admin` events the running brain applies: run them in the brain's pod.
 
 Veterans (rewards from v1 and v2), once each, read-only on the old data. v2's saves stream as a tar
 straight from v2's pod; v1's from its archive on the Mac:

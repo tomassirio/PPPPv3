@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
@@ -18,6 +19,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/mentor"
+	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
@@ -36,7 +38,10 @@ var replayTables = map[string][]string{
 	"turf":     {"turf_points", "turf_pibs", "ticks", "zone_days", "weeks", "seasons", "turf_handicaps"},
 	"score":    {"scores", "trainer_points", "achievements", "achievement_checks", "records"},
 	"dex":      {"dex_owners"},
-	"veterans": {"vet_progress", "vet_milestones", "vet_withdrawals", "vet_dex_imports"},
+	"veterans": {"vet_collections", "vet_mons", "vet_v1_players", "vet_progress", "vet_milestones", "vet_withdrawals", "vet_dex_imports"},
+	"nuzlocke": {"nuzlocke_areas", "nuzlocke_dead", "nuzlocke_balls", "nuzlocke_trainer", "nuzlocke_memory"},
+	"chat":     {"messages"},
+	"notes":    {"notes", "note_goods", "notes_left"},
 	"watch":    {"spy_targets"},
 	"pibs":     {"pibs", "access_requests"},
 	"runs":     {"runs"},
@@ -46,7 +51,7 @@ var replayTables = map[string][]string{
 
 // readerNames is every reader, in the order `all` replays them: runs and Pibs first, as the live
 // readers apply them before what points at them.
-var readerNames = []string{"pibs", "runs", "feed", "turf", "score", "dex", "veterans", "watch", "report", "mentor"}
+var readerNames = []string{"pibs", "runs", "feed", "turf", "score", "dex", "veterans", "watch", "report", "mentor", "nuzlocke", "chat", "notes"}
 
 // sortReaders puts readers in readerNames' order.
 func sortReaders(rs []events.Reader) {
@@ -126,37 +131,16 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 	if err := turf.SetSeasons(cfg.Seasons, cfg.SeasonStart, cfg.SeasonTicks, cfg.SeasonCycle, cfg.SeasonNewCycle); err != nil {
 		return err
 	}
-	loc, err := time.LoadLocation(cfg.TurfTZ)
+	pibUUIDs(db) // events apply to the Pib with their uuid
+	readers, err := rebuilders(db, rdb, cfg)
 	if err != nil {
 		return err
 	}
-	// The brain's wiring of the four projections, without its side effects.
-	ps := pibs.New(db)
-	cs, err := carts.New(db, cfg.DataDir)
-	if err != nil {
-		return err
-	}
-	rs := runs.New(db, cs, ps)
-	f, t := feed.New(db), turf.New(db, rs, ps)
-	sc := score.New(db, rs, ps)
-	sc.DayStart, sc.WeekStart, sc.BaseTotals = turf.LastTick, turf.WeekStart, baseTotals(cs)
-	sc.Mentors = mentorsOf(mentor.New(db, rs, ps, loc))
-	notes := ground.NewNotes(db, ground.New(func(int64, any) {}, cs), cs, cfg.NotesPerPib, cfg.NotesRetention)
-	sc.Counts = counts(rs, f, t, report.New(db, rs, ps), notes)
-	dx := dex.New(db, rs, ps, cs)
-	dx.Tiers = func(ctx context.Context) (tt [387]dex.Tier) {
-		for i, x := range sc.Tiers(ctx) {
-			tt[i] = dex.Tier{Letter: x.Letter, Points: x.Pts}
-		}
-		return tt
-	}
-	readers := append(projections(rdb, f, t, sc, dx, veterans.New(db), effects{}), playerReaders()...)
 	sortReaders(readers)
 	for _, r := range readers {
 		if !slices.Contains(names, r.Name) {
 			continue
 		}
-		r.Archive = eventsDir(cfg.DataDir)
 		tables := replayTables[r.Name]
 		before := map[string]int64{}
 		for _, tb := range tables {
@@ -201,4 +185,39 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 	}
 	fmt.Fprintln(out, "replay: done")
 	return nil
+}
+
+// rebuilders are every reader, wired as the brain wires them without its side effects (no toasts,
+// bells or chat lines): for a replay, or the admin's state at a time (history.go).
+func rebuilders(db *pgxpool.Pool, rdb *redis.Client, cfg config.Config) ([]events.Reader, error) {
+	loc, err := time.LoadLocation(cfg.TurfTZ)
+	if err != nil {
+		return nil, err
+	}
+	ps := pibs.New(db)
+	cs, err := carts.New(db, cfg.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	rs := runs.New(db, cs, ps)
+	f, t := feed.New(db), turf.New(db, rs, ps)
+	sc := score.New(db, rs, ps)
+	sc.DayStart, sc.WeekStart, sc.BaseTotals = turf.LastTick, turf.WeekStart, baseTotals(cs)
+	sc.Mentors = mentorsOf(mentor.New(db, rs, ps, loc))
+	notes := ground.NewNotes(db, ground.New(func(int64, any) {}, cs), cs, cfg.NotesPerPib, cfg.NotesRetention)
+	sc.Counts = counts(rs, f, t, report.New(db, rs, ps), notes)
+	dx := dex.New(db, rs, ps, cs)
+	dx.Tiers = func(ctx context.Context) (tt [387]dex.Tier) {
+		for i, x := range sc.Tiers(ctx) {
+			tt[i] = dex.Tier{Letter: x.Letter, Points: x.Pts}
+		}
+		return tt
+	}
+	nz := nuzReader{svc: nuzlocke.New(db), world: nuzlockeWorld(cs)}
+	readers := append(append(projections(rdb, f, t, sc, dx, veterans.New(db), nz, effects{}), playerReaders()...), socialReaders()...)
+	for i := range readers {
+		readers[i].Archive = eventsDir(cfg.DataDir)
+	}
+	sortReaders(readers)
+	return readers, nil
 }

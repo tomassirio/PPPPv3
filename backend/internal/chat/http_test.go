@@ -47,7 +47,7 @@ func TestHandlers(t *testing.T) {
 			t.Errorf("post %s = %d %s, want %d", body, rec.Code, rec.Body, code)
 		}
 	}
-	muted, _ := w.pibs.Mute(ctx, ana.ID, time.Hour)
+	muted, _ := w.pibs.Mute(ctx, 0, ana.ID, time.Hour)
 	as = muted
 	if rec := call(h.Post, "POST", "/", `{"ch":"all","text":"x"}`); rec.Code != 403 || !strings.Contains(rec.Body.String(), "muted") {
 		t.Fatalf("muted = %d %s", rec.Code, rec.Body)

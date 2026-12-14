@@ -65,6 +65,9 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 // tone, until their run_started starts them again. Inactive first: no two active runs meet midway.
 // ponytail: a run made outside ev:player (`pppp3 dev-seed`) stays inactive after a runs replay.
 func Reset(ctx context.Context, tx pgx.Tx) error {
+	if err := events.Missing(ctx, tx, "runs"); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`UPDATE runs SET active = false, tone = NULL, ended_at = NULL, end_reason = NULL, cleared_at = NULL, cleared_mode = NULL
 			WHERE id NOT IN (SELECT id FROM genesis_runs)`,

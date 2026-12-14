@@ -39,6 +39,8 @@ type handlers struct {
 	auth     *auth.Auth
 	signIn   auth.Handlers
 	pibs     pibs.AdminHandlers
+	history  history
+	audit    func(kind string, f http.HandlerFunc, values ...string) http.HandlerFunc // ev:admin's record of f
 	carts    carts.Handlers
 	runs     runs.Handlers
 	play     fleet.Handlers
@@ -73,6 +75,9 @@ func routes(h handlers) *http.ServeMux {
 	// While the launch gate is closed, signed-in routes (sockets too) are admins only (gate.go).
 	signedIn := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, h.gate.guard(h.auth.Required(f))) }
 	admin := func(pattern string, f http.HandlerFunc) { mux.Handle(pattern, h.auth.Admin(f)) }
+	if h.audit == nil { // tests
+		h.audit = func(_ string, f http.HandlerFunc, _ ...string) http.HandlerFunc { return f }
+	}
 
 	// Probes and metrics: in-cluster only, nginx proxies just /api and /ws.
 	open("GET /healthz", h.system.Health)
@@ -224,11 +229,13 @@ func routes(h handlers) *http.ServeMux {
 	admin("GET /api/v1/admin/cartridges", h.carts.List)
 	admin("POST /api/v1/admin/cartridges", h.carts.Upload) // the ROM as the raw body
 	admin("GET /api/v1/admin/consoles", h.fleet.Consoles)
-	admin("POST /api/v1/admin/consoles/{pib}/restart", h.fleet.Restart)
+	admin("POST /api/v1/admin/consoles/{pib}/restart", h.audit("console_restarted", h.fleet.Restart))
 	admin("GET /api/v1/admin/consoles/{pib}/snapshots", h.fleet.Snapshots) // of the Pib's current run, newest first
-	admin("POST /api/v1/admin/consoles/{pib}/snapshots/{stamp}/restore", h.fleet.Restore)
-	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute)            // {"for": "10m" | "1h" | "24h" | "0"}
-	admin("DELETE /api/v1/admin/link/cooldowns", h.link.ResetCooldowns) // optional ?pib=<id>
+	admin("POST /api/v1/admin/consoles/{pib}/snapshots/{stamp}/restore", h.audit("snapshot_restored", h.fleet.Restore, "stamp"))
+	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute)                                       // {"for": "10m" | "1h" | "24h" | "0"}
+	admin("DELETE /api/v1/admin/link/cooldowns", h.audit("cooldown_reset", h.link.ResetCooldowns)) // optional ?pib=<id>
+	admin("GET /api/v1/admin/pibs/{pib}/events", h.history.Events)                                 // ?topic=&kind=&from=&to=: one Pib's events, every topic
+	admin("GET /api/v1/admin/pibs/{pib}/state", h.history.State)                                   // ?at=: their rows as a replay to then rebuilds them
 
 	return mux
 }

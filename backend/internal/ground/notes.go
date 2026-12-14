@@ -2,6 +2,7 @@ package ground
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 )
 
 // Phrases are what a note says; "____" is the word (social spec, "Notes").
@@ -113,8 +115,9 @@ type Notes struct {
 	perPib int
 	keep   time.Duration
 
-	// OnGood, if set, is told the author of a note someone found good (achievements).
-	OnGood func(ctx context.Context, author int64)
+	// Social appends an ev:social event and waits for the notes reader to apply it (app wires it);
+	// nil: applied at once (tests, tools).
+	Social func(context.Context, events.Event) error
 
 	wmu      sync.Mutex
 	wordsSHA string // the cartridge the cached lists came from
@@ -207,6 +210,79 @@ func (n *Notes) check(ctx context.Context, d Draft) (string, error) {
 	return Render(d.Phrase, d.Word, d.Conj, *d.Phrase2, d.Word2), nil
 }
 
+// noteData is ev:social's note: its id reserved by the writer, the notes it makes go (expired before
+// Before, the author's past PerPib).
+type noteData struct {
+	ID     int64     `json:"id"`
+	Handle string    `json:"handle"`
+	Map    string    `json:"map"`
+	X      int16     `json:"x"`
+	Y      int16     `json:"y"`
+	Scope  string    `json:"scope"`
+	Side   string    `json:"side"`
+	Text   string    `json:"text"`
+	Before time.Time `json:"before"`
+	PerPib int       `json:"perPib"`
+}
+
+// ApplyNotes is the notes reader's handler (ev:social): notes left, found good and removed, in tx at
+// e.At. A note whose tile was taken meanwhile is not left.
+func ApplyNotes(ctx context.Context, tx pgx.Tx, e events.Event) error {
+	var err error
+	switch e.Kind {
+	case "note":
+		var d noteData
+		if err = json.Unmarshal(e.Data, &d); err != nil {
+			break
+		}
+		if _, err = tx.Exec(ctx, "DELETE FROM notes WHERE at < $1", d.Before); err != nil {
+			break
+		}
+		var tag pgconn.CommandTag
+		tag, err = tx.Exec(ctx, `INSERT INTO notes (id, pib_id, handle, map, x, y, scope, side, text, at) OVERRIDING SYSTEM VALUE
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`, d.ID, e.Pib, d.Handle, d.Map, d.X, d.Y, d.Scope, d.Side, d.Text, e.At)
+		if err != nil || tag.RowsAffected() == 0 {
+			break
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO notes_left (pib_id, n) VALUES ($1, 1)
+			ON CONFLICT (pib_id) DO UPDATE SET n = notes_left.n + 1`, e.Pib); err != nil {
+			break
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM notes WHERE pib_id = $1 AND id NOT IN
+			(SELECT id FROM notes WHERE pib_id = $1 ORDER BY id DESC LIMIT $2)`, e.Pib, d.PerPib)
+	case "note_good":
+		var d struct{ ID int64 }
+		if err = json.Unmarshal(e.Data, &d); err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO note_goods (note_id, pib_id) SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM notes WHERE id = $1)
+				ON CONFLICT DO NOTHING`, d.ID, e.Pib)
+		}
+	case "note_removed":
+		var d struct{ ID int64 }
+		if err = json.Unmarshal(e.Data, &d); err == nil {
+			_, err = tx.Exec(ctx, "DELETE FROM notes WHERE id = $1", d.ID)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("notes: %s: %w", e.Kind, err)
+	}
+	return nil
+}
+
+// ResetNotes puts the notes back to genesis (a replay). Their ids are reserved by the writer: the
+// sequence never goes back.
+func ResetNotes(ctx context.Context, tx pgx.Tx) error {
+	for _, t := range []string{"notes", "note_goods", "notes_left"} {
+		if err := events.Restore(ctx, tx, t, "false"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (n *Notes) do(ctx context.Context, e events.Event) error {
+	return events.Do(ctx, n.db, n.Social, ApplyNotes, e)
+}
+
 // Leave puts pib's note on the tile the brain last saw them stand free on. Expired notes go first
 // (so they free their tiles), then the Pib's oldest past perPib.
 func (n *Notes) Leave(ctx context.Context, pib int64, d Draft) (Note, error) {
@@ -218,47 +294,36 @@ func (n *Notes) Leave(ctx context.Context, pib int64, d Draft) (Note, error) {
 	if !ok || spot.Who.Side == "" {
 		return Note{}, ErrNotStanding
 	}
-	maps := map[string]bool{spot.Map: true}
-	note := Note{X: spot.X, Y: spot.Y, Scope: d.Scope, Side: spot.Who.Side, Handle: spot.Who.Handle, Text: text, Mine: true}
-	err = pgx.BeginFunc(ctx, n.db, func(tx pgx.Tx) error {
-		if err := gone(ctx, tx, maps, "DELETE FROM notes WHERE at < $1 RETURNING map", time.Now().Add(-n.keep)); err != nil {
-			return err
-		}
-		err := tx.QueryRow(ctx, `INSERT INTO notes (pib_id, handle, map, x, y, scope, side, text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			RETURNING id, at`, pib, note.Handle, spot.Map, note.X, note.Y, note.Scope, note.Side, text).Scan(&note.ID, &note.At)
-		if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return ErrTaken
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO notes_left (pib_id, n) VALUES ($1, 1)
-			ON CONFLICT (pib_id) DO UPDATE SET n = notes_left.n + 1`, pib); err != nil {
-			return err
-		}
-		return gone(ctx, tx, maps, `DELETE FROM notes WHERE pib_id = $1 AND id NOT IN
-			(SELECT id FROM notes WHERE pib_id = $1 ORDER BY id DESC LIMIT $2) RETURNING map`, pib, n.perPib)
-	})
+	now := time.Now()
+	nd := noteData{Handle: spot.Who.Handle, Map: spot.Map, X: spot.X, Y: spot.Y, Scope: d.Scope, Side: spot.Who.Side, Text: text,
+		Before: now.Add(-n.keep), PerPib: n.perPib}
+	// The maps whose notes this changes, for their viewers: the note's, the expired ones', the author's oldest.
+	rows, err := n.db.Query(ctx, `SELECT DISTINCT map FROM notes WHERE at < $1
+		OR id IN (SELECT id FROM notes WHERE pib_id = $2 ORDER BY id DESC OFFSET greatest($3 - 1, 0))`, nd.Before, pib, n.perPib)
 	if err != nil {
 		return Note{}, err
 	}
-	for m := range maps {
+	ms, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return Note{}, err
+	}
+	if err := n.db.QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('notes', 'id'))").Scan(&nd.ID); err != nil {
+		return Note{}, err
+	}
+	if err := n.do(ctx, events.Event{At: now, Kind: "note", Pib: pib, Data: events.Data(nd)}); err != nil {
+		return Note{}, err
+	}
+	var mine bool
+	if err := n.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM notes WHERE id = $1)", nd.ID).Scan(&mine); err != nil {
+		return Note{}, err
+	}
+	if !mine { // someone's note took the tile first
+		return Note{}, ErrTaken
+	}
+	for _, m := range append(ms, spot.Map) {
 		n.push(m)
 	}
-	return note, nil
-}
-
-// gone runs a DELETE … RETURNING map and adds the maps it touched.
-func gone(ctx context.Context, tx pgx.Tx, maps map[string]bool, sql string, args ...any) error {
-	rows, err := tx.Query(ctx, sql, args...)
-	if err != nil {
-		return err
-	}
-	ms, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	for _, m := range ms {
-		maps[m] = true
-	}
-	return err
+	return Note{ID: nd.ID, X: spot.X, Y: spot.Y, Scope: d.Scope, Side: spot.Who.Side, Handle: spot.Who.Handle, Text: text, Mine: true, At: now}, nil
 }
 
 // Good marks someone else's note good, once (again changes nothing). A team note of the other side
@@ -278,13 +343,10 @@ func (n *Notes) Good(ctx context.Context, pib, id int64) error {
 	if author == pib {
 		return ErrOwnNote
 	}
-	if _, err := n.db.Exec(ctx, "INSERT INTO note_goods (note_id, pib_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", id, pib); err != nil {
+	if err := n.do(ctx, events.Event{Kind: "note_good", Pib: pib, Data: events.Data(map[string]int64{"id": id, "author": author})}); err != nil {
 		return err
 	}
 	n.push(key)
-	if n.OnGood != nil {
-		n.OnGood(ctx, author)
-	}
 	return nil
 }
 
@@ -314,7 +376,7 @@ func (n *Notes) Remove(ctx context.Context, pib int64, admin bool, id int64) err
 	if author != pib && !admin {
 		return ErrNotYours
 	}
-	if _, err := n.db.Exec(ctx, "DELETE FROM notes WHERE id = $1", id); err != nil {
+	if err := n.do(ctx, events.Event{Kind: "note_removed", Pib: pib, Data: events.Data(map[string]any{"id": id, "author": author})}); err != nil {
 		return err
 	}
 	n.push(key)

@@ -133,9 +133,7 @@ func TestNotes(t *testing.T) {
 		t.Fatalf("JO reads Aqua's notes only: %+v", m.Notes)
 	}
 
-	// Good: not your own, once, never a team note you cannot read. Its author hears of it.
-	var told []int64
-	n.OnGood = func(_ context.Context, author int64) { told = append(told, author) }
+	// Good: not your own, once, never a team note you cannot read. It counts for its author.
 	if err := n.Good(ctx, ana, note.ID); !errors.Is(err, ErrOwnNote) {
 		t.Fatalf("own note: %v", err)
 	}
@@ -146,9 +144,6 @@ func TestNotes(t *testing.T) {
 	}
 	if m := in.notes(t, jo); m.Notes[0].Goods != 1 || !m.Notes[0].Good {
 		t.Fatalf("JO found it good once: %+v", m.Notes[0])
-	}
-	if len(told) == 0 || told[0] != ana {
-		t.Fatalf("OnGood told %v, want ana", told)
 	}
 	if _, best, _ := n.Feats(ctx, ana); best != 1 {
 		t.Fatalf("ana's best note has %d goods, want 1", best)

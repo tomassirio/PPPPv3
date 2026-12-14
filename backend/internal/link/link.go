@@ -4,8 +4,10 @@
 package link
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -62,6 +64,9 @@ type Deps struct {
 	Broadcast        func(v any)
 	Handle           func(pib int64) string
 	Side             func(pib int64) string
+	// Record, if set, keeps what happened in the Cable Club and on the map (ev:link): kind, the Pib
+	// it is about, d with every Pib it is about ("pibs"). Must not block.
+	Record func(kind string, pib int64, d map[string]any)
 }
 
 // Member is one Pib inside a Cable Club room or active link session.
@@ -88,6 +93,9 @@ type Session struct {
 	Kind      string    `json:"kind"`
 	Members   []Member  `json:"members"`
 	StartedAt time.Time `json:"startedAt"`
+
+	parties map[int64][]gen3.Mon // each member's party when it started: what changed hands is a trade
+	results map[int64]uint8      // each member's last battle outcome in it (gen3.BattleOutcome*)
 }
 
 // Invasion is a Dark Souls-style map battle triggered from seeing another Pib on the overworld.
@@ -200,6 +208,9 @@ func (s *Service) ResetCooldown(pib int64) {
 // invasion battle finishes, and unplugs the virtual link cable once the player returns to the overworld.
 func (s *Service) ObserveWhere(pib int64, ow bool, battleOutcome uint8) {
 	s.mu.Lock()
+	if sess := s.sessionByPib[pib]; sess != nil && sess.results != nil && battleOutcome != 0 {
+		sess.results[pib] = battleOutcome // a Cable Club battle's: kept with the session's end
+	}
 	ab := s.activeBattles[pib]
 	if ab == nil {
 		s.mu.Unlock()
@@ -254,12 +265,66 @@ func (s *Service) ObserveWhere(pib int64, ow bool, battleOutcome uint8) {
 			s.deps.Broadcast(map[string]any{"t": "cooldown_reset", "pib": awardWinner})
 		}
 	}
+	if awardInv.ID != "" {
+		s.record("invasion_settled", awardInv.Invader, []int64{awardInv.Invader, awardInv.Target},
+			map[string]any{"invasion": awardInv.ID, "mode": awardInv.Mode, "winner": awardWinner, "outcome": outcome(battleOutcome), "by": pib})
+	}
 	if awardWinner != 0 && s.deps.AwardInvasion != nil {
 		s.deps.AwardInvasion(awardWinner, awardGame, awardGroup, awardNum, awardInv)
 	}
 	if unplugPib != 0 && s.deps.LinkStopPib != nil {
 		s.deps.LinkStopPib(unplugPib)
 	}
+}
+
+// record keeps kind through Record, about pib and every one of pibs.
+func (s *Service) record(kind string, pib int64, pibs []int64, d map[string]any) {
+	if s.deps.Record == nil {
+		return
+	}
+	d["pibs"] = pibs
+	s.deps.Record(kind, pib, d)
+}
+
+// party is pib's party now (Profile), or nil.
+func (s *Service) party(pib int64) []gen3.Mon {
+	if s.deps.Profile == nil {
+		return nil
+	}
+	_, _, _, p := s.deps.Profile(pib)
+	return p
+}
+
+// Trade is a Pokémon that changed hands in a session: in From's party when it started, in To's at its end.
+type Trade struct {
+	From    int64  `json:"from"`
+	To      int64  `json:"to"`
+	Dex     uint16 `json:"dex"`
+	Level   uint8  `json:"level"`
+	Nick    string `json:"nick,omitempty"`
+	Pid     uint32 `json:"personality"`
+	Trainer uint32 `json:"otid"`
+}
+
+// trades is what changed hands between before (each Pib's party at the start) and after.
+// ponytail: from the parties the readers last saw (feed's progress): a trade the game had not
+// reported yet when the session ended is missed.
+func trades(before, after map[int64][]gen3.Mon) []Trade {
+	out := []Trade{}
+	for from, ms := range before {
+		for _, m := range ms {
+			for to, now := range after {
+				if to == from {
+					continue
+				}
+				if slices.ContainsFunc(now, func(x gen3.Mon) bool { return x.Key() == m.Key() }) {
+					out = append(out, Trade{From: from, To: to, Dex: m.Dex, Level: m.Level, Nick: m.Nick, Pid: m.Personality, Trainer: m.OTID})
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Trade) int { return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.Pid, b.Pid)) })
+	return out
 }
 
 func (s *Service) memberOf(pib int64, slot int) Member {
@@ -461,6 +526,10 @@ func (s *Service) StartRoom(host int64) (Session, error) {
 	if err != nil {
 		return Session{}, fmt.Errorf("start link: %w", err)
 	}
+	parties := map[int64][]gen3.Mon{}
+	for _, p := range pibs {
+		parties[p] = s.party(p)
+	}
 
 	s.mu.Lock()
 	if cur := s.rooms[roomID]; cur != nil {
@@ -474,6 +543,8 @@ func (s *Service) StartRoom(host int64) (Session, error) {
 		Kind:      kind,
 		Members:   members,
 		StartedAt: s.now(),
+		parties:   parties,
+		results:   map[int64]uint8{},
 	}
 	s.sessions[sessID] = sess
 	for _, m := range members {
@@ -483,6 +554,7 @@ func (s *Service) StartRoom(host int64) (Session, error) {
 	cp.Members = slices.Clone(sess.Members)
 	s.mu.Unlock()
 
+	s.record("link_started", host, pibs, map[string]any{"session": sessID, "kind": kind})
 	s.notifyRooms()
 	return cp, nil
 }
@@ -496,18 +568,51 @@ func (s *Service) Unplug(pib int64) {
 		return
 	}
 	delete(s.sessions, sess.ID)
+	var pibs []int64
 	for _, m := range sess.Members {
 		if s.sessionByPib[m.Pib] == sess {
 			delete(s.sessionByPib, m.Pib)
 		}
+		pibs = append(pibs, m.Pib)
 	}
-	sessID := sess.ID
+	sessID, kind, before, results := sess.ID, sess.Kind, sess.parties, maps.Clone(sess.results)
 	s.mu.Unlock()
 
 	if s.deps.LinkStop != nil {
 		s.deps.LinkStop(sessID)
 	}
+	d := map[string]any{"session": sessID, "kind": kind, "by": pib}
+	if before != nil {
+		after := map[int64][]gen3.Mon{}
+		for _, p := range pibs {
+			after[p] = s.party(p)
+		}
+		d["trades"] = trades(before, after)
+	}
+	if len(results) > 0 {
+		out := map[string]string{}
+		for p, r := range results {
+			out[strconv.FormatInt(p, 10)] = outcome(r)
+		}
+		d["results"] = out
+	}
+	s.record("link_ended", pib, pibs, d)
 	s.notifyRooms()
+}
+
+// outcome is a battle outcome's word.
+func outcome(o uint8) string {
+	switch o {
+	case gen3.BattleOutcomeWon:
+		return "won"
+	case gen3.BattleOutcomeLost:
+		return "lost"
+	case gen3.BattleOutcomeRan:
+		return "ran"
+	case gen3.BattleOutcomeForfeited:
+		return "forfeited"
+	}
+	return strconv.Itoa(int(o))
 }
 
 func manhattan(x1, y1, x2, y2 int16) int {
@@ -649,6 +754,7 @@ func (s *Service) Invade(invader, target int64, mode string) (Invasion, error) {
 	if actualMode == "pvp" && s.deps.OnCooldownChange != nil {
 		s.deps.OnCooldownChange()
 	}
+	s.record("invasion", invader, []int64{invader, target}, map[string]any{"invasion": id, "mode": actualMode, "map": spTgt.Map})
 
 	if s.deps.Send != nil {
 		msg := map[string]any{"t": "invasion", "invasion": inv}
@@ -677,6 +783,7 @@ func (s *Service) RespondInvasion(target int64, invasionID string, accept bool) 
 		delete(s.invasionByPib, inv.Target)
 		cp := *inv
 		s.mu.Unlock()
+		s.record("invasion_declined", target, []int64{cp.Invader, target}, map[string]any{"invasion": cp.ID})
 		s.notifyInvasion(cp)
 		return cp, nil
 	}

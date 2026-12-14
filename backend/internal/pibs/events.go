@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -13,15 +14,19 @@ import (
 
 // The pibs reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's access requests,
 // Pibs joining, handles, sprites and modes; ev:game's game clear and game over (the mode the game
-// changes). Battle advice and email alerts are UI preferences, not events: written directly.
+// changes); ev:admin's mutes and v2's Trainer Scores. Battle advice and email alerts are UI preferences, not events: written directly.
 
 type access struct {
+	ID      int64  `json:"id,omitempty"`   // approved: the Pib's, reserved by the handler (older events: none)
+	UUID    string `json:"uuid,omitempty"` // approved: the Pib's permanent id, made by the handler
 	Email   string `json:"email"`
 	Name    string `json:"name,omitempty"`
 	Picture string `json:"picture,omitempty"`
 }
 
 type joined struct {
+	ID    int64  `json:"id,omitempty"`   // the Pib's, reserved by the handler (older events: none)
+	UUID  string `json:"uuid,omitempty"` // the Pib's permanent id, made by the handler
 	Email string `json:"email"`
 	Name  string `json:"name"`
 	Admin bool   `json:"admin,omitempty"`
@@ -29,20 +34,43 @@ type joined struct {
 
 // create makes the Pib with email, or finds it. A Pib a replay has not created yet holds a
 // placeholder handle (Reset): it gets its handle from its name now, as the insert's trigger gives it.
-const create = `INSERT INTO pibs (email, name, picture, role, created_at) VALUES ($1, $2, $3, CASE WHEN $4 THEN 'admin' ELSE 'pib' END, $5)
+// Its id and uuid: the event's; an older event's (none), the ones the Pib had when migration 0038 ran
+// (genesis_pib_ids); else new.
+const create = `INSERT INTO pibs (id, uuid, email, name, picture, role, created_at) OVERRIDING SYSTEM VALUE
+	VALUES (coalesce($6, (SELECT id FROM genesis_pib_ids WHERE email = $1), nextval(pg_get_serial_sequence('pibs', 'id'))),
+		coalesce($7::uuid, (SELECT uuid FROM genesis_pib_ids WHERE email = $1), gen_random_uuid()),
+		$1, $2, $3, CASE WHEN $4 THEN 'admin' ELSE 'pib' END, $5)
 	ON CONFLICT (email) DO UPDATE SET
 		picture = CASE WHEN EXCLUDED.picture <> '' THEN EXCLUDED.picture ELSE pibs.picture END,
 		role = CASE WHEN $4 THEN 'admin' ELSE pibs.role END,
 		handle = CASE WHEN pibs.handle = '__' || pibs.id THEN pib_handle(pibs.name) ELSE pibs.handle END`
 
+// nullID is id, or NULL for 0.
+func nullID(id int64) *int64 {
+	if id == 0 {
+		return nil
+	}
+	return &id
+}
+
+// nullUUID is u, or NULL for "".
+func nullUUID(u string) *string {
+	if u == "" {
+		return nil
+	}
+	return &u
+}
+
 // Apply is the pibs reader's handler: e changes the tables in tx, at e.At.
 func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	var d struct {
 		access
-		Admin  bool   `json:"admin"`
-		Handle string `json:"handle"`
-		Sprite string `json:"sprite"`
-		Mode   string `json:"mode"`
+		Admin  bool       `json:"admin"`
+		Handle string     `json:"handle"`
+		Sprite string     `json:"sprite"`
+		Mode   string     `json:"mode"`
+		Until  *time.Time `json:"until"`
+		Scores []v2Score  `json:"scores"`
 	}
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		return fmt.Errorf("pibs: %s: %w", e.Kind, err)
@@ -59,12 +87,12 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		case errors.Is(err, pgx.ErrNoRows): // no such request: nothing
 			err = nil
 		case err == nil:
-			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At)
+			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At, nullID(d.ID), nullUUID(d.UUID))
 		}
 	case "access_denied":
 		_, err = tx.Exec(ctx, "UPDATE access_requests SET status = 'denied' WHERE email = $1", d.Email)
 	case "joined":
-		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At)
+		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At, nullID(d.ID), nullUUID(d.UUID))
 	case "handle": // taken meanwhile (two at once): the first keeps it
 		_, err = tx.Exec(ctx, `UPDATE pibs SET handle = $2 WHERE id = $1
 			AND NOT EXISTS (SELECT 1 FROM pibs WHERE lower(handle) = lower($2) AND id <> $1)`, e.Pib, d.Handle)
@@ -76,6 +104,14 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = 'experienced' WHERE id = $1 AND mode = 'rookie'", e.Pib)
 	case "game_over": // ev:game: a Never Taxi game over clears the mode, none chosen
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = NULL WHERE id = $1", e.Pib)
+	case "muted": // ev:admin: until nil unmutes
+		_, err = tx.Exec(ctx, "UPDATE pibs SET muted_until = $2 WHERE id = $1", e.Pib, d.Until)
+	case "v2_scores": // ev:admin: PPPPv2's Trainer Scores, by email
+		for _, v := range d.Scores {
+			if _, err = tx.Exec(ctx, "UPDATE pibs SET v2_trainer_score = $2 WHERE email = $1", v.Email, v.Score); err != nil {
+				break
+			}
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("pibs: %s: %w", e.Kind, err)
@@ -87,12 +123,16 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 // points at them): the columns it writes (handle, sprite, mode) go back to their genesis copy's, and a
 // Pib created since waits with a placeholder handle ("__<id>") and the defaults until its event
 // creates it again. Every handle goes through the placeholder first, so none collides midway.
-// The columns no event writes (name, picture, role, mutes, v2 scores, prefs) stay as they are.
+// The columns no event writes (name, picture, role, prefs) stay as they are.
 func Reset(ctx context.Context, tx pgx.Tx) error {
+	if err := events.Missing(ctx, tx, "pibs"); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		"UPDATE pibs SET handle = '__' || id",
-		"UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT WHERE id NOT IN (SELECT id FROM genesis_pibs)",
-		"UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode FROM genesis_pibs g WHERE p.id = g.id",
+		"UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT, muted_until = NULL, v2_trainer_score = NULL WHERE id NOT IN (SELECT id FROM genesis_pibs)",
+		`UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode, muted_until = g.muted_until, v2_trainer_score = g.v2_trainer_score
+			FROM genesis_pibs g WHERE p.id = g.id`,
 	} {
 		if _, err := tx.Exec(ctx, q); err != nil {
 			return fmt.Errorf("pibs: reset: %w", err)

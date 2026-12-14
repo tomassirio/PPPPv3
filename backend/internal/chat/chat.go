@@ -4,6 +4,7 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,6 +20,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
@@ -124,6 +126,69 @@ type Service struct {
 	// and line (a DM's receiver mentioned in it gets only "dm"); never for the sender. Social plan 3
 	// (alerts) consumes it.
 	OnPing func(ctx context.Context, pib int64, kind string, l Line)
+	// Social appends an ev:social event and waits for the chat reader to apply it (app wires it);
+	// nil: applied at once (tests, tools).
+	Social func(context.Context, events.Event) error
+}
+
+// line is ev:social's line: who sent it is the event's Pib, its id reserved by the sender.
+type lineData struct {
+	ID       int64   `json:"id"`
+	Ch       Channel `json:"ch"`
+	Side     *string `json:"side,omitempty"`
+	To       *int64  `json:"to,omitempty"`
+	Map      *string `json:"map,omitempty"`
+	Text     string  `json:"text"`
+	System   bool    `json:"system,omitempty"`
+	Mentions []int64 `json:"mentions,omitempty"` // who it pinged (the record; the bells are live)
+}
+
+// Apply is the chat reader's handler (ev:social): lines, deletes and the retention, in tx at e.At.
+func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
+	var err error
+	switch e.Kind {
+	case "line":
+		var d lineData
+		if err = json.Unmarshal(e.Data, &d); err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO messages (id, pib_id, ch, side, to_pib, map, text, at, system) OVERRIDING SYSTEM VALUE
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING`, d.ID, e.Pib, d.Ch, d.Side, d.To, d.Map, d.Text, e.At, d.System)
+		}
+	case "line_deleted":
+		var d struct{ ID int64 }
+		if err = json.Unmarshal(e.Data, &d); err == nil {
+			_, err = tx.Exec(ctx, "UPDATE messages SET deleted_at = $2, deleted_by = $3 WHERE id = $1 AND deleted_at IS NULL", d.ID, e.At, e.Pib)
+		}
+	case "lines_pruned":
+		var d struct{ Before time.Time }
+		if err = json.Unmarshal(e.Data, &d); err == nil {
+			_, err = tx.Exec(ctx, "DELETE FROM messages WHERE at < $1", d.Before)
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("chat: %s: %w", e.Kind, err)
+	}
+	return nil
+}
+
+// Reset puts the lines back to genesis (a replay). Their ids are reserved by the senders: the
+// sequence never goes back.
+func Reset(ctx context.Context, tx pgx.Tx) error { return events.Restore(ctx, tx, "messages", "false") }
+
+// do writes e through ev:social (Social), or at once.
+func (s *Service) do(ctx context.Context, e events.Event) error {
+	return events.Do(ctx, s.db, s.Social, Apply, e)
+}
+
+// store reserves an id for l, appends it at now and fills l's id and time.
+func (s *Service) store(ctx context.Context, pib int64, now time.Time, d lineData, l *Line) error {
+	if err := s.db.QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('messages', 'id'))").Scan(&d.ID); err != nil {
+		return err
+	}
+	if err := s.do(ctx, events.Event{At: now, Kind: "line", Pib: pib, Data: events.Data(d)}); err != nil {
+		return err
+	}
+	l.ID, l.At = d.ID, now
+	return nil
 }
 
 func New(db *pgxpool.Pool, rdb *redis.Client, p *pibs.Service, r *runs.Service, lim Limits) *Service {
@@ -263,15 +328,14 @@ func (s *Service) Post(ctx context.Context, from pibs.Pib, ch Channel, to, text 
 	} else if !ok {
 		return Line{}, WaitError{Until: until}
 	}
-	if err := s.db.QueryRow(ctx, `INSERT INTO messages (pib_id, ch, side, to_pib, map, text)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, at`, from.ID, ch, side, toPib, place, text).Scan(&line.ID, &line.At); err != nil {
-		return Line{}, fmt.Errorf("post: %w", err)
-	}
 	pinged, err := s.mentioned(ctx, from.ID, me.Side, text, reach, people)
 	if err != nil {
-		slog.Warn("chat: mentions dropped", "line", line.ID, "err", err)
+		slog.Warn("chat: mentions dropped", "pib", from.ID, "err", err)
 	}
 	line.Mentions = pinged
+	if err := s.store(ctx, from.ID, now, lineData{Ch: ch, Side: side, To: toPib, Map: place, Text: text, Mentions: pinged}, &line); err != nil {
+		return Line{}, fmt.Errorf("post: %w", err)
+	}
 	for _, pib := range reach {
 		s.Send(pib, line)
 	}
@@ -297,8 +361,7 @@ func (s *Service) Announce(ctx context.Context, pib int64, text string) error {
 	}
 	me := people[pib]
 	line := Line{T: "line", Ch: All, From: From{pib, me.Handle, me.Side}, Text: text, Mentions: []int64{}, System: true}
-	if err := s.db.QueryRow(ctx, `INSERT INTO messages (pib_id, ch, text, system) VALUES ($1, 'all', $2, true) RETURNING id, at`,
-		pib, text).Scan(&line.ID, &line.At); err != nil {
+	if err := s.store(ctx, pib, time.Now(), lineData{Ch: All, Text: text, System: true}, &line); err != nil {
 		return fmt.Errorf("announce: %w", err)
 	}
 	for id := range people {
@@ -315,8 +378,8 @@ func (s *Service) AnnounceTeam(ctx context.Context, side runs.Side, pib int64, t
 		return err
 	}
 	line := Line{T: "line", Ch: Team, From: From{pib, people[pib].Handle, side}, Text: text, Mentions: []int64{}, System: true}
-	if err := s.db.QueryRow(ctx, `INSERT INTO messages (pib_id, ch, side, text, system) VALUES ($1, 'team', $2, $3, true) RETURNING id, at`,
-		pib, side, text).Scan(&line.ID, &line.At); err != nil {
+	sd := string(side)
+	if err := s.store(ctx, pib, time.Now(), lineData{Ch: Team, Side: &sd, Text: text, System: true}, &line); err != nil {
 		return fmt.Errorf("announce to %s: %w", side, err)
 	}
 	for id, p := range people {
@@ -400,7 +463,7 @@ func (s *Service) Delete(ctx context.Context, by pibs.Pib, id int64) error {
 	if (owner != by.ID || system) && by.Role != pibs.RoleAdmin {
 		return ErrNotYours
 	}
-	if _, err := s.db.Exec(ctx, "UPDATE messages SET deleted_at = now(), deleted_by = $2 WHERE id = $1", id, by.ID); err != nil {
+	if err := s.do(ctx, events.Event{Kind: "line_deleted", Pib: by.ID, Data: events.Data(map[string]int64{"id": id})}); err != nil {
 		return fmt.Errorf("delete: %w", err)
 	}
 	people, err := s.people(ctx)
@@ -413,13 +476,17 @@ func (s *Service) Delete(ctx context.Context, by pibs.Pib, id int64) error {
 	return nil
 }
 
-// Prune hard-deletes lines older than the retention (none with retention 0).
-func (s *Service) Prune(ctx context.Context, now time.Time) (int64, error) {
+// Prune hard-deletes lines older than the retention (none with retention 0), through ev:social;
+// n is how many there were.
+func (s *Service) Prune(ctx context.Context, now time.Time) (n int64, err error) {
 	if s.lim.Retention <= 0 {
 		return 0, nil
 	}
-	tag, err := s.db.Exec(ctx, "DELETE FROM messages WHERE at < $1", now.Add(-s.lim.Retention))
-	return tag.RowsAffected(), err
+	before := now.Add(-s.lim.Retention)
+	if err := s.db.QueryRow(ctx, "SELECT count(*) FROM messages WHERE at < $1", before).Scan(&n); err != nil || n == 0 {
+		return 0, err
+	}
+	return n, s.do(ctx, events.Event{At: now, Kind: "lines_pruned", Data: events.Data(map[string]time.Time{"before": before})})
 }
 
 // Loop prunes every hour until ctx ends.

@@ -244,8 +244,21 @@ func (s *Marks) Remove(ctx context.Context, id string, pib int64, admin bool) er
 	if _, err := s.drop(ctx, id); err != nil {
 		return err
 	}
+	s.record("stain_removed", pib, st, nil)
 	s.pushStains(ctx, st.Map)
 	return nil
+}
+
+// record keeps what pib did to st (Record).
+func (s *Marks) record(kind string, pib int64, st stain, d map[string]any) {
+	if s.Record == nil {
+		return
+	}
+	if d == nil {
+		d = map[string]any{}
+	}
+	d["stain"], d["pibs"] = st.ID, []int64{pib, st.Pib}
+	s.Record(kind, pib, d)
 }
 
 // React sets pib's face on a stain (not their own); the owner gets one alert per Pib, at their first.
@@ -281,6 +294,7 @@ func (s *Marks) React(ctx context.Context, id string, pib int64, face string) er
 		}
 		s.OnAlert(ctx, st.Pib, "stain", fmt.Sprintf("%s reacted %s where you blacked out", handle, emoji), st.ID)
 	}
+	s.record("reacted", pib, st, map[string]any{"face": face})
 	s.pushStains(ctx, st.Map)
 	return nil
 }
@@ -294,6 +308,7 @@ func (s *Marks) Unreact(ctx context.Context, id string, pib int64) error {
 	if err := s.rdb.HDel(ctx, reactKey(id), strconv.FormatInt(pib, 10)).Err(); err != nil {
 		return fmt.Errorf("unreact: %w", err)
 	}
+	s.record("unreacted", pib, st, nil)
 	s.pushStains(ctx, st.Map)
 	return nil
 }

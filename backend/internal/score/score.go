@@ -111,8 +111,51 @@ type dot struct {
 	Level uint8  `json:"level"`
 }
 
-// Record is Apply in a transaction of its own, timed now (tests, tools). A report of an inactive run
-// (an old console during the one-run rollout) changes nothing; ev:game has none (app drops them).
+// Who is what a check needs to know about a run's Pib from other modules, as it was when the event
+// happened: ev:game's reports and ev:world's ticked carry it (the writer reads it live), so a replay
+// checks with what the live check saw. Counts has Season and Grand only on the tick's (full) check.
+type Who struct {
+	Run     runs.Run `json:"run"`
+	Mode    string   `json:"mode,omitempty"` // the Pib's
+	Mentors []Mentor `json:"mentors,omitempty"`
+	Counts  Counts   `json:"counts"`
+}
+
+// WhoOf is r's Who now, read live (the writers of ev:game and ev:world; tests and tools). full adds
+// the counts that change at the tick (Counts' full).
+func (s *Service) WhoOf(ctx context.Context, r runs.Run, full bool) (Who, error) {
+	w := Who{Run: r}
+	p, err := s.pibs.ByID(ctx, r.PibID)
+	if err != nil {
+		return w, fmt.Errorf("score: %w", err)
+	}
+	w.Mode = p.Mode
+	if s.Mentors != nil {
+		if w.Mentors, err = s.Mentors(ctx, r.PibID); err != nil {
+			return w, fmt.Errorf("score: mentors: %w", err)
+		}
+	}
+	if s.Counts != nil {
+		if w.Counts, err = s.Counts(ctx, r.PibID, full); err != nil {
+			return w, fmt.Errorf("score: counts: %w", err)
+		}
+	}
+	return w, nil
+}
+
+// WhoOfRun is the Who of run, read live: a report from before reports carried their Who (ev:game's
+// readers).
+func (s *Service) WhoOfRun(ctx context.Context, run int64) (Who, error) {
+	r, err := s.runs.ByID(ctx, run)
+	if err != nil {
+		return Who{}, fmt.Errorf("score: %w", err)
+	}
+	return s.WhoOf(ctx, r, false)
+}
+
+// Record is Apply in a transaction of its own, timed now, with the run's Who read live (tests,
+// tools). A report of an inactive run (an old console during the one-run rollout) changes nothing;
+// ev:game has none (app drops them).
 func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, events []gen3.Event) error {
 	r, err := s.runs.ByID(ctx, runID)
 	if err != nil {
@@ -121,18 +164,20 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	if !r.Active {
 		return nil
 	}
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, s.Now(), runID, snap, events, nil) })
+	w, err := s.WhoOf(ctx, r, false)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, s.Now(), w, snap, events, nil) })
 }
 
 // Apply updates a run's Score from a report (ev:game) in tx, at the report's time now, pays its
-// events' Points and checks achievements. Reports must be applied in order, one at a time (ev:game's
-// score reader). A torn report changes nothing, unless imported (nil: never) says it is a Pokédex
-// written into the game on purpose (veterans: ev:game's dex_import before it); imported takes that once.
-func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot, events []gen3.Event, imported func() bool) error {
-	r, err := s.runs.ByID(ctx, runID)
-	if err != nil {
-		return fmt.Errorf("score: %w", err)
-	}
+// events' Points and checks achievements, with w (the run, its Pib's mode, mentors and counts as the
+// report carries them). Reports must be applied in order, one at a time (ev:game's score reader). A
+// torn report changes nothing, unless imported (nil: never) says it is a Pokédex written into the
+// game on purpose (veterans: ev:game's dex_import before it); imported takes that once.
+func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, w Who, snap gen3.Snapshot, events []gen3.Event, imported func() bool) error {
+	r, runID := w.Run, w.Run.ID
 	if gen3.Torn(events) {
 		if imported == nil || !imported() {
 			slog.Warn("score: report dropped as a torn read", "run", runID, "events", len(events))
@@ -143,10 +188,6 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 	day := s.DayStart(now)
 	game := gen3.Game(r.Game)
 	awards := Awards(snap, events, t, day.Unix()/86400)
-	pib, err := s.pibs.ByID(ctx, r.PibID)
-	if err != nil {
-		return fmt.Errorf("score: %w", err)
-	}
 	party := []dot{}
 	for _, m := range snap.Party {
 		if !m.Egg {
@@ -158,13 +199,13 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 		return err
 	}
 	var was, title, grade string
-	b := s.bonusFor(ctx, r.PibID, len(awards) > 0)
+	b := &bonus{pupil: r.PibID, mentors: w.Mentors}
 	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
 		// One Pib at a time: caps are read and paid under it. Namespace 5 (turf's Earn is 3).
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5, $1)", int32(r.PibID)); err != nil {
 			return err
 		}
-		if err := s.pay(ctx, tx, b, r, pibs.PointsRate(pib.Mode, r.ClearedMode), awards, day, now); err != nil {
+		if err := s.pay(ctx, tx, b, r, pibs.PointsRate(w.Mode, r.ClearedMode), awards, day, now); err != nil {
 			return err
 		}
 		var planted bool
@@ -205,7 +246,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 	}
 	// ponytail: a check on every report (every 30 s per player): a few small queries; skip reports
 	// without events if it ever shows.
-	return s.achieve(ctx, tx, r, &snap, now, nil)
+	return s.achieve(ctx, tx, w, &snap, now, nil)
 }
 
 // pay inserts a report's awards: each (pib, source, ref) once, a server first once on the server,
@@ -263,23 +304,10 @@ const srcMentor = "mentor"
 
 // bonus pays a pupil's mentors a quarter of each of the pupil's Points rows, rounded down, as their
 // own row: source mentor, ref the pupil's row. Never on a mentor row, so a bonus is never shared
-// again. The mentors are read once, before the transaction opens (bonusFor), not through the pool
-// during it.
+// again. The mentors are the event's (Who).
 type bonus struct {
 	pupil   int64
 	mentors []Mentor
-}
-
-// bonusFor reads pupil's mentors when load; a failed read is logged and the pupil's own Points still land.
-func (s *Service) bonusFor(ctx context.Context, pupil int64, load bool) *bonus {
-	b := &bonus{pupil: pupil}
-	if load && s.Mentors != nil {
-		var err error
-		if b.mentors, err = s.Mentors(ctx, pupil); err != nil {
-			slog.Error("score: mentors not found, no mentor bonus", "pupil", pupil, "err", err)
-		}
-	}
-	return b
 }
 
 func (b *bonus) pay(ctx context.Context, tx pgx.Tx, row int64, points int, now time.Time) error {

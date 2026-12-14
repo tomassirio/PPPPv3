@@ -64,24 +64,35 @@ type pay struct {
 	ref          *int64 // trainer id
 }
 
-// Earn is Apply in a transaction of its own, timed now (tests, tools).
+// Earn is Apply in a transaction of its own, timed now, with the run and mode read live (tests, tools).
 func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, events []gen3.Event, active bool) (out []Earning, err error) {
+	r, mode, err := s.live(ctx, func() (runs.Run, error) { return s.runs.ByID(ctx, runID) })
+	if err != nil {
+		return nil, fmt.Errorf("earn: %w", err)
+	}
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) (err error) {
-		out, err = s.Apply(ctx, tx, s.Now(), runID, snap, events, active)
+		out, err = s.Apply(ctx, tx, s.Now(), r, mode, snap, events, active)
 		return err
 	})
 	return out, err
 }
 
-// Apply pays a run's report (ev:game) in tx, at the report's time now: its events, and presence for
-// its active time, with the handicap in force then. Points past the day's cap are dropped. It
-// returns what the Pib earned for their own side. Reports must be applied in order, one at a time
-// (ev:game's turf reader).
-func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot, events []gen3.Event, active bool) ([]Earning, error) {
-	r, err := s.runs.ByID(ctx, runID)
+// live is a run and its Pib's mode, read now (Earn, AwardInvasion: tests and tools).
+func (s *Service) live(ctx context.Context, run func() (runs.Run, error)) (runs.Run, string, error) {
+	r, err := run()
 	if err != nil {
-		return nil, fmt.Errorf("earn: %w", err)
+		return r, "", err
 	}
+	p, err := s.pibs.ByID(ctx, r.PibID)
+	return r, p.Mode, err
+}
+
+// Apply pays a report of run r (ev:game) in tx, at the report's time now: its events, and presence
+// for its active time, with the handicap in force then and the Pib's mode as the report carries it.
+// Points past the day's cap are dropped. It returns what the Pib earned for their own side. Reports
+// must be applied in order, one at a time (ev:game's turf reader).
+func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, r runs.Run, mode string, snap gen3.Snapshot, events []gen3.Event, active bool) ([]Earning, error) {
+	runID := r.ID
 	game := gen3.Game(r.Game)
 	here, known := s.ZoneOf(game, snap.MapGroup, snap.MapNum)
 	if !known {
@@ -139,11 +150,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 		return nil, nil
 	}
 
-	pib, err := s.pibs.ByID(ctx, r.PibID)
-	if err != nil {
-		return nil, fmt.Errorf("earn: %w", err)
-	}
-	rate := pibs.Rate(pib.Mode, r.ClearedMode)
+	rate := pibs.Rate(mode, r.ClearedMode)
 	var out []Earning
 	hc, err := handicapAt(ctx, tx, now)
 	if err != nil {
@@ -196,14 +203,25 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 	return out, nil
 }
 
-// AwardInvasion pays turf points to the winning Pib's team in the zone where the invasion took
-// place (10 base points for a live PvP win, 5 for an AI ghost win), multiplied by home-ground
-// bonus, team handicap and the Pib's mode.
-func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.Game, group, num int8, mode string) (Earning, error) {
-	r, err := s.runs.Current(ctx, winnerPib)
+// AwardInvasion is ApplyInvasion in a transaction of its own, now, with the winner's current run
+// and mode read live (tests, tools).
+func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.Game, group, num int8, mode string) (e Earning, err error) {
+	r, pm, err := s.live(ctx, func() (runs.Run, error) { return s.runs.Current(ctx, winnerPib) })
 	if err != nil {
 		return Earning{}, fmt.Errorf("award invasion: %w", err)
 	}
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) (err error) {
+		e, err = s.ApplyInvasion(ctx, tx, s.Now(), r, pm, game, group, num, mode)
+		return err
+	})
+	return e, err
+}
+
+// ApplyInvasion pays turf points (ev:link's invasion_won) in tx at at to the winner's run r, for their
+// side, in the zone where the invasion took place: 10 base points for a live PvP win, 5 for an AI
+// ghost win (mode "ai"), × home ground, the handicap in force then and the winner's mode (pibMode).
+// Uncapped, as before events.
+func (s *Service) ApplyInvasion(ctx context.Context, tx pgx.Tx, at time.Time, r runs.Run, pibMode string, game gen3.Game, group, num int8, mode string) (Earning, error) {
 	zoneID, ok := s.ZoneOf(game, group, num)
 	if !ok {
 		return Earning{}, nil
@@ -212,21 +230,16 @@ func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.
 	if mode == "ai" {
 		base = 5.0
 	}
-	p, err := s.pibs.ByID(ctx, winnerPib)
-	if err != nil {
-		return Earning{}, fmt.Errorf("award invasion: %w", err)
-	}
 	z := zones[zoneID]
-	now := s.Now()
-	hc, err := handicapAt(ctx, s.db, now)
+	hc, err := handicapAt(ctx, tx, at)
 	if err != nil {
 		return Earning{}, fmt.Errorf("award invasion: %w", err)
 	}
-	mult := home(r.Side, z.Sea) * hc[r.Side] * pibs.Rate(p.Mode, r.ClearedMode)
+	mult := home(r.Side, z.Sea) * hc[r.Side] * pibs.Rate(pibMode, r.ClearedMode)
 	pts := round1(base * mult)
-	if _, err := s.db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)
+	if _, err := tx.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)
 		VALUES ($1, $2, $3, $4, 'invasion', $5, $6, $7, $8)`,
-		r.PibID, r.ID, r.Side, zoneID, base, mult, pts, now); err != nil {
+		r.PibID, r.ID, r.Side, zoneID, base, mult, pts, at); err != nil {
 		return Earning{}, fmt.Errorf("award invasion: %w", err)
 	}
 	return Earning{Pib: r.PibID, Zone: zoneID, ZoneName: z.Name, Points: pts}, nil

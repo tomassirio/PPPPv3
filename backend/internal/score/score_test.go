@@ -129,7 +129,7 @@ func TestRecordPoints(t *testing.T) {
 	}
 	// Trusted (a veterans Pokédex import, ev:game's dex_import): the same report pays.
 	if err := pgx.BeginFunc(context.Background(), w.db, func(tx pgx.Tx) error {
-		return w.s.Apply(context.Background(), tx, time.Now(), w.runs["b"].ID, gen3.Snapshot{}, torn, func() bool { return true })
+		return w.s.Apply(context.Background(), tx, time.Now(), score.Who{Run: w.runs["b"]}, gen3.Snapshot{}, torn, func() bool { return true })
 	}); err != nil {
 		t.Fatal(err)
 	}

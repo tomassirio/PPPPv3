@@ -549,6 +549,19 @@ export const setSprite = (sprite: string) => api<Pib>('PUT', '/api/v1/me/sprite'
 export const setMode = (mode: Mode) => api<Pib>('PUT', '/api/v1/me/mode', { mode });
 export const setAdvice = (on: boolean) => api<Pib>('PUT', '/api/v1/me/advice', { on });
 export const mutePib = (pib: number, length: '10m' | '1h' | '24h' | '0') => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mute`, { for: length });
+/** One event in the admin's history of a Pib (every topic): data left out when large (a report's snapshot). */
+export type HistoryEvent = { id: string; topic: string; kind: string; at: string; pib?: number; run?: number; summary: string; data?: unknown };
+export type HistoryFilter = { topic?: string; kind?: string; from?: string; to?: string };
+const query = (q: Record<string, string | undefined>) => {
+	const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => Boolean(e[1])));
+	return p.size ? `?${p}` : '';
+};
+/** A Pib's events across topics, oldest first (the latest 1000); from/to are ISO times. */
+export const pibEvents = (pib: number, f: HistoryFilter = {}) =>
+	api<{ events: HistoryEvent[]; topics: string[] }>('GET', `/api/v1/admin/pibs/${pib}/events${query(f)}`);
+/** A Pib's rows in every projection table as a replay up to at (ISO; now when missing), or up to event id, rebuilds them. */
+export const pibState = (pib: number, at?: string, id?: string) =>
+	api<{ at: string; tables: Record<string, Record<string, unknown>[]> }>('GET', `/api/v1/admin/pibs/${pib}/state${query({ at, id })}`);
 export const accessRequests = () => api<AccessRequest[]>('GET', '/api/v1/admin/access-requests');
 export const decideAccess = (email: string, verdict: 'approve' | 'deny') =>
 	api<void>('POST', `/api/v1/admin/access-requests/${encodeURIComponent(email)}/${verdict}`);

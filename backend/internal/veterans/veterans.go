@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,65 +66,125 @@ type Service struct {
 	// written into the game) event and wait for the veterans reader to apply it (app wires them);
 	// nil: applied at once (tests).
 	Player, Delivery func(context.Context, events.Event) error
+	// Admin appends an ev:admin event (an import) and waits for the veterans reader (app wires it);
+	// nil: applied at once (tests, tools).
+	Admin func(context.Context, events.Event) error
 }
 
 func New(db *pgxpool.Pool) *Service { return &Service{db: db, Now: time.Now} }
 
-// Import stores c, replacing what an earlier import of the same save stored (its Pokémon by box and
-// slot: withdrawals keep pointing at them).
+// imported is ev:admin's vet_collection: a collection with the ids the import reserved (kept from an
+// earlier import of the same save, by box and slot: withdrawals keep pointing at them).
+type imported struct {
+	ID      int64         `json:"id"`
+	Source  string        `json:"source"`
+	Email   string        `json:"email"`
+	Game    string        `json:"game"`
+	Trainer string        `json:"trainer"`
+	Badges  int           `json:"badges"`
+	Minutes int           `json:"minutes"`
+	Seen    []byte        `json:"seen"`
+	Caught  []byte        `json:"caught"`
+	Mons    []importedMon `json:"mons"`
+}
+
+type importedMon struct {
+	ID   int64           `json:"id"`
+	Box  int             `json:"box"`
+	Slot int             `json:"slot"`
+	Egg  bool            `json:"egg,omitempty"`
+	Mon  json.RawMessage `json:"mon"`
+}
+
+// Import stores c through ev:admin, replacing what an earlier import of the same save stored (its
+// Pokémon by box and slot: withdrawals keep pointing at them). One event per save: a few hundred kB at
+// most (a full Gold, Silver or Crystal PC).
 // ponytail: a Pokémon gone from the save since an earlier import stays listed; nobody imports twice.
 func (s *Service) Import(ctx context.Context, c Collection) error {
 	email := strings.ToLower(strings.TrimSpace(c.Email))
 	if c.Source == "v1" {
 		email = ""
 	}
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		var id int64
-		err := tx.QueryRow(ctx, `INSERT INTO vet_collections (source, email, game, trainer, seen, caught, imported_at, badges, minutes)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-			ON CONFLICT (source, email) DO UPDATE SET game = $3, trainer = $4, seen = $5, caught = $6, imported_at = $7, badges = $8, minutes = $9
-			RETURNING id`, c.Source, email, c.Game, c.Trainer, c.Seen, c.Caught, s.Now(), int(c.Badges), c.Minutes).Scan(&id)
+	d := imported{Source: c.Source, Email: email, Game: c.Game, Trainer: c.Trainer, Badges: int(c.Badges), Minutes: c.Minutes, Seen: c.Seen, Caught: c.Caught}
+	next := func(table string) (id int64, err error) {
+		err = s.db.QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence($1, 'id'))", table).Scan(&id)
+		return id, err
+	}
+	err := s.db.QueryRow(ctx, "SELECT id FROM vet_collections WHERE source = $1 AND email = $2", c.Source, email).Scan(&d.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		d.ID, err = next("vet_collections")
+	}
+	if err != nil {
+		return fmt.Errorf("import %s collection: %w", c.Source, err)
+	}
+	for _, m := range c.Mons {
+		j, err := json.Marshal(m.Foreign)
 		if err != nil {
-			return fmt.Errorf("import %s collection: %w", c.Source, err)
+			return err
 		}
-		for _, m := range c.Mons {
-			j, err := json.Marshal(m.Foreign)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO vet_mons (collection, box, slot, egg, mon) VALUES ($1, $2, $3, $4, $5)
-				ON CONFLICT (collection, box, slot) DO UPDATE SET egg = $4, mon = $5`, id, m.Box, m.Slot, m.Egg, j); err != nil {
-				return fmt.Errorf("import %s pokémon: %w", c.Source, err)
-			}
+		im := importedMon{Box: m.Box, Slot: m.Slot, Egg: m.Egg, Mon: j}
+		err = s.db.QueryRow(ctx, "SELECT id FROM vet_mons WHERE collection = $1 AND box = $2 AND slot = $3", d.ID, m.Box, m.Slot).Scan(&im.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			im.ID, err = next("vet_mons")
 		}
-		return nil
-	})
+		if err != nil {
+			return fmt.Errorf("import %s pokémon: %w", c.Source, err)
+		}
+		d.Mons = append(d.Mons, im)
+	}
+	if err := events.Do(ctx, s.db, s.Admin, Apply, events.Event{Kind: "vet_collection", Data: events.Data(d)}); err != nil {
+		return fmt.Errorf("import %s collection: %w", c.Source, err)
+	}
+	return nil
 }
 
 // ImportV1Players replaces v1's players with emails (v1's allowlist: everyone who could sign in, and
-// all of them played); n is how many distinct ones it stored. Lines without an @ are skipped.
+// all of them played), through ev:admin; n is how many distinct ones it stored. Lines without an @
+// are skipped.
 func (s *Service) ImportV1Players(ctx context.Context, emails []string) (n int, err error) {
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	set := []string{}
+	for _, e := range emails {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if strings.Contains(e, "@") && !slices.Contains(set, e) {
+			set = append(set, e)
+		}
+	}
+	if err := events.Do(ctx, s.db, s.Admin, Apply, events.Event{Kind: "vet_v1_players", Data: events.Data(map[string]any{"emails": set})}); err != nil {
+		return 0, fmt.Errorf("import v1 players: %w", err)
+	}
+	return len(set), nil
+}
+
+// applyImport is ev:admin's imports in tx at e.At.
+func applyImport(ctx context.Context, tx pgx.Tx, e events.Event) error {
+	if e.Kind == "vet_v1_players" {
+		var d struct{ Emails []string }
+		if err := json.Unmarshal(e.Data, &d); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "DELETE FROM vet_v1_players"); err != nil {
 			return err
 		}
-		for _, e := range emails {
-			e = strings.ToLower(strings.TrimSpace(e))
-			if !strings.Contains(e, "@") {
-				continue
-			}
-			tag, err := tx.Exec(ctx, "INSERT INTO vet_v1_players (email) VALUES ($1) ON CONFLICT DO NOTHING", e)
-			if err != nil {
-				return err
-			}
-			n += int(tag.RowsAffected())
-		}
-		return nil
-	})
-	if err != nil {
-		return 0, fmt.Errorf("import v1 players: %w", err)
+		_, err := tx.Exec(ctx, "INSERT INTO vet_v1_players (email) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING", d.Emails)
+		return err
 	}
-	return n, nil
+	var c imported
+	if err := json.Unmarshal(e.Data, &c); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO vet_collections (id, source, email, game, trainer, seen, caught, imported_at, badges, minutes)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		ON CONFLICT (source, email) DO UPDATE SET game = $4, trainer = $5, seen = $6, caught = $7, imported_at = $8, badges = $9, minutes = $10`,
+		c.ID, c.Source, c.Email, c.Game, c.Trainer, c.Seen, c.Caught, e.At, c.Badges, c.Minutes); err != nil {
+		return err
+	}
+	for _, m := range c.Mons {
+		if _, err := tx.Exec(ctx, `INSERT INTO vet_mons (id, collection, box, slot, egg, mon) OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6)
+			ON CONFLICT (collection, box, slot) DO UPDATE SET egg = $5, mon = $6`, m.ID, c.ID, m.Box, m.Slot, m.Egg, m.Mon); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Veterans is the v1 players' and the v2 veterans' emails, lower case.
@@ -180,10 +241,13 @@ func (s *Service) SetProgress(ctx context.Context, tx pgx.Tx, run int64, p Progr
 	return hallOfFame, nil
 }
 
-// Reset puts the progress, milestones, withdrawals and Pokédexes written back to genesis (a
-// replay). The imports are not events: they stay.
+// Reset puts the imports, progress, milestones, withdrawals and Pokédexes written back to genesis (a
+// replay).
 func Reset(ctx context.Context, tx pgx.Tx) error {
-	for _, t := range []string{"vet_progress", "vet_milestones", "vet_withdrawals", "vet_dex_imports"} {
+	if err := events.RestoreAll(ctx, tx, "vet_collections", "vet_mons", "vet_withdrawals", "vet_dex_imports"); err != nil {
+		return err
+	}
+	for _, t := range []string{"vet_progress", "vet_milestones", "vet_v1_players"} {
 		if err := events.Restore(ctx, tx, t, ""); err != nil {
 			return err
 		}
@@ -192,8 +256,8 @@ func Reset(ctx context.Context, tx pgx.Tx) error {
 }
 
 // Apply is the veterans reader's handler for what is not a report: ev:game's game clear (the Hall
-// of Fame, for good), ev:player's withdrawals and ev:delivery's Pokémon and Pokédexes written into
-// the game. It changes the tables in tx, at e.At.
+// of Fame, for good), ev:player's withdrawals, ev:delivery's Pokémon and Pokédexes written into
+// the game and ev:admin's imports. It changes the tables in tx, at e.At.
 func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	var d struct {
 		What string
@@ -205,6 +269,8 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	}
 	var err error
 	switch {
+	case e.Kind == "vet_collection" || e.Kind == "vet_v1_players": // ev:admin
+		err = applyImport(ctx, tx, e)
 	case e.Kind == "cleared":
 		_, err = tx.Exec(ctx, `INSERT INTO vet_progress (run_id, badges, hall_of_fame, tower, hoenn) VALUES ($1, 0, true, 0, 0)
 			ON CONFLICT (run_id) DO UPDATE SET hall_of_fame = true`, e.Run)

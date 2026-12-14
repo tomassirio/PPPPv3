@@ -23,14 +23,14 @@ the map below is where things go, not a list of empty folders to create.
 | Package | Owns | May import (from this module) |
 | --- | --- | --- |
 | `app` | Composition root: builds each role, and `routes.go`, the table of every URL | everything |
-| `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics, the live socket hub (live: /ws/live, Send(pib, v), Broadcast(v), Online(pib), out only) | `platform/...` |
+| `platform/...` | Infrastructure with no game words: config, http helpers, postgres, redis, metrics, the live socket hub (live: /ws/live, Send(pib, v), Broadcast(v), Online(pib), out only), the event streams (events: `Append`, a `Reader` per projection with its offsets in its own transaction, `Run` live, `Replay`, `Restore` a table to its genesis copy) | `platform/...` |
 | `auth` | Google OIDC, sessions, CSRF, the current Pib | `platform`, `pibs` |
 | `pibs` | Pibs, allowlist, access requests, handles (made in the database at insert, changed in Settings), admin mutes, the PPPPv2 Trainer Scores imported and their tier (`V2Tier`: v2's title and grade) | `platform` |
 | `runs` | A Pib's run (one, for good: no switching; older runs archived, their files in `<data>/archive`): side from the cartridge, strength guard, the name tone (lowest free per side, kept for the run), `GET /api/v1/tones`; a run's end (a Never Taxi game over) and the next run on the same side (`Again`), the game clear and the mode it was cleared in (`Clear`) | `platform`, `pibs`, `carts` |
 | `carts` | ROM store, supported revisions, patch pipeline | `platform` |
 | `fleet` | Brain side of the consoles: placement on workers, viewers, input, the play and worker sockets, zone looks to workers and play sockets, console admin over the link, ending a console after a switch, a sprite change into the running console (`Recart`), gifts into a console's PC (items, and prize Pokémon into its boxes), read-only watchers (`Spectate`, /ws/watch: frames only, never counted for keep-alive, gone with the player) | `platform`, `wire`, `gen3`, `worker` |
 | `worker` | Worker side: console supervisor (crash restart, states, lifecycle, the game reader, turf weather writes and gifts into the PC, items and Pokémon (one hold at a time), the replay ask on a blackout, the Nuzlocke writes (one hold each) and catch block (poked at every read), the screen as a PNG when the last viewer leaves (`Still`), admin list/restart/restore, a sprite change into the running console's ROM in place (`Recart`)), brain link | `platform`, `wire`, `gen3` |
-| `feed` | `game_events` (and each species' first seen and catch per run), each run's progress (live fan-out later) | `platform`, `gen3` |
+| `feed` | `game_events`, each run's progress: a projection of `ev:game` (`Apply`, `Clear`, `Reset`) | `platform`, `gen3` |
 | `turf` | Zones' points ledger, the daily tick (00:00 Buenos Aires; `PPPP_TURF_TICK`, `PPPP_TURF_TZ`) (decay, holders, the week or, with `PPPP_SEASONS`, the season: its close, map share by zone weight, the soft reset, the Grand Champion; `seasons`), each zone's look at the tick, each season's podium and a Pib's best season, each side's strength (Trainer Score × turf held) and handicap, each Pib's turf total, the turf and team APIs (and the region map picture, drawn by `app` from a cartridge), `OnFlip` after a tick (each zone a side lost), the latest tick's night for the daily report (`Night`) | `platform`, `gen3`, `runs`, `pibs` |
 | `score` | The Trainer Score (0–1000, each part at its best, the title) and Points (the ledger, paid once, daily caps at the tick, server firsts), species tiers from the cartridges' base stats, the scoreboard and trainer card APIs, `OnTitle`; achievements (4e: the Go table, the checks after each report, the tick and a good note, paid into the ledger once; counts from the other modules through `Counts`, `OnUnlock`) and their API; records (personal bests, `records`, set by the same checks only when beaten), their boards, server firsts and record holders for the Hall | `platform`, `gen3`, `runs`, `pibs` |
 | `dex` | The Pibs' Pokédex: who saw and caught each species (`dex_owners`, from every report's Pokédex flags and the Pokémon it holds) and who was first, by side; species names, front sprites (PNG, in memory) and where each lives wild per game, from the cartridges; the Pokédex APIs, `OnFirst` (a server-first catch), a day's server firsts for the daily report | `platform`, `gen3`, `runs`, `pibs`, `carts` |
@@ -70,6 +70,23 @@ the map below is where things go, not a list of empty folders to create.
   status codes in one place per module's `http.go`.
 - **Config** is flat `PPPP_*` environment variables read once in `platform/config`; the chart sets
   them. No feature flag before a feature needs one.
-- **Storage rule**: if losing it would hurt, it is in Postgres. Redis holds only what can be rebuilt
-  or may be lost (sessions, presence, pub/sub, locks, stains, footprints). Saves, states and replay
-  GIFs (`<data>/replays`, the brain's) are files on the NAS.
+- **Storage rule**: what happens is an event in a Redis Stream (AOF on the NAS, kept forever, old
+  months archived to files); the Postgres tables a topic feeds are projections, rebuilt from their
+  genesis copy and the events by `pppp3 replay`. A table no topic feeds yet: if losing it would
+  hurt, it is in Postgres. The rest of Redis is what can be rebuilt or may be lost (sessions,
+  presence, pub/sub, locks, stains, footprints). Saves, states and replay GIFs (`<data>/replays`,
+  the brain's) are files on the NAS.
+
+## Events
+
+Spec: `docs/superpowers/specs/2026-12-14-events-design.md`. Each topic is a stream with one writer;
+every event has `at`, `kind`, `pib`, `run` and JSON data. A projection's handler changes its tables
+in the transaction that stores its offset, takes time from the event, never the clock, and reads no
+other module's tables. Side effects (toasts, bells, broadcasts) are the brain's wiring only: a
+replay makes none.
+
+| Topic | Writer | Readers |
+| --- | --- | --- |
+| `ev:game` | `app`'s recorder: each report of an active run (`kind report`: the snapshot whole every 5 min per run, else the fields that changed, and the events) and power cycles (`reset`) | `feed`, `turf`, `score`, `dex` (one reader each, `app/game.go`) |
+
+Coming with their phases: `ev:world`, `ev:player`, `ev:delivery`, `ev:link`, `ev:social`, `ev:admin`.

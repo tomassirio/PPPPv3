@@ -21,11 +21,15 @@ func VetMon(rom []byte, read func(addr, n uint32) []byte, f Foreign) ([]Write, e
 	if err != nil {
 		return nil, err
 	}
+	slot, err := b.free(read)
+	if err != nil {
+		return nil, err
+	}
 	mon, err := foreignMon(r, rom, f)
 	if err != nil {
 		return nil, err
 	}
-	return b.place(read, f.Dex, mon)
+	return b.place(read, slot, f.Dex, mon)
 }
 
 // foreignMon is f's 80-byte BoxPokemon.

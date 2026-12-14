@@ -60,6 +60,10 @@ func BoxMon(rom []byte, read func(addr, n uint32) []byte, dex uint16, level uint
 	if err != nil {
 		return nil, err
 	}
+	slot, err := b.free(read)
+	if err != nil {
+		return nil, err
+	}
 	pid := rand.Uint32()
 	for shiny(b.t.id, pid) {
 		pid = rand.Uint32()
@@ -68,7 +72,7 @@ func BoxMon(rom []byte, read func(addr, n uint32) []byte, dex uint16, level uint
 	if err != nil {
 		return nil, err
 	}
-	return b.place(read, dex, mon)
+	return b.place(read, slot, dex, mon)
 }
 
 // blocks is where a new Pokémon goes in the running game: SaveBlock1 and 2, the PC boxes, the two
@@ -102,25 +106,26 @@ func blocksOf(r ROM, read func(addr, n uint32) []byte) (blocks, error) {
 	return b, nil
 }
 
-// place is the writes that put mon, an 80-byte BoxPokemon, into the first empty slot of the PC boxes
-// (box 1 slot 1 first) and its species, dex, seen and caught: ErrBoxesFull when every slot is taken.
-func (b blocks) place(read func(addr, n uint32) []byte, dex uint16, mon []byte) ([]Write, error) {
+// free is the address of the first empty slot of the PC boxes (box 1 slot 1 first): ErrBoxesFull
+// when every slot is taken.
+func (b blocks) free(read func(addr, n uint32) []byte) (uint32, error) {
 	boxes := read(b.storage+4, boxesLen)
 	if len(boxes) != boxesLen {
-		return nil, ErrNoGame
+		return 0, ErrNoGame
 	}
-	slot := -1
 	empty := make([]byte, boxMonLen)
 	for i := 0; i < boxesLen; i += boxMonLen {
 		if bytes.Equal(boxes[i:i+boxMonLen], empty) { // the games zero a slot a Pokémon leaves (ZeroBoxMonData)
-			slot = i
-			break
+			return b.storage + 4 + uint32(i), nil
 		}
 	}
-	if slot < 0 {
-		return nil, ErrBoxesFull
-	}
-	ws := []Write{{b.storage + 4 + uint32(slot), mon}}
+	return 0, ErrBoxesFull
+}
+
+// place is the writes that put mon, an 80-byte BoxPokemon, at slot (free's) and its species, dex,
+// seen and caught.
+func (b blocks) place(read func(addr, n uint32) []byte, slot uint32, dex uint16, mon []byte) ([]Write, error) {
+	ws := []Write{{slot, mon}}
 	// The Pokédex, as GiveMon's caller and the catch do (GetSetPokedexFlag FLAG_SET_SEEN and
 	// FLAG_SET_CAUGHT): SaveBlock2's owned and seen, and SaveBlock1's two copies of seen, which the
 	// game checks against SaveBlock2's and clears all of when they differ.

@@ -1,0 +1,102 @@
+package pibs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
+)
+
+// The pibs reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's access requests,
+// Pibs joining, handles, sprites and modes; ev:game's game clear and game over (the mode the game
+// changes). Battle advice and email alerts are UI preferences, not events: written directly.
+
+type access struct {
+	Email   string `json:"email"`
+	Name    string `json:"name,omitempty"`
+	Picture string `json:"picture,omitempty"`
+}
+
+type joined struct {
+	Email string `json:"email"`
+	Name  string `json:"name"`
+	Admin bool   `json:"admin,omitempty"`
+}
+
+// create makes the Pib with email, or finds it. A Pib a replay has not created yet holds a
+// placeholder handle (Reset): it gets its handle from its name now, as the insert's trigger gives it.
+const create = `INSERT INTO pibs (email, name, picture, role, created_at) VALUES ($1, $2, $3, CASE WHEN $4 THEN 'admin' ELSE 'pib' END, $5)
+	ON CONFLICT (email) DO UPDATE SET
+		picture = CASE WHEN EXCLUDED.picture <> '' THEN EXCLUDED.picture ELSE pibs.picture END,
+		role = CASE WHEN $4 THEN 'admin' ELSE pibs.role END,
+		handle = CASE WHEN pibs.handle = '__' || pibs.id THEN pib_handle(pibs.name) ELSE pibs.handle END`
+
+// Apply is the pibs reader's handler: e changes the tables in tx, at e.At.
+func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
+	var d struct {
+		access
+		Admin  bool   `json:"admin"`
+		Handle string `json:"handle"`
+		Sprite string `json:"sprite"`
+		Mode   string `json:"mode"`
+	}
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		return fmt.Errorf("pibs: %s: %w", e.Kind, err)
+	}
+	var err error
+	switch e.Kind {
+	case "access_asked":
+		_, err = tx.Exec(ctx, `INSERT INTO access_requests (email, name, picture, created_at) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (email) DO NOTHING`, d.Email, d.Name, d.Picture, e.At)
+	case "access_approved":
+		var name, picture string
+		err = tx.QueryRow(ctx, "UPDATE access_requests SET status = 'approved' WHERE email = $1 RETURNING name, picture", d.Email).Scan(&name, &picture)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows): // no such request: nothing
+			err = nil
+		case err == nil:
+			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At)
+		}
+	case "access_denied":
+		_, err = tx.Exec(ctx, "UPDATE access_requests SET status = 'denied' WHERE email = $1", d.Email)
+	case "joined":
+		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At)
+	case "handle": // taken meanwhile (two at once): the first keeps it
+		_, err = tx.Exec(ctx, `UPDATE pibs SET handle = $2 WHERE id = $1
+			AND NOT EXISTS (SELECT 1 FROM pibs WHERE lower(handle) = lower($2) AND id <> $1)`, e.Pib, d.Handle)
+	case "sprite":
+		_, err = tx.Exec(ctx, "UPDATE pibs SET sprite = $2 WHERE id = $1", e.Pib, d.Sprite)
+	case "mode":
+		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1", e.Pib, d.Mode)
+	case "cleared": // ev:game: a Rookie who beats the Champion becomes Experienced
+		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = 'experienced' WHERE id = $1 AND mode = 'rookie'", e.Pib)
+	case "game_over": // ev:game: a Never Taxi game over clears the mode, none chosen
+		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = NULL WHERE id = $1", e.Pib)
+	}
+	if err != nil {
+		return fmt.Errorf("pibs: %s: %w", e.Kind, err)
+	}
+	return nil
+}
+
+// Reset puts what the reader writes back to genesis (a replay). Pibs are never deleted (everything
+// points at them): the columns it writes (handle, sprite, mode) go back to their genesis copy's, and a
+// Pib created since waits with a placeholder handle ("__<id>") and the defaults until its event
+// creates it again. Every handle goes through the placeholder first, so none collides midway.
+// The columns no event writes (name, picture, role, mutes, v2 scores, prefs) stay as they are.
+func Reset(ctx context.Context, tx pgx.Tx) error {
+	for _, q := range []string{
+		"UPDATE pibs SET handle = '__' || id",
+		"UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT WHERE id NOT IN (SELECT id FROM genesis_pibs)",
+		"UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode FROM genesis_pibs g WHERE p.id = g.id",
+	} {
+		if _, err := tx.Exec(ctx, q); err != nil {
+			return fmt.Errorf("pibs: reset: %w", err)
+		}
+	}
+	return events.Restore(ctx, tx, "access_requests", "")
+}

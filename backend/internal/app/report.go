@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -83,7 +84,8 @@ type parcel struct {
 	report.Gift
 	name, from string
 	delivered  func(context.Context) error
-	full       func(context.Context) error // nil: nothing to mark
+	full       func(context.Context) error        // ev:delivery's full
+	failed     func(context.Context, error) error // ev:delivery's failed: the write reached the game and failed
 }
 
 // gifts delivers a run's Pib's pending gifts into their running game, the report's then their
@@ -99,9 +101,12 @@ type parcel struct {
 // and is written again: the Pib gets it twice. Rare; an id in the game's memory would stop it.
 // ponytail: three queries per report per running console; an in-memory set of Pibs with gifts when
 // it shows.
+// Each outcome is an ev:delivery event (Delivered, Full, Failed wait for their reader): full once
+// while the PC stays full, failed once per gift per brain; not running or not now, none.
 func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Service, me *mentor.Service, gift func(pib int64, g report.Gift) error, send func(pib int64, v any)) func(run int64) {
 	var mu sync.Mutex
 	busy, full := map[int64]bool{}, map[int64]bool{} // full: told already, until a gift lands
+	failed := map[string]bool{}                      // gifts whose failure is recorded
 	return func(run int64) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -129,7 +134,8 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 		}
 		ps := make([]parcel, 0, len(gs))
 		for _, g := range gs {
-			ps = append(ps, parcel{Gift: g, name: report.ItemName(g.Item), delivered: func(ctx context.Context) error { return re.Delivered(ctx, g.ID) }})
+			ps = append(ps, parcel{Gift: g, name: report.ItemName(g.Item), delivered: func(ctx context.Context) error { return re.Delivered(ctx, g.ID) },
+				full: func(ctx context.Context) error { return re.Full(ctx, g.ID) }, failed: func(ctx context.Context, err error) error { return re.Failed(ctx, g.ID, err) }})
 		}
 		if me != nil {
 			ms, err := me.Pending(ctx, r.PibID)
@@ -139,7 +145,8 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 			for _, m := range ms {
 				ps = append(ps, parcel{Gift: report.Gift{ID: m.ID, Pib: r.PibID, Item: m.Item, Qty: m.Qty}, name: m.Name, from: m.From,
 					delivered: func(ctx context.Context) error { return me.Delivered(ctx, m.ID) },
-					full:      func(ctx context.Context) error { return me.Full(ctx, m.ID) }})
+					full:      func(ctx context.Context) error { return me.Full(ctx, m.ID) },
+					failed:    func(ctx context.Context, err error) error { return me.Failed(ctx, m.ID, err) }})
 			}
 		}
 		for i, p := range ps {
@@ -162,16 +169,14 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 				mu.Unlock()
 				send(r.PibID, msg)
 			case errors.Is(err, fleet.ErrPCFull), errors.Is(err, fleet.ErrBoxesFull):
-				if p.full != nil {
-					if err := p.full(ctx); err != nil {
-						slog.Error("gift full not marked", "gift", p.ID, "err", err)
-					}
-				}
 				mu.Lock()
 				told := full[r.PibID]
 				full[r.PibID] = true
 				mu.Unlock()
 				if !told {
+					if err := p.full(ctx); err != nil {
+						slog.Error("gift full not marked", "gift", p.ID, "err", err)
+					}
 					msg["full"] = true
 					send(r.PibID, msg)
 				}
@@ -179,9 +184,22 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 					continue // boxes only hold Pokémon: the items behind it still fit
 				}
 				return
-			default: // not running, not on the overworld, no worker: the next report tries again
+			default: // not running, not on the overworld, no worker, or failed: the next report tries again
 				if errors.Is(err, fleet.ErrNotNow) {
 					send(r.PibID, map[string]any{"t": "gifts_waiting", "n": len(ps) - i})
+				}
+				if notTried(err) {
+					return
+				}
+				key := fmt.Sprint(p.from != "", p.ID)
+				mu.Lock()
+				first := !failed[key]
+				failed[key] = true
+				mu.Unlock()
+				if first {
+					if err := p.failed(ctx, err); err != nil {
+						slog.Error("gift failure not recorded", "gift", p.ID, "err", err)
+					}
 				}
 				return
 			}

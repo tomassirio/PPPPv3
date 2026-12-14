@@ -323,3 +323,39 @@ func TestCollector(t *testing.T) {
 		t.Fatalf("no maxmemory: %v", got)
 	}
 }
+
+// A reader's Skip: what it has nothing to do with costs no transaction, its offset still moves past
+// it (with the next event applied, or at the batch's end), and a replay skips it too.
+func TestSkip(t *testing.T) {
+	ctx := context.Background()
+	db, rdb := testkit.Postgres(t), testkit.Redis(t)
+	if _, err := db.Exec(ctx, seen); err != nil {
+		t.Fatal(err)
+	}
+	var last string
+	for i, k := range []string{"noise", "want", "noise", "noise"} {
+		id, err := events.Append(ctx, rdb, "ev:a", events.Event{At: time.Now(), Kind: k, Data: json.RawMessage(`{"i":` + string(rune('0'+i)) + `}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = id
+	}
+	applied := 0
+	r := events.Reader{Name: "skip", Topics: []string{"ev:a"},
+		Apply: func(context.Context, pgx.Tx, string, events.Event) error { applied++; return nil },
+		Skip:  func(_ string, e events.Event) bool { return e.Kind == "noise" }}
+	if n, err := r.Step(ctx, db, rdb); err != nil || n != 4 || applied != 1 {
+		t.Fatalf("step: %d %v, applied %d", n, err, applied)
+	}
+	wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := events.Wait(wctx, db, "skip", "ev:a", last); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := r.Step(ctx, db, rdb); err != nil || n != 0 {
+		t.Fatalf("again: %d %v", n, err)
+	}
+	if err := r.Replay(ctx, db, rdb, true); err != nil || applied != 2 {
+		t.Fatalf("replay: %v, applied %d", err, applied)
+	}
+}

@@ -1,13 +1,13 @@
 package report
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
@@ -279,35 +279,22 @@ func (s *Service) Pick(ctx context.Context, pib int64, id string) (Pack, error) 
 	if err != nil {
 		return p, err
 	}
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, "INSERT INTO pack_picks (pib_id, season_n, pack) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", pib, x.N, p.ID)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrPicked
-		}
-		for _, m := range p.Mons {
-			if err := giveMon(ctx, tx, pib, tick, m.Species); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if errors.Is(err, ErrPicked) {
-		return p, ErrPicked
+	var picked bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pack_picks WHERE pib_id = $1 AND season_n = $2)", pib, x.N).Scan(&picked); err != nil || picked {
+		return p, cmp.Or(err, ErrPicked)
 	}
-	if err != nil {
+	var mons []parcel
+	for _, m := range p.Mons {
+		mons = append(mons, parcel{Species: int(m.Species), Level: prizeLevel})
+	}
+	d := packPicked{Season: x.N, Pack: p.ID, Tick: tick}
+	if d.Gifts, err = s.ids(ctx, mons); err != nil {
+		return p, fmt.Errorf("pick: %w", err)
+	}
+	if err := s.do(ctx, events.Event{Kind: "pack_picked", Pib: pib, Data: events.Data(d)}); err != nil {
 		return p, fmt.Errorf("pick: %w", err)
 	}
 	return p, nil
-}
-
-// giveMon queues a prize Pokémon, National Dex dex at prizeLevel, into pib's PC.
-func giveMon(ctx context.Context, tx pgx.Tx, pib int64, tick time.Time, dex uint16) error {
-	_, err := tx.Exec(ctx, "INSERT INTO gifts (pib_id, tick, kind, item, qty, species, level) VALUES ($1, $2, 'pokemon', 0, 1, $3, $4)",
-		pib, tick, dex, prizeLevel)
-	return err
 }
 
 // Streak is pib's best daily report claim streak (achievements).

@@ -7,6 +7,7 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -35,8 +36,23 @@ var replayTables = map[string][]string{
 	"turf":     {"turf_points", "turf_pibs", "ticks", "zone_days", "weeks", "seasons", "turf_handicaps"},
 	"score":    {"scores", "trainer_points", "achievements", "achievement_checks", "records"},
 	"dex":      {"dex_owners"},
-	"veterans": {"vet_progress", "vet_milestones"},
+	"veterans": {"vet_progress", "vet_milestones", "vet_withdrawals", "vet_dex_imports"},
 	"watch":    {"spy_targets"},
+	"pibs":     {"pibs", "access_requests"},
+	"runs":     {"runs"},
+	"report":   {"daily_claims", "pack_picks", "gifts"},
+	"mentor":   {"mentors", "mentor_gifts"},
+}
+
+// readerNames is every reader, in the order `all` replays them: runs and Pibs first, as the live
+// readers apply them before what points at them.
+var readerNames = []string{"pibs", "runs", "feed", "turf", "score", "dex", "veterans", "watch", "report", "mentor"}
+
+// sortReaders puts readers in readerNames' order.
+func sortReaders(rs []events.Reader) {
+	slices.SortStableFunc(rs, func(a, b events.Reader) int {
+		return slices.Index(readerNames, a.Name) - slices.Index(readerNames, b.Name)
+	})
 }
 
 // eventsDir is where the archive keeps events trimmed from Redis (events.Archive).
@@ -84,7 +100,7 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 		case a == "--dry-run":
 			dry = true
 		case a == "all":
-			names = append(names, "feed", "turf", "score", "dex", "veterans", "watch")
+			names = append(names, readerNames...)
 		case replayTables[a] != nil:
 			names = append(names, a)
 		default:
@@ -92,7 +108,7 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 		}
 	}
 	if len(names) == 0 {
-		return errors.New("usage: pppp3 replay feed|turf|score|dex|veterans|watch|all… [--dry-run]")
+		return errors.New("usage: pppp3 replay " + strings.Join(readerNames, "|") + "|all… [--dry-run]")
 	}
 	db, err := postgres.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -134,7 +150,9 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 		}
 		return tt
 	}
-	for _, r := range projections(rdb, f, t, sc, dx, veterans.New(db), rs.ByID, effects{}) {
+	readers := append(projections(rdb, f, t, sc, dx, veterans.New(db), effects{}), playerReaders()...)
+	sortReaders(readers)
+	for _, r := range readers {
 		if !slices.Contains(names, r.Name) {
 			continue
 		}

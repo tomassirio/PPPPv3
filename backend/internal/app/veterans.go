@@ -37,19 +37,15 @@ type vets struct {
 // Nuzlocke rules end: a game over never takes a reward away), records its milestones at the report's
 // time: the Hall of Fame itself, a Battle Tower record streak of 21 (either level, any battle mode),
 // the Hoenn Pokédex complete as the game's diploma counts it (pokeemerald HasAllHoennMons: the first
-// 200 Hoenn entries caught). The Hall of Fame is the report's game clear, a clear the run had by
-// then, or one stored before. A new milestone is sent and toasted live only (fx).
-func vetApply(vs *veterans.Service, runOf func(context.Context, int64) (runs.Run, error), fx effects) func(context.Context, pgx.Tx, events.Event, gen3.Snapshot, gameReport) error {
+// 200 Hoenn entries caught). The Hall of Fame is the report's game clear, or one stored before (an
+// earlier report, or ev:game's cleared). A new milestone is sent and toasted live only (fx).
+func vetApply(vs *veterans.Service, fx effects) func(context.Context, pgx.Tx, events.Event, gen3.Snapshot, gameReport) error {
 	return func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, _ gameReport) error {
 		if e.Kind != "report" {
 			return nil
 		}
-		r, err := runOf(ctx, e.Run)
-		if err != nil {
-			return fmt.Errorf("veterans: %w", err)
-		}
 		p := veterans.Progress{Badges: bits.OnesCount8(snap.Badges), Tower: int(max(snap.Tower[0], snap.Tower[1])), Hoenn: hoennCaught(snap.Owned),
-			HallOfFame: snap.GameClear || r.ClearedAt != nil && !r.ClearedAt.After(e.At)}
+			HallOfFame: snap.GameClear}
 		hof, err := vs.SetProgress(ctx, tx, e.Run, p)
 		if err != nil || !hof {
 			return err
@@ -97,7 +93,8 @@ func hoennCaught(owned [52]byte) (n int) {
 // then withdrawals in the order asked. Not now (a battle, a menu) or not running: the next report
 // tries again; boxes full: marked, tried again at each report. One delivery per Pib at a time: a
 // call while one runs makes it go round once more (a withdrawal asked meanwhile is not left for the
-// next report). It waits on the worker, so call it in its own goroutine.
+// next report). It waits on the worker, so call it in its own goroutine. Each outcome is an
+// ev:delivery event; the Pokédex's dex_import on ev:game goes first, as before.
 func vetDeliver(x vets) func(pib, run int64) { return serial(vetDeliverOnce(x)) }
 
 // serial runs once one call per Pib at a time; a call while one runs makes it run once more after.
@@ -145,7 +142,12 @@ func vetDeliverOnce(x vets) func(pib, run int64) {
 		for _, d := range dexes {
 			x.trust(pib, run) // first: the report after the write may come at once
 			if err := x.dex(pib, d.Seen, d.Caught); err != nil {
-				return // not now, not running: the next report
+				if !notTried(err) {
+					if err := x.svc.Failed(ctx, "vet_dex", run, d.Collection, err); err != nil {
+						slog.Error("veterans: failure not recorded", "run", run, "err", err)
+					}
+				}
+				return // the next report tries again
 			}
 			if err := x.svc.DexWritten(ctx, run, d.Collection); err != nil {
 				slog.Error("veterans: pokédex written but not marked: it is written again", "run", run, "err", err)
@@ -171,6 +173,11 @@ func vetDeliverOnce(x vets) func(pib, run int64) {
 				changed = true
 				return
 			default:
+				if !notTried(err) {
+					if err := x.svc.Failed(ctx, "vet_mon", run, m.Mon, err); err != nil {
+						slog.Error("veterans: failure not recorded", "run", run, "err", err)
+					}
+				}
 				return
 			}
 		}

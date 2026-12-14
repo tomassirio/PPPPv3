@@ -61,6 +61,10 @@ type Mon struct {
 type Service struct {
 	db  *pgxpool.Pool
 	Now func() time.Time
+	// Player and Delivery append an ev:player (a withdrawal) or ev:delivery (a Pokémon or Pokédex
+	// written into the game) event and wait for the veterans reader to apply it (app wires them);
+	// nil: applied at once (tests).
+	Player, Delivery func(context.Context, events.Event) error
 }
 
 func New(db *pgxpool.Pool) *Service { return &Service{db: db, Now: time.Now} }
@@ -176,13 +180,47 @@ func (s *Service) SetProgress(ctx context.Context, tx pgx.Tx, run int64, p Progr
 	return hallOfFame, nil
 }
 
-// Reset puts the progress and milestones back to before ev:game's first event (a replay). The
-// imports, withdrawals and Pokédexes written are not ev:game's: they stay.
+// Reset puts the progress, milestones, withdrawals and Pokédexes written back to genesis (a
+// replay). The imports are not events: they stay.
 func Reset(ctx context.Context, tx pgx.Tx) error {
-	if err := events.Restore(ctx, tx, "vet_progress", ""); err != nil {
-		return err
+	for _, t := range []string{"vet_progress", "vet_milestones", "vet_withdrawals", "vet_dex_imports"} {
+		if err := events.Restore(ctx, tx, t, ""); err != nil {
+			return err
+		}
 	}
-	return events.Restore(ctx, tx, "vet_milestones", "")
+	return nil
+}
+
+// Apply is the veterans reader's handler for what is not a report: ev:game's game clear (the Hall
+// of Fame, for good), ev:player's withdrawals and ev:delivery's Pokémon and Pokédexes written into
+// the game. It changes the tables in tx, at e.At.
+func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
+	var d struct {
+		What string
+		ID   int64
+		Mon  int64
+	}
+	if err := json.Unmarshal(e.Data, &d); err != nil {
+		return fmt.Errorf("veterans: %s: %w", e.Kind, err)
+	}
+	var err error
+	switch {
+	case e.Kind == "cleared":
+		_, err = tx.Exec(ctx, `INSERT INTO vet_progress (run_id, badges, hall_of_fame, tower, hoenn) VALUES ($1, 0, true, 0, 0)
+			ON CONFLICT (run_id) DO UPDATE SET hall_of_fame = true`, e.Run)
+	case e.Kind == "withdrawn": // once: asked again (two clicks), nothing
+		_, err = tx.Exec(ctx, "INSERT INTO vet_withdrawals (run_id, mon, asked_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", e.Run, d.Mon, e.At)
+	case d.What == "vet_mon" && e.Kind == "delivered":
+		_, err = tx.Exec(ctx, "UPDATE vet_withdrawals SET delivered_at = $3, full_at = NULL WHERE run_id = $1 AND mon = $2", e.Run, d.ID, e.At)
+	case d.What == "vet_mon" && e.Kind == "full":
+		_, err = tx.Exec(ctx, "UPDATE vet_withdrawals SET full_at = $3 WHERE run_id = $1 AND mon = $2", e.Run, d.ID, e.At)
+	case d.What == "vet_dex" && e.Kind == "delivered":
+		_, err = tx.Exec(ctx, "INSERT INTO vet_dex_imports (run_id, collection, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", e.Run, d.ID, e.At)
+	}
+	if err != nil {
+		return fmt.Errorf("veterans: %s: %w", e.Kind, err)
+	}
+	return nil
 }
 
 // Species says whether any imported collection holds this species (not an egg): its sprite may show
@@ -276,12 +314,16 @@ func (s *Service) Withdraw(ctx context.Context, run int64, email string, mon int
 	if k, _ := opens(source); ms[k].IsZero() {
 		return ErrLocked
 	}
-	tag, err := s.db.Exec(ctx, "INSERT INTO vet_withdrawals (run_id, mon, asked_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", run, mon, s.Now())
-	if err != nil {
+	var taken bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM vet_withdrawals WHERE run_id = $1 AND mon = $2)", run, mon).Scan(&taken); err != nil {
 		return fmt.Errorf("withdraw: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
+	if taken {
 		return ErrTaken
+	}
+	if err := events.Do(ctx, s.db, s.Player, Apply, events.Event{At: s.Now(), Kind: "withdrawn", Run: run,
+		Data: events.Data(map[string]int64{"mon": mon})}); err != nil {
+		return fmt.Errorf("withdraw: %w", err)
 	}
 	return nil
 }
@@ -358,22 +400,41 @@ func (s *Service) dexDone(ctx context.Context, run int64) (map[int64]time.Time, 
 	return out, rows.Err()
 }
 
-// Delivered marks a withdrawal written into the game.
+// Delivered marks a withdrawal written into the game (ev:delivery).
 func (s *Service) Delivered(ctx context.Context, run, mon int64) error {
-	_, err := s.db.Exec(ctx, "UPDATE vet_withdrawals SET delivered_at = $3, full_at = NULL WHERE run_id = $1 AND mon = $2", run, mon, s.Now())
-	return err
+	return s.delivery(ctx, "delivered", "vet_mon", run, mon, "")
 }
 
-// Full marks a withdrawal the boxes had no room for at this try.
+// Full marks a withdrawal the boxes had no room for (ev:delivery), once until it lands.
 func (s *Service) Full(ctx context.Context, run, mon int64) error {
-	_, err := s.db.Exec(ctx, "UPDATE vet_withdrawals SET full_at = $3 WHERE run_id = $1 AND mon = $2", run, mon, s.Now())
-	return err
+	var full bool
+	err := s.db.QueryRow(ctx, "SELECT full_at IS NOT NULL FROM vet_withdrawals WHERE run_id = $1 AND mon = $2", run, mon).Scan(&full)
+	if err != nil || full {
+		return err
+	}
+	return s.delivery(ctx, "full", "vet_mon", run, mon, "")
 }
 
-// DexWritten marks a collection's Pokédex written into the run's game.
+// DexWritten marks a collection's Pokédex written into the run's game (ev:delivery).
 func (s *Service) DexWritten(ctx context.Context, run, collection int64) error {
-	_, err := s.db.Exec(ctx, "INSERT INTO vet_dex_imports (run_id, collection, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", run, collection, s.Now())
-	return err
+	return s.delivery(ctx, "delivered", "vet_dex", run, collection, "")
+}
+
+// Failed records that writing what (vet_mon, vet_dex) id into the run's game failed (ev:delivery);
+// it stays pending.
+func (s *Service) Failed(ctx context.Context, what string, run, id int64, why error) error {
+	return s.delivery(ctx, "failed", what, run, id, why.Error())
+}
+
+func (s *Service) delivery(ctx context.Context, kind, what string, run, id int64, why string) error {
+	d := map[string]any{"what": what, "id": id}
+	if why != "" {
+		d["error"] = why
+	}
+	if err := events.Do(ctx, s.db, s.Delivery, Apply, events.Event{At: s.Now(), Kind: kind, Run: run, Data: events.Data(d)}); err != nil {
+		return fmt.Errorf("veterans: %s %s: %w", what, kind, err)
+	}
+	return nil
 }
 
 func count(b []byte) (n int) {

@@ -47,10 +47,32 @@ type gameLog struct {
 	last  map[int64]map[string]json.RawMessage // by run: the snapshot as last appended
 	full  map[int64]time.Time                  // by run: when its last full one was
 	trust map[int64]bool                       // by run: a Pokédex import's report may look torn (dex_import)
+	used  map[int64]string                     // by run: the ev:delivery Pokédex write a torn report was taken for
 }
 
 func newGameLog(rdb *redis.Client) *gameLog {
-	return &gameLog{rdb: rdb, last: map[int64]map[string]json.RawMessage{}, full: map[int64]time.Time{}, trust: map[int64]bool{}}
+	return &gameLog{rdb: rdb, last: map[int64]map[string]json.RawMessage{}, full: map[int64]time.Time{}, trust: map[int64]bool{}, used: map[int64]string{}}
+}
+
+// written says whether ev:delivery has a Pokédex written into run's game in the 10 minutes before
+// at that no torn report was taken for yet: the trust a restart between the import and its report
+// lost. ev:delivery is quiet: its last 50 events reach back far enough.
+func (g *gameLog) written(ctx context.Context, at time.Time, run int64) bool {
+	es, err := events.Before(ctx, g.rdb, evDelivery, "", 50)
+	if err != nil {
+		slog.Warn("ev:delivery not read for a torn report", "run", run, "err", err)
+		return false
+	}
+	for _, e := range es {
+		var d struct{ What string }
+		if e.Run != run || e.Kind != "delivered" || at.Sub(e.At) > 10*time.Minute || json.Unmarshal(e.Data, &d) != nil || d.What != "vet_dex" {
+			continue
+		}
+		taken := g.used[run] == e.ID || g.used[run] == "trusted" // the live trust took this write's report
+		g.used[run] = e.ID
+		return !taken
+	}
+	return false
 }
 
 // fields is a snapshot as its top-level JSON fields, the battle on screen left out: it changes
@@ -82,9 +104,12 @@ func (g *gameLog) report(ctx context.Context, at time.Time, r runs.Run, snap gen
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if gen3.Torn(evs) {
-		if !g.trust[r.ID] {
+		if !g.trust[r.ID] && !g.written(ctx, at, r.ID) {
 			slog.Warn("report dropped as a torn read", "run", r.ID, "events", len(evs))
 			return nil
+		}
+		if g.trust[r.ID] {
+			g.used[r.ID] = "trusted"
 		}
 		delete(g.trust, r.ID)
 	}
@@ -129,7 +154,7 @@ func (g *gameLog) imported(ctx context.Context, at time.Time, pib, run int64) er
 	if _, err := events.Append(ctx, g.rdb, evGame, events.Event{At: at, Kind: "dex_import", Pib: pib, Run: run}); err != nil {
 		return err
 	}
-	g.trust[run] = true // ponytail: in memory, as the readers' flag: a restart right then drops the import's report
+	g.trust[run] = true // a restart loses it: then the write's ev:delivery outcome stands in (written)
 	return nil
 }
 
@@ -244,8 +269,7 @@ func withWorld(r *events.Reader, apply func(ctx context.Context, tx pgx.Tx, e ev
 
 // projections are ev:game's and ev:world's readers, one per module, each at its own offset. dx.Firsts
 // is set here: a Pib's first report takes its times from its own seen and catch events.
-func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, vs *veterans.Service,
-	runOf func(context.Context, int64) (runs.Run, error), fx effects) []events.Reader {
+func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, vs *veterans.Service, fx effects) []events.Reader {
 	reader := func(name string, apply func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error) events.Reader {
 		ss := newSnaps(rdb)
 		return events.Reader{Name: name, Topics: []string{evGame},
@@ -262,10 +286,13 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 			Moved: func() { ss.last = map[int64]map[string]json.RawMessage{} }}
 	}
 	fr := reader("feed", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
-		if e.Kind == "reset" {
+		switch e.Kind {
+		case "reset":
 			return f.Clear(ctx, tx, e.At, e.Run)
+		case "report":
+			return f.Apply(ctx, tx, e.At, e.Run, snap, d.Events)
 		}
-		return f.Apply(ctx, tx, e.At, e.Run, snap, d.Events)
+		return nil
 	})
 	fr.Reset = feed.Reset
 	tr := reader("turf", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
@@ -350,8 +377,18 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		return dx.Apply(ctx, tx, e.At, e.Run, snap, took)
 	})
 	dr.Reset = dex.Reset
-	vr := reader("veterans", vetApply(vs, runOf, fx))
+	// veterans: ev:game's reports (progress, milestones) and game clears (the Hall of Fame), ev:player's
+	// withdrawals, ev:delivery's Pokémon and Pokédexes written.
+	vr := reader("veterans", vetApply(vs, fx))
 	vr.Reset = veterans.Reset
+	vr.Topics = []string{evGame, evPlayer, evDelivery}
+	reports := vr.Apply
+	vr.Apply = func(ctx context.Context, tx pgx.Tx, topic string, e events.Event) error {
+		if topic == evGame && e.Kind == "report" {
+			return reports(ctx, tx, topic, e)
+		}
+		return veterans.Apply(ctx, tx, e)
+	}
 	wr := events.Reader{Name: "watch", Reset: watch.Reset} // ev:world only
 	withWorld(&wr, func(ctx context.Context, tx pgx.Tx, e events.Event, d worldData) error {
 		if e.Kind != "spy" {

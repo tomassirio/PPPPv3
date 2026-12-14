@@ -78,7 +78,7 @@ namespace and the CI secrets (`config/github/PPPPv3.yaml`). Public URL: Cloudfla
 Rebuild projections from the events (one transaction, safe with the brain up) in a Job of its own,
 never exec'd in the brain (it would take the brain's CPU): `kubectl --context turing -n ppppv3 create
 job --from=cronjob/ppppv3-replay replay-$(date +%s)` replays `all`; then `kubectl … logs job/replay-…`.
-Other readers (`feed|turf|score|dex|veterans|watch`) or `--dry-run` (rolls back): add `--dry-run=client
+Other readers (`pibs|runs|feed|turf|score|dex|veterans|watch|report|mentor`) or `--dry-run` (rolls back): add `--dry-run=client
 -o json | jq '.spec.template.spec.containers[0].args=["replay","turf","--dry-run"]' | kubectl … create -f -`.
 The `ppppv3-archive` CronJob moves events older than `PPPP_EVENTS_KEEP` to `<data>/events` daily.
 

@@ -114,6 +114,9 @@ type Reader struct {
 	After func(ctx context.Context, topic string, e Event)
 	// Archive, if set, is the archive's folder (Archive): events trimmed from Redis are read there.
 	Archive string
+	// Skip, if set, says the reader has nothing to do with e (another kind on a busy topic): no
+	// transaction for it; the offset moves past it with the next event applied, or once per batch.
+	Skip func(topic string, e Event) bool
 }
 
 const (
@@ -202,7 +205,14 @@ func (r Reader) Step(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) (
 		return 0, err
 	}
 	n := 0
+	skipped := map[string]string{} // by topic: the last skipped event past the offset
 	for _, it := range items {
+		if r.Skip != nil && r.Skip(it.topic, it.Event) {
+			skipped[it.topic] = it.ID
+			n++
+			continue
+		}
+		delete(skipped, it.topic) // this one's offset covers them
 		moved, applied, err := r.one(ctx, db, offs, it)
 		if err != nil {
 			return n, err
@@ -218,6 +228,35 @@ func (r Reader) Step(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) (
 		}
 		offs[it.topic] = it.ID
 		n++
+	}
+	if len(skipped) == 0 {
+		return n, nil
+	}
+	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		now, err := r.read(ctx, tx, true)
+		if err != nil {
+			return err
+		}
+		for t, id := range offs {
+			if now[t] != id {
+				return errMoved
+			}
+		}
+		for t, id := range skipped {
+			if _, err := tx.Exec(ctx, "UPDATE event_offsets SET id = $3 WHERE reader = $1 AND topic = $2", r.Name, t, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, errMoved) {
+		if r.Moved != nil {
+			r.Moved()
+		}
+		return n, nil
+	}
+	if err != nil {
+		return n, fmt.Errorf("%s: offsets: %w", r.Name, err)
 	}
 	return n, nil
 }
@@ -349,6 +388,10 @@ func (r Reader) Replay(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client,
 			break
 		}
 		for _, it := range items {
+			if r.Skip != nil && r.Skip(it.topic, it.Event) {
+				offs[it.topic] = it.ID
+				continue
+			}
 			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return r.Apply(ctx, tx, it.topic, it.Event) }); err != nil {
 				if ctx.Err() != nil {
 					return ctx.Err()
@@ -420,4 +463,26 @@ func Restore(ctx context.Context, tx pgx.Tx, table, keep string) error {
 	}
 	_, err = tx.Exec(ctx, "SELECT setval($1, coalesce((SELECT max(id) FROM "+t+"), 0) + 1, false)", *seq)
 	return err
+}
+
+// Data is v as an event's data.
+func Data(v any) json.RawMessage {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(fmt.Sprintf("events: data: %v", err)) // a type of ours that does not marshal: a bug
+	}
+	return b
+}
+
+// Do is how a module writes what it owns: e (At now when zero) through log, which appends it to its
+// topic and returns once the module's reader applied it; with log nil (tests, tools), apply runs at
+// once in a transaction of its own, as the reader would.
+func Do(ctx context.Context, db *pgxpool.Pool, log func(context.Context, Event) error, apply func(context.Context, pgx.Tx, Event) error, e Event) error {
+	if e.At.IsZero() {
+		e.At = time.Now()
+	}
+	if log != nil {
+		return log(ctx, e)
+	}
+	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return apply(ctx, tx, e) })
 }

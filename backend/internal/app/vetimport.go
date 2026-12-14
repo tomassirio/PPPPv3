@@ -95,7 +95,7 @@ func readVeterans(source string, r io.Reader) (cs []veterans.Collection, skipped
 		if err != nil {
 			return nil, skipped, fmt.Errorf("import veterans: %w", err)
 		}
-		if h.Typeflag != tar.TypeReg || !strings.HasSuffix(h.Name, ".sav") {
+		if h.Typeflag != tar.TypeReg || !strings.HasSuffix(h.Name, ".sav") || strings.HasPrefix(path.Base(h.Name), "._") { // macOS tar's AppleDouble files
 			continue
 		}
 		name := strings.TrimPrefix(path.Clean(h.Name), "./")

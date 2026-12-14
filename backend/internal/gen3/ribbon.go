@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
-	"image"
-	"image/color"
 )
 
 // The veterans' ribbons (docs/superpowers/specs/2026-12-14-veterans-design.md): the two event
@@ -21,9 +19,8 @@ import (
 // print their pair from our table, every other ribbon goes back where it went (the hook redoes what
 // the two instructions and the literal did). Earth and World share one icon (RIBBONGFX_GIFT_3, R/S
 // icon 11), Earth in palette 1, World in palette 2, and nothing else uses it: the icon blobs are
-// copied to free space with that icon redrawn. The badge's numeral is drawn in two colour indices,
-// 11 for "I" and 15 for "II": 11 is black in palette 2 and 15 in palette 1, the face's own black,
-// so one drawing shows I on Earth and II on World. The games mirror the small icons (and R/S the
+// copied to free space with that icon redrawn. The badge's numeral is drawn in indices that are black,
+// the medal's own colour, in the other ribbon's palette: one drawing shows I on Earth and II on World. The games mirror the small icons (and R/S the
 // big ones) from their left half, so the badge is left-right symmetric: roman numerals.
 //
 // Addresses from pret's .sym files (pokeemerald.sym, pokeruby_rev2.sym, pokesapphire_rev2.sym) and
@@ -115,63 +112,67 @@ var ribbonLines = [4]string{
 	"PPPPv2 RIBBON", "PPPPv2's JOHTO veteran.",
 }
 
-// ribbonBadgeSmall and ribbonBadgeBig are the badge, drawn for us: palette indices '.' 0 (clear),
-// 'k' 1 outline, 'y' 5, 'o' 6, 'd' 7 the gold rim, 'r' 8 and 'R' 9 the ribbon (red on Earth's
-// palette, blue on World's), '#' 12 the black face, '1' 11 the I, '2' 15 the II.
+// ribbonBadgeSmall and ribbonBadgeBig are the badge, drawn for us: a rosette (pleated ribbon around a
+// gold ring, a black medal, two notched tails). Inks are the icon palettes' indices, shared by Earth's
+// and World's palettes except the numeral's: '.' 0 clear, 'k' 1 outline, 'l' 3 highlight, 'y' 5,
+// 'o' 6, 'd' 7 the gold ring lit to shaded, 'R' 9 and 'r' 8 the ribbon, light and shade (red on
+// Earth's palette, blue on World's), '#' 12 the medal (black on both). The numeral: 'A' 11 and 'a' 10
+// draw the I (violet on Earth's, black on World's), 'B' 15 and 'b' 14 the II (black on Earth's, blue
+// on World's), so one drawing shows I on Earth and II on World.
 var (
 	ribbonBadgeSmall = []string{
 		".....kkkkkk.....",
-		"...kkyyyyyykk...",
-		"..kyyd####dyyk..",
-		"..kyd######dyk..",
-		".kyd#221122#dyk.",
-		".kyd#221122#dyk.",
-		".kod#221122#dok.",
-		".kod#221122#dok.",
-		"..kod######dok..",
-		"..kkood##dookk..",
-		"..kRkkooookkRk..",
-		".kRrk.kkkk.krRk.",
+		"...kkRrRRrRkk...",
+		"..kRrRrRRrRrRk..",
+		".kRrkyyyyyykrRk.",
+		".kRky######ykRk.",
+		"kRky#B#AA#B#ykRk",
+		"krRy#B#AA#B#yRrk",
+		"kRky#B#AA#B#ykRk",
+		"krky#B#AA#B#ykrk",
+		".kRko######okRk.",
+		".krRkooooookRrk.",
+		"..kRrkkkkkkrRk..",
+		"..kRrk....krRk..",
 		".kRrk......krRk.",
-		"kRrk........krRk",
-		"kRrk........krRk",
-		"kkk..........kkk",
+		".kRrk......krRk.",
+		".kk.k......k.kk.",
 	}
 	ribbonBadgeBig = []string{
-		".............kkkkkk.............",
-		"...........kkyyyyyykk...........",
-		".........kkyyyyyyyyyykk.........",
-		"........kyyyyyddddyyyyyk........",
-		".......kyyyddd####dddyyyk.......",
-		"......kyyydd########ddyyyk......",
-		"......kyyd############dyyk......",
-		".....kyydd222#1111#222ddyyk.....",
-		".....kyyd#222#1111#222#dyyk.....",
-		"....kyyyd#222#1111#222#dyyyk....",
-		"....kyyd##222#1111#222##dyyk....",
-		"....kyyd##222#1111#222##dyyk....",
-		"....kood##222#1111#222##dook....",
-		"....kood##222#1111#222##dook....",
-		"....koood#222#1111#222#doook....",
-		".....kood#222#1111#222#dook.....",
-		".....koodd222#1111#222ddook.....",
-		"......kood############dook......",
-		"......kooodd########ddoook......",
-		".......koooddd####dddoook.......",
-		".......kkoooooddddoooookk.......",
-		"......kRRkkooooooooookkRRk......",
-		"......kRRrrkkooooookkrrRRk......",
-		".....kRRrrrk.kkkkkk.krrrRRk.....",
-		".....kRRrrrk........krrrRRk.....",
-		"....kRRrrrk..........krrrRRk....",
-		"....kRRrrrk..........krrrRRk....",
+		"...............kk...............",
+		"...........kkkkrrkkkk...........",
+		"..........krllrrrrllrk..........",
+		"........kkrrRRrrrrRRrrkk........",
+		".......kllrrrRrrrrRrrrllk.......",
+		"......krrRRrkkkkkkkkrRRrrk......",
+		"......krrrRkyyyyyyyykRrrrk......",
+		".....kllrrkyyyy##yyyykrrllk.....",
+		"....klRRRkyyy######yyykRRRlk....",
+		"....krrrRkyy########yykRrrrk....",
+		"....krrrkyy#BbAAAAbB#yykrrrk....",
+		"....klRRkyy#Bb#AA#bB#yykRRlk....",
+		"...klRRRky##Bb#AA#bB##ykRRRlk...",
+		"...kkrrrky##Bb#AA#bB##ykrrrkk...",
+		"....krrrkyy#Bb#AA#bB#yykrrrk....",
+		"....kRRRkyy#BbaAAabB#yykRRRk....",
+		"....kRRrrkoo########ookrrRRk....",
+		"....krrrrkooo######oookrrrrk....",
+		".....kkrRRkooddddddookRRrkk.....",
+		"......kRRrrkkddddddkkrrRRk......",
+		"......kRrrrRRkkkkkkRRrrrRk......",
+		".......kkrRRrrRRRRrrRRrkk.......",
+		".......kRkkRrrRRRRrrRkkRk.......",
+		"......kRRrkRrkRRRRkrRkrRRk......",
+		"......kRRrrkk.kkkk.kkrrRRk......",
+		".....kRRrrk....kk....krrRRk.....",
+		".....kRRrrk..........krrRRk.....",
+		"....kRRrrk............krrRRk....",
+		"....kRRrrk............krrRRk....",
 		"...kRRrrrk............krrrRRk...",
-		"...kRRrrrk............krrrRRk...",
-		"..kRRrrrk..............krrrRRk..",
-		"..kRk.krk..............krk.kRk..",
-		"..kk...kk..............kk...kk..",
+		"...kRk.krk............krk.kRk...",
+		"...kk...kk............kk...kk...",
 	}
-	ribbonInk = map[byte]byte{'.': 0, 'k': 1, 'y': 5, 'o': 6, 'd': 7, 'r': 8, 'R': 9, '1': 11, '#': 12, '2': 15}
+	ribbonInk = map[byte]byte{'.': 0, 'k': 1, 'l': 3, 'y': 5, 'o': 6, 'd': 7, 'r': 8, 'R': 9, 'a': 10, 'A': 11, '#': 12, 'b': 14, 'B': 15}
 )
 
 // ribbonIcon is where Earth and World's icon sits in the icon sheets, and the sheets' sizes.
@@ -357,26 +358,4 @@ func ribbonText(s string) []byte {
 		}
 	}
 	return append(out, 0xFF)
-}
-
-// RibbonBadge is the PPPPv1 (v1) or PPPPv2 (v2) Ribbon's big badge as the site shows it, 32x32, in
-// our own colours (the game paints it with its palettes): v1 a red ribbon and I, v2 a blue one and II.
-func RibbonBadge(v2 bool) *image.Paletted {
-	ribbon, shade := color.RGBA{0xE0, 0x48, 0x48, 0xFF}, color.RGBA{0xA8, 0x28, 0x28, 0xFF}
-	face, light := color.RGBA{0x28, 0x28, 0x30, 0xFF}, color.RGBA{0xF8, 0xF8, 0xF0, 0xFF}
-	one, two := light, face // the numeral's strokes: I on v1, II on v2 (see ribbonBadgeSmall)
-	if v2 {
-		ribbon, shade = color.RGBA{0x48, 0x90, 0xF8, 0xFF}, color.RGBA{0x28, 0x58, 0xB8, 0xFF}
-		one, two = face, light
-	}
-	pal := color.Palette{color.Transparent, color.RGBA{0x18, 0x18, 0x18, 0xFF}, color.RGBA{0xF8, 0xD8, 0x70, 0xFF},
-		color.RGBA{0xD8, 0xA0, 0x38, 0xFF}, color.RGBA{0xA8, 0x70, 0x20, 0xFF}, ribbon, shade, one, face, two}
-	at := map[byte]uint8{'.': 0, 'k': 1, 'y': 2, 'o': 3, 'd': 4, 'r': 5, 'R': 6, '1': 7, '#': 8, '2': 9}
-	img := image.NewPaletted(image.Rect(0, 0, 32, 32), pal)
-	for y, row := range ribbonBadgeBig {
-		for x := range len(row) {
-			img.SetColorIndex(x, y, at[row[x]])
-		}
-	}
-	return img
 }

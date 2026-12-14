@@ -1,15 +1,11 @@
 package veterans
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"image/png"
 	"log/slog"
 	"net/http"
-	"sync"
 
-	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 )
 
@@ -82,27 +78,4 @@ func (h Handlers) Who(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.JSON(w, http.StatusOK, map[string]bool{"v1": v1, "v2": v2})
-}
-
-// ribbons is each ribbon's badge as a PNG, drawn once.
-var ribbons = sync.OnceValue(func() map[string][]byte {
-	out := map[string][]byte{}
-	for file, v2 := range map[string]bool{"v1.png": false, "v2.png": true} {
-		var b bytes.Buffer
-		png.Encode(&b, gen3.RibbonBadge(v2))
-		out[file] = b.Bytes()
-	}
-	return out
-})
-
-// Ribbon serves …/ribbon/{file}: v1.png or v2.png, the ribbon's badge.
-func (h Handlers) Ribbon(w http.ResponseWriter, r *http.Request) {
-	b, ok := ribbons()[r.PathValue("file")]
-	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Write(b)
 }

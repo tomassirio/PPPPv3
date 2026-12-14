@@ -155,19 +155,19 @@ func TestRibbonPatch(t *testing.T) {
 			}
 			press(KeyA, 180) // its ribbons
 			shot(t, k, rev+"-ribbon-list")
-			if n1, n2 := count(one), count(two); n1 != 8 || n2 != 16 {
-				t.Fatalf("ribbon list: %d pixels of the I, %d of the II; want 8 and 16", n1, n2)
+			if n1, n2 := count(one), count(two); n1 != 8 || n2 != 8 { // the small badge's I and II: 8 pixels each
+				t.Fatalf("ribbon list: %d pixels of the I, %d of the II; want 8 and 8", n1, n2)
 			}
 			count0 := text()
 			press(KeyA, 90) // the first gift ribbon: Earth
 			shot(t, k, rev+"-ribbon-earth")
-			if n1, n2 := count(one), count(two); n1 != 40 || n2 != 16 { // the big badge covers its small one
+			if n1, n2 := count(one), count(two); n1 != 14 || n2 != 8 { // the big I's 14 lit pixels (over its small one), World's small II
 				t.Fatalf("Earth opened: %d pixels of the I, %d of the II", n1, n2)
 			}
 			earth := text()
 			press(KeyRight, 90) // World
 			shot(t, k, rev+"-ribbon-world")
-			if n1, n2 := count(one), count(two); n1 != 8 || n2 != 60 {
+			if n1, n2 := count(one), count(two); n1 != 8 || n2 != 12 { // the big II's 12 (over its small one), Earth's small I
 				t.Fatalf("World opened: %d pixels of the I, %d of the II", n1, n2)
 			}
 			world := text()

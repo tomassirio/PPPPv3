@@ -9,10 +9,11 @@ import (
 )
 
 // Reset puts turf's tables back to before its first event (a replay): ev:game's ledger and Pibs,
-// ev:world's ticks and what they decided, and the handicaps. Invasion points are not ev:game's:
+// ev:world's ticks and what they decided, the handicaps and presence. Invasion points are not ev:game's:
 // they stay.
 func Reset(ctx context.Context, tx pgx.Tx) error {
-	for _, q := range []string{"DELETE FROM zone_days", "DELETE FROM weeks", "DELETE FROM seasons"} { // before their ticks
+	for _, q := range []string{"DELETE FROM zone_days", "DELETE FROM weeks", "DELETE FROM seasons", // before their ticks
+		"DELETE FROM turf_presence"} { // new with the events: nothing before the first
 		if _, err := tx.Exec(ctx, q); err != nil {
 			return err
 		}

@@ -166,7 +166,7 @@ func TestReplayIsDeterministic(t *testing.T) {
 	}
 	w := gameWorld{db: db, rdb: rdb, rs: rs, ps: ps, cs: cs, tables: []string{"game_events", "progress", "turf_points", "turf_pibs",
 		"scores", "trainer_points", "achievements", "achievement_checks", "records", "dex_owners", "vet_progress", "vet_milestones",
-		"ticks", "zone_days", "turf_handicaps", "spy_targets"}}
+		"ticks", "zone_days", "turf_handicaps", "spy_targets", "turf_presence"}}
 	start := func(email string, side runs.Side, g carts.Game) runs.Run {
 		p, err := ps.Ensure(ctx, email, strings.TrimSuffix(email, "@x.io"))
 		if err != nil {
@@ -206,8 +206,35 @@ func TestReplayIsDeterministic(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Live: the readers take every event, each time some came.
+	lr := w.readers()
+	step := func() {
+		t.Helper()
+		for _, r := range lr {
+			for {
+				n, err := r.Step(ctx, db, rdb)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if n == 0 {
+					break
+				}
+			}
+		}
+	}
 	report(t0, w.a, a, ev("seen", map[string]any{"dex": 252}))
 	report(t0.Add(5*time.Second), w.b, b, ev("seen", map[string]any{"dex": 258}))
+	// A torn read (80 berries and 2 trainers at once): no reader ever sees it. Then a paused game's
+	// heartbeat (nothing changed): not appended either.
+	var torn []gen3.Event
+	for i := range 80 {
+		torn = append(torn, ev("berry", map[string]any{"tree": i}))
+	}
+	report(t0.Add(6*time.Second), w.b, b, append(torn, ev("trainer", map[string]any{"trainer": 90}), ev("trainer", map[string]any{"trainer": 91}))...)
+	report(t0.Add(36*time.Second), w.b, b)
+	if n, err := rdb.XLen(ctx, evGame).Result(); err != nil || n != 2 {
+		t.Fatalf("ev:game holds %d events after a torn read and a heartbeat, want 2 (%v)", n, err)
+	}
 	for i := 1; i <= 7; i++ { // a plays: presence, a trainer, a badge
 		a.PlaySeconds = uint8(i)
 		var es []gen3.Event
@@ -219,6 +246,10 @@ func TestReplayIsDeterministic(t *testing.T) {
 			es = append(es, ev("badge", map[string]any{"badge": 1}))
 		}
 		report(t0.Add(time.Duration(i)*50*time.Second), w.a, a, es...)
+		if i == 3 { // the brain restarts mid-run: fresh readers, a's accrued presence kept (turf_presence)
+			step()
+			lr = w.readers()
+		}
 	}
 	// b catches Zigzagoon first (a server first), then a does.
 	b.Seen, b.Owned, b.Held, b.DexOwned = dexSet(1, 258, 263), dexSet(1, 258, 263), dexSet(258, 263), 3
@@ -239,27 +270,15 @@ func TestReplayIsDeterministic(t *testing.T) {
 		jump = append(jump, n)
 	}
 	a.Seen = dexSet(jump...)
-	report(t0.Add(12*time.Minute), w.a, a)
+	var seen []gen3.Event // as the game reader diffs it: torn-looking, kept for the import before it
+	for n := uint16(1); n <= 15; n++ {
+		seen = append(seen, ev("seen", map[string]any{"dex": n}))
+	}
+	report(t0.Add(12*time.Minute), w.a, a, seen...)
 	// b enters the Hall of Fame with a 21 streak: two veterans' milestones.
 	b.GameClear, b.Tower = true, [2]uint16{21, 0}
 	report(t0.Add(13*time.Minute), w.b, b)
 
-	// Live: the readers take every event, each time some came.
-	lr := w.readers()
-	step := func() {
-		t.Helper()
-		for _, r := range lr {
-			for {
-				n, err := r.Step(ctx, db, rdb)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if n == 0 {
-					break
-				}
-			}
-		}
-	}
 	step()
 
 	// ev:world: the clock's tick at 00:00 UTC (21:00 Buenos Aires), then, once turf applied it, the

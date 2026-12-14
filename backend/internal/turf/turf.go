@@ -4,6 +4,7 @@ package turf
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math/bits"
@@ -47,20 +48,13 @@ type Service struct {
 	// Dark says whether a Pib went dark (ground.Marks.Dark): the team's feed hides their zones. Nil: nobody.
 	Dark func(ctx context.Context, pib int64) bool
 
-	mu       sync.Mutex
-	looks    map[string]string   // OnLooks' last map
-	presence map[int64]*presence // by run
-	unknown  sync.Map            // maps with no zone, already logged
-}
-
-// presence is a run's active time not paid yet. ponytail: in memory, a restart loses under 5 minutes.
-type presence struct {
-	last time.Time
-	secs float64
+	mu      sync.Mutex
+	looks   map[string]string // OnLooks' last map
+	unknown sync.Map          // maps with no zone, already logged
 }
 
 func New(db *pgxpool.Pool, r *runs.Service, p *pibs.Service) *Service {
-	return &Service{db: db, runs: r, pibs: p, Now: time.Now, ZoneOf: gen3.ZoneOf, presence: map[int64]*presence{}}
+	return &Service{db: db, runs: r, pibs: p, Now: time.Now, ZoneOf: gen3.ZoneOf}
 }
 
 type pay struct {
@@ -95,17 +89,9 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 			slog.Warn("map has no zone", "game", game, "group", snap.MapGroup, "num", snap.MapNum)
 		}
 	}
-	// ponytail: a real report holds a few trainers and catches; more is a torn memory read. Drop it whole.
-	const tornAt = 10
-	trainers := 0
-	for _, e := range events {
-		if e.Kind == "trainer" {
-			trainers++
-		}
-		if trainers > tornAt || (e.Kind == "catch_any" && num(e.Data["n"]) > tornAt) {
-			slog.Warn("report dropped as a torn read", "run", runID, "events", len(events))
-			return nil, nil
-		}
+	if gen3.Torn(events) { // ev:game has none (app's recorder drops them) but a Pokédex import's
+		slog.Warn("report dropped as a torn read", "run", runID, "events", len(events))
+		return nil, nil
 	}
 	// ponytail: a Pib's side, run and strength here move only at their next accepted report, so a
 	// switch shows up in team strength up to 30 s late (longer if they stop playing); write it from
@@ -142,7 +128,11 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 		}
 		pays = append(pays, p)
 	}
-	if s.present(runID, now, active) && known {
+	paid, err := present(ctx, tx, runID, now, active)
+	if err != nil {
+		return nil, fmt.Errorf("earn: %w", err)
+	}
+	if paid && known {
 		pays = append(pays, pay{source: "presence", zone: here, base: 0.5 * float64(snap.TopLevel) / 25, side: r.Side})
 	}
 	if len(pays) == 0 {
@@ -242,25 +232,26 @@ func (s *Service) AwardInvasion(ctx context.Context, winnerPib int64, game gen3.
 	return Earning{Pib: r.PibID, Zone: zoneID, ZoneName: z.Name, Points: pts}, nil
 }
 
-// present adds a report's active time to its run and says whether that completed 5 active minutes.
-// One report adds at most a minute, so a console that was away does not pay for the gap.
-func (s *Service) present(run int64, now time.Time, active bool) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	p := s.presence[run]
-	if p == nil {
-		p = &presence{}
-		s.presence[run] = p
+// present adds a report's active time to its run (turf_presence, in tx) and says whether that
+// completed 5 active minutes. One report adds at most a minute, so a console that was away (or
+// paused: ev:game has no report while nothing changes) does not pay for the gap.
+func present(ctx context.Context, tx pgx.Tx, run int64, now time.Time, active bool) (bool, error) {
+	var last time.Time
+	var secs float64
+	err := tx.QueryRow(ctx, "SELECT last, secs FROM turf_presence WHERE run_id = $1", run).Scan(&last, &secs)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, err
 	}
-	if active && !p.last.IsZero() {
-		p.secs += max(min(now.Sub(p.last), presenceGap), 0).Seconds()
+	if active && !last.IsZero() {
+		secs += max(min(now.Sub(last), presenceGap), 0).Seconds()
 	}
-	p.last = now
-	if p.secs < presenceEvery.Seconds() {
-		return false
+	paid := secs >= presenceEvery.Seconds()
+	if paid {
+		secs -= presenceEvery.Seconds()
 	}
-	p.secs -= presenceEvery.Seconds()
-	return true
+	_, err = tx.Exec(ctx, `INSERT INTO turf_presence (run_id, last, secs) VALUES ($1, $2, $3)
+		ON CONFLICT (run_id) DO UPDATE SET last = EXCLUDED.last, secs = EXCLUDED.secs`, run, now, secs)
+	return paid, err
 }
 
 // Today is the base points the Pib used of the day's cap.

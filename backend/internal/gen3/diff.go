@@ -142,3 +142,33 @@ func (e Event) Tile() (group, num int8, x, y int16, ok bool) {
 	}
 	return int8(v[0]), int8(v[1]), int16(v[2]), int16(v[3]), true
 }
+
+// tornAt: more of one event kind in one report (or more catches at once) is a torn memory read.
+const tornAt = 10
+
+// Torn says whether a report's events look like a torn memory read: too many of one kind. The one
+// rule: the brain's recorder drops such reports before ev:game (but a Pokédex written into the game
+// on purpose), and score and turf apply it again to what they are handed outside ev:game.
+func Torn(events []Event) bool {
+	n := map[string]int{}
+	for _, e := range events {
+		if n[e.Kind]++; n[e.Kind] > tornAt {
+			return true
+		}
+		if e.Kind == "catch_any" {
+			var c float64 // as Diff wrote it, or as JSON brought it back
+			switch v := e.Data["n"].(type) {
+			case uint32:
+				c = float64(v)
+			case int:
+				c = float64(v)
+			case float64:
+				c = v
+			}
+			if c > tornAt {
+				return true
+			}
+		}
+	}
+	return false
+}

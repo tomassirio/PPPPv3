@@ -25,7 +25,6 @@ const (
 	dailyCatches = 20  // repeat catches paid a day
 	dailyBerries = 20  // plants and picks paid a day, together
 	frontierCap  = 280 // Emerald's Tower and Frontier together: what R/S's Tower pays, 2 × (10 + 30 + 100)
-	tornAt       = 10  // more of one event kind in one report is a torn memory read (turf's rule)
 )
 
 type Service struct {
@@ -107,17 +106,6 @@ func (s *Service) tiersNow(ctx context.Context) *Tiers {
 // Tiers is every species' tier as the Score counts it (the Pokédex shows them).
 func (s *Service) Tiers(ctx context.Context) Tiers { return *s.tiersNow(ctx) }
 
-// torn says whether a report looks like a torn memory read: too many of one kind of event.
-func torn(events []gen3.Event) bool {
-	n := map[string]int{}
-	for _, e := range events {
-		if n[e.Kind]++; n[e.Kind] > tornAt || e.Kind == "catch_any" && num(e.Data["n"]) > tornAt {
-			return true
-		}
-	}
-	return false
-}
-
 type dot struct {
 	Dex   uint16 `json:"dex"`
 	Level uint8  `json:"level"`
@@ -145,7 +133,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 	if err != nil {
 		return fmt.Errorf("score: %w", err)
 	}
-	if torn(events) {
+	if gen3.Torn(events) {
 		if imported == nil || !imported() {
 			slog.Warn("score: report dropped as a torn read", "run", runID, "events", len(events))
 			return nil

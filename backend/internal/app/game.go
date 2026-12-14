@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"maps"
 	"sync"
 	"time"
@@ -41,14 +42,15 @@ type gameReport struct {
 
 // gameLog writes ev:game: the recorder's reports and the play page's power cycles.
 type gameLog struct {
-	rdb  *redis.Client
-	mu   sync.Mutex
-	last map[int64]map[string]json.RawMessage // by run: the snapshot as last appended
-	full map[int64]time.Time                  // by run: when its last full one was
+	rdb   *redis.Client
+	mu    sync.Mutex
+	last  map[int64]map[string]json.RawMessage // by run: the snapshot as last appended
+	full  map[int64]time.Time                  // by run: when its last full one was
+	trust map[int64]bool                       // by run: a Pokédex import's report may look torn (dex_import)
 }
 
 func newGameLog(rdb *redis.Client) *gameLog {
-	return &gameLog{rdb: rdb, last: map[int64]map[string]json.RawMessage{}, full: map[int64]time.Time{}}
+	return &gameLog{rdb: rdb, last: map[int64]map[string]json.RawMessage{}, full: map[int64]time.Time{}, trust: map[int64]bool{}}
 }
 
 // fields is a snapshot as its top-level JSON fields, the battle on screen left out: it changes
@@ -67,7 +69,11 @@ func fields(s gen3.Snapshot) (map[string]json.RawMessage, error) {
 }
 
 // report appends a report of run r at at: whole on the run's first since the brain started, after
-// a power cycle or fullEvery after its last whole one; otherwise only what changed.
+// a power cycle or fullEvery after its last whole one; otherwise only what changed. Two are never
+// appended, for every reader alike: one whose events look torn (gen3.Torn; unless a Pokédex import
+// of the run came before it: the first one after that is taken whole, as dex and score do), and one
+// where nothing changed and nothing happened (a paused game's heartbeat; turf presence only counts
+// the time between reports, at most a minute each, so a pause earns none).
 func (g *gameLog) report(ctx context.Context, at time.Time, r runs.Run, snap gen3.Snapshot, evs []gen3.Event, active bool) error {
 	f, err := fields(snap)
 	if err != nil {
@@ -75,18 +81,30 @@ func (g *gameLog) report(ctx context.Context, at time.Time, r runs.Run, snap gen
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if gen3.Torn(evs) {
+		if !g.trust[r.ID] {
+			slog.Warn("report dropped as a torn read", "run", r.ID, "events", len(evs))
+			return nil
+		}
+		delete(g.trust, r.ID)
+	}
 	d := gameReport{Snap: f, Events: evs, Active: active}
 	prev, ok := g.last[r.ID]
-	if !ok || at.Sub(g.full[r.ID]) >= fullEvery {
-		d.Full = true
-	} else {
-		d.Snap = map[string]json.RawMessage{}
+	if ok {
+		changed := map[string]json.RawMessage{}
 		for k, v := range f {
 			if !bytes.Equal(prev[k], v) {
-				d.Snap[k] = v
+				changed[k] = v
 			}
 		}
+		if len(changed) == 0 && len(evs) == 0 {
+			return nil
+		}
+		if at.Sub(g.full[r.ID]) < fullEvery {
+			d.Snap = changed
+		}
 	}
+	d.Full = !ok || at.Sub(g.full[r.ID]) >= fullEvery
 	data, err := json.Marshal(d)
 	if err != nil {
 		return err
@@ -106,8 +124,13 @@ func (g *gameLog) report(ctx context.Context, at time.Time, r runs.Run, snap gen
 // that shows it would look torn, and dex and score take it whole. Before the write: the report after
 // it may come at once.
 func (g *gameLog) imported(ctx context.Context, at time.Time, pib, run int64) error {
-	_, err := events.Append(ctx, g.rdb, evGame, events.Event{At: at, Kind: "dex_import", Pib: pib, Run: run})
-	return err
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if _, err := events.Append(ctx, g.rdb, evGame, events.Event{At: at, Kind: "dex_import", Pib: pib, Run: run}); err != nil {
+		return err
+	}
+	g.trust[run] = true // ponytail: in memory, as the readers' flag: a restart right then drops the import's report
+	return nil
 }
 
 // reset appends a power cycle of run (the party is gone until the next report, which is whole).

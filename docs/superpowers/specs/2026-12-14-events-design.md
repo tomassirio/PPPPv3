@@ -45,7 +45,7 @@ projections: each one can be wiped and rebuilt from the events, the same way eve
   2. `ev:game`: the report path appends to `ev:game`; feed, score, dex and turf become its
      projections instead of being called by the recorder, deterministic (event time, no clock,
      firsts by stream order).
-  3. `ev:world` ticks.
+  3. `ev:world` ticks (done, 2026-12-14: see `ev:world` below).
   4. `ev:player` and `ev:delivery`.
   5. `ev:link`, `ev:social`, `ev:admin`.
   6. Prove it: wipe the projections on Docker Desktop, replay, compare.
@@ -123,11 +123,11 @@ ties by topic order.
 
 ### `pppp3 replay READER… [--dry-run]`
 
-Readers: `feed`, `turf`, `score`, `dex`, or `all`. Prints each table's rows before and after. Safe
-with the brain running. Side effects are off because the command never wires them (no toasts, bells,
-chat lines or broadcasts). Afterwards the score replay runs the tick's achievement check
-(`AchieveAll`): achievements only the tick or a good note unlock come back then (with that time)
-until `ev:world` and `ev:social` carry those.
+Readers: `feed`, `turf`, `score`, `dex`, `veterans`, `watch`, or `all`. Prints each table's rows
+before and after. Safe with the brain running. Side effects are off because the command never wires
+them (no toasts, bells, chat lines or broadcasts). The tick's achievement checks are `ev:world`
+events (phase 3): a replay makes them again where they were; achievements only a good note unlocks
+come back at the next tick's check until `ev:social` carries those.
 
 ### `ev:game`
 
@@ -172,12 +172,10 @@ Made deterministic:
 - Every `now()` and `Now()` on these paths is the event's `at`.
 - Turf's handicap was in memory, recomputed from the strength at each tick and at start. It is now
   also written to `turf_handicaps (at, magma, aqua)` by `Refresh`, and a report pays with the one in
-  force at its `at`. The table belongs to the tick (phase 3 makes it an `ev:world` event) and is not
-  reset by a replay.
-- A turf row's `tick` (the tick that counted it) is set by the tick, not the report. After a turf
-  replay, `Settle` stamps each row still without one with the first tick after it. ponytail: a report
-  applied after midnight's tick had run (projection lag) was counted by the next tick live; the
-  replay counts it in its own. Exact once ticks are `ev:world` events in the same merge (phase 3).
+  force at its `at`. Since phase 3 the handicap is `ev:world`'s (`ticked`) and the table is reset
+  by a replay like the others.
+- A turf row's `tick` (the tick that counted it) is set by the tick, not the report: since phase 3
+  the `tick` event, in the same merge, counts every row applied before it (see `ev:world`).
 - The Pokédex's first report for a Pib took its times from feed's `game_events` (another module's
   table, and maybe not applied yet). It now takes them from the report's own `seen` and `catch`
   events, which is where a new Pib's are; anything else stays "before records" as before.
@@ -186,13 +184,67 @@ Made deterministic:
   ended since pays into the same run.
 
 Still read live from other modules through Go until their phase: runs and Pibs (side, mode, cleared
-mode: phase 4), mentors (phase 4), the achievement counts (feed's blackouts, report's streak, notes:
-phases 4-5). A replay is exact while those have not changed since; turf presence is in memory (a
+mode: phase 4), mentors (phase 4), the achievement counts (feed's blackouts, report's streak and
+season feats, notes: phases 4-5; turf's come in `ev:world`'s ticked since phase 3). A replay is exact while those have not changed since; turf presence is in memory (a
 replay from a checkpoint starts it at 0, under 5 minutes of presence per run).
 
 Not projections (yet): nuzlocke's rules write into the games and stay on the recorder's live path
 until `ev:delivery` (phase 4). Invasion turf points are `ev:link` (phase 5): a turf reset keeps those
 rows.
+
+### `ev:world` (phase 3)
+
+One writer, the brain's clock (`app/world.go`). It wakes at each tick's time (to the millisecond),
+when turf's reader has applied a tick, and every minute:
+
+```
+kind tick          at T (the tick)   data {"tick": T}
+kind ticked        at its own time   data {"tick": T, "handicap": {"magma": h, "aqua": h}, "turf": {pib: {"zones", "heaviest", "seasonTurf"}}}
+kind spy           at its own time   data {"tick": T, "spy": {"magma": pib, "aqua": pib}}   (PPPP_SPY)
+kind season_reset  (dev tools)       data {}
+```
+
+| Reader | Applies | Its tables (reset to genesis) |
+| --- | --- | --- |
+| `turf` (`ev:game` + `ev:world`) | `tick`: `ApplyTick` (decay, every uncounted row, holders, week, season close, map share, soft reset, Grand Champion); `ticked`: the handicap from its `at`; `season_reset` | `ticks`, `zone_days`, `weeks`, `seasons`, `turf_handicaps` (with ev:game's) |
+| `score` (`ev:game` + `ev:world`) | `ticked`: the tick's achievement check (`Ticked`) at its `at`, with each Pib's turf from the event | (ev:game's) |
+| `watch` (`ev:world`) | `spy`: the day's targets | `spy_targets` |
+
+Decisions (2026-12-14):
+
+- **The tick event decides.** `ApplyTick` counts every ledger row no tick has counted yet, so a
+  report appended before the tick is that tick's and one appended after is the next one's, whatever
+  its `at` (a report stamped 23:59:59.9 that waited in the recorder's queue). Live and replay merge
+  the topics the same way, so they agree. `Settle` (phase 2's recomputed clock) is gone. Daily caps
+  (turf's and the Points') still reset by the report's own `at` (`LastTick(at)`): with the tick
+  appended at its time to the millisecond, the two disagree only for reports in those milliseconds.
+- **What the clock decides goes in the event.** The handicap reads Trainer Scores (score's tables)
+  and v2's, the spy pick is random, the tick's achievement check reads turf: each is computed by the
+  clock once turf has applied the tick and carried in `ticked` and `spy`, so a replay applies the
+  same values. Season open and close, the week and the Grand Champion are pure functions of the
+  tick's time and `PPPP_SEASON_*` (set once at launch): they are not repeated in the event.
+- **Exactly once.** Before each append the clock looks back in `ev:world` (a few events a day): a
+  `tick` for T or later, or a `ticked`/`spy` for T, since the last `season_reset`, means done. A
+  brain that restarts around the tick appends nothing twice; one that was down appends every missed
+  tick in order, then one `ticked` and `spy` after the latest (as RunDue did). ponytail: a mutex in
+  the one brain; a Redis lock if two ever run.
+- **Side effects after the commit, live only.** `events.Reader.After` runs once an event's
+  transaction has committed, in `Run` only: the zones a side lost (bells), the zones' looks, the spy
+  announcement in team chat and the end of the spies' streams. A replay wires none.
+- **Dev tools** (`/admin/tick`, `/admin/season/reset`) append the same events (`season_reset`, then
+  Season 1's opening `tick`) and wait for turf's reader to apply them (`events.Wait`). The claims and
+  pack picks the reset clears are report's and still deleted directly (ev:player, phase 4).
+- **Not clock events**, nothing changes in Postgres at a time: the mentor's weekly allowance and the
+  daily report's facts and claims window are read from the gifts' and the ticks' times. Retention
+  sweeps (alerts, chat, notes) delete old rows of tables no topic feeds yet; chat and notes get theirs
+  with `ev:social` (phase 5).
+- **Genesis.** Migration `0035_events_world` copies `ticks`, `zone_days`, `weeks`, `seasons`,
+  `turf_handicaps` and `spy_targets`. ponytail: if phase 2 runs in production before phase 3, the
+  reports in between are `ev:game` events whose ticks are in the genesis copy; `ApplyTick` gives such
+  a row the genesis tick after it (still in `ticks`), not itself. Deploying 2 and 3 together leaves
+  that path unused.
+- **The handicap is no longer in memory:** `Handicaps` and invasions read the one in force from
+  `turf_handicaps`. A start no longer recomputes it; it changes at the tick only.
 
 ## Deploy notes (first rollout)
 
@@ -207,3 +259,8 @@ rows.
   It must run with no `ev:game` events yet, which holds on a first deploy (the streams are new).
 - Check after the rollout: `kubectl -n ppppv3 exec ppppv3-redis-0 -- redis-cli XLEN ev:game` grows while
   someone plays; `SELECT * FROM event_offsets` follows it.
+- Phase 3: migration `0035_events_world` copies the tick's tables at the brain's first start. At
+  that start the clock appends `ticked` and `spy` for the latest tick (no `ev:world` yet): the
+  handicap is recomputed (as every start did before), the tick's achievement check runs once more
+  (as after any tick) and a side's spy target already picked stays. Check: `redis-cli XRANGE
+  ev:world - +` shows them, and after the next tick a `tick`, `ticked` and `spy`, each once.

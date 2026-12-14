@@ -46,7 +46,7 @@ projections: each one can be wiped and rebuilt from the events, the same way eve
      projections instead of being called by the recorder, deterministic (event time, no clock,
      firsts by stream order).
   3. `ev:world` ticks (done, 2026-12-14: see `ev:world` below).
-  4. `ev:player` and `ev:delivery`.
+  4. `ev:player` and `ev:delivery` (done, 2026-12-14: see `ev:player and ev:delivery` below).
   5. `ev:link`, `ev:social`, `ev:admin`.
   6. Prove it: wipe the projections on Docker Desktop, replay, compare.
 
@@ -246,6 +246,83 @@ Decisions (2026-12-14):
 - **The handicap is no longer in memory:** `Handicaps` and invasions read the one in force from
   `turf_handicaps`. A start no longer recomputes it; it changes at the tick only.
 
+### `ev:player` and `ev:delivery` (phase 4)
+
+`ev:player`'s writer is the brain's site actions: the module's service validates (reading anything,
+live), appends the decided event and waits for its reader (`events.Wait`), so the API answers with
+the applied state. `events.Do` is that path; with no writer wired (tests, tools) it applies at once.
+`ev:delivery`'s writer is the delivery loops (`app`): what they wrote into a game and how it went.
+
+```
+ev:player   access_asked {email, name, picture}   access_approved {email}   access_denied {email}
+            joined {email, name, admin}            (the dev login, PPPP_ADMINS at start)
+            handle {handle}   sprite {sprite}   mode {mode}
+            run_started {run, cartridge, game, side}   (the first run and each Again)
+            claimed {tick, day, streak, item, qty, bonus…, rank, title, gifts: [{id, item, qty | species, level}]}
+            pack_picked {season, pack, tick, gifts}   claim_forgotten {tick}   (dev tools)
+            mentor_picked {pupil, mentorRun, pupilRun, live}   mentor_dropped {mentor}
+            mentor_gift {id, pupil, gift, item, qty, week}   withdrawn {mon}
+ev:game     cleared {mode}   game_over {reason}   (the recorder's hook: game-derived)
+ev:delivery delivered | full | failed {what, id, error}   what: gift, mentor_gift, vet_mon, vet_dex
+            asked, delivered | failed {what: tidy | catch_block, …}   (the Nuzlocke writes: no reader)
+```
+
+| Reader | Applies | Its tables (reset to genesis) |
+| --- | --- | --- |
+| `pibs` (`ev:game` + `ev:player`) | access requests, Pibs joining, handles, sprites, modes; `cleared` (a Rookie becomes Experienced), `game_over` (mode cleared) | `pibs` (handle, sprite, mode), `access_requests` |
+| `runs` (`ev:game` + `ev:player`) | `run_started`, `cleared`, `game_over` | `runs` |
+| `report` (`ev:world` + `ev:player` + `ev:delivery`) | claims, pack picks, the dev tools' forgotten claim, gifts delivered, `season_reset` (claims and picks go) | `daily_claims`, `pack_picks`, `gifts` |
+| `mentor` (`ev:player` + `ev:delivery`) | picks, drops, gifts sent, delivered or full | `mentors`, `mentor_gifts` |
+| `veterans` (`ev:game` + `ev:player` + `ev:delivery`) | as before, plus `cleared` (the Hall of Fame), withdrawals, Pokémon and Pokédexes written | adds `vet_withdrawals`, `vet_dex_imports` |
+
+Decisions (2026-12-14):
+
+- **Who owns the game clear and the game over:** `ev:game`. Both are decided from reports by the
+  recorder's live hook (the Nuzlocke rules need a live input, an invasion on, and keep state in
+  memory), and the recorder is `ev:game`'s writer: it appends `cleared` (with the Pib's mode then)
+  and `game_over` and waits for the runs reader. The runs, pibs and veterans readers apply them.
+  `veterans` no longer reads the runs table: its Hall of Fame is the report's or `cleared`.
+- **Settings that are game state:** handle, sprite, mode (events). Battle advice and email alerts
+  are UI preferences: written directly. Not events either: help requests (Redis, 15 min),
+  sign-in's picture and last seen, going dark; mutes, v2 scores and imports are `ev:admin` (phase 5).
+- **Ids other events name are reserved by the handler** (`nextval`) and carried in the event: runs
+  (ev:game names them), gifts and mentors' gifts (ev:delivery names them). Apply inserts them
+  `OVERRIDING SYSTEM VALUE`; a reset never moves their sequences back (`Restore(…, "false")`), so a
+  replay with the brain up cannot hand an id out twice.
+- **Pibs and runs are never deleted** (every table points at them; alerts cascade). Their reset
+  puts the columns their reader writes back from `genesis_pibs`/`genesis_runs`; a row made since
+  waits as a placeholder (a Pib: handle `__<id>`, reserved, and defaults; a run: inactive, no tone)
+  until its own event makes it again, so handles and tones are taken in the same order as live.
+  Every path that makes a Pib is an event (approval, `joined`). ponytail: `pppp3 dev-seed` writes
+  rows directly; a pibs or runs replay leaves its Pibs with placeholder handles and its runs inactive.
+- **Rules checked twice:** the handler checks (for the error the API gives), the reader checks
+  again with only its own tables and the event's data (a second click, two mentors at once): a
+  claim, a pick past 2 mentors or a switch inside 7 days, a gift past the allowance, a run start
+  with an active run, a taken handle change nothing. The handler then reads what was applied.
+- **Deliveries:** the loops read pending rows from the projections and append the outcome (and wait,
+  so the next report does not write the same gift again): `delivered`; `full` once while the PC
+  stays full; `failed` once per gift per brain when the write reached the game and failed. Not
+  running, no worker or not free on the overworld: no event, the next report tries again. A
+  gift's "asked" is the `ev:player` event that queued it; a Pokédex's is its milestone. The
+  Nuzlocke writes have no table (the rules' last result is their pending state): `asked` and the
+  outcome are the record. The veterans Pokédex import still appends `dex_import` to `ev:game` first.
+- **Side effects live only:** console writes, toasts, live sends, bells (a mentor's gift that
+  landed) and the tone broadcast happen in the handler or delivery loop after the wait: a replay
+  never runs those.
+- **`Reader.Skip`:** the pibs and runs readers take two kinds of the busy `ev:game`, report one of
+  `ev:world`: the rest costs no transaction (the offset moves with the next applied event or once
+  a batch). A first start through `ev:game`'s past is then XRANGEs only; `PPPP_ADMINS` are seeded
+  in the background, again every 5 s until the pibs reader applied it.
+- **reset-world** keeps `pibs` and `access_requests`: it copies them as their new genesis (the
+  streams go with the other keys).
+- **Genesis.** Migration `0037_events_player` copies `pibs`, `access_requests`, `runs`,
+  `daily_claims`, `pack_picks`, `gifts`, `mentors`, `mentor_gifts`, `vet_withdrawals`,
+  `vet_dex_imports`.
+
+Still read live from other modules: score's and turf's mode, side and cleared mode (runs, Pibs) and
+mentors; the Nuzlocke rules' own tables (areas, Graveyard, balls) stay on the recorder's live path
+until the report carries the invasion flag (`ev:link`, phase 5).
+
 ## Deploy notes (first rollout)
 
 - Redis gets a volume. The StatefulSet's pod is replaced: everything in Redis now is lost once
@@ -259,6 +336,12 @@ Decisions (2026-12-14):
   It must run with no `ev:game` events yet, which holds on a first deploy (the streams are new).
 - Check after the rollout: `kubectl -n ppppv3 exec ppppv3-redis-0 -- redis-cli XLEN ev:game` grows while
   someone plays; `SELECT * FROM event_offsets` follows it.
+- Phase 4: migration `0037_events_player` copies the player tables at the brain's first start, with
+  no `ev:player`/`ev:delivery` events yet (new streams). The pibs and runs readers start at `0-0` on
+  `ev:game` and skip its past without transactions. Check: `redis-cli XRANGE ev:player - +` shows
+  the admins' `joined` (only those not admins yet: none on prod) and every site action after;
+  `SELECT * FROM event_offsets WHERE reader IN ('pibs','runs','report','mentor')`. Optional: a
+  replay Job (CLAUDE.md) with `--dry-run` for `pibs`, `runs`, `report`, `mentor`, `veterans`.
 - Phase 3: migration `0035_events_world` copies the tick's tables at the brain's first start. At
   that start the clock appends `ticked` and `spy` for the latest tick (no `ev:world` yet): the
   handicap is recomputed (as every start did before), the tick's achievement check runs once more

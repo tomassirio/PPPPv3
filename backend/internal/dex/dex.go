@@ -65,6 +65,9 @@ type Service struct {
 	Firsts func(ctx context.Context, run int64) (seen, caught map[uint16]time.Time, err error)
 	// Tiers is every species' tier, by National Dex number (score.Tiers). Nil: none shown.
 	Tiers func(ctx context.Context) [387]Tier
+	// Known, if set, says whether a species no Pib has seen may still show its sprite
+	// (veterans.Species: it is in an imported collection). Nil: only seen species.
+	Known func(ctx context.Context, dex uint16) (bool, error)
 	// OnFirst, if set, is told each server-first catch, after it is stored.
 	OnFirst func(First)
 
@@ -193,6 +196,12 @@ func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
 	var seen bool
 	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM dex_owners WHERE species = $1)", dex).Scan(&seen); err != nil {
 		return nil, fmt.Errorf("dex: %w", err)
+	}
+	if !seen && s.Known != nil {
+		var err error
+		if seen, err = s.Known(ctx, dex); err != nil {
+			return nil, err
+		}
 	}
 	if !seen {
 		return nil, ErrUnseen

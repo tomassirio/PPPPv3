@@ -107,6 +107,17 @@ func (s *Service) Veterans(ctx context.Context) (map[string]bool, error) {
 	return out, err
 }
 
+// Species says whether any imported collection holds this species (not an egg): its sprite may show
+// on the Veterans page before any Pib has seen it in Hoenn.
+func (s *Service) Species(ctx context.Context, dex uint16) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM vet_mons WHERE NOT egg AND (mon->>'dex')::int = $1)", dex).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("veterans: species: %w", err)
+	}
+	return ok, nil
+}
+
 // Reach records the run's milestone kind; fresh when it is new.
 func (s *Service) Reach(ctx context.Context, run int64, kind string) (fresh bool, err error) {
 	tag, err := s.db.Exec(ctx, "INSERT INTO vet_milestones (run_id, kind, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", run, kind, s.Now())

@@ -92,6 +92,15 @@ backup:
   schedule: "30 3 * * *"
   keep: 14
 
+# The event streams' jobs (templates/events.yaml), with the brain's image and settings; off without a
+# claim. archive: whole days older than PPPP_EVENTS_KEEP from Redis to /data/events, daily. replay: a
+# suspended template for `kubectl create job --from=cronjob/<release>-replay` (CLAUDE.md).
+events:
+  archiveSchedule: "15 4 * * *"  # after the 03:30 backup
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: "1", memory: 512Mi }
+
 # The event streams (the record of the game) and what can be lost (sessions, presence, pub/sub).
 # AOF on data.existingClaim (redis/); maxmemory below the limit (an AOF rewrite forks). Stream size:
 # docs/superpowers/specs/2026-12-14-events-design.md.

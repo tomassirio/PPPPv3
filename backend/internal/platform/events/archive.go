@@ -122,6 +122,11 @@ func writeDay(dir string, day time.Time, es []Event) error {
 		return err
 	}
 	defer os.Remove(tmp.Name()) //nolint:errcheck // gone after the rename
+	// CreateTemp's 0600: readable by whoever reads the NAS.
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		return err
+	}
 	zw := gzip.NewWriter(tmp)
 	if _, err := zw.Write(raw.Bytes()); err != nil {
 		tmp.Close()

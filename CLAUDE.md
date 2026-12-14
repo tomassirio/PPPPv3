@@ -75,8 +75,12 @@ the `prod` environment → `helm upgrade --install ppppv3 ./chart -n ppppv3`. tu
 namespace and the CI secrets (`config/github/PPPPv3.yaml`). Public URL: Cloudflare Tunnel route to
 `ppppv3-frontend.ppppv3:80`.
 
-Rebuild projections from the events (one transaction, safe with the brain up, `--dry-run` rolls
-back): `kubectl --context turing -n ppppv3 exec ppppv3-brain-0 -- /pppp3 replay feed|turf|score|dex|veterans|watch|all`.
+Rebuild projections from the events (one transaction, safe with the brain up) in a Job of its own,
+never exec'd in the brain (it would take the brain's CPU): `kubectl --context turing -n ppppv3 create
+job --from=cronjob/ppppv3-replay replay-$(date +%s)` replays `all`; then `kubectl … logs job/replay-…`.
+Other readers (`feed|turf|score|dex|veterans|watch`) or `--dry-run` (rolls back): add `--dry-run=client
+-o json | jq '.spec.template.spec.containers[0].args=["replay","turf","--dry-run"]' | kubectl … create -f -`.
+The `ppppv3-archive` CronJob moves events older than `PPPP_EVENTS_KEEP` to `<data>/events` daily.
 
 v2 Trainer Scores (team strength), once: export `email,score` from v2's Redis (`pibs:trainer:<email>`
 hashes, field `score`) and pipe it in: `kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-v2 - < scores.csv`.

@@ -85,11 +85,9 @@ battle advice, a live side effect, reads it.
 
 Per console-hour: ~700 deltas × ~0.6 KB + 12 fulls × ~15 KB ≈ 0.6 MB. At 10-30 console-hours a day
 that is 6-18 MB a day, 0.2-0.6 GB a month in Redis memory. So: Redis gets a 1 GiB limit
-(`maxmemory 768mb`), and the archive (a later phase, `pppp3 archive`) keeps one month in Redis.
-It writes `<data>/events/<topic>/<yyyy-mm>.jsonl.gz`, fsyncs, then `XTRIM MINID`; it never trims past
-any reader's offset, and keeps everything newer than the oldest kept pg_dump. Watch
-`MEMORY USAGE ev:game` the first week; if it grows faster, compress the full snapshots inside the
-event or lower their rate.
+(`maxmemory 768mb`), and the archive (`pppp3 archive`, see Hardening) keeps 15 days in Redis.
+Watch `pppp_redis_memory_used_bytes` the first week; if it grows faster, compress the full
+snapshots inside the event or lower their rate.
 
 ## How it works
 
@@ -124,7 +122,8 @@ ties by topic order.
 ### `pppp3 replay READER… [--dry-run]`
 
 Readers: `feed`, `turf`, `score`, `dex`, `veterans`, `watch`, or `all`. Prints each table's rows
-before and after. Safe with the brain running. Side effects are off because the command never wires
+before and after. Safe with the brain running. In the cluster it runs as a Job made from the
+suspended CronJob `<release>-replay` (CLAUDE.md), never in the brain's pod. Side effects are off because the command never wires
 them (no toasts, bells, chat lines or broadcasts). The tick's achievement checks are `ev:world`
 events (phase 3): a replay makes them again where they were; achievements only a good note unlocks
 come back at the next tick's check until `ev:social` carries those.
@@ -185,8 +184,8 @@ Made deterministic:
 
 Still read live from other modules through Go until their phase: runs and Pibs (side, mode, cleared
 mode: phase 4), mentors (phase 4), the achievement counts (feed's blackouts, report's streak and
-season feats, notes: phases 4-5; turf's come in `ev:world`'s ticked since phase 3). A replay is exact while those have not changed since; turf presence is in memory (a
-replay from a checkpoint starts it at 0, under 5 minutes of presence per run).
+season feats, notes: phases 4-5; turf's come in `ev:world`'s ticked since phase 3). A replay is exact while those have not changed since. Turf presence is a table
+(`turf_presence`) since the hardening.
 
 Not projections (yet): nuzlocke's rules write into the games and stay on the recorder's live path
 until `ev:delivery` (phase 4). Invasion turf points are `ev:link` (phase 5): a turf reset keeps those
@@ -265,3 +264,44 @@ Decisions (2026-12-14):
   handicap is recomputed (as every start did before), the tick's achievement check runs once more
   (as after any tick) and a side's spy target already picked stays. Check: `redis-cli XRANGE
   ev:world - +` shows them, and after the next tick a `tick`, `ticked` and `spy`, each once.
+
+## Hardening (2026-12-14, before the first deploy)
+
+From the test report of #63 (Docker Desktop and the NAS):
+
+- **Turf presence is projection state.** It was in the brain's memory: a restart dropped up to 5
+  minutes per active run, which a replay from the start paid. `turf_presence (run_id, last, secs)`
+  (migration `0036_turf_presence`) is written in the turf reader's transaction; a turf reset empties
+  it (it is new: nothing before the first event). The determinism test restarts the readers mid-run.
+- **One torn rule, at append time.** Score dropped a torn report, but feed and turf stored it (80
+  berries, 2 turf points), and a replay repeated it. The recorder now drops a report whose events
+  look torn (`gen3.Torn`, score's rule: more than 10 of one kind, or more than 10 catches at once)
+  before `ev:game`, for every reader alike. A `dex_import` lets the run's next torn-looking report
+  through (in the recorder's memory, as the readers' flag; ponytail: a restart right then drops it),
+  and dex and score take it whole as before. Dex keeps its own rule (species), score and turf apply
+  `gen3.Torn` to what they are handed outside `ev:game` (tests, tools).
+- **No heartbeats.** A report where no snapshot field changed and nothing happened is not appended
+  (a paused game sent one every 30 s for up to an hour, and a full snapshot every 5 minutes). Turf
+  presence counts the time between a run's reports, at most a minute each: a pause earns at most
+  that minute when play resumes, live and on replay alike (before, a paused game earned presence for
+  up to the 5 minutes `active` stays on).
+- **The readers' own Redis client**, a connection each for the blocking `XREAD` plus headroom, apart
+  from the brain's pool (sessions, rate limits, presence).
+- **`pppp3 replay` runs in a Job**, from the suspended CronJob `<release>-replay` (brain's image,
+  settings, secrets and `/data`: the ROMs for base stats, the archive), not exec'd in the brain: a
+  replay there took the brain's CPU and its readiness probe timed out.
+- **The archive.** `pppp3 archive`, a daily CronJob (`<release>-archive`, after the backup), moves
+  each topic's (every `ev:*` stream) whole UTC days older than `PPPP_EVENTS_KEEP` (360h: past the 14
+  nightly dumps, so a restored dump's offsets are still in Redis; a few hundred MB at most) to
+  `<data>/events/<topic>/<yyyy-mm-dd>.jsonl.gz` (topic with `-` for `:`): JSON lines, written to a
+  temporary file, fsynced, renamed, the folder fsynced, read back and compared, and only then
+  `XTRIM MINID` the day's end. A day some reader has not applied whole stays. A file already there
+  (a run that stopped before its trim) must hold exactly the day. Days, not months: a month file
+  would keep up to a month plus the keep in Redis. A reader (live or replay) whose offset is before
+  Redis's first event reads the files first, a day at a time, then Redis, in the same id order.
+  `reset-world` wipes `<data>/events`. A CronJob, not the brain's clock: its own CPU, and a failed
+  run is visible as a failed Job.
+- **Metrics** on the brain's `/metrics`: `pppp_redis_memory_used_bytes`, `pppp_redis_memory_max_bytes`,
+  `pppp_events_stream_length{topic}`, `pppp_events_stream_oldest_age_seconds{topic}` (the archive
+  is not running when it passes the keep by more than a day), `pppp_events_reader_lag_seconds{reader,topic}`.
+  Alert rules live in turing-pi-server's Prometheus.

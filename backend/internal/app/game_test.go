@@ -20,6 +20,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
+	"github.com/tomassirio/PPPPv3/backend/internal/veterans"
 )
 
 // dexSet is a Pokédex bitset with these National Dex numbers.
@@ -121,7 +122,7 @@ func (w gameWorld) readers() []events.Reader {
 	sc := score.New(w.db, w.rs, w.ps)
 	sc.DayStart, sc.WeekStart = turf.LastTick, turf.WeekStart
 	dx := dex.New(w.db, w.rs, w.ps, w.cs)
-	return projections(w.rdb, f, tu, sc, dx, nil)
+	return projections(w.rdb, f, tu, sc, dx, veterans.New(w.db), w.rs.ByID, effects{})
 }
 
 // dump is every projection table as text, rows in a fixed order.
@@ -163,7 +164,7 @@ func TestReplayIsDeterministic(t *testing.T) {
 		return map[runs.Side]float64{runs.Magma: 1, runs.Aqua: 1}, nil
 	}
 	w := gameWorld{db: db, rdb: rdb, rs: rs, ps: ps, cs: cs, tables: []string{"game_events", "progress", "turf_points", "turf_pibs",
-		"scores", "trainer_points", "achievements", "achievement_checks", "records", "dex_owners"}}
+		"scores", "trainer_points", "achievements", "achievement_checks", "records", "dex_owners", "vet_progress", "vet_milestones"}}
 	start := func(email string, side runs.Side, g carts.Game) runs.Run {
 		p, err := ps.Ensure(ctx, email, strings.TrimSuffix(email, "@x.io"))
 		if err != nil {
@@ -220,6 +221,19 @@ func TestReplayIsDeterministic(t *testing.T) {
 	}
 	a.Party = nil
 	report(t0.Add(10*time.Minute), w.a, a)
+	// A veterans Pokédex written into a's game: 15 species at once, taken whole (not a torn read).
+	if err := g.imported(ctx, t0.Add(11*time.Minute), w.a.PibID, w.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	jump := []uint16{252, 263}
+	for n := uint16(1); n <= 15; n++ {
+		jump = append(jump, n)
+	}
+	a.Seen = dexSet(jump...)
+	report(t0.Add(12*time.Minute), w.a, a)
+	// b enters the Hall of Fame with a 21 streak: two veterans' milestones.
+	b.GameClear, b.Tower = true, [2]uint16{21, 0}
+	report(t0.Add(13*time.Minute), w.b, b)
 
 	// Live: the readers take every event.
 	for _, r := range w.readers() {
@@ -242,6 +256,13 @@ func TestReplayIsDeterministic(t *testing.T) {
 	var first int64
 	if err := db.QueryRow(ctx, "SELECT pib_id FROM trainer_points WHERE source = 'first_catch'").Scan(&first); err != nil || first != w.b.PibID {
 		t.Fatalf("server first catch by %d (want b, %d): %v", first, w.b.PibID, err)
+	}
+	var imported, milestones int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM dex_owners WHERE pib_id = $1 AND kind = 'seen'", w.a.PibID).Scan(&imported); err != nil || imported != 17 {
+		t.Fatalf("a's Pokédex after the import: %d seen %v", imported, err)
+	}
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM vet_milestones WHERE run_id = $1 AND at = $2", w.b.ID, t0.Add(13*time.Minute)).Scan(&milestones); err != nil || milestones != 2 {
+		t.Fatalf("b's milestones %d %v", milestones, err)
 	}
 	var presence int
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM turf_points WHERE source = 'presence'").Scan(&presence); err != nil || presence == 0 {

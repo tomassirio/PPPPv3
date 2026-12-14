@@ -19,6 +19,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
+	"github.com/tomassirio/PPPPv3/backend/internal/veterans"
 )
 
 // ev:game (docs/superpowers/specs/2026-12-14-events-design.md): the consoles' reports, and the
@@ -98,6 +99,14 @@ func (g *gameLog) report(ctx context.Context, at time.Time, r runs.Run, snap gen
 		g.full[r.ID] = at
 	}
 	return nil
+}
+
+// imported appends that the brain is writing a whole Pokédex into run's game (veterans): the report
+// that shows it would look torn, and dex and score take it whole. Before the write: the report after
+// it may come at once.
+func (g *gameLog) imported(ctx context.Context, at time.Time, pib, run int64) error {
+	_, err := events.Append(ctx, g.rdb, evGame, events.Event{At: at, Kind: "dex_import", Pib: pib, Run: run})
+	return err
 }
 
 // reset appends a power cycle of run (the party is gone until the next report, which is whole).
@@ -183,10 +192,17 @@ func (s *snaps) back(ctx context.Context, e events.Event) (map[string]json.RawMe
 	}
 }
 
-// projections are ev:game's readers, one per module, each at its own offset. notify, if set (the
-// brain), toasts turf earnings; `pppp3 replay` passes nil and wires no other side effect either.
-// dx.Firsts is set here: a Pib's first report takes its times from its own seen and catch events.
-func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, notify func(pib int64, text string)) []events.Reader {
+// effects is what projections do beyond their tables, in the brain only: `pppp3 replay` passes the zero
+// value (no toasts, no live messages).
+type effects struct {
+	toast func(pib int64, text string)
+	send  func(pib int64, v any)
+}
+
+// projections are ev:game's readers, one per module, each at its own offset. dx.Firsts is set here:
+// a Pib's first report takes its times from its own seen and catch events.
+func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, vs *veterans.Service,
+	runOf func(context.Context, int64) (runs.Run, error), fx effects) []events.Reader {
 	reader := func(name string, apply func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error) events.Reader {
 		ss := newSnaps(rdb)
 		return events.Reader{Name: name, Topics: []string{evGame},
@@ -214,19 +230,31 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 			return nil
 		}
 		earned, err := t.Apply(ctx, tx, e.At, e.Run, snap, d.Events, d.Active)
-		if notify != nil {
+		if fx.toast != nil {
 			for _, x := range earned {
-				notify(x.Pib, fmt.Sprintf("+%.1f %s", x.Points, x.ZoneName))
+				fx.toast(x.Pib, fmt.Sprintf("+%.1f %s", x.Points, x.ZoneName))
 			}
 		}
 		return err
 	})
 	tr.Reset, tr.Settle = turf.Reset, turf.Settle
+	// imports is a reader's runs with a Pokédex import whose report has not come yet (dex_import).
+	imports := func() func(e events.Event) func() bool {
+		pending := map[int64]bool{}
+		return func(e events.Event) func() bool {
+			if e.Kind == "dex_import" {
+				pending[e.Run] = true
+			}
+			return func() bool { ok := pending[e.Run]; delete(pending, e.Run); return ok }
+		}
+	}
+	scoreImports := imports()
 	sr := reader("score", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
+		took := scoreImports(e)
 		if e.Kind != "report" {
 			return nil
 		}
-		return sc.Apply(ctx, tx, e.At, e.Run, snap, d.Events)
+		return sc.Apply(ctx, tx, e.At, e.Run, snap, d.Events, took)
 	})
 	sr.Reset = score.Reset
 	var cur events.Event // the dex reader's report being applied (one goroutine): dx.Firsts reads it
@@ -244,13 +272,17 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		}
 		return seen, caught, nil
 	}
+	dexImports := imports()
 	dr := reader("dex", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
+		took := dexImports(e)
 		if e.Kind != "report" {
 			return nil
 		}
 		cur, curEvents = e, d.Events
-		return dx.Apply(ctx, tx, e.At, e.Run, snap)
+		return dx.Apply(ctx, tx, e.At, e.Run, snap, took)
 	})
 	dr.Reset = dex.Reset
-	return []events.Reader{fr, tr, sr, dr}
+	vr := reader("veterans", vetApply(vs, runOf, fx))
+	vr.Reset = veterans.Reset
+	return []events.Reader{fr, tr, sr, dr, vr}
 }

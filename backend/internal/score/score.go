@@ -133,19 +133,20 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	if !r.Active {
 		return nil
 	}
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, s.Now(), runID, snap, events) })
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, s.Now(), runID, snap, events, nil) })
 }
 
 // Apply updates a run's Score from a report (ev:game) in tx, at the report's time now, pays its
 // events' Points and checks achievements. Reports must be applied in order, one at a time (ev:game's
-// score reader). A torn report changes nothing.
-func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot, events []gen3.Event) error {
+// score reader). A torn report changes nothing, unless imported (nil: never) says it is a Pokédex
+// written into the game on purpose (veterans: ev:game's dex_import before it); imported takes that once.
+func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot, events []gen3.Event, imported func() bool) error {
 	r, err := s.runs.ByID(ctx, runID)
 	if err != nil {
 		return fmt.Errorf("score: %w", err)
 	}
 	if torn(events) {
-		if _, ok := trusted.LoadAndDelete(runID); !ok {
+		if imported == nil || !imported() {
 			slog.Warn("score: report dropped as a torn read", "run", runID, "events", len(events))
 			return nil
 		}
@@ -334,11 +335,3 @@ func (s *Service) Totals(ctx context.Context) (map[int64]int, error) {
 	_, err = pgx.ForEachRow(rows, []any{&pib, &total}, func() error { out[pib] = max(out[pib], total); return nil })
 	return out, err
 }
-
-// trusted runs: the next report that would look torn is a Pokédex import written on purpose
-// (veterans), recorded whole. Taken once.
-var trusted sync.Map
-
-// Trust lets run's next report through even when it looks torn: the brain just wrote a whole
-// Pokédex into its game.
-func (s *Service) Trust(run int64) { trusted.Store(run, true) }

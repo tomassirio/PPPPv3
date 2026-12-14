@@ -76,7 +76,7 @@ namespace and the CI secrets (`config/github/PPPPv3.yaml`). Public URL: Cloudfla
 `ppppv3-frontend.ppppv3:80`.
 
 Rebuild projections from the events (one transaction, safe with the brain up, `--dry-run` rolls
-back): `kubectl --context turing -n ppppv3 exec ppppv3-brain-0 -- /pppp3 replay feed|turf|score|dex|all`.
+back): `kubectl --context turing -n ppppv3 exec ppppv3-brain-0 -- /pppp3 replay feed|turf|score|dex|veterans|all`.
 
 v2 Trainer Scores (team strength), once: export `email,score` from v2's Redis (`pibs:trainer:<email>`
 hashes, field `score`) and pipe it in: `kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-v2 - < scores.csv`.

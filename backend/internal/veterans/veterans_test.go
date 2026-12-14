@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -44,6 +46,10 @@ func TestVeterans(t *testing.T) {
 		t.Fatal(err)
 	}
 	vet, other, stranger := run(t, db, "vet@x.io"), run(t, db, "nobody@x.io"), run(t, db, "stranger@x.io")
+	reach := func(run int64, kind string) (fresh bool, err error) { // as ev:game's reader does, in its transaction
+		err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) (err error) { fresh, err = s.Reach(ctx, tx, time.Now(), run, kind); return err })
+		return fresh, err
+	}
 	if n, err := s.ImportV1Players(ctx, []string{" Vet@X.io", "nobody@x.io", "", "not an email", "nobody@x.io"}); n != 2 || err != nil {
 		t.Fatalf("v1 players %d, %v", n, err)
 	}
@@ -59,7 +65,10 @@ func TestVeterans(t *testing.T) {
 		v.Sources[0].Mons.Need != veterans.HallOfFame || v.Sources[1].Dex.Need != veterans.Tower21 || v.Sources[1].Mons.Need != veterans.HoennDex {
 		t.Fatalf("view %+v %v", v, err)
 	}
-	if err := s.SetProgress(ctx, vet, veterans.Progress{Badges: 5, Tower: 3, Hoenn: 120}); err != nil {
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		_, err := s.SetProgress(ctx, tx, vet, veterans.Progress{Badges: 5, Tower: 3, Hoenn: 120})
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if p, _ := s.View(ctx, vet, "vet@x.io", veterans.Names{}); p.Progress == nil || p.Progress.Badges != 5 || p.Progress.Hoenn != 120 {
@@ -76,7 +85,7 @@ func TestVeterans(t *testing.T) {
 	if o, _ := s.View(ctx, stranger, "stranger@x.io", veterans.Names{}); o.V1 || len(o.Sources) != 0 {
 		t.Fatalf("someone who played neither sees nothing: %+v", o)
 	}
-	s.Reach(ctx, stranger, veterans.HoennDex)
+	reach(stranger, veterans.HoennDex)
 	if err := s.Withdraw(ctx, stranger, "stranger@x.io", v1.Party[0].ID); !errors.Is(err, veterans.ErrNoMon) {
 		t.Fatalf("v1's Pokémon for one who never played v1: %v", err)
 	}
@@ -88,10 +97,10 @@ func TestVeterans(t *testing.T) {
 	if err := s.Withdraw(ctx, other, "nobody@x.io", chiko); !errors.Is(err, veterans.ErrNoMon) {
 		t.Fatalf("someone else's: %v", err)
 	}
-	if fresh, err := s.Reach(ctx, vet, veterans.HallOfFame); !fresh || err != nil {
+	if fresh, err := reach(vet, veterans.HallOfFame); !fresh || err != nil {
 		t.Fatal(fresh, err)
 	}
-	if fresh, _ := s.Reach(ctx, vet, veterans.HallOfFame); fresh {
+	if fresh, _ := reach(vet, veterans.HallOfFame); fresh {
 		t.Fatal("reached twice")
 	}
 	if err := s.Withdraw(ctx, vet, "vet@x.io", egg); !errors.Is(err, veterans.ErrEgg) {
@@ -131,14 +140,14 @@ func TestVeterans(t *testing.T) {
 	}
 
 	// v1: the Pokédex at 21 in a row, the Pokémon at the Hoenn Pokédex; copies, for every v1 player.
-	if _, err := s.Reach(ctx, other, veterans.Tower21); err != nil {
+	if _, err := reach(other, veterans.Tower21); err != nil {
 		t.Fatal(err)
 	}
 	if _, dexes, _ := s.Pending(ctx, other, "nobody@x.io"); len(dexes) != 1 || dexes[0].Source != "v1" {
 		t.Fatalf("tower21: %+v", dexes)
 	}
-	s.Reach(ctx, other, veterans.HoennDex)
-	s.Reach(ctx, vet, veterans.HoennDex)
+	reach(other, veterans.HoennDex)
+	reach(vet, veterans.HoennDex)
 	for r, email := range map[int64]string{other: "nobody@x.io", vet: "vet@x.io"} {
 		if err := s.Withdraw(ctx, r, email, v1.Party[0].ID); err != nil {
 			t.Fatalf("run %d takes its copy: %v", r, err)

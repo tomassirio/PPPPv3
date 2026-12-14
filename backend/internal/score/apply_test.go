@@ -24,7 +24,7 @@ func TestApplyAtTheReportsTime(t *testing.T) {
 	}
 	snap := gen3.Snapshot{Badges: 1, TopLevel: 12}
 	if err := pgx.BeginFunc(ctx, w.db, func(tx pgx.Tx) error {
-		return w.s.Apply(ctx, tx, at, run.ID, snap, []gen3.Event{ev("badge", map[string]any{"badge": 1})})
+		return w.s.Apply(ctx, tx, at, run.ID, snap, []gen3.Event{ev("badge", map[string]any{"badge": 1})}, nil)
 	}); err != nil {
 		t.Fatal(err)
 	}

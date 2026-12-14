@@ -142,6 +142,7 @@ Nuzlocke rules, marks, What now?, battle advice, gifts.
 ```
 kind report  data {"full": true, "snap": {…}, "events": [gen3.Event…], "active": true}
 kind reset   data {}
+kind dex_import  data {}   (veterans: a whole Pokédex is being written into the game)
 ```
 
 Each projection keeps the last snapshot per run it rebuilt. A delta for a run it has none for (it
@@ -155,6 +156,16 @@ Readers, one per module, each its own offset (a replay rebuilds one module):
 | `turf` | `turf.Apply` (points, presence, `turf_pibs`); toasts earnings live | `turf_points` (not `invasion` rows), `turf_pibs` |
 | `score` | `score.Apply` (Score, Points, the report's achievement check, records) | `scores`, `trainer_points`, `achievements`, `achievement_checks`, `records` |
 | `dex` | `dex.Apply` (owners, server firsts by stream order) | `dex_owners` |
+| `veterans` | progress toward the milestones, milestones at the report's time once the run is in the Hall of Fame; sends and toasts them live | `vet_progress`, `vet_milestones` (imports and deliveries stay) |
+
+Veterans (added 2026-12-14, after #61): writing a whole old Pokédex into a game makes the next
+report jump by 200+ species, which dex and score drop as a torn read. The delivery appends
+`dex_import` to `ev:game` before the write; the dex and score readers take the next torn-looking
+report of that run whole, in stream order, live and on replay alike (it was a flag in process memory).
+ponytail: the flag lives in the reader between that event and the report (milliseconds); a brain
+restart right then drops the import's report as torn, as before. The milestones' Hall of Fame is the
+report's game clear, a clear the run had by the report's time, or one stored before (it stays). The
+deliveries themselves (withdrawals, Pokédexes written) stay live side effects until `ev:delivery`.
 
 Made deterministic:
 
@@ -189,7 +200,7 @@ rows.
   (sessions: everyone signs in again; presence, stains, footprints, chat rate limits). From then on
   Redis keeps its data across restarts. Locally (`values-local.yaml`, no claim) it is an `emptyDir`.
   The NAS folder `redis/` on the data claim must be writable by Redis (uid 999 in `redis:7-alpine`).
-- Migration `0032_events` creates `event_offsets`, `turf_handicaps` and the genesis copies of the
+- Migration `0034_events` (after veterans' 0032-0033) creates `event_offsets`, `turf_handicaps` and the genesis copies of the
   `ev:game` projections at the brain's first start. No seeding step: the genesis copy is the baseline.
   It must run with no `ev:game` events yet, which holds on a first deploy (the streams are new).
 - Check after the rollout: `kubectl -n ppppv3 exec ppppv3-redis-0 -- redis-cli XLEN ev:game` grows while

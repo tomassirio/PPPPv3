@@ -26,3 +26,7 @@ CREATE TABLE genesis_achievements AS TABLE achievements;
 CREATE TABLE genesis_achievement_checks AS TABLE achievement_checks;
 CREATE TABLE genesis_records AS TABLE records;
 CREATE TABLE genesis_dex_owners AS TABLE dex_owners;
+-- The veterans' progress and milestones (vet_collections, vet_mons, vet_v1_players are imports, not
+-- ev:game's; withdrawals and Pokédexes written are deliveries: ev:delivery, later).
+CREATE TABLE genesis_vet_progress AS TABLE vet_progress;
+CREATE TABLE genesis_vet_milestones AS TABLE vet_milestones;

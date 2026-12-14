@@ -23,15 +23,17 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
+	"github.com/tomassirio/PPPPv3/backend/internal/veterans"
 	"github.com/tomassirio/PPPPv3/backend/migrations"
 )
 
 // replayTables are each reader's tables, for the counts replay prints.
 var replayTables = map[string][]string{
-	"feed":  {"game_events", "progress"},
-	"turf":  {"turf_points", "turf_pibs"},
-	"score": {"scores", "trainer_points", "achievements", "achievement_checks", "records"},
-	"dex":   {"dex_owners"},
+	"feed":     {"game_events", "progress"},
+	"turf":     {"turf_points", "turf_pibs"},
+	"score":    {"scores", "trainer_points", "achievements", "achievement_checks", "records"},
+	"dex":      {"dex_owners"},
+	"veterans": {"vet_progress", "vet_milestones"},
 }
 
 // Replay is pppp3 replay READER… [--dry-run]: each reader's tables wiped back to genesis and rebuilt
@@ -46,7 +48,7 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 		case a == "--dry-run":
 			dry = true
 		case a == "all":
-			names = append(names, "feed", "turf", "score", "dex")
+			names = append(names, "feed", "turf", "score", "dex", "veterans")
 		case replayTables[a] != nil:
 			names = append(names, a)
 		default:
@@ -54,7 +56,7 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 		}
 	}
 	if len(names) == 0 {
-		return errors.New("usage: pppp3 replay feed|turf|score|dex|all… [--dry-run]")
+		return errors.New("usage: pppp3 replay feed|turf|score|dex|veterans|all… [--dry-run]")
 	}
 	db, err := postgres.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -96,7 +98,7 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 		}
 		return tt
 	}
-	for _, r := range projections(rdb, f, t, sc, dx, nil) {
+	for _, r := range projections(rdb, f, t, sc, dx, veterans.New(db), rs.ByID, effects{}) {
 		if !slices.Contains(names, r.Name) {
 			continue
 		}

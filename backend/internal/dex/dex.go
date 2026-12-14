@@ -277,13 +277,15 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot) e
 	if !r.Active {
 		return nil
 	}
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, s.Now(), runID, snap) })
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, s.Now(), runID, snap, nil) })
 }
 
 // Apply is Record for a report of ev:game, in tx at the report's time now; ev:game has no reports
 // of inactive runs (app drops them). Reports must be applied in order, one at a time (ev:game's dex
-// reader): stream order decides who was first.
-func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot) error {
+// reader): stream order decides who was first. A report that looks torn is recorded whole when
+// imported (nil: never) says it is a Pokédex written into the game on purpose (veterans: ev:game's
+// dex_import before it; taken once); an import toasts no server firsts.
+func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot, imported func() bool) error {
 	r, err := s.runs.ByID(ctx, runID)
 	if err != nil {
 		return fmt.Errorf("dex: %w", err)
@@ -314,9 +316,9 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 	if len(fresh) == 0 {
 		return nil
 	}
-	imported := false
+	trusted := false
 	if !first && len(fresh) > tornAt {
-		if _, imported = trusted.LoadAndDelete(runID); !imported {
+		if trusted = imported != nil && imported(); !trusted {
 			slog.Warn("dex: report dropped as a torn read", "run", runID, "species", len(fresh))
 			return nil
 		}
@@ -349,7 +351,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int
 				ON CONFLICT DO NOTHING`, r.PibID, m.dex, m.kind, at(m)); err != nil {
 				return err
 			}
-			if first || imported || m.kind != "caught" { // an import toasts no server firsts
+			if first || trusted || m.kind != "caught" { // an import toasts no server firsts
 				continue
 			}
 			var alone bool
@@ -418,11 +420,3 @@ func (s *Service) FirstsBetween(ctx context.Context, from, to time.Time) ([]Firs
 	}
 	return out, nil
 }
-
-// trusted runs: the next report that would look torn is a Pokédex import written on purpose
-// (veterans), recorded whole. Taken once.
-var trusted sync.Map
-
-// Trust lets run's next report through even when it looks torn: the brain just wrote a whole
-// Pokédex into its game.
-func (s *Service) Trust(run int64) { trusted.Store(run, true) }

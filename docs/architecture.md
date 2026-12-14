@@ -87,6 +87,6 @@ replay makes none.
 
 | Topic | Writer | Readers |
 | --- | --- | --- |
-| `ev:game` | `app`'s recorder: each report of an active run (`kind report`: the snapshot whole every 5 min per run, else the fields that changed, and the events) and power cycles (`reset`) | `feed`, `turf`, `score`, `dex` (one reader each, `app/game.go`) |
+| `ev:game` | `app`'s recorder: each report of an active run (`kind report`: the snapshot whole every 5 min per run, else the fields that changed, and the events) power cycles (`reset`), and a veterans Pokédex about to be written into a game (`dex_import`: the next report that looks torn is taken whole) | `feed`, `turf`, `score`, `dex`, `veterans` (progress and milestones) (one reader each, `app/game.go`) |
 
 Coming with their phases: `ev:world`, `ev:player`, `ev:delivery`, `ev:link`, `ev:social`, `ev:admin`.

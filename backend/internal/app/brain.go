@@ -259,29 +259,29 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
 		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
 		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: consoles.CatchBlock, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
-	// Veterans: milestones after the Nuzlocke hook (it records the clear), rewards delivered with the gifts.
+	// Reports go to ev:game; feed, turf, score, the Pokédex and the veterans' milestones are its
+	// projections; veterans' rewards are delivered with the gifts.
+	glog := newGameLog(rdb)
 	vetSvc := veterans.New(db)
 	dexSvc.Known = vetSvc.Species       // veterans' species show their sprites before anyone sees them
 	scoreSvc.Veterans = vetSvc.Veterans // the v2 veteran tag on the board and the card
-	vx := vets{trust: func(run int64) { dexSvc.Trust(run); scoreSvc.Trust(run) }, run: runsSvc.ByID, pib: pibsSvc.ByID, svc: vetSvc, mon: consoles.GiftVet, dex: consoles.GiftDex, toast: consoles.Notify, send: hub.Send}
-	vHook, vDeliver := vetHook(vx), vetDeliver(vx)
-	onReport := func(ctx context.Context, run int64, snap gen3.Snapshot) {
-		nuzHook(ctx, run, snap)
-		vHook(ctx, run, snap)
-	}
+	vx := vets{trust: func(pib, run int64) {
+		if err := glog.imported(context.Background(), time.Now(), pib, run); err != nil {
+			slog.Error("veterans: dex_import not appended: the report may be dropped as torn", "run", run, "err", err)
+		}
+	}, run: runsSvc.ByID, pib: pibsSvc.ByID, svc: vetSvc, mon: consoles.GiftVet, dex: consoles.GiftDex, toast: consoles.Notify, send: hub.Send}
+	vDeliver := vetDeliver(vx)
 	giveAll := func(run int64) {
 		give(run)
 		if r, err := runsSvc.ByID(context.Background(), run); err == nil && r.Active {
 			vDeliver(r.PibID, run)
 		}
 	}
-	// Reports go to ev:game; feed, turf, score and the Pokédex are its projections.
-	glog := newGameLog(rdb)
-	for _, r := range projections(rdb, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify) {
+	for _, r := range projections(rdb, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, runsSvc.ByID, effects{toast: consoles.Notify, send: hub.Send}) {
 		go r.Run(ctx, db, rdb)
 	}
 	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
-		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), onReport, giveAll)
+		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, giveAll)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	go chatSvc.Loop(ctx)

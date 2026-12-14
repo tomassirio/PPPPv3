@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
 	"github.com/tomassirio/PPPPv3/backend/internal/veterans"
@@ -119,8 +122,9 @@ func TestSerial(t *testing.T) {
 	}
 }
 
-// TestVetHook: no milestone before the Hall of Fame; after it, the Hall of Fame and a 21 streak.
-func TestVetHook(t *testing.T) {
+// TestVetApply: ev:game's veterans reader. No milestone before the Hall of Fame; after it, the Hall
+// of Fame and a 21 streak, at the report's time, sent and toasted once; nothing sent without effects.
+func TestVetApply(t *testing.T) {
 	db := testkit.Postgres(t)
 	ctx := context.Background()
 	var pib, run int64
@@ -131,26 +135,47 @@ func TestVetHook(t *testing.T) {
 	}
 	cleared := (*time.Time)(nil)
 	var toasts, sent int
-	x := vets{svc: veterans.New(db),
-		run: func(context.Context, int64) (runs.Run, error) {
-			return runs.Run{ID: run, PibID: pib, Active: true, ClearedAt: cleared}, nil
-		},
-		toast: func(int64, string) { toasts++ },
-		send:  func(int64, any) { sent++ }}
-	hook := vetHook(x)
+	svc := veterans.New(db)
+	runOf := func(context.Context, int64) (runs.Run, error) {
+		return runs.Run{ID: run, PibID: pib, Active: true, ClearedAt: cleared}, nil
+	}
+	apply := func(fx effects, at time.Time, snap gen3.Snapshot) {
+		t.Helper()
+		e := events.Event{At: at, Kind: "report", Pib: pib, Run: run}
+		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return vetApply(svc, runOf, fx)(ctx, tx, e, snap, gameReport{}) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fx := effects{toast: func(int64, string) { toasts++ }, send: func(int64, any) { sent++ }}
+	t0 := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	snap := gen3.Snapshot{Tower: [2]uint16{3, 21}}
-	hook(ctx, run, snap)
+	apply(fx, t0, snap)
 	if sent != 0 {
 		t.Fatal("a milestone before the Hall of Fame")
 	}
-	if v, err := x.svc.View(ctx, run, "a@x.io", veterans.Names{}); err != nil || v.Progress == nil || v.Progress.Tower != 21 || v.Progress.HallOfFame {
+	if v, err := svc.View(ctx, run, "a@x.io", veterans.Names{}); err != nil || v.Progress == nil || v.Progress.Tower != 21 || v.Progress.HallOfFame {
 		t.Fatalf("progress %+v, %v", v.Progress, err)
 	}
-	now := time.Now()
-	cleared = &now
-	hook(ctx, run, snap)
-	hook(ctx, run, snap)
+	// A clear stamped after the report (a replay of an older one) is not its Hall of Fame.
+	later := t0.Add(time.Hour)
+	cleared = &later
+	apply(fx, t0.Add(time.Minute), snap)
+	if sent != 0 {
+		t.Fatal("a milestone from a clear that came later")
+	}
+	apply(fx, t0.Add(2*time.Hour), snap)
+	apply(fx, t0.Add(3*time.Hour), snap)
 	if sent != 2 || toasts != 1 { // the Hall of Fame and tower21, once each; tower21 toasts
 		t.Fatalf("sent %d, toasts %d", sent, toasts)
+	}
+	var n int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM vet_milestones WHERE run_id = $1 AND at = $2", run, t0.Add(2*time.Hour)).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("milestones at the report's time: %d %v", n, err)
+	}
+	// Once in the Hall of Fame, it stays (a new game in the cartridge), and a replay sends nothing.
+	cleared, sent = nil, 0
+	apply(effects{}, t0.Add(4*time.Hour), gen3.Snapshot{Tower: [2]uint16{0, 0}})
+	if v, _ := svc.View(ctx, run, "a@x.io", veterans.Names{}); v.Progress == nil || !v.Progress.HallOfFame {
+		t.Fatalf("progress after a new game %+v", v.Progress)
 	}
 }

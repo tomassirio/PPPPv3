@@ -87,21 +87,13 @@ proves a truncate-and-replay of every table on testcontainers. One Pib's events 
 time: Admin → Player History.
 The `ppppv3-archive` CronJob moves events older than `PPPP_EVENTS_KEEP` to `<data>/events` daily.
 
-v2 Trainer Scores (team strength), once: export `email,score` from v2's Redis (`pibs:trainer:<email>`
-hashes, field `score`) and pipe it in: `kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-v2 - < scores.csv`.
-The imports are `ev:admin` events the running brain applies: run them in the brain's pod.
-
-Veterans (rewards from v1 and v2), once each, read-only on the old data. v2's saves stream as a tar
-straight from v2's pod; v1's from its archive on the Mac:
-`kubectl --context turing -n ppppv2 exec ppppv2-backend-0 -- tar -C /data/saves -cf - . | kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-veterans-v2 -`
-`kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-veterans-v1 - < ~/Workspace/Personal/PPPP/data/v1-archive-20261123/backend-data.tgz`
-v1's players (only they get the Veterans tab's v1 rewards) are its Redis allowlist's keys: load the archived
-Redis in a throwaway container, export, import (the file holds emails: delete it after, never commit it):
-`mkdir /tmp/v1r && tar -xzf ~/Workspace/Personal/PPPP/data/v1-archive-20261123/redis-data.tgz -C /tmp/v1r && docker run -d --rm --name v1redis -v /tmp/v1r:/data redis:7 redis-server --appendonly yes`
-`sleep 2; docker exec v1redis redis-cli --raw hkeys allowlist > /tmp/v1-players.txt; docker stop v1redis`
-`kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-veterans-v1 players - < /tmp/v1-players.txt && rm -r /tmp/v1-players.txt /tmp/v1r`
-Running any again replaces what it stored; reset-world keeps them. The v2 Trainer Scores above give the v2
-tag its tier.
+Veterans import (v2 Trainer Scores for the tag's tier, every v2 save, v1's Red and v1's players):
+`scripts/import-veterans.sh` (dry run, counts only), then `--yes`. Read-only on v1 and v2, safe to run
+again; reset-world keeps it. The imports are `ev:admin` events the running brain applies (the script
+runs them in the brain's pod). Not yet run on prod: PPPPv2 still runs. Run it when PPPPv2 closes (after
+telling its players to save in game: the import reads each game's own save), and again after a wave of
+v3 sign-ups (a v2 score only lands on a Pib that exists). Withdrawals only happen after a v3 Hall of
+Fame, so run the last import before anyone gets there.
 
 Launch: `PPPP_COMING_SOON: "true"` (and `PPPP_LAUNCH_AT`) in `chart/values.yaml` shows Coming soon to all
 but admins. With the gate closed, wipe the world once (keeps Pibs, requests, cartridges, ROMs, sessions;

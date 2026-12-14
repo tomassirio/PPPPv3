@@ -163,4 +163,9 @@ func TestVeterans(t *testing.T) {
 	if mons, _, _ := s.Pending(ctx, other, ""); len(mons) != 1 || mons[0].Level != 31 {
 		t.Fatalf("re-import: %+v", mons)
 	}
+	var gone int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM vet_mons m WHERE box = 2 AND slot = 3
+		AND NOT EXISTS (SELECT 1 FROM vet_withdrawals w WHERE w.mon = m.id)`).Scan(&gone); err != nil || gone != 0 {
+		t.Fatalf("a Pokémon gone from the save stays listed: %d %v", gone, err)
+	}
 }

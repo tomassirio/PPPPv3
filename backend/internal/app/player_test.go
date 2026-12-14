@@ -2,24 +2,40 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
+	"github.com/tomassirio/PPPPv3/backend/internal/chat"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/mentor"
+	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/report"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
+	"github.com/tomassirio/PPPPv3/backend/internal/score"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
 	"github.com/tomassirio/PPPPv3/backend/internal/turf"
 	"github.com/tomassirio/PPPPv3/backend/internal/veterans"
 )
+
+// quiet are the projection tables the whole-system journey leaves empty: what needs a tick, a
+// season, a spy or a week, which the ev:world test covers (game_test.go).
+var quiet = []string{"pack_picks", "records", "ticks", "zone_days", "weeks", "seasons", "turf_handicaps", "spy_targets", "turf_pibs",
+	"achievements", "achievement_checks", "nuzlocke_balls", "scores"}
 
 // caughtUp waits until every reader has applied the last event of each of its topics.
 func caughtUp(t *testing.T, db *pgxpool.Pool, rdb *redis.Client, rs []events.Reader) {
@@ -42,12 +58,14 @@ func caughtUp(t *testing.T, db *pgxpool.Pool, rdb *redis.Client, rs []events.Rea
 	}
 }
 
-// TestPlayerReplayIsDeterministic: a scripted player journey through the services as the brain wires
-// them (each write appended to ev:player, ev:game or ev:delivery, then applied by the live readers):
-// access asked and approved, a handle, a mode, a run, reports, a claim and its gifts delivered, a
-// mentor's pick, gift and drop, a veterans withdrawal and Pokédex delivered, a game clear, a Never
-// Taxi game over and the next run. Wiped and replayed, every table comes back the same, rows from
-// before go-live (genesis) included.
+// TestPlayerReplayIsDeterministic is the whole system's replay (phase 6's proof): a scripted journey
+// through the services as the brain wires them (each write appended to its topic, then applied by
+// the live readers): access asked and approved, a handle, a mode, a run, reports, a claim and its
+// gifts delivered, a mentor's pick, gift and drop, a veterans import, withdrawal and Pokédex
+// delivered, a game clear, a Never Taxi run's Nuzlocke deaths and game over and the next run, chat
+// lines and a delete, notes, a mute, v2's scores, v1's players, an invasion won. Every projection
+// table wiped (truncated) and every reader replayed: each table comes back the same, rows from before
+// go-live (genesis) included.
 func TestPlayerReplayIsDeterministic(t *testing.T) {
 	ctx := context.Background()
 	db, rdb := testkit.Postgres(t), testkit.Redis(t)
@@ -89,13 +107,21 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	me.Alert = func(context.Context, int64, string, string) error { bells++; return nil }
 	vs := veterans.New(db)
 	wire(db, rdb, ps, rs, re, me, vs)
-	w := gameWorld{db: db, rdb: rdb, rs: rs, ps: ps, cs: cs, tables: []string{"pibs", "access_requests", "runs", "daily_claims",
-		"pack_picks", "gifts", "mentors", "mentor_gifts", "vet_withdrawals", "vet_dex_imports", "vet_progress", "vet_milestones", "progress"}}
-	readers := func() []events.Reader { return append(w.readers(), playerReaders()...) }
+	w := gameWorld{db: db, rdb: rdb, rs: rs, ps: ps, cs: cs, tables: projectionTables(), nz: func(context.Context, int64) (nuzlocke.World, bool) {
+		names := make([]string, 412)
+		names[gen3.SpeciesOf(277)], names[gen3.SpeciesOf(265)], names[gen3.SpeciesOf(288)] = "Treecko", "Wurmple", "Zigzagoon"
+		areas := make([]string, 20)
+		areas[16], areas[17] = "Route 104", "Route 102"
+		return nuzlocke.World{Game: gen3.Emerald, Areas: gen3.NewAreas([][]uint8{{16, 17}}, areas), Species: names}, true
+	}}
+	readers := func() []events.Reader { return append(append(w.readers(), playerReaders()...), socialReaders()...) }
 	live, stop := context.WithCancel(ctx)
 	defer stop()
 	lr := readers()
 	for _, r := range lr {
+		if err := r.Ensure(ctx, db, rdb); err != nil { // as the brain: before anything appends
+			t.Fatal(err)
+		}
 		go r.Run(live, db, rdb)
 	}
 	must := func(err error) {
@@ -139,11 +165,21 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 		t.Fatalf("tones rae %d nia %d", raeRun.Tone, niaRun.Tone)
 	}
 
-	// Reports.
+	// Reports, each with its Who as the brain's recorder sends it.
+	sc := score.New(db, rs, ps)
 	g := newGameLog(rdb)
+	g.who = func(ctx context.Context, r runs.Run) (score.Who, error) { return sc.WhoOf(ctx, r, false) }
 	rae1 := gen3.Snapshot{Name: "RAE", Badges: 1, Party: []gen3.Mon{{Dex: 252, Level: 7}}, Owned: dexSet(252), Seen: dexSet(252)}
-	must(g.report(ctx, t0, raeRun, rae1, nil, true))
-	must(g.report(ctx, t0.Add(time.Second), niaRun, gen3.Snapshot{Name: "NIA", Party: []gen3.Mon{{Dex: 258, Level: 5}}}, nil, true))
+	must(g.report(ctx, t0, raeRun, rae1, []gen3.Event{{Kind: "seen", Data: map[string]any{"dex": 252}}}, true))
+	// Nia's Never Taxi: Treecko faints to a wild Zigzagoon on Route 104 (the rules see the battle).
+	leafy := gen3.Mon{Personality: 1, OTID: 0xABCD1234, Species: gen3.SpeciesOf(277), Dex: 277, Level: 5, HP: 20, MaxHP: 20, Met: 16, MetLevel: 5, Nick: "LEAFY"}
+	wurm := gen3.Mon{Personality: 2, OTID: 0xABCD1234, Species: gen3.SpeciesOf(265), Dex: 265, Level: 5, HP: 20, MaxHP: 20, Met: 16, MetLevel: 5, Nick: "WURMPLE"}
+	nia1 := gen3.Snapshot{Name: "NIA", TrainerID: 0x1234, OTID: 0xABCD1234, Party: []gen3.Mon{leafy, wurm}, Balls: 5}
+	must(g.report(ctx, t0.Add(time.Second), niaRun, nia1, nil, true))
+	leafy.HP = 0
+	nia1.Party, nia1.PlaySeconds = []gen3.Mon{leafy, wurm}, 9
+	nia1.Battle = gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{{Species: gen3.SpeciesOf(277)}, {Foe: true, Species: gen3.SpeciesOf(288)}}}
+	must(g.report(ctx, t0.Add(2*time.Second), niaRun, nia1, nil, true))
 
 	// Gus mentors Rae and sends a gift; Rae claims the day's reward; the gifts land.
 	must(me.Pick(ctx, gus, rae.ID))
@@ -198,25 +234,69 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 		t.Fatalf("nia's next run %+v", again)
 	}
 	caughtUp(t, db, rdb, lr)
+
+	// ev:social: Rae says hello to everyone and whispers to Nia; an admin deletes the whisper. Notes
+	// through the notes reader: Rae's, found good by Nia; Nia's, removed.
+	ch := chat.New(db, rdb, ps, rs, chat.Limits{MaxLen: 200})
+	ch.Social, ch.Send = writer(db, rdb, evSocial, "chat"), func(int64, any) {}
+	raeNow, err := ps.ByID(ctx, rae.ID)
+	must(err)
+	_, err = ch.Post(ctx, raeNow, chat.All, "", "hello all")
+	must(err)
+	niaNow, err := ps.ByID(ctx, nia.ID)
+	must(err)
+	dm, err := ch.Post(ctx, raeNow, chat.DM, niaNow.Handle, "psst")
+	must(err)
+	boss, err := ps.ByEmail(ctx, "boss@x.io")
+	must(err)
+	must(ch.Delete(ctx, boss, dm.ID))
+	notes := writer(db, rdb, evSocial, "notes")
+	note := func(kind string, pib int64, d map[string]any) int64 {
+		t.Helper()
+		if kind == "note" {
+			var id int64
+			must(db.QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('notes', 'id'))").Scan(&id))
+			d["id"] = id
+			d["map"], d["scope"], d["side"], d["text"], d["before"], d["perPib"] = "0.9", "public", "magma", "Try Zigzagoon", t0.Add(-time.Hour), 5
+		}
+		must(events.Do(ctx, db, notes, ground.ApplyNotes, events.Event{Kind: kind, Pib: pib, Data: events.Data(d)}))
+		id, _ := d["id"].(int64)
+		return id
+	}
+	n1 := note("note", rae.ID, map[string]any{"handle": "Roo", "x": 3, "y": 4})
+	note("note_good", nia.ID, map[string]any{"id": n1, "author": rae.ID})
+	n2 := note("note", nia.ID, map[string]any{"handle": niaNow.Handle, "x": 5, "y": 4})
+	note("note_removed", nia.ID, map[string]any{"id": n2})
+
+	// ev:admin: Nia muted for an hour; v2's Trainer Scores; v1's players.
+	_, err = ps.Mute(ctx, boss.ID, nia.ID, time.Hour)
+	must(err)
+	if _, _, err := ps.ImportV2(ctx, strings.NewReader("email,score\nrae@x.io,1234\nnobody@x.io,1\n")); err != nil {
+		t.Fatal(err)
+	}
+	_, err = vs.ImportV1Players(ctx, []string{"rae@x.io", "old@x.io"})
+	must(err)
+
+	// ev:link: Nia's next run wins an invasion (turf pays it as her run was then).
+	niaWho, err := sc.WhoOf(ctx, again, false)
+	must(err)
+	_, err = events.Append(ctx, rdb, evLink, events.Event{At: t0.Add(3 * time.Minute), Kind: "invasion_won", Pib: nia.ID, Run: again.ID,
+		Data: events.Data(map[string]any{"who": niaWho, "game": "emerald", "group": 0, "num": 9, "mode": "pvp", "pibs": []int64{rae.ID, nia.ID}})})
+	must(err)
+	caughtUp(t, db, rdb, lr)
 	stop()
 
 	before := w.dump(t)
 	for tb, rows := range before {
-		if rows == "[]" && tb != "pack_picks" {
+		if rows == "[]" && !slices.Contains(quiet, tb) {
 			t.Errorf("%s is empty after the live readers", tb)
 		}
 	}
-	// Wiped (each reader's reset, committed) and replayed by fresh readers, as `pppp3 replay all` runs them.
+	// Wiped (every projection table truncated) and replayed by fresh readers, as `pppp3 replay all` runs them.
 	all := readers()
 	sortReaders(all)
-	for _, r := range all {
-		must(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return r.Reset(ctx, tx) }))
-	}
-	wiped := w.dump(t)
-	for _, tb := range []string{"pibs", "access_requests", "runs", "daily_claims", "gifts", "mentors", "mentor_gifts", "vet_withdrawals", "vet_dex_imports"} {
-		if wiped[tb] == before[tb] {
-			t.Errorf("%s: the wipe changed nothing", tb)
-		}
+	if _, err := db.Exec(ctx, "TRUNCATE "+strings.Join(projectionTables(), ", ")+" CASCADE"); err != nil {
+		t.Fatal(err)
 	}
 	for _, r := range all {
 		if err := r.Replay(ctx, db, rdb, true); err != nil {
@@ -233,6 +313,48 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 		if n, err := r.Step(ctx, db, rdb); err != nil || n != 0 {
 			t.Fatalf("%s after the replay: %d %v", r.Name, n, err)
 		}
+	}
+
+	// The admin's view of Nia: her events across topics, and her rows now and before her DM came.
+	h := history{db: db, rdb: rdb, cfg: config.Config{DataDir: t.TempDir(), TurfTZ: "UTC", NotesPerPib: 5, NotesRetention: time.Hour}}
+	get := func(path string, f http.HandlerFunc, v any) {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil)
+		r.SetPathValue("pib", strconv.FormatInt(nia.ID, 10))
+		rec := httptest.NewRecorder()
+		f(rec, r)
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), v) != nil {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	var list struct{ Events []historyEntry }
+	get("/?topic=", h.Events, &list)
+	kinds := map[string]bool{}
+	for _, e := range list.Events {
+		kinds[e.Topic+" "+e.Kind] = true
+	}
+	for _, k := range []string{"ev:player joined", "ev:player run_started", "ev:game report", "ev:game game_over", "ev:social line", "ev:social note_good",
+		"ev:admin muted", "ev:link invasion_won"} {
+		if !kinds[k] {
+			t.Errorf("nia's events lack %s: %v", k, kinds)
+		}
+	}
+	var only struct{ Events []historyEntry }
+	get("/?topic=ev:admin&kind=muted", h.Events, &only)
+	if len(only.Events) != 1 || only.Events[0].Summary == "" {
+		t.Fatalf("filtered: %+v", only.Events)
+	}
+	var now, then struct{ Tables map[string][]map[string]any }
+	get("/", h.State, &now)
+	if len(now.Tables["pibs"]) != 1 || now.Tables["pibs"][0]["muted_until"] == nil || len(now.Tables["runs"]) != 2 {
+		t.Fatalf("nia now: %v", now.Tables)
+	}
+	get("/?at="+url.QueryEscape(dm.At.Add(-time.Millisecond).Format(time.RFC3339Nano)), h.State, &then)
+	if len(then.Tables["pibs"]) != 1 || then.Tables["pibs"][0]["muted_until"] != nil {
+		t.Fatalf("nia before her mute: %v", then.Tables["pibs"])
+	}
+	if after := w.dump(t); after["pibs"] != before["pibs"] || after["messages"] != before["messages"] {
+		t.Fatal("the state at a time changed the live tables")
 	}
 }
 

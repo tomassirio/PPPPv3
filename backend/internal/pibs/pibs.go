@@ -160,10 +160,21 @@ func (s *Service) Ensure(ctx context.Context, email, name string) (Pib, error) {
 	if p, err := s.ByEmail(ctx, email); !errors.Is(err, ErrNotFound) {
 		return p, err
 	}
-	if err := s.do(ctx, events.Event{Kind: "joined", Data: events.Data(joined{Email: norm(email), Name: name})}); err != nil {
+	id, err := s.nextID(ctx)
+	if err != nil {
+		return Pib{}, err
+	}
+	if err := s.do(ctx, events.Event{Kind: "joined", Pib: id, Data: events.Data(joined{ID: id, Email: norm(email), Name: name})}); err != nil {
 		return Pib{}, err
 	}
 	return s.ByEmail(ctx, email)
+}
+
+// nextID reserves a Pib's id: the event that creates it carries it, so a replay into emptied tables
+// gives it the same.
+func (s *Service) nextID(ctx context.Context) (id int64, err error) {
+	err = s.db.QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('pibs', 'id'))").Scan(&id)
+	return id, err
 }
 
 // SeedAdmins makes each email an admin, creating the Pib (named after the email's local part) if
@@ -179,7 +190,11 @@ func (s *Service) SeedAdmins(ctx context.Context, emails []string) error {
 			return err
 		}
 		name, _, _ := strings.Cut(e, "@")
-		if err := s.do(ctx, events.Event{Kind: "joined", Data: events.Data(joined{Email: e, Name: name, Admin: true})}); err != nil {
+		id, err := s.nextID(ctx)
+		if err != nil {
+			return err
+		}
+		if err := s.do(ctx, events.Event{Kind: "joined", Pib: id, Data: events.Data(joined{ID: id, Email: e, Name: name, Admin: true})}); err != nil {
 			return err
 		}
 	}
@@ -222,7 +237,11 @@ func (s *Service) Approve(ctx context.Context, email string) (Pib, error) {
 	if err := s.request(ctx, email); err != nil {
 		return Pib{}, err
 	}
-	if err := s.do(ctx, events.Event{Kind: "access_approved", Data: events.Data(access{Email: norm(email)})}); err != nil {
+	id, err := s.nextID(ctx)
+	if err != nil {
+		return Pib{}, err
+	}
+	if err := s.do(ctx, events.Event{Kind: "access_approved", Pib: id, Data: events.Data(access{ID: id, Email: norm(email)})}); err != nil {
 		return Pib{}, err
 	}
 	return s.ByEmail(ctx, email)

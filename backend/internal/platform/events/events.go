@@ -510,6 +510,30 @@ func RestoreAll(ctx context.Context, tx pgx.Tx, tables ...string) error {
 	return nil
 }
 
+// Missing brings back the rows of table's genesis copy whose id is gone (the table was emptied): for
+// the tables whose Reset keeps their rows (other tables point at them) and fixes their columns.
+func Missing(ctx context.Context, tx pgx.Tx, table string) error {
+	t, g := pgx.Identifier{table}.Sanitize(), pgx.Identifier{"genesis_" + table}.Sanitize()
+	rows, err := tx.Query(ctx, `SELECT column_name FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = $1 ORDER BY ordinal_position`, "genesis_"+table)
+	if err != nil {
+		return err
+	}
+	cols, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for i, c := range cols {
+		cols[i] = pgx.Identifier{c}.Sanitize()
+	}
+	list := strings.Join(cols, ", ")
+	_, err = tx.Exec(ctx, "INSERT INTO "+t+" ("+list+") OVERRIDING SYSTEM VALUE SELECT "+list+" FROM "+g+" WHERE id NOT IN (SELECT id FROM "+t+")")
+	if err != nil {
+		return fmt.Errorf("missing %s: %w", table, err)
+	}
+	return nil
+}
+
 // Restore puts table back to its genesis copy (genesis_<table>, made by the migration that
 // brought its topic in): its rows go, the copy's come back with their ids. keep, if not "", is a
 // condition on rows that are not the reader's (written elsewhere): those stay, and the copy's are

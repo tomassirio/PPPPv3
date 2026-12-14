@@ -17,12 +17,14 @@ import (
 // changes); ev:admin's mutes and v2's Trainer Scores. Battle advice and email alerts are UI preferences, not events: written directly.
 
 type access struct {
+	ID      int64  `json:"id,omitempty"` // approved: the Pib's, reserved by the handler (older events: none)
 	Email   string `json:"email"`
 	Name    string `json:"name,omitempty"`
 	Picture string `json:"picture,omitempty"`
 }
 
 type joined struct {
+	ID    int64  `json:"id,omitempty"` // the Pib's, reserved by the handler (older events: none)
 	Email string `json:"email"`
 	Name  string `json:"name"`
 	Admin bool   `json:"admin,omitempty"`
@@ -30,11 +32,20 @@ type joined struct {
 
 // create makes the Pib with email, or finds it. A Pib a replay has not created yet holds a
 // placeholder handle (Reset): it gets its handle from its name now, as the insert's trigger gives it.
-const create = `INSERT INTO pibs (email, name, picture, role, created_at) VALUES ($1, $2, $3, CASE WHEN $4 THEN 'admin' ELSE 'pib' END, $5)
+const create = `INSERT INTO pibs (id, email, name, picture, role, created_at) OVERRIDING SYSTEM VALUE
+	VALUES (coalesce($6, nextval(pg_get_serial_sequence('pibs', 'id'))), $1, $2, $3, CASE WHEN $4 THEN 'admin' ELSE 'pib' END, $5)
 	ON CONFLICT (email) DO UPDATE SET
 		picture = CASE WHEN EXCLUDED.picture <> '' THEN EXCLUDED.picture ELSE pibs.picture END,
 		role = CASE WHEN $4 THEN 'admin' ELSE pibs.role END,
 		handle = CASE WHEN pibs.handle = '__' || pibs.id THEN pib_handle(pibs.name) ELSE pibs.handle END`
+
+// nullID is id, or NULL for 0.
+func nullID(id int64) *int64 {
+	if id == 0 {
+		return nil
+	}
+	return &id
+}
 
 // Apply is the pibs reader's handler: e changes the tables in tx, at e.At.
 func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
@@ -62,12 +73,12 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		case errors.Is(err, pgx.ErrNoRows): // no such request: nothing
 			err = nil
 		case err == nil:
-			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At)
+			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At, nullID(d.ID))
 		}
 	case "access_denied":
 		_, err = tx.Exec(ctx, "UPDATE access_requests SET status = 'denied' WHERE email = $1", d.Email)
 	case "joined":
-		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At)
+		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At, nullID(d.ID))
 	case "handle": // taken meanwhile (two at once): the first keeps it
 		_, err = tx.Exec(ctx, `UPDATE pibs SET handle = $2 WHERE id = $1
 			AND NOT EXISTS (SELECT 1 FROM pibs WHERE lower(handle) = lower($2) AND id <> $1)`, e.Pib, d.Handle)
@@ -100,6 +111,9 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 // creates it again. Every handle goes through the placeholder first, so none collides midway.
 // The columns no event writes (name, picture, role, prefs) stay as they are.
 func Reset(ctx context.Context, tx pgx.Tx) error {
+	if err := events.Missing(ctx, tx, "pibs"); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		"UPDATE pibs SET handle = '__' || id",
 		"UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT, muted_until = NULL, v2_trainer_score = NULL WHERE id NOT IN (SELECT id FROM genesis_pibs)",

@@ -115,6 +115,7 @@ type gameWorld struct {
 	cs     *carts.Service
 	a, b   runs.Run
 	tables []string
+	nz     func(context.Context, int64) (nuzlocke.World, bool) // the Nuzlocke rules' world; nil: none
 }
 
 func (w gameWorld) readers() []events.Reader {
@@ -124,7 +125,10 @@ func (w gameWorld) readers() []events.Reader {
 	sc.DayStart, sc.WeekStart = turf.LastTick, turf.WeekStart
 	sc.Counts = func(context.Context, int64, bool) (score.Counts, error) { return score.Counts{}, nil } // turf's come in ticked
 	dx := dex.New(w.db, w.rs, w.ps, w.cs)
-	nz := nuzReader{svc: nuzlocke.New(w.db), world: func(context.Context, int64) (nuzlocke.World, bool) { return nuzlocke.World{}, false }}
+	nz := nuzReader{svc: nuzlocke.New(w.db), world: w.nz}
+	if nz.world == nil {
+		nz.world = func(context.Context, int64) (nuzlocke.World, bool) { return nuzlocke.World{}, false }
+	}
 	return projections(w.rdb, f, tu, sc, dx, veterans.New(w.db), nz, effects{})
 }
 

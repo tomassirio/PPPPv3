@@ -66,9 +66,6 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return err
 	}
 	pibsSvc := pibs.New(db)
-	if err := pibsSvc.SeedAdmins(ctx, cfg.Admins); err != nil {
-		return fmt.Errorf("seed admins: %w", err)
-	}
 	cartsSvc, err := carts.New(db, cfg.DataDir)
 	if err != nil {
 		return err
@@ -250,15 +247,18 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	groundSvc.CooldownUntil = linkSvc.CooldownUntil
 	// Game clear and the Nuzlocke rules: each report of an active run.
 	nuzSvc, nuzWorld := nuzlocke.New(db), nuzlockeWorld(cartsSvc)
+	rec := record(rdb)
 	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
-		setMode: pibsSvc.ResetMode, alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
-		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: consoles.CatchBlock, svc: nuzSvc, retry: 3 * time.Second, attempts: 10})
+		alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
+		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: catchBlock(consoles.CatchBlock, rec), svc: nuzSvc,
+		retry: 3 * time.Second, attempts: 10, record: rec})
 	// Reports go to ev:game; feed, turf, score, the Pokédex and the veterans' milestones are its
 	// projections; veterans' rewards are delivered with the gifts.
 	glog := newGameLog(rdb)
 	vetSvc := veterans.New(db)
-	dexSvc.Known = vetSvc.Species       // veterans' species show their sprites before anyone sees them
-	scoreSvc.Veterans = vetSvc.Veterans // the v2 veteran tag on the board and the card
+	wire(db, rdb, pibsSvc, runsSvc, reportSvc, mentorSvc, vetSvc) // site actions to ev:player, writes into games to ev:delivery
+	dexSvc.Known = vetSvc.Species                                 // veterans' species show their sprites before anyone sees them
+	scoreSvc.Veterans = vetSvc.Veterans                           // the v2 veteran tag on the board and the card
 	vx := vets{trust: func(pib, run int64) {
 		if err := glog.imported(context.Background(), time.Now(), pib, run); err != nil {
 			slog.Error("veterans: dex_import not appended: the report may be dropped as torn", "run", run, "err", err)
@@ -296,10 +296,20 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	// and presence use.
 	evr := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, PoolSize: len(replayTables) + 4})
 	defer evr.Close()
-	for _, r := range projections(evr, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, runsSvc.ByID, fx) {
+	for _, r := range append(projections(evr, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, fx), playerReaders()...) {
 		r.Archive = eventsDir(cfg.DataDir)
 		go r.Run(ctx, db, evr)
 	}
+	go func() { // ev:player: once the pibs reader is through what came before (a first start reads ev:game's past)
+		for ctx.Err() == nil {
+			err := pibsSvc.SeedAdmins(ctx, cfg.Admins)
+			if err == nil {
+				return
+			}
+			slog.Warn("admins not seeded yet: trying again", "err", err)
+			time.Sleep(5 * time.Second)
+		}
+	}()
 	go clock.loop(ctx)
 	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
 		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, giveAll)

@@ -244,8 +244,7 @@ func withWorld(r *events.Reader, apply func(ctx context.Context, tx pgx.Tx, e ev
 
 // projections are ev:game's and ev:world's readers, one per module, each at its own offset. dx.Firsts
 // is set here: a Pib's first report takes its times from its own seen and catch events.
-func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, vs *veterans.Service,
-	runOf func(context.Context, int64) (runs.Run, error), fx effects) []events.Reader {
+func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, vs *veterans.Service, fx effects) []events.Reader {
 	reader := func(name string, apply func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error) events.Reader {
 		ss := newSnaps(rdb)
 		return events.Reader{Name: name, Topics: []string{evGame},
@@ -262,10 +261,13 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 			Moved: func() { ss.last = map[int64]map[string]json.RawMessage{} }}
 	}
 	fr := reader("feed", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
-		if e.Kind == "reset" {
+		switch e.Kind {
+		case "reset":
 			return f.Clear(ctx, tx, e.At, e.Run)
+		case "report":
+			return f.Apply(ctx, tx, e.At, e.Run, snap, d.Events)
 		}
-		return f.Apply(ctx, tx, e.At, e.Run, snap, d.Events)
+		return nil
 	})
 	fr.Reset = feed.Reset
 	tr := reader("turf", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
@@ -350,8 +352,18 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		return dx.Apply(ctx, tx, e.At, e.Run, snap, took)
 	})
 	dr.Reset = dex.Reset
-	vr := reader("veterans", vetApply(vs, runOf, fx))
+	// veterans: ev:game's reports (progress, milestones) and game clears (the Hall of Fame), ev:player's
+	// withdrawals, ev:delivery's Pokémon and Pokédexes written.
+	vr := reader("veterans", vetApply(vs, fx))
 	vr.Reset = veterans.Reset
+	vr.Topics = []string{evGame, evPlayer, evDelivery}
+	reports := vr.Apply
+	vr.Apply = func(ctx context.Context, tx pgx.Tx, topic string, e events.Event) error {
+		if topic == evGame && e.Kind == "report" {
+			return reports(ctx, tx, topic, e)
+		}
+		return veterans.Apply(ctx, tx, e)
+	}
 	wr := events.Reader{Name: "watch", Reset: watch.Reset} // ev:world only
 	withWorld(&wr, func(ctx context.Context, tx pgx.Tx, e events.Event, d worldData) error {
 		if e.Kind != "spy" {

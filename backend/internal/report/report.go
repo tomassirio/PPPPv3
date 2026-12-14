@@ -4,6 +4,7 @@
 package report
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
@@ -133,6 +135,10 @@ type Service struct {
 	db   *pgxpool.Pool
 	runs *runs.Service
 	pibs *pibs.Service
+
+	// Player and Delivery append an ev:player (claims, pack picks) or ev:delivery (a gift's outcome)
+	// event and wait for the report reader to apply it (app wires them); nil: applied at once (tests).
+	Player, Delivery func(context.Context, events.Event) error
 
 	// Tick is the latest tick (turf.Latest); ErrNoTick before the first.
 	Tick func(ctx context.Context) (time.Time, error)
@@ -324,58 +330,42 @@ func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, er
 	if err != nil {
 		return Reward{}, err
 	}
-	var r Reward
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		last, err := claimOf(ctx, tx, pib, tick, false)
-		if err != nil {
-			return err
-		}
-		r = s.next(last, tick, pv)
-		if x := news(ss, last); x != nil {
-			if r.Prize, err = s.prize(ctx, pib, *x); err != nil {
-				return err
-			}
-		}
-		owed, err := s.owed(ctx, pib, ss, last)
-		if err != nil {
-			return err
-		}
-		var bonus, bqty *int
-		gifts := []Grant{r.Grant}
-		if r.Bonus != nil {
-			b := int(r.Bonus.Item)
-			bonus, bqty = &b, &r.Bonus.Qty
-			gifts = append(gifts, *r.Bonus)
-		}
-		tag, err := tx.Exec(ctx, `INSERT INTO daily_claims (pib_id, tick, day_n, streak, item, qty, bonus_item, bonus_qty, rank, title)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,
-			pib, tick, r.Day, r.Streak, r.Item, r.Qty, bonus, bqty, rank, title)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrClaimed
-		}
-		for _, p := range owed { // the news season's prize (r.Prize) is the last of these
-			if p.Species != 0 {
-				if err := giveMon(ctx, tx, pib, tick, p.Species); err != nil {
-					return err
-				}
-			} else {
-				gifts = append(gifts, grant(p.Item, 1))
-			}
-		}
-		for _, g := range gifts {
-			if _, err := tx.Exec(ctx, "INSERT INTO gifts (pib_id, tick, item, qty) VALUES ($1, $2, $3, $4)", pib, tick, g.Item, g.Qty); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if errors.Is(err, ErrClaimed) {
-		return Reward{}, ErrClaimed
+	if this, err := claimOf(ctx, s.db, pib, tick, true); err != nil || this.ok {
+		return Reward{}, cmp.Or(err, ErrClaimed)
 	}
+	last, err := claimOf(ctx, s.db, pib, tick, false)
 	if err != nil {
+		return Reward{}, fmt.Errorf("claim: %w", err)
+	}
+	r := s.next(last, tick, pv)
+	if x := news(ss, last); x != nil {
+		if r.Prize, err = s.prize(ctx, pib, *x); err != nil {
+			return Reward{}, fmt.Errorf("claim: %w", err)
+		}
+	}
+	owed, err := s.owed(ctx, pib, ss, last)
+	if err != nil {
+		return Reward{}, fmt.Errorf("claim: %w", err)
+	}
+	d := claimed{Tick: tick, Day: r.Day, Streak: r.Streak, Item: int(r.Item), Qty: r.Qty, Rank: rank, Title: title}
+	gifts := []parcel{{Item: int(r.Item), Qty: r.Qty}}
+	if r.Bonus != nil {
+		b := int(r.Bonus.Item)
+		d.Bonus, d.BonusQty = &b, &r.Bonus.Qty
+		gifts = append(gifts, parcel{Item: b, Qty: r.Bonus.Qty})
+	}
+	var mons []parcel
+	for _, p := range owed { // the news season's prize (r.Prize) is the last of these
+		if p.Species != 0 {
+			mons = append(mons, parcel{Species: int(p.Species), Level: prizeLevel})
+		} else {
+			gifts = append(gifts, parcel{Item: int(p.Item), Qty: 1})
+		}
+	}
+	if d.Gifts, err = s.ids(ctx, append(mons, gifts...)); err != nil { // the Pokémon first, as before
+		return Reward{}, fmt.Errorf("claim: %w", err)
+	}
+	if err := s.do(ctx, events.Event{Kind: "claimed", Pib: pib, Data: events.Data(d)}); err != nil {
 		return Reward{}, fmt.Errorf("claim: %w", err)
 	}
 	r.Claimed = true
@@ -389,15 +379,7 @@ func (s *Service) Reset(ctx context.Context, pib int64) error {
 	if err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "DELETE FROM daily_claims WHERE pib_id = $1 AND tick = $2", pib, tick); err != nil {
-			return fmt.Errorf("reset: %w", err)
-		}
-		if _, err := tx.Exec(ctx, "DELETE FROM gifts WHERE pib_id = $1 AND tick = $2 AND delivered_at IS NULL", pib, tick); err != nil {
-			return fmt.Errorf("reset: %w", err)
-		}
-		return nil
-	})
+	return s.do(ctx, events.Event{Kind: "claim_forgotten", Pib: pib, Data: events.Data(map[string]time.Time{"tick": tick})})
 }
 
 // Pending is pib's gifts not delivered yet, oldest first.
@@ -414,10 +396,32 @@ func (s *Service) Pending(ctx context.Context, pib int64) ([]Gift, error) {
 	return gs, nil
 }
 
-// Delivered marks gift id as in its Pib's PC.
+// Delivered marks gift id as in its Pib's PC (ev:delivery).
 func (s *Service) Delivered(ctx context.Context, id int64) error {
-	if _, err := s.db.Exec(ctx, "UPDATE gifts SET delivered_at = now() WHERE id = $1", id); err != nil {
-		return fmt.Errorf("gift delivered: %w", err)
+	return s.delivery(ctx, "delivered", id)
+}
+
+// Full says gift id found its Pib's PC full (ev:delivery: the record; nothing is stored).
+func (s *Service) Full(ctx context.Context, id int64) error {
+	return s.delivery(ctx, "full", id)
+}
+
+// Failed says writing gift id into its Pib's game failed (ev:delivery: the record; it stays pending).
+func (s *Service) Failed(ctx context.Context, id int64, why error) error {
+	return s.delivery(ctx, "failed", id, why.Error())
+}
+
+func (s *Service) delivery(ctx context.Context, kind string, id int64, why ...string) error {
+	var pib int64
+	if err := s.db.QueryRow(ctx, "SELECT pib_id FROM gifts WHERE id = $1", id).Scan(&pib); err != nil {
+		return fmt.Errorf("gift %s: %w", kind, err)
+	}
+	d := Outcome{What: "gift", ID: id}
+	if len(why) > 0 {
+		d.Error = why[0]
+	}
+	if err := events.Do(ctx, s.db, s.Delivery, Apply, events.Event{Kind: kind, Pib: pib, Data: events.Data(d)}); err != nil {
+		return fmt.Errorf("gift %s: %w", kind, err)
 	}
 	return nil
 }

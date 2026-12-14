@@ -123,7 +123,7 @@ func (w gameWorld) readers() []events.Reader {
 	sc.DayStart, sc.WeekStart = turf.LastTick, turf.WeekStart
 	sc.Counts = func(context.Context, int64, bool) (score.Counts, error) { return score.Counts{}, nil } // turf's come in ticked
 	dx := dex.New(w.db, w.rs, w.ps, w.cs)
-	return projections(w.rdb, f, tu, sc, dx, veterans.New(w.db), w.rs.ByID, effects{})
+	return projections(w.rdb, f, tu, sc, dx, veterans.New(w.db), effects{})
 }
 
 // dump is every projection table as text, rows in a fixed order.

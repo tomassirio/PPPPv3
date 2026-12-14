@@ -201,16 +201,10 @@ func (s *Service) AdvanceTick(ctx context.Context) (time.Time, error) {
 	return next.UTC(), nil
 }
 
-// ResetSeason (dev tools) clears the daily claims and pack picks, then (ev:world's season_reset)
-// ticks, zone_days and seasons, then runs Season 1's opening tick so devs can walk through Day 1 ->
-// Daily -> Finale from a clean slate.
+// ResetSeason (dev tools) clears ticks, zone_days and seasons (ev:world's season_reset; the report's
+// reader clears the daily claims and pack picks with them), then runs Season 1's opening tick so
+// devs can walk through Day 1 -> Daily -> Finale from a clean slate.
 func (s *Service) ResetSeason(ctx context.Context) (time.Time, error) {
-	// ponytail: report's tables, written here (dev tools only) until claims are ev:player's (phase 4).
-	for _, q := range []string{"DELETE FROM daily_claims", "DELETE FROM pack_picks"} {
-		if _, err := s.db.Exec(ctx, q); err != nil {
-			return time.Time{}, fmt.Errorf("reset season: %w", err)
-		}
-	}
 	if err := s.Clock(ctx, "season_reset", s.Now()); err != nil {
 		return time.Time{}, fmt.Errorf("reset season: %w", err)
 	}

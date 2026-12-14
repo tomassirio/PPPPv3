@@ -23,9 +23,8 @@ import (
 type rules struct {
 	run      func(context.Context, int64) (runs.Run, error)
 	pib      func(context.Context, int64) (pibs.Pib, error)
-	clear    func(ctx context.Context, run int64, mode string) (bool, error)
-	end      func(ctx context.Context, run int64, reason string) error
-	setMode  func(ctx context.Context, pib int64, mode string) (pibs.Pib, error)
+	clear    func(ctx context.Context, run int64, mode string) (bool, error) // ev:game's cleared (runs.Clear): the Pibs' reader makes a Rookie Experienced
+	end      func(ctx context.Context, run int64, reason string) error       // ev:game's game_over (runs.End): the Pibs' reader clears the mode
 	alert    func(ctx context.Context, pib int64, kind alerts.Kind, text, ref string) (alerts.Alert, error)
 	world    func(ctx context.Context, cart int64) (nuzlocke.World, bool)
 	write    func(pib int64, gone []gen3.Key) (int, error)     // fleet.Nuzlocke
@@ -35,8 +34,9 @@ type rules struct {
 	invaded  func(pib int64) bool                              // link.Battling: an invasion or live PvP battle is on
 	block    func(pib int64, used []uint8, allow uint32) error // fleet.CatchBlock: the patched game's catch block
 	svc      *nuzlocke.Service
-	retry    time.Duration // between tries of a write while the player is not free; 3 s
-	attempts int           // tries per delivery; 10
+	retry    time.Duration                                       // between tries of a write while the player is not free; 3 s
+	attempts int                                                 // tries per delivery; 10
+	record   func(kind string, pib, run int64, d map[string]any) // ev:delivery: the writes asked and how they went; nil: none
 }
 
 // panel is the live message for /play's Nuzlocke panel: {"t": "nuzlocke", "on": true, "status":
@@ -52,7 +52,7 @@ type panel struct {
 
 // nuzlockeHook is the recorder's hook for the game clear and the Nuzlocke rules. On every report:
 // a run that just entered the Hall of Fame is cleared once (its mode kept for the rates; a Rookie
-// becomes Experienced, a Never Taxi run's rules stop), and a Never Taxi run not cleared gets the
+// becomes Experienced: ev:game's cleared, a Never Taxi run's rules stop), and a Never Taxi run not cleared gets the
 // rules (nuzlocke.Step): toasts on the game screen, the panel on /play when it changed, the game's
 // writes delivered (deliver; tests call it to wait for one), and on game over the run ends. Only
 // the recorder goroutine calls it.
@@ -72,6 +72,19 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 			delete(busy, pib)
 			mu.Unlock()
 		}()
+		rec := func(kind string, d map[string]any) {
+			if x.record != nil {
+				d["what"] = "tidy"
+				x.record(kind, pib, run, d)
+			}
+		}
+		asked := false
+		var err error
+		defer func() { // each ask has its outcome
+			if asked && err != nil {
+				rec("failed", map[string]any{"error": err.Error()})
+			}
+		}()
 		for try := 0; try < x.attempts; try++ {
 			if !ruled(x, pib, run) {
 				return
@@ -80,9 +93,15 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 			if !ok || res.Over || len(res.Remove) == 0 && !res.Refill {
 				return
 			}
-			moved, err := x.write(pib, res.Remove)
+			if !asked {
+				asked = true
+				rec("asked", map[string]any{"remove": res.Remove, "refill": res.Refill})
+			}
+			var moved int
+			moved, err = x.write(pib, res.Remove)
 			switch {
 			case err == nil:
+				rec("delivered", map[string]any{"moved": moved})
 				if moved > 0 {
 					x.toast(pib, fmt.Sprintf("Your party is gone: %d Pokémon came from the PC", moved))
 				}
@@ -119,11 +138,6 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 				champion(ctx, x, r, p)
 				now := time.Now()
 				r.ClearedAt = &now
-			}
-		}
-		if r.ClearedAt != nil && p.Mode == "rookie" { // a Champion; tried again at each report until it holds
-			if _, err := x.setMode(ctx, p.ID, "experienced"); err != nil {
-				slog.Error("champion: rookie not made experienced", "pib", p.ID, "err", err)
 			}
 		}
 		down := func() {
@@ -222,6 +236,24 @@ func blocks(send func(pib int64, used []uint8, allow uint32) error) func(pib int
 	}
 }
 
+// catchBlock is rules.block: fleet.CatchBlock, each send asked and its outcome on ev:delivery.
+func catchBlock(send func(pib int64, used []uint8, allow uint32) error, rec func(string, int64, int64, map[string]any)) func(int64, []uint8, uint32) error {
+	return func(pib int64, used []uint8, allow uint32) error {
+		areas := make([]int, len(used)) // numbers, not base64
+		for i, a := range used {
+			areas[i] = int(a)
+		}
+		rec("asked", pib, 0, map[string]any{"what": "catch_block", "used": areas, "allow": allow})
+		err := send(pib, used, allow)
+		if err != nil {
+			rec("failed", pib, 0, map[string]any{"what": "catch_block", "error": err.Error()})
+		} else {
+			rec("delivered", pib, 0, map[string]any{"what": "catch_block"})
+		}
+		return err
+	}
+}
+
 // champion is the game clear's word to the Pib: a Rookie becomes Experienced; a Never Taxi run's
 // rules end; an Experienced Pib is told their turf weighs more.
 func champion(ctx context.Context, x rules, r runs.Run, p pibs.Pib) {
@@ -251,16 +283,14 @@ func ruled(x rules, pib, run int64) bool {
 }
 
 // gameOver ends a Never Taxi run with no living Pokémon: the run ends (its Points and turf stay), the
-// mode is cleared so any can be picked, the Pib's tabs go to the Game over screen, the console goes.
+// mode is cleared so any can be picked (both ev:game's game_over), the Pib's tabs go to the Game over
+// screen, the console goes.
 func gameOver(ctx context.Context, x rules, r runs.Run) {
 	if err := x.end(ctx, r.ID, "nuzlocke"); err != nil {
 		slog.Error("game over: run not ended", "run", r.ID, "err", err) // the next report finds it again
 		return
 	}
 	x.svc.Forget(r.ID)
-	if _, err := x.setMode(ctx, r.PibID, ""); err != nil {
-		slog.Error("game over: mode not cleared", "pib", r.PibID, "err", err)
-	}
 	x.send(r.PibID, map[string]any{"t": "gameover", "run": r.ID})
 	go func() {
 		if err := x.endGame(r.PibID); err != nil {

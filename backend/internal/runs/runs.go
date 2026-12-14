@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 )
 
 type Side string
@@ -84,6 +84,9 @@ type Service struct {
 	// Strength gives each side's team strength, at least 1 each; app wires it to turf. Nil: active
 	// Pibs per side.
 	Strength func(ctx context.Context) (map[Side]float64, error)
+	// Player and Game append an ev:player (a run started) or ev:game (cleared, game over) event and
+	// wait for the runs reader to apply it (app wires them); nil: applied at once (tests, tools).
+	Player, Game func(context.Context, events.Event) error
 }
 
 func New(db *pgxpool.Pool, c *carts.Service, p *pibs.Service) *Service {
@@ -174,21 +177,29 @@ func (s *Service) Start(ctx context.Context, pibID int64, side Side, game carts.
 	if Closed(st[side], st[other(side)]) {
 		return Run{}, ErrSideClosed
 	}
-	var r Run
-	// A Pib starting at the same instant can take the tone first: the unique index refuses one, so retry once.
-	for try := 0; try < 2; try++ {
-		r, err = scan(s.db.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side, tone)
-			SELECT $1, $2, $3, $4, (SELECT min(n) FROM generate_series(0, 1000) n
-				WHERE NOT EXISTS (SELECT 1 FROM runs WHERE side = $4 AND active AND tone = n))
-			WHERE NOT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1)
-			RETURNING `+cols, pibID, c.ID, game, side))
-		if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "runs_side_tone" {
-			continue
-		}
-		break
+	var has bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1)", pibID).Scan(&has); err != nil {
+		return Run{}, err
 	}
-	// ErrNoRun: the INSERT ... WHERE NOT EXISTS inserted nothing, so the Pib already had a run.
-	if pgErr := (*pgconn.PgError)(nil); errors.Is(err, ErrNoRun) || errors.As(err, &pgErr) && pgErr.Code == "23505" {
+	if has {
+		return Run{}, ErrHasRun
+	}
+	return s.start(ctx, pibID, c.ID, game, side)
+}
+
+// start reserves the run's id and appends run_started; the run, once applied. ErrHasRun when the
+// Pib had an active run by then (a second click): the event changed nothing.
+func (s *Service) start(ctx context.Context, pib, cart int64, game carts.Game, side Side) (Run, error) {
+	var id int64
+	if err := s.db.QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('runs', 'id'))").Scan(&id); err != nil {
+		return Run{}, err
+	}
+	d := started{Run: id, Cartridge: cart, Game: game, Side: side}
+	if err := events.Do(ctx, s.db, s.Player, Apply, events.Event{Kind: "run_started", Pib: pib, Run: id, Data: events.Data(d)}); err != nil {
+		return Run{}, err
+	}
+	r, err := s.ByID(ctx, id)
+	if errors.Is(err, ErrNoRun) || err == nil && (r.PibID != pib || !r.Active) {
 		return Run{}, ErrHasRun
 	}
 	return r, err
@@ -198,11 +209,14 @@ func (s *Service) Start(ctx context.Context, pibID int64, side Side, game carts.
 // whose files the brain archives at its next start, and the Pib has no run until Again. ErrNoRun
 // when it is not active.
 func (s *Service) End(ctx context.Context, runID int64, reason string) error {
-	tag, err := s.db.Exec(ctx, "UPDATE runs SET active = false, ended_at = now(), end_reason = $2 WHERE id = $1 AND active", runID, reason)
-	if err == nil && tag.RowsAffected() == 0 {
+	r, err := s.ByID(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if !r.Active {
 		return ErrNoRun
 	}
-	return err
+	return events.Do(ctx, s.db, s.Game, Apply, events.Event{Kind: "game_over", Pib: r.PibID, Run: runID, Data: events.Data(map[string]string{"reason": reason})})
 }
 
 // Ended is the Pib's latest ended run, while they have no active one: the Game over screen's.
@@ -228,31 +242,18 @@ func (s *Service) Again(ctx context.Context, pibID int64) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
-	var r Run
-	for try := 0; try < 2; try++ { // a tone taken in the same instant: once more, as Start
-		r, err = scan(s.db.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side, tone)
-			SELECT $1, $2, $3, $4, (SELECT min(n) FROM generate_series(0, 1000) n
-				WHERE NOT EXISTS (SELECT 1 FROM runs WHERE side = $4 AND active AND tone = n))
-			RETURNING `+cols, pibID, c.ID, last.Game, last.Side))
-		if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "runs_side_tone" {
-			continue
-		}
-		break
-	}
-	if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return Run{}, ErrHasRun // runs_one_active: a second click
-	}
-	return r, err
+	return s.start(ctx, pibID, c.ID, last.Game, last.Side)
 }
 
 // Clear records that the run entered the Hall of Fame, with the Pib's mode then; once: false when
 // it was already cleared (or is not active).
 func (s *Service) Clear(ctx context.Context, runID int64, mode string) (bool, error) {
-	if mode == "" {
-		mode = "experienced"
+	r, err := s.ByID(ctx, runID)
+	if err != nil || !r.Active || r.ClearedAt != nil {
+		return false, err
 	}
-	tag, err := s.db.Exec(ctx, "UPDATE runs SET cleared_at = now(), cleared_mode = $2 WHERE id = $1 AND active AND cleared_at IS NULL", runID, mode)
-	return err == nil && tag.RowsAffected() == 1, err
+	err = events.Do(ctx, s.db, s.Game, Apply, events.Event{Kind: "cleared", Pib: r.PibID, Run: runID, Data: events.Data(map[string]string{"mode": mode})})
+	return err == nil, err
 }
 
 // Archived is every inactive run: the runs Pibs left when one run per Pib came (migration 0010) and

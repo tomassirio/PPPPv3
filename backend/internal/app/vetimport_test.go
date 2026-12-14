@@ -14,7 +14,6 @@ import (
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
-	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
 	"github.com/tomassirio/PPPPv3/backend/internal/veterans"
 )
@@ -133,16 +132,12 @@ func TestVetApply(t *testing.T) {
 		INSERT INTO runs (pib_id, cartridge_id, game, side) SELECT p.id, c.id, 'emerald', 'magma' FROM p, c RETURNING pib_id, id`).Scan(&pib, &run); err != nil {
 		t.Fatal(err)
 	}
-	cleared := (*time.Time)(nil)
 	var toasts, sent int
 	svc := veterans.New(db)
-	runOf := func(context.Context, int64) (runs.Run, error) {
-		return runs.Run{ID: run, PibID: pib, Active: true, ClearedAt: cleared}, nil
-	}
 	apply := func(fx effects, at time.Time, snap gen3.Snapshot) {
 		t.Helper()
 		e := events.Event{At: at, Kind: "report", Pib: pib, Run: run}
-		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return vetApply(svc, runOf, fx)(ctx, tx, e, snap, gameReport{}) }); err != nil {
+		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return vetApply(svc, fx)(ctx, tx, e, snap, gameReport{}) }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -156,12 +151,12 @@ func TestVetApply(t *testing.T) {
 	if v, err := svc.View(ctx, run, "a@x.io", veterans.Names{}); err != nil || v.Progress == nil || v.Progress.Tower != 21 || v.Progress.HallOfFame {
 		t.Fatalf("progress %+v, %v", v.Progress, err)
 	}
-	// A clear stamped after the report (a replay of an older one) is not its Hall of Fame.
-	later := t0.Add(time.Hour)
-	cleared = &later
-	apply(fx, t0.Add(time.Minute), snap)
+	// ev:game's cleared (the hook saw the game clear): the Hall of Fame for good, from the next report.
+	if err := events.Do(ctx, db, nil, veterans.Apply, events.Event{At: t0.Add(time.Hour), Kind: "cleared", Pib: pib, Run: run, Data: []byte(`{"mode":"rookie"}`)}); err != nil {
+		t.Fatal(err)
+	}
 	if sent != 0 {
-		t.Fatal("a milestone from a clear that came later")
+		t.Fatal("a milestone before a report")
 	}
 	apply(fx, t0.Add(2*time.Hour), snap)
 	apply(fx, t0.Add(3*time.Hour), snap)
@@ -173,7 +168,7 @@ func TestVetApply(t *testing.T) {
 		t.Fatalf("milestones at the report's time: %d %v", n, err)
 	}
 	// Once in the Hall of Fame, it stays (a new game in the cartridge), and a replay sends nothing.
-	cleared, sent = nil, 0
+	sent = 0
 	apply(effects{}, t0.Add(4*time.Hour), gen3.Snapshot{Tower: [2]uint16{0, 0}})
 	if v, _ := svc.View(ctx, run, "a@x.io", veterans.Names{}); v.Progress == nil || !v.Progress.HallOfFame {
 		t.Fatalf("progress after a new game %+v", v.Progress)

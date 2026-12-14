@@ -13,8 +13,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 )
 
 type Role string
@@ -58,7 +59,12 @@ var (
 	ErrModeUp      = errors.New("modes only go down: Never Taxi, then Experienced, then Rookie")
 )
 
-type Service struct{ db *pgxpool.Pool }
+type Service struct {
+	db *pgxpool.Pool
+	// Player appends an ev:player event and waits for the pibs reader to apply it (app wires it);
+	// nil: applied at once (tests, tools).
+	Player func(context.Context, events.Event) error
+}
 
 func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
@@ -94,9 +100,14 @@ func (s *Service) All(ctx context.Context) ([]Pib, error) {
 
 var handleRe = regexp.MustCompile(`^[A-Za-z0-9_]{2,16}$`)
 
-// validHandle says whether h may be a handle: the shape, and not a mass mention's name.
+// validHandle says whether h may be a handle: the shape, not a mass mention's name, and not "__…"
+// (a replay's placeholder, see Reset).
 func validHandle(h string) bool {
-	return handleRe.MatchString(h) && !strings.EqualFold(h, "team") && !strings.EqualFold(h, "all")
+	return handleRe.MatchString(h) && !strings.EqualFold(h, "team") && !strings.EqualFold(h, "all") && !strings.HasPrefix(h, "__")
+}
+
+func (s *Service) do(ctx context.Context, e events.Event) error {
+	return events.Do(ctx, s.db, s.Player, Apply, e)
 }
 
 // SetHandle changes a Pib's handle (new Pibs get one from their name, in the database).
@@ -104,8 +115,18 @@ func (s *Service) SetHandle(ctx context.Context, id int64, handle string) (Pib, 
 	if !validHandle(handle) {
 		return Pib{}, ErrBadHandle
 	}
-	p, err := scan(s.db.QueryRow(ctx, "UPDATE pibs SET handle = $2 WHERE id = $1 RETURNING "+cols, id, handle))
-	if pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && pe.Code == "23505" {
+	var taken bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pibs WHERE lower(handle) = lower($2) AND id <> $1)", id, handle).Scan(&taken); err != nil {
+		return Pib{}, err
+	}
+	if taken {
+		return Pib{}, ErrHandleTaken
+	}
+	if err := s.do(ctx, events.Event{Kind: "handle", Pib: id, Data: events.Data(map[string]string{"handle": handle})}); err != nil {
+		return Pib{}, err
+	}
+	p, err := s.ByID(ctx, id)
+	if err == nil && p.Handle != handle { // taken in the same instant: the first one has it
 		return p, ErrHandleTaken
 	}
 	return p, err
@@ -121,25 +142,32 @@ func (s *Service) Mute(ctx context.Context, id int64, d time.Duration) (Pib, err
 	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET muted_until = $2 WHERE id = $1 RETURNING "+cols, id, until))
 }
 
-// insertPib creates a Pib or returns the existing one with that email (the no-op update makes
-// RETURNING give the row either way).
-const insertPib = `INSERT INTO pibs (email, name) VALUES ($1, $2)
-	ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING ` + cols
-
-// Ensure returns the Pib with this email, creating it if missing. Only the dev login uses it.
+// Ensure returns the Pib with this email, creating it if missing (ev:player's joined). Only the dev
+// login uses it.
 func (s *Service) Ensure(ctx context.Context, email, name string) (Pib, error) {
-	return scan(s.db.QueryRow(ctx, insertPib, norm(email), name))
+	if p, err := s.ByEmail(ctx, email); !errors.Is(err, ErrNotFound) {
+		return p, err
+	}
+	if err := s.do(ctx, events.Event{Kind: "joined", Data: events.Data(joined{Email: norm(email), Name: name})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByEmail(ctx, email)
 }
 
-// SeedAdmins makes each email an admin, creating the Pib (named after the email's local part) if needed.
+// SeedAdmins makes each email an admin, creating the Pib (named after the email's local part) if
+// needed: ev:player's joined, for those not admins yet.
 func (s *Service) SeedAdmins(ctx context.Context, emails []string) error {
 	for _, e := range emails {
 		if e = norm(e); e == "" {
 			continue
 		}
+		if p, err := s.ByEmail(ctx, e); err == nil && p.Role == RoleAdmin {
+			continue
+		} else if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
 		name, _, _ := strings.Cut(e, "@")
-		if _, err := s.db.Exec(ctx, `INSERT INTO pibs (email, name, role) VALUES ($1, $2, 'admin')
-			ON CONFLICT (email) DO UPDATE SET role = 'admin'`, e, name); err != nil {
+		if err := s.do(ctx, events.Event{Kind: "joined", Data: events.Data(joined{Email: e, Name: name, Admin: true})}); err != nil {
 			return err
 		}
 	}
@@ -148,9 +176,23 @@ func (s *Service) SeedAdmins(ctx context.Context, emails []string) error {
 
 // RequestAccess records a request; asking again changes nothing (a denied one stays denied).
 func (s *Service) RequestAccess(ctx context.Context, email, name, picture string) error {
-	_, err := s.db.Exec(ctx, `INSERT INTO access_requests (email, name, picture) VALUES ($1, $2, $3)
-		ON CONFLICT (email) DO NOTHING`, norm(email), name, picture)
-	return err
+	var asked bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM access_requests WHERE email = $1)", norm(email)).Scan(&asked); err != nil || asked {
+		return err
+	}
+	return s.do(ctx, events.Event{Kind: "access_asked", Data: events.Data(access{Email: norm(email), Name: name, Picture: picture})})
+}
+
+// request says whether there is an access request from email (Approve and Deny: ErrNotFound).
+func (s *Service) request(ctx context.Context, email string) error {
+	var ok bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM access_requests WHERE email = $1)", norm(email)).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Service) PendingRequests(ctx context.Context) ([]AccessRequest, error) {
@@ -162,25 +204,16 @@ func (s *Service) PendingRequests(ctx context.Context) ([]AccessRequest, error) 
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[AccessRequest])
 }
 
-// Approve lets the requester in: the request is marked approved and the Pib created, together.
+// Approve lets the requester in: the request is marked approved and the Pib created, together
+// (ev:player's access_approved).
 func (s *Service) Approve(ctx context.Context, email string) (Pib, error) {
-	var p Pib
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		var name, picture string
-		err := tx.QueryRow(ctx, `UPDATE access_requests SET status = 'approved' WHERE email = $1
-			RETURNING name, picture`, norm(email)).Scan(&name, &picture)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		p, err = scan(tx.QueryRow(ctx, `INSERT INTO pibs (email, name, picture) VALUES ($1, $2, $3)
-			ON CONFLICT (email) DO UPDATE SET picture = CASE WHEN EXCLUDED.picture != '' THEN EXCLUDED.picture ELSE pibs.picture END
-			RETURNING `+cols, norm(email), name, picture))
-		return err
-	})
-	return p, err
+	if err := s.request(ctx, email); err != nil {
+		return Pib{}, err
+	}
+	if err := s.do(ctx, events.Event{Kind: "access_approved", Data: events.Data(access{Email: norm(email)})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByEmail(ctx, email)
 }
 
 // SetPicture updates a Pib's Google profile picture URL.
@@ -194,15 +227,17 @@ func (s *Service) SetPicture(ctx context.Context, id int64, picture string) erro
 
 // SetSprite updates a Pib's chosen custom character sprite ("" = default Brendan/May).
 func (s *Service) SetSprite(ctx context.Context, id int64, sprite string) (Pib, error) {
-	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET sprite = $2 WHERE id = $1 RETURNING "+cols, id, sprite))
+	if err := s.do(ctx, events.Event{Kind: "sprite", Pib: id, Data: events.Data(map[string]string{"sprite": sprite})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByID(ctx, id)
 }
 
 func (s *Service) Deny(ctx context.Context, email string) error {
-	tag, err := s.db.Exec(ctx, "UPDATE access_requests SET status = 'denied' WHERE email = $1", norm(email))
-	if err == nil && tag.RowsAffected() == 0 {
-		return ErrNotFound
+	if err := s.request(ctx, email); err != nil {
+		return err
 	}
-	return err
+	return s.do(ctx, events.Event{Kind: "access_denied", Data: events.Data(access{Email: norm(email)})})
 }
 
 func (s *Service) Seen(ctx context.Context, id int64) error {
@@ -243,15 +278,6 @@ func PointsRate(mode, cleared string) float64 {
 	return 1
 }
 
-// ResetMode sets the Pib's mode whatever it was: the game's own changes, not the Pib's (a Never Taxi
-// game over clears it to "", none chosen; a Rookie who beats the Champion becomes Experienced).
-func (s *Service) ResetMode(ctx context.Context, id int64, mode string) (Pib, error) {
-	if _, ok := modeRank[mode]; !ok && mode != "" {
-		return Pib{}, ErrBadMode
-	}
-	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET mode = nullif($2, '') WHERE id = $1 RETURNING "+cols, id, mode))
-}
-
 // SetMode sets the Pib's play mode: any first pick, then only down (ErrModeUp).
 func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, error) {
 	rank, ok := modeRank[mode]
@@ -265,7 +291,10 @@ func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, erro
 	if p.Mode != "" && rank > modeRank[p.Mode] {
 		return Pib{}, ErrModeUp
 	}
-	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1 RETURNING "+cols, id, mode))
+	if err := s.do(ctx, events.Event{Kind: "mode", Pib: id, Data: events.Data(map[string]string{"mode": mode})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByID(ctx, id)
 }
 
 // SetAdvice turns the Pib's battle advice on or off.

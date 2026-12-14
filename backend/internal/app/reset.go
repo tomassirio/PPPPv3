@@ -130,8 +130,18 @@ func resetWorld(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client, dataDi
 		if _, err := tx.Exec(ctx, "TRUNCATE "+strings.Join(quoted, ", ")+" RESTART IDENTITY"); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, "UPDATE pibs SET defected_at = NULL") // switched sides: a past run's, gone with it
-		return err
+		if _, err := tx.Exec(ctx, "UPDATE pibs SET defected_at = NULL"); err != nil { // switched sides: a past run's, gone with it
+			return err
+		}
+		// The kept tables ev:player feeds start their history again: their genesis is what stays (the
+		// streams go with the other keys below).
+		for _, t := range []string{"pibs", "access_requests"} {
+			g := pgx.Identifier{"genesis_" + t}.Sanitize()
+			if _, err := tx.Exec(ctx, "DROP TABLE IF EXISTS "+g+"; CREATE TABLE "+g+" AS TABLE "+pgx.Identifier{t}.Sanitize()); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("reset-world: postgres: %w", err)

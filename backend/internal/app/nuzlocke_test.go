@@ -32,7 +32,6 @@ type fakeRules struct {
 	notNow   int // the first writes refused: the player is not free
 	consoles int // consoles ended
 	invaded  bool
-	modeErr  int      // the first setMode calls fail
 	endErr   error    // end fails
 	blocks   []string // the catch blocks sent: used areas and allow, %v %X
 	blockErr int      // the first block sends fail
@@ -70,6 +69,9 @@ func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
 			}
 			now := time.Now()
 			f.run.ClearedAt, f.run.ClearedMode = &now, mode
+			if f.pib.Mode == "rookie" { // the pibs reader, on ev:game's cleared
+				f.pib.Mode = "experienced"
+			}
 			return true, nil
 		},
 		end: func(_ context.Context, _ int64, reason string) error {
@@ -79,17 +81,8 @@ func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
 				return f.endErr
 			}
 			f.ended, f.run.Active = reason, false
+			f.pib.Mode = "" // the pibs reader, on ev:game's game_over
 			return nil
-		},
-		setMode: func(_ context.Context, _ int64, mode string) (pibs.Pib, error) {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			if f.modeErr > 0 {
-				f.modeErr--
-				return f.pib, errors.New("db down")
-			}
-			f.pib.Mode = mode
-			return f.pib, nil
 		},
 		alert: func(_ context.Context, _ int64, _ alerts.Kind, text, _ string) (alerts.Alert, error) {
 			f.mu.Lock()
@@ -170,13 +163,9 @@ func TestNuzlockeHook(t *testing.T) {
 func TestChampion(t *testing.T) {
 	ctx := context.Background()
 	f, x := newFakeRules(t, "rookie")
-	f.modeErr = 1 // the first try to make them Experienced fails: the next report tries again
 	hook, _ := nuzlockeHook(x)
 	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true})
-	if f.pib.Mode != "rookie" {
-		t.Fatalf("mode after a failed write: %q", f.pib.Mode)
-	}
-	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true})
+	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true}) // once
 	if f.run.ClearedMode != "rookie" || f.pib.Mode != "experienced" || !slices.Equal(f.alerts, []string{"You beat the Champion! You're Experienced now."}) {
 		t.Fatalf("rookie: run %+v mode %q alerts %q", f.run, f.pib.Mode, f.alerts)
 	}

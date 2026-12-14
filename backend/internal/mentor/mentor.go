@@ -5,6 +5,7 @@
 package mentor
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,10 +14,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
@@ -141,6 +142,9 @@ type Service struct {
 	Now   func() time.Time
 	Bonus func(ctx context.Context, pib int64) (int, error)            // the mentor bonus pib earned (score.MentorBonus); nil: 0
 	Alert func(ctx context.Context, pib int64, text, ref string) error // a mentor alert on pib's bell
+	// Player and Delivery append an ev:player (picks, drops, gifts sent) or ev:delivery (a gift's
+	// outcome) event and wait for the mentor reader to apply it (app wires them); nil: applied at once.
+	Player, Delivery func(context.Context, events.Event) error
 }
 
 // New makes the service; loc is the turf's time zone (PPPP_TURF_TZ), where the week starts.
@@ -284,45 +288,36 @@ func (s *Service) Pick(ctx context.Context, mentor, pupil int64) error {
 	for _, m := range ms {
 		live = append(live, m.Pib)
 	}
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		// One pick per pupil at a time: the count of their mentors holds until commit. Namespace 7.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(7, $1)", int32(pupil)); err != nil {
-			return err
-		}
-		var picked time.Time
-		err := tx.QueryRow(ctx, "SELECT picked_at FROM mentors WHERE mentor_id = $1", mentor).Scan(&picked)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		if err == nil && now.Before(picked.Add(SwitchEvery)) {
-			return ErrSwitched
-		}
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM mentors WHERE pupil_id = $1 AND mentor_id <> $2
-			AND (mentor_id = ANY($3) OR picked_at >= $4)`, pupil, mentor, live, now).Scan(&n); err != nil {
-			return err
-		}
-		if n >= MaxMentors {
-			return ErrFull
-		}
-		_, err = tx.Exec(ctx, `INSERT INTO mentors (mentor_id, mentor_run, pupil_id, pupil_run, picked_at) VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (mentor_id) DO UPDATE SET mentor_run = EXCLUDED.mentor_run, pupil_id = EXCLUDED.pupil_id,
-				pupil_run = EXCLUDED.pupil_run, picked_at = EXCLUDED.picked_at`, mentor, mr.ID, pupil, pr.ID, now)
-		return err
-	})
-	if errors.Is(err, ErrSwitched) || errors.Is(err, ErrFull) {
-		return err
-	}
-	if err != nil {
+	var picked time.Time
+	err = s.db.QueryRow(ctx, "SELECT picked_at FROM mentors WHERE mentor_id = $1", mentor).Scan(&picked)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("pick: %w", err)
+	}
+	if err == nil && now.Before(picked.Add(SwitchEvery)) {
+		return ErrSwitched
+	}
+	d := pairPicked{Pupil: pupil, MentorRun: mr.ID, PupilRun: pr.ID, Live: live}
+	if n, err := countOthers(ctx, s.db, mentor, d, now); err != nil || n >= MaxMentors {
+		return cmp.Or(err, ErrFull)
+	}
+	if err := events.Do(ctx, s.db, s.Player, Apply, events.Event{At: now, Kind: "mentor_picked", Pib: mentor, Data: events.Data(d)}); err != nil {
+		return fmt.Errorf("pick: %w", err)
+	}
+	var got *int64
+	if err := s.db.QueryRow(ctx, "SELECT pupil_id FROM mentors WHERE mentor_id = $1", mentor).Scan(&got); err != nil {
+		return fmt.Errorf("pick: %w", err)
+	}
+	if got == nil || *got != pupil { // another mentor picked them in the same instant
+		return ErrFull
 	}
 	return nil
 }
 
 // Drop ends pupil's pairing with mentor (the Rookie's choice, any time); none is no error.
 func (s *Service) Drop(ctx context.Context, pupil, mentor int64) error {
-	if _, err := s.db.Exec(ctx, "UPDATE mentors SET pupil_id = NULL, pupil_run = NULL WHERE mentor_id = $1 AND pupil_id = $2",
-		mentor, pupil); err != nil {
+	err := events.Do(ctx, s.db, s.Player, Apply, events.Event{At: s.Now(), Kind: "mentor_dropped", Pib: pupil,
+		Data: events.Data(map[string]int64{"mentor": mentor})})
+	if err != nil {
 		return fmt.Errorf("drop mentor: %w", err)
 	}
 	return nil
@@ -358,32 +353,28 @@ func (s *Service) Send(ctx context.Context, mentor int64, id string) (Sent, erro
 	}
 	now := s.Now()
 	sent := Sent{What: g.What, To: to.Name, At: now, State: "waiting"}
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		// One send per mentor at a time: the week's count holds until commit. Namespace 8.
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(8, $1)", int32(mentor)); err != nil {
-			return err
-		}
-		var n int
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM mentor_gifts WHERE mentor_id = $1 AND sent_at >= $2",
-			mentor, WeekStart(now, s.loc)).Scan(&n); err != nil {
-			return err
-		}
-		if n >= PerWeek {
-			return ErrAllowance
-		}
-		err := tx.QueryRow(ctx, `INSERT INTO mentor_gifts (mentor_id, pupil_id, gift, item, qty, sent_at) VALUES ($1, $2, $3, $4, $5, $6)
-			RETURNING id`, mentor, p.pupil, g.ID, g.Item, g.Qty, now).Scan(&sent.ID)
-		if pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && pe.ConstraintName == "mentor_gifts_once" {
-			return ErrOnce
-		}
-		return err
-	})
-	if errors.Is(err, ErrAllowance) || errors.Is(err, ErrOnce) {
-		return Sent{}, err
+	d := giftSent{Pupil: p.pupil, Gift: g.ID, Item: g.Item, Qty: g.Qty, Week: WeekStart(now, s.loc)}
+	if n, once, err := allowance(ctx, s.db, mentor, d); err != nil {
+		return Sent{}, fmt.Errorf("send gift: %w", err)
+	} else if n >= PerWeek {
+		return Sent{}, ErrAllowance
+	} else if once {
+		return Sent{}, ErrOnce
 	}
-	if err != nil {
+	if err := s.db.QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('mentor_gifts', 'id'))").Scan(&d.ID); err != nil {
 		return Sent{}, fmt.Errorf("send gift: %w", err)
 	}
+	if err := events.Do(ctx, s.db, s.Player, Apply, events.Event{At: now, Kind: "mentor_gift", Pib: mentor, Data: events.Data(d)}); err != nil {
+		return Sent{}, fmt.Errorf("send gift: %w", err)
+	}
+	var in bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM mentor_gifts WHERE id = $1)", d.ID).Scan(&in); err != nil {
+		return Sent{}, fmt.Errorf("send gift: %w", err)
+	}
+	if !in { // two at once: the allowance was used meanwhile
+		return Sent{}, ErrAllowance
+	}
+	sent.ID = d.ID
 	return sent, nil
 }
 
@@ -410,25 +401,51 @@ func (s *Service) Pending(ctx context.Context, pupil int64) ([]Parcel, error) {
 	return out, nil
 }
 
-// Full marks gift id as waiting for room in its pupil's PC.
+// Full marks gift id as waiting for room in its pupil's PC (ev:delivery), once.
 func (s *Service) Full(ctx context.Context, id int64) error {
-	if _, err := s.db.Exec(ctx, "UPDATE mentor_gifts SET full_at = $2 WHERE id = $1", id, s.Now()); err != nil {
-		return fmt.Errorf("mentor gift full: %w", err)
+	var pupil int64
+	var full bool
+	if err := s.db.QueryRow(ctx, "SELECT pupil_id, full_at IS NOT NULL FROM mentor_gifts WHERE id = $1", id).Scan(&pupil, &full); err != nil || full {
+		return err
+	}
+	return s.delivery(ctx, "full", pupil, id, "")
+}
+
+// Failed records that writing gift id into its pupil's game failed (ev:delivery); it stays pending.
+func (s *Service) Failed(ctx context.Context, id int64, why error) error {
+	var pupil int64
+	if err := s.db.QueryRow(ctx, "SELECT pupil_id FROM mentor_gifts WHERE id = $1", id).Scan(&pupil); err != nil {
+		return err
+	}
+	return s.delivery(ctx, "failed", pupil, id, why.Error())
+}
+
+func (s *Service) delivery(ctx context.Context, kind string, pupil, id int64, why string) error {
+	d := map[string]any{"what": "mentor_gift", "id": id}
+	if why != "" {
+		d["error"] = why
+	}
+	if err := events.Do(ctx, s.db, s.Delivery, Apply, events.Event{At: s.Now(), Kind: kind, Pib: pupil, Data: events.Data(d)}); err != nil {
+		return fmt.Errorf("mentor gift %s: %w", kind, err)
 	}
 	return nil
 }
 
-// Delivered marks gift id as in its pupil's PC and rings both bells, once.
+// Delivered marks gift id as in its pupil's PC (ev:delivery) and rings both bells, once.
 func (s *Service) Delivered(ctx context.Context, id int64) error {
 	var mentor, pupil int64
 	var gid string
-	err := s.db.QueryRow(ctx, `UPDATE mentor_gifts SET delivered_at = $2 WHERE id = $1 AND delivered_at IS NULL
-		RETURNING mentor_id, pupil_id, gift`, id, s.Now()).Scan(&mentor, &pupil, &gid)
-	if errors.Is(err, pgx.ErrNoRows) {
+	var done bool
+	err := s.db.QueryRow(ctx, "SELECT mentor_id, pupil_id, gift, delivered_at IS NOT NULL FROM mentor_gifts WHERE id = $1", id).
+		Scan(&mentor, &pupil, &gid, &done)
+	if errors.Is(err, pgx.ErrNoRows) || done {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("mentor gift delivered: %w", err)
+	}
+	if err := s.delivery(ctx, "delivered", pupil, id, ""); err != nil {
+		return err
 	}
 	// From here the gift is in: a failed lookup or alert is logged, never an error.
 	m, err := s.pibs.ByID(ctx, mentor)

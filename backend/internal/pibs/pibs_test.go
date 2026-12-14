@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
 )
 
@@ -190,7 +191,8 @@ func TestEmailAlerts(t *testing.T) {
 
 func TestMode(t *testing.T) {
 	ctx := context.Background()
-	s := pibs.New(testkit.Postgres(t))
+	db := testkit.Postgres(t)
+	s := pibs.New(db)
 	a, _ := s.Ensure(ctx, "a@x.io", "A")
 	if a.Mode != "" {
 		t.Fatalf("new pib mode = %q", a.Mode)
@@ -216,15 +218,20 @@ func TestMode(t *testing.T) {
 	if p, _ := s.ByID(ctx, a.ID); p.Mode != "rookie" {
 		t.Fatalf("stored = %q", p.Mode)
 	}
-	// The game's own changes go any way: up to Experienced (a Rookie Champion), cleared (a game over).
-	if p, err := s.ResetMode(ctx, a.ID, "experienced"); err != nil || p.Mode != "experienced" {
-		t.Fatalf("reset to experienced = %q %v", p.Mode, err)
+	// The game's own changes (ev:game): a Rookie Champion becomes Experienced, a game over clears it.
+	game := func(kind string) pibs.Pib {
+		t.Helper()
+		if err := events.Do(ctx, db, nil, pibs.Apply, events.Event{Kind: kind, Pib: a.ID, Data: []byte("{}")}); err != nil {
+			t.Fatal(err)
+		}
+		p, _ := s.ByID(ctx, a.ID)
+		return p
 	}
-	if p, err := s.ResetMode(ctx, a.ID, ""); err != nil || p.Mode != "" {
-		t.Fatalf("reset to none = %q %v", p.Mode, err)
+	if p := game("cleared"); p.Mode != "experienced" {
+		t.Fatalf("rookie after the game clear = %q", p.Mode)
 	}
-	if _, err := s.ResetMode(ctx, a.ID, "pro"); !errors.Is(err, pibs.ErrBadMode) {
-		t.Fatalf("reset to pro: %v", err)
+	if p := game("game_over"); p.Mode != "" {
+		t.Fatalf("after a game over = %q", p.Mode)
 	}
 	if p, err := s.SetMode(ctx, a.ID, "nuzlocke"); err != nil || p.Mode != "nuzlocke" {
 		t.Fatalf("pick after a game over = %q %v", p.Mode, err)

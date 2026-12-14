@@ -3,7 +3,8 @@
 	import * as brain from '#lib/api.ts';
 	import { ask } from '#lib/confirm.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import { action, all, badgeCounts, boxCount, gameTitle, perBox, playTime, region, statNames, steps, title } from '#lib/veterans.ts';
+	import { action, all, badgeCounts, boxCount, gameTitle, perBox, playTime, region, ribbons, statNames, steps, title } from '#lib/veterans.ts';
+	import RibbonMark from '#lib/RibbonMark.svelte';
 
 	// Veterans (the canvas's Johto box): what PPPPv1 and v2 left behind, for those who played them. A
 	// tab per old save (AAAA's Red for v1's players; a v2 veteran's own Gold, Silver or Crystal): the
@@ -45,6 +46,7 @@
 	const mon = $derived(src ? (all(src).find((m) => m.id === picked) ?? src.party.find((m) => !m.egg) ?? all(src)[0]) : undefined);
 	const act = $derived(mon && src ? action(mon, src.mons.open) : null);
 	const stepList = $derived(src && view ? steps(src, view.progress) : []);
+	const monsStep = $derived(src ? stepList.find((s) => s.need === src.mons.need) : undefined);
 	const count = $derived(src ? all(src).filter((m) => !m.egg).length : 0);
 
 	function show(i: number) {
@@ -185,15 +187,41 @@
 								<dt>Item</dt><dd>{mon.item || 'None'}</dd>
 								<dt>Nature</dt><dd>{mon.nature}</dd>
 								<dt>OT</dt><dd>{mon.ot}</dd>
-								{#if mon.ribbon}<dt>Ribbon</dt><dd class="ribbon"><img src={brain.vetRibbon(src.source)} alt="" width="32" height="32" />{mon.ribbon}</dd>{/if}
 							</dl>
+							{#if mon.ribbon}
+								<div class="ribbon">
+									<RibbonMark source={src.source} size={64} />
+									<div>
+										<p class="label">RIBBON</p>
+										<b>{ribbons[src.source].name}</b>
+										<p class="muted">“{ribbons[src.source].line}”</p>
+									</div>
+								</div>
+							{/if}
 							<div class="stats" aria-label="IVs and EVs">
 								{#each statNames as s, i (s)}<span><small>{s}</small><b class="num">{mon.ivs[i]}</b><small class="ev">{mon.evs[i]}</small></span>{/each}
 							</div>
 							<p class="muted tiny">IVs, with EVs below.</p>
 						{/if}
-						{#if act}<button class="primary go" disabled={!act.can || busy} onclick={withdraw}>{#if !src.mons.open}{@render lock(false)}{/if}{act.label}</button>{/if}
-						{#if !src.mons.open}<p class="muted small">{src.mons.how} to bring them over.</p>{/if}
+						{#if act?.can}
+							<button class="primary go" disabled={busy} onclick={withdraw}>{act.label}</button>
+						{:else if !src.mons.open && monsStep}
+							<section class="unlock" aria-label="How to unlock">
+								<div class="unlock-head">
+									<span class="lockbadge">{@render lock(false)}LOCKED</span>
+									<span class="label">TO BRING {mon.egg ? 'THEM' : (mon.name || mon.species).toUpperCase()} OVER</span>
+								</div>
+								<h4>{monsStep.how}</h4>
+								{#if monsStep.part !== null}<div class="bar big" role="img" aria-label={monsStep.line}><i style:width="{monsStep.part * 100}%"></i></div>{/if}
+								<p class="line">{monsStep.line}</p>
+								<p class="label get">YOU'LL GET</p>
+								<ul class="rewards">
+									{#each monsStep.rewards as r (r)}<li>{r}</li>{/each}
+								</ul>
+							</section>
+						{:else if act}
+							<p class="state-badge">{act.label}</p>
+						{/if}
 						{#if error}<p class="down small">{error}</p>{/if}
 					{/if}
 				</aside>
@@ -345,8 +373,8 @@
 	.step {
 		display: grid;
 		grid-template-columns: auto 1fr;
-		gap: 0.75rem;
-		padding: 0.9rem 1rem;
+		gap: 0.9rem;
+		padding: 1.1rem 1.2rem;
 		border-radius: 12px;
 		background: var(--raised);
 		border: 1px solid var(--border);
@@ -358,8 +386,8 @@
 	.mark {
 		display: grid;
 		place-items: center;
-		width: 34px;
-		height: 34px;
+		width: 42px;
+		height: 42px;
 		border-radius: 50%;
 		color: var(--muted);
 		background: var(--sunk);
@@ -370,27 +398,27 @@
 		border-color: color-mix(in srgb, var(--ok) 50%, transparent);
 	}
 	.mark :global(.lock) {
-		width: 16px;
-		height: 16px;
+		width: 20px;
+		height: 20px;
 	}
 	.step-body p,
 	.step-body h3 {
 		margin: 0;
 	}
 	.step .label {
-		font-size: 0.66rem;
+		font-size: 0.7rem;
 	}
 	.open .label {
 		color: var(--ok);
 	}
 	.step h3 {
-		margin-top: 0.2rem;
-		font-size: 0.98rem;
+		margin-top: 0.25rem;
+		font-size: 1.12rem;
 	}
 	.bar {
-		height: 6px;
-		margin: 0.55rem 0 0.3rem;
-		border-radius: 3px;
+		height: 8px;
+		margin: 0.65rem 0 0.35rem;
+		border-radius: 4px;
 		background: var(--sunk);
 		overflow: hidden;
 	}
@@ -404,8 +432,9 @@
 		background: var(--ok);
 	}
 	.line {
-		font-size: 0.8rem;
-		color: var(--text-2);
+		font-size: 0.9rem;
+		font-weight: 600;
+		color: var(--text);
 	}
 	.rewards {
 		list-style: none;
@@ -671,11 +700,81 @@
 	.ribbon {
 		display: flex;
 		align-items: center;
-		gap: 0.4rem;
-		font-weight: 600;
+		gap: 0.85rem;
+		margin: 0 0 0.85rem;
+		padding: 0.6rem 0.8rem;
+		border-radius: 12px;
+		background: linear-gradient(100deg, color-mix(in srgb, var(--g) 14%, var(--sunk)), var(--sunk));
+		border: 1px solid color-mix(in srgb, var(--g) 30%, var(--border));
 	}
-	.ribbon img {
-		image-rendering: pixelated;
+	.ribbon p {
+		margin: 0;
+	}
+	.ribbon b {
+		display: block;
+		font-size: 1rem;
+	}
+	.ribbon .muted {
+		font-size: 0.82rem;
+		font-style: italic;
+	}
+	/* Locked: an intentional state, not an error. */
+	.unlock {
+		margin-top: 0.25rem;
+		padding: 0.9rem 1rem;
+		border-radius: 12px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		border-left: 3px solid var(--g);
+	}
+	.unlock-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.lockbadge {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.2rem 0.5rem;
+		border-radius: 999px;
+		font-family: var(--font-label);
+		font-size: 0.68rem;
+		color: var(--text-2);
+		background: var(--raised);
+		border: 1px solid var(--border-strong);
+	}
+	.unlock .label {
+		font-size: 0.66rem;
+	}
+	.unlock h4 {
+		margin: 0.6rem 0 0;
+		font-size: 1.05rem;
+	}
+	.bar.big {
+		height: 10px;
+		border-radius: 5px;
+		background: var(--raised);
+		box-shadow: inset 0 0 0 1px var(--border);
+	}
+	.unlock .get {
+		margin: 0.7rem 0 0;
+	}
+	.unlock .rewards {
+		margin-top: 0.3rem;
+		padding-top: 0;
+		border-top: 0;
+	}
+	.state-badge {
+		margin: 0.25rem 0 0;
+		padding: 0.55rem;
+		border-radius: 10px;
+		text-align: center;
+		font-weight: 600;
+		color: var(--text-2);
+		background: var(--sunk);
+		border: 1px solid var(--border);
 	}
 	.stats {
 		display: grid;

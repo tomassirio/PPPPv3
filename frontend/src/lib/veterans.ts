@@ -28,6 +28,12 @@ export function action(m: VetMon, open: boolean): { label: string; can: boolean 
 
 const day = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
+/** The ribbons: their names and the line the game prints when one is opened (gen3/ribbon.go's ribbonLines). */
+export const ribbons = {
+	v1: { name: 'PPPPv1 Ribbon', line: "Shared from AAAA's RED." },
+	v2: { name: 'PPPPv2 Ribbon', line: "PPPPv2's JOHTO veteran." }
+} as const;
+
 /** Stats in Gen 3's order, labelled. */
 export const statNames = ['HP', 'Atk', 'Def', 'Spe', 'SpA', 'SpD'];
 

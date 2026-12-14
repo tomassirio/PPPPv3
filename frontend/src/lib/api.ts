@@ -700,8 +700,6 @@ export type VeteransView = { v1: boolean; v2: boolean; progress: VetProgress | n
 export const veterans = () => api<VeteransView>('GET', '/api/v1/veterans');
 /** Whether you played v1 and have a v2 collection: the sidebar's Veterans tab. */
 export const vetWho = () => api<{ v1: boolean; v2: boolean }>('GET', '/api/v1/veterans/me');
-/** A veterans' ribbon's badge (drawn for us). */
-export const vetRibbon = (source: 'v1' | 'v2') => `/api/v1/veterans/ribbon/${source}.png`;
 export const withdrawVet = (mon: number) => api<VeteransView>('POST', '/api/v1/veterans/withdraw', { mon });
 export const pickPupil = (pib: number) => api<MentorView>('POST', '/api/v1/mentor/pupil', { pib });
 /** Only a gift id of the list: the brain knows each one's item and count. */

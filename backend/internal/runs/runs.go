@@ -61,7 +61,10 @@ var (
 
 // Closed says whether a side of strength mine, against theirs, takes no new Pibs: it is 15% or more
 // stronger. Strengths are at least 1 (see Service.Strength).
-func Closed(mine, theirs float64) bool { return mine >= theirs*1.15 }
+func Closed(mine, theirs float64) bool { return mine >= theirs*ClosedAt }
+
+// ClosedAt is how much stronger than the other a side is when it closes to new Pibs.
+const ClosedAt = 1.15
 
 // SideOf is the side a run of g fights for: Ruby is always Magma, Sapphire always Aqua, Emerald the
 // chosen one. "" when chosen does not fit g, or g is no game.

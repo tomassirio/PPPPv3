@@ -39,6 +39,7 @@ type Pib struct {
 	EmailAlerts bool       `json:"emailAlerts"`          // a digest of unread alerts by email (Settings)
 	Mode        string     `json:"mode"`                 // "rookie", "experienced" or "nuzlocke"; "" until picked on /mode
 	Advice      bool       `json:"advice"`               // battle advice for a Rookie (Settings); on by default
+	Toured      bool       `json:"toured"`               // saw or skipped the first day tour (ev:player's toured)
 }
 
 // Muted says whether the Pib may not send lines or leave notes at now.
@@ -74,11 +75,11 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice"
+const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, toured_at IS NOT NULL"
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.Toured)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -254,6 +255,18 @@ func (s *Service) SetPicture(ctx context.Context, id int64, picture string) erro
 		return ErrNotFound
 	}
 	return err
+}
+
+// Toured marks the first day tour seen (done or skipped): an ev:player event the first time only.
+func (s *Service) Toured(ctx context.Context, id int64) (Pib, error) {
+	p, err := s.ByID(ctx, id)
+	if err != nil || p.Toured {
+		return p, err
+	}
+	if err := s.do(ctx, events.Event{Kind: "toured", Pib: id, Data: events.Data(struct{}{})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByID(ctx, id)
 }
 
 // SetSprite updates a Pib's chosen custom character sprite ("" = default Brendan/May).

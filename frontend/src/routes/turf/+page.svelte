@@ -1,7 +1,6 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
 	import Avatar from '#lib/Avatar.svelte';
-	import Badge from '#lib/Badge.svelte';
 	import { grid, townCells, W, H } from '#lib/hoenn.ts';
 	import { countdown, mapShare, seasonBanner, weatherMark, weightPill, sparkline, trend, zoneRows, type ZoneFilter } from '#lib/turf.ts';
 	import { sideName } from '#lib/names.ts';
@@ -342,22 +341,7 @@
 					</div>
 				</section>
 
-				<details class="how">
-					<summary>How turf is won <small class="muted">points, multipliers, weather</small></summary>
-					<p>A zone goes to the side with the most points there; 55% holds it.</p>
-					<ul>
-						<li>a catch there: +1</li>
-						<li>a trainer beaten there: +2</li>
-						<li>a badge: +10 in its town {#each [1, 2, 3, 4, 5, 6, 7, 8] as n (n)}<Badge {n} size={16} />{/each}</li>
-						<li>a blackout: +1 to the other side</li>
-						<li>Magma ×1.15 on land, Aqua ×1.3 at sea</li>
-						<li>☀︎ Magma's drought and ☂︎ Aqua's rain: a zone's holder sets its weather in the games</li>
-					</ul>
-					<p class="muted">
-						{#if turf.season}The map is recounted every night. A season is a week: its last count, by map share (a town or
-							a landmark is worth ×2 to ×5), wins it, then the map starts empty.{:else}The map is recounted every night. Sunday's count wins the week.{/if}
-					</p>
-				</details>
+				<a class="how" href="/turf/rules">How turf is won <small class="muted">points, holding, decay, seasons, with an example →</small></a>
 			</div>
 		</div>
 	{/if}
@@ -982,28 +966,20 @@
 		color: var(--muted);
 	}
 	.how {
-		padding: 1.1rem 1.25rem;
+		min-height: 44px;
+		padding: 0.9rem 1.25rem;
 		border-radius: 14px;
 		background: var(--panel);
 		border: 1px solid var(--border);
-	}
-	.how p,
-	.how ul {
-		margin: 0.5rem 0 0;
-		font-size: 0.9rem;
-		line-height: 1.5;
-		color: var(--text-2);
-	}
-	.how ul {
-		padding-left: 1.1rem;
-	}
-	details summary {
-		cursor: pointer;
-		min-height: 44px;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.6rem;
 		font-weight: 700;
+		text-decoration: none;
+	}
+	.how:hover {
+		border-color: var(--border-strong);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.cell {

@@ -50,8 +50,8 @@ func (s *Service) members(ctx context.Context) ([]member, error) {
 	}
 	rows, err := s.db.Query(ctx, `SELECT p.pib_id, p.side, p.game,
 			(SELECT count(DISTINCT (t.at AT TIME ZONE $2)::date) FROM turf_points t
-			 WHERE t.pib_id = p.pib_id AND t.at > $1) >= 3
-		FROM turf_pibs p ORDER BY p.pib_id`, s.Now().Add(-7*24*time.Hour), Zone())
+			 WHERE t.pib_id = p.pib_id AND t.at > $1) >= $3
+		FROM turf_pibs p ORDER BY p.pib_id`, s.Now().Add(-activeWindow*24*time.Hour), Zone(), activeDays)
 	if err != nil {
 		return nil, err
 	}

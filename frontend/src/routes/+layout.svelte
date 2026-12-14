@@ -19,6 +19,8 @@
 	import { me } from '#lib/mode.svelte.ts';
 	import { belongs } from '#lib/modes.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
+	import Tour from '#lib/Tour.svelte';
+	import { startTour, tour } from '#lib/tour.svelte.ts';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -116,6 +118,10 @@
 		if (!pib || reportChecked) return;
 		reportChecked = true;
 		untrack(() => loadReport(true));
+	});
+	// The first day tour: once per Pib (any device), on /play with a run and a mode, after the report.
+	$effect(() => {
+		if (pib && !pib.toured && run && me.mode && !showReport && !tour.started && page.url.pathname === '/play') startTour();
 	});
 	// The war bar is map share (4d): Magma's fill from the left, Aqua's from the right, nobody's between.
 	const ms = $derived(turf ? mapShare(turf.share) : null);
@@ -312,6 +318,7 @@
 		</div>
 		<AlertBubbles />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
+		{#if tour.open && run}<Tour side={run.side} game={run.game} rookie={me.mode === 'rookie'} />{/if}
 	</div>
 {/if}
 

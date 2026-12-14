@@ -144,7 +144,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, r runs.Ru
 		return nil, fmt.Errorf("earn: %w", err)
 	}
 	if paid && known {
-		pays = append(pays, pay{source: "presence", zone: here, base: 0.5 * float64(snap.TopLevel) / 25, side: r.Side})
+		pays = append(pays, pay{source: "presence", zone: here, base: presenceBase * float64(snap.TopLevel) / presenceLevel, side: r.Side})
 	}
 	if len(pays) == 0 {
 		return nil, nil
@@ -226,9 +226,9 @@ func (s *Service) ApplyInvasion(ctx context.Context, tx pgx.Tx, at time.Time, r 
 	if !ok {
 		return Earning{}, nil
 	}
-	base := 10.0
+	base := baseInvasion
 	if mode == "ai" {
-		base = 5.0
+		base = baseGhost
 	}
 	z := zones[zoneID]
 	hc, err := handicapAt(ctx, tx, at)

@@ -10,12 +10,23 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
+// The rules' numbers: the game uses these, and the rules page shows them (Rules).
 const (
 	Cap           = 60.0 // base points a Pib earns a day
 	presenceCap   = 30.0 // of which presence, at most
 	decay         = 0.85 // each zone's points at every tick
 	presenceEvery = 5 * time.Minute
 	presenceGap   = time.Minute // the most one report adds to a run's active time
+	presenceBase  = 0.5         // presence pays this × the party's top level ÷ presenceLevel
+	presenceLevel = 25
+
+	baseCatch, baseTrainer, baseBadge, baseBlackout = 1.0, 2.0, 10.0, 1.0
+	baseInvasion, baseGhost                         = 10.0, 5.0 // a live invasion won, an AI ghost's
+
+	landMagma, seaAqua       = 1.15, 1.3 // home ground
+	handicapMin, handicapMax = 0.8, 1.25
+	contestedLo, contestedHi = 0.45, 0.55 // a zone's share in this band: contested
+	activeDays, activeWindow = 3, 7       // an active Pib earned points on 3 of the last 7 days
 )
 
 // The daily tick: tickHour:tickMin in zone. Set once at start by SetTick (PPPP_TURF_TICK, PPPP_TURF_TZ);
@@ -107,16 +118,16 @@ func holder(magma, aqua float64, prev runs.Side) runs.Side {
 func home(side runs.Side, sea bool) float64 {
 	switch {
 	case side == runs.Magma && !sea:
-		return 1.15
+		return landMagma
 	case side == runs.Aqua && sea:
-		return 1.3
+		return seaAqua
 	}
 	return 1
 }
 
 // handicap is what a side's points are multiplied by: the weaker side's count more.
 func handicap(mine, theirs float64) float64 {
-	return min(max(max(theirs, 1)/max(mine, 1), 0.8), 1.25)
+	return min(max(max(theirs, 1)/max(mine, 1), handicapMin), handicapMax)
 }
 
 func round1(x float64) float64 { return math.Round(x*10) / 10 }
@@ -146,13 +157,13 @@ func other(s runs.Side) runs.Side {
 func worth(e gen3.Event) (source string, base float64, toOther bool, ok bool) {
 	switch e.Kind {
 	case "catch_any":
-		return "catch", num(e.Data["n"]), false, true
+		return "catch", baseCatch * num(e.Data["n"]), false, true
 	case "trainer":
-		return "trainer", 2, false, true
+		return "trainer", baseTrainer, false, true
 	case "badge":
-		return "badge", 10, false, true
+		return "badge", baseBadge, false, true
 	case "blackout":
-		return "blackout", 1, true, true
+		return "blackout", baseBlackout, true, true
 	}
 	return "", 0, false, false
 }

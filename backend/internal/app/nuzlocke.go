@@ -37,6 +37,10 @@ type rules struct {
 	retry    time.Duration                                       // between tries of a write while the player is not free; 3 s
 	attempts int                                                 // tries per delivery; 10
 	record   func(kind string, pib, run int64, d map[string]any) // ev:delivery: the writes asked and how they went; nil: none
+	// step is the rules' result for the report appended as id (ev:game's Nuzlocke reader applied it):
+	// false when there is none (not appended, not the reader's, too late). Nil (tests): the hook runs
+	// the rules itself (svc.Report).
+	step func(ctx context.Context, id string) (nuzlocke.Result, bool)
 }
 
 // panel is the live message for /play's Nuzlocke panel: {"t": "nuzlocke", "on": true, "status":
@@ -55,8 +59,8 @@ type panel struct {
 // becomes Experienced: ev:game's cleared, a Never Taxi run's rules stop), and a Never Taxi run not cleared gets the
 // rules (nuzlocke.Step): toasts on the game screen, the panel on /play when it changed, the game's
 // writes delivered (deliver; tests call it to wait for one), and on game over the run ends. Only
-// the recorder goroutine calls it.
-func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), deliver func(pib, run int64)) {
+// the recorder goroutine calls it, with the report's ev:game id ("": not appended).
+func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot, string), deliver func(pib, run int64)) {
 	var mu sync.Mutex
 	busy := map[int64]bool{}
 	deliver = func(pib, run int64) {
@@ -116,7 +120,7 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 	last := map[int64]panel{} // what each Pib's panel shows
 	setBlock := blocks(x.block)
 	parties := map[int64][]gen3.Key{} // each Pib's party at the last report: a change refreshes /play's party card
-	hook = func(ctx context.Context, run int64, snap gen3.Snapshot) {
+	hook = func(ctx context.Context, run int64, snap gen3.Snapshot, id string) {
 		r, err := x.run(ctx, run)
 		if err != nil {
 			slog.Error("nuzlocke: run", "run", run, "err", err)
@@ -157,8 +161,16 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot), de
 		if !ok {
 			return
 		}
-		res, err := x.svc.Report(ctx, run, snap, w, x.invaded(r.PibID))
-		if err != nil {
+		var res nuzlocke.Result
+		if x.step != nil { // the reader ran the rules on the report: its result (none on a game clear's)
+			var ok bool
+			if snap.GameClear {
+				return
+			}
+			if res, ok = x.step(ctx, id); !ok {
+				return
+			}
+		} else if res, err = x.svc.Report(ctx, run, snap, w, x.invaded(r.PibID)); err != nil {
 			slog.Error("nuzlocke rules", "run", run, "err", err) // the next report reads it again
 			return
 		}

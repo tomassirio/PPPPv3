@@ -1,6 +1,8 @@
 package nuzlocke
 
 import (
+	"cmp"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -80,6 +82,62 @@ type State struct {
 	linkUntil time.Time         // the link battle's faints are not deaths until then
 	spared    map[gen3.Key]bool // fainted in a battle that is not real (link, invasion, a challenge): not dead until seen with HP again
 	allow     uint32            // the personality of the latest area encounter's wild Pokémon: the catch block lets it through
+}
+
+// memoJSON is a State's memory of the reports as nuzlocke_memory stores it: its sets sorted, so a
+// replay stores the same.
+type memoJSON struct {
+	Known     []gen3.Key `json:"known"` // null: no report yet (known nil)
+	FoeDex    uint16     `json:"foeDex,omitempty"`
+	FoeFree   bool       `json:"foeFree,omitempty"`
+	WasLink   bool       `json:"wasLink,omitempty"`
+	LinkUntil time.Time  `json:"linkUntil,omitzero"`
+	Spared    []gen3.Key `json:"spared,omitempty"`
+	Allow     uint32     `json:"allow,omitempty"`
+}
+
+func sortedKeys(m map[gen3.Key]bool) []gen3.Key {
+	if m == nil {
+		return nil
+	}
+	out := []gen3.Key{}
+	for k, ok := range m {
+		if ok {
+			out = append(out, k)
+		}
+	}
+	slices.SortFunc(out, func(a, b gen3.Key) int { return cmp.Or(cmp.Compare(a.PID, b.PID), cmp.Compare(a.OTID, b.OTID)) })
+	return out
+}
+
+func keySet(ks []gen3.Key) map[gen3.Key]bool {
+	if ks == nil {
+		return nil
+	}
+	m := make(map[gen3.Key]bool, len(ks))
+	for _, k := range ks {
+		m[k] = true
+	}
+	return m
+}
+
+// memo is st's memory as JSON.
+func (st *State) memo() ([]byte, error) {
+	return json.Marshal(memoJSON{Known: sortedKeys(st.known), FoeDex: st.foe.dex, FoeFree: st.foe.free, WasLink: st.wasLink,
+		LinkUntil: st.linkUntil.UTC(), Spared: sortedKeys(st.spared), Allow: st.allow})
+}
+
+// recall puts memo m into st.
+func (st *State) recall(m []byte) error {
+	var j memoJSON
+	if err := json.Unmarshal(m, &j); err != nil {
+		return err
+	}
+	st.known, st.foe.dex, st.foe.free, st.wasLink, st.linkUntil, st.allow = keySet(j.Known), j.FoeDex, j.FoeFree, j.WasLink, j.LinkUntil, j.Allow
+	if st.spared = keySet(j.Spared); st.spared == nil {
+		st.spared = map[gen3.Key]bool{}
+	}
+	return nil
 }
 
 // NewState is an empty State.

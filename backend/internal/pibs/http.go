@@ -12,7 +12,10 @@ import (
 )
 
 // AdminHandlers serve the access-request queue. Their URLs and guards are in app/routes.go.
-type AdminHandlers struct{ S *Service }
+type AdminHandlers struct {
+	S     *Service
+	PibOf func(context.Context) int64 // the admin (ev:admin's who did it); nil: 0
+}
 
 func (h AdminHandlers) ListRequests(w http.ResponseWriter, r *http.Request) {
 	reqs, err := h.S.PendingRequests(r.Context())
@@ -67,7 +70,11 @@ func (h AdminHandlers) Mute(w http.ResponseWriter, r *http.Request) {
 		web.Error(w, http.StatusBadRequest, `mute for "10m", "1h" or "24h"; "0" unmutes`)
 		return
 	}
-	p, err := h.S.Mute(r.Context(), id, d)
+	var by int64
+	if h.PibOf != nil {
+		by = h.PibOf(r.Context())
+	}
+	p, err := h.S.Mute(r.Context(), by, id, d)
 	if errors.Is(err, ErrNotFound) {
 		web.Error(w, http.StatusNotFound, "no such Pib")
 		return

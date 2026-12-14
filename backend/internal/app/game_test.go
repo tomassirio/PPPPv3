@@ -14,6 +14,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/dex"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
@@ -87,7 +88,7 @@ func TestGameCodec(t *testing.T) {
 
 	// A fresh reader at the third report: back to the first (full), then the second's changes.
 	ss := newSnaps(rdb)
-	got, d, err := ss.decode(ctx, es[2])
+	got, d, _, err := ss.decode(ctx, es[2])
 	if err != nil || got.MapNum != 10 || got.PlaySeconds != 7 || got.TopLevel != 6 || got.Name != "MAY" || len(got.Party) != 1 || got.Battle.On || !d.Active || len(d.Events) != 1 {
 		t.Fatalf("rebuilt %+v %+v %v", got, d, err)
 	}
@@ -123,7 +124,8 @@ func (w gameWorld) readers() []events.Reader {
 	sc.DayStart, sc.WeekStart = turf.LastTick, turf.WeekStart
 	sc.Counts = func(context.Context, int64, bool) (score.Counts, error) { return score.Counts{}, nil } // turf's come in ticked
 	dx := dex.New(w.db, w.rs, w.ps, w.cs)
-	return projections(w.rdb, f, tu, sc, dx, veterans.New(w.db), effects{})
+	nz := nuzReader{svc: nuzlocke.New(w.db), world: func(context.Context, int64) (nuzlocke.World, bool) { return nuzlocke.World{}, false }}
+	return projections(w.rdb, f, tu, sc, dx, veterans.New(w.db), nz, effects{})
 }
 
 // dump is every projection table as text, rows in a fixed order.
@@ -132,9 +134,6 @@ func (w gameWorld) dump(t *testing.T) map[string]string {
 	out := map[string]string{}
 	for _, tb := range w.tables {
 		row := "to_jsonb(x)"
-		if tb == "turf_points" { // its reset keeps invasion rows, so ids go on from the sequence
-			row = "to_jsonb(x) - 'id'"
-		}
 		var s string
 		if err := w.db.QueryRow(context.Background(), "SELECT coalesce(json_agg("+row+" ORDER BY "+row+"::text), '[]')::text FROM "+tb+" x").Scan(&s); err != nil {
 			t.Fatal(err)
@@ -188,12 +187,17 @@ func TestReplayIsDeterministic(t *testing.T) {
 
 	g := newGameLog(rdb)
 	t0 := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	// a won invasions on 3 days before (not ev:game's: a replay keeps them): active, for the handicap.
+	// a won invasions on 3 days before go-live (the genesis copy has them): active, for the handicap.
 	for d := 1; d <= 3; d++ {
-		if _, err := db.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at)
-			VALUES ($1, $2, 'magma', 'route-101', 'invasion', 1, 1, 1, $3)`, w.a.PibID, w.a.ID, t0.AddDate(0, 0, -d)); err != nil {
-			t.Fatal(err)
+		for _, tb := range []string{"turf_points", "genesis_turf_points"} {
+			if _, err := db.Exec(ctx, `INSERT INTO `+tb+` (id, pib_id, run_id, side, zone, source, base, multiplier, points, at)
+				OVERRIDING SYSTEM VALUE VALUES ($4, $1, $2, 'magma', 'route-101', 'invasion', 1, 1, 1, $3)`, w.a.PibID, w.a.ID, t0.AddDate(0, 0, -d), d); err != nil {
+				t.Fatal(err)
+			}
 		}
+	}
+	if _, err := db.Exec(ctx, "SELECT setval(pg_get_serial_sequence('turf_points', 'id'), 3)"); err != nil {
+		t.Fatal(err)
 	}
 	ev := func(kind string, data map[string]any) gen3.Event { return gen3.Event{Kind: kind, Data: data} }
 	a := gen3.Snapshot{Name: "A", MapGroup: 0, MapNum: 9, TopLevel: 5, Party: []gen3.Mon{{Dex: 252, Level: 5}},
@@ -224,6 +228,11 @@ func TestReplayIsDeterministic(t *testing.T) {
 	}
 	report(t0, w.a, a, ev("seen", map[string]any{"dex": 252}))
 	report(t0.Add(5*time.Second), w.b, b, ev("seen", map[string]any{"dex": 258}))
+	// ev:link: b wins an invasion on a's ground, paid with b's run and mode as they were then.
+	if _, err := events.Append(ctx, rdb, evLink, events.Event{At: t0.Add(5 * time.Second), Kind: "invasion_won", Pib: w.b.PibID, Run: w.b.ID,
+		Data: events.Data(map[string]any{"who": score.Who{Run: w.b}, "game": "ruby", "group": 0, "num": 9, "mode": "pvp"})}); err != nil {
+		t.Fatal(err)
+	}
 	// A torn read (80 berries and 2 trainers at once): no reader ever sees it. Then a paused game's
 	// heartbeat (nothing changed): not appended either.
 	var torn []gen3.Event
@@ -364,6 +373,10 @@ func TestReplayIsDeterministic(t *testing.T) {
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM vet_milestones WHERE run_id = $1 AND at = $2", w.b.ID, t0.Add(13*time.Minute)).Scan(&milestones); err != nil || milestones != 2 {
 		t.Fatalf("b's milestones %d %v", milestones, err)
 	}
+	var won int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM turf_points WHERE source = 'invasion' AND pib_id = $1", w.b.PibID).Scan(&won); err != nil || won != 1 {
+		t.Fatalf("b's invasion rows %d %v", won, err)
+	}
 	var presence int
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM turf_points WHERE source = 'presence'").Scan(&presence); err != nil || presence == 0 {
 		t.Fatalf("presence rows %d %v", presence, err)
@@ -391,7 +404,7 @@ func TestReplayIsDeterministic(t *testing.T) {
 	// Archived (every event: their ids are today's) and trimmed from Redis: a replay from the files
 	// is the same again, and the live readers still have nothing to do.
 	dir := t.TempDir()
-	for _, topic := range []string{evGame, evWorld} {
+	for _, topic := range []string{evGame, evWorld, evLink} {
 		if _, err := events.Archive(ctx, db, rdb, dir, topic, time.Now().Add(48*time.Hour)); err != nil {
 			t.Fatal(err)
 		}

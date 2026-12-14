@@ -16,6 +16,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/dex"
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
@@ -34,15 +35,26 @@ const (
 // gameReport is a report event's data: the snapshot whole (Full) or the top-level fields that
 // changed since the run's last report, and what happened.
 type gameReport struct {
-	Full   bool                       `json:"full,omitempty"`
-	Snap   map[string]json.RawMessage `json:"snap"`
-	Events []gen3.Event               `json:"events,omitempty"`
-	Active bool                       `json:"active,omitempty"`
+	Full    bool                       `json:"full,omitempty"`
+	Snap    map[string]json.RawMessage `json:"snap"`
+	Events  []gen3.Event               `json:"events,omitempty"`
+	Active  bool                       `json:"active,omitempty"`
+	Invaded bool                       `json:"invaded,omitempty"` // an invasion or live PvP battle was on (the Nuzlocke rules)
 }
+
+// whoKey is the snapshot field that carries the report's score.Who (the run, its Pib's mode, mentors
+// and counts as they were): sent whole or when it changed, like the snapshot's own fields.
+const whoKey = "_who"
 
 // gameLog writes ev:game: the recorder's reports and the play page's power cycles.
 type gameLog struct {
-	rdb   *redis.Client
+	rdb *redis.Client
+	// who reads what the readers need about the run from other modules (score.Service.WhoOf), carried
+	// in each report; nil (tests): none, the readers read it live.
+	who func(ctx context.Context, r runs.Run) (score.Who, error)
+	// invaded says whether an invasion or live PvP battle is on for the Pib (link.Battling); nil: never.
+	invaded func(pib int64) bool
+
 	mu    sync.Mutex
 	last  map[int64]map[string]json.RawMessage // by run: the snapshot as last appended
 	full  map[int64]time.Time                  // by run: when its last full one was
@@ -75,9 +87,10 @@ func (g *gameLog) written(ctx context.Context, at time.Time, run int64) bool {
 	return false
 }
 
-// fields is a snapshot as its top-level JSON fields, the battle on screen left out: it changes
-// every turn and only battle advice (live) reads it.
-func fields(s gen3.Snapshot) (map[string]json.RawMessage, error) {
+// fields is a snapshot as its top-level JSON fields, the battle on screen left out but for a run
+// under the Nuzlocke rules (battle): it changes every turn and only battle advice (live) and the
+// rules read it.
+func fields(s gen3.Snapshot, battle bool) (map[string]json.RawMessage, error) {
 	b, err := json.Marshal(s)
 	if err != nil {
 		return nil, err
@@ -86,7 +99,9 @@ func fields(s gen3.Snapshot) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		return nil, err
 	}
-	delete(f, "Battle")
+	if !battle {
+		delete(f, "Battle")
+	}
 	return f, nil
 }
 
@@ -97,23 +112,44 @@ func fields(s gen3.Snapshot) (map[string]json.RawMessage, error) {
 // where nothing changed and nothing happened (a paused game's heartbeat; turf presence only counts
 // the time between reports, at most a minute each, so a pause earns none).
 func (g *gameLog) report(ctx context.Context, at time.Time, r runs.Run, snap gen3.Snapshot, evs []gen3.Event, active bool) error {
-	f, err := fields(snap)
+	_, err := g.add(ctx, at, r, snap, evs, active)
+	return err
+}
+
+// add is report, with the event's id ("" when none was appended).
+func (g *gameLog) add(ctx context.Context, at time.Time, r runs.Run, snap gen3.Snapshot, evs []gen3.Event, active bool) (string, error) {
+	var who []byte
+	ruled := false
+	if g.who != nil {
+		w, err := g.who(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		if who, err = json.Marshal(w); err != nil {
+			return "", err
+		}
+		ruled = w.Mode == "nuzlocke" && r.ClearedAt == nil
+	}
+	f, err := fields(snap, ruled)
 	if err != nil {
-		return err
+		return "", err
+	}
+	if who != nil {
+		f[whoKey] = who
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if gen3.Torn(evs) {
 		if !g.trust[r.ID] && !g.written(ctx, at, r.ID) {
 			slog.Warn("report dropped as a torn read", "run", r.ID, "events", len(evs))
-			return nil
+			return "", nil
 		}
 		if g.trust[r.ID] {
 			g.used[r.ID] = "trusted"
 		}
 		delete(g.trust, r.ID)
 	}
-	d := gameReport{Snap: f, Events: evs, Active: active}
+	d := gameReport{Snap: f, Events: evs, Active: active, Invaded: g.invaded != nil && g.invaded(r.PibID)}
 	prev, ok := g.last[r.ID]
 	if ok {
 		changed := map[string]json.RawMessage{}
@@ -123,7 +159,7 @@ func (g *gameLog) report(ctx context.Context, at time.Time, r runs.Run, snap gen
 			}
 		}
 		if len(changed) == 0 && len(evs) == 0 {
-			return nil
+			return "", nil
 		}
 		if at.Sub(g.full[r.ID]) < fullEvery {
 			d.Snap = changed
@@ -132,17 +168,18 @@ func (g *gameLog) report(ctx context.Context, at time.Time, r runs.Run, snap gen
 	d.Full = !ok || at.Sub(g.full[r.ID]) >= fullEvery
 	data, err := json.Marshal(d)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if _, err := events.Append(ctx, g.rdb, evGame, events.Event{At: at, Kind: "report", Pib: r.PibID, Run: r.ID, Data: data}); err != nil {
+	id, err := events.Append(ctx, g.rdb, evGame, events.Event{At: at, Kind: "report", Pib: r.PibID, Run: r.ID, Data: data})
+	if err != nil {
 		delete(g.last, r.ID) // the next one whole: its readers never saw this one
-		return err
+		return "", err
 	}
 	g.last[r.ID] = f
 	if d.Full {
 		g.full[r.ID] = at
 	}
-	return nil
+	return id, nil
 }
 
 // imported appends that the brain is writing a whole Pokédex into run's game (veterans): the report
@@ -178,12 +215,13 @@ func newSnaps(rdb *redis.Client) *snaps {
 	return &snaps{rdb: rdb, last: map[int64]map[string]json.RawMessage{}}
 }
 
-// decode is report e's data and the run's whole snapshot after it. Reports must come in order. A
-// run's first report seen here that is not whole (the reader started mid-stream) walks back.
-func (s *snaps) decode(ctx context.Context, e events.Event) (gen3.Snapshot, gameReport, error) {
+// decode is report e's data, the run's whole snapshot after it and the Who it carries (nil: a report
+// from before reports carried one). Reports must come in order. A run's first report seen here that
+// is not whole (the reader started mid-stream) walks back.
+func (s *snaps) decode(ctx context.Context, e events.Event) (gen3.Snapshot, gameReport, *score.Who, error) {
 	var d gameReport
 	if err := json.Unmarshal(e.Data, &d); err != nil {
-		return gen3.Snapshot{}, d, fmt.Errorf("report %s: %w", e.ID, err)
+		return gen3.Snapshot{}, d, nil, fmt.Errorf("report %s: %w", e.ID, err)
 	}
 	f := d.Snap
 	if !d.Full {
@@ -191,22 +229,29 @@ func (s *snaps) decode(ctx context.Context, e events.Event) (gen3.Snapshot, game
 		if !ok {
 			var err error
 			if base, err = s.back(ctx, e); err != nil {
-				return gen3.Snapshot{}, d, err
+				return gen3.Snapshot{}, d, nil, err
 			}
 		}
 		f = maps.Clone(base)
 		maps.Copy(f, d.Snap)
 	}
 	s.last[e.Run] = f
+	var who *score.Who
+	if raw, ok := f[whoKey]; ok {
+		who = &score.Who{}
+		if err := json.Unmarshal(raw, who); err != nil {
+			return gen3.Snapshot{}, d, nil, fmt.Errorf("report %s: who: %w", e.ID, err)
+		}
+	}
 	b, err := json.Marshal(f)
 	if err != nil {
-		return gen3.Snapshot{}, d, err
+		return gen3.Snapshot{}, d, nil, err
 	}
 	var snap gen3.Snapshot
 	if err := json.Unmarshal(b, &snap); err != nil {
-		return gen3.Snapshot{}, d, fmt.Errorf("report %s: %w", e.ID, err)
+		return gen3.Snapshot{}, d, nil, fmt.Errorf("report %s: %w", e.ID, err)
 	}
-	return snap, d, nil
+	return snap, d, who, nil
 }
 
 // back is e's run's snapshot before e, from the stream: its last whole report and the changes since.
@@ -242,12 +287,42 @@ func (s *snaps) back(ctx context.Context, e events.Event) (map[string]json.RawMe
 }
 
 // effects is what projections do beyond their tables, in the brain only: `pppp3 replay` passes the zero
-// value (no toasts, no live messages). tick and spy run after their event committed (Reader.After).
+// value (no toasts, no live messages). Each runs after its event committed (Reader.After).
 type effects struct {
 	toast func(pib int64, text string)
 	send  func(pib int64, v any)
 	tick  func(ctx context.Context, flips []turf.Flip)           // turf applied a tick: bells, looks, the clock
 	spy   func(ctx context.Context, targets map[runs.Side]int64) // the day's spy targets: team chat, spies' streams end
+}
+
+// later is a reader's live side effects of the event it is applying, run by its After once the
+// event committed; a failed try's are dropped. Only the reader's goroutine uses it.
+type later struct{ fns []func() }
+
+func (l *later) add(f func()) { l.fns = append(l.fns, f) }
+
+func (l *later) run() {
+	fns := l.fns
+	l.fns = nil
+	for _, f := range fns {
+		f()
+	}
+}
+
+// deferred makes r's side effects wait for the commit: apply starts each try with none, After runs
+// them (live only: with no After wired, nothing is queued).
+func deferred(r *events.Reader, l *later) {
+	apply, after := r.Apply, r.After
+	r.Apply = func(ctx context.Context, tx pgx.Tx, topic string, e events.Event) error {
+		l.fns = nil
+		return apply(ctx, tx, topic, e)
+	}
+	r.After = func(ctx context.Context, topic string, e events.Event) {
+		l.run()
+		if after != nil {
+			after(ctx, topic, e)
+		}
+	}
 }
 
 // withWorld makes r a reader of ev:world too, after ev:game (ties: ev:game first): apply gets
@@ -267,25 +342,36 @@ func withWorld(r *events.Reader, apply func(ctx context.Context, tx pgx.Tx, e ev
 	}
 }
 
-// projections are ev:game's and ev:world's readers, one per module, each at its own offset. dx.Firsts
-// is set here: a Pib's first report takes its times from its own seen and catch events.
-func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, vs *veterans.Service, fx effects) []events.Reader {
-	reader := func(name string, apply func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error) events.Reader {
+// projections are ev:game's and ev:world's readers (with turf's ev:link), one per module, each at
+// its own offset. dx.Firsts is set here: a Pib's first report takes its times from its own seen and
+// catch events. A report's Who is its own (score.Who); one from before reports carried it is read
+// live. Side effects (toasts, titles, unlocks, server firsts, bells) wait for the commit.
+func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, vs *veterans.Service, nz nuzReader, fx effects) []events.Reader {
+	live := fx.toast != nil // the brain: side effects after the commit
+	whoOf := func(ctx context.Context, e events.Event, w *score.Who) (score.Who, error) {
+		if w != nil {
+			w.Run.ID, w.Run.PibID = e.Run, e.Pib
+			return *w, nil
+		}
+		return sc.WhoOfRun(ctx, e.Run)
+	}
+	type gameApply func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, w *score.Who) error
+	reader := func(name string, apply gameApply) events.Reader {
 		ss := newSnaps(rdb)
 		return events.Reader{Name: name, Topics: []string{evGame},
 			Apply: func(ctx context.Context, tx pgx.Tx, _ string, e events.Event) error {
 				if e.Kind != "report" {
-					return apply(ctx, tx, e, gen3.Snapshot{}, gameReport{})
+					return apply(ctx, tx, e, gen3.Snapshot{}, gameReport{}, nil)
 				}
-				snap, d, err := ss.decode(ctx, e)
+				snap, d, w, err := ss.decode(ctx, e)
 				if err != nil {
 					return err
 				}
-				return apply(ctx, tx, e, snap, d)
+				return apply(ctx, tx, e, snap, d, w)
 			},
 			Moved: func() { ss.last = map[int64]map[string]json.RawMessage{} }}
 	}
-	fr := reader("feed", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
+	fr := reader("feed", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, _ *score.Who) error {
 		switch e.Kind {
 		case "reset":
 			return f.Clear(ctx, tx, e.At, e.Run)
@@ -295,14 +381,19 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		return nil
 	})
 	fr.Reset = feed.Reset
-	tr := reader("turf", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
+	turfLater := &later{}
+	tr := reader("turf", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, w *score.Who) error {
 		if e.Kind != "report" {
 			return nil
 		}
-		earned, err := t.Apply(ctx, tx, e.At, e.Run, snap, d.Events, d.Active)
-		if fx.toast != nil {
+		who, err := whoOf(ctx, e, w)
+		if err != nil {
+			return err
+		}
+		earned, err := t.Apply(ctx, tx, e.At, who.Run, who.Mode, snap, d.Events, d.Active)
+		if live {
 			for _, x := range earned {
-				fx.toast(x.Pib, fmt.Sprintf("+%.1f %s", x.Points, x.ZoneName))
+				turfLater.add(func() { fx.toast(x.Pib, fmt.Sprintf("+%.1f %s", x.Points, x.ZoneName)) })
 			}
 		}
 		return err
@@ -317,6 +408,16 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 			err = turf.ApplyHandicap(ctx, tx, e.At, d.Handicap)
 		case "season_reset":
 			err = turf.ApplySeasonReset(ctx, tx)
+		}
+		return err
+	})
+	withLink(&tr, func(ctx context.Context, tx pgx.Tx, e events.Event, d linkData) error {
+		if e.Kind != "invasion_won" || d.Who == nil {
+			return nil
+		}
+		won, err := t.ApplyInvasion(ctx, tx, e.At, d.Who.Run, d.Who.Mode, d.Game, d.Group, d.Num, d.Mode)
+		if live && err == nil && won.Points > 0 {
+			turfLater.add(func() { fx.toast(won.Pib, fmt.Sprintf("+%.1f %s · Invasion victory!", won.Points, won.ZoneName)) })
 		}
 		return err
 	})
@@ -338,19 +439,32 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		}
 	}
 	scoreImports := imports()
-	sr := reader("score", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
+	scoreLater := &later{}
+	if live { // titles and unlocks after the commit
+		if on := sc.OnTitle; on != nil {
+			sc.OnTitle = func(pib int64, title, grade string) { scoreLater.add(func() { on(pib, title, grade) }) }
+		}
+		if on := sc.OnUnlock; on != nil {
+			sc.OnUnlock = func(ctx context.Context, pib int64, es []score.Entry) { scoreLater.add(func() { on(ctx, pib, es) }) }
+		}
+	}
+	sr := reader("score", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, w *score.Who) error {
 		took := scoreImports(e)
 		if e.Kind != "report" {
 			return nil
 		}
-		return sc.Apply(ctx, tx, e.At, e.Run, snap, d.Events, took)
+		who, err := whoOf(ctx, e, w)
+		if err != nil {
+			return err
+		}
+		return sc.Apply(ctx, tx, e.At, who, snap, d.Events, took)
 	})
 	sr.Reset = score.Reset
 	withWorld(&sr, func(ctx context.Context, tx pgx.Tx, e events.Event, d worldData) error {
 		if e.Kind != "ticked" {
 			return nil
 		}
-		return sc.Ticked(ctx, tx, e.At, d.Turf)
+		return sc.Ticked(ctx, tx, e.At, d.Turf, d.Who)
 	})
 	var cur events.Event // the dex reader's report being applied (one goroutine): dx.Firsts reads it
 	var curEvents []gen3.Event
@@ -368,7 +482,11 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		return seen, caught, nil
 	}
 	dexImports := imports()
-	dr := reader("dex", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport) error {
+	dexLater := &later{}
+	if on := dx.OnFirst; live && on != nil {
+		dx.OnFirst = func(x dex.First) { dexLater.add(func() { on(x) }) }
+	}
+	dr := reader("dex", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, _ *score.Who) error {
 		took := dexImports(e)
 		if e.Kind != "report" {
 			return nil
@@ -378,10 +496,14 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 	})
 	dr.Reset = dex.Reset
 	// veterans: ev:game's reports (progress, milestones) and game clears (the Hall of Fame), ev:player's
-	// withdrawals, ev:delivery's Pokémon and Pokédexes written.
-	vr := reader("veterans", vetApply(vs, fx))
+	// withdrawals, ev:delivery's Pokémon and Pokédexes written, ev:admin's imports.
+	vetLater := &later{}
+	vapply := vetApply(vs, fx, vetLater)
+	vr := reader("veterans", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, _ *score.Who) error {
+		return vapply(ctx, tx, e, snap, d)
+	})
 	vr.Reset = veterans.Reset
-	vr.Topics = []string{evGame, evPlayer, evDelivery}
+	vr.Topics = []string{evGame, evPlayer, evDelivery, evAdmin}
 	reports := vr.Apply
 	vr.Apply = func(ctx context.Context, tx pgx.Tx, topic string, e events.Event) error {
 		if topic == evGame && e.Kind == "report" {
@@ -404,5 +526,46 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 			}
 		}
 	}
-	return []events.Reader{fr, tr, sr, dr, vr, wr}
+	// nuzlocke: the rules on each report of a Never Taxi run not cleared (by the report's Who), from
+	// its own tables and memory; live, each result goes to the recorder's hook (nz.box).
+	var res *nuzlocke.Result
+	nr := reader("nuzlocke", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, w *score.Who) error {
+		res = nil
+		if e.Kind != "report" || snap.GameClear {
+			return nil
+		}
+		who, err := whoOf(ctx, e, w)
+		if err != nil {
+			return err
+		}
+		if who.Mode != "nuzlocke" || who.Run.ClearedAt != nil {
+			return nil
+		}
+		world, ok := nz.world(ctx, who.Run.CartridgeID)
+		if !ok {
+			return nil
+		}
+		r, err := nz.svc.Apply(ctx, tx, e.At, e.Run, snap, world, d.Invaded)
+		if err == nil {
+			res = &r
+		}
+		return err
+	})
+	nr.Reset, nr.Late = nuzlocke.Reset, true
+	moved := nr.Moved
+	nr.Moved = func() { moved(); nz.svc.Drop() }
+	if nz.box != nil {
+		nr.After = func(_ context.Context, _ string, e events.Event) {
+			if res != nil {
+				nz.box.put(e.ID, *res)
+			}
+		}
+	}
+	if live {
+		deferred(&tr, turfLater)
+		deferred(&sr, scoreLater)
+		deferred(&dr, dexLater)
+		deferred(&vr, vetLater)
+	}
+	return []events.Reader{fr, tr, sr, dr, vr, wr, nr}
 }

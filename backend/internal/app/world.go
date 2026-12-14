@@ -33,6 +33,9 @@ type worldData struct {
 	Handicap map[runs.Side]float64      `json:"handicap,omitempty"` // ticked
 	Turf     map[int64]score.TurfCounts `json:"turf,omitempty"`     // ticked: Pibs with any
 	Spy      map[runs.Side]int64        `json:"spy,omitempty"`      // spy: sides with a target
+	// ticked: each Pib with a Trainer Score and a run, as the tick's achievement check needs them
+	// (null in a ticked from before it carried them: read live).
+	Who map[int64]score.Who `json:"who,omitzero"`
 }
 
 // world is ev:world's one writer, the brain's clock: each tick when it is due, then, once turf has
@@ -43,6 +46,7 @@ type world struct {
 	rdb  *redis.Client
 	t    *turf.Service
 	spy  func(ctx context.Context, day time.Time) (map[runs.Side]int64, error) // watch.Choose; nil: PPPP_SPY off
+	who  func(ctx context.Context) (map[int64]score.Who, error)                // whosOf: ticked's Who; nil (tests): none, read live
 	now  func() time.Time
 	mu   sync.Mutex // ponytail: one brain appends; a Redis lock if two ever run
 	wake chan struct{}
@@ -143,6 +147,11 @@ func (w *world) after(ctx context.Context, tick time.Time) error {
 			}
 			if c != (score.TurfCounts{}) {
 				d.Turf[p] = c
+			}
+		}
+		if w.who != nil {
+			if d.Who, err = w.who(ctx); err != nil {
+				return err
 			}
 		}
 		if _, err := w.append(ctx, "ticked", w.now(), d); err != nil {

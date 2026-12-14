@@ -37,6 +37,9 @@ type Marks struct {
 	// OnAlert, if set, alerts a Pib: kind "stain", the text, ref the stain id. app sets it to the
 	// alerts module's Add (social plan 3); nil, a reaction still counts and no alert is made.
 	OnAlert func(ctx context.Context, pib int64, kind, text, ref string)
+	// Record, if set, keeps what a Pib did to a stain (ev:social, no reader: stains are Redis's):
+	// kind reacted, unreacted or stain_removed, d with the stain and the Pibs it is about.
+	Record func(kind string, pib int64, d map[string]any)
 
 	mu      sync.Mutex
 	pending map[string][]Step // new prints by map key, until the next flush

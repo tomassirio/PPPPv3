@@ -137,9 +137,11 @@ func TestVetApply(t *testing.T) {
 	apply := func(fx effects, at time.Time, snap gen3.Snapshot) {
 		t.Helper()
 		e := events.Event{At: at, Kind: "report", Pib: pib, Run: run}
-		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return vetApply(svc, fx)(ctx, tx, e, snap, gameReport{}) }); err != nil {
+		l := &later{}
+		if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return vetApply(svc, fx, l)(ctx, tx, e, snap, gameReport{}) }); err != nil {
 			t.Fatal(err)
 		}
+		l.run() // after the commit
 	}
 	fx := effects{toast: func(int64, string) { toasts++ }, send: func(int64, any) { sent++ }}
 	t0 := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)

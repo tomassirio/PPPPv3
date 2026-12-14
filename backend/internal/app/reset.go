@@ -22,6 +22,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
 	"github.com/tomassirio/PPPPv3/backend/migrations"
 )
@@ -133,9 +134,9 @@ func resetWorld(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client, dataDi
 		if _, err := tx.Exec(ctx, "UPDATE pibs SET defected_at = NULL"); err != nil { // switched sides: a past run's, gone with it
 			return err
 		}
-		// The kept tables ev:player feeds start their history again: their genesis is what stays (the
-		// streams go with the other keys below).
-		for _, t := range []string{"pibs", "access_requests"} {
+		// The kept tables events feed (ev:player's, ev:admin's) start their history again: their genesis
+		// is what stays (the streams go with the other keys below).
+		for _, t := range []string{"pibs", "access_requests", "vet_collections", "vet_mons", "vet_v1_players"} {
 			g := pgx.Identifier{"genesis_" + t}.Sanitize()
 			if _, err := tx.Exec(ctx, "DROP TABLE IF EXISTS "+g+"; CREATE TABLE "+g+" AS TABLE "+pgx.Identifier{t}.Sanitize()); err != nil {
 				return err
@@ -185,5 +186,9 @@ func resetWorld(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client, dataDi
 		return fmt.Errorf("reset-world: redis: %w", err)
 	}
 	fmt.Fprintf(out, "redis: %d keys (sessions kept)\n", gone)
+	// The new history's first event: who sees ev:admin sees where the world began again.
+	if _, err := events.Append(ctx, rdb, evAdmin, events.Event{At: time.Now(), Kind: "world_reset"}); err != nil {
+		return fmt.Errorf("reset-world: %w", err)
+	}
 	return nil
 }

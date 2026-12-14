@@ -262,7 +262,7 @@ func TestStrength(t *testing.T) {
 		t.Helper()
 		var got []turf.Earning
 		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) (err error) {
-			got, err = s.Apply(ctx, tx, at, rm, gen3.Snapshot{}, []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": trainer}}}, false)
+			got, err = s.Apply(ctx, tx, at, runs.Run{ID: rm, PibID: pm, Game: "emerald", Side: runs.Magma}, "", gen3.Snapshot{}, []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": trainer}}}, false)
 			return err
 		})
 		if err != nil || len(got) != 1 {

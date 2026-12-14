@@ -165,14 +165,13 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	helpSvc := help.New(rdb, runsSvc, pibsSvc)
 	helpSvc.Zone, helpSvc.Alert, helpSvc.Send, helpSvc.Mentors = helpZone(feedSvc), helpAlert(alertsSvc), hub.Send, mentorSvc.MentorIDs
 	watchSvc.Help = helpSvc.OpenMany // the wall's "Needs help"
-	notesSvc.OnGood = func(ctx context.Context, author int64) {
-		if err := scoreSvc.Achieve(ctx, author, nil); err != nil {
-			slog.Error("achievements after a good", "pib", author, "err", err)
-		}
-	}
+	// ev:social: chat lines and notes through their readers; stains' reactions kept as the record.
+	chatSvc.Social, notesSvc.Social = writer(db, rdb, evSocial, "chat"), writer(db, rdb, evSocial, "notes")
+	marksSvc.Record = keep(rdb, evSocial)
 	// ev:world: the clock appends each tick, then (once turf applied it) the handicap and the tick's
 	// achievement check, and the spy targets; a brain that starts after a tick catches up, once.
 	clock := newWorld(db, rdb, turfSvc)
+	clock.who = whosOf(scoreSvc, runsSvc.Current) // the tick's achievement check, as the tick saw it
 	if cfg.Spy {
 		clock.spy = watchSvc.Choose
 	}
@@ -199,20 +198,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			}
 			return gen3.Game(r.Game), gender, sprite, party
 		},
-		AwardInvasion: func(winnerPib int64, game gen3.Game, group, num int8, inv link.Invasion) {
-			go func() {
-				wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-				defer cancel()
-				e, err := turfSvc.AwardInvasion(wctx, winnerPib, game, group, num, inv.Mode)
-				if err != nil {
-					slog.Error("invasion points not recorded", "winner", winnerPib, "err", err)
-					return
-				}
-				if e.Points > 0 {
-					consoles.Notify(winnerPib, fmt.Sprintf("+%.1f %s · Invasion victory!", e.Points, e.ZoneName))
-				}
-			}()
-		},
+		AwardInvasion: invasionWon(rdb, runsSvc.Current, scoreSvc.WhoOf), // ev:link: turf's reader pays it, toasts it
+		Record:        keep(rdb, evLink),
 		Standing: func(pib int64) (link.Spot, bool) {
 			sp, ok := groundSvc.Standing(pib)
 			if !ok {
@@ -248,13 +235,24 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	// Game clear and the Nuzlocke rules: each report of an active run.
 	nuzSvc, nuzWorld := nuzlocke.New(db), nuzlockeWorld(cartsSvc)
 	rec := record(rdb)
+	nuzBox := newMailbox[nuzlocke.Result]() // ev:game's Nuzlocke reader's results, for the hook
 	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
 		alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
 		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: catchBlock(consoles.CatchBlock, rec), svc: nuzSvc,
-		retry: 3 * time.Second, attempts: 10, record: rec})
+		retry: 3 * time.Second, attempts: 10, record: rec,
+		step: func(ctx context.Context, id string) (nuzlocke.Result, bool) {
+			if id == "" {
+				return nuzlocke.Result{}, false
+			}
+			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			defer cancel()
+			return nuzBox.take(ctx, id)
+		}})
 	// Reports go to ev:game; feed, turf, score, the Pokédex and the veterans' milestones are its
 	// projections; veterans' rewards are delivered with the gifts.
 	glog := newGameLog(rdb)
+	glog.who = func(ctx context.Context, r runs.Run) (score.Who, error) { return scoreSvc.WhoOf(ctx, r, false) } // the readers read no other module
+	glog.invaded = linkSvc.Battling                                                                              // the Nuzlocke rules spare an invasion's faints
 	vetSvc := veterans.New(db)
 	wire(db, rdb, pibsSvc, runsSvc, reportSvc, mentorSvc, vetSvc) // site actions to ev:player, writes into games to ev:delivery
 	dexSvc.Known = vetSvc.Species                                 // veterans' species show their sprites before anyone sees them
@@ -296,8 +294,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	// and presence use.
 	evr := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, PoolSize: len(replayTables) + 4})
 	defer evr.Close()
-	for _, r := range append(projections(evr, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, fx), playerReaders()...) {
+	readers := append(projections(evr, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, nuzReader{svc: nuzSvc, world: nuzWorld, box: nuzBox}, fx), playerReaders()...)
+	for _, r := range append(readers, socialReaders()...) {
 		r.Archive = eventsDir(cfg.DataDir)
+		if err := r.Ensure(ctx, db, evr); err != nil { // before anything appends: a Late reader's genesis is now
+			return fmt.Errorf("events: %s: %w", r.Name, err)
+		}
 		go r.Run(ctx, db, evr)
 	}
 	go func() { // ev:player: once the pibs reader is through what came before (a first start reads ev:game's past)
@@ -352,10 +354,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	}
 
 	mux := routes(handlers{
-		auth:   a,
-		signIn: auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin, Closed: gateOf(cfg).isClosed},
-		pibs:   pibs.AdminHandlers{S: pibsSvc},
-		carts:  carts.Handlers{S: cartsSvc},
+		auth:    a,
+		signIn:  auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin, Closed: gateOf(cfg).isClosed},
+		pibs:    pibs.AdminHandlers{S: pibsSvc, PibOf: pibOf},
+		audit:   audited(rdb),
+		history: history{db: db, rdb: rdb, cfg: cfg},
+		carts:   carts.Handlers{S: cartsSvc},
 		runs: runs.Handlers{S: runsSvc, PibOf: pibOf, OnStart: func(t runs.Tone) {
 			hub.Broadcast(map[string]any{"t": "tone", "pib": t.Pib, "handle": t.Handle, "name": t.Name, "side": t.Side, "tone": t.Tone})
 		}},
@@ -516,7 +520,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 // marks the report (stains, footprints), What now? the step, battle advice the battle, and give, in
 // its own goroutine (it waits on the worker), delivers the run's Pib's claimed gifts.
 func recorder(ctx context.Context, log *gameLog, runOf func(context.Context, int64) (runs.Run, error),
-	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow, advise, rules func(context.Context, int64, gen3.Snapshot), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
+	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow, advise func(context.Context, int64, gen3.Snapshot),
+	rules func(context.Context, int64, gen3.Snapshot, string), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		at     time.Time
 		run    int64
@@ -533,16 +538,17 @@ func recorder(ctx context.Context, log *gameLog, runOf func(context.Context, int
 			case u := <-q:
 				wctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 				r, err := runOf(wctx, u.run)
+				id := ""
 				switch {
 				case err != nil:
 					slog.Error("report not appended: run", "run", u.run, "events", len(u.events), "err", err)
 				case !r.Active: // an old console of an archived run: it changes nothing
 				default:
-					if err := log.report(wctx, u.at, r, u.snap, u.events, u.active); err != nil {
+					if id, err = log.add(wctx, u.at, r, u.snap, u.events, u.active); err != nil {
 						slog.Error("report not appended to ev:game", "run", u.run, "events", len(u.events), "err", err)
 					}
 				}
-				rules(wctx, u.run, u.snap) // before marks: a blackout's stain reads the deaths it stored
+				rules(wctx, u.run, u.snap, id) // before marks: a blackout's stain reads the deaths it stored
 				marks(wctx, u.run, u.snap, u.events, u.active)
 				whatNow(wctx, u.run, u.snap)
 				advise(wctx, u.run, u.snap)

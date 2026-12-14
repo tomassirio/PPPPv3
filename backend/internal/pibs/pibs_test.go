@@ -148,14 +148,14 @@ func TestMute(t *testing.T) {
 	if a.Muted(time.Now()) {
 		t.Fatal("new Pib muted")
 	}
-	p, err := s.Mute(ctx, a.ID, time.Hour)
+	p, err := s.Mute(ctx, 0, a.ID, time.Hour)
 	if err != nil || !p.Muted(time.Now()) || p.Muted(time.Now().Add(61*time.Minute)) {
 		t.Fatalf("mute 1h: %+v %v", p, err)
 	}
-	if p, _ := s.Mute(ctx, a.ID, 0); p.Muted(time.Now()) || p.MutedUntil != nil {
+	if p, _ := s.Mute(ctx, 0, a.ID, 0); p.Muted(time.Now()) || p.MutedUntil != nil {
 		t.Fatalf("unmute: %+v", p)
 	}
-	if _, err := s.Mute(ctx, 999, time.Hour); !errors.Is(err, pibs.ErrNotFound) {
+	if _, err := s.Mute(ctx, 0, 999, time.Hour); !errors.Is(err, pibs.ErrNotFound) {
 		t.Fatalf("unknown: %v", err)
 	}
 }

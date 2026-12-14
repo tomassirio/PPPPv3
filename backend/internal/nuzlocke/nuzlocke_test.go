@@ -152,7 +152,7 @@ func TestNewGame(t *testing.T) {
 	s.Forget(run.ID) // and from Postgres
 	areas, _ := s.Areas(ctx, run.ID)
 	graves, _ := s.graves(ctx, run.ID, "")
-	st, err := s.state(ctx, run.ID)
+	st, err := s.state(ctx, db, run.ID)
 	if err != nil || len(areas) != 0 || len(graves) != 0 || st.Balls || st.Trainer != 0x11115678 {
 		t.Fatalf("stored: areas %v graves %v state %+v %v", areas, graves, st, err)
 	}

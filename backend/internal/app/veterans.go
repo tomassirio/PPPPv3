@@ -39,7 +39,7 @@ type vets struct {
 // the Hoenn Pokédex complete as the game's diploma counts it (pokeemerald HasAllHoennMons: the first
 // 200 Hoenn entries caught). The Hall of Fame is the report's game clear, or one stored before (an
 // earlier report, or ev:game's cleared). A new milestone is sent and toasted live only (fx).
-func vetApply(vs *veterans.Service, fx effects) func(context.Context, pgx.Tx, events.Event, gen3.Snapshot, gameReport) error {
+func vetApply(vs *veterans.Service, fx effects, l *later) func(context.Context, pgx.Tx, events.Event, gen3.Snapshot, gameReport) error {
 	return func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, _ gameReport) error {
 		if e.Kind != "report" {
 			return nil
@@ -66,10 +66,10 @@ func vetApply(vs *veterans.Service, fx effects) func(context.Context, pgx.Tx, ev
 				continue
 			}
 			if fx.send != nil {
-				fx.send(e.Pib, map[string]any{"t": "veterans", "milestone": k})
+				l.add(func() { fx.send(e.Pib, map[string]any{"t": "veterans", "milestone": k}) })
 			}
 			if msg := reached[k]; msg != "" && fx.toast != nil {
-				fx.toast(e.Pib, msg)
+				l.add(func() { fx.toast(e.Pib, msg) })
 			}
 		}
 		return nil

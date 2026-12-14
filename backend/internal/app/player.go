@@ -49,15 +49,15 @@ func writer(db *pgxpool.Pool, rdb *redis.Client, topic, reader string) func(cont
 // wire points each module's writes at its topics and reader (the brain; tests and tools leave them
 // nil: applied at once).
 func wire(db *pgxpool.Pool, rdb *redis.Client, ps *pibs.Service, rs *runs.Service, re *report.Service, me *mentor.Service, vs *veterans.Service) {
-	ps.Player = writer(db, rdb, evPlayer, "pibs")
+	ps.Player, ps.Admin = writer(db, rdb, evPlayer, "pibs"), writer(db, rdb, evAdmin, "pibs")
 	rs.Player, rs.Game = writer(db, rdb, evPlayer, "runs"), writer(db, rdb, evGame, "runs")
 	re.Player, re.Delivery = writer(db, rdb, evPlayer, "report"), writer(db, rdb, evDelivery, "report")
 	me.Player, me.Delivery = writer(db, rdb, evPlayer, "mentor"), writer(db, rdb, evDelivery, "mentor")
-	vs.Player, vs.Delivery = writer(db, rdb, evPlayer, "veterans"), writer(db, rdb, evDelivery, "veterans")
+	vs.Player, vs.Delivery, vs.Admin = writer(db, rdb, evPlayer, "veterans"), writer(db, rdb, evDelivery, "veterans"), writer(db, rdb, evAdmin, "veterans")
 }
 
-// playerReaders are ev:player's readers (with what they take from ev:game, ev:delivery and
-// ev:world), one per module, each at its own offset. The veterans reader is with ev:game's
+// playerReaders are ev:player's readers (with what they take from ev:game, ev:delivery, ev:world
+// and ev:admin), one per module, each at its own offset. The veterans reader is with ev:game's
 // (projections).
 func playerReaders() []events.Reader {
 	apply := func(f func(context.Context, pgx.Tx, events.Event) error) func(context.Context, pgx.Tx, string, events.Event) error {
@@ -67,7 +67,7 @@ func playerReaders() []events.Reader {
 		return func(t string, e events.Event) bool { return t == topic && !slices.Contains(kinds, e.Kind) }
 	}
 	return []events.Reader{
-		{Name: "pibs", Topics: []string{evGame, evPlayer}, Apply: apply(pibs.Apply), Reset: pibs.Reset, Skip: only(evGame, "cleared", "game_over")},
+		{Name: "pibs", Topics: []string{evGame, evPlayer, evAdmin}, Apply: apply(pibs.Apply), Reset: pibs.Reset, Skip: only(evGame, "cleared", "game_over")},
 		{Name: "runs", Topics: []string{evGame, evPlayer}, Apply: apply(runs.Apply), Reset: runs.Reset, Skip: only(evGame, "cleared", "game_over")},
 		{Name: "report", Topics: []string{evWorld, evPlayer, evDelivery}, Apply: apply(report.Apply), Reset: report.Reset, Skip: only(evWorld, "season_reset")},
 		{Name: "mentor", Topics: []string{evPlayer, evDelivery}, Apply: apply(mentor.Apply), Reset: mentor.Reset},

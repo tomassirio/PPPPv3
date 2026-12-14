@@ -255,7 +255,7 @@ func TestLimits(t *testing.T) {
 	if _, err := w.post(ana, chat.All, "", ""); !errors.Is(err, chat.ErrBadText) {
 		t.Fatalf("a bad line is refused before the rate limit: %v", err)
 	}
-	muted, _ := w.pibs.Mute(ctx, ana.ID, time.Hour)
+	muted, _ := w.pibs.Mute(ctx, 0, ana.ID, time.Hour)
 	if _, err := w.post(muted, chat.All, "", "three"); !errors.As(err, &wait) || !wait.Muted || !strings.Contains(err.Error(), "muted until") {
 		t.Fatalf("muted: %v", err)
 	}

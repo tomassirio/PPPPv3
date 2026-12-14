@@ -4,6 +4,7 @@ package pibs
 import (
 	"context"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -64,6 +65,9 @@ type Service struct {
 	// Player appends an ev:player event and waits for the pibs reader to apply it (app wires it);
 	// nil: applied at once (tests, tools).
 	Player func(context.Context, events.Event) error
+	// Admin appends an ev:admin event (a mute, v2's Trainer Scores) and waits for the pibs reader to
+	// apply it (app wires it); nil: applied at once (tests, tools).
+	Admin func(context.Context, events.Event) error
 }
 
 func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
@@ -133,13 +137,21 @@ func (s *Service) SetHandle(ctx context.Context, id int64, handle string) (Pib, 
 }
 
 // Mute keeps a Pib from sending lines and leaving notes for d from now; 0 lifts it.
-func (s *Service) Mute(ctx context.Context, id int64, d time.Duration) (Pib, error) {
+func (s *Service) Mute(ctx context.Context, by, id int64, d time.Duration) (Pib, error) {
+	if _, err := s.ByID(ctx, id); err != nil {
+		return Pib{}, err
+	}
+	now := time.Now()
 	var until *time.Time
 	if d > 0 {
-		t := time.Now().Add(d)
+		t := now.Add(d)
 		until = &t
 	}
-	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET muted_until = $2 WHERE id = $1 RETURNING "+cols, id, until))
+	if err := events.Do(ctx, s.db, s.Admin, Apply, events.Event{At: now, Kind: "muted", Pib: id,
+		Data: events.Data(map[string]any{"until": until, "by": by})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByID(ctx, id)
 }
 
 // Ensure returns the Pib with this email, creating it if missing (ev:player's joined). Only the dev
@@ -355,15 +367,16 @@ func V2Tier(score int) (title, grade string) {
 }
 
 // ImportV2 reads "email,trainer_score" lines (PPPPv2's Trainer Scores) into the Pibs with those
-// emails. A line that is not that (a header, say) or names no Pib is skipped; importing again
-// overwrites.
+// emails, as one ev:admin event. A line that is not that (a header, say) or names no Pib is skipped;
+// importing again overwrites.
 func (s *Service) ImportV2(ctx context.Context, r io.Reader) (matched, skipped int, err error) {
 	cr := csv.NewReader(r)
 	cr.FieldsPerRecord = -1
+	var scores []v2Score
 	for {
 		rec, rerr := cr.Read()
 		if rerr == io.EOF {
-			return matched, skipped, nil
+			break
 		}
 		if rerr != nil {
 			return matched, skipped, fmt.Errorf("import v2: %w", rerr)
@@ -377,14 +390,33 @@ func (s *Service) ImportV2(ctx context.Context, r io.Reader) (matched, skipped i
 			skipped++
 			continue
 		}
-		tag, xerr := s.db.Exec(ctx, "UPDATE pibs SET v2_trainer_score = $2 WHERE email = $1", norm(rec[0]), score)
-		if xerr != nil {
-			return matched, skipped, fmt.Errorf("import v2: %w", xerr)
-		}
-		if tag.RowsAffected() == 1 {
-			matched++
-		} else {
+		if _, err := s.ByEmail(ctx, rec[0]); errors.Is(err, ErrNotFound) {
 			skipped++
+			continue
+		} else if err != nil {
+			return matched, skipped, fmt.Errorf("import v2: %w", err)
 		}
+		scores = append(scores, v2Score{norm(rec[0]), score})
+		matched++
 	}
+	if len(scores) == 0 {
+		return matched, skipped, nil
+	}
+	err = events.Do(ctx, s.db, s.Admin, Apply, events.Event{Kind: "v2_scores", Data: events.Data(map[string]any{"scores": scores})})
+	if err != nil {
+		return 0, skipped, fmt.Errorf("import v2: %w", err)
+	}
+	return matched, skipped, nil
+}
+
+// v2Score is one line of an import: [email, score].
+type v2Score struct {
+	Email string
+	Score int
+}
+
+func (v v2Score) MarshalJSON() ([]byte, error) { return json.Marshal([]any{v.Email, v.Score}) }
+
+func (v *v2Score) UnmarshalJSON(b []byte) error {
+	return json.Unmarshal(b, &[]any{&v.Email, &v.Score})
 }

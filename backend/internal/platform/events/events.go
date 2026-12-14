@@ -117,6 +117,10 @@ type Reader struct {
 	// Skip, if set, says the reader has nothing to do with e (another kind on a busy topic): no
 	// transaction for it; the offset moves past it with the next event applied, or once per batch.
 	Skip func(topic string, e Event) bool
+	// Late says the reader came after its topics had events, which its tables already reflect (their
+	// genesis copy was taken then): its first start puts its offsets at the topics' heads, stored as
+	// its genesis, where a Replay starts too.
+	Late bool
 }
 
 const (
@@ -167,8 +171,25 @@ func (r Reader) next(ctx context.Context, rdb *redis.Client, offs map[string]str
 	return all, nil
 }
 
-func (r Reader) ensure(ctx context.Context, db *pgxpool.Pool) error {
-	_, err := db.Exec(ctx, `INSERT INTO event_offsets (reader, topic) SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, r.Name, r.Topics)
+// Ensure makes the reader's offsets if it has none: at each topic's start, or a Late reader's at its
+// head. The brain calls it before anything appends, so a Late reader's genesis is exact.
+func (r Reader) Ensure(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) error {
+	ids := make([]string, len(r.Topics))
+	for i, t := range r.Topics {
+		ids[i] = "0-0"
+		if !r.Late {
+			continue
+		}
+		head, err := Before(ctx, rdb, t, "", 1)
+		if err != nil {
+			return err
+		}
+		if len(head) > 0 {
+			ids[i] = head[0].ID
+		}
+	}
+	_, err := db.Exec(ctx, `INSERT INTO event_offsets (reader, topic, id, genesis) SELECT $1, t, i, i FROM unnest($2::text[], $3::text[]) AS x(t, i)
+		ON CONFLICT DO NOTHING`, r.Name, r.Topics, ids)
 	return err
 }
 
@@ -193,7 +214,7 @@ func (r Reader) read(ctx context.Context, q pgx.Tx, lock bool) (map[string]strin
 // meanwhile (a replay) is skipped; when the offsets moved under it, Step stops and the next starts
 // from them.
 func (r Reader) Step(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) (int, error) {
-	if err := r.ensure(ctx, db); err != nil {
+	if err := r.Ensure(ctx, db, rdb); err != nil {
 		return 0, fmt.Errorf("%s: offsets: %w", r.Name, err)
 	}
 	var offs map[string]string
@@ -359,7 +380,7 @@ func (r Reader) Run(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) {
 // ponytail: one transaction for the whole history: fine for months of reports; batch it (with the
 // live reader paused) when a replay takes too long to hold.
 func (r Reader) Replay(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client, commit bool) error {
-	if err := r.ensure(ctx, db); err != nil {
+	if err := r.Ensure(ctx, db, rdb); err != nil {
 		return fmt.Errorf("%s: offsets: %w", r.Name, err)
 	}
 	tx, err := db.Begin(ctx)
@@ -370,41 +391,9 @@ func (r Reader) Replay(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client,
 	if _, err := r.read(ctx, tx, true); err != nil {
 		return fmt.Errorf("%s: offsets: %w", r.Name, err)
 	}
-	if r.Reset != nil {
-		if err := r.Reset(ctx, tx); err != nil {
-			return fmt.Errorf("%s: reset: %w", r.Name, err)
-		}
-	}
-	offs := map[string]string{}
-	for _, t := range r.Topics {
-		offs[t] = "0-0"
-	}
-	for {
-		items, err := r.next(ctx, rdb, offs)
-		if err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			break
-		}
-		for _, it := range items {
-			if r.Skip != nil && r.Skip(it.topic, it.Event) {
-				offs[it.topic] = it.ID
-				continue
-			}
-			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return r.Apply(ctx, tx, it.topic, it.Event) }); err != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				slog.Error("replay: event skipped", "reader", r.Name, "topic", it.topic, "id", it.ID, "kind", it.Kind, "err", err)
-			}
-			offs[it.topic] = it.ID
-		}
-	}
-	if r.Settle != nil {
-		if err := r.Settle(ctx, tx); err != nil {
-			return fmt.Errorf("%s: settle: %w", r.Name, err)
-		}
+	offs, err := r.Rebuild(ctx, tx, rdb, "")
+	if err != nil {
+		return err
 	}
 	for t, id := range offs {
 		if _, err := tx.Exec(ctx, "UPDATE event_offsets SET id = $3 WHERE reader = $1 AND topic = $2", r.Name, t, id); err != nil {
@@ -415,6 +404,110 @@ func (r Reader) Replay(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client,
 		return nil
 	}
 	return tx.Commit(ctx)
+}
+
+// Rebuild is a replay's work in tx: Reset, then every event from the reader's genesis up to and
+// including until ("": all), each in a savepoint (one that fails is logged and skipped), then
+// Settle. offs is where it got to on each topic. The offsets are not touched: the admin's state at
+// a time (history.go) rebuilds into temporary tables with it.
+func (r Reader) Rebuild(ctx context.Context, tx pgx.Tx, rdb *redis.Client, until string) (offs map[string]string, err error) {
+	if r.Reset != nil {
+		if err := r.Reset(ctx, tx); err != nil {
+			return nil, fmt.Errorf("%s: reset: %w", r.Name, err)
+		}
+	}
+	if offs, err = Genesis(ctx, tx, r.Name); err != nil {
+		return nil, fmt.Errorf("%s: offsets: %w", r.Name, err)
+	}
+events:
+	for {
+		items, err := r.next(ctx, rdb, offs)
+		if err != nil {
+			return nil, err
+		}
+		if len(items) == 0 {
+			break
+		}
+		for _, it := range items {
+			if until != "" && Less(until, it.ID) {
+				break events
+			}
+			if r.Skip != nil && r.Skip(it.topic, it.Event) {
+				offs[it.topic] = it.ID
+				continue
+			}
+			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error { return r.Apply(ctx, tx, it.topic, it.Event) }); err != nil {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				slog.Error("replay: event skipped", "reader", r.Name, "topic", it.topic, "id", it.ID, "kind", it.Kind, "err", err)
+			}
+			offs[it.topic] = it.ID
+		}
+	}
+	if r.Settle != nil {
+		if err := r.Settle(ctx, tx); err != nil {
+			return nil, fmt.Errorf("%s: settle: %w", r.Name, err)
+		}
+	}
+	return offs, nil
+}
+
+// Genesis is where reader's replay starts on each of its topics ("0-0" but for a Late reader).
+func Genesis(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, reader string) (map[string]string, error) {
+	rows, err := q.Query(ctx, "SELECT topic, genesis FROM event_offsets WHERE reader = $1", reader)
+	if err != nil {
+		return nil, err
+	}
+	offs := map[string]string{}
+	var t, id string
+	_, err = pgx.ForEachRow(rows, []any{&t, &id}, func() error { offs[t] = id; return nil })
+	return offs, err
+}
+
+// Each calls fn for every event of topics after after (each topic's; "0-0" when missing) in id
+// order (ties: the order of topics), archived days first, up to and including until ("": all).
+// ponytail: it reads whole topics in batches; an index by Pib if per-player views get slow.
+func Each(ctx context.Context, rdb *redis.Client, archive string, topics []string, after map[string]string, until string, fn func(topic string, e Event) error) error {
+	r := Reader{Name: "each", Topics: topics, Archive: archive}
+	offs := map[string]string{}
+	for _, t := range topics {
+		offs[t] = cmp.Or(after[t], "0-0")
+	}
+	for {
+		items, err := r.next(ctx, rdb, offs)
+		if err != nil || len(items) == 0 {
+			return err
+		}
+		for _, it := range items {
+			if until != "" && Less(until, it.ID) {
+				return nil
+			}
+			if err := fn(it.topic, it.Event); err != nil {
+				return err
+			}
+			offs[it.topic] = it.ID
+		}
+	}
+}
+
+// RestoreAll is Restore of each table for tables that point at each other: rows go from the last to
+// the first, the copies come back from the first to the last. Their ids are reserved by the writers
+// (events name them): no sequence goes back.
+func RestoreAll(ctx context.Context, tx pgx.Tx, tables ...string) error {
+	for i := len(tables) - 1; i >= 0; i-- {
+		if _, err := tx.Exec(ctx, "DELETE FROM "+pgx.Identifier{tables[i]}.Sanitize()); err != nil {
+			return fmt.Errorf("restore %s: %w", tables[i], err)
+		}
+	}
+	for _, t := range tables {
+		if err := Restore(ctx, tx, t, "false"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Restore puts table back to its genesis copy (genesis_<table>, made by the migration that

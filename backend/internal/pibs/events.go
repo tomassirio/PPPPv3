@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -13,7 +14,7 @@ import (
 
 // The pibs reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's access requests,
 // Pibs joining, handles, sprites and modes; ev:game's game clear and game over (the mode the game
-// changes). Battle advice and email alerts are UI preferences, not events: written directly.
+// changes); ev:admin's mutes and v2's Trainer Scores. Battle advice and email alerts are UI preferences, not events: written directly.
 
 type access struct {
 	Email   string `json:"email"`
@@ -39,10 +40,12 @@ const create = `INSERT INTO pibs (email, name, picture, role, created_at) VALUES
 func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	var d struct {
 		access
-		Admin  bool   `json:"admin"`
-		Handle string `json:"handle"`
-		Sprite string `json:"sprite"`
-		Mode   string `json:"mode"`
+		Admin  bool       `json:"admin"`
+		Handle string     `json:"handle"`
+		Sprite string     `json:"sprite"`
+		Mode   string     `json:"mode"`
+		Until  *time.Time `json:"until"`
+		Scores []v2Score  `json:"scores"`
 	}
 	if err := json.Unmarshal(e.Data, &d); err != nil {
 		return fmt.Errorf("pibs: %s: %w", e.Kind, err)
@@ -76,6 +79,14 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = 'experienced' WHERE id = $1 AND mode = 'rookie'", e.Pib)
 	case "game_over": // ev:game: a Never Taxi game over clears the mode, none chosen
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = NULL WHERE id = $1", e.Pib)
+	case "muted": // ev:admin: until nil unmutes
+		_, err = tx.Exec(ctx, "UPDATE pibs SET muted_until = $2 WHERE id = $1", e.Pib, d.Until)
+	case "v2_scores": // ev:admin: PPPPv2's Trainer Scores, by email
+		for _, v := range d.Scores {
+			if _, err = tx.Exec(ctx, "UPDATE pibs SET v2_trainer_score = $2 WHERE email = $1", v.Email, v.Score); err != nil {
+				break
+			}
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("pibs: %s: %w", e.Kind, err)
@@ -87,12 +98,13 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 // points at them): the columns it writes (handle, sprite, mode) go back to their genesis copy's, and a
 // Pib created since waits with a placeholder handle ("__<id>") and the defaults until its event
 // creates it again. Every handle goes through the placeholder first, so none collides midway.
-// The columns no event writes (name, picture, role, mutes, v2 scores, prefs) stay as they are.
+// The columns no event writes (name, picture, role, prefs) stay as they are.
 func Reset(ctx context.Context, tx pgx.Tx) error {
 	for _, q := range []string{
 		"UPDATE pibs SET handle = '__' || id",
-		"UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT WHERE id NOT IN (SELECT id FROM genesis_pibs)",
-		"UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode FROM genesis_pibs g WHERE p.id = g.id",
+		"UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT, muted_until = NULL, v2_trainer_score = NULL WHERE id NOT IN (SELECT id FROM genesis_pibs)",
+		`UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode, muted_until = g.muted_until, v2_trainer_score = g.v2_trainer_score
+			FROM genesis_pibs g WHERE p.id = g.id`,
 	} {
 		if _, err := tx.Exec(ctx, q); err != nil {
 			return fmt.Errorf("pibs: reset: %w", err)

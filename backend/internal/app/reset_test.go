@@ -151,7 +151,7 @@ func TestResetWorld(t *testing.T) {
 	}
 	keys, _ := rdb.Keys(ctx, "*").Result()
 	slices.Sort(keys)
-	if strings.Join(keys, ",") != "pibsess:1,sess:tok" {
+	if strings.Join(keys, ",") != "ev:admin,pibsess:1,sess:tok" { // ev:admin: the world_reset that starts the new history
 		t.Errorf("redis keys left: %v", keys)
 	}
 	for _, s := range []string{"progress", "saves", "redis"} {

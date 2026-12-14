@@ -131,14 +131,14 @@ func TestNuzlockeHook(t *testing.T) {
 	ctx := context.Background()
 	leafy, boxed := partyMon(1, 277, "Leafy", 20), partyMon(2, 288, "ZIGZAGOON", 20)
 	s := gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{leafy}, Boxes: []gen3.Mon{boxed}}
-	hook(ctx, f.run.ID, s)
-	hook(ctx, f.run.ID, s) // nothing changed: no second panel
+	hook(ctx, f.run.ID, s, "")
+	hook(ctx, f.run.ID, s, "") // nothing changed: no second panel
 	if len(f.sent) != 1 || !f.sent[0].(panel).On || f.sent[0].(panel).Status.Kind != "free" {
 		t.Fatalf("panel = %+v", f.sent)
 	}
 	f.notNow = 2
 	s.Party[0].HP = 0
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	deliver(f.pib.ID, f.run.ID) // the hook's own delivery runs in a goroutine; this one waits (one at a time per Pib)
 	time.Sleep(50 * time.Millisecond)
 	f.mu.Lock()
@@ -149,7 +149,7 @@ func TestNuzlockeHook(t *testing.T) {
 	f.mu.Unlock()
 	// The Zigzagoon dies too, and nobody is left: game over.
 	s = gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{partyMon(2, 288, "ZIGZAGOON", 0)}}
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	time.Sleep(20 * time.Millisecond)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -164,8 +164,8 @@ func TestChampion(t *testing.T) {
 	ctx := context.Background()
 	f, x := newFakeRules(t, "rookie")
 	hook, _ := nuzlockeHook(x)
-	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true})
-	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true}) // once
+	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true}, "")
+	hook(ctx, f.run.ID, gen3.Snapshot{GameClear: true}, "") // once
 	if f.run.ClearedMode != "rookie" || f.pib.Mode != "experienced" || !slices.Equal(f.alerts, []string{"You beat the Champion! You're Experienced now."}) {
 		t.Fatalf("rookie: run %+v mode %q alerts %q", f.run, f.pib.Mode, f.alerts)
 	}
@@ -173,9 +173,9 @@ func TestChampion(t *testing.T) {
 	f, x = newFakeRules(t, "nuzlocke")
 	hook, _ = nuzlockeHook(x)
 	dead := gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{partyMon(1, 277, "Leafy", 20)}}
-	hook(ctx, f.run.ID, dead)
+	hook(ctx, f.run.ID, dead, "")
 	dead.GameClear, dead.Party[0].HP = true, 0
-	hook(ctx, f.run.ID, dead) // cleared: a faint is no death, no game over
+	hook(ctx, f.run.ID, dead, "") // cleared: a faint is no death, no game over
 	last, _ := f.sent[len(f.sent)-1].(panel)
 	if f.run.ClearedMode != "nuzlocke" || f.pib.Mode != "nuzlocke" || f.ended != "" || last.On || len(f.toasts) != 1 || f.toasts[0] != "You beat the Champion! The Nuzlocke rules are over." {
 		t.Fatalf("nuzlocke: run %+v ended %q toasts %q last %+v", f.run, f.ended, f.toasts, f.sent)
@@ -190,12 +190,12 @@ func TestNuzlockeNotReal(t *testing.T) {
 	hook, deliver := nuzlockeHook(x)
 	leafy, zig := partyMon(1, 277, "Leafy", 20), partyMon(2, 288, "Zig", 20)
 	s := gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{leafy, zig}}
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	f.invaded = true
 	s.Party[0].HP = 0
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	f.invaded = false
-	hook(ctx, f.run.ID, s) // the invasion is over, Leafy still at 0 HP
+	hook(ctx, f.run.ID, s, "") // the invasion is over, Leafy still at 0 HP
 	time.Sleep(20 * time.Millisecond)
 	f.mu.Lock()
 	if len(f.toasts) != 0 || len(f.writes) != 0 {
@@ -206,12 +206,12 @@ func TestNuzlockeNotReal(t *testing.T) {
 	// Zig dies for real; the Pib leaves Never Taxi before the write lands: no write, memory gone.
 	s.Party[0].HP, s.Party[1].HP = 20, 0
 	f.notNow = 100
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	f.mu.Lock()
 	f.pib.Mode, f.notNow = "experienced", 0
 	f.mu.Unlock()
 	deliver(f.pib.ID, f.run.ID)
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	time.Sleep(20 * time.Millisecond)
 	f.mu.Lock()
 	if len(f.writes) != 0 {
@@ -227,9 +227,9 @@ func TestNuzlockeNotReal(t *testing.T) {
 	hook, deliver = nuzlockeHook(x)
 	f.endErr, f.notNow = errors.New("db down"), 100
 	s = gen3.Snapshot{TrainerID: 0x1234, Party: []gen3.Mon{leafy}}
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	s.Party[0].HP = 0
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	f.mu.Lock()
 	f.notNow = 0
 	f.mu.Unlock()
@@ -263,26 +263,26 @@ func TestCatchBlockHook(t *testing.T) {
 		}
 		t.Fatalf("blocks %q, want %q", f.blocks, want)
 	}
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	wait("[] 0")
-	hook(ctx, f.run.ID, s) // the same: not sent again
+	hook(ctx, f.run.ID, s, "") // the same: not sent again
 	f.blockErr = 1
 	s.Battle = gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{{Species: 277}, {Foe: true, Species: gen3.SpeciesOf(288), PID: 0xBEEF}}}
-	hook(ctx, f.run.ID, s) // Route 104's encounter: the send fails
+	hook(ctx, f.run.ID, s, "") // Route 104's encounter: the send fails
 	time.Sleep(20 * time.Millisecond)
 	wait("[] 0")
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	wait("[] 0", "[16] BEEF")
 	// The brain took Leafy out and refilled from the PC: /play hears it.
 	s.Battle, s.Party = gen3.Battle{}, []gen3.Mon{partyMon(2, 288, "Zig", 20)}
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	f.mu.Lock()
 	if !slices.ContainsFunc(f.sent, func(v any) bool { m, ok := v.(map[string]any); return ok && m["t"] == "party" }) {
 		t.Fatalf("after the party changed: %+v", f.sent)
 	}
 	f.pib.Mode = "experienced"
 	f.mu.Unlock()
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	wait("[] 0", "[16] BEEF", "[] 0")
 }
 
@@ -295,12 +295,12 @@ func TestNewGameHook(t *testing.T) {
 	hook, _ := nuzlockeHook(x)
 	leafy, zig := partyMon(1, 277, "Leafy", 20), partyMon(2, 288, "Zig", 20)
 	s := gen3.Snapshot{TrainerID: 0x1234, OTID: 0x1234, Party: []gen3.Mon{leafy, zig}, Balls: 5}
-	hook(ctx, f.run.ID, s)
+	hook(ctx, f.run.ID, s, "")
 	s.Battle = gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{{Species: 277}, {Foe: true, Species: gen3.SpeciesOf(288), PID: 0xBEEF}}}
-	hook(ctx, f.run.ID, s) // Route 104's encounter
+	hook(ctx, f.run.ID, s, "") // Route 104's encounter
 	s.Battle, s.Party[0].HP = gen3.Battle{}, 0
-	hook(ctx, f.run.ID, s)                            // Leafy dies
-	hook(ctx, f.run.ID, gen3.Snapshot{Name: "KENNY"}) // the console restarted: Birch's intro
+	hook(ctx, f.run.ID, s, "")                            // Leafy dies
+	hook(ctx, f.run.ID, gen3.Snapshot{Name: "KENNY"}, "") // the console restarted: Birch's intro
 	time.Sleep(20 * time.Millisecond)
 	f.mu.Lock()
 	if f.ended != "" || len(f.writes) > 1 || !f.run.Active {
@@ -308,7 +308,7 @@ func TestNewGameHook(t *testing.T) {
 	}
 	n := len(f.sent)
 	f.mu.Unlock()
-	hook(ctx, f.run.ID, gen3.Snapshot{Name: "MAY", TrainerID: 0x5678, OTID: 0x99995678}) // the truck
+	hook(ctx, f.run.ID, gen3.Snapshot{Name: "MAY", TrainerID: 0x5678, OTID: 0x99995678}, "") // the truck
 	time.Sleep(20 * time.Millisecond)
 	f.mu.Lock()
 	defer f.mu.Unlock()

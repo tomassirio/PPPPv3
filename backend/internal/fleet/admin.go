@@ -17,7 +17,38 @@ import (
 type (
 	ConsoleInfo = worker.ConsoleInfo
 	Snapshot    = worker.Snapshot
+	Sav         = worker.Sav
 )
+
+// WorkerInfo is one linked worker for the admin, with the consoles the brain placed on it.
+type WorkerInfo struct {
+	worker.WorkerInfo
+	Consoles int `json:"consoles"`
+}
+
+// Workers is every linked worker, by name.
+func (f *Fleet) Workers() []WorkerInfo {
+	f.mu.Lock()
+	placed := map[*link]int{}
+	for l := range f.links {
+		placed[l] = 0
+	}
+	for _, c := range f.consoles {
+		placed[c.l]++
+	}
+	f.mu.Unlock()
+	out := []WorkerInfo{}
+	for l, n := range placed {
+		var i worker.WorkerInfo
+		if err := l.ask(0, worker.AdminAsk{Op: "info"}, &i); err != nil {
+			slog.Warn("worker info: a worker did not answer", "err", err)
+			continue
+		}
+		out = append(out, WorkerInfo{i, n})
+	}
+	slices.SortFunc(out, func(a, b WorkerInfo) int { return cmp.Compare(a.Name, b.Name) })
+	return out
+}
 
 var (
 	ErrNotRunning = worker.ErrNotRunning
@@ -152,6 +183,41 @@ func (l *link) ask(pib int64, a worker.AdminAsk, out any) error {
 		return nil
 	}
 	return json.Unmarshal(ans.Data, out)
+}
+
+// Save writes a state of the Pib's running console now (worker.Fleet.Save): ErrNotRunning.
+func (f *Fleet) Save(pib int64) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "save"}, nil)
+}
+
+// Sav is the run's .sav from the Pib's worker (it is placed for this): ErrNoSnapshot before the
+// game's first save.
+func (f *Fleet) Sav(pib, run int64) (Sav, error) {
+	l, err := f.linkOf(pib)
+	if err != nil {
+		return Sav{}, err
+	}
+	var s Sav
+	err = l.ask(pib, worker.AdminAsk{Op: "sav", Run: run}, &s)
+	return s, err
+}
+
+// Close parks the Pib's console (a state, then ended) and drops its player with the reason: an
+// admin closed it. ErrNotRunning when it is not placed.
+func (f *Fleet) Close(pib int64) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "close"}, nil)
 }
 
 // End ends the Pib's console on its worker (a state is written first), so the next Watch boots the

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -266,6 +267,51 @@ func (h AdminHandlers) Restore(w http.ResponseWriter, r *http.Request) {
 		err = h.F.Restore(pib, run, stamp)
 	}
 	adminFail(w, err)
+}
+
+// Workers serves every linked worker: name, cores, load, consoles placed.
+func (h AdminHandlers) Workers(w http.ResponseWriter, r *http.Request) {
+	web.JSON(w, http.StatusOK, h.F.Workers())
+}
+
+// Save writes a state of the running console of the Pib in path value "pib": 204, 404 not running.
+func (h AdminHandlers) Save(w http.ResponseWriter, r *http.Request) {
+	pib, ok := intPath(w, r, "pib")
+	if !ok {
+		return
+	}
+	adminFail(w, h.F.Save(pib))
+}
+
+// Close parks the console of the Pib in path value "pib": 204, 404 not running.
+func (h AdminHandlers) Close(w http.ResponseWriter, r *http.Request) {
+	pib, ok := intPath(w, r, "pib")
+	if !ok {
+		return
+	}
+	adminFail(w, h.F.Close(pib))
+}
+
+// Sav serves the current run's .sav of the Pib in path value "pib" as a download, its time in
+// Last-Modified; 404 before the game's first save or without a run.
+func (h AdminHandlers) Sav(w http.ResponseWriter, r *http.Request) {
+	pib, ok := intPath(w, r, "pib")
+	if !ok {
+		return
+	}
+	run, err := h.RunOf(r.Context(), pib)
+	var s Sav
+	if err == nil {
+		s, err = h.F.Sav(pib, run)
+	}
+	if err != nil {
+		adminFail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="pib%d-run%d.sav"`, pib, run))
+	w.Header().Set("Last-Modified", s.Time.UTC().Format(http.TimeFormat))
+	_, _ = w.Write(s.Data)
 }
 
 func intPath(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {

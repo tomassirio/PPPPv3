@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -134,7 +135,11 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 		}
 		ps := make([]parcel, 0, len(gs))
 		for _, g := range gs {
-			ps = append(ps, parcel{Gift: g, name: report.ItemName(g.Item), delivered: func(ctx context.Context) error { return re.Delivered(ctx, g.ID) },
+			from := ""
+			if g.Mystery {
+				from = "Mystery Gift"
+			}
+			ps = append(ps, parcel{Gift: g, name: report.ItemName(g.Item), from: from, delivered: func(ctx context.Context) error { return re.Delivered(ctx, g.ID) },
 				full: func(ctx context.Context) error { return re.Full(ctx, g.ID) }, failed: func(ctx context.Context, err error) error { return re.Failed(ctx, g.ID, err) }})
 		}
 		if me != nil {
@@ -152,7 +157,7 @@ func gifts(runOf func(context.Context, int64) (runs.Run, error), re *report.Serv
 		for i, p := range ps {
 			msg := map[string]any{"t": "gift", "item": p.name, "qty": p.Qty}
 			if p.Species != 0 {
-				msg["item"], msg["level"] = report.MonName(p.Species), p.Level
+				msg["item"], msg["level"] = cmp.Or(report.MonName(p.Species), fmt.Sprintf("No. %d", p.Species)), p.Level
 			}
 			if p.from != "" {
 				msg["from"] = p.from

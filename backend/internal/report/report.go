@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -129,6 +130,7 @@ type Gift struct {
 	Qty     uint16
 	Species uint16
 	Level   uint8
+	Mystery bool // an admin's Mystery Gift
 }
 
 type Service struct {
@@ -139,6 +141,8 @@ type Service struct {
 	// Player and Delivery append an ev:player (claims, pack picks) or ev:delivery (a gift's outcome)
 	// event and wait for the report reader to apply it (app wires them); nil: applied at once (tests).
 	Player, Delivery func(context.Context, events.Event) error
+	// Admin appends an ev:admin event (Mystery Gifts) and waits for the report reader; nil: at once.
+	Admin func(context.Context, events.Event) error
 
 	// Tick is the latest tick (turf.Latest); ErrNoTick before the first.
 	Tick func(ctx context.Context) (time.Time, error)
@@ -384,7 +388,7 @@ func (s *Service) Reset(ctx context.Context, pib int64) error {
 
 // Pending is pib's gifts not delivered yet, oldest first.
 func (s *Service) Pending(ctx context.Context, pib int64) ([]Gift, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, pib_id, item, qty, coalesce(species, 0), coalesce(level, 0) FROM gifts
+	rows, err := s.db.Query(ctx, `SELECT id, pib_id, item, qty, coalesce(species, 0), coalesce(level, 0), mystery FROM gifts
 		WHERE pib_id = $1 AND delivered_at IS NULL ORDER BY id`, pib)
 	if err != nil {
 		return nil, fmt.Errorf("pending gifts: %w", err)
@@ -394,6 +398,47 @@ func (s *Service) Pending(ctx context.Context, pib int64) ([]Gift, error) {
 		return nil, fmt.Errorf("pending gifts: %w", err)
 	}
 	return gs, nil
+}
+
+// ErrBadGift is a Mystery Gift that is no item of the list (qty 1–99) and no Pokémon (National Dex
+// 1–386, level 1–100).
+var ErrBadGift = errors.New("a gift is an item of the list (qty 1–99) or a Pokémon (No. 1–386, level 1–100)")
+
+// MysteryItems is what a Mystery Gift may be, besides a Pokémon: the report's items.
+func MysteryItems() []Grant {
+	out := make([]Grant, 0, len(itemNames))
+	for id, name := range itemNames {
+		out = append(out, Grant{Item: id, Name: name, Qty: 1})
+	}
+	slices.SortFunc(out, func(a, b Grant) int { return cmp.Compare(a.Name, b.Name) })
+	return out
+}
+
+// Mystery is an admin's (by) Mystery Gift into each of pibs' PCs: qty of item, or a Pokémon (species
+// at level; item 0). Each Pib's is an ev:admin event; the delivery loop writes it like a claim's.
+func (s *Service) Mystery(ctx context.Context, by int64, pibs []int64, item, qty, species, level int) error {
+	_, known := itemNames[uint16(item)]
+	known = known && item == int(uint16(item))
+	switch {
+	case species == 0 && known && qty >= 1 && qty <= 99:
+		species, level = 0, 0
+	case item == 0 && species >= 1 && species <= 386 && level >= 1 && level <= 100:
+		qty = 0
+	default:
+		return ErrBadGift
+	}
+	at := time.Now()
+	for _, pib := range pibs {
+		ps, err := s.ids(ctx, []parcel{{Item: item, Qty: qty, Species: species, Level: level}})
+		if err != nil {
+			return fmt.Errorf("mystery gift: %w", err)
+		}
+		if err := events.Do(ctx, s.db, s.Admin, Apply, events.Event{At: at, Kind: "mystery_gift", Pib: pib,
+			Data: events.Data(map[string]any{"by": by, "gifts": ps})}); err != nil {
+			return fmt.Errorf("mystery gift: %w", err)
+		}
+	}
+	return nil
 }
 
 // Delivered marks gift id as in its Pib's PC (ev:delivery).

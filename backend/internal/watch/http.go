@@ -10,10 +10,12 @@ import (
 )
 
 // Handlers serve the wall, the intel and the last frames. Their URLs and guards are in
-// app/routes.go; PibOf gives the id of the Pib making the request.
+// app/routes.go; PibOf gives the id of the Pib making the request, Admin whether they are an admin
+// (who may watch anyone; nil: nobody is).
 type Handlers struct {
 	S     *Service
 	PibOf func(context.Context) int64
+	Admin func(context.Context) bool
 }
 
 func fail(w http.ResponseWriter, err error) {
@@ -32,12 +34,15 @@ func (h Handlers) Wall(w http.ResponseWriter, r *http.Request) {
 }
 
 // may takes the Pib from the path value "pib" and answers 400 or 403 when it is not one the
-// requesting Pib may watch.
+// requesting Pib may watch (an admin may watch anyone).
 func (h Handlers) may(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	pib, err := strconv.ParseInt(r.PathValue("pib"), 10, 64)
 	if err != nil {
 		web.Error(w, http.StatusBadRequest, "bad pib")
 		return 0, false
+	}
+	if h.Admin != nil && h.Admin(r.Context()) {
+		return pib, true
 	}
 	ok, _, err := h.S.May(r.Context(), h.PibOf(r.Context()), pib)
 	if err != nil {

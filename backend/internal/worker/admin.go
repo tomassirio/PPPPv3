@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +30,31 @@ type ConsoleInfo struct {
 	Viewers int       `json:"viewers"`
 	Since   time.Time `json:"since"`   // when the current process came up; zero while starting
 	Crashes int       `json:"crashes"` // in the last minute
+	Worker  string    `json:"worker"`  // the worker's name (its hostname)
+}
+
+// host is this worker's name for the admin: its hostname (the pod's name).
+var host, _ = os.Hostname()
+
+// WorkerInfo is one worker for the admin: its name, CPU cores and 1-minute load average (-1 where
+// the system has no /proc/loadavg).
+type WorkerInfo struct {
+	Name  string  `json:"name"`
+	Cores int     `json:"cores"`
+	Load  float64 `json:"load"`
+}
+
+// Info is this worker's WorkerInfo.
+func Info() WorkerInfo {
+	load := -1.0
+	if b, err := os.ReadFile("/proc/loadavg"); err == nil {
+		if f := strings.Fields(string(b)); len(f) > 0 {
+			if v, err := strconv.ParseFloat(f[0], 64); err == nil {
+				load = v
+			}
+		}
+	}
+	return WorkerInfo{Name: host, Cores: runtime.NumCPU(), Load: load}
 }
 
 // List is every console the fleet holds, by Pib.
@@ -42,7 +68,7 @@ func (f *Fleet) List() []ConsoleInfo {
 	out := make([]ConsoleInfo, 0, len(cs))
 	for _, c := range cs {
 		c.mu.Lock()
-		i := ConsoleInfo{PibID: c.cart.PibID, RunID: c.cart.RunID, Game: c.cart.Game, State: "running", Viewers: len(c.viewers), Since: c.up}
+		i := ConsoleInfo{PibID: c.cart.PibID, RunID: c.cart.RunID, Game: c.cart.Game, State: "running", Viewers: len(c.viewers), Since: c.up, Worker: host}
 		switch {
 		case c.conn == nil:
 			i.State, i.Since = "starting", time.Time{}
@@ -96,6 +122,47 @@ func (f *Fleet) Reset(pib int64) error {
 	}
 	c.sendLocked(wire.Reset, nil)
 	return nil
+}
+
+// Save writes a state of the Pib's running console now (the resume point), as parking does.
+func (f *Fleet) Save(pib int64) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	c.mu.Lock()
+	up := c.conn != nil
+	c.mu.Unlock()
+	if !up {
+		return ErrNotRunning
+	}
+	c.snapshot()
+	return nil
+}
+
+// Sav is the run's .sav as the game last saved it, and when; ErrNoSnapshot before its first save.
+func (f *Fleet) Sav(pib, run int64) (Sav, error) {
+	p := (&console{f: f, cart: Cart{PibID: pib, RunID: run}}).savePath()
+	b, err := os.ReadFile(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return Sav{}, ErrNoSnapshot
+	}
+	if err != nil {
+		return Sav{}, fmt.Errorf("sav: %w", err)
+	}
+	fi, err := os.Stat(p)
+	if err != nil {
+		return Sav{}, fmt.Errorf("sav: %w", err)
+	}
+	return Sav{Data: b, Time: fi.ModTime()}, nil
+}
+
+// Sav is a run's battery save file.
+type Sav struct {
+	Data []byte    `json:"data"`
+	Time time.Time `json:"time"`
 }
 
 // Snapshot is one state file of a run.

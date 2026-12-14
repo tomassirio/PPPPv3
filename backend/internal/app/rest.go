@@ -33,7 +33,8 @@ import (
 //	           note {id, …, before, perPib}   note_good {id, author}   note_removed {id}: the notes
 //	           reacted {stain, face, pibs}   unreacted   stain_removed: stains (Redis), kept as the record
 //	ev:admin   muted {until, by}   v2_scores {scores}: pibs   vet_collection {…}   vet_v1_players {emails}: veterans
-//	           console_restarted   snapshot_restored {stamp}   cooldown_reset   world_reset: the record
+//	           mode {mode, by}: pibs   mystery_gift {by, gifts}: report   system_cleared: chat
+//	           console_restarted   console_saved   console_closed   snapshot_restored {stamp}   cooldown_reset   world_reset: the record
 const (
 	evLink   = "ev:link"
 	evSocial = "ev:social"
@@ -104,13 +105,15 @@ func invasionWon(rdb *redis.Client, current func(context.Context, int64) (runs.R
 	}
 }
 
-// socialReaders are ev:social's readers: chat's lines and the notes.
+// socialReaders are ev:social's readers: chat's lines (and ev:admin's system lines cleared) and the notes.
 func socialReaders() []events.Reader {
 	apply := func(f func(context.Context, pgx.Tx, events.Event) error) func(context.Context, pgx.Tx, string, events.Event) error {
 		return func(ctx context.Context, tx pgx.Tx, _ string, e events.Event) error { return f(ctx, tx, e) }
 	}
 	return []events.Reader{
-		{Name: "chat", Topics: []string{evSocial}, Apply: apply(chat.Apply), Reset: chat.Reset},
+		{Name: "chat", Topics: []string{evSocial, evAdmin}, Apply: apply(chat.Apply), Reset: chat.Reset, Skip: func(t string, e events.Event) bool {
+			return t == evAdmin && e.Kind != "system_cleared"
+		}},
 		{Name: "notes", Topics: []string{evSocial}, Apply: apply(ground.ApplyNotes), Reset: ground.ResetNotes},
 	}
 }

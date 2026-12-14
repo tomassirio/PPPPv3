@@ -254,7 +254,7 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	// ev:social: Rae says hello to everyone and whispers to Nia; an admin deletes the whisper. Notes
 	// through the notes reader: Rae's, found good by Nia; Nia's, removed.
 	ch := chat.New(db, rdb, ps, rs, chat.Limits{MaxLen: 200})
-	ch.Social, ch.Send = writer(db, rdb, evSocial, "chat"), func(int64, any) {}
+	ch.Social, ch.Admin, ch.Send = writer(db, rdb, evSocial, "chat"), writer(db, rdb, evAdmin, "chat"), func(int64, any) {}
 	raeNow, err := ps.ByID(ctx, rae.ID)
 	must(err)
 	_, err = ch.Post(ctx, raeNow, chat.All, "", "hello all")
@@ -292,6 +292,24 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	}
 	_, err = vs.ImportV1Players(ctx, []string{"rae@x.io", "old@x.io"})
 	must(err)
+
+	// Admin 8b: a Mystery Gift to Rae (an item) and to everyone (a Pokémon); Gus's mode overridden;
+	// the system lines cleared after one more, and one posted after.
+	must(re.Mystery(ctx, boss.ID, []int64{rae.ID}, 68, 2, 0, 0))
+	must(re.Mystery(ctx, boss.ID, []int64{rae.ID, again.PibID}, 0, 0, 25, 10))
+	if p, err := re.Pending(ctx, rae.ID); err != nil || len(p) != 2 || !p[0].Mystery || p[1].Species != 25 {
+		t.Fatalf("rae's mystery gifts %+v %v", p, err)
+	}
+	_, err = ps.AdminMode(ctx, boss.ID, gus, "rookie")
+	must(err)
+	if _, err := ps.AdminMode(ctx, boss.ID, gus, "nuzlocke"); err != pibs.ErrIntoNuzlocke {
+		t.Fatalf("into Never Taxi: %v", err)
+	}
+	must(ch.Announce(ctx, rae.ID, "ROO unlocked something"))
+	if n, err := ch.ClearSystem(ctx, boss.ID); err != nil || n != 1 {
+		t.Fatalf("cleared %d %v", n, err)
+	}
+	must(ch.Announce(ctx, rae.ID, "ROO again"))
 
 	// ev:link: Nia's next run wins an invasion (turf pays it as her run was then).
 	niaWho, err := sc.WhoOf(ctx, again, false)

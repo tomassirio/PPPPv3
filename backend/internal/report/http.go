@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
@@ -76,7 +78,7 @@ func (h Handlers) Reset(w http.ResponseWriter, r *http.Request) {
 
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, ErrBadPack):
+	case errors.Is(err, ErrBadPack), errors.Is(err, ErrBadGift):
 		web.Error(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, ErrClaimed), errors.Is(err, ErrPicked):
 		web.Error(w, http.StatusConflict, err.Error())
@@ -96,4 +98,40 @@ func (h Handlers) Hall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.JSON(w, http.StatusOK, hall)
+}
+
+// Items serves what a Mystery Gift may be besides a Pokémon (admin).
+func (h Handlers) Items(w http.ResponseWriter, r *http.Request) {
+	web.JSON(w, http.StatusOK, MysteryItems())
+}
+
+// Mystery takes an admin's Mystery Gift, {"pib": n} or {"all": true} (every Pib with an active run),
+// with {"item", "qty"} or {"species", "level"}: 200 {"sent": how many Pibs}; 400 a bad gift.
+func (h Handlers) Mystery(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Pib                       int64
+		All                       bool
+		Item, Qty, Species, Level int
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || (in.Pib == 0) == !in.All {
+		web.Error(w, http.StatusBadRequest, `want {"pib": n} or {"all": true}, and the gift`)
+		return
+	}
+	to := []int64{in.Pib}
+	if in.All {
+		sides, err := h.S.runs.ActiveSides(r.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		to = slices.Sorted(maps.Keys(sides))
+	} else if _, err := h.S.pibs.ByID(r.Context(), in.Pib); err != nil {
+		web.Error(w, http.StatusNotFound, "no such Pib")
+		return
+	}
+	if err := h.S.Mystery(r.Context(), h.PibOf(r.Context()), to, in.Item, in.Qty, in.Species, in.Level); err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]int{"sent": len(to)})
 }

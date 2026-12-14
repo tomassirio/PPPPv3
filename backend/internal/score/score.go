@@ -41,6 +41,9 @@ type Service struct {
 	// BaseTotals reads base-stat totals from a cartridge (gen3.BaseTotals); ok false while there is
 	// none. Nil, or until it answers: every species F but the legends.
 	BaseTotals func(ctx context.Context) ([387]int, bool)
+	// Veterans gives the PPPPv2 veterans' emails, lower case (veterans.Service.Veterans): their rows
+	// wear the tag. Nil: none.
+	Veterans func(context.Context) (map[string]bool, error)
 	// TurfOf gives each Pib's turf points for their side, all time (turf.Totals). Nil: 0.
 	TurfOf func(ctx context.Context) (map[int64]float64, error)
 	// Online says whether a Pib has the site open (the live socket). Nil: nobody.

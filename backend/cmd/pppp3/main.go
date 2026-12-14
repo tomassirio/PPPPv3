@@ -4,6 +4,8 @@
 //	pppp3 worker    runs consoles for the brain (one pod per node)
 //	pppp3 console   one GBA, spoken to over fd 3 (started by a worker, never by hand)
 //	pppp3 import-v2 F  load PPPPv2 Trainer Scores ("email,trainer_score" lines; F "-" is stdin)
+//	pppp3 import-veterans-v1 F  load v1's archive (backend-data.tgz): AAAA's Red, everyone's reward (F "-" is stdin)
+//	pppp3 import-veterans-v2 F  load a tar of v2's saves ({email}/{cartridge}.sav): the v2 veterans
 //	pppp3 reset-world --yes  wipe every Pib's game before launch (only while the launch gate is closed)
 //	pppp3 version   print the version
 //	pppp3 dev-save F GROUP NUM X Y  move a battery save so CONTINUE starts on that map and tile (dev)
@@ -52,6 +54,11 @@ func main() {
 		var cfg config.Config
 		if cfg, err = config.FromEnv(); err == nil {
 			err = app.ImportV2(ctx, cfg, os.Args[2:])
+		}
+	case "import-veterans-v1", "import-veterans-v2":
+		var cfg config.Config
+		if cfg, err = config.FromEnv(); err == nil {
+			err = app.ImportVeterans(ctx, cfg, os.Args[1][len("import-veterans-"):], os.Args[2:])
 		}
 	case "reset-world":
 		var cfg config.Config

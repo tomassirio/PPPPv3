@@ -1,0 +1,492 @@
+// Package veterans is the rewards for PPPPv1 and v2 players (spec 2026-12-14-veterans-design): the
+// collections read from the old saves (v1's one Red, everyone's; each v2 veteran's own Gold, Silver
+// or Crystal), the milestones a run reaches at or after its Hall of Fame, what they unlock (the
+// Pokémon to withdraw into the PC, the old Pokédex written into the game), and the Veterans page.
+// app delivers the withdrawals and Pokédexes through fleet.
+package veterans
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen12"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+)
+
+// The milestones, each once per run.
+const (
+	HallOfFame = "hall_of_fame" // v2 veterans: their collection and their Pokédex
+	Tower21    = "tower21"      // everyone: v1's Pokédex
+	HoennDex   = "hoenn_dex"    // everyone: v1's Pokémon
+)
+
+var (
+	ErrNoMon    = errors.New("no such Pokémon")
+	ErrLocked   = errors.New("not unlocked yet")
+	ErrEgg      = errors.New("eggs stay behind")
+	ErrTaken    = errors.New("already brought over")
+	ErrNoRun    = errors.New("start a run first")
+	errNotFound = pgx.ErrNoRows
+)
+
+// Collection is one old save as the import reads it.
+type Collection struct {
+	Source  string // v1, v2
+	Email   string // the v2 veteran's; "" for v1
+	Game    string // red, gold, silver, crystal
+	Trainer string
+	Seen    []byte // bit n-1 = National Dex n
+	Caught  []byte
+	Mons    []Mon
+}
+
+// Mon is one of its Pokémon: where the old save kept it (box 0 the party, slots from 0) and what it
+// will be in Gen 3. An egg carries its species only.
+type Mon struct {
+	Box, Slot int
+	Egg       bool
+	gen3.Foreign
+}
+
+type Service struct {
+	db  *pgxpool.Pool
+	Now func() time.Time
+}
+
+func New(db *pgxpool.Pool) *Service { return &Service{db: db, Now: time.Now} }
+
+// Import stores c, replacing what an earlier import of the same save stored (its Pokémon by box and
+// slot: withdrawals keep pointing at them).
+// ponytail: a Pokémon gone from the save since an earlier import stays listed; nobody imports twice.
+func (s *Service) Import(ctx context.Context, c Collection) error {
+	email := strings.ToLower(strings.TrimSpace(c.Email))
+	if c.Source == "v1" {
+		email = ""
+	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var id int64
+		err := tx.QueryRow(ctx, `INSERT INTO vet_collections (source, email, game, trainer, seen, caught, imported_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			ON CONFLICT (source, email) DO UPDATE SET game = $3, trainer = $4, seen = $5, caught = $6, imported_at = $7
+			RETURNING id`, c.Source, email, c.Game, c.Trainer, c.Seen, c.Caught, s.Now()).Scan(&id)
+		if err != nil {
+			return fmt.Errorf("import %s collection: %w", c.Source, err)
+		}
+		for _, m := range c.Mons {
+			j, err := json.Marshal(m.Foreign)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO vet_mons (collection, box, slot, egg, mon) VALUES ($1, $2, $3, $4, $5)
+				ON CONFLICT (collection, box, slot) DO UPDATE SET egg = $4, mon = $5`, id, m.Box, m.Slot, m.Egg, j); err != nil {
+				return fmt.Errorf("import %s pokémon: %w", c.Source, err)
+			}
+		}
+		return nil
+	})
+}
+
+// Veterans is the v2 veterans' emails.
+func (s *Service) Veterans(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.Query(ctx, "SELECT email FROM vet_collections WHERE source = 'v2'")
+	if err != nil {
+		return nil, err
+	}
+	emails, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := map[string]bool{}
+	for _, e := range emails {
+		out[e] = true
+	}
+	return out, err
+}
+
+// Reach records the run's milestone kind; fresh when it is new.
+func (s *Service) Reach(ctx context.Context, run int64, kind string) (fresh bool, err error) {
+	tag, err := s.db.Exec(ctx, "INSERT INTO vet_milestones (run_id, kind, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", run, kind, s.Now())
+	if err != nil {
+		return false, fmt.Errorf("milestone %s: %w", kind, err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (s *Service) milestones(ctx context.Context, run int64) (map[string]time.Time, error) {
+	rows, err := s.db.Query(ctx, "SELECT kind, at FROM vet_milestones WHERE run_id = $1", run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var k string
+		var at time.Time
+		if err := rows.Scan(&k, &at); err != nil {
+			return nil, err
+		}
+		out[k] = at
+	}
+	return out, rows.Err()
+}
+
+// opens says which milestone opens a source's Pokémon and its Pokédex.
+func opens(source string) (mons, dex string) {
+	if source == "v2" {
+		return HallOfFame, HallOfFame
+	}
+	return HoennDex, Tower21
+}
+
+// collections is the ones the Pib with email sees: v1's, and their own v2 save.
+func (s *Service) collections(ctx context.Context, email string) ([]coll, error) {
+	rows, err := s.db.Query(ctx, `SELECT id, source, game, trainer, seen, caught FROM vet_collections
+		WHERE source = 'v1' OR email = $1 AND $1 <> '' ORDER BY source DESC`, strings.ToLower(email))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (coll, error) {
+		var c coll
+		err := r.Scan(&c.id, &c.source, &c.game, &c.trainer, &c.seen, &c.caught)
+		return c, err
+	})
+}
+
+type coll struct {
+	id                    int64
+	source, game, trainer string
+	seen, caught          []byte
+}
+
+// Withdraw asks for Pokémon mon to come into the run's PC: app delivers it. The Pib with email must
+// see its collection, and have it unlocked; an egg never comes, nor one already on its way or here.
+func (s *Service) Withdraw(ctx context.Context, run int64, email string, mon int64) error {
+	var source, owner string
+	var egg bool
+	err := s.db.QueryRow(ctx, `SELECT c.source, c.email, m.egg FROM vet_mons m JOIN vet_collections c ON c.id = m.collection
+		WHERE m.id = $1`, mon).Scan(&source, &owner, &egg)
+	if errors.Is(err, errNotFound) || err == nil && source == "v2" && owner != strings.ToLower(email) {
+		return ErrNoMon
+	}
+	if err != nil {
+		return fmt.Errorf("withdraw: %w", err)
+	}
+	if egg {
+		return ErrEgg
+	}
+	ms, err := s.milestones(ctx, run)
+	if err != nil {
+		return fmt.Errorf("withdraw: %w", err)
+	}
+	if k, _ := opens(source); ms[k].IsZero() {
+		return ErrLocked
+	}
+	tag, err := s.db.Exec(ctx, "INSERT INTO vet_withdrawals (run_id, mon, asked_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", run, mon, s.Now())
+	if err != nil {
+		return fmt.Errorf("withdraw: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrTaken
+	}
+	return nil
+}
+
+// Waiting is a withdrawal on its way into the PC.
+type Waiting struct {
+	Mon int64
+	gen3.Foreign
+}
+
+// Pending is what the run still has to receive: withdrawals, and the unlocked Pokédexes (of the
+// collections the Pib with email sees) not written yet.
+func (s *Service) Pending(ctx context.Context, run int64, email string) ([]Waiting, []Dex, error) {
+	rows, err := s.db.Query(ctx, `SELECT m.id, m.mon FROM vet_withdrawals w JOIN vet_mons m ON m.id = w.mon
+		WHERE w.run_id = $1 AND w.delivered_at IS NULL ORDER BY w.asked_at, m.id`, run)
+	if err != nil {
+		return nil, nil, err
+	}
+	mons, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Waiting, error) {
+		var w Waiting
+		var j []byte
+		if err := r.Scan(&w.Mon, &j); err != nil {
+			return w, err
+		}
+		return w, json.Unmarshal(j, &w.Foreign)
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	cs, err := s.collections(ctx, email)
+	if err != nil {
+		return nil, nil, err
+	}
+	ms, err := s.milestones(ctx, run)
+	if err != nil {
+		return nil, nil, err
+	}
+	done, err := s.dexDone(ctx, run)
+	if err != nil {
+		return nil, nil, err
+	}
+	var dexes []Dex
+	for _, c := range cs {
+		if _, k := opens(c.source); !ms[k].IsZero() && done[c.id].IsZero() {
+			dexes = append(dexes, Dex{c.id, c.source, c.seen, c.caught, count(c.caught)})
+		}
+	}
+	return mons, dexes, nil
+}
+
+// Dex is a collection's Pokédex to write into a game.
+type Dex struct {
+	Collection   int64
+	Source       string
+	Seen, Caught []byte
+	N            int // species caught
+}
+
+func (s *Service) dexDone(ctx context.Context, run int64) (map[int64]time.Time, error) {
+	rows, err := s.db.Query(ctx, "SELECT collection, at FROM vet_dex_imports WHERE run_id = $1", run)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]time.Time{}
+	for rows.Next() {
+		var id int64
+		var at time.Time
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		out[id] = at
+	}
+	return out, rows.Err()
+}
+
+// Delivered marks a withdrawal written into the game.
+func (s *Service) Delivered(ctx context.Context, run, mon int64) error {
+	_, err := s.db.Exec(ctx, "UPDATE vet_withdrawals SET delivered_at = $3, full_at = NULL WHERE run_id = $1 AND mon = $2", run, mon, s.Now())
+	return err
+}
+
+// Full marks a withdrawal the boxes had no room for at this try.
+func (s *Service) Full(ctx context.Context, run, mon int64) error {
+	_, err := s.db.Exec(ctx, "UPDATE vet_withdrawals SET full_at = $3 WHERE run_id = $1 AND mon = $2", run, mon, s.Now())
+	return err
+}
+
+// DexWritten marks a collection's Pokédex written into the run's game.
+func (s *Service) DexWritten(ctx context.Context, run, collection int64) error {
+	_, err := s.db.Exec(ctx, "INSERT INTO vet_dex_imports (run_id, collection, at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", run, collection, s.Now())
+	return err
+}
+
+func count(b []byte) (n int) {
+	for _, x := range b {
+		for ; x != 0; x &= x - 1 {
+			n++
+		}
+	}
+	return n
+}
+
+// Names is what the page calls species, moves and items, from a cartridge (app reads it).
+type Names struct {
+	Species []string // National Dex n at n-1
+	Moves   []string // move id n at n-1
+	Items   map[uint16]string
+}
+
+// View is the Veterans page: Veteran when the Pib is a v2 veteran; a source per collection they see.
+type View struct {
+	Veteran bool     `json:"veteran"`
+	Sources []Source `json:"sources"`
+}
+
+type Source struct {
+	ID      int64       `json:"id"`
+	Source  string      `json:"source"` // v1, v2
+	Game    string      `json:"game"`
+	Trainer string      `json:"trainer"`
+	Mons    Lock        `json:"mons"`
+	Dex     Lock        `json:"dex"`
+	Seen    int         `json:"seen"`
+	Caught  int         `json:"caught"`
+	DexAt   *time.Time  `json:"dexAt"` // when the Pokédex was written into the game
+	Party   []MonView   `json:"party"`
+	Boxes   [][]MonView `json:"boxes"` // the old PC's boxes, box 1 first, slot order
+}
+
+// Lock is whether a reward is open, and what opens it.
+type Lock struct {
+	Open bool       `json:"open"`
+	At   *time.Time `json:"at,omitempty"`
+	How  string     `json:"how"`
+}
+
+// MonView is one Pokémon as the page shows it; State: "" here to take, "waiting" on its way into
+// the PC, "full" the PC had no room, "hoenn" brought over.
+type MonView struct {
+	ID      int64    `json:"id"`
+	Egg     bool     `json:"egg,omitempty"`
+	Dex     uint16   `json:"dex"`
+	Species string   `json:"species"`
+	Name    string   `json:"name,omitempty"`
+	Level   uint8    `json:"level,omitempty"`
+	Shiny   bool     `json:"shiny,omitempty"`
+	Gender  string   `json:"gender,omitempty"` // m, f, "" genderless
+	Nature  string   `json:"nature,omitempty"`
+	Item    string   `json:"item,omitempty"`
+	Moves   []string `json:"moves,omitempty"`
+	OT      string   `json:"ot,omitempty"`
+	IVs     [6]uint8 `json:"ivs"`
+	EVs     [6]uint8 `json:"evs"`
+	Ribbon  string   `json:"ribbon,omitempty"`
+	State   string   `json:"state,omitempty"`
+}
+
+var how = map[string]string{
+	"v2mons": "Enter the Hall of Fame in v3 to bring them over",
+	"v2dex":  "Enter the Hall of Fame in v3 to bring this Pokédex over",
+	"v1mons": "Complete the Hoenn Pokédex in v3 to bring them over",
+	"v1dex":  "Win 21 Battle Tower battles in a row in v3 to bring this Pokédex over",
+}
+
+// Natures in personality % 25 order (pret include/constants/pokemon.h).
+var natures = [25]string{"Hardy", "Lonely", "Brave", "Adamant", "Naughty", "Bold", "Docile", "Relaxed", "Impish", "Lax",
+	"Timid", "Hasty", "Serious", "Jolly", "Naive", "Modest", "Mild", "Quiet", "Bashful", "Rash",
+	"Calm", "Gentle", "Sassy", "Careful", "Quirky"}
+
+// View is the page for the Pib with email on run (0: no run, nothing unlocked); names may be empty.
+func (s *Service) View(ctx context.Context, run int64, email string, names Names) (View, error) {
+	v := View{Sources: []Source{}}
+	cs, err := s.collections(ctx, email)
+	if err != nil {
+		return v, err
+	}
+	ms, err := s.milestones(ctx, run)
+	if err != nil {
+		return v, err
+	}
+	done, err := s.dexDone(ctx, run)
+	if err != nil {
+		return v, err
+	}
+	states := map[int64]string{}
+	rows, err := s.db.Query(ctx, `SELECT mon, CASE WHEN delivered_at IS NOT NULL THEN 'hoenn' WHEN full_at IS NOT NULL THEN 'full' ELSE 'waiting' END
+		FROM vet_withdrawals WHERE run_id = $1`, run)
+	if err != nil {
+		return v, err
+	}
+	for rows.Next() {
+		var id int64
+		var st string
+		if err := rows.Scan(&id, &st); err != nil {
+			rows.Close()
+			return v, err
+		}
+		states[id] = st
+	}
+	rows.Close()
+	lock := func(kind, text string) Lock {
+		l := Lock{How: how[text]}
+		if at, ok := ms[kind]; ok {
+			l.Open, l.At = true, &at
+		}
+		return l
+	}
+	for _, c := range cs {
+		v.Veteran = v.Veteran || c.source == "v2"
+		mk, dk := opens(c.source)
+		src := Source{ID: c.id, Source: c.source, Game: c.game, Trainer: c.trainer, Mons: lock(mk, c.source+"mons"), Dex: lock(dk, c.source+"dex"),
+			Seen: count(c.seen), Caught: count(c.caught), Party: []MonView{}, Boxes: [][]MonView{}}
+		if at, ok := done[c.id]; ok {
+			src.DexAt = &at
+		}
+		rows, err := s.db.Query(ctx, "SELECT id, box, slot, egg, mon FROM vet_mons WHERE collection = $1 ORDER BY box, slot", c.id)
+		if err != nil {
+			return v, err
+		}
+		for rows.Next() {
+			var id int64
+			var box, slot int
+			var egg bool
+			var j []byte
+			var f gen3.Foreign
+			if err := rows.Scan(&id, &box, &slot, &egg, &j); err != nil {
+				rows.Close()
+				return v, err
+			}
+			if err := json.Unmarshal(j, &f); err != nil {
+				rows.Close()
+				return v, err
+			}
+			m := view(id, egg, f, names)
+			m.State = states[id]
+			if box == 0 {
+				src.Party = append(src.Party, m)
+				continue
+			}
+			for len(src.Boxes) < box {
+				src.Boxes = append(src.Boxes, []MonView{})
+			}
+			src.Boxes[box-1] = append(src.Boxes[box-1], m)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return v, err
+		}
+		v.Sources = append(v.Sources, src)
+	}
+	return v, nil
+}
+
+func view(id int64, egg bool, f gen3.Foreign, n Names) MonView {
+	at := func(list []string, i int) string {
+		if i < 1 || i > len(list) {
+			return ""
+		}
+		return list[i-1]
+	}
+	m := MonView{ID: id, Egg: egg, Dex: f.Dex, Species: at(n.Species, int(f.Dex))}
+	if egg {
+		return m
+	}
+	m.Name, m.Level, m.OT, m.IVs, m.EVs = f.Name, f.Level, f.OTName, f.IVs, f.EVs
+	m.Shiny = uint16(f.OTID>>16)^uint16(f.OTID)^uint16(f.PID>>16)^uint16(f.PID) < 8
+	m.Gender = gen12.Gender(f.Dex, f.PID)
+	m.Nature = natures[f.PID%25]
+	m.Item = n.Items[f.Item]
+	for _, mv := range f.Moves {
+		if mv != 0 {
+			m.Moves = append(m.Moves, at(n.Moves, int(mv)))
+		}
+	}
+	switch f.Ribbon {
+	case gen3.RibbonV1:
+		m.Ribbon = "PPPPv1 Ribbon"
+	case gen3.RibbonV2:
+		m.Ribbon = "PPPPv2 Ribbon"
+	}
+	return m
+}
+
+// FromSave is an old save as a collection: source v1 (everyone's) or v2 (email's). Eggs are listed
+// with their species only; a Pokémon the conversion refuses is left out.
+func FromSave(source, email string, s gen12.Save) Collection {
+	c := Collection{Source: source, Email: email, Game: s.Game, Trainer: s.Trainer, Seen: s.Seen[:], Caught: s.Caught[:]}
+	for _, m := range s.Mons {
+		if m.IsEgg {
+			c.Mons = append(c.Mons, Mon{Box: m.Box, Slot: m.Slot, Egg: true, Foreign: gen3.Foreign{Dex: m.Dex}})
+			continue
+		}
+		if f, ok := gen12.Convert(s.Game, m); ok {
+			c.Mons = append(c.Mons, Mon{Box: m.Box, Slot: m.Slot, Foreign: f})
+		}
+	}
+	return c
+}

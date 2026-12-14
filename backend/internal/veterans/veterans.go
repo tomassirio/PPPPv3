@@ -96,10 +96,11 @@ type importedMon struct {
 	Mon  json.RawMessage `json:"mon"`
 }
 
-// Import stores c through ev:admin, replacing what an earlier import of the same save stored (its
-// Pokémon by box and slot: withdrawals keep pointing at them). One event per save: a few hundred kB at
-// most (a full Gold, Silver or Crystal PC).
-// ponytail: a Pokémon gone from the save since an earlier import stays listed; nobody imports twice.
+// Import stores c through ev:admin, replacing what an earlier import of the same save stored: its
+// Pokémon by box and slot, and those no longer in the save are dropped unless withdrawn (withdrawals
+// keep pointing at them), so the import can run again while the old game is still played. One event
+// per save: a few hundred kB at most (a full Gold, Silver or Crystal PC).
+// ponytail: a withdrawn Pokémon's slot taken by another since is overwritten; withdraw after the last import.
 func (s *Service) Import(ctx context.Context, c Collection) error {
 	email := strings.ToLower(strings.TrimSpace(c.Email))
 	if c.Source == "v1" {
@@ -184,7 +185,14 @@ func applyImport(ctx context.Context, tx pgx.Tx, e events.Event) error {
 			return err
 		}
 	}
-	return nil
+	boxes, slots := make([]int, len(c.Mons)), make([]int, len(c.Mons))
+	for i, m := range c.Mons {
+		boxes[i], slots[i] = m.Box, m.Slot
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM vet_mons m WHERE collection = $1
+		AND NOT EXISTS (SELECT 1 FROM unnest($2::int[], $3::int[]) k(box, slot) WHERE k.box = m.box AND k.slot = m.slot)
+		AND NOT EXISTS (SELECT 1 FROM vet_withdrawals w WHERE w.mon = m.id)`, c.ID, boxes, slots)
+	return err
 }
 
 // Veterans is the v1 players' and the v2 veterans' emails, lower case.

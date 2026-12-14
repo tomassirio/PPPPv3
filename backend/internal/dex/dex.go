@@ -60,8 +60,9 @@ type Service struct {
 	carts *carts.Service
 
 	Now func() time.Time // tests set a fixed clock
-	// Firsts is when a run's game first reported each species seen and caught (feed.Firsts): the
-	// times of a Pib's first report after 4b. Nil: none, every such row is "before records".
+	// Firsts is when a run's game first reported each species seen and caught (app: the report's
+	// own seen and catch events): the times of a Pib's first report. Nil: none, every such row is
+	// "before records".
 	Firsts func(ctx context.Context, run int64) (seen, caught map[uint16]time.Time, err error)
 	// Tiers is every species' tier, by National Dex number (score.Tiers). Nil: none shown.
 	Tiers func(ctx context.Context) [387]Tier
@@ -276,7 +277,18 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot) e
 	if !r.Active {
 		return nil
 	}
-	rows, err := s.db.Query(ctx, "SELECT species, kind FROM dex_owners WHERE pib_id = $1", r.PibID)
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, s.Now(), runID, snap) })
+}
+
+// Apply is Record for a report of ev:game, in tx at the report's time now; ev:game has no reports
+// of inactive runs (app drops them). Reports must be applied in order, one at a time (ev:game's dex
+// reader): stream order decides who was first.
+func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot) error {
+	r, err := s.runs.ByID(ctx, runID)
+	if err != nil {
+		return fmt.Errorf("dex: %w", err)
+	}
+	rows, err := tx.Query(ctx, "SELECT species, kind FROM dex_owners WHERE pib_id = $1", r.PibID)
 	if err != nil {
 		return fmt.Errorf("dex: %w", err)
 	}
@@ -309,7 +321,6 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot) e
 			return nil
 		}
 	}
-	now := s.Now()
 	at := func(mark) *time.Time { return &now }
 	if first {
 		var seenAt, caughtAt map[uint16]time.Time
@@ -332,7 +343,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot) e
 		}
 	}
 	var firsts []uint16
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
 		for _, m := range news {
 			if _, err := tx.Exec(ctx, `INSERT INTO dex_owners (pib_id, species, kind, at) VALUES ($1, $2, $3, $4)
 				ON CONFLICT DO NOTHING`, r.PibID, m.dex, m.kind, at(m)); err != nil {

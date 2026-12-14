@@ -114,7 +114,6 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	}
 	feedSvc := feed.New(db)
 	dexSvc := dex.New(db, runsSvc, pibsSvc, cartsSvc)
-	dexSvc.Firsts = feedSvc.Firsts // a Pib's first report: times from their game's events
 	dexSvc.Tiers = func(ctx context.Context) (t [387]dex.Tier) {
 		for i, x := range scoreSvc.Tiers(ctx) {
 			t[i] = dex.Tier{Letter: x.Letter, Points: x.Pts}
@@ -276,7 +275,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			vDeliver(r.PibID, run)
 		}
 	}
-	consoles.OnProgress = recorder(ctx, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
+	// Reports go to ev:game; feed, turf, score and the Pokédex are its projections.
+	glog := newGameLog(rdb)
+	for _, r := range projections(rdb, feedSvc, turfSvc, scoreSvc, dexSvc, consoles.Notify) {
+		go r.Run(ctx, db, rdb)
+	}
+	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
 		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), onReport, giveAll)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
@@ -345,7 +349,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		}, Secret: secret, MayWatch: func(ctx context.Context, pib int64) (bool, bool, error) {
 			return watchSvc.May(ctx, pibOf(ctx), pib)
 		}, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
-			if err := feedSvc.ClearParty(ctx, c.RunID); err != nil {
+			// ponytail: the card may ask before feed's reader applied it (milliseconds); wait for the
+			// reader's offset here if a stale party ever shows.
+			if err := glog.reset(ctx, time.Now(), c.PibID, c.RunID); err != nil {
 				slog.Error("reset: party not cleared", "run", c.RunID, "err", err)
 			}
 			hub.Send(c.PibID, map[string]any{"t": "party"})
@@ -472,14 +478,16 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	return nil
 }
 
-// recorder stores progress and pays turf points off the consoles' path: a game never waits on
-// Postgres. A full queue drops the update (the next one, at most 30 s later, carries the snapshot;
-// its events are lost). Earnings are toasted to the Pib's play sockets; the Score and the Pokédex
-// take it; then rules has the game clear and the Nuzlocke rules, marks the report (stains, footprints), What now? the step,
-// battle advice the battle, and give, in its own goroutine (it waits on the worker), delivers the run's Pib's claimed gifts.
-func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.Service, dx *dex.Service, notify func(pib int64, text string),
+// recorder appends each report of an active run to ev:game off the consoles' path (a game never
+// waits on Redis), stamped with when the brain got it; feed, turf, score and the Pokédex read it from
+// there. A full queue drops the update (the next one, at most 30 s later, carries the snapshot; its
+// events are lost). Then the live side effects: rules has the game clear and the Nuzlocke rules,
+// marks the report (stains, footprints), What now? the step, battle advice the battle, and give, in
+// its own goroutine (it waits on the worker), delivers the run's Pib's claimed gifts.
+func recorder(ctx context.Context, log *gameLog, runOf func(context.Context, int64) (runs.Run, error),
 	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow, advise, rules func(context.Context, int64, gen3.Snapshot), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
+		at     time.Time
 		run    int64
 		snap   gen3.Snapshot
 		events []gen3.Event
@@ -493,21 +501,15 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.S
 				return
 			case u := <-q:
 				wctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				if err := f.Record(wctx, u.run, u.snap, u.events); err != nil {
-					slog.Error("progress not recorded", "run", u.run, "events", len(u.events), "err", err)
-				}
-				earned, err := t.Earn(wctx, u.run, u.snap, u.events, u.active)
-				if err != nil {
-					slog.Error("turf points not recorded", "run", u.run, "events", len(u.events), "err", err)
-				}
-				for _, e := range earned {
-					notify(e.Pib, fmt.Sprintf("+%.1f %s", e.Points, e.ZoneName))
-				}
-				if err := sc.Record(wctx, u.run, u.snap, u.events); err != nil {
-					slog.Error("score not recorded", "run", u.run, "events", len(u.events), "err", err) // the bests stay
-				}
-				if err := dx.Record(wctx, u.run, u.snap); err != nil {
-					slog.Error("pokédex not recorded", "run", u.run, "err", err) // the next report has it again
+				r, err := runOf(wctx, u.run)
+				switch {
+				case err != nil:
+					slog.Error("report not appended: run", "run", u.run, "events", len(u.events), "err", err)
+				case !r.Active: // an old console of an archived run: it changes nothing
+				default:
+					if err := log.report(wctx, u.at, r, u.snap, u.events, u.active); err != nil {
+						slog.Error("report not appended to ev:game", "run", u.run, "events", len(u.events), "err", err)
+					}
 				}
 				rules(wctx, u.run, u.snap) // before marks: a blackout's stain reads the deaths it stored
 				marks(wctx, u.run, u.snap, u.events, u.active)
@@ -520,7 +522,7 @@ func recorder(ctx context.Context, f *feed.Service, t *turf.Service, sc *score.S
 	}()
 	return func(run int64, snap gen3.Snapshot, events []gen3.Event, active bool) {
 		select {
-		case q <- update{run, snap, events, active}:
+		case q <- update{time.Now(), run, snap, events, active}:
 		default:
 			slog.Error("progress queue full: update dropped", "run", run, "events", len(events))
 		}

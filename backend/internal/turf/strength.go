@@ -2,6 +2,7 @@ package turf
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"time"
@@ -118,11 +119,17 @@ func (s *Service) Refresh(ctx context.Context) error {
 			looks[zone.ID] = *v.Holder
 		}
 	}
-	s.mu.Lock()
-	s.handicap = map[runs.Side]float64{
+	h := map[runs.Side]float64{
 		runs.Magma: handicap(st[runs.Magma], st[runs.Aqua]),
 		runs.Aqua:  handicap(st[runs.Aqua], st[runs.Magma]),
 	}
+	// From now on reports pay with it (Apply reads it at their own time).
+	if _, err := s.db.Exec(ctx, `INSERT INTO turf_handicaps (at, magma, aqua) VALUES ($1, $2, $3)
+		ON CONFLICT (at) DO UPDATE SET magma = EXCLUDED.magma, aqua = EXCLUDED.aqua`, s.Now(), h[runs.Magma], h[runs.Aqua]); err != nil {
+		return fmt.Errorf("handicap: %w", err)
+	}
+	s.mu.Lock()
+	s.handicap = h
 	s.looks = looks
 	s.mu.Unlock()
 	if s.OnLooks != nil {
@@ -142,6 +149,18 @@ func (s *Service) Handicaps() map[runs.Side]float64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return maps.Clone(s.handicap)
+}
+
+// handicapAt is the handicap in force at t: the last Refresh at or before it (1 for both before any).
+func handicapAt(ctx context.Context, tx pgx.Tx, t time.Time) (map[runs.Side]float64, error) {
+	h := map[runs.Side]float64{runs.Magma: 1, runs.Aqua: 1}
+	var m, a float64
+	err := tx.QueryRow(ctx, "SELECT magma, aqua FROM turf_handicaps WHERE at <= $1 ORDER BY at DESC LIMIT 1", t).Scan(&m, &a)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return h, nil
+	}
+	h[runs.Magma], h[runs.Aqua] = m, a
+	return h, err
 }
 
 func (s *Service) handicapOf(side runs.Side) float64 {

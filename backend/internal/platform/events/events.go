@@ -102,6 +102,9 @@ type Reader struct {
 	Reset func(ctx context.Context, tx pgx.Tx) error
 	// Settle, if set, runs after a replay's last event, in its transaction.
 	Settle func(ctx context.Context, tx pgx.Tx) error
+	// Moved, if set, is called when the offsets moved under Step (a replay applied events it would
+	// have): a reader that keeps state in memory between events drops it.
+	Moved func()
 }
 
 const (
@@ -187,6 +190,9 @@ func (r Reader) Step(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) (
 			return n, err
 		}
 		if moved {
+			if r.Moved != nil {
+				r.Moved()
+			}
 			return n, nil
 		}
 		offs[it.topic] = it.ID

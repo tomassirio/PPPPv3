@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
@@ -55,13 +57,17 @@ func TestRecordAndProgress(t *testing.T) {
 	if err := s.Record(ctx, run, snap, catch[1:]); err != nil { // a soft reset catches it again
 		t.Fatal(err)
 	}
-	seen, caught, err := s.Firsts(ctx, run)
-	if err != nil || len(seen) != 1 || len(caught) != 1 || seen[25].IsZero() || caught[25].After(time.Now()) {
-		t.Fatalf("firsts = %v %v %v", seen, caught, err)
+	// Applied from ev:game: every row at the report's own time, not the clock's.
+	at := time.Date(2026, 12, 14, 3, 0, 0, 0, time.UTC)
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, at, run, snap, catch) }); err != nil {
+		t.Fatal(err)
 	}
-	var latest time.Time
-	if err := db.QueryRow(ctx, "SELECT max(at) FROM game_events WHERE kind = 'catch'").Scan(&latest); err != nil || !caught[25].Before(latest) {
-		t.Fatalf("first catch %v is not the earliest (latest %v): %v", caught[25], latest, err)
+	var n int
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM game_events WHERE at = $1", at).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("events at the report's time = %d %v", n, err)
+	}
+	if p, err := s.Progress(ctx, run); err != nil || !p.UpdatedAt.Equal(at) {
+		t.Fatalf("progress updated %v, want %v (%v)", p.UpdatedAt, at, err)
 	}
 
 	h := feed.Handlers{S: s, RunOf: func(context.Context) (int64, bool) { return run, true }}

@@ -8,6 +8,7 @@
 //	pppp3 import-veterans-v1 players F  load v1's players: emails, one per line (v1 Redis: HKEYS allowlist)
 //	pppp3 import-veterans-v2 F  load a tar of v2's saves ({email}/{cartridge}.sav): the v2 veterans
 //	pppp3 reset-world --yes  wipe every Pib's game before launch (only while the launch gate is closed)
+//	pppp3 replay READER… [--dry-run]  rebuild feed|turf|score|dex|all from the event streams
 //	pppp3 version   print the version
 //	pppp3 dev-save F GROUP NUM X Y  move a battery save so CONTINUE starts on that map and tile (dev)
 //	pppp3 dev-seed [-n 24] [-clear]  fill the database with seed Pibs, or remove them (PPPP_DEV_TOOLS=true)
@@ -65,6 +66,11 @@ func main() {
 		var cfg config.Config
 		if cfg, err = config.FromEnv(); err == nil {
 			err = app.ResetWorld(ctx, cfg, os.Args[2:], os.Stdout)
+		}
+	case "replay":
+		var cfg config.Config
+		if cfg, err = config.FromEnv(); err == nil {
+			err = app.Replay(ctx, cfg, os.Args[2:], os.Stdout)
 		}
 	case "console":
 		err = emu.Run(os.NewFile(3, "wire"))

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
@@ -255,6 +256,31 @@ func TestStrength(t *testing.T) {
 	if h := s.Handicaps(); h[runs.Magma] != 0.8 || h[runs.Aqua] != 1.25 {
 		t.Fatalf("handicaps = %v", h)
 	}
+	// A report pays with the handicap in force at its own time (ev:game), not the one now.
+	s.ZoneOf = at101
+	pay := func(at time.Time, trainer int) float64 {
+		t.Helper()
+		var got []turf.Earning
+		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) (err error) {
+			got, err = s.Apply(ctx, tx, at, rm, gen3.Snapshot{}, []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": trainer}}}, false)
+			return err
+		})
+		if err != nil || len(got) != 1 {
+			t.Fatalf("apply at %v = %+v %v", at, got, err)
+		}
+		return got[0].Points
+	}
+	if p := pay(now.Add(-time.Minute), 1); p != 2.3 { // 2 × 1.15 land, before the Refresh: × 1
+		t.Fatalf("before the refresh = %v", p)
+	}
+	if p := pay(now, 2); p != 1.8 { // × 0.8
+		t.Fatalf("after the refresh = %v", p)
+	}
+	var stamped time.Time
+	if err := db.QueryRow(ctx, "SELECT updated_at FROM turf_pibs WHERE run_id = $1", rm).Scan(&stamped); err != nil || !stamped.Equal(now) {
+		t.Fatalf("turf_pibs updated %v %v", stamped, err)
+	}
+	s.ZoneOf = gen3.ZoneOf
 	// Magma holds 25 of the 50 zones at the last tick: Cami's strength × (0.5 + 0.5).
 	if _, err := db.Exec(ctx, "INSERT INTO ticks (at) VALUES ($1)", now.Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
@@ -269,7 +295,8 @@ func TestStrength(t *testing.T) {
 		t.Fatalf("strength with turf = %v %v", st, err)
 	}
 	tot, err := s.Totals(ctx)
-	if err != nil || tot[pm] != 3 || tot[pa] != 3 {
+	if err != nil || math.Abs(tot[pm]-7.1) > 1e-9 || tot[pa] != 3 { // 3 added + the two reports
+
 		t.Fatalf("totals = %v %v", tot, err)
 	}
 }

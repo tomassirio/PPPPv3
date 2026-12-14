@@ -123,9 +123,8 @@ type dot struct {
 	Level uint8  `json:"level"`
 }
 
-// Record updates a run's Score from a report and pays its events' Points. Reports of one run must
-// not be recorded concurrently (the brain's recorder is one goroutine). A report of an inactive run
-// (an old console during the one-run rollout) or a torn one changes nothing.
+// Record is Apply in a transaction of its own, timed now (tests, tools). A report of an inactive run
+// (an old console during the one-run rollout) changes nothing; ev:game has none (app drops them).
 func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, events []gen3.Event) error {
 	r, err := s.runs.ByID(ctx, runID)
 	if err != nil {
@@ -134,6 +133,17 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	if !r.Active {
 		return nil
 	}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error { return s.Apply(ctx, tx, s.Now(), runID, snap, events) })
+}
+
+// Apply updates a run's Score from a report (ev:game) in tx, at the report's time now, pays its
+// events' Points and checks achievements. Reports must be applied in order, one at a time (ev:game's
+// score reader). A torn report changes nothing.
+func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot, events []gen3.Event) error {
+	r, err := s.runs.ByID(ctx, runID)
+	if err != nil {
+		return fmt.Errorf("score: %w", err)
+	}
 	if torn(events) {
 		if _, ok := trusted.LoadAndDelete(runID); !ok {
 			slog.Warn("score: report dropped as a torn read", "run", runID, "events", len(events))
@@ -141,7 +151,6 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 		}
 	}
 	t := s.tiersNow(ctx)
-	now := s.Now()
 	day := s.DayStart(now)
 	game := gen3.Game(r.Game)
 	awards := Awards(snap, events, t, day.Unix()/86400)
@@ -161,7 +170,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	}
 	var was, title, grade string
 	b := s.bonusFor(ctx, r.PibID, len(awards) > 0)
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
 		// One Pib at a time: caps are read and paid under it. Namespace 5 (turf's Earn is 3).
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(5, $1)", int32(r.PibID)); err != nil {
 			return err
@@ -207,7 +216,7 @@ func (s *Service) Record(ctx context.Context, runID int64, snap gen3.Snapshot, e
 	}
 	// ponytail: a check on every report (every 30 s per player): a few small queries; skip reports
 	// without events if it ever shows.
-	return s.Achieve(ctx, r.PibID, &snap)
+	return s.achieve(ctx, tx, r, &snap, now)
 }
 
 // pay inserts a report's awards: each (pib, source, ref) once, a server first once on the server,

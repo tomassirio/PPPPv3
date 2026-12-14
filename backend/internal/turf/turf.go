@@ -71,15 +71,24 @@ type pay struct {
 	ref          *int64 // trainer id
 }
 
-// Earn pays a run's report: its events, and presence for its active time. Points past the day's
-// cap are dropped. It returns what the Pib earned for their own side. Reports of one run must not
-// be earned concurrently (the brain's recorder is one goroutine).
-func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, events []gen3.Event, active bool) ([]Earning, error) {
+// Earn is Apply in a transaction of its own, timed now (tests, tools).
+func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, events []gen3.Event, active bool) (out []Earning, err error) {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) (err error) {
+		out, err = s.Apply(ctx, tx, s.Now(), runID, snap, events, active)
+		return err
+	})
+	return out, err
+}
+
+// Apply pays a run's report (ev:game) in tx, at the report's time now: its events, and presence for
+// its active time, with the handicap in force then. Points past the day's cap are dropped. It
+// returns what the Pib earned for their own side. Reports must be applied in order, one at a time
+// (ev:game's turf reader).
+func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, runID int64, snap gen3.Snapshot, events []gen3.Event, active bool) ([]Earning, error) {
 	r, err := s.runs.ByID(ctx, runID)
 	if err != nil {
 		return nil, fmt.Errorf("earn: %w", err)
 	}
-	now := s.Now()
 	game := gen3.Game(r.Game)
 	here, known := s.ZoneOf(game, snap.MapGroup, snap.MapNum)
 	if !known {
@@ -102,12 +111,12 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 	// ponytail: a Pib's side, run and strength here move only at their next accepted report, so a
 	// switch shows up in team strength up to 30 s late (longer if they stop playing); write it from
 	// runs.Switch if that lag matters.
-	if _, err := s.db.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level) VALUES ($1, $2, $3, $4, $5, $6)
+	if _, err := tx.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (pib_id) DO UPDATE SET run_id = EXCLUDED.run_id, side = EXCLUDED.side, game = EXCLUDED.game,
-			badges = EXCLUDED.badges, top_level = EXCLUDED.top_level, updated_at = now()
+			badges = EXCLUDED.badges, top_level = EXCLUDED.top_level, updated_at = EXCLUDED.updated_at
 		WHERE (turf_pibs.run_id, turf_pibs.side, turf_pibs.badges, turf_pibs.top_level) IS DISTINCT FROM
 			(EXCLUDED.run_id, EXCLUDED.side, EXCLUDED.badges, EXCLUDED.top_level)`,
-		r.PibID, r.ID, r.Side, string(r.Game), bits.OnesCount8(snap.Badges), int(snap.TopLevel)); err != nil {
+		r.PibID, r.ID, r.Side, string(r.Game), bits.OnesCount8(snap.Badges), int(snap.TopLevel), now); err != nil {
 		return nil, fmt.Errorf("earn: %w", err)
 	}
 
@@ -147,7 +156,11 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 	}
 	rate := pibs.Rate(pib.Mode, r.ClearedMode)
 	var out []Earning
-	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	hc, err := handicapAt(ctx, tx, now)
+	if err != nil {
+		return nil, fmt.Errorf("earn: %w", err)
+	}
+	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
 		out = nil
 		// One Pib at a time: two reports of one Pib (a run switch) must not both read the same cap usage.
 		// Namespace 3 keeps clear of postgres.go's migration lock (single-int form).
@@ -168,7 +181,7 @@ func (s *Service) Earn(ctx context.Context, runID int64, snap gen3.Snapshot, eve
 				continue
 			}
 			z := zones[p.zone]
-			mult := home(p.side, z.Sea) * s.handicapOf(p.side) * rate
+			mult := home(p.side, z.Sea) * hc[p.side] * rate
 			pts := round1(b * mult)
 			tag, err := tx.Exec(ctx, `INSERT INTO turf_points (pib_id, run_id, side, zone, source, base, multiplier, points, at, ref)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (run_id, ref) WHERE source = 'trainer' DO NOTHING`, r.PibID, r.ID, p.side, p.zone, p.source, b, mult, pts, now, p.ref)

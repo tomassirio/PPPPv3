@@ -25,6 +25,7 @@ type vets struct {
 	dex   func(pib int64, seen, caught []byte) error // fleet.GiftDex
 	toast func(pib int64, text string)               // on the game screen (fleet.Notify)
 	send  func(pib int64, v any)                     // the live socket: {"t": "veterans", ...}
+	trust func(run int64)                            // dex and score take the next report whole: a Pokédex import, not a torn read
 }
 
 // vetHook records a run's milestones at each report, only once it has entered the Hall of Fame
@@ -113,6 +114,7 @@ func vetDeliver(x vets) func(pib, run int64) {
 			}
 		}()
 		for _, d := range dexes {
+			x.trust(run) // set first: the report after the write may come at once
 			if err := x.dex(pib, d.Seen, d.Caught); err != nil {
 				return // not now, not running: the next report
 			}

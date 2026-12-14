@@ -125,6 +125,12 @@ func TestRecordPoints(t *testing.T) {
 	if b := w.points(t, "b"); b != 76 {
 		t.Errorf("a torn report paid: b has %d", b)
 	}
+	// Trusted (a veterans Pokédex import): the same report pays.
+	w.s.Trust(w.runs["b"].ID)
+	w.record(t, "b", gen3.Snapshot{}, torn...)
+	if b := w.points(t, "b"); b == 76 {
+		t.Errorf("a trusted report paid nothing: b has %d", b)
+	}
 }
 
 func TestRecordScore(t *testing.T) {

@@ -100,3 +100,38 @@ func TestDexImport(t *testing.T) {
 		}
 	}
 }
+
+func TestFreeBack(t *testing.T) {
+	const at = 0x02000000
+	boxes := make([]byte, boxesLen)
+	full := func(box, slot int) { boxes[(box*30+slot)*boxMonLen] = 1 }
+	read := func(addr, n uint32) []byte { return boxes[addr-at-4 : addr-at-4+n] }
+	b := blocks{storage: at}
+	full(0, 0)
+	full(13, 0)
+	slot := func(back bool) int {
+		a, err := b.free(read, back)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return int(a-at-4) / boxMonLen
+	}
+	if s := slot(false); s != 1 {
+		t.Errorf("front: slot %d, want box 1 slot 2", s)
+	}
+	if s := slot(true); s != 13*30+1 {
+		t.Errorf("back: slot %d, want box 14 slot 2", s)
+	}
+	for i := 0; i < 30; i++ {
+		full(13, i)
+	}
+	if s := slot(true); s != 12*30 {
+		t.Errorf("back, box 14 full: slot %d, want box 13 slot 1", s)
+	}
+	for i := range boxes {
+		boxes[i] = 1
+	}
+	if _, err := b.free(read, true); !errors.Is(err, ErrBoxesFull) {
+		t.Errorf("all full: %v", err)
+	}
+}

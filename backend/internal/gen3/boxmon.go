@@ -60,7 +60,7 @@ func BoxMon(rom []byte, read func(addr, n uint32) []byte, dex uint16, level uint
 	if err != nil {
 		return nil, err
 	}
-	slot, err := b.free(read)
+	slot, err := b.free(read, false)
 	if err != nil {
 		return nil, err
 	}
@@ -106,17 +106,25 @@ func blocksOf(r ROM, read func(addr, n uint32) []byte) (blocks, error) {
 	return b, nil
 }
 
-// free is the address of the first empty slot of the PC boxes (box 1 slot 1 first): ErrBoxesFull
-// when every slot is taken.
-func (b blocks) free(read func(addr, n uint32) []byte) (uint32, error) {
+// free is the address of the first empty slot of the PC boxes, box 1 slot 1 first; back: box 14
+// first (slot 1 first within a box), so veterans fill the PC from the end. ErrBoxesFull when every
+// slot is taken.
+func (b blocks) free(read func(addr, n uint32) []byte, back bool) (uint32, error) {
 	boxes := read(b.storage+4, boxesLen)
 	if len(boxes) != boxesLen {
 		return 0, ErrNoGame
 	}
 	empty := make([]byte, boxMonLen)
-	for i := 0; i < boxesLen; i += boxMonLen {
-		if bytes.Equal(boxes[i:i+boxMonLen], empty) { // the games zero a slot a Pokémon leaves (ZeroBoxMonData)
-			return b.storage + 4 + uint32(i), nil
+	box := boxesLen / boxCount
+	for n := 0; n < boxCount; n++ {
+		at := n * box
+		if back {
+			at = (boxCount - 1 - n) * box
+		}
+		for i := at; i < at+box; i += boxMonLen {
+			if bytes.Equal(boxes[i:i+boxMonLen], empty) { // the games zero a slot a Pokémon leaves (ZeroBoxMonData)
+				return b.storage + 4 + uint32(i), nil
+			}
 		}
 	}
 	return 0, ErrBoxesFull

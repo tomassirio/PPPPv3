@@ -88,7 +88,7 @@ func TestVetMon(t *testing.T) {
 			if g == gen3.Emerald {
 				storage = le.Uint32(k.Peek(0x03005D94, 4))
 			}
-			b := k.Peek(storage+4, 80)
+			b := k.Peek(storage+4+13*30*80, 80) // box 14 slot 1: veterans fill the PC from the end
 			pid, otid := le.Uint32(b), le.Uint32(b[4:])
 			data := make([]byte, 48)
 			var sum uint16

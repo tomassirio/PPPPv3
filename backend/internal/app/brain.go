@@ -264,7 +264,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	vetSvc := veterans.New(db)
 	dexSvc.Known = vetSvc.Species       // veterans' species show their sprites before anyone sees them
 	scoreSvc.Veterans = vetSvc.Veterans // the v2 veteran tag on the board and the card
-	vx := vets{run: runsSvc.ByID, pib: pibsSvc.ByID, svc: vetSvc, mon: consoles.GiftVet, dex: consoles.GiftDex, toast: consoles.Notify, send: hub.Send}
+	vx := vets{trust: func(run int64) { dexSvc.Trust(run); scoreSvc.Trust(run) }, run: runsSvc.ByID, pib: pibsSvc.ByID, svc: vetSvc, mon: consoles.GiftVet, dex: consoles.GiftDex, toast: consoles.Notify, send: hub.Send}
 	vHook, vDeliver := vetHook(vx), vetDeliver(vx)
 	onReport := func(ctx context.Context, run int64, snap gen3.Snapshot) {
 		nuzHook(ctx, run, snap)

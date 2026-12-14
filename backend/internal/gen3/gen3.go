@@ -115,7 +115,8 @@ const (
 	hm01         = 339   // ITEM_HM01: the eight HMs in a row
 	ballFirst    = 1     // ITEM_MASTER_BALL .. ITEM_PREMIER_BALL: every ball
 	ballLast     = 12
-	treeLen      = 8                   // struct BerryTree: stage is the low 7 bits of byte 1
+	treeLen      = 8 // struct BerryTree: stage is the low 7 bits of byte 1
+	boxCount     = 14
 	boxesLen     = 14 * 30 * boxMonLen // PokemonStorage.boxes, at +4 (after currentBox)
 )
 

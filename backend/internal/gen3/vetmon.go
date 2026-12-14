@@ -21,7 +21,7 @@ func VetMon(rom []byte, read func(addr, n uint32) []byte, f Foreign) ([]Write, e
 	if err != nil {
 		return nil, err
 	}
-	slot, err := b.free(read)
+	slot, err := b.free(read, true)
 	if err != nil {
 		return nil, err
 	}

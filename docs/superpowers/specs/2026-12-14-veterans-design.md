@@ -10,21 +10,22 @@ Fame or Battle Tower streak: that chaos is wanted.
 - **v2 veteran:** has a v2 save (Gold, Silver or Crystal) on the `ppppv2` data volume (`/data/saves/{email}/*.sav`,
   24 players: 20 Crystal, 2 Gold, 2 Silver), matched to a v3 Pib by email, as the v2 score import already does.
   Whether they beat v2's Elite Four does not matter.
-- **v1 rewards are for everyone** in v3, veteran or not. v1 had one shared Pokémon Red
-  (`PPPP/data/v1-archive-20261123/backend-data.tgz`): its trainer AAAA (8 badges, 69 caught, 140 seen, a party of
-  6 and about 55 in the PC) is everyone's.
+- **v1 player:** was on v1's allowlist (v1's archived Redis, `allowlist` hash: 18 emails, and every one of them
+  signed in, pressed buttons or chatted), matched by email; imported with `import-veterans-v1 players`. v1 had one
+  shared Pokémon Red (`PPPP/data/v1-archive-20261123/backend-data.tgz`): its trainer AAAA (8 badges, 69 caught,
+  140 seen, a party of 6 and about 60 in the PC) is every v1 player's. *(Revised: first it was everyone's.)*
 
 ## The rewards
 
 | When | Who | What |
 |---|---|---|
-| Right away | v2 veterans | A **v2 veteran** tag on the profile and the scoreboard row |
+| Right away | v1 players, v2 veterans | A tag, a mark of honour, on the scoreboard row, the trainer card (theirs and others') and the account menu: **PPPPv2 · Champion · A** (the title and grade of their v2 Trainer Score, v2's table: 920 Pokémon Master S+, 800 Mt. Silver Legend S, 600 Champion A, 450 Elite Four B, 300 Gym Leader C, 200 Ace Trainer D, 100 Bug Catcher E, Youngster F; without an imported score just PPPPv2), **PPPPv1** |
 | First Hall of Fame in v3 | v2 veterans | Their whole v2 collection (party and every PC box), to withdraw on the site; each arrives with the **PPPPv2 Ribbon**. Their v2 Pokédex, seen and caught, written into the game |
-| 21 Battle Tower wins in a row (either class) | Everyone | v1's Pokédex (AAAA's), seen and caught, written into the game |
-| Hoenn Pokédex complete (the game's diploma: 200 Hoenn species caught, Jirachi and Deoxys not needed) | Everyone | AAAA's Pokémon, any they want, each with the **PPPPv1 Ribbon** |
+| 21 Battle Tower wins in a row (either class) | v1 players | v1's Pokédex (AAAA's), seen and caught, written into the game |
+| Hoenn Pokédex complete (the game's diploma: 200 Hoenn species caught, Jirachi and Deoxys not needed) | v1 players | AAAA's Pokémon, any they want, each with the **PPPPv1 Ribbon** |
 
 No level cap, no limit on how many: a player withdraws whatever they want, whenever their PC has room. A v1
-Pokémon is a copy: every player who completes the Hoenn Pokédex may take the same AAAA Pokémon.
+Pokémon is a copy: every v1 player who completes the Hoenn Pokédex may take the same AAAA Pokémon.
 
 Imported Pokédex entries count in scoring like any others (Trainer Score's Pokédex part, the Group Pokédex, Dex
 owners, achievements). The game's own Pokédex rewards (e.g. the diploma) may trigger from them; accepted.
@@ -34,14 +35,27 @@ reward away.
 
 ## The Veterans page
 
-The canvas's Johto box, reworked: a sidebar entry for veterans only, with a tab per source (v2: "TUVI's Crystal";
-v1: "AAAA's Red").
+The canvas's Johto box, reworked: a sidebar entry only for v1 players and v2 veterans (`GET /api/v1/veterans/me`),
+with a tab per source (v2: "TUVI's Crystal"; v1: "AAAA's Red"; only the ones the Pib played).
 
-- Locked: the collection is visible, with what unlocks it ("Beat the Elite Four in v3 to bring them over").
-- Unlocked: party and boxes as on the canvas; select one, see what it will be in Hoenn (species, level, moves, held
-  item, nature, the ribbon), **Withdraw**. Withdrawn ones are dimmed ("in Hoenn"). Eggs stay behind.
-- The Pokédex import happens once, at the milestone, with a toast; the page shows "Johto Pokédex 187/251 brought
-  over" and the date.
+- A header: the old game's trainer card (trainer name, game, badges (Johto and Kanto for Gold/Silver/Crystal),
+  Pokédex caught and seen, how many Pokémon, play time), read from the save at import.
+- Locked by default. Each milestone is a step with its own state: what unlocks it (Beat the Elite Four in v3; Win
+  21 Battle Tower battles in a row; Complete the Hoenn Pokédex), the run's progress toward it where we know it
+  (badges N/8 and the Hall of Fame not yet; best streak N/21; Hoenn Pokédex N/200 caught; the latter two count
+  only after the Hall of Fame), and its rewards ("Your N Pokémon, each with the PPPPv2 Ribbon", "The Johto
+  Pokédex: X caught, Y seen"). v2 has one step (both rewards at the Hall of Fame); v1 two (the Pokédex at 21 in a
+  row, the Pokémon at the Hoenn Pokédex). The progress is stored per run from each report (`vet_progress`), so it
+  shows while the game is off.
+- The collection is shown while locked, dimmed with a lock: a tease. A framed PC: the party row on top, one box at a
+  time (◀ BOX 1 ▶, "Box 1 of 14"), the first box with Pokémon in it first.
+- A detail panel, the first party Pokémon until one is picked: big sprite, nickname, species, gender, shiny, "In
+  Johto Lv X → arrives Lv X", moves, item, nature, OT, the ribbon with its badge (the same drawing as in the game,
+  served as a PNG), IVs and EVs; **Withdraw** and its states (on its way, in Hoenn, PC full, locked). Eggs show an
+  egg and stay behind.
+- The Pokédex import happens once, at the milestone, with a toast; the step says when it was written.
+- Live: the `veterans` socket message reloads the page; while a withdrawal is on its way the page also reads
+  itself every 5 s (a message missed on a reconnect), and a late answer never overwrites a newer one.
 
 ## In the game
 
@@ -74,8 +88,9 @@ v1: "AAAA's Red").
 
 ## Data
 
-- One-off import commands, like `import-v2`: `import-veterans-v2` reads the v2 saves and Redis players,
-  `import-veterans-v1` reads the v1 archive. Raw saves are files (they are saves: never committed); what the site
+- One-off import commands, like `import-v2`: `import-veterans-v2` reads the v2 saves,
+  `import-veterans-v1` reads the v1 archive, `import-veterans-v1 players` v1's players (emails, one per line: the
+  archived Redis's `HKEYS allowlist`; the command is in CLAUDE.md). Logs print counts, never emails. Raw saves are files (they are saves: never committed); what the site
   shows is parsed into Postgres (veteran, collection, Pokémon rows with their Gen 3 conversion, withdrawals per run).
 - A Postgres table of milestones per run (`hall_of_fame`, `tower21`, `hoenn_dex`) and of imports done.
 

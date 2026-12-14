@@ -79,7 +79,13 @@ Veterans (rewards from v1 and v2), once each, read-only on the old data. v2's sa
 straight from v2's pod; v1's from its archive on the Mac:
 `kubectl --context turing -n ppppv2 exec ppppv2-backend-0 -- tar -C /data/saves -cf - . | kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-veterans-v2 -`
 `kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-veterans-v1 - < ~/Workspace/Personal/PPPP/data/v1-archive-20261123/backend-data.tgz`
-Running either again replaces what it stored; reset-world keeps them.
+v1's players (only they get the Veterans tab's v1 rewards) are its Redis allowlist's keys: load the archived
+Redis in a throwaway container, export, import (the file holds emails: delete it after, never commit it):
+`mkdir /tmp/v1r && tar -xzf ~/Workspace/Personal/PPPP/data/v1-archive-20261123/redis-data.tgz -C /tmp/v1r && docker run -d --rm --name v1redis -v /tmp/v1r:/data redis:7 redis-server --appendonly yes`
+`sleep 2; docker exec v1redis redis-cli --raw hkeys allowlist > /tmp/v1-players.txt; docker stop v1redis`
+`kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-veterans-v1 players - < /tmp/v1-players.txt && rm -r /tmp/v1-players.txt /tmp/v1r`
+Running any again replaces what it stored; reset-world keeps them. The v2 Trainer Scores above give the v2
+tag its tier.
 
 Launch: `PPPP_COMING_SOON: "true"` (and `PPPP_LAUNCH_AT`) in `chart/values.yaml` shows Coming soon to all
 but admins. With the gate closed, wipe the world once (keeps Pibs, requests, cartridges, ROMs, sessions;

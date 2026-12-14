@@ -283,7 +283,9 @@ func TestReplayIsDeterministic(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A report stamped before the tick but appended after it (it waited in the recorder's queue): the
-	// tick decides by stream order, so the next tick counts it, live and on replay alike.
+	// tick decides by stream order, so the next tick counts it, live and on replay alike. (Within one
+	// millisecond the two streams' ids tie and ev:game goes first: the wait makes it later.)
+	time.Sleep(2 * time.Millisecond)
 	report(tick1.Add(-time.Second), w.a, a, ev("trainer", map[string]any{"trainer": 4}))
 	step()
 	for range 2 { // the ticked and spy events; then nothing: done

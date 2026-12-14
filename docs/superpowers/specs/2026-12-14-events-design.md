@@ -215,7 +215,8 @@ Decisions (2026-12-14):
 - **The tick event decides.** `ApplyTick` counts every ledger row no tick has counted yet, so a
   report appended before the tick is that tick's and one appended after is the next one's, whatever
   its `at` (a report stamped 23:59:59.9 that waited in the recorder's queue). Live and replay merge
-  the topics the same way, so they agree. `Settle` (phase 2's recomputed clock) is gone. Daily caps
+  the topics the same way, so they agree. Ids of two streams tie within a millisecond: then `ev:game`
+  goes first, so a report appended in the tick's own millisecond is that tick's. `Settle` (phase 2's recomputed clock) is gone. Daily caps
   (turf's and the Points') still reset by the report's own `at` (`LastTick(at)`): with the tick
   appended at its time to the millisecond, the two disagree only for reports in those milliseconds.
 - **What the clock decides goes in the event.** The handicap reads Trainer Scores (score's tables)

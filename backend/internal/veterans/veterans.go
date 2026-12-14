@@ -1,6 +1,6 @@
 // Package veterans is the rewards for PPPPv1 and v2 players (spec 2026-12-14-veterans-design): the
 // collections read from the old saves (v1's one Red, everyone's; each v2 veteran's own Gold, Silver
-// or Crystal), the milestones a run reaches at or after its Hall of Fame, what they unlock (the
+// or Crystal; v1's rewards only for v1's players), the milestones a run reaches at or after its Hall of Fame, what they unlock (the
 // Pokémon to withdraw into the PC, the old Pokédex written into the game), and the Veterans page.
 // app delivers the withdrawals and Pokédexes through fleet.
 package veterans
@@ -42,6 +42,8 @@ type Collection struct {
 	Email   string // the v2 veteran's; "" for v1
 	Game    string // red, gold, silver, crystal
 	Trainer string
+	Badges  uint16 // gen12.Save's
+	Minutes int    // play time
 	Seen    []byte // bit n-1 = National Dex n
 	Caught  []byte
 	Mons    []Mon
@@ -72,10 +74,10 @@ func (s *Service) Import(ctx context.Context, c Collection) error {
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var id int64
-		err := tx.QueryRow(ctx, `INSERT INTO vet_collections (source, email, game, trainer, seen, caught, imported_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
-			ON CONFLICT (source, email) DO UPDATE SET game = $3, trainer = $4, seen = $5, caught = $6, imported_at = $7
-			RETURNING id`, c.Source, email, c.Game, c.Trainer, c.Seen, c.Caught, s.Now()).Scan(&id)
+		err := tx.QueryRow(ctx, `INSERT INTO vet_collections (source, email, game, trainer, seen, caught, imported_at, badges, minutes)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			ON CONFLICT (source, email) DO UPDATE SET game = $3, trainer = $4, seen = $5, caught = $6, imported_at = $7, badges = $8, minutes = $9
+			RETURNING id`, c.Source, email, c.Game, c.Trainer, c.Seen, c.Caught, s.Now(), int(c.Badges), c.Minutes).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("import %s collection: %w", c.Source, err)
 		}
@@ -93,18 +95,82 @@ func (s *Service) Import(ctx context.Context, c Collection) error {
 	})
 }
 
-// Veterans is the v2 veterans' emails.
-func (s *Service) Veterans(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.db.Query(ctx, "SELECT email FROM vet_collections WHERE source = 'v2'")
+// ImportV1Players replaces v1's players with emails (v1's allowlist: everyone who could sign in, and
+// all of them played); n is how many distinct ones it stored. Lines without an @ are skipped.
+func (s *Service) ImportV1Players(ctx context.Context, emails []string) (n int, err error) {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "DELETE FROM vet_v1_players"); err != nil {
+			return err
+		}
+		for _, e := range emails {
+			e = strings.ToLower(strings.TrimSpace(e))
+			if !strings.Contains(e, "@") {
+				continue
+			}
+			tag, err := tx.Exec(ctx, "INSERT INTO vet_v1_players (email) VALUES ($1) ON CONFLICT DO NOTHING", e)
+			if err != nil {
+				return err
+			}
+			n += int(tag.RowsAffected())
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, err
+		return 0, fmt.Errorf("import v1 players: %w", err)
 	}
-	emails, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	out := map[string]bool{}
-	for _, e := range emails {
-		out[e] = true
+	return n, nil
+}
+
+// Veterans is the v1 players' and the v2 veterans' emails, lower case.
+func (s *Service) Veterans(ctx context.Context) (v1, v2 map[string]bool, err error) {
+	rows, err := s.db.Query(ctx, "SELECT email, false FROM vet_v1_players UNION ALL SELECT email, true FROM vet_collections WHERE source = 'v2'")
+	if err != nil {
+		return nil, nil, err
 	}
-	return out, err
+	defer rows.Close()
+	v1, v2 = map[string]bool{}, map[string]bool{}
+	for rows.Next() {
+		var e string
+		var two bool
+		if err := rows.Scan(&e, &two); err != nil {
+			return nil, nil, err
+		}
+		if two {
+			v2[e] = true
+		} else {
+			v1[e] = true
+		}
+	}
+	return v1, v2, rows.Err()
+}
+
+// Who says whether the Pib with email played v1 and has a v2 collection: the Veterans tab shows for either.
+func (s *Service) Who(ctx context.Context, email string) (v1, v2 bool, err error) {
+	email = strings.ToLower(email)
+	err = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM vet_v1_players WHERE email = $1),
+		EXISTS (SELECT 1 FROM vet_collections WHERE source = 'v2' AND email = $1)`, email).Scan(&v1, &v2)
+	if err != nil {
+		return false, false, fmt.Errorf("veterans: who: %w", err)
+	}
+	return v1, v2, nil
+}
+
+// Progress is a run's way toward the milestones, from its latest report.
+type Progress struct {
+	Badges     int  `json:"badges"`
+	HallOfFame bool `json:"hallOfFame"`
+	Tower      int  `json:"tower"` // best streak, either level
+	Hoenn      int  `json:"hoenn"` // Hoenn Pokédex caught, of 200
+}
+
+// SetProgress stores the run's progress.
+func (s *Service) SetProgress(ctx context.Context, run int64, p Progress) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO vet_progress (run_id, badges, hall_of_fame, tower, hoenn) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (run_id) DO UPDATE SET badges = $2, hall_of_fame = $3, tower = $4, hoenn = $5`, run, p.Badges, p.HallOfFame, p.Tower, p.Hoenn)
+	if err != nil {
+		return fmt.Errorf("veterans: progress: %w", err)
+	}
+	return nil
 }
 
 // Species says whether any imported collection holds this species (not an egg): its sprite may show
@@ -153,16 +219,17 @@ func opens(source string) (mons, dex string) {
 	return HoennDex, Tower21
 }
 
-// collections is the ones the Pib with email sees: v1's, and their own v2 save.
+// collections is the ones the Pib with email sees: v1's if they played v1, and their own v2 save.
 func (s *Service) collections(ctx context.Context, email string) ([]coll, error) {
-	rows, err := s.db.Query(ctx, `SELECT id, source, game, trainer, seen, caught FROM vet_collections
-		WHERE source = 'v1' OR email = $1 AND $1 <> '' ORDER BY source DESC`, strings.ToLower(email))
+	rows, err := s.db.Query(ctx, `SELECT id, source, game, trainer, seen, caught, badges, minutes FROM vet_collections
+		WHERE $1 <> '' AND (email = $1 OR source = 'v1' AND EXISTS (SELECT 1 FROM vet_v1_players WHERE email = $1))
+		ORDER BY source DESC`, strings.ToLower(email))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (coll, error) {
 		var c coll
-		err := r.Scan(&c.id, &c.source, &c.game, &c.trainer, &c.seen, &c.caught)
+		err := r.Scan(&c.id, &c.source, &c.game, &c.trainer, &c.seen, &c.caught, &c.badges, &c.minutes)
 		return c, err
 	})
 }
@@ -171,16 +238,17 @@ type coll struct {
 	id                    int64
 	source, game, trainer string
 	seen, caught          []byte
+	badges, minutes       *int // nil: imported before they were read
 }
 
 // Withdraw asks for Pokémon mon to come into the run's PC: app delivers it. The Pib with email must
 // see its collection, and have it unlocked; an egg never comes, nor one already on its way or here.
 func (s *Service) Withdraw(ctx context.Context, run int64, email string, mon int64) error {
 	var source, owner string
-	var egg bool
-	err := s.db.QueryRow(ctx, `SELECT c.source, c.email, m.egg FROM vet_mons m JOIN vet_collections c ON c.id = m.collection
-		WHERE m.id = $1`, mon).Scan(&source, &owner, &egg)
-	if errors.Is(err, errNotFound) || err == nil && source == "v2" && owner != strings.ToLower(email) {
+	var egg, v1 bool
+	err := s.db.QueryRow(ctx, `SELECT c.source, c.email, m.egg, EXISTS (SELECT 1 FROM vet_v1_players WHERE email = $2)
+		FROM vet_mons m JOIN vet_collections c ON c.id = m.collection WHERE m.id = $1`, mon, strings.ToLower(email)).Scan(&source, &owner, &egg, &v1)
+	if errors.Is(err, errNotFound) || err == nil && (source == "v2" && owner != strings.ToLower(email) || source == "v1" && !v1) {
 		return ErrNoMon
 	}
 	if err != nil {
@@ -312,10 +380,13 @@ type Names struct {
 	Items   map[uint16]string
 }
 
-// View is the Veterans page: Veteran when the Pib is a v2 veteran; a source per collection they see.
+// View is the Veterans page: whether the Pib played v1 and has a v2 collection, their run's progress
+// toward the milestones (nil: no run, or no report yet), a source per collection they see.
 type View struct {
-	Veteran bool     `json:"veteran"`
-	Sources []Source `json:"sources"`
+	V1       bool      `json:"v1"`
+	V2       bool      `json:"v2"`
+	Progress *Progress `json:"progress"`
+	Sources  []Source  `json:"sources"`
 }
 
 type Source struct {
@@ -323,6 +394,8 @@ type Source struct {
 	Source  string      `json:"source"` // v1, v2
 	Game    string      `json:"game"`
 	Trainer string      `json:"trainer"`
+	Badges  *int        `json:"badges"`  // bit n-1 = badge n (Gold/Silver/Crystal: Johto's 8, then Kanto's); null: not read
+	Minutes *int        `json:"minutes"` // play time; null: not read
 	Mons    Lock        `json:"mons"`
 	Dex     Lock        `json:"dex"`
 	Seen    int         `json:"seen"`
@@ -332,10 +405,11 @@ type Source struct {
 	Boxes   [][]MonView `json:"boxes"` // the old PC's boxes, box 1 first, slot order
 }
 
-// Lock is whether a reward is open, and what opens it.
+// Lock is whether a reward is open, and what opens it: the milestone Need (HallOfFame, Tower21, HoennDex).
 type Lock struct {
 	Open bool       `json:"open"`
 	At   *time.Time `json:"at,omitempty"`
+	Need string     `json:"need"`
 	How  string     `json:"how"`
 }
 
@@ -361,10 +435,9 @@ type MonView struct {
 }
 
 var how = map[string]string{
-	"v2mons": "Enter the Hall of Fame in v3 to bring them over",
-	"v2dex":  "Enter the Hall of Fame in v3 to bring this Pokédex over",
-	"v1mons": "Complete the Hoenn Pokédex in v3 to bring them over",
-	"v1dex":  "Win 21 Battle Tower battles in a row in v3 to bring this Pokédex over",
+	HallOfFame: "Beat the Elite Four in v3",
+	Tower21:    "Win 21 Battle Tower battles in a row in v3",
+	HoennDex:   "Complete the Hoenn Pokédex in v3",
 }
 
 // Natures in personality % 25 order (pret include/constants/pokemon.h).
@@ -377,6 +450,13 @@ func (s *Service) View(ctx context.Context, run int64, email string, names Names
 	v := View{Sources: []Source{}}
 	cs, err := s.collections(ctx, email)
 	if err != nil {
+		return v, err
+	}
+	var p Progress
+	switch err := s.db.QueryRow(ctx, "SELECT badges, hall_of_fame, tower, hoenn FROM vet_progress WHERE run_id = $1", run).Scan(&p.Badges, &p.HallOfFame, &p.Tower, &p.Hoenn); {
+	case err == nil:
+		v.Progress = &p
+	case !errors.Is(err, errNotFound):
 		return v, err
 	}
 	ms, err := s.milestones(ctx, run)
@@ -403,17 +483,17 @@ func (s *Service) View(ctx context.Context, run int64, email string, names Names
 		states[id] = st
 	}
 	rows.Close()
-	lock := func(kind, text string) Lock {
-		l := Lock{How: how[text]}
+	lock := func(kind string) Lock {
+		l := Lock{Need: kind, How: how[kind]}
 		if at, ok := ms[kind]; ok {
 			l.Open, l.At = true, &at
 		}
 		return l
 	}
 	for _, c := range cs {
-		v.Veteran = v.Veteran || c.source == "v2"
+		v.V1, v.V2 = v.V1 || c.source == "v1", v.V2 || c.source == "v2"
 		mk, dk := opens(c.source)
-		src := Source{ID: c.id, Source: c.source, Game: c.game, Trainer: c.trainer, Mons: lock(mk, c.source+"mons"), Dex: lock(dk, c.source+"dex"),
+		src := Source{ID: c.id, Source: c.source, Game: c.game, Trainer: c.trainer, Badges: c.badges, Minutes: c.minutes, Mons: lock(mk), Dex: lock(dk),
 			Seen: count(c.seen), Caught: count(c.caught), Party: []MonView{}, Boxes: [][]MonView{}}
 		if at, ok := done[c.id]; ok {
 			src.DexAt = &at
@@ -489,7 +569,7 @@ func view(id int64, egg bool, f gen3.Foreign, n Names) MonView {
 // FromSave is an old save as a collection: source v1 (everyone's) or v2 (email's). Eggs are listed
 // with their species only; a Pokémon the conversion refuses is left out.
 func FromSave(source, email string, s gen12.Save) Collection {
-	c := Collection{Source: source, Email: email, Game: s.Game, Trainer: s.Trainer, Seen: s.Seen[:], Caught: s.Caught[:]}
+	c := Collection{Source: source, Email: email, Game: s.Game, Trainer: s.Trainer, Badges: s.Badges, Minutes: s.Minutes, Seen: s.Seen[:], Caught: s.Caught[:]}
 	for _, m := range s.Mons {
 		if m.IsEgg {
 			c.Mons = append(c.Mons, Mon{Box: m.Box, Slot: m.Slot, Egg: true, Foreign: gen3.Foreign{Dex: m.Dex}})

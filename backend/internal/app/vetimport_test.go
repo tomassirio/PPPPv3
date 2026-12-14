@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -81,18 +82,40 @@ func TestReadVeteransV2(t *testing.T) {
 	t.Logf("%d files, %d veterans, %d unreadable", files, len(cs), skipped)
 }
 
-func TestHoennComplete(t *testing.T) {
+func TestHoennCaught(t *testing.T) {
 	var owned [52]byte
 	for _, n := range gen3.HoennDex[:200] {
 		owned[(n-1)/8] |= 1 << ((n - 1) % 8)
 	}
-	if !hoennComplete(owned) {
-		t.Fatal("200 Hoenn species, no Jirachi or Deoxys: complete")
+	if n := hoennCaught(owned); n != 200 {
+		t.Fatalf("200 Hoenn species, no Jirachi or Deoxys: %d", n)
 	}
 	n := gen3.HoennDex[150]
 	owned[(n-1)/8] &^= 1 << ((n - 1) % 8)
-	if hoennComplete(owned) {
-		t.Fatal("199 is not complete")
+	if n := hoennCaught(owned); n != 199 {
+		t.Fatalf("one gone: %d", n)
+	}
+}
+
+// TestSerial: a call while one runs is not lost: it runs once more after (two asks, one rerun).
+func TestSerial(t *testing.T) {
+	var runs atomic.Int32
+	in, out := make(chan bool), make(chan bool)
+	f := serial(func(pib, run int64) {
+		if runs.Add(1) == 1 {
+			in <- true
+			<-out
+		}
+	})
+	done := make(chan bool)
+	go func() { f(1, 1); done <- true }()
+	<-in
+	f(1, 1)
+	f(1, 1)
+	out <- true
+	<-done
+	if n := runs.Load(); n != 2 {
+		t.Fatalf("%d runs, want 2", n)
 	}
 }
 
@@ -119,6 +142,9 @@ func TestVetHook(t *testing.T) {
 	hook(ctx, run, snap)
 	if sent != 0 {
 		t.Fatal("a milestone before the Hall of Fame")
+	}
+	if v, err := x.svc.View(ctx, run, "a@x.io", veterans.Names{}); err != nil || v.Progress == nil || v.Progress.Tower != 21 || v.Progress.HallOfFame {
+		t.Fatalf("progress %+v, %v", v.Progress, err)
 	}
 	now := time.Now()
 	cleared = &now

@@ -24,14 +24,20 @@ import (
 // ImportVeterans is pppp3 import-veterans-v1 and import-veterans-v2: the old saves read into the
 // Veterans' collections, from a tar (gzipped or not) named, or on stdin for "-".
 //
-//	v1: v1's archive (backend-data.tgz), its saves/pokemon-red-patched.sav: AAAA's Red, everyone's.
+//	v1: v1's archive (backend-data.tgz), its saves/pokemon-red-patched.sav: AAAA's Red, v1's players'.
+//	v1 players: "import-veterans-v1 players <file|->", v1's players' emails one per line (v1's Redis
+//	    allowlist hash's keys: everyone it let in, and all of them played); they replace the list.
 //	v2: a tar of v2's /data/saves: {email}/{cartridge}.sav, Gold, Silver or Crystal; history/ and
 //	    other games skipped; a veteran with several takes the newest.
 //
 // Importing again replaces what the same save stored.
 func ImportVeterans(ctx context.Context, cfg config.Config, source string, args []string) error {
+	players := source == "v1" && len(args) == 2 && args[0] == "players"
+	if players {
+		args = args[1:]
+	}
 	if len(args) != 1 {
-		return fmt.Errorf("usage: pppp3 import-veterans-%s <file.tar|.tgz|->", source)
+		return fmt.Errorf("usage: pppp3 import-veterans-%s <file.tar|.tgz|->%s", source, map[bool]string{true: "\n       pppp3 import-veterans-v1 players <emails.txt|->"}[source == "v1"])
 	}
 	in := io.Reader(os.Stdin)
 	if args[0] != "-" {
@@ -49,6 +55,22 @@ func ImportVeterans(ctx context.Context, cfg config.Config, source string, args 
 	defer db.Close()
 	if err := postgres.Migrate(ctx, db, migrations.FS); err != nil {
 		return err
+	}
+	if players {
+		var emails []string
+		sc := bufio.NewScanner(in)
+		for sc.Scan() {
+			emails = append(emails, sc.Text())
+		}
+		if err := sc.Err(); err != nil {
+			return fmt.Errorf("import v1 players: %w", err)
+		}
+		n, err := veterans.New(db).ImportV1Players(ctx, emails)
+		if err != nil {
+			return err
+		}
+		slog.Info("v1 players imported", "lines", len(emails), "players", n) // counts only: no emails
+		return nil
 	}
 	cs, skipped, err := readVeterans(source, in)
 	if err != nil {

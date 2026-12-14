@@ -162,6 +162,8 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("DELETE /api/v1/mentor/mentors/{pib}", h.mentor.Drop) // a Rookie drops a mentor → 204
 	// Veterans: v1's and v2's collections and Pokédexes
 	signedIn("GET /api/v1/veterans", h.veterans.Get)                       // the page: each source, its locks, party and boxes
+	signedIn("GET /api/v1/veterans/me", h.veterans.Who)                    // {"v1", "v2"}: played v1, has a v2 collection (the sidebar's tab)
+	signedIn("GET /api/v1/veterans/ribbon/{file}", h.veterans.Ribbon)      // v1.png, v2.png: the ribbon's badge
 	signedIn("POST /api/v1/veterans/withdraw", h.veterans.Withdraw)        // {"mon": id} → 200 the page; 404 not yours, 409 locked, an egg, taken or no run
 	signedIn("GET /api/v1/nuzlocke", h.nuzlocke.Get)                       // {run, status, unnamed, graves, far, areas, alive}: the current run, else the ended one; 404 never played
 	signedIn("GET /api/v1/trainers/{pib}/graveyard", h.nuzlocke.Graveyard) // the Pib's fainted Never Taxi Pokémon, latest first

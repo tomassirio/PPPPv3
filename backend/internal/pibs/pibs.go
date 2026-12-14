@@ -308,6 +308,23 @@ func (s *Service) V2Scores(ctx context.Context) (map[int64]int, error) {
 	return out, err
 }
 
+// v2Floors, v2Titles and v2Grades are PPPPv2's Trainer Score tiers (v2's TrainerScoring FLOOR, TITLE,
+// GRADE): the lowest score of each, best first.
+var (
+	v2Floors = [8]int{920, 800, 600, 450, 300, 200, 100, 0}
+	v2Titles = [8]string{"Pokémon Master", "Mt. Silver Legend", "Champion", "Elite Four", "Gym Leader", "Ace Trainer", "Bug Catcher", "Youngster"}
+	v2Grades = [8]string{"S+", "S", "A", "B", "C", "D", "E", "F"}
+)
+
+// V2Tier is the title and grade PPPPv2 gave a Trainer Score: the v2 veteran tag's mark of honour.
+func V2Tier(score int) (title, grade string) {
+	t := 0
+	for t < 7 && score < v2Floors[t] {
+		t++
+	}
+	return v2Titles[t], v2Grades[t]
+}
+
 // ImportV2 reads "email,trainer_score" lines (PPPPv2's Trainer Scores) into the Pibs with those
 // emails. A line that is not that (a header, say) or names no Pib is skipped; importing again
 // overwrites.

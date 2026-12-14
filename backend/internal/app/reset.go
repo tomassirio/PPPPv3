@@ -27,9 +27,9 @@ import (
 )
 
 // keepTables survive reset-world: Pibs (admins, handles, mutes, v2 Trainer Scores are columns),
-// access requests, cartridges, the veterans' imported collections and migration bookkeeping. Every other table is game progress and is
+// access requests, cartridges, the veterans' imports (collections, v1's players) and migration bookkeeping. Every other table is game progress and is
 // emptied, tables added later included; runs too, so everyone picks a side and game again.
-var keepTables = []string{"pibs", "access_requests", "cartridges", "vet_collections", "vet_mons", "schema_migrations"}
+var keepTables = []string{"pibs", "access_requests", "cartridges", "vet_collections", "vet_mons", "vet_v1_players", "schema_migrations"}
 
 // wipeDirs are the game's files under PPPP_DATA_DIR (roms/ stays): saves, states, archived runs'
 // files, bloodstain replays.

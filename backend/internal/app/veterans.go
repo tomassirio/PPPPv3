@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/bits"
 	"sync"
 	"time"
 
@@ -28,22 +29,39 @@ type vets struct {
 	trust func(run int64)                            // dex and score take the next report whole: a Pokédex import, not a torn read
 }
 
-// vetHook records a run's milestones at each report, only once it has entered the Hall of Fame
+// vetHook stores a run's progress toward the milestones when it moves (the page's locks show it), and
+// records its milestones at each report, only once it has entered the Hall of Fame
 // (where the Nuzlocke rules end: a game over never takes a reward away): the Hall of Fame itself, a
 // Battle Tower record streak of 21 (either level, any battle mode), the Hoenn Pokédex complete as the
 // game's diploma counts it (pokeemerald HasAllHoennMons: the first 200 Hoenn entries caught). Run
 // after the Nuzlocke hook, which records the clear.
 func vetHook(x vets) func(context.Context, int64, gen3.Snapshot) {
+	var mu sync.Mutex
+	last := map[int64]veterans.Progress{} // ponytail: one entry per run reporting since the brain started
 	return func(ctx context.Context, run int64, snap gen3.Snapshot) {
 		r, err := x.run(ctx, run)
-		if err != nil || !r.Active || r.ClearedAt == nil {
+		if err != nil || !r.Active {
+			return
+		}
+		p := veterans.Progress{Badges: bits.OnesCount8(snap.Badges), HallOfFame: r.ClearedAt != nil,
+			Tower: int(max(snap.Tower[0], snap.Tower[1])), Hoenn: hoennCaught(snap.Owned)}
+		mu.Lock()
+		moved := last[run] != p
+		last[run] = p
+		mu.Unlock()
+		if moved {
+			if err := x.svc.SetProgress(ctx, run, p); err != nil {
+				slog.Error("veterans: progress", "run", run, "err", err)
+			}
+		}
+		if r.ClearedAt == nil {
 			return
 		}
 		kinds := []string{veterans.HallOfFame}
-		if max(snap.Tower[0], snap.Tower[1]) >= 21 {
+		if p.Tower >= 21 {
 			kinds = append(kinds, veterans.Tower21)
 		}
-		if hoennComplete(snap.Owned) {
+		if p.Hoenn == 200 {
 			kinds = append(kinds, veterans.HoennDex)
 		}
 		for _, k := range kinds {
@@ -67,35 +85,46 @@ var reached = map[string]string{
 	veterans.HoennDex: "Hoenn Pokédex complete! AAAA's Pokémon wait on the Veterans page",
 }
 
-func hoennComplete(owned [52]byte) bool {
-	for _, n := range gen3.HoennDex[:200] {
-		if owned[(n-1)/8]>>((n-1)%8)&1 == 0 {
-			return false
-		}
+// hoennCaught counts the diploma's Hoenn Pokédex caught: its first 200 entries.
+func hoennCaught(owned [52]byte) (n int) {
+	for _, d := range gen3.HoennDex[:200] {
+		n += int(owned[(d-1)/8] >> ((d - 1) % 8) & 1)
 	}
-	return true
+	return n
 }
 
 // vetDeliver writes a run's pending veteran rewards into its Pib's console: unlocked Pokédexes first,
 // then withdrawals in the order asked. Not now (a battle, a menu) or not running: the next report
-// tries again; boxes full: marked, tried again at each report. One delivery per Pib at a time; it
-// waits on the worker, so call it in its own goroutine.
-func vetDeliver(x vets) func(pib, run int64) {
+// tries again; boxes full: marked, tried again at each report. One delivery per Pib at a time: a
+// call while one runs makes it go round once more (a withdrawal asked meanwhile is not left for the
+// next report). It waits on the worker, so call it in its own goroutine.
+func vetDeliver(x vets) func(pib, run int64) { return serial(vetDeliverOnce(x)) }
+
+// serial runs once one call per Pib at a time; a call while one runs makes it run once more after.
+func serial(once func(pib, run int64)) func(pib, run int64) {
 	var mu sync.Mutex
-	busy := map[int64]bool{}
+	busy := map[int64]bool{} // a call runs; true: asked again meanwhile
 	return func(pib, run int64) {
 		mu.Lock()
-		if busy[pib] {
+		if _, ok := busy[pib]; ok {
+			busy[pib] = true
 			mu.Unlock()
 			return
 		}
-		busy[pib] = true
-		mu.Unlock()
-		defer func() {
-			mu.Lock()
-			delete(busy, pib)
+		for again := true; again; {
+			busy[pib] = false
 			mu.Unlock()
-		}()
+			once(pib, run)
+			mu.Lock()
+			again = busy[pib]
+		}
+		delete(busy, pib)
+		mu.Unlock()
+	}
+}
+
+func vetDeliverOnce(x vets) func(pib, run int64) {
+	return func(pib, run int64) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		p, err := x.pib(ctx, pib)

@@ -30,6 +30,8 @@ type Save struct {
 	Female    bool     // Crystal only: wPlayerGender bit 0
 	Seen      [32]byte // Pokédex flags, bit n-1 = National Dex n (Red: 1-151)
 	Caught    [32]byte
+	Badges    uint16 // bit n-1 = badge n: Red's 8; Gold/Silver/Crystal Johto's 8, then Kanto's 8
+	Minutes   int    // play time
 	Mons      []Mon
 }
 
@@ -64,6 +66,7 @@ type layout struct {
 	party, box            int // wPartyCount, sBox (the current box)
 	boxes, boxSize        int
 	perBox                int // MONS_PER_BOX
+	badges, hours         int // wObtainedBadges or wJohtoBadges (wKantoBadges next); the play time's hours (minutes 2 on)
 	monSize, partySize    int // BOXMON_STRUCT_LENGTH, PARTYMON_STRUCT_LENGTH
 }
 
@@ -74,6 +77,7 @@ var red = layout{
 	caught: 0x25A3, seen: 0x25B6, dexLen: 19,
 	party: 0x2F2C, box: 0x30C0, boxes: 12, boxSize: 0x462,
 	perBox: 20, monSize: 33, partySize: 44,
+	badges: 0x2602, hours: 0x2CED, // wPlayTimeHours (1 byte), wPlayTimeMaxed, wPlayTimeMinutes
 }
 
 // Gold/Silver: pokegold sGameData (0x2009) to sChecksum.
@@ -83,6 +87,7 @@ var gs = layout{
 	caught: 0x2A4C, seen: 0x2A6C, dexLen: 32,
 	party: 0x288A, box: 0x2D6C, boxes: 14, boxSize: 0x450, // box: curbox and 2 bytes padding
 	perBox: 20, monSize: 32, partySize: 48,
+	badges: 0x23E4, hours: 0x2053, // wGameTimeHours (2 bytes, big-endian), then wGameTimeMinutes
 }
 
 // Crystal: pokecrystal sGameData (0x2009) to sGameDataEnd; then ds $18a and sChecksum.
@@ -92,6 +97,7 @@ var crystal = layout{
 	caught: 0x2A27, seen: 0x2A47, dexLen: 32,
 	party: 0x2865, box: 0x2D10, boxes: 14, boxSize: 0x450,
 	perBox: 20, monSize: 32, partySize: 48,
+	badges: 0x23E5, hours: 0x2052,
 }
 
 const crystalGender = 0x3E3D // sCrystalData: wPlayerGender
@@ -168,6 +174,12 @@ func header(sav []byte, l layout, game string) Save {
 	s := Save{Game: game, Trainer: Text(sav[l.name : l.name+nameLen]), TrainerID: binary.BigEndian.Uint16(sav[l.id:])}
 	copy(s.Caught[:], sav[l.caught:l.caught+l.dexLen])
 	copy(s.Seen[:], sav[l.seen:l.seen+l.dexLen])
+	if game == "red" {
+		s.Badges, s.Minutes = uint16(sav[l.badges]), int(sav[l.hours])*60+int(sav[l.hours+2])
+	} else {
+		s.Badges = binary.LittleEndian.Uint16(sav[l.badges:]) // Johto low, Kanto high
+		s.Minutes = int(binary.BigEndian.Uint16(sav[l.hours:]))*60 + int(sav[l.hours+2])
+	}
 	return s
 }
 

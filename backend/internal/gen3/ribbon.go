@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"image"
+	"image/color"
 )
 
 // The veterans' ribbons (docs/superpowers/specs/2026-12-14-veterans-design.md): the two event
@@ -355,4 +357,26 @@ func ribbonText(s string) []byte {
 		}
 	}
 	return append(out, 0xFF)
+}
+
+// RibbonBadge is the PPPPv1 (v1) or PPPPv2 (v2) Ribbon's big badge as the site shows it, 32x32, in
+// our own colours (the game paints it with its palettes): v1 a red ribbon and I, v2 a blue one and II.
+func RibbonBadge(v2 bool) *image.Paletted {
+	ribbon, shade := color.RGBA{0xE0, 0x48, 0x48, 0xFF}, color.RGBA{0xA8, 0x28, 0x28, 0xFF}
+	face, light := color.RGBA{0x28, 0x28, 0x30, 0xFF}, color.RGBA{0xF8, 0xF8, 0xF0, 0xFF}
+	one, two := light, face // the numeral's strokes: I on v1, II on v2 (see ribbonBadgeSmall)
+	if v2 {
+		ribbon, shade = color.RGBA{0x48, 0x90, 0xF8, 0xFF}, color.RGBA{0x28, 0x58, 0xB8, 0xFF}
+		one, two = face, light
+	}
+	pal := color.Palette{color.Transparent, color.RGBA{0x18, 0x18, 0x18, 0xFF}, color.RGBA{0xF8, 0xD8, 0x70, 0xFF},
+		color.RGBA{0xD8, 0xA0, 0x38, 0xFF}, color.RGBA{0xA8, 0x70, 0x20, 0xFF}, ribbon, shade, one, face, two}
+	at := map[byte]uint8{'.': 0, 'k': 1, 'y': 2, 'o': 3, 'd': 4, 'r': 5, 'R': 6, '1': 7, '#': 8, '2': 9}
+	img := image.NewPaletted(image.Rect(0, 0, 32, 32), pal)
+	for y, row := range ribbonBadgeBig {
+		for x := range len(row) {
+			img.SetColorIndex(x, y, at[row[x]])
+		}
+	}
+	return img
 }

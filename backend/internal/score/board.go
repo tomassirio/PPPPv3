@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
@@ -55,9 +56,18 @@ type Row struct {
 	PlaySeconds int       `json:"playSeconds"`
 	Party       []Mon     `json:"party"`
 	Where       Where     `json:"where"`
-	Veteran     bool      `json:"veteran,omitempty"` // a PPPPv2 veteran: the tag
+	Veteran     *Veteran  `json:"veteran,omitempty"` // a PPPPv1 player or PPPPv2 veteran: the tag
 
 	reached time.Time
+}
+
+// Veteran is the tag of a Pib who played the old games: PPPPv1, PPPPv2 with its Trainer Tier (the
+// title and grade of their v2 Trainer Score, when it was imported).
+type Veteran struct {
+	V1    bool   `json:"v1,omitempty"`
+	V2    bool   `json:"v2,omitempty"`
+	Title string `json:"title,omitempty"`
+	Grade string `json:"grade,omitempty"`
 }
 
 type Recent struct {
@@ -91,16 +101,27 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 	if err != nil {
 		return nil, nil, err
 	}
-	names, vets := map[int64][4]string{}, map[string]bool{}
+	names, v1, v2 := map[int64][4]string{}, map[string]bool{}, map[string]bool{}
 	if s.Veterans != nil {
-		if vets, err = s.Veterans(ctx); err != nil {
+		if v1, v2, err = s.Veterans(ctx); err != nil {
 			return nil, nil, err
 		}
 	}
-	veteran := map[int64]bool{}
+	v2Scores, err := s.pibs.V2Scores(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	veteran := map[int64]*Veteran{}
 	for _, p := range all {
 		names[p.ID] = [4]string{p.Name, p.Handle, p.Picture, p.Sprite}
-		veteran[p.ID] = vets[strings.ToLower(p.Email)]
+		e := strings.ToLower(p.Email)
+		v2score, scored := v2Scores[p.ID]
+		if v := (Veteran{V1: v1[e], V2: v2[e] || scored}); v.V1 || v.V2 {
+			if scored {
+				v.Title, v.Grade = pibs.V2Tier(v2score)
+			}
+			veteran[p.ID] = &v
+		}
 	}
 	turf := map[int64]float64{}
 	if s.TurfOf != nil {

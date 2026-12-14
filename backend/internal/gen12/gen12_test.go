@@ -3,6 +3,7 @@ package gen12
 import (
 	"encoding/binary"
 	"errors"
+	"math/bits"
 	"os"
 	"path/filepath"
 	"strings"
@@ -289,6 +290,9 @@ func TestRealRed(t *testing.T) {
 	if n, sn := count(s.Caught), count(s.Seen); n != 69 || sn != 140 || party != 6 || pc < 45 || pc > 65 {
 		t.Errorf("caught %d seen %d party %d pc %d", n, sn, party, pc)
 	}
+	if s.Badges != 0xFF || s.Minutes < 60 { // AAAA had all 8
+		t.Errorf("badges %b, %d minutes", s.Badges, s.Minutes)
+	}
 	t.Logf("red: party %d, pc %d, convert %d", party, pc, conv)
 }
 
@@ -319,6 +323,10 @@ func TestRealGSC(t *testing.T) {
 			t.Errorf("save %d (%s): %v", i, game, err)
 			continue
 		}
+		if s.Minutes > 1000*60 || bits.OnesCount16(s.Badges) > 16 {
+			t.Errorf("save %d: %d minutes, badges %b", i, s.Minutes, s.Badges)
+		}
+		t.Logf("save %d: %s %d badges, %dh%02d", i, game, bits.OnesCount16(s.Badges), s.Minutes/60, s.Minutes%60)
 		for _, m := range s.Mons {
 			if m.Dex < 1 || m.Dex > 251 || m.Level > 100 {
 				t.Errorf("save %d: bad mon dex %d level %d", i, m.Dex, m.Level)

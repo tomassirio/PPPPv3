@@ -43,22 +43,42 @@ func TestVeterans(t *testing.T) {
 		Mons: []veterans.Mon{{Box: 0, Slot: 0, Foreign: gen3.Foreign{Dex: 152, Name: "CHIKO", Level: 50, Ribbon: gen3.RibbonV2}}, {Box: 0, Slot: 1, Egg: true, Foreign: gen3.Foreign{Dex: 175}}}}); err != nil {
 		t.Fatal(err)
 	}
-	vet, other := run(t, db, "vet@x.io"), run(t, db, "nobody@x.io")
-	if vs, _ := s.Veterans(ctx); !vs["vet@x.io"] || len(vs) != 1 {
-		t.Fatalf("veterans %v", vs)
+	vet, other, stranger := run(t, db, "vet@x.io"), run(t, db, "nobody@x.io"), run(t, db, "stranger@x.io")
+	if n, err := s.ImportV1Players(ctx, []string{" Vet@X.io", "nobody@x.io", "", "not an email", "nobody@x.io"}); n != 2 || err != nil {
+		t.Fatalf("v1 players %d, %v", n, err)
+	}
+	if v1, v2, _ := s.Veterans(ctx); !v2["vet@x.io"] || len(v2) != 1 || !v1["vet@x.io"] || !v1["nobody@x.io"] || len(v1) != 2 {
+		t.Fatalf("veterans %v %v", v1, v2)
+	}
+	if v1, v2, _ := s.Who(ctx, "Nobody@x.io"); !v1 || v2 {
+		t.Fatalf("who: %v %v", v1, v2)
 	}
 
 	v, err := s.View(ctx, vet, "vet@x.io", veterans.Names{Species: make([]string, 251)})
-	if err != nil || !v.Veteran || len(v.Sources) != 2 || v.Sources[0].Source != "v2" || v.Sources[0].Mons.Open {
+	if err != nil || !v.V1 || !v.V2 || v.Progress != nil || len(v.Sources) != 2 || v.Sources[0].Source != "v2" || v.Sources[0].Mons.Open ||
+		v.Sources[0].Mons.Need != veterans.HallOfFame || v.Sources[1].Dex.Need != veterans.Tower21 || v.Sources[1].Mons.Need != veterans.HoennDex {
 		t.Fatalf("view %+v %v", v, err)
+	}
+	if err := s.SetProgress(ctx, vet, veterans.Progress{Badges: 5, Tower: 3, Hoenn: 120}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.View(ctx, vet, "vet@x.io", veterans.Names{}); p.Progress == nil || p.Progress.Badges != 5 || p.Progress.Hoenn != 120 {
+		t.Fatalf("progress %+v", p.Progress)
 	}
 	v1 := v.Sources[1]
 	if v1.Trainer != "AAAA" || v1.Seen != 2 || v1.Caught != 1 || len(v1.Party) != 1 || len(v1.Boxes) != 2 || len(v1.Boxes[1]) != 1 ||
 		v1.Party[0].Ribbon != "PPPPv1 Ribbon" || v1.Party[0].Moves[0] != "Move 84" || v1.Mons.How == "" {
 		t.Fatalf("v1 source %+v", v1)
 	}
-	if o, _ := s.View(ctx, other, "nobody@x.io", veterans.Names{}); o.Veteran || len(o.Sources) != 1 {
-		t.Fatalf("a non-veteran sees v1 only: %+v", o)
+	if o, _ := s.View(ctx, other, "nobody@x.io", veterans.Names{}); !o.V1 || o.V2 || len(o.Sources) != 1 {
+		t.Fatalf("a v1 player sees v1 only: %+v", o)
+	}
+	if o, _ := s.View(ctx, stranger, "stranger@x.io", veterans.Names{}); o.V1 || len(o.Sources) != 0 {
+		t.Fatalf("someone who played neither sees nothing: %+v", o)
+	}
+	s.Reach(ctx, stranger, veterans.HoennDex)
+	if err := s.Withdraw(ctx, stranger, "stranger@x.io", v1.Party[0].ID); !errors.Is(err, veterans.ErrNoMon) {
+		t.Fatalf("v1's Pokémon for one who never played v1: %v", err)
 	}
 
 	chiko, egg := v.Sources[0].Party[0].ID, v.Sources[0].Party[1].ID
@@ -110,7 +130,7 @@ func TestVeterans(t *testing.T) {
 		t.Fatalf("delivered: %+v", v.Sources[0])
 	}
 
-	// v1: the Pokédex at 21 in a row, the Pokémon at the Hoenn Pokédex; copies, for anyone.
+	// v1: the Pokédex at 21 in a row, the Pokémon at the Hoenn Pokédex; copies, for every v1 player.
 	if _, err := s.Reach(ctx, other, veterans.Tower21); err != nil {
 		t.Fatal(err)
 	}
@@ -119,8 +139,8 @@ func TestVeterans(t *testing.T) {
 	}
 	s.Reach(ctx, other, veterans.HoennDex)
 	s.Reach(ctx, vet, veterans.HoennDex)
-	for _, r := range []int64{other, vet} {
-		if err := s.Withdraw(ctx, r, "", v1.Party[0].ID); err != nil {
+	for r, email := range map[int64]string{other: "nobody@x.io", vet: "vet@x.io"} {
+		if err := s.Withdraw(ctx, r, email, v1.Party[0].ID); err != nil {
 			t.Fatalf("run %d takes its copy: %v", r, err)
 		}
 	}

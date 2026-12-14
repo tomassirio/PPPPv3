@@ -265,3 +265,12 @@ func TestAdvice(t *testing.T) {
 		t.Fatalf("unknown pib: %v", err)
 	}
 }
+
+func TestV2Tier(t *testing.T) {
+	for score, want := range map[int]string{1000: "Pokémon Master S+", 920: "Pokémon Master S+", 919: "Mt. Silver Legend S",
+		600: "Champion A", 599: "Elite Four B", 100: "Bug Catcher E", 99: "Youngster F", 0: "Youngster F", -5: "Youngster F"} {
+		if title, grade := pibs.V2Tier(score); title+" "+grade != want {
+			t.Errorf("V2Tier(%d) = %s %s, want %s", score, title, grade, want)
+		}
+	}
+}

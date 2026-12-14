@@ -4,7 +4,8 @@
 //	pppp3 worker    runs consoles for the brain (one pod per node)
 //	pppp3 console   one GBA, spoken to over fd 3 (started by a worker, never by hand)
 //	pppp3 import-v2 F  load PPPPv2 Trainer Scores ("email,trainer_score" lines; F "-" is stdin)
-//	pppp3 import-veterans-v1 F  load v1's archive (backend-data.tgz): AAAA's Red, everyone's reward (F "-" is stdin)
+//	pppp3 import-veterans-v1 F  load v1's archive (backend-data.tgz): AAAA's Red, v1's players' reward (F "-" is stdin)
+//	pppp3 import-veterans-v1 players F  load v1's players: emails, one per line (v1 Redis: HKEYS allowlist)
 //	pppp3 import-veterans-v2 F  load a tar of v2's saves ({email}/{cartridge}.sav): the v2 veterans
 //	pppp3 reset-world --yes  wipe every Pib's game before launch (only while the launch gate is closed)
 //	pppp3 version   print the version

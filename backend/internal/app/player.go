@@ -70,7 +70,9 @@ func playerReaders() []events.Reader {
 		{Name: "pibs", Topics: []string{evGame, evPlayer, evAdmin}, Apply: apply(pibs.Apply), Reset: pibs.Reset, Skip: only(evGame, "cleared", "game_over")},
 		{Name: "runs", Topics: []string{evGame, evPlayer}, Apply: apply(runs.Apply), Reset: runs.Reset, Skip: only(evGame, "cleared", "game_over")},
 		{Name: "report", Topics: []string{evWorld, evPlayer, evDelivery, evAdmin}, Apply: apply(report.Apply), Reset: report.Reset,
-			Skip: func(t string, e events.Event) bool { return only(evWorld, "season_reset")(t, e) || only(evAdmin, "mystery_gift")(t, e) }},
+			Skip: func(t string, e events.Event) bool {
+				return only(evWorld, "season_reset")(t, e) || only(evAdmin, "mystery_gift")(t, e)
+			}},
 		{Name: "mentor", Topics: []string{evPlayer, evDelivery}, Apply: apply(mentor.Apply), Reset: mentor.Reset},
 	}
 }

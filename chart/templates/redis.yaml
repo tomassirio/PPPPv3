@@ -20,6 +20,9 @@ spec:
           # append-only file, fsynced every second. Full, Redis refuses writes rather than evict events.
           args: [--save, "", --appendonly, "yes", --appendfsync, everysec, --dir, /data,
                  --maxmemory, {{ .Values.redis.maxmemory | quote }}, --maxmemory-policy, noeviction]
+          # The image's redis user. As root its entrypoint chowns /data first, which the NAS refuses
+          # (it maps every uid to its own: the folder is 777, owned by 1000) and the container exits.
+          securityContext: { runAsUser: 999, runAsGroup: 999, runAsNonRoot: true }
           ports: [{ containerPort: 6379, name: redis }]
           volumeMounts:
             - name: data

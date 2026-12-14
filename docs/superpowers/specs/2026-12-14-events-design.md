@@ -199,7 +199,9 @@ rows.
 - Redis gets a volume. The StatefulSet's pod is replaced: everything in Redis now is lost once
   (sessions: everyone signs in again; presence, stains, footprints, chat rate limits). From then on
   Redis keeps its data across restarts. Locally (`values-local.yaml`, no claim) it is an `emptyDir`.
-  The NAS folder `redis/` on the data claim must be writable by Redis (uid 999 in `redis:7-alpine`).
+  The NAS folder `redis/` on the data claim must be writable by Redis: it runs as uid 999 (`redis:7-alpine`'s
+  user), never root, whose entrypoint would chown `/data` and exit on the NAS (tested 2026-12-14: the
+  share maps every uid to 1000 and kubelet creates `redis/` 777, so 999 writes it).
 - Migration `0034_events` (after veterans' 0032-0033) creates `event_offsets`, `turf_handicaps` and the genesis copies of the
   `ev:game` projections at the brain's first start. No seeding step: the genesis copy is the baseline.
   It must run with no `ev:game` events yet, which holds on a first deploy (the streams are new).

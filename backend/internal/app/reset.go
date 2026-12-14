@@ -32,8 +32,8 @@ import (
 var keepTables = []string{"pibs", "access_requests", "cartridges", "vet_collections", "vet_mons", "vet_v1_players", "schema_migrations"}
 
 // wipeDirs are the game's files under PPPP_DATA_DIR (roms/ stays): saves, states, archived runs'
-// files, bloodstain replays.
-var wipeDirs = []string{"saves", "states", "archive", "replays"}
+// files, bloodstain replays, archived events.
+var wipeDirs = []string{"saves", "states", "archive", "replays", "events"}
 
 // keepKeys are the Redis key prefixes that stay: sessions. Every other key is game state.
 var keepKeys = []string{"sess:", "pibsess:"}

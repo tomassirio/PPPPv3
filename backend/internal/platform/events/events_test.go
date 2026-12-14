@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/testkit"
@@ -173,5 +177,149 @@ func TestRestore(t *testing.T) {
 	var id int64
 	if err := db.QueryRow(ctx, "INSERT INTO things (kind) VALUES ('next') RETURNING id").Scan(&id); err != nil || id != 3 {
 		t.Fatalf("next id %d %v", id, err)
+	}
+}
+
+// Archive moves whole past days to files and trims them from Redis, never a day a reader is still
+// in; a replay and a reader starting from nothing read the files, then Redis, in the same order as
+// before.
+func TestArchive(t *testing.T) {
+	ctx := context.Background()
+	db, rdb := testkit.Postgres(t), testkit.Redis(t)
+	if _, err := db.Exec(ctx, seen); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	d0 := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	add := func(topic string, at time.Time, kind string) {
+		t.Helper()
+		if err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: topic, ID: fmt.Sprintf("%d-0", at.UnixMilli()), Values: []any{
+			"at", at.Format(time.RFC3339Nano), "kind", kind, "pib", 1, "run", 2, "data", `{"k":"<` + kind + `>"}`}}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for d := range 3 { // three days; the same millisecond in both topics once a day (ev:a first)
+		at := d0.AddDate(0, 0, d)
+		add("ev:a", at.Add(time.Hour), fmt.Sprintf("a%d", d))
+		add("ev:b", at.Add(time.Hour), fmt.Sprintf("b%d", d))
+		add("ev:b", at.Add(23*time.Hour+59*time.Minute), fmt.Sprintf("late%d", d))
+	}
+	r := events.Reader{Name: "test", Topics: []string{"ev:a", "ev:b"}, Archive: dir,
+		Apply: func(ctx context.Context, tx pgx.Tx, topic string, e events.Event) error {
+			_, err := tx.Exec(ctx, "INSERT INTO seen (topic, kind, at, pib, run, data) VALUES ($1, $2, $3, $4, $5, $6)", topic, e.Kind, e.At, e.Pib, e.Run, e.Data)
+			return err
+		},
+		Reset: func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "TRUNCATE seen RESTART IDENTITY")
+			return err
+		}}
+	dump := func() string {
+		t.Helper()
+		var s string
+		if err := db.QueryRow(ctx, "SELECT json_agg(to_jsonb(x) ORDER BY n)::text FROM seen x").Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	archive := func(topic string) int {
+		t.Helper()
+		n, err := events.Archive(ctx, db, rdb, dir, topic, d0.AddDate(0, 0, 2).Add(time.Hour)) // days 0 and 1 are done
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := r.Step(ctx, db, rdb); err != nil {
+		t.Fatal(err)
+	}
+	live := dump()
+
+	// A reader that has not applied them yet holds the days back.
+	if _, err := db.Exec(ctx, "INSERT INTO event_offsets (reader, topic, id) VALUES ('slow', 'ev:b', $1)", fmt.Sprintf("%d-0", d0.Add(time.Hour).UnixMilli())); err != nil {
+		t.Fatal(err)
+	}
+	if n := archive("ev:b"); n != 0 {
+		t.Fatalf("archived %d events a reader is still on", n)
+	}
+	if _, err := db.Exec(ctx, "DELETE FROM event_offsets WHERE reader = 'slow'"); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := archive("ev:a"), archive("ev:b"); a != 2 || b != 4 {
+		t.Fatalf("archived %d and %d events, want 2 and 4", a, b)
+	}
+	if n := archive("ev:b"); n != 0 {
+		t.Fatalf("archived %d again", n)
+	}
+	if a, b := rdb.XLen(ctx, "ev:a").Val(), rdb.XLen(ctx, "ev:b").Val(); a != 1 || b != 2 {
+		t.Fatalf("Redis keeps %d and %d events, want 1 and 2", a, b)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "ev-b", "*"))
+	if len(files) != 2 || filepath.Base(files[0]) != "2026-11-01.jsonl.gz" {
+		t.Fatalf("files %v", files)
+	}
+
+	// A replay reads the files, then Redis: the same rows.
+	if err := r.Replay(ctx, db, rdb, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := dump(); got != live {
+		t.Fatalf("replay from the archive:\n%s\nwant\n%s", got, live)
+	}
+	// So does a reader that starts from nothing, live.
+	var order []string
+	fresh := events.Reader{Name: "fresh", Topics: r.Topics, Archive: dir,
+		Apply: func(_ context.Context, _ pgx.Tx, _ string, e events.Event) error {
+			order = append(order, e.Kind)
+			return nil
+		}}
+	for {
+		n, err := fresh.Step(ctx, db, rdb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
+	}
+	want := []string{"a0", "b0", "late0", "a1", "b1", "late1", "a2", "b2", "late2"}
+	if !slices.Equal(order, want) {
+		t.Fatalf("fresh reader %v, want %v", order, want)
+	}
+}
+
+// The collector: Redis's memory, each topic's length, and a reader's lag behind its topic's head.
+func TestCollector(t *testing.T) {
+	ctx := context.Background()
+	db, rdb := testkit.Postgres(t), testkit.Redis(t)
+	for _, id := range []string{"1000-0", "61000-0"} {
+		if err := rdb.XAdd(ctx, &redis.XAddArgs{Stream: "ev:a", ID: id, Values: []any{"at", "2026-12-14T00:00:00Z", "kind", "k"}}).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(ctx, "INSERT INTO event_offsets (reader, topic, id) VALUES ('slow', 'ev:a', '1000-0'), ('done', 'ev:a', '61000-0')"); err != nil {
+		t.Fatal(err)
+	}
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(events.Collector(db, rdb))
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	for _, mf := range mfs {
+		for _, m := range mf.GetMetric() {
+			k := mf.GetName()
+			for _, l := range m.GetLabel() {
+				k += " " + l.GetValue()
+			}
+			got[k] = m.GetGauge().GetValue()
+		}
+	}
+	if got["pppp_events_stream_length ev:a"] != 2 || got["pppp_events_reader_lag_seconds slow ev:a"] != 60 ||
+		got["pppp_events_reader_lag_seconds done ev:a"] != 0 || got["pppp_redis_memory_used_bytes"] <= 0 {
+		t.Fatalf("metrics %v", got)
+	}
+	if _, ok := got["pppp_redis_memory_max_bytes"]; !ok {
+		t.Fatalf("no maxmemory: %v", got)
 	}
 }

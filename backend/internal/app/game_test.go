@@ -387,6 +387,33 @@ func TestReplayIsDeterministic(t *testing.T) {
 			t.Fatalf("%s after the replay: %d %v", r.Name, n, err)
 		}
 	}
+
+	// Archived (every event: their ids are today's) and trimmed from Redis: a replay from the files
+	// is the same again, and the live readers still have nothing to do.
+	dir := t.TempDir()
+	for _, topic := range []string{evGame, evWorld} {
+		if _, err := events.Archive(ctx, db, rdb, dir, topic, time.Now().Add(48*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if n := rdb.XLen(ctx, topic).Val(); n != 0 {
+			t.Fatalf("%s keeps %d events in Redis after the archive", topic, n)
+		}
+	}
+	for _, r := range w.readers() {
+		r.Archive = dir
+		if err := r.Replay(ctx, db, rdb, true); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := r.Step(ctx, db, rdb); err != nil || n != 0 {
+			t.Fatalf("%s after the archive: %d %v", r.Name, n, err)
+		}
+	}
+	archived := w.dump(t)
+	for _, tb := range w.tables {
+		if live[tb] != archived[tb] {
+			t.Errorf("%s differs after a replay from the archive:\nlive     %s\nreplayed %s", tb, live[tb], archived[tb])
+		}
+	}
 }
 
 // worldKinds is ev:world's events' kinds, oldest first.

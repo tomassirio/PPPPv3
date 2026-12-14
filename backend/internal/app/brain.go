@@ -36,6 +36,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/nuzlocke"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/live"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
 	"github.com/tomassirio/PPPPv3/backend/internal/report"
@@ -108,6 +109,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	turfSvc.OnFlip = flipAlerts(runsSvc, alertsSvc) // "Aqua took Route 104" to the side that held it
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
+	prometheus.MustRegister(events.Collector(db, rdb))
 	turfSvc.OnLooks = consoles.SetLooks // zone looks: turf weather in the games, the tint on /play
 	if err := turfSvc.Looks(ctx); err != nil {
 		return fmt.Errorf("turf: %w", err)
@@ -289,8 +291,14 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			}
 			consoles.EndSpies()
 		}}
-	for _, r := range projections(rdb, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, runsSvc.ByID, fx) {
-		go r.Run(ctx, db, rdb)
+	// The readers' own Redis client: each parks a connection in a blocking XREAD, so they get one
+	// each (and their walk-backs, in the same goroutine) apart from the pool sessions, rate limits
+	// and presence use.
+	evr := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr, PoolSize: len(replayTables) + 4})
+	defer evr.Close()
+	for _, r := range projections(evr, feedSvc, turfSvc, scoreSvc, dexSvc, vetSvc, runsSvc.ByID, fx) {
+		r.Archive = eventsDir(cfg.DataDir)
+		go r.Run(ctx, db, evr)
 	}
 	go clock.loop(ctx)
 	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),

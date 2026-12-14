@@ -65,6 +65,8 @@ type Config struct {
 	DarkEvery     time.Duration // PPPP_DARK_EVERY, how often a Pib may go dark (24h)
 
 	WhatNowStuck time.Duration // PPPP_WHATNOW_STUCK: play time on one step before What now? opens for a Rookie (1h)
+
+	EventsKeep time.Duration // PPPP_EVENTS_KEEP: events younger than this stay in Redis; `pppp3 archive` moves whole older days to files (360h)
 }
 
 func FromEnv() (Config, error) {
@@ -140,6 +142,7 @@ func FromEnv() (Config, error) {
 	c.DarkFor = pos("PPPP_DARK_FOR", time.Hour)
 	c.DarkEvery = pos("PPPP_DARK_EVERY", 24*time.Hour)
 	c.WhatNowStuck = pos("PPPP_WHATNOW_STUCK", time.Hour)
+	c.EventsKeep = pos("PPPP_EVENTS_KEEP", 360*time.Hour)
 	if at := os.Getenv("PPPP_LAUNCH_AT"); at != "" {
 		loc, err := time.LoadLocation(c.TurfTZ)
 		if err == nil {

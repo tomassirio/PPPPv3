@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/mentor"
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
 	"github.com/tomassirio/PPPPv3/backend/internal/report"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
@@ -35,6 +37,39 @@ var replayTables = map[string][]string{
 	"dex":      {"dex_owners"},
 	"veterans": {"vet_progress", "vet_milestones"},
 	"watch":    {"spy_targets"},
+}
+
+// eventsDir is where the archive keeps events trimmed from Redis (events.Archive).
+func eventsDir(dataDir string) string { return filepath.Join(dataDir, "events") }
+
+// ArchiveEvents is pppp3 archive: every topic's whole UTC days older than PPPP_EVENTS_KEEP move from
+// Redis to <data>/events (events.Archive). Safe with the brain running; a CronJob runs it daily.
+func ArchiveEvents(ctx context.Context, cfg config.Config, out io.Writer) error {
+	db, err := postgres.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
+	defer rdb.Close()
+	var topics []string
+	iter := rdb.ScanType(ctx, 0, "ev:*", 100, "stream").Iterator()
+	for iter.Next(ctx) {
+		topics = append(topics, iter.Val())
+	}
+	if err := iter.Err(); err != nil {
+		return fmt.Errorf("archive: %w", err)
+	}
+	slices.Sort(topics)
+	before := time.Now().Add(-cfg.EventsKeep)
+	for _, t := range topics {
+		n, err := events.Archive(ctx, db, rdb, eventsDir(cfg.DataDir), t, before)
+		fmt.Fprintf(out, "%s: %d events archived\n", t, n)
+		if err != nil {
+			return fmt.Errorf("archive: %w", err)
+		}
+	}
+	return nil
 }
 
 // Replay is pppp3 replay READER… [--dry-run]: each reader's tables wiped back to genesis and rebuilt
@@ -103,6 +138,7 @@ func Replay(ctx context.Context, cfg config.Config, args []string, out io.Writer
 		if !slices.Contains(names, r.Name) {
 			continue
 		}
+		r.Archive = eventsDir(cfg.DataDir)
 		tables := replayTables[r.Name]
 		before := map[string]int64{}
 		for _, tb := range tables {

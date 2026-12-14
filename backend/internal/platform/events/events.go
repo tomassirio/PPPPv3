@@ -23,12 +23,12 @@ import (
 
 // Event is one fact on a topic. At is its own time: handlers take time from it, never the clock.
 type Event struct {
-	ID   string // the stream id ("1734180000000-0"), set when read
-	At   time.Time
-	Kind string
-	Pib  int64 // 0: none
-	Run  int64 // 0: none
-	Data json.RawMessage
+	ID   string          `json:"id"` // the stream id ("1734180000000-0"), set when read
+	At   time.Time       `json:"at"`
+	Kind string          `json:"kind"`
+	Pib  int64           `json:"pib"` // 0: none
+	Run  int64           `json:"run"` // 0: none
+	Data json.RawMessage `json:"data"`
 }
 
 // Append adds e to topic and returns its id.
@@ -112,6 +112,8 @@ type Reader struct {
 	// After, if set, runs once an event's transaction has committed, live only (Step, never
 	// Replay): side effects that must not happen twice or on a replay (bells, chat lines).
 	After func(ctx context.Context, topic string, e Event)
+	// Archive, if set, is the archive's folder (Archive): events trimmed from Redis are read there.
+	Archive string
 }
 
 const (
@@ -126,20 +128,29 @@ type item struct {
 }
 
 // next is the reader's next events after offs, merged across topics in id order: a batch from
-// each, cut at the smallest last id among the topics that filled theirs (past it, such a topic may
-// hold events not fetched yet).
+// each (Redis's, or the rest of a day from the archive), cut at the smallest last id among the
+// topics that may hold more (past it, such a topic may hold events not fetched yet).
 func (r Reader) next(ctx context.Context, rdb *redis.Client, offs map[string]string) ([]item, error) {
 	var all []item
 	cut := ""
 	for _, t := range r.Topics {
-		es, err := Range(ctx, rdb, t, offs[t], batch)
+		var es []Event
+		var err error
+		if r.Archive != "" {
+			es, err = archived(ctx, rdb, r.Archive, t, offs[t])
+		}
+		more := len(es) > 0 // a day from the archive: Redis follows
+		if err == nil && !more {
+			es, err = Range(ctx, rdb, t, offs[t], batch)
+			more = len(es) == batch
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: read %s: %w", r.Name, t, err)
 		}
 		for _, e := range es {
 			all = append(all, item{t, e})
 		}
-		if len(es) == batch && (cut == "" || Less(es[len(es)-1].ID, cut)) {
+		if more && (cut == "" || Less(es[len(es)-1].ID, cut)) {
 			cut = es[len(es)-1].ID
 		}
 	}

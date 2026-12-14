@@ -10,9 +10,9 @@ Fame or Battle Tower streak: that chaos is wanted.
 - **v2 veteran:** has a v2 save (Gold, Silver or Crystal) on the `ppppv2` data volume (`/data/saves/{email}/*.sav`,
   24 players: 20 Crystal, 2 Gold, 2 Silver), matched to a v3 Pib by email, as the v2 score import already does.
   Whether they beat v2's Elite Four does not matter.
-- **v1 player:** pressed buttons in v1's shared Pokémon Red (the player list comes from v1's archived Redis,
-  `PPPP/data/v1-archive-20261123/redis-data.tgz`). v1 had one shared game: its trainer AAAA (8 badges, 69 caught,
-  140 seen, a party of 6 and about 55 in the PC) is everyone's.
+- **v1 rewards are for everyone** in v3, veteran or not. v1 had one shared Pokémon Red
+  (`PPPP/data/v1-archive-20261123/backend-data.tgz`): its trainer AAAA (8 badges, 69 caught, 140 seen, a party of
+  6 and about 55 in the PC) is everyone's.
 
 ## The rewards
 
@@ -20,11 +20,11 @@ Fame or Battle Tower streak: that chaos is wanted.
 |---|---|---|
 | Right away | v2 veterans | A **v2 veteran** tag on the profile and the scoreboard row |
 | First Hall of Fame in v3 | v2 veterans | Their whole v2 collection (party and every PC box), to withdraw on the site; each arrives with the **PPPPv2 Ribbon**. Their v2 Pokédex, seen and caught, written into the game |
-| 21 Battle Tower wins in a row (either class) | v1 players | v1's Pokédex (AAAA's), seen and caught, written into the game |
-| Hoenn Pokédex complete (the game's diploma: 200 Hoenn species caught, Jirachi and Deoxys not needed) | v1 players | AAAA's Pokémon, any they want, each with the **PPPPv1 Ribbon** |
+| 21 Battle Tower wins in a row (either class) | Everyone | v1's Pokédex (AAAA's), seen and caught, written into the game |
+| Hoenn Pokédex complete (the game's diploma: 200 Hoenn species caught, Jirachi and Deoxys not needed) | Everyone | AAAA's Pokémon, any they want, each with the **PPPPv1 Ribbon** |
 
 No level cap, no limit on how many: a player withdraws whatever they want, whenever their PC has room. A v1
-Pokémon is a copy: every v1 player who completes the Hoenn Pokédex may take the same AAAA Pokémon.
+Pokémon is a copy: every player who completes the Hoenn Pokédex may take the same AAAA Pokémon.
 
 Imported Pokédex entries count in scoring like any others (Trainer Score's Pokédex part, the Group Pokédex, Dex
 owners, achievements). The game's own Pokédex rewards (e.g. the diploma) may trigger from them; accepted.
@@ -53,7 +53,7 @@ v1: "AAAA's Red").
   - DVs to IVs (each 0-15 doubled, +1 when odd keeps parity); stat experience to EVs, scaled into Gen 3's 510 cap;
   - a personality chosen so shininess, gender and Unown's letter match what the old games derived from the DVs;
     nature and ability follow from it;
-  - held item mapped to its Gen 3 counterpart, else none; Mail stays behind;
+  - held item mapped to its Gen 3 counterpart, else none; a Pokémon holding Mail comes without the letter;
   - OT name and ID from the old save; met location "fateful encounter", met level = level, the old game as origin
     (Gen 3 has no Gen 1/2 origin: the closest allowed value, documented in the code).
 - **Ribbons:** the ROM patch at boot (beside the sprite and Nuzlocke patches) renames two event ribbons that no v3

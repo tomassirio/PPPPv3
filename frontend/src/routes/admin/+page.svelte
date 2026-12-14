@@ -1,17 +1,22 @@
 <script lang="ts">
+	import '#lib/admin/admin.css';
 	import * as brain from '#lib/api.ts';
-	import type { AccessRequest, Cartridge, Console, HistoryEvent, Person, Report as ReportData, Snapshot } from '#lib/api.ts';
+	import type { AccessRequest, Cartridge, Console, Person, Report as ReportData, SideBalance, Side, WorkerInfo } from '#lib/api.ts';
 	import { ask } from '#lib/confirm.ts';
 	import { gameName } from '#lib/names.ts';
 	import { scenarios, type Scenario } from '#lib/reportScenarios.ts';
 	import Report from '#lib/Report.svelte';
+	import WatchScreen from '#lib/WatchScreen.svelte';
+	import PibHistory from '#lib/admin/PibHistory.svelte';
+	import ConsoleCard from '#lib/admin/ConsoleCard.svelte';
+	import MysteryGift from '#lib/admin/MysteryGift.svelte';
 
-	type Tab = 'broadcasts' | 'players' | 'history' | 'consoles' | 'cartridges';
+	type Tab = 'desk' | 'broadcasts' | 'players' | 'history' | 'consoles' | 'cartridges';
 	type ScenarioFilter = 'all' | Scenario['group'];
 	type PlayerFilter = 'all' | 'online' | 'magma' | 'aqua' | 'muted';
 	type ConsoleFilter = 'all' | 'running' | 'crashed';
 
-	let tab = $state<Tab>('broadcasts');
+	let tab = $state<Tab>('desk');
 	let scenarioFilter = $state<ScenarioFilter>('all');
 	let playerFilter = $state<PlayerFilter>('all');
 	let playerQuery = $state('');
@@ -21,7 +26,11 @@
 	let carts = $state<Cartridge[]>([]);
 	let consoles = $state<Console[]>([]);
 	let people = $state<Person[]>([]);
-	let snaps = $state<Record<number, Snapshot[]>>({}); // by Pib, once its disclosure opened
+	let workerList = $state<WorkerInfo[]>([]);
+	let sides = $state<Record<Side, SideBalance> | null>(null);
+	let names = $state<string[]>([]); // species names, National order (the Mystery Gift's Pokémon)
+	let watchAll = $state(false);
+	let gifting = $state(false);
 
 	let error = $state('');
 	let note = $state('');
@@ -38,13 +47,16 @@
 	const loadCarts = () => brain.cartridges().then((c) => (carts = c), fail);
 	const loadConsoles = () => brain.consoles().then((c) => (consoles = c), fail);
 	const loadPeople = () => brain.people().then((p) => (people = p), fail);
+	const loadWorkers = () => brain.workers().then((w) => (workerList = w), fail);
+	const loadBalance = () => brain.balance().then((b) => (sides = b), fail);
 
 	async function refreshAll() {
 		error = '';
-		await Promise.all([loadRequests(), loadCarts(), loadConsoles(), loadPeople()]);
+		await Promise.all([loadRequests(), loadCarts(), loadConsoles(), loadPeople(), loadWorkers(), loadBalance()]);
 	}
 
 	refreshAll();
+	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 
 	const filteredScenarios = $derived(
 		scenarioFilter === 'all' ? scenarios : scenarios.filter((s) => s.group === scenarioFilter)
@@ -69,6 +81,9 @@
 	});
 
 	const onlineCount = $derived(people.filter((p) => p.online).length);
+	const awake = $derived(consoles.filter((c) => c.state === 'running').length);
+	const playing = $derived(consoles.filter((c) => c.viewers > 0)); // someone at the keys: watchable
+	const pct = (v: number) => `${Math.round(v * 100)}%`;
 	const crashedCount = $derived(consoles.filter((c) => c.crashes > 0).length);
 	const mutedCount = $derived(people.filter((p) => Boolean(p.mutedUntil)).length);
 
@@ -123,37 +138,16 @@
 		}
 	}
 
-	async function restart(c: Console) {
+	async function clearSystem() {
+		if (!(await ask({ title: 'Clear system messages?', body: 'Every line the server posted in chat (unlocks, firsts, spy targets) goes, for everyone.', ok: 'Clear', danger: true }))) return;
 		error = '';
 		try {
-			await brain.restartConsole(c.pibId);
-			await loadConsoles();
-			note = `Restarted console for ${c.name || 'Pib ' + c.pibId}.`;
+			const r = await brain.clearSystemLines();
+			note = `Cleared ${r.cleared} system message${r.cleared === 1 ? '' : 's'}.`;
 		} catch (e) {
 			fail(e);
 		}
 	}
-
-	function openSnaps(pib: number, e: Event & { currentTarget: HTMLDetailsElement }) {
-		if (e.currentTarget.open) brain.snapshots(pib).then((s) => (snaps[pib] = s), fail);
-	}
-
-	async function restore(c: Console, s: Snapshot) {
-		const who = c.name || 'Pib ' + c.pibId;
-		const when = new Date(s.time).toLocaleString();
-		if (!(await ask({ title: `Restore ${who}?`, body: `Back to ${when}. Their console restarts; the state it is in now stays listed.`, ok: 'Restore', danger: true }))) return;
-		error = '';
-		try {
-			await brain.restoreSnapshot(c.pibId, s.stamp);
-			snaps[c.pibId] = await brain.snapshots(c.pibId);
-			await loadConsoles();
-			note = `Restored ${c.name || 'Pib ' + c.pibId} to ${new Date(s.time).toLocaleString()}.`;
-		} catch (e) {
-			fail(e);
-		}
-	}
-
-	const upSince = (c: Console) => (c.state === 'starting' ? 'Starting…' : new Date(c.since).toLocaleString());
 
 	async function decide(email: string, verdict: 'approve' | 'deny') {
 		error = '';
@@ -166,52 +160,12 @@
 		}
 	}
 
-	// History ("help one player"): a Pib's events across every topic, and their rows as of a time.
+	// History ("help one player"): the shared component, for the Pib picked here.
 	let historyPib = $state<number | null>(null);
-	let historyTopic = $state('');
-	let historyKind = $state('');
-	let historyFrom = $state('');
-	let historyTo = $state('');
-	let historyAt = $state('');
-	let history = $state<HistoryEvent[] | null>(null);
-	let topics = $state<string[]>([]);
-	let stateAt = $state<{ at: string; tables: Record<string, Record<string, unknown>[]> } | null>(null);
-	const iso = (local: string) => (local ? new Date(local).toISOString() : undefined); // a datetime-local, in the admin's zone
-	const historyKinds = $derived([...new Set((history ?? []).map((e) => e.kind))].sort());
-
-	async function loadHistory() {
-		if (historyPib == null) return;
-		busy = true;
-		error = '';
-		try {
-			const r = await brain.pibEvents(historyPib, { topic: historyTopic, kind: historyKind, from: iso(historyFrom), to: iso(historyTo) });
-			history = r.events.reverse(); // newest first
-			topics = r.topics;
-		} catch (e) {
-			fail(e);
-		} finally {
-			busy = false;
-		}
-	}
-
-	async function loadState(e?: HistoryEvent) {
-		if (historyPib == null) return;
-		busy = true;
-		error = '';
-		try {
-			stateAt = e ? await brain.pibState(historyPib, e.at, e.id) : await brain.pibState(historyPib, iso(historyAt));
-		} catch (e) {
-			fail(e);
-		} finally {
-			busy = false;
-		}
-	}
 
 	function openHistory(p: Person) {
 		historyPib = p.pib;
-		history = stateAt = null;
 		tab = 'history';
-		loadHistory();
 	}
 
 	async function upload(e: Event & { currentTarget: HTMLInputElement }) {
@@ -235,10 +189,14 @@
 <main class="admin">
 	<header class="top">
 		<div>
+			<p class="sub counts">{onlineCount} online · {awake} Game Boy{awake === 1 ? '' : 's'} awake · {workerList.length} worker{workerList.length === 1 ? '' : 's'}</p>
 			<h1>Admin Control Center</h1>
-			<p class="sub">Seasons, Cinder &amp; Reef broadcasts, player access, consoles &amp; cartridges.</p>
 		</div>
-		<button type="button" class="ghost-btn" onclick={refreshAll}>Refresh all</button>
+		<div class="row-actions">
+			<button type="button" onclick={() => ((tab = 'desk'), (watchAll = !watchAll))} aria-pressed={watchAll}>Watch everyone</button>
+			<button type="button" class="btn-primary" onclick={() => ((tab = 'desk'), (gifting = !gifting))} aria-pressed={gifting}>Mystery Gift</button>
+			<button type="button" class="ghost-btn" onclick={refreshAll}>Refresh all</button>
+		</div>
 	</header>
 
 	{#if error}
@@ -278,6 +236,7 @@
 	</section>
 
 	<div class="tabs" role="tablist" aria-label="Admin sections">
+		<button type="button" role="tab" class="tab" class:active={tab === 'desk'} aria-selected={tab === 'desk'} onclick={() => (tab = 'desk')}>Desk</button>
 		<button
 			type="button"
 			role="tab"
@@ -333,7 +292,94 @@
 		</button>
 	</div>
 
-	{#if tab === 'broadcasts'}
+	{#if tab === 'desk'}
+		{#if gifting}
+			<section class="panel-card">
+				<div class="card-head">
+					<div>
+						<h2>Mystery Gift</h2>
+						<p class="hint">An item or a Pokémon into their PC. It lands with their next report, as a claimed reward does.</p>
+					</div>
+				</div>
+				<MysteryGift {people} {names} onnote={(m) => (note = m)} onerror={fail} />
+			</section>
+		{/if}
+		{#if watchAll}
+			<section class="panel-card">
+				<div class="card-head">
+					<div>
+						<h2>Everyone playing</h2>
+						<p class="hint">Read only: what each Pib at the keys sees. Watching never keeps a Game Boy awake.</p>
+					</div>
+					<span class="count-pill">{playing.length} playing</span>
+				</div>
+				{#if playing.length === 0}
+					<p class="empty">Nobody is playing right now.</p>
+				{:else}
+					<div class="wall">
+						{#each playing as c (c.pibId)}
+							<a class="wall-tile" href="/admin/pibs/{c.pibId}">
+								<WatchScreen pib={c.pibId} online lastSeen={null} now={0} />
+								<span>{c.name || `Pib ${c.pibId}`}</span>
+							</a>
+						{/each}
+					</div>
+				{/if}
+			</section>
+		{/if}
+		<div class="desk">
+			<section class="panel-card">
+				<div class="card-head"><h2>Team balance</h2></div>
+				{#if sides}
+					{@const m = sides.magma}
+					{@const a = sides.aqua}
+					<div class="bar" role="img" aria-label="Map share: Magma {pct(m.share)}, Aqua {pct(a.share)}">
+						<span class="magma" style:width={pct(m.share)}></span><span class="aqua" style:width={pct(a.share)}></span>
+					</div>
+					<div class="balance">
+						{#each [['magma', m], ['aqua', a]] as const as [side, b] (side)}
+							<div class="side-col" data-side={side}>
+								<strong>{side === 'magma' ? 'Magma' : 'Aqua'}</strong>
+								<span>{b.pibs} Pib{b.pibs === 1 ? '' : 's'} · {b.online} online · {b.playing} playing</span>
+								<span>{pct(b.share)} of the map · {b.held} zone{b.held === 1 ? '' : 's'}</span>
+								<span>Strength {Math.round(b.strength)} · handicap ×{b.handicap.toFixed(2)}</span>
+								<span class="status-tag" class:ok={b.open} class:danger={!b.open}>{b.open ? 'Open to new Pibs' : 'Closed to new Pibs'}</span>
+							</div>
+						{/each}
+					</div>
+					<p class="hint">A side 15% stronger than the other closes to new Pibs. The handicap is the one in force since the last tick.</p>
+				{:else}
+					<p class="empty">Loading…</p>
+				{/if}
+			</section>
+			<section class="panel-card">
+				<div class="card-head"><h2>Workers</h2><button type="button" class="ghost-btn" onclick={loadWorkers}>Refresh</button></div>
+				{#if workerList.length === 0}
+					<p class="empty">No worker is linked.</p>
+				{:else}
+					<ul class="list">
+						{#each workerList as w (w.name)}
+							{@const load = w.load >= 0 ? Math.min(1, w.load / w.cores) : null}
+							<li class="worker">
+								<strong>{w.name}</strong>
+								<span class="meter" role="img" aria-label={load === null ? 'Load unknown' : `Load ${pct(load)}`}><span style:width={load === null ? '0' : pct(load)}></span></span>
+								<span class="muted">{w.consoles} console{w.consoles === 1 ? '' : 's'} · {load === null ? '' : `load ${w.load.toFixed(2)} of `}{w.cores} cores</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</section>
+			<section class="panel-card">
+				<div class="card-head">
+					<div>
+						<h2>Chat</h2>
+						<p class="hint">System messages: the unlocks, firsts and spy targets the server posts.</p>
+					</div>
+				</div>
+				<button type="button" class="btn-danger" onclick={clearSystem}>Clear system messages</button>
+			</section>
+		</div>
+	{:else if tab === 'broadcasts'}
 		<section class="panel-card">
 			<div class="card-head">
 				<div>
@@ -521,6 +567,7 @@
 								{/if}
 							</div>
 							<div class="row-actions">
+								<a class="button" href="/admin/pibs/{p.pib}">Manage</a>
 								<button type="button" title="Every event of this Pib, and their state at a time" onclick={() => openHistory(p)}>History</button>
 								<button
 									type="button"
@@ -545,99 +592,17 @@
 		</section>
 	{:else if tab === 'history'}
 		<section class="panel-card">
-			<div class="card-head">
-				<div>
-					<h2>Player History</h2>
-					<p class="hint">Everything one Pib did and had done to them, across every topic and the archive, newest first.</p>
-				</div>
-				{#if history}<span class="count-pill">{history.length} events</span>{/if}
-			</div>
-			<form class="history-filters" onsubmit={(e) => (e.preventDefault(), loadHistory())}>
-				<label>
-					Pib
-					<select bind:value={historyPib} aria-label="Pib">
-						<option value={null} disabled>Pick a Pib…</option>
-						{#each people as p (p.pib)}
-							<option value={p.pib}>@{p.handle} · {p.name}</option>
-						{/each}
-					</select>
-				</label>
-				<label>
-					Topic
-					<select bind:value={historyTopic}>
-						<option value="">All topics</option>
-						{#each topics.length ? topics : ['ev:game', 'ev:world', 'ev:player', 'ev:delivery', 'ev:link', 'ev:social', 'ev:admin'] as t (t)}
-							<option value={t}>{t}</option>
-						{/each}
-					</select>
-				</label>
-				<label>
-					Kind
-					<input list="history-kinds" placeholder="any (comma for several)" bind:value={historyKind} />
-					<datalist id="history-kinds">
-						{#each historyKinds as k (k)}<option value={k}></option>{/each}
-					</datalist>
-				</label>
-				<label>From <input type="datetime-local" bind:value={historyFrom} /></label>
-				<label>To <input type="datetime-local" bind:value={historyTo} /></label>
-				<button type="submit" class="btn-ok" disabled={busy || historyPib == null}>Show events</button>
-			</form>
-			{#if history === null}
-				<p class="empty">Pick a Pib to see their events.</p>
-			{:else if history.length === 0}
-				<p class="empty">No events match.</p>
-			{:else}
-				<ul class="list history">
-					{#each history as e (e.topic + e.id)}
-						<li class="row">
-							<div class="row-main">
-								<time class="muted" datetime={e.at}>{new Date(e.at).toLocaleString()}</time>
-								<span class="topic-tag" data-topic={e.topic}>{e.topic.replace('ev:', '')}</span>
-								<strong>{e.kind}</strong>
-								<span class="summary">{e.summary}</span>
-							</div>
-							<div class="row-actions">
-								<button type="button" title="Their rows just after this event" onclick={() => loadState(e)}>State here</button>
-								{#if e.data !== undefined}
-									<details>
-										<summary>Data</summary>
-										<pre>{JSON.stringify(e.data, null, 2)}</pre>
-									</details>
-								{/if}
-							</div>
-						</li>
+			<label class="history-filters">
+				Pib
+				<select bind:value={historyPib} aria-label="Pib">
+					<option value={null} disabled>Pick a Pib…</option>
+					{#each people as p (p.pib)}
+						<option value={p.pib}>@{p.handle} · {p.name}</option>
 					{/each}
-				</ul>
-			{/if}
+				</select>
+			</label>
 		</section>
-
-		<section class="panel-card">
-			<div class="card-head">
-				<div>
-					<h2>State at a Time</h2>
-					<p class="hint">Their rows in every table as a replay of the events up to then rebuilds them. Nothing live changes.</p>
-				</div>
-				<form class="history-filters" onsubmit={(ev) => (ev.preventDefault(), loadState())}>
-					<input type="datetime-local" step="1" aria-label="State at" bind:value={historyAt} />
-					<button type="submit" class="btn-ok" disabled={busy || historyPib == null}>{historyAt ? 'Rebuild' : 'Rebuild now'}</button>
-				</form>
-			</div>
-			{#if stateAt}
-				<p class="hint">As of {new Date(stateAt.at).toLocaleString()}</p>
-				<ul class="list">
-					{#each Object.entries(stateAt.tables).sort((a, b) => Number(!b[1].length) - Number(!a[1].length) || a[0].localeCompare(b[0])) as [table, rows] (table)}
-						<li class="row state-row">
-							<details open={rows.length > 0 && rows.length <= 3}>
-								<summary><strong>{table}</strong> <span class="muted">{rows.length} row{rows.length === 1 ? '' : 's'}</span></summary>
-								{#if rows.length}<pre>{JSON.stringify(rows, null, 2)}</pre>{/if}
-							</details>
-						</li>
-					{/each}
-				</ul>
-			{:else}
-				<p class="empty">Pick a time, or "State here" on an event.</p>
-			{/if}
-		</section>
+		<PibHistory pib={historyPib} onerror={fail} />
 	{:else if tab === 'consoles'}
 		<section class="panel-card">
 			<div class="card-head">
@@ -671,42 +636,7 @@
 			{:else}
 				<ul class="list">
 					{#each filteredConsoles as c (c.pibId)}
-						<li class="console-item">
-							<div class="console-top">
-								<div class="row-main">
-									<strong>{c.name || `Pib #${c.pibId}`}</strong>
-									<span class="game-tag">{gameName[c.game] ?? c.game}</span>
-									<span class="status-tag" class:ok={c.state === 'running'} class:danger={c.crashes > 0}>
-										{c.state}
-									</span>
-									{#if c.crashes}
-										<span class="status-tag danger">{c.crashes} crash{c.crashes > 1 ? 'es' : ''}</span>
-									{/if}
-								</div>
-								<div class="row-actions">
-									<span class="muted meta-txt">{c.viewers} viewer{c.viewers === 1 ? '' : 's'} · {upSince(c)}</span>
-									<button type="button" onclick={() => restart(c)} disabled={c.state === 'starting'}>Restart</button>
-								</div>
-							</div>
-
-							<details class="snaps" ontoggle={(e) => openSnaps(c.pibId, e)}>
-								<summary>Snapshots</summary>
-								<ul class="snap-list">
-									{#each snaps[c.pibId] ?? [] as s, idx (s.stamp)}
-										<li class="snap-row">
-											<span>
-												{new Date(s.time).toLocaleString()}
-												{#if idx === 0}<span class="status-tag">boots next</span>{/if}
-											</span>
-											<span class="muted">{Math.round(s.size / 1024)} KB</span>
-											<button type="button" onclick={() => restore(c, s)}>Restore</button>
-										</li>
-									{:else}
-										<li class="muted">No snapshots found.</li>
-									{/each}
-								</ul>
-							</details>
-						</li>
+						<ConsoleCard {c} onchange={loadConsoles} onnote={(m) => (note = m)} onerror={fail} />
 					{/each}
 				</ul>
 			{/if}
@@ -803,569 +733,73 @@
 {/if}
 
 <style>
-	.admin {
-		display: flex;
-		flex-direction: column;
+	.counts {
+		margin: 0 0 0.2rem;
+	}
+	.desk {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
 		gap: 1rem;
-		max-width: 64rem;
-		width: 100%;
-		margin: 0 auto;
 	}
-	.top {
+	.bar,
+	.meter {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
-		justify-content: space-between;
-		gap: 0.75rem;
-	}
-	.top h1 {
-		margin: 0;
-		font-size: 1.45rem;
-	}
-	.sub {
-		margin: 0.2rem 0 0;
-		font-size: 0.88rem;
-		color: var(--muted);
-	}
-	.banner {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 0.65rem 0.9rem;
-		border-radius: 10px;
-		font-size: 0.88rem;
-		border: 1px solid var(--border);
-	}
-	.banner.err {
-		color: var(--down);
-		background: color-mix(in srgb, var(--down) 12%, var(--panel));
-		border-color: color-mix(in srgb, var(--down) 45%, var(--border));
-	}
-	.banner.ok {
-		color: var(--gold);
-		background: color-mix(in srgb, var(--gold) 12%, var(--panel));
-		border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
-	}
-	.banner .x {
-		padding: 0 0.45rem;
-		min-height: 28px;
-		background: transparent;
-		border: 0;
-		color: inherit;
-		font-size: 1.1rem;
-		cursor: pointer;
-	}
-
-	.kpis {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 0.65rem;
-	}
-	@media (max-width: 44rem) {
-		.kpis {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
-	.kpi {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.2rem;
-		padding: 0.85rem 1rem;
-		border-radius: 12px;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		text-align: left;
-		cursor: pointer;
-		transition: border-color var(--in), transform var(--in);
-	}
-	.kpi:hover {
-		border-color: var(--border-strong);
-		transform: translateY(-1px);
-	}
-	.kpi.alert {
-		border-color: color-mix(in srgb, var(--gold) 60%, var(--border));
-	}
-	.kpi-label {
-		font-family: var(--font-label);
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--muted);
-	}
-	.kpi-val {
-		font-size: 1.5rem;
-		line-height: 1.1;
-		color: var(--text);
-		font-variant-numeric: tabular-nums;
-	}
-	.kpi-meta {
-		font-size: 0.76rem;
-		color: var(--muted);
-	}
-
-	.tabs {
-		display: flex;
-		gap: 0.4rem;
-		overflow-x: auto;
-		padding-bottom: 2px;
-		border-bottom: 1px solid var(--border);
-	}
-	.tab {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-		padding: 0.55rem 0.95rem;
-		border-radius: 10px 10px 0 0;
-		border: 1px solid transparent;
-		border-bottom: 0;
-		background: transparent;
-		color: var(--muted);
-		font-weight: 600;
-		font-size: 0.88rem;
-		white-space: nowrap;
-		cursor: pointer;
-	}
-	.history-filters {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.6rem;
-		align-items: end;
-		margin-bottom: 0.8rem;
-	}
-	.history-filters label {
-		display: grid;
-		gap: 0.2rem;
-		font-size: 0.8rem;
-	}
-	.history .row-main {
-		flex-wrap: wrap;
-		min-width: 0;
-	}
-	.history .summary {
-		overflow-wrap: anywhere;
-	}
-	.topic-tag {
-		font-size: 0.7rem;
-		padding: 0.1rem 0.45rem;
-		border-radius: 999px;
-		background: color-mix(in srgb, currentColor 12%, transparent);
-	}
-	.history pre,
-	.state-row pre {
-		max-height: 20rem;
-		overflow: auto;
-		font-size: 0.75rem;
-		white-space: pre-wrap;
-	}
-	.state-row {
-		display: block;
-	}
-	.tab:hover {
-		color: var(--text);
-		background: color-mix(in srgb, var(--panel) 60%, transparent);
-	}
-	.tab.active {
-		color: var(--text);
-		background: var(--panel);
-		border-color: var(--border);
-	}
-	.badge {
-		padding: 1px 7px;
-		border-radius: 999px;
-		font-size: 0.72rem;
-		font-weight: 700;
+		height: 12px;
+		border-radius: 6px;
+		overflow: hidden;
 		background: var(--sunk);
-		color: var(--text-2);
 	}
-	.badge.warn {
-		background: color-mix(in srgb, var(--gold) 25%, var(--sunk));
-		color: var(--gold);
+	.bar .magma {
+		background: var(--magma);
 	}
-
-	.panel-card {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		padding: 1.15rem;
-		border-radius: 14px;
-		background: var(--panel);
-		border: 1px solid var(--border);
+	.bar .aqua {
+		background: var(--aqua);
+		margin-left: auto;
 	}
-	.card-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-start;
-		justify-content: space-between;
+	.balance {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
 		gap: 0.75rem;
-	}
-	.card-head h2 {
-		margin: 0;
-		font-size: 1.02rem;
-	}
-	.hint {
-		margin: 0.2rem 0 0;
 		font-size: 0.82rem;
-		color: var(--muted);
 	}
-	.count-pill {
-		padding: 0.25rem 0.65rem;
-		border-radius: 999px;
-		font-size: 0.76rem;
-		font-weight: 700;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		color: var(--text-2);
-	}
-
-	.action-grid {
+	.side-col {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.75rem;
+		gap: 0.25rem;
+		align-content: start;
 	}
-	@media (max-width: 42rem) {
-		.action-grid {
-			grid-template-columns: 1fr;
-		}
+	.side-col[data-side='magma'] strong {
+		color: var(--magma-tint);
 	}
-	.action-tile {
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 0.9rem 1rem;
-		border-radius: 12px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
+	.side-col[data-side='aqua'] strong {
+		color: var(--aqua-tint);
 	}
-	.action-tile strong {
-		font-size: 0.92rem;
+	.side-col .status-tag {
+		justify-self: start;
 	}
-	.action-tile p {
-		margin: 0.25rem 0 0;
-		font-size: 0.8rem;
-		color: var(--muted);
-		line-height: 1.4;
-	}
-	.action-tile button {
-		align-self: flex-start;
-	}
-	.danger-tile {
-		border-color: color-mix(in srgb, var(--down) 35%, var(--border));
-	}
-
-	.toolbar {
-		display: flex;
-		flex-wrap: wrap;
+	.worker {
+		display: grid;
+		grid-template-columns: minmax(6rem, auto) 1fr auto;
 		align-items: center;
-		gap: 0.5rem;
-	}
-	.search {
-		min-width: 13rem;
-		padding: 0.45rem 0.75rem;
-		border-radius: 999px;
-		border: 1px solid var(--border-strong);
-		background: var(--sunk);
-		color: var(--text);
+		gap: 0.6rem;
 		font-size: 0.84rem;
 	}
-	.tag-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.35rem;
-	}
-	.tag-btn {
-		padding: 0.32rem 0.7rem;
-		min-height: 30px;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		background: var(--sunk);
-		color: var(--muted);
-		font-size: 0.76rem;
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.tag-btn.on {
-		color: var(--text);
-		border-color: color-mix(in srgb, var(--gold) 65%, var(--border-strong));
-		background: color-mix(in srgb, var(--gold) 16%, var(--sunk));
-	}
-
-	.scenario-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-		gap: 0.65rem;
-	}
-	.scenario-card {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.3rem;
-		padding: 0.85rem 0.95rem;
-		border-radius: 12px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		text-align: left;
-		cursor: pointer;
-		transition: border-color var(--in), transform var(--in);
-	}
-	.scenario-card:hover {
-		border-color: var(--border-strong);
-		transform: translateY(-1px);
-	}
-	.scenario-card.finale {
-		border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
-	}
-	.scenario-card strong {
-		font-size: 0.9rem;
-		color: var(--text);
-	}
-	.sc-detail {
-		font-size: 0.76rem;
-		color: var(--muted);
-		line-height: 1.35;
-	}
-	.sc-tag {
-		padding: 2px 7px;
-		border-radius: 999px;
-		font-family: var(--font-label);
-		font-size: 0.64rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		background: var(--panel);
-		color: var(--text-2);
-		border: 1px solid var(--border);
-	}
-	.sc-tag[data-group='finale'] {
-		color: var(--gold);
-		border-color: color-mix(in srgb, var(--gold) 50%, var(--border));
-	}
-	.sc-tag[data-group='day1'] {
-		color: var(--aqua-tint);
-		border-color: color-mix(in srgb, var(--aqua) 45%, var(--border));
-	}
-
-	.list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	.row,
-	.console-item {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.65rem;
-		padding: 0.75rem 0.9rem;
-		border-radius: 10px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-	}
-	.console-item {
-		flex-direction: column;
-		align-items: stretch;
-	}
-	.console-top {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.65rem;
-	}
-	.row-main {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.row-actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.meta-txt {
-		font-size: 0.78rem;
-		margin-right: 0.35rem;
-	}
-
-	.dot {
-		width: 8px;
+	.meter {
 		height: 8px;
-		border-radius: 50%;
-		background: var(--border-strong);
 	}
-	.dot.on {
+	.meter span {
 		background: var(--ok);
-		box-shadow: 0 0 6px var(--ok);
 	}
-	.side-tag,
-	.game-tag,
-	.status-tag {
-		padding: 2px 8px;
-		border-radius: 999px;
-		font-size: 0.72rem;
-		font-weight: 700;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		color: var(--text-2);
-	}
-	.side-tag[data-side='magma'] {
-		color: var(--magma-tint);
-		border-color: color-mix(in srgb, var(--magma) 45%, var(--border));
-	}
-	.side-tag[data-side='aqua'] {
-		color: var(--aqua-tint);
-		border-color: color-mix(in srgb, var(--aqua) 45%, var(--border));
-	}
-	.status-tag.ok {
-		color: var(--ok);
-		border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
-	}
-	.status-tag.danger {
-		color: var(--down);
-		border-color: color-mix(in srgb, var(--down) 45%, var(--border));
-	}
-
-	.snaps {
-		border-top: 1px solid var(--border);
-		padding-top: 0.55rem;
-	}
-	.snaps summary {
-		font-size: 0.82rem;
-		font-weight: 600;
-		color: var(--text-2);
-		cursor: pointer;
-	}
-	.snap-list {
-		list-style: none;
-		margin: 0.55rem 0 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-	.snap-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		padding: 0.45rem 0.65rem;
-		border-radius: 8px;
-		background: var(--panel);
-		font-size: 0.82rem;
-	}
-
-	.cart-grid {
+	.wall {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
 		gap: 0.75rem;
 	}
-	.cart-card {
-		display: flex;
-		align-items: center;
-		gap: 0.9rem;
-		padding: 0.85rem 1rem;
-		border-radius: 12px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		transition: border-color var(--in), transform var(--in);
-	}
-	.cart-card:hover {
-		transform: translateY(-1px);
-	}
-	.cart-card[data-game='ruby'] {
-		border-color: rgb(220 38 38 / 0.4);
-	}
-	.cart-card[data-game='sapphire'] {
-		border-color: rgb(37 99 235 / 0.45);
-	}
-	.cart-card[data-game='emerald'] {
-		border-color: rgb(16 185 129 / 0.42);
-	}
-	.gba-cart {
-		position: relative;
-		width: 112px;
-		height: 72px;
-		flex-shrink: 0;
+	.wall-tile {
 		display: grid;
-		place-items: center;
-		filter: drop-shadow(0 5px 10px rgb(0 0 0 / 0.45));
-	}
-	.gba-cart svg {
-		width: 100%;
-		height: 100%;
-	}
-	.cart-mascot {
-		position: absolute;
-		top: 20px;
-		left: 50%;
-		transform: translateX(-50%);
-		width: 38px;
-		height: 38px;
-		image-rendering: pixelated;
-		filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.55));
-		pointer-events: none;
-	}
-	.cart-info {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
 		gap: 0.3rem;
-		min-width: 0;
-	}
-	.game-tag[data-game='ruby'] {
-		color: #fca5a5;
-		border-color: rgb(220 38 38 / 0.55);
-	}
-	.game-tag[data-game='sapphire'] {
-		color: #93c5fd;
-		border-color: rgb(59 130 246 / 0.55);
-	}
-	.game-tag[data-game='emerald'] {
-		color: #6ee7b7;
-		border-color: rgb(16 185 129 / 0.55);
-	}
-	.sha {
-		font-size: 0.76rem;
-		color: var(--muted);
-	}
-	.empty {
-		margin: 0;
-		padding: 1.25rem;
-		border-radius: 10px;
-		background: var(--sunk);
-		border: 1px dashed var(--border);
-		color: var(--muted);
-		text-align: center;
-		font-size: 0.86rem;
-	}
-
-	.btn-primary {
-		border-color: color-mix(in srgb, var(--gold) 55%, var(--border-strong));
-		color: var(--gold);
-	}
-	.btn-ok {
-		border-color: color-mix(in srgb, var(--ok) 55%, var(--border-strong));
-		color: var(--ok);
-	}
-	.btn-danger {
-		border-color: color-mix(in srgb, var(--down) 55%, var(--border-strong));
-		color: var(--down);
-	}
-	.ghost-btn {
-		background: transparent;
-	}
-	.upload-btn {
-		cursor: pointer;
-	}
-	input[type='file'] {
-		display: none;
+		color: var(--text);
+		text-decoration: none;
+		font-size: 0.82rem;
+		font-weight: 600;
 	}
 </style>

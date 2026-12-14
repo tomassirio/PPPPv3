@@ -96,6 +96,7 @@ export type Console = {
 	viewers: number;
 	since: string; // zero time while starting
 	crashes: number; // in the last minute
+	worker: string; // the worker it runs on (its hostname)
 };
 export type Snapshot = { stamp: number; time: string; size: number };
 export type Cartridge = { id: number; game: Game; revision: string; sha1: string; uploadedAt: string };
@@ -576,6 +577,28 @@ export const snapshots = (pib: number) => api<Snapshot[]>('GET', `/api/v1/admin/
 /** Ends the Pib's console and boots it next from this state. */
 export const restoreSnapshot = (pib: number, stamp: number) =>
 	api<void>('POST', `/api/v1/admin/consoles/${pib}/snapshots/${stamp}/restore`);
+
+/** A state now (the resume point); 404 not running. */
+export const saveConsole = (pib: number) => api<void>('POST', `/api/v1/admin/consoles/${pib}/save`);
+/** Parks the Game Boy (a state first): the player is dropped and plays again from there. */
+export const closeConsole = (pib: number) => api<void>('POST', `/api/v1/admin/consoles/${pib}/close`);
+/** The current run's .sav as a download (a link: the browser saves it). */
+export const savUrl = (pib: number) => `/api/v1/admin/consoles/${pib}/save.sav`;
+/** A linked worker: load is the 1-minute load average (-1 off Linux). */
+export type WorkerInfo = { name: string; cores: number; load: number; consoles: number };
+export const workers = () => api<WorkerInfo[]>('GET', '/api/v1/admin/workers');
+/** A side's balance: open is the side guard (15 % stronger closes it to new Pibs). */
+export type SideBalance = { pibs: number; online: number; playing: number; strength: number; open: boolean; handicap: number; share: number; held: number };
+export const balance = () => api<Record<Side, SideBalance>>('GET', '/api/v1/admin/balance');
+export type GiftItem = { item: number; name: string };
+export const giftItems = () => api<GiftItem[]>('GET', '/api/v1/admin/gifts');
+/** A Mystery Gift to one Pib or every Pib with a run: an item (qty) or a Pokémon (species, level). */
+export type MysteryGift = ({ pib: number } | { all: true }) & ({ item: number; qty: number } | { species: number; level: number });
+export const sendMystery = (g: MysteryGift) => api<{ sent: number }>('POST', '/api/v1/admin/gifts', g);
+export const clearSystemLines = () => api<{ cleared: number }>('DELETE', '/api/v1/admin/chat/system');
+export const adminPib = (pib: number) => api<Pib>('GET', `/api/v1/admin/pibs/${pib}`);
+/** 409 into Never Taxi: only a new run may be one. */
+export const setPibMode = (pib: number, mode: Mode) => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mode`, { mode });
 
 /** The bell: newest first, older than before (an alert id) when given, with the unread count. */
 export const alerts = (before?: number) => api<Alerts>('GET', `/api/v1/alerts${before ? `?before=${before}` : ''}`);

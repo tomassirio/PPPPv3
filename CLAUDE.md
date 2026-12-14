@@ -75,6 +75,12 @@ namespace and the CI secrets (`config/github/PPPPv3.yaml`). Public URL: Cloudfla
 v2 Trainer Scores (team strength), once: export `email,score` from v2's Redis (`pibs:trainer:<email>`
 hashes, field `score`) and pipe it in: `kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-v2 - < scores.csv`.
 
+Veterans (rewards from v1 and v2), once each, read-only on the old data. v2's saves stream as a tar
+straight from v2's pod; v1's from its archive on the Mac:
+`kubectl --context turing -n ppppv2 exec ppppv2-backend-0 -- tar -C /data/saves -cf - . | kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-veterans-v2 -`
+`kubectl --context turing -n ppppv3 exec -i ppppv3-brain-0 -- /pppp3 import-veterans-v1 - < ~/Workspace/Personal/PPPP/data/v1-archive-20261123/backend-data.tgz`
+Running either again replaces what it stored; reset-world keeps them.
+
 Launch: `PPPP_COMING_SOON: "true"` (and `PPPP_LAUNCH_AT`) in `chart/values.yaml` shows Coming soon to all
 but admins. With the gate closed, wipe the world once (keeps Pibs, requests, cartridges, ROMs, sessions;
 everyone picks a side again). It refuses while a worker is linked:

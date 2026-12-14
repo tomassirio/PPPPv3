@@ -36,8 +36,8 @@ projections: each one can be wiped and rebuilt from the events, the same way eve
   a replay reads the files, then Redis. The nightly checkpoint is the existing pg_dump: the readers'
   offsets are in it, so restoring a dump and starting the brain replays from there by itself. A full
   rebuild replays from the beginning.
-- **Per-player help** (later phase): an admin view listing one Pib's or run's events across topics,
-  in order.
+- **Per-player help** (done, phase 5): Admin → Player History lists one Pib's events across topics
+  in order, filtered by topic, kind and time, and rebuilds their rows at a time or event.
 - **Phases**, each its own PR, the game working at every commit:
   1. Infrastructure: the events package (`Append`, a `Reader` that runs a projection's handler over
      one or more topics with its offsets stored in its transaction; live tail, and replay with side
@@ -47,8 +47,9 @@ projections: each one can be wiped and rebuilt from the events, the same way eve
      firsts by stream order).
   3. `ev:world` ticks (done, 2026-12-14: see `ev:world` below).
   4. `ev:player` and `ev:delivery` (done, 2026-12-14: see `ev:player and ev:delivery` below).
-  5. `ev:link`, `ev:social`, `ev:admin`.
-  6. Prove it: wipe the projections on Docker Desktop, replay, compare.
+  5. `ev:link`, `ev:social`, `ev:admin` (done, 2026-12-14: see "Phase 5" below).
+  6. Prove it (done, automated): `TestPlayerReplayIsDeterministic` truncates every projection table
+     and replays every reader on testcontainers, comparing each table.
 
 ## Open points, decided (2026-12-14)
 
@@ -121,12 +122,13 @@ ties by topic order.
 
 ### `pppp3 replay READER… [--dry-run]`
 
-Readers: `feed`, `turf`, `score`, `dex`, `veterans`, `watch`, or `all`. Prints each table's rows
+Readers: every reader (`pibs`, `runs`, `feed`, `turf`, `score`, `dex`, `veterans`, `watch`, `report`,
+`mentor`, `nuzlocke`, `chat`, `notes`), or `all`. Prints each table's rows
 before and after. Safe with the brain running. In the cluster it runs as a Job made from the
 suspended CronJob `<release>-replay` (CLAUDE.md), never in the brain's pod. Side effects are off because the command never wires
 them (no toasts, bells, chat lines or broadcasts). The tick's achievement checks are `ev:world`
-events (phase 3): a replay makes them again where they were; achievements only a good note unlocks
-come back at the next tick's check until `ev:social` carries those.
+events (phase 3): a replay makes them again where they were; a good note counts through the
+author's Who in their next report or tick (phase 5).
 
 ### `ev:game`
 
@@ -182,14 +184,9 @@ Made deterministic:
   achievement check uses the report's run, not the Pib's current one: a replay of a run that has
   ended since pays into the same run.
 
-Still read live from other modules through Go until their phase: runs and Pibs (side, mode, cleared
-mode: phase 4), mentors (phase 4), the achievement counts (feed's blackouts, report's streak and
-season feats, notes: phases 4-5; turf's come in `ev:world`'s ticked since phase 3). A replay is exact while those have not changed since. Turf presence is a table
-(`turf_presence`) since the hardening.
-
-Not projections (yet): nuzlocke's rules write into the games and stay on the recorder's live path
-until `ev:delivery` (phase 4). Invasion turf points are `ev:link` (phase 5): a turf reset keeps those
-rows.
+Since phase 5 nothing is read live while applying: the report carries its Who (see "Phase 5").
+Turf presence is a table (`turf_presence`) since the hardening. The Nuzlocke rules are a reader of
+`ev:game` since phase 5; invasion turf points are `ev:link`'s.
 
 ### `ev:world` (phase 3)
 
@@ -322,9 +319,54 @@ Decisions (2026-12-14):
   `daily_claims`, `pack_picks`, `gifts`, `mentors`, `mentor_gifts`, `vet_withdrawals`,
   `vet_dex_imports`.
 
-Still read live from other modules: score's and turf's mode, side and cleared mode (runs, Pibs) and
-mentors; the Nuzlocke rules' own tables (areas, Graveyard, balls) stay on the recorder's live path
-until the report carries the invasion flag (`ev:link`, phase 5).
+Score's and turf's mode, side and cleared mode and the mentors come in the report's Who since
+phase 5.
+
+## Phase 5: `ev:link`, `ev:social`, `ev:admin`, the rest deterministic (2026-12-14)
+
+- **`ev:link`** (`link.Deps.Record`, appended without waiting: the Cable Club must not stall on Redis):
+  `link_started` {session, kind, pibs}, `link_ended` {session, kind, by, pibs, trades, results},
+  `invasion` {invasion, mode, map}, `invasion_declined`, `invasion_settled` {invasion, winner,
+  outcome}. Trades are what left one member's party (as the session started) for another's (at its
+  end), from feed's parties. ponytail: a trade the game had not reported yet when the session ended
+  is missed. `invasion_won` {who, game, group, num, mode} is `app`'s: turf's reader pays it with the
+  winner's run and mode as they were then (a turf reset no longer keeps invasion rows: they are
+  events, the ones before are genesis).
+- **`ev:social`**: chat `line` {id reserved, ch, side, to, map, text, system, mentions},
+  `line_deleted`, `lines_pruned` {before} (the retention, hourly) through the `chat` reader; `note`
+  {id reserved, …, before, perPib} (expired and the author's oldest go in the same apply),
+  `note_good`, `note_removed` through the `notes` reader (a tile taken meanwhile: not left, the
+  handler says so). Pings, bells and live sends stay in the handlers after the wait. Stains are
+  Redis's: `reacted`, `unreacted`, `stain_removed` are the record only. No prayers exist.
+  A good note's achievement now comes with the author's next report or tick (their counts are in
+  the Who), not at once.
+- **`ev:admin`**: `muted` {until, by} and `v2_scores` {scores, pibs} (pibs reader: its Reset restores
+  `muted_until` and `v2_trainer_score` from genesis), `vet_collection` {ids reserved, the whole save}
+  and `vet_v1_players` {emails} (veterans reader; one event per save: a full Gold/Silver/Crystal PC
+  is a few hundred kB, under Redis's limits, no chunking). Record only: `console_restarted`,
+  `snapshot_restored` {stamp}, `cooldown_reset`, `world_reset` (appended after the wipe: the new
+  history's first event; reset-world copies the kept imports' genesis again). The imports' CLIs
+  append and wait for the running brain's readers. No god messages or admin gifts exist.
+- **Nuzlocke** is a `Late` reader of `ev:game`: on its first start its offsets and genesis are the
+  topic's head (migration 0038 copied its tables then), and a replay starts there. The rules'
+  memory (known Pokémon, the last foe, the link window, the spared) is `nuzlocke_memory`, so a
+  restart or a replay no longer forgets it. Reports of Never Taxi runs keep the battle (the rules
+  need it) and carry `invaded`. Live, the recorder's hook takes the reader's result for its report
+  (by event id, 3 s at most) and does the writes, toasts and game over as before.
+- **Alerts** stay live side effects (bells after the commit), not a projection.
+- **No live reads while applying**: reports carry `_who` (score.Who: the run, its Pib's mode,
+  mentors and counts) as a snapshot field, sent when it changed; `ticked` carries every Pib's Who
+  (full counts). Events from before fall back to reading them live. Toasts, titles, unlocks and dex
+  firsts wait for the commit (`After`). Dex still maps a run to its Pib (immutable).
+- **Ids**: a Pib's id is reserved by the handler and carried in `joined`/`access_approved`; pibs and
+  runs bring back missing genesis rows (`events.Missing`), so a replay into emptied tables gives
+  every row its id. Older `joined` events have none: only a truncation (never the replay Job, whose
+  Reset keeps the rows) would renumber those Pibs.
+- **State at a time** (`GET /api/v1/admin/pibs/{pib}/state?at=|id=`): every reader rebuilds into
+  temporary tables shadowing the real ones (pg_temp comes first) in a transaction always rolled back,
+  up to the time or event id; the Pib's rows (by `pib_id`, `run_id`, `id`) come back. ponytail: a
+  whole replay per request; a snapshot to start from when it gets slow. The event list reads every
+  topic whole (archive too) and keeps the latest 1000.
 
 ## Deploy notes (first rollout)
 
@@ -339,6 +381,13 @@ until the report carries the invasion flag (`ev:link`, phase 5).
   It must run with no `ev:game` events yet, which holds on a first deploy (the streams are new).
 - Check after the rollout: `kubectl -n ppppv3 exec ppppv3-redis-0 -- redis-cli XLEN ev:game` grows while
   someone plays; `SELECT * FROM event_offsets` follows it.
+- Phase 5: migration `0038_events_rest` adds `event_offsets.genesis`, `nuzlocke_memory` and the
+  genesis copies (Nuzlocke, chat, notes, the veterans' imports; mutes and v2 scores into
+  `genesis_pibs`; invasion rows into `genesis_turf_points`). The Nuzlocke reader's genesis is set at
+  that start, before the recorder runs. New streams `ev:link`, `ev:social`, `ev:admin`. A Never Taxi
+  run's memory starts empty (as after any restart before). Check: `redis-cli XLEN ev:social` grows
+  with chat; `SELECT reader, topic, id, genesis FROM event_offsets WHERE reader IN ('nuzlocke','chat','notes')`;
+  then a dry-run replay Job of `all`.
 - Phase 4: migration `0037_events_player` copies the player tables at the brain's first start, with
   no `ev:player`/`ev:delivery` events yet (new streams). The pibs and runs readers start at `0-0` on
   `ev:game` and skip its past without transactions. Check: `redis-cli XRANGE ev:player - +` shows

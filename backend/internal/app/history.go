@@ -203,9 +203,10 @@ func summary(e events.Event) string {
 	return strings.Join(parts, " · ")
 }
 
-// State is GET /api/v1/admin/pibs/{pib}/state?at=: the Pib's rows in every projection table (theirs
+// State is GET /api/v1/admin/pibs/{pib}/state?at=&id=: the Pib's rows in every projection table (theirs
 // by pib_id, their runs' by run_id) as a replay of every event up to at (default now) builds them,
-// in temporary tables of a transaction that is rolled back: nothing live changes.
+// (or up to the event id, on every topic), in temporary tables of a transaction that is rolled back:
+// nothing live changes.
 // ponytail: a whole replay per request (seconds today); a snapshot to start from when it gets slow.
 func (h history) State(w http.ResponseWriter, r *http.Request) {
 	pib, ok := pibParam(w, r)
@@ -220,7 +221,11 @@ func (h history) State(w http.ResponseWriter, r *http.Request) {
 	if at.IsZero() {
 		at = time.Now()
 	}
-	rows, err := stateAt(r.Context(), h.db, h.rdb, h.cfg, pib, at)
+	until := fmt.Sprintf("%d-%d", at.UnixMilli(), uint64(math.MaxUint64))
+	if id := r.URL.Query().Get("id"); id != "" { // just after this event (its time is its writer's, its id later)
+		until = id
+	}
+	rows, err := stateAt(r.Context(), h.db, h.rdb, h.cfg, pib, until)
 	if err != nil {
 		web.Error(w, http.StatusInternalServerError, "state: "+err.Error())
 		return
@@ -238,9 +243,9 @@ func projectionTables() []string {
 	return slices.Compact(ts)
 }
 
-// stateAt rebuilds every projection up to at in temporary tables shadowing the real ones (pg_temp
+// stateAt rebuilds every projection up to the stream id until in temporary tables shadowing the real ones (pg_temp
 // comes first in the search path), and returns pib's rows by table.
-func stateAt(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client, cfg config.Config, pib int64, at time.Time) (map[string]json.RawMessage, error) {
+func stateAt(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client, cfg config.Config, pib int64, until string) (map[string]json.RawMessage, error) {
 	readers, err := rebuilders(db, rdb, cfg)
 	if err != nil {
 		return nil, err
@@ -265,7 +270,6 @@ func stateAt(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client, cfg confi
 		pgx.Identifier{schema, "pibs_handle"}.Sanitize()+"()"); err != nil {
 		return nil, err
 	}
-	until := fmt.Sprintf("%d-%d", at.UnixMilli(), uint64(math.MaxUint64))
 	for _, r := range readers {
 		if _, err := r.Rebuild(ctx, tx, rdb, until); err != nil {
 			return nil, err

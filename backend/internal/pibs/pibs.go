@@ -392,6 +392,7 @@ func (s *Service) ImportV2(ctx context.Context, r io.Reader) (matched, skipped i
 	cr := csv.NewReader(r)
 	cr.FieldsPerRecord = -1
 	var scores []v2Score
+	var who []int64 // the Pibs it is about (the admin's history of each)
 	for {
 		rec, rerr := cr.Read()
 		if rerr == io.EOF {
@@ -409,19 +410,20 @@ func (s *Service) ImportV2(ctx context.Context, r io.Reader) (matched, skipped i
 			skipped++
 			continue
 		}
-		if _, err := s.ByEmail(ctx, rec[0]); errors.Is(err, ErrNotFound) {
+		p, err := s.ByEmail(ctx, rec[0])
+		if errors.Is(err, ErrNotFound) {
 			skipped++
 			continue
 		} else if err != nil {
 			return matched, skipped, fmt.Errorf("import v2: %w", err)
 		}
-		scores = append(scores, v2Score{norm(rec[0]), score})
+		scores, who = append(scores, v2Score{norm(rec[0]), score}), append(who, p.ID)
 		matched++
 	}
 	if len(scores) == 0 {
 		return matched, skipped, nil
 	}
-	err = events.Do(ctx, s.db, s.Admin, Apply, events.Event{Kind: "v2_scores", Data: events.Data(map[string]any{"scores": scores})})
+	err = events.Do(ctx, s.db, s.Admin, Apply, events.Event{Kind: "v2_scores", Data: events.Data(map[string]any{"scores": scores, "pibs": who})})
 	if err != nil {
 		return 0, skipped, fmt.Errorf("import v2: %w", err)
 	}

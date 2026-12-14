@@ -1,12 +1,12 @@
 <script lang="ts">
 	import * as brain from '#lib/api.ts';
-	import type { AccessRequest, Cartridge, Console, Person, Report as ReportData, Snapshot } from '#lib/api.ts';
+	import type { AccessRequest, Cartridge, Console, HistoryEvent, Person, Report as ReportData, Snapshot } from '#lib/api.ts';
 	import { ask } from '#lib/confirm.ts';
 	import { gameName } from '#lib/names.ts';
 	import { scenarios, type Scenario } from '#lib/reportScenarios.ts';
 	import Report from '#lib/Report.svelte';
 
-	type Tab = 'broadcasts' | 'players' | 'consoles' | 'cartridges';
+	type Tab = 'broadcasts' | 'players' | 'history' | 'consoles' | 'cartridges';
 	type ScenarioFilter = 'all' | Scenario['group'];
 	type PlayerFilter = 'all' | 'online' | 'magma' | 'aqua' | 'muted';
 	type ConsoleFilter = 'all' | 'running' | 'crashed';
@@ -166,6 +166,54 @@
 		}
 	}
 
+	// History ("help one player"): a Pib's events across every topic, and their rows as of a time.
+	let historyPib = $state<number | null>(null);
+	let historyTopic = $state('');
+	let historyKind = $state('');
+	let historyFrom = $state('');
+	let historyTo = $state('');
+	let historyAt = $state('');
+	let history = $state<HistoryEvent[] | null>(null);
+	let topics = $state<string[]>([]);
+	let stateAt = $state<{ at: string; tables: Record<string, Record<string, unknown>[]> } | null>(null);
+	const iso = (local: string) => (local ? new Date(local).toISOString() : undefined); // a datetime-local, in the admin's zone
+	const historyKinds = $derived([...new Set((history ?? []).map((e) => e.kind))].sort());
+
+	async function loadHistory() {
+		if (historyPib == null) return;
+		busy = true;
+		error = '';
+		try {
+			const r = await brain.pibEvents(historyPib, { topic: historyTopic, kind: historyKind, from: iso(historyFrom), to: iso(historyTo) });
+			history = r.events.reverse(); // newest first
+			topics = r.topics;
+		} catch (e) {
+			fail(e);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function loadState(e?: HistoryEvent) {
+		if (historyPib == null) return;
+		busy = true;
+		error = '';
+		try {
+			stateAt = e ? await brain.pibState(historyPib, e.at, e.id) : await brain.pibState(historyPib, iso(historyAt));
+		} catch (e) {
+			fail(e);
+		} finally {
+			busy = false;
+		}
+	}
+
+	function openHistory(p: Person) {
+		historyPib = p.pib;
+		history = stateAt = null;
+		tab = 'history';
+		loadHistory();
+	}
+
 	async function upload(e: Event & { currentTarget: HTMLInputElement }) {
 		const input = e.currentTarget;
 		const count = input.files?.length ?? 0;
@@ -250,6 +298,16 @@
 		>
 			Players &amp; Access
 			{#if requests.length > 0}<span class="badge warn">{requests.length}</span>{/if}
+		</button>
+		<button
+			type="button"
+			role="tab"
+			class="tab"
+			class:active={tab === 'history'}
+			aria-selected={tab === 'history'}
+			onclick={() => (tab = 'history')}
+		>
+			Player History
 		</button>
 		<button
 			type="button"
@@ -463,6 +521,7 @@
 								{/if}
 							</div>
 							<div class="row-actions">
+								<button type="button" title="Every event of this Pib, and their state at a time" onclick={() => openHistory(p)}>History</button>
 								<button
 									type="button"
 									disabled={busy}
@@ -482,6 +541,101 @@
 						</li>
 					{/each}
 				</ul>
+			{/if}
+		</section>
+	{:else if tab === 'history'}
+		<section class="panel-card">
+			<div class="card-head">
+				<div>
+					<h2>Player History</h2>
+					<p class="hint">Everything one Pib did and had done to them, across every topic and the archive, newest first.</p>
+				</div>
+				{#if history}<span class="count-pill">{history.length} events</span>{/if}
+			</div>
+			<form class="history-filters" onsubmit={(e) => (e.preventDefault(), loadHistory())}>
+				<label>
+					Pib
+					<select bind:value={historyPib} aria-label="Pib">
+						<option value={null} disabled>Pick a Pib…</option>
+						{#each people as p (p.pib)}
+							<option value={p.pib}>@{p.handle} · {p.name}</option>
+						{/each}
+					</select>
+				</label>
+				<label>
+					Topic
+					<select bind:value={historyTopic}>
+						<option value="">All topics</option>
+						{#each topics.length ? topics : ['ev:game', 'ev:world', 'ev:player', 'ev:delivery', 'ev:link', 'ev:social', 'ev:admin'] as t (t)}
+							<option value={t}>{t}</option>
+						{/each}
+					</select>
+				</label>
+				<label>
+					Kind
+					<input list="history-kinds" placeholder="any (comma for several)" bind:value={historyKind} />
+					<datalist id="history-kinds">
+						{#each historyKinds as k (k)}<option value={k}></option>{/each}
+					</datalist>
+				</label>
+				<label>From <input type="datetime-local" bind:value={historyFrom} /></label>
+				<label>To <input type="datetime-local" bind:value={historyTo} /></label>
+				<button type="submit" class="btn-ok" disabled={busy || historyPib == null}>Show events</button>
+			</form>
+			{#if history === null}
+				<p class="empty">Pick a Pib to see their events.</p>
+			{:else if history.length === 0}
+				<p class="empty">No events match.</p>
+			{:else}
+				<ul class="list history">
+					{#each history as e (e.topic + e.id)}
+						<li class="row">
+							<div class="row-main">
+								<time class="muted" datetime={e.at}>{new Date(e.at).toLocaleString()}</time>
+								<span class="topic-tag" data-topic={e.topic}>{e.topic.replace('ev:', '')}</span>
+								<strong>{e.kind}</strong>
+								<span class="summary">{e.summary}</span>
+							</div>
+							<div class="row-actions">
+								<button type="button" title="Their rows just after this event" onclick={() => loadState(e)}>State here</button>
+								{#if e.data !== undefined}
+									<details>
+										<summary>Data</summary>
+										<pre>{JSON.stringify(e.data, null, 2)}</pre>
+									</details>
+								{/if}
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+
+		<section class="panel-card">
+			<div class="card-head">
+				<div>
+					<h2>State at a Time</h2>
+					<p class="hint">Their rows in every table as a replay of the events up to then rebuilds them. Nothing live changes.</p>
+				</div>
+				<form class="history-filters" onsubmit={(ev) => (ev.preventDefault(), loadState())}>
+					<input type="datetime-local" step="1" aria-label="State at" bind:value={historyAt} />
+					<button type="submit" class="btn-ok" disabled={busy || historyPib == null}>{historyAt ? 'Rebuild' : 'Rebuild now'}</button>
+				</form>
+			</div>
+			{#if stateAt}
+				<p class="hint">As of {new Date(stateAt.at).toLocaleString()}</p>
+				<ul class="list">
+					{#each Object.entries(stateAt.tables).sort((a, b) => Number(!b[1].length) - Number(!a[1].length) || a[0].localeCompare(b[0])) as [table, rows] (table)}
+						<li class="row state-row">
+							<details open={rows.length > 0 && rows.length <= 3}>
+								<summary><strong>{table}</strong> <span class="muted">{rows.length} row{rows.length === 1 ? '' : 's'}</span></summary>
+								{#if rows.length}<pre>{JSON.stringify(rows, null, 2)}</pre>{/if}
+							</details>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="empty">Pick a time, or "State here" on an event.</p>
 			{/if}
 		</section>
 	{:else if tab === 'consoles'}
@@ -772,6 +926,41 @@
 		font-size: 0.88rem;
 		white-space: nowrap;
 		cursor: pointer;
+	}
+	.history-filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		align-items: end;
+		margin-bottom: 0.8rem;
+	}
+	.history-filters label {
+		display: grid;
+		gap: 0.2rem;
+		font-size: 0.8rem;
+	}
+	.history .row-main {
+		flex-wrap: wrap;
+		min-width: 0;
+	}
+	.history .summary {
+		overflow-wrap: anywhere;
+	}
+	.topic-tag {
+		font-size: 0.7rem;
+		padding: 0.1rem 0.45rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, currentColor 12%, transparent);
+	}
+	.history pre,
+	.state-row pre {
+		max-height: 20rem;
+		overflow: auto;
+		font-size: 0.75rem;
+		white-space: pre-wrap;
+	}
+	.state-row {
+		display: block;
 	}
 	.tab:hover {
 		color: var(--text);

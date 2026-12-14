@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"github.com/tomassirio/PPPPv3/backend/internal/gen12"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/config"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
@@ -56,6 +58,11 @@ func ImportVeterans(ctx context.Context, cfg config.Config, source string, args 
 	if err := postgres.Migrate(ctx, db, migrations.FS); err != nil {
 		return err
 	}
+	// ev:admin events the running brain's veterans reader applies (each waits for it).
+	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
+	defer rdb.Close()
+	svc := veterans.New(db)
+	svc.Admin = writer(db, rdb, evAdmin, "veterans")
 	if players {
 		var emails []string
 		sc := bufio.NewScanner(in)
@@ -65,7 +72,7 @@ func ImportVeterans(ctx context.Context, cfg config.Config, source string, args 
 		if err := sc.Err(); err != nil {
 			return fmt.Errorf("import v1 players: %w", err)
 		}
-		n, err := veterans.New(db).ImportV1Players(ctx, emails)
+		n, err := svc.ImportV1Players(ctx, emails)
 		if err != nil {
 			return err
 		}
@@ -76,7 +83,6 @@ func ImportVeterans(ctx context.Context, cfg config.Config, source string, args 
 	if err != nil {
 		return err
 	}
-	svc := veterans.New(db)
 	mons := 0
 	for _, c := range cs {
 		if err := svc.Import(ctx, c); err != nil {

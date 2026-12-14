@@ -53,6 +53,8 @@ func TestAppendRunReplay(t *testing.T) {
 			_, err := tx.Exec(ctx, "TRUNCATE seen RESTART IDENTITY")
 			return err
 		}}
+	var after []string // side effects: once per event applied live, never for a skipped one or on a replay
+	r.After = func(_ context.Context, _ string, e events.Event) { after = append(after, e.Kind) }
 	kinds := func() []string {
 		t.Helper()
 		rows, err := db.Query(ctx, "SELECT kind FROM seen ORDER BY n")
@@ -107,6 +109,14 @@ func TestAppendRunReplay(t *testing.T) {
 	}
 	if ks := kinds(); !slices.Equal(ks, []string{"one", "two", "three", "boom", "five"}) {
 		t.Fatalf("after a replay %v", ks)
+	}
+	if !slices.Equal(after, []string{"one", "two", "three", "five"}) {
+		t.Fatalf("after hooks %v", after)
+	}
+	wctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	if err := events.Wait(wctx, db, "test", "ev:b", last); err != nil {
+		t.Fatalf("wait for an applied id: %v", err)
 	}
 	if n, err := r.Step(ctx, db, rdb); err != nil || n != 0 {
 		t.Fatalf("step after a replay = %d, %v", n, err)

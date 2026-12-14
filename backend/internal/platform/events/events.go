@@ -50,9 +50,13 @@ func Range(ctx context.Context, rdb *redis.Client, topic, after string, n int64)
 	return parse(rdb.XRangeN(ctx, topic, "("+after, "+", n).Result())
 }
 
-// Before is topic's events before id (exclusive), newest first, at most n.
+// Before is topic's events before id (exclusive; "": from the newest), newest first, at most n.
 func Before(ctx context.Context, rdb *redis.Client, topic, before string, n int64) ([]Event, error) {
-	return parse(rdb.XRevRangeN(ctx, topic, "("+before, "-", n).Result())
+	end := "+"
+	if before != "" {
+		end = "(" + before
+	}
+	return parse(rdb.XRevRangeN(ctx, topic, end, "-", n).Result())
 }
 
 func parse(msgs []redis.XMessage, err error) ([]Event, error) {
@@ -105,6 +109,9 @@ type Reader struct {
 	// Moved, if set, is called when the offsets moved under Step (a replay applied events it would
 	// have): a reader that keeps state in memory between events drops it.
 	Moved func()
+	// After, if set, runs once an event's transaction has committed, live only (Step, never
+	// Replay): side effects that must not happen twice or on a replay (bells, chat lines).
+	After func(ctx context.Context, topic string, e Event)
 }
 
 const (
@@ -185,7 +192,7 @@ func (r Reader) Step(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) (
 	}
 	n := 0
 	for _, it := range items {
-		moved, err := r.one(ctx, db, offs, it)
+		moved, applied, err := r.one(ctx, db, offs, it)
 		if err != nil {
 			return n, err
 		}
@@ -194,6 +201,9 @@ func (r Reader) Step(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) (
 				r.Moved()
 			}
 			return n, nil
+		}
+		if applied && r.After != nil {
+			r.After(ctx, it.topic, it.Event)
 		}
 		offs[it.topic] = it.ID
 		n++
@@ -204,8 +214,8 @@ func (r Reader) Step(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client) (
 var errMoved = errors.New("offsets moved")
 
 // one applies it in a transaction with the offsets locked; moved: they are not what Step read.
-// A failing Apply is tried again, then skipped with its offset stored.
-func (r Reader) one(ctx context.Context, db *pgxpool.Pool, offs map[string]string, it item) (moved bool, err error) {
+// A failing Apply is tried again, then skipped with its offset stored (applied false).
+func (r Reader) one(ctx context.Context, db *pgxpool.Pool, offs map[string]string, it item) (moved, applied bool, err error) {
 	for try := 1; ; try++ {
 		var applyErr error
 		err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
@@ -230,17 +240,36 @@ func (r Reader) one(ctx context.Context, db *pgxpool.Pool, offs map[string]strin
 		})
 		switch {
 		case errors.Is(err, errMoved):
-			return true, nil
+			return true, false, nil
 		case err == nil:
-			return false, nil
+			return false, try <= tries, nil
 		case applyErr == nil || ctx.Err() != nil: // the offsets' own queries
-			return false, fmt.Errorf("%s: %s: %w", r.Name, it.ID, err)
+			return false, false, fmt.Errorf("%s: %s: %w", r.Name, it.ID, err)
 		}
 		slog.Warn("event handler failed", "reader", r.Name, "topic", it.topic, "id", it.ID, "kind", it.Kind, "try", try, "err", applyErr)
 		select {
 		case <-ctx.Done():
-			return false, ctx.Err()
+			return false, false, ctx.Err()
 		case <-time.After(time.Duration(try) * 100 * time.Millisecond):
+		}
+	}
+}
+
+// Wait returns once reader's offset on topic is at or past id (it applied it), or ctx ends.
+func Wait(ctx context.Context, db *pgxpool.Pool, reader, topic, id string) error {
+	for {
+		var at string
+		err := db.QueryRow(ctx, "SELECT id FROM event_offsets WHERE reader = $1 AND topic = $2", reader, topic).Scan(&at)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil && !Less(at, id) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
 		}
 	}
 }

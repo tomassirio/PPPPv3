@@ -12,7 +12,7 @@
 	import TrainerPicker from '#lib/TrainerPicker.svelte';
 	import Graveyard from '#lib/Graveyard.svelte';
 	import { icons } from '#lib/icons.ts';
-	import { achievementColour, achievementGroups, advice, badgeList, badgeNames, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierColour, whereLine } from '#lib/score.ts';
+	import { achievementColour, achievementGroups, advice, badgeList, badgeNames, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierName, whereLine } from '#lib/score.ts';
 
 	let card = $state<brain.TrainerCard | null>(null);
 	let me = $state<brain.Pib | null>(null);
@@ -142,10 +142,11 @@
 					<ul class="party">
 						{#each c.party as m, i (i)}
 							<li>
-								<a href="/dex?n={m.dex}">
+								<a class="tier-card tier-{m.tier}" href="/dex?n={m.dex}">
+									{#if m.tier === 'S+' || m.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
 									<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="40" height="40" loading="lazy" />
 									<span><b>{names[m.dex - 1] || `No. ${m.dex}`}</b><small class="muted">Lv {m.level}</small></span>
-									<span class="tier" style:background={tierColour[m.tier]}>{m.tier}</span>
+									<span class="tier-tag tier-{m.tier}" title="{m.tier} tier · {tierName[m.tier]}">{m.tier}</span>
 								</a>
 							</li>
 						{:else}
@@ -388,9 +389,19 @@
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		padding: 0.3rem 0;
+		padding: 0.2rem 0.6rem 0.2rem 0.2rem;
+		border-radius: 9px;
+		border: 1px solid var(--border);
 		color: var(--text);
 		text-decoration: none;
+	}
+	ul.party {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.party .tier-tag {
+		position: static; /* a wide row: the letter at its end, not over the corner */
 	}
 	.party a > span:first-of-type {
 		flex: 1;
@@ -400,13 +411,6 @@
 	.party img {
 		width: 40px;
 		height: 40px;
-	}
-	.tier {
-		padding: 0 0.45rem;
-		border-radius: 6px;
-		color: var(--bg);
-		font-weight: 700;
-		font-size: 0.75rem;
 	}
 	h2 small {
 		margin-left: 0.4rem;

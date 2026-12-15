@@ -90,7 +90,8 @@ export type Progress = {
 	dexOwned: number;
 	playSeconds: number;
 	/** species is the game's internal index; dex the National Dex number. */
-	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean; shiny?: boolean }[];
+	/** nick: the name the game shows (the species' own, in capitals, when none was given); ball: the item id it was caught in (1 Master .. 12 Premier). */
+	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean; shiny?: boolean; nick?: string; ball?: number }[];
 	updatedAt: string;
 };
 export type Console = {

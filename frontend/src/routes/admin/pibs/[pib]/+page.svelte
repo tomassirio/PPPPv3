@@ -35,7 +35,8 @@
 	let card = $state<TrainerCard | null>(null);
 	let intel = $state<Intel | null>(null);
 	let c = $state<Console | null>(null);
-	let names = $state<string[]>([]);
+	let species = $state<brain.DexEntry[]>([]);
+	const names = $derived(species.map((e) => e.name));
 	let now = $state(Date.now());
 	let error = $state('');
 	let note = $state('');
@@ -68,7 +69,7 @@
 		loadPib();
 		brain.people().then((ps) => ((people = ps), (person = ps.find((p) => p.pib === id) ?? null)), fail);
 		brain.trainer(id).then((t) => (card = t), () => (card = null)); // no Trainer Score yet
-		brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
+		brain.dex().then((d) => (species = d.species), () => {});
 		loadConsole();
 		loadIntel();
 		const poll = setInterval(() => {
@@ -201,7 +202,7 @@
 					{/if}
 				</div>
 			{:else if tab === 'party'}
-				<Party party={intel?.progress?.party ?? []} {names} empty={intel ? 'No Pokémon yet.' : 'No run, or nothing reported yet.'} full />
+				<Party party={intel?.progress?.party ?? []} {species} empty={intel ? 'No Pokémon yet.' : 'No run, or nothing reported yet.'} full />
 				{#if intel?.zone}<p class="hint">In {intel.zone.name}{intel.zone.holder ? `, held by ${intel.zone.holder === 'magma' ? 'Magma' : 'Aqua'}` : ''}{intel.zone.contested ? ' (contested)' : ''}.</p>{/if}
 			{:else if tab === 'turf'}
 				<dl class="facts">

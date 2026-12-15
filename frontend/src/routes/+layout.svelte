@@ -375,9 +375,12 @@
 		background: var(--rail);
 		border-right: 1px solid var(--border);
 	}
+	/* Sticky makes the rail a stacking context: its z-index lifts the account menu it opens over the
+	   page (positioned content after it in the page, like the tier-framed party). */
 	.rail {
 		position: sticky;
 		top: 0;
+		z-index: 30;
 		height: 100svh;
 		height: 100dvh;
 		box-sizing: border-box;

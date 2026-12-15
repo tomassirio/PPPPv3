@@ -42,6 +42,7 @@
 	import StainMarks from '#lib/StainMarks.svelte';
 	import StainEntry from '#lib/StainEntry.svelte';
 	import GroundBox from '#lib/GroundBox.svelte';
+	import { replaying } from '#lib/StainMarks.svelte';
 	import NoteEntry from '#lib/NoteEntry.svelte';
 	import Composer from '#lib/Composer.svelte';
 	import Chat from '#lib/Chat.svelte';
@@ -761,12 +762,12 @@
 					</button>
 				{/if}
 				{#if boxOpen}
-					<GroundBox bind:this={box} bind:focused={boxFocus}>
+					<GroundBox bind:this={box} bind:focused={boxFocus} resting={replaying()}>
 						{#each notesHere as n (n.id)}<NoteEntry note={n} {admin} />{/each}
 						{#each stainsHere as s (s.id)}<StainEntry stain={s} {admin} />{/each}
 					</GroundBox>
 				{/if}
-				{#if composing}<Composer bind:this={composer} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
+				{#if composing}<Composer bind:this={composer} keys={codeToButton(prefs.keymap)} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
 				{#if inInvasionBattle}<span class="fast" aria-label="2× PvP speed">▶▶ 2× PvP</span>{:else if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
 				{#if giftsLine}<p class="gifts-waiting" role="status">{giftsLine}</p>{/if}
 				{#if invasionIntro}

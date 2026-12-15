@@ -47,6 +47,11 @@ func (h Handlers) Sprite(w http.ResponseWriter, r *http.Request) {
 	h.serveSprite(w, r, h.S.Sprite)
 }
 
+// Shadow serves /…/dex/shadow/{file}: the sprite, or a silhouette when nobody has seen it yet.
+func (h Handlers) Shadow(w http.ResponseWriter, r *http.Request) {
+	h.serveSprite(w, r, h.S.Shadow)
+}
+
 // PublicSprite serves /…/report/sprite/{file}: front sprites for broadcast prize, pack, and
 // cover legendary species even before any Pib has seen them.
 func (h Handlers) PublicSprite(w http.ResponseWriter, r *http.Request) {

@@ -506,7 +506,7 @@ export type Step = { x: number; y: number; side: Side; dir: 'up' | 'down' | 'lef
 export type BorderPart = { group: number; num: number; mx: number; my: number; look: Side | ''; x: number; y: number; w: number; h: number; png?: string };
 export type Ground = { map: string; notes?: NoteView[]; stains?: StainView[]; steps?: Step[]; borders?: BorderPart[] | null };
 /** The composer's lists (the ROM's are empty until a cartridge is uploaded). */
-export type NoteWords = { phrases: string[]; conjunctions: string[]; words: Record<string, string[]> };
+export type NoteWords = { phrases: string[]; conjunctions: string[]; words: Record<string, string[]>; moveTypes: string[] };
 /** A note to leave: indexes into phrases and conjunctions, words by name. */
 export type NoteDraft = {
 	phrase: number;
@@ -605,6 +605,8 @@ export const dex = () => api<Dex>('GET', '/api/v1/dex');
 export const dexCard = (n: number) => api<DexCard>('GET', `/api/v1/dex/${n}`);
 /** A species' front sprite (64x64 PNG), drawn from a cartridge by the brain. */
 export const dexSprite = (n: number) => `/api/v1/dex/sprite/${n}.png`;
+/** The sprite, or its silhouette while no Pib has seen the species (the note composer's grid). */
+export const dexShadow = (n: number) => `/api/v1/dex/shadow/${n}.png`;
 /** Front sprite for seasonal prize, Grand Champion pack, and cartridge cover legendaries. */
 export const reportSprite = (n: number) => `/api/v1/report/sprite/${n}.png`;
 /** Gym badge n (1 Stone .. 8 Rain), 16x16, drawn from a cartridge: Badge.svelte shows it. */
@@ -713,6 +715,8 @@ export const playSocket = () => new WebSocket(`${location.protocol === 'https:' 
 /** The site-wide live socket: out only, text {"t": ...} (hello, here, line, del, alert, ground, title, dex_first). */
 export const liveSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`);
 export const noteWords = () => api<NoteWords>('GET', '/api/v1/notes/words');
+/** An item word's bag icon, 24x24 (Emerald's; 404 when the lists come from Ruby or Sapphire). */
+export const noteItemIcon = (name: string) => `/api/v1/notes/item/${encodeURIComponent(name)}.png`;
 /** Leaves a note where the brain last saw you stand free: 409 "stand somewhere first" or a taken tile. */
 export const leaveNote = (d: NoteDraft) => api<NoteView>('POST', '/api/v1/notes', d);
 export const goodNote = (id: number) => api<void>('POST', `/api/v1/notes/${id}/good`);

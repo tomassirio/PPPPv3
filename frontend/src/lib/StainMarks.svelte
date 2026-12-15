@@ -1,11 +1,28 @@
 <script lang="ts" module>
+	import { underYou } from '#lib/ground.ts';
 	// The replay on screen: one at a time; n makes each showing a new URL, so the GIF starts over.
 	let showing = $state<{ id: string; n: number } | null>(null);
 	let shown = 0;
+	// leaving: fading out after you stepped off the stain (a cut looked abrupt), then gone.
+	let leaving = $state(false);
+	let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Plays a stain's replay once over the game (the stain box's Replay). */
 	export function playReplay(id: string) {
+		clearTimeout(leaveTimer);
+		leaving = false;
 		showing = { id, n: ++shown };
 	}
+	/** Fades the replay out (0.6 s), then takes it away. */
+	function fadeReplay() {
+		if (!showing || leaving) return;
+		leaving = true;
+		leaveTimer = setTimeout(() => {
+			showing = null;
+			leaving = false;
+		}, 600);
+	}
+	/** Whether a replay is on screen: the stain's caption waits for it (souls-marks spec). */
+	export const replaying = () => showing !== null;
 
 	// Reaction float (8d, canvas MotionDesk): lands squashed, stretches, drifts up with a sway and fades
 	// (2.6 s). With a side it rides that side's starter (Torchic for Magma, Mudkip for Aqua).
@@ -49,13 +66,19 @@
 			here && here.you.free && scene.ground.map === here.map ? onTile(scene.ground.stains, here.you).at(-1) : undefined;
 		if (!onStain) {
 			stoodOn = '';
-			showing = null;
+			fadeReplay();
 			return;
 		}
 		const tile = `${here!.map}:${here!.you.x},${here!.you.y}`;
 		if (tile === stoodOn) return;
 		stoodOn = tile;
 		if (onStain.replay && !prefersReducedMotion.current) playReplay(onStain.id);
+	});
+
+	// Who blacked out where the replay plays: you, or their handle.
+	const fallen = $derived.by(() => {
+		const s = showing && live.ground.stains?.find((x) => x.id === showing!.id);
+		return s ? (s.mine ? 'You' : s.handle) : '';
 	});
 
 	const starter = { magma: 255, aqua: 258 } as const;
@@ -65,18 +88,22 @@
 
 <div class="stains" aria-hidden="true">
 	{#each marks as m (m.s.id)}
-		<span class="mark" class:wipe={m.s.wipe} style:left={left(m.at.x)} style:top={top(m.at.y)}>
+		<span class="mark" class:wipe={m.s.wipe} class:under={underYou(m.at)} style:left={left(m.at.x)} style:top={top(m.at.y)} style:--beat="{((m.s.x * 7 + m.s.y * 3) % 11) * 0.7}s">
 			{#if m.s.wipe}
 				<svg viewBox="0 0 16 16" shape-rendering="crispEdges">
-					<path fill="#3a0510" d="M6 3h3v1h3v1h1v2h1v3h-1v2h-2v1H8v-1H5v-1H3V9H2V6h2V4h2zM1 3h1v1H1zm13-1h1v1h-1zm0 11h1v1h-1zM0 9h1v1H0zm11 2h1v3h-1zM3 12h1v1H3zm3 2h1v1H6z" />
-					<path fill="#7a0c1a" d="M6 4h3v1h3v2h1v3h-1v1h-2v1H8v-1H5v-1H4V9H3V6h2V5h1zM12 9h1v1h-1z" />
+					<path fill="#2a030a" d="M5 4h5v1h2v1h2v2h1v3h-1v1h-2v1H9v1H5v-1H3v-1H2v-1H1V7h1V6h1V5h2zM0 9h1v1H0zm15-4h1v1h-1zM2 14h1v1H2zm11 0h1v1h-1z" />
+					<path fill="#5e0714" d="M5 5h5v1h2v1h2v4h-2v1H9v1H5v-1H3v-1H2V7h1V6h2z" />
 					<path fill="#e8dcc8" fill-rule="evenodd" d="M6 5h4v1h1v3h-1v1H9v1H7v-1H6V9H5V6h1zM6 7h1v1H6zM9 7h1v1H9z" />
 				</svg>
 			{:else}
+				<svg class="shade" viewBox="0 0 16 16" shape-rendering="crispEdges">
+					<path d="M7 1h2v1h1v2H9v1h2v1h1v3h-1V7h-1v4H9v1H7v-1H6V7H5v2H4V6h1V5h2V4H6V2h1z" />
+				</svg>
 				<svg viewBox="0 0 16 16" shape-rendering="crispEdges">
-					<path fill="#5c0b16" d="M5 7h6v1h1v2h-1v1H4v-1H3V8h2zM2 6h1v1H2zm11 5h1v1h-1zM4 12h1v1H4z" />
-					<path fill="#b81d2c" d="M5 8h6v2H4V8h1zm2-1h3v1H7zm4 2h1v1h-1zM6 10h4v1H6zM2 6h1v1H2zm10 1h1v1h-1zm1 4h1v1h-1z" />
-					<path fill="#ef4452" d="M6 8h3v1H6zm2 1h2v1H8zM5 9h1v1H5z" />
+					<path fill="#3d040d" d="M4 9h3V8h4v1h2v1h1v3h-1v1h-3v1H6v-1H3v-1H2v-3h2zM0 11h1v1H0zm15-2h1v1h-1zM5 15h1v1H5z" />
+					<path fill="#6e0a18" d="M4 10h3V9h4v1h2v3h-3v1H6v-1H3v-3h1z" />
+					<path fill="#9a1424" d="M6 10h5v1h1v1H9v1H6v-1H4v-1h2z" />
+					<path fill="#e05a68" d="M8 10h2v1H8z" />
 				</svg>
 			{/if}
 		</span>
@@ -90,8 +117,19 @@
 {/each}
 {#if showing && scene === live}
 	{#key showing.n}
-		<div class="replay" class:still={prefersReducedMotion.current} onanimationend={() => (showing = null)} role="img" aria-label="Replay of a blackout">
-			<img src={replayGif(showing.id, showing.n)} alt="" />
+		<div class="replay-wrap" class:leaving>
+			<div
+				class="replay"
+				class:still={prefersReducedMotion.current}
+				onanimationend={(e) => e.target === e.currentTarget && (showing = null)}
+				role="img"
+				aria-label={fallen ? `Replay of ${fallen} blacking out` : 'Replay of a blackout'}
+			>
+				<div class="shot">
+					{#if fallen}<p class="who"><b>{fallen}</b> blacked out here</p>{/if}
+					<img src={replayGif(showing.id, showing.n)} alt="" />
+				</div>
+			</div>
 		</div>
 	{/key}
 {/if}
@@ -105,40 +143,103 @@
 		border-radius: 4px;
 		pointer-events: none;
 	}
-	/* 16x16 pixel-art crimson bloodstain splatter with subtle dark-crimson glow. */
+	/* A pool of blood on the tile (souls-marks spec): dark, wet, a ring rippling out of it and a pale
+	   figure standing in it for a moment now and then, each stain on its own beat (--beat). */
 	.mark {
 		position: absolute;
 		width: calc(16 / 240 * 100%);
 		height: calc(16 / 160 * 100%);
-		filter: drop-shadow(0 0 calc(1.5 * var(--px)) rgb(190 24 44 / 0.55));
-		animation: stain-pulse 2.8s ease-in-out infinite alternate;
+		filter: drop-shadow(0 0 calc(1.5 * var(--px)) rgb(150 10 30 / 0.6));
 	}
-	/* A wipe: a 24px pool centred on its tile, darker, with a steady glow. */
+	.mark::after {
+		content: '';
+		position: absolute;
+		left: 10%;
+		right: 10%;
+		top: 52%;
+		height: 36%;
+		border: max(1px, calc(0.6 * var(--px))) solid rgb(220 60 80 / 0.7);
+		border-radius: 50%;
+		opacity: 0;
+		animation: ripple 3.6s ease-out infinite;
+		animation-delay: var(--beat, 0s);
+	}
+	/* A wipe: a 24px pool centred on its tile, darker, its ripple wider. */
 	.mark.wipe {
 		width: calc(24 / 240 * 100%);
 		height: calc(24 / 160 * 100%);
 		translate: calc(-4 * var(--px)) calc(-4 * var(--px));
 		filter: drop-shadow(0 0 calc(2 * var(--px)) rgb(120 6 20 / 0.9));
-		animation: none;
-		opacity: 0.95;
+	}
+	.mark.wipe::after {
+		inset: 25% 0 10%;
+		height: auto;
+	}
+	.mark.under {
+		opacity: 0.6;
+	}
+	.mark.under .shade {
+		display: none;
 	}
 	.mark svg {
+		position: absolute;
+		inset: 0;
 		display: block;
 		width: 100%;
 		height: 100%;
 	}
-	@keyframes stain-pulse {
-		from {
-			opacity: 0.72;
+	.mark .shade {
+		fill: #ffc2c8;
+		opacity: 0;
+		filter: blur(calc(0.3 * var(--px))) drop-shadow(0 0 var(--px) rgb(255 90 110 / 0.8));
+		animation: shade 7.7s linear infinite;
+		animation-delay: var(--beat, 0s);
+	}
+	@keyframes ripple {
+		0% {
+			opacity: 0;
+			scale: 0.35;
 		}
-		to {
-			opacity: 0.94;
+		15% {
+			opacity: 0.8;
+		}
+		70%,
+		100% {
+			opacity: 0;
+			scale: 1.25;
+		}
+	}
+	/* Mostly nothing; a flicker in, a held moment, a flicker out. */
+	@keyframes shade {
+		0%,
+		60%,
+		100% {
+			opacity: 0;
+		}
+		62% {
+			opacity: 0.3;
+		}
+		63% {
+			opacity: 0.08;
+		}
+		65%,
+		74% {
+			opacity: 0.35;
+		}
+		75% {
+			opacity: 0.1;
+		}
+		76% {
+			opacity: 0.28;
+		}
+		80% {
+			opacity: 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.mark {
-			animation: none;
-			opacity: 0.85;
+		.mark::after,
+		.mark .shade {
+			display: none;
 		}
 	}
 	.float {
@@ -208,21 +309,52 @@
 			animation-name: float-fade;
 		}
 	}
-	/* The replay: centred, red-tinted, translucent so the game stays readable underneath. */
+	/* The replay: centred, red-tinted, over a dark vignette; nothing covers it (the caption waits). */
+	.replay-wrap {
+		position: absolute;
+		inset: 0;
+		z-index: 4; /* over the ground, under the box */
+		pointer-events: none;
+		transition: opacity 0.6s ease-out;
+	}
+	.replay-wrap.leaving {
+		opacity: 0;
+	}
 	.replay {
 		position: absolute;
 		inset: 0;
 		display: grid;
 		place-items: center;
 		pointer-events: none;
-		background: radial-gradient(closest-side, rgb(255 77 94 / 0.18), transparent);
+		background: radial-gradient(closest-side, rgb(120 8 24 / 0.2), rgb(8 2 4 / 0.32) 75%, rgb(8 2 4 / 0.45));
 		animation: haze 6s ease-in-out both;
 	}
-	.replay img {
-		width: 68%;
-		image-rendering: pixelated;
-		filter: sepia(1) saturate(4) hue-rotate(-50deg) brightness(0.95);
+	.shot {
+		width: 72%;
+		display: grid;
+		gap: 0.4em;
+		justify-items: center;
 		animation: rise 6s ease-in-out both;
+	}
+	/* The caption's serif and warm off-white (souls-marks spec), over the replay. */
+	.who {
+		margin: 0;
+		font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+		font-size: clamp(0.8rem, 3.4cqw, 1.15rem);
+		letter-spacing: 0.02em;
+		color: rgb(240 228 210 / 0.92);
+		text-shadow: 0 1px 6px rgb(0 0 0 / 0.85);
+	}
+	.who b {
+		font-weight: 600;
+		color: rgb(232 120 110);
+	}
+	.replay img {
+		width: 100%;
+		image-rendering: pixelated;
+		box-shadow: 0 0 24px rgb(160 16 36 / 0.55);
+		filter: sepia(0.55) saturate(2.2) hue-rotate(-28deg);
+		opacity: 0.68; /* the game shows through */
 	}
 	@keyframes haze {
 		0%,
@@ -238,26 +370,25 @@
 		0% {
 			opacity: 0;
 			transform: translateY(12%) scale(0.9);
-			filter: sepia(1) saturate(4) hue-rotate(-50deg) blur(6px);
+			filter: blur(6px);
 		}
 		15%,
 		85% {
-			opacity: 0.5;
+			opacity: 1;
 			transform: none;
-			filter: sepia(1) saturate(4) hue-rotate(-50deg) brightness(0.95); /* sharp between the hazes */
+			filter: none; /* sharp between the hazes */
 		}
 		100% {
 			opacity: 0;
 			transform: translateY(-8%) scale(1.05);
-			filter: sepia(1) saturate(4) hue-rotate(-50deg) blur(8px);
+			filter: blur(8px);
 		}
 	}
 	/* Reduced motion: no rise, no haze; it shows for the replay's length and goes. */
 	.replay.still {
 		animation: still 5.5s step-end both;
 	}
-	.replay.still img {
-		opacity: 0.5;
+	.replay.still .shot {
 		animation: still 5.5s step-end both;
 	}
 	@keyframes still {

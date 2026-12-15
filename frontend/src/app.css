@@ -489,14 +489,10 @@ button:disabled {
 /* A Pokémon framed by its species' tier (PPPPv2's Power Rating; score.NewTiers): .tier-card .tier-X, with
    --frame-bg its inside. F plain; E green, D blue, C violet edges; B silver and A gold metal; S phoenix
    red-orange-gold with a glow; S+ (box legends) obsidian-violet with a gold flare turning round it; M
-   (mythicals) a pastel holographic rainbow turning. .tier-tag: the letter, in a card's corner or inline. */
-@property --tier-turn {
-	syntax: '<angle>';
-	initial-value: 0deg;
-	inherits: false;
-}
+   (mythicals) a pastel holographic rainbow with a white flare turning. .tier-tag: the letter, in a card's corner or inline. */
 .tier-card {
 	position: relative;
+	isolation: isolate; /* its tag and turning ring stack inside it, never against the page's menus */
 }
 .tier-card.tier-E {
 	--tier: #4caf50;
@@ -528,19 +524,55 @@ button:disabled {
 	--tier-edge: linear-gradient(135deg, #9e1c12, #e0452a 30%, #f7a531 55%, #ffe08a 75%, #c8281e);
 	box-shadow: 0 0 0 1px rgb(224 69 42 / 0.3), 0 4px 20px -4px rgb(240 100 40 / 0.75);
 }
+/* S+ and M turn: .tier-ring (an <i> inside the card, only on those two) holds a big conic square
+   rotating behind the card's inside. A rotate is the compositor's work; a turning gradient (an
+   @property angle) repainted every tile every frame, ~1% CPU a tile. The ring sits 2px under the edge,
+   clipped to the card's corners, its ::after the card's inside. */
+.tier-card:is(.tier-S\+, .tier-M) {
+	background: transparent !important;
+}
 .tier-card.tier-S\+ {
-	--tier-edge: conic-gradient(from var(--tier-turn), #3a0f5c, #9d4edd 14%, #ffd166 27%, #fff6d5 33%, #ffd166 39%, #9d4edd 52%, #3a0f5c 64%, #c77dff 82%, #3a0f5c);
+	--turn: conic-gradient(#3a0f5c, #9d4edd 14%, #ffd166 27%, #fff6d5 33%, #ffd166 39%, #9d4edd 52%, #3a0f5c 64%, #c77dff 82%, #3a0f5c);
 	box-shadow: 0 0 0 1px rgb(255 209 102 / 0.35), 0 4px 22px -4px rgb(123 44 191 / 0.85), 0 0 14px -6px rgb(255 209 102 / 0.9);
-	animation: tier-turn 4s linear infinite;
 }
 .tier-card.tier-M {
-	--tier-edge: conic-gradient(from var(--tier-turn), #ff6fb5, #ffd36f, #7dffb0, #6fd8ff, #b58cff, #ff6fb5);
+	--turn: var(--turn-m);
 	box-shadow: 0 4px 18px -4px rgb(181 140 255 / 0.6);
-	animation: tier-turn 6s linear infinite;
 }
-@keyframes tier-turn {
+:root {
+	/* M's pastel rainbow with a white flare, so its turn reads like S+'s gold one. */
+	--turn-m: conic-gradient(#ff6fb5, #ffd36f 14%, #fffaf0 21%, #7dffb0 28%, #6fd8ff 48%, #b58cff 68%, #ff6fb5);
+}
+.tier-ring {
+	position: absolute;
+	inset: -2px;
+	z-index: -1;
+	overflow: hidden;
+	border-radius: inherit;
+	pointer-events: none;
+}
+.tier-ring::before,
+.tier-ring::after {
+	content: '';
+	position: absolute;
+}
+.tier-ring::before {
+	left: 50%;
+	top: 50%;
+	width: 300%;
+	aspect-ratio: 1;
+	translate: -50% -50%;
+	background: var(--turn);
+	animation: tier-spin 4s linear infinite;
+}
+.tier-ring::after {
+	inset: 2px;
+	border-radius: inherit;
+	background: var(--frame-bg, var(--panel));
+}
+@keyframes tier-spin {
 	to {
-		--tier-turn: 360deg;
+		rotate: 360deg;
 	}
 }
 .tier-tag {
@@ -602,7 +634,7 @@ button:disabled {
 	box-shadow: 0 0 8px rgb(181 140 255 / 0.8);
 }
 @media (prefers-reduced-motion: reduce) {
-	.tier-card:is(.tier-S\+, .tier-M) {
+	.tier-ring::before {
 		animation: none;
 	}
 }

@@ -66,10 +66,28 @@ The phone has no run card (the cards leave /play on phones); its strip is unchan
   glance. The picked tile shows an accent outline outside the frame, so the frame keeps its colours.
 - Turning frames (S+, M) stand still in the grid and turn only under the pointer or focus.
 - The species card is PPPPv2's DexCard: a Pokédex-red frame and band ("#150 Mewtwo"), in the tier's
-  colours once seen (F and unseen keep the red), the picture with the tier letter, "Tier S+ · Titan" and
+  colours once seen (F and unseen keep the red), the tier letter in the band after the name (on the frame,
+  never over the picture), "Tier S+ · Titan" and
   the points. S+ and M turn by rotating a conic square behind the card (a compositor transform: ~0% main
   thread in headless Chrome, against ~9% for the @property repaint); S+'s band stays obsidian so the
   flare never passes under the name. On phones the card is the bottom sheet. Reduced motion: still.
+
+## Rounds 2 and 3
+
+- Every S+/M frame (party tiles on /play, the phone strip, the trainer card, Team watch, the admin Pib
+  page, Dex tiles) turns by the same rotating layer: `<i class="tier-ring">` in the tile, a conic square
+  rotating under the tile's inside. Six turning tiles on /trainer: 6.5% main thread before, 0.1% after.
+  M turns like S+, its rainbow with a white flare so the turn reads. Reduced motion: still.
+- Tier letters sit on the frame: a party tile's corner, the strip slot's top edge, the card's band.
+- `.tier-card` isolates (its tag and ring stack inside it), and the rail (sticky, a stacking context)
+  takes z-index 30, so the account menu draws over the page's positioned content.
+- Party tiles show the nickname first and the species after ("BIGPSY", "Mewtwo · Lv 5"); with no
+  nickname the species once. `gen3.Mon.Nick` was there; the game stores the species' name in capitals
+  when none was given, so a nickname is one that differs from it, case aside.
+- The ball it was caught in: `gen3.Mon.Ball` (misc substructure originsInfo bits 11-14, item ids 1 Master
+  .. 12 Premier), drawn by `Ball.svelte` as our own 12-pixel SVG balls. Not cut from the cartridge: Ruby
+  and Sapphire have no item icons, and the ball sprite sheets would need addresses per revision we do
+  not carry. The trainer card's party (`score.Mon`) has no nickname or ball yet.
 
 ## Out
 

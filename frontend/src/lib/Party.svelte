@@ -4,6 +4,7 @@
 	// slots (the empty ones faint), HP in numbers, shiny.
 	import * as brain from '#lib/api.ts';
 	import { tierName } from '#lib/score.ts';
+	import Ball from '#lib/Ball.svelte';
 
 	// species: the Pokédex list in National order (names and tiers); empty: the line with no Pokémon.
 	let { party, species, empty, full = false }: { party: brain.Progress['party']; species: brain.DexEntry[]; empty: string; full?: boolean } = $props();
@@ -13,21 +14,28 @@
 		const pct = (hp / maxHp) * 100;
 		return pct > 50 ? 'ok' : pct > 20 ? 'mid' : 'low';
 	}
+
+	// The nickname, when it has one: the game keeps the species' own name (in capitals) otherwise.
+	function nickOf(nick: string | undefined, name: string | undefined): string {
+		return nick && name && nick.toUpperCase() !== name.toUpperCase() ? nick : '';
+	}
 </script>
 
 <ul class="party" class:full>
 	{#each party as mon, i (i)}
 		{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
 		{@const sp = mon.egg ? undefined : species[mon.dex - 1]}
+		{@const nick = mon.egg ? '' : nickOf(mon.nick, sp?.name)}
 		<li class={sp?.tier ? `tier-card tier-${sp.tier}` : ''}>
 			{#if mon.egg}
 				<span class="egg" aria-hidden="true"></span><b>Egg</b>
 			{:else}
+				{#if sp?.tier === 'S+' || sp?.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
 				{#if sp?.tier}<span class="tier-tag tier-{sp.tier}" title="{sp.tier} tier · {tierName[sp.tier]}">{sp.tier}</span>{/if}
 				{#key sp?.name}<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
 				<span class="mon">
-					<b>{sp?.name || `No. ${mon.dex}`}{#if mon.shiny}<i class="shiny" title="Shiny">★</i>{/if}</b>
-					<small class="muted">Lv {mon.level}</small>
+					<b class="name"><Ball id={mon.ball} /><span>{nick || sp?.name || `No. ${mon.dex}`}</span>{#if mon.shiny}<i class="shiny" title="Shiny">★</i>{/if}</b>
+					<small class="muted">{#if nick}{sp?.name}{' · '}{/if}Lv {mon.level}</small>
 					{#if full}<small class="muted num hpn">HP {mon.hp}/{mon.maxHp}</small>{/if}
 					<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
 				</span>
@@ -87,7 +95,14 @@
 		flex-direction: column;
 		gap: 2px;
 	}
-	.mon b {
+	.name {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+	}
+	.name span,
+	.mon small {
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -115,7 +130,7 @@
 		background: var(--hp-low);
 	}
 	.shiny {
-		margin-left: 4px;
+		flex: none;
 		color: #f5c542;
 		font-style: normal;
 	}

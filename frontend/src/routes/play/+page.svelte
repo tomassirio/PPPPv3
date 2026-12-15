@@ -834,6 +834,7 @@
 							<li class={tier ? `tier-card tier-${tier}` : ''}>
 								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
 								{:else}
+									{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
 									{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
 									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
 									<small class="num">Lv {mon.level}</small>
@@ -2219,13 +2220,14 @@
 			display: grid;
 			grid-template-columns: repeat(6, minmax(0, 1fr));
 			gap: 4px;
+			padding-top: 7px;
 		}
 		.s-party li {
 			display: flex;
 			flex-direction: column;
 			align-items: center;
 			gap: 1px;
-			padding: 2px 4px 4px;
+			padding: 7px 4px 4px;
 			border-radius: 9px;
 			--frame-bg: var(--sunk);
 			background: var(--sunk);
@@ -2233,10 +2235,12 @@
 			font-size: 0.68rem;
 			color: var(--text-2);
 		}
-		/* The strip clips what overflows: the tier letter sits inside the slot's corner. */
+		/* The tier letter sits on the slot's top edge, centred, above the sprite (the list leaves it room). */
 		.s-party .tier-tag {
-			top: 3px;
-			right: 3px;
+			top: -7px;
+			right: auto;
+			left: 50%;
+			translate: -50% 0;
 			min-width: 14px;
 			height: 14px;
 			padding: 0 3px;

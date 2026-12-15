@@ -86,10 +86,10 @@
 	<div class="band">
 		<span class="num band-no">{cardNumber(c)}</span>
 		<h2>{s === 'missing' ? '???' : c.name || `No. ${c.n}`}</h2>
+		{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier · {tierName[tier]}">{tier}</span>{/if}
 	</div>
 	<div class="card-head">
 		<div class="pic">
-			{#if tier}<span class="tier-tag tier-{tier}">{tier}</span>{/if}
 			{#if s === 'missing'}
 				<span class="ball big" aria-hidden="true"></span>
 			{:else}
@@ -194,6 +194,7 @@
 						{@const no = numberOf(e, tab)}
 						<li id={Number(no) % 50 === 1 ? `dex-${Number(no)}` : undefined}>
 							<button class="tile {s} {s !== 'missing' && e.tier ? `tier-card tier-${e.tier}` : ''}" class:on={picked === e.n} class:mine={e.mine === 'caught'} data-n={no} aria-label={tileLabel(e, tab)} onclick={() => open(e.n)}>
+								{#if s !== 'missing' && (e.tier === 'S+' || e.tier === 'M')}<i class="tier-ring" aria-hidden="true"></i>{/if}
 								{#if e.firstCaught}<i class="flag" data-side={e.firstCaught.side} aria-hidden="true"></i>{/if}
 								{#if s === 'missing'}
 									<span class="no num" aria-hidden="true">{no}</span>
@@ -386,10 +387,10 @@
 	}
 	/* The turning frames (S+, M) stand still in the grid and turn only under the pointer or focus (the
 	   picked one turns on its card): one tile repainting at a time, never the grid's. */
-	.grid .tier-card {
+	.grid .tier-ring::before {
 		animation-play-state: paused;
 	}
-	.grid .tier-card:is(:hover, :focus-visible) {
+	.grid .tier-card:is(:hover, :focus-visible) .tier-ring::before {
 		animation-play-state: running;
 	}
 	/* The first catcher's side: a dot in the top-left corner, inside the frame, ringed so it reads on any tier. */
@@ -533,13 +534,10 @@
 		box-shadow: 0 0 22px -4px rgb(123 44 191 / 0.7);
 	}
 	.dexcard.t-M {
-		--turn: conic-gradient(#ff6fb5, #ffd36f, #7dffb0, #6fd8ff, #b58cff, #ff6fb5);
+		--turn: var(--turn-m);
 		--head-ink: #1d1f1c;
 		--band: linear-gradient(90deg, #ff9ccc, #ffe39c, #9cffc8, #9ce4ff, #cbb0ff);
 		box-shadow: 0 0 22px -4px rgb(181 140 255 / 0.6);
-	}
-	.dexcard.t-M::before {
-		animation-duration: 6s;
 	}
 	@keyframes dex-spin {
 		to {
@@ -593,10 +591,11 @@
 		width: 128px;
 		height: 128px;
 	}
-	.pic .tier-tag {
-		position: absolute;
-		top: 6px;
-		right: 6px;
+	/* The tier letter is set in the band, after the name: on the frame, never over the picture. */
+	.band .tier-tag {
+		flex: none;
+		align-self: center;
+		margin-left: auto;
 	}
 	.facts {
 		display: grid;
@@ -732,6 +731,9 @@
 			background: var(--scrim);
 		}
 		/* On a phone the card is the sheet: square at the bottom, the close button on its band. */
+		.sheet .band {
+			padding-right: 3rem; /* the tier letter clear of the × */
+		}
 		.sheet .dexcard {
 			border-radius: 16px 16px 0 0;
 			border-bottom: 0;

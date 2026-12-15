@@ -143,6 +143,7 @@
 						{#each c.party as m, i (i)}
 							<li>
 								<a class="tier-card tier-{m.tier}" href="/dex?n={m.dex}">
+									{#if m.tier === 'S+' || m.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
 									<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="40" height="40" loading="lazy" />
 									<span><b>{names[m.dex - 1] || `No. ${m.dex}`}</b><small class="muted">Lv {m.level}</small></span>
 									<span class="tier-tag tier-{m.tier}" title="{m.tier} tier · {tierName[m.tier]}">{m.tier}</span>

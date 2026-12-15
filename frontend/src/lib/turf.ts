@@ -109,7 +109,7 @@ export function holderChip(z: Pick<Zone, 'holder' | 'contested'>): { side: Side 
 	return { side: null, text: 'Nobody yet' };
 }
 
-const gyms = ['rustboro', 'dewford', 'mauville', 'lavaridge', 'petalburg', 'fortree', 'mossdeep', 'sootopolis']; // gen3.BadgeTown
+export const gyms = ['rustboro', 'dewford', 'mauville', 'lavaridge', 'petalburg', 'fortree', 'mossdeep', 'sootopolis']; // gen3.BadgeTown
 
 /** What earns points in a zone: base points per line (0: none here; badge: the gym's badge number), and side's home bonus there (×1.15
  * Magma on land, ×1.3 Aqua at sea), null when it does not apply. */

@@ -275,7 +275,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			vDeliver(r.PibID, run)
 		}
 	}
-	fx := effects{toast: consoles.Notify, send: hub.Send,
+	fx := effects{toast: consoles.Notify, send: hub.Send, inked: inkBar(2*time.Second, turfSvc.LiveShare, hub.Broadcast),
 		tick: func(ctx context.Context, flips []turf.Flip) { // after a tick: "Aqua took Route 104" to the side that held it
 			for _, f := range flips {
 				for _, z := range gen3.Zones {

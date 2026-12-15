@@ -1,5 +1,5 @@
 // Turf page logic, kept out of the components so node --test can reach it.
-import type { Side, Zone } from './api.ts';
+import type { Rules, Side, Zone } from './api.ts';
 import { grid } from './hoenn.ts';
 
 /** Time left until `to`: "1d 2h", "3h 05m", "4m 09s"; "now" once it has passed. */
@@ -49,7 +49,7 @@ export function mapShare(share: Record<Side, number>): { magma: number; aqua: nu
 /** A zone's weight pill on the map: "×3", "×10" for a season's ×10 zone; none for ×1. */
 export const weightPill = (z: Pick<Zone, 'weight'> | undefined) => (z && z.weight > 1 ? `×${z.weight}` : '');
 
-const shortDate = (iso: string) =>
+export const shortDate = (iso: string) =>
 	new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 /** The season banner: "Season 3 · Started Dec 7 · 4 days left", "Season 1 · Starts Dec 14 (2d 4h)". */
@@ -104,21 +104,21 @@ export function holderChip(z: Pick<Zone, 'holder' | 'contested'>): { side: Side 
 	return { side: null, text: 'Nobody yet' };
 }
 
-const gyms = ['rustboro', 'dewford', 'mauville', 'lavaridge', 'petalburg', 'fortree', 'mossdeep', 'sootopolis']; // gen3.BadgeTown
+export const gyms = ['rustboro', 'dewford', 'mauville', 'lavaridge', 'petalburg', 'fortree', 'mossdeep', 'sootopolis']; // gen3.BadgeTown
 
 /** What earns points in a zone: base points per line (0: none here; badge: the gym's badge number), and side's home bonus there (×1.15
  * Magma on land, ×1.3 Aqua at sea), null when it does not apply. */
 export function earnsHere(
 	z: Pick<Zone, 'id' | 'name' | 'sea'>,
 	side: Side
-): { lines: { label: string; pts: number; badge?: number }[]; bonus: { label: string; mult: string } | null } {
+): { lines: { label: string; short: string; pts: number; badge?: number }[]; bonus: { label: string; mult: string } | null } {
 	const town = z.name.replace(/ (Town|City)$/, '');
 	const lines = [
-		{ label: 'A catch here', pts: 1 },
-		{ label: 'A trainer beaten here', pts: 2 },
+		{ label: 'A catch here', short: 'Catch', pts: 1 },
+		{ label: 'A trainer beaten here', short: 'Trainer', pts: 2 },
 		gyms.includes(z.id)
-			? { label: `A badge (${town} Gym)`, pts: 10, badge: gyms.indexOf(z.id) + 1 }
-			: { label: z.id.startsWith('route-') ? 'A badge (no gym on a route)' : `A badge (${town} has no gym)`, pts: 0 }
+			? { label: `A badge (${town} Gym)`, short: 'Badge', pts: 10, badge: gyms.indexOf(z.id) + 1 }
+			: { label: z.id.startsWith('route-') ? 'A badge (no gym on a route)' : `A badge (${town} has no gym)`, short: 'Badge', pts: 0 }
 	];
 	const bonus =
 		side === 'magma' && !z.sea ? { label: 'Magma on land', mult: '×1.15' } : side === 'aqua' && z.sea ? { label: 'Aqua at sea', mult: '×1.3' } : null;
@@ -202,20 +202,179 @@ export function needs(zones: Zone[], side: Side, here: string | null): { zone: Z
 	return out;
 }
 
-/** A zone's 7-day trend for side: its share up or down by more than 2 points since weekAgo. */
-export function trend(z: Zone, side: Side): 'rising' | 'falling' | 'steady' {
-	if (z.weekAgo === undefined) return 'steady';
-	const d = (z.share - z.weekAgo) * (side === 'magma' ? 1 : -1);
-	return d > 0.02 ? 'rising' : d < -0.02 ? 'falling' : 'steady';
+// The living map (turf-living-map spec): each zone's ink is the count as it would go now, its
+// outline who held it at the last count.
+
+const name = (s: Side) => (s === 'magma' ? 'Magma' : 'Aqua');
+const r1 = (n: number) => Math.round(n * 10) / 10;
+/** Points as the map says them: 3, 2.5. */
+export const pts = (n: number) => String(r1(n));
+
+/** The count's holder rule (turf.holder): more points holds, a tie keeps prev, no points is nobody's. */
+export function holderAt(magma: number, aqua: number, prev: Side | null): Side | null {
+	if (magma + aqua === 0) return null;
+	return magma > aqua ? 'magma' : aqua > magma ? 'aqua' : prev;
 }
 
-export type ZoneFilter = 'all' | 'land' | 'sea' | 'near';
+export type Ink = {
+	/** Points at the count if it ran now. */
+	magma: number;
+	aqua: number;
+	/** Magma's share at the count (0–1); null with no points. */
+	share: number | null;
+	/** Held since the last count: the outline. */
+	holder: Side | null;
+	/** Who holds it after the count if it ran now. */
+	next: Side | null;
+	/** Both sides scored and the share is in the contested band. */
+	contested: boolean;
+	/** Held now, and someone else (or nobody) at the count. */
+	flips: boolean;
+	/** The leader's lead in points at the count. */
+	gap: number;
+};
 
-/** The All zones table: filtered (near: the 8 nearest here), heaviest first, contested first among
- * equals, then the map's order. */
-export function zoneRows(zones: Zone[], f: ZoneFilter, here: string | null): Zone[] {
-	const near = f === 'near' ? new Set(nearest(zones, here, 8).map((z) => z.id)) : null;
+/** A zone as the living map draws it. band: the rules' contested band. */
+export function ink(z: Zone, band: [number, number] = [0.45, 0.55]): Ink {
+	const magma = z.count?.magma ?? z.magma;
+	const aqua = z.count?.aqua ?? z.aqua;
+	const next = z.count ? z.count.holder : holderAt(magma, aqua, z.holder);
+	const share = magma + aqua ? magma / (magma + aqua) : null;
+	const contested = magma > 0 && aqua > 0 && share !== null && share >= band[0] && share <= band[1];
+	return { magma, aqua, share, holder: z.holder, next, contested, flips: !!z.holder && next !== z.holder, gap: r1(Math.abs(magma - aqua)) };
+}
+
+/** The zones closest to flipping: scored, nearest an even split first, the heavier first among equals. */
+export function closest(zones: Zone[], n: number, band?: [number, number]): Zone[] {
+	const away = (z: Zone) => Math.abs((ink(z, band).share ?? 0) - 0.5);
 	return zones
-		.filter((z) => (f === 'land' ? !z.sea : f === 'sea' ? z.sea : near ? near.has(z.id) : true))
-		.toSorted((a, b) => b.weight - a.weight || +b.contested - +a.contested);
+		.filter((z) => ink(z, band).share !== null)
+		.toSorted((a, b) => away(a) - away(b) || b.weight - a.weight)
+		.slice(0, n);
 }
+
+const sideWord = (s: Side) => (s === 'magma' ? 'Magma' : 'Aqua');
+/** A points gap as the Here card says it: one decimal under 10 ("3.2"), whole above; never "0.0". */
+const gap = (d: number) => (d >= 10 ? String(Math.round(d)) : Math.max(d, 0.1).toFixed(1));
+
+/** What the next count does to a zone, by the tick's rule (more points holds, a tie keeps the holder).
+ * short: "Aqua takes it"; rest: "ahead by 3.2"; count: the short happens at the next count. side: who
+ * leads now (the line's colour), null for none. */
+export function verdict(z: Pick<Zone, 'magma' | 'aqua' | 'holder'>): { side: Side | null; short: string; rest: string; count: boolean } {
+	if (z.magma + z.aqua === 0) return { side: null, short: 'No points yet', rest: 'the first catch claims it', count: false };
+	if (z.magma === z.aqua)
+		return z.holder
+			? { side: z.holder, short: 'Tied', rest: `${sideWord(z.holder)} keeps it unless someone scores`, count: false }
+			: { side: null, short: 'Tied', rest: 'the next point claims it', count: false };
+	const leader: Side = z.magma > z.aqua ? 'magma' : 'aqua';
+	const how = leader === z.holder ? 'keeps it' : z.holder ? 'takes it' : 'claims it';
+	return { side: leader, short: `${sideWord(leader)} ${how}`, rest: `ahead by ${gap(Math.abs(z.magma - z.aqua))}`, count: true };
+}
+/** The map share if the count ran now (0–100 each): each side's zones at the count, by weight. */
+export function shareAtCount(zones: Zone[], mapWeight: number): Record<Side, number> {
+	const w = { magma: 0, aqua: 0 };
+	for (const z of zones) {
+		const next = ink(z).next;
+		if (next) w[next] += z.weight;
+	}
+	return { magma: Math.round((w.magma * 100) / mapWeight), aqua: Math.round((w.aqua * 100) / mapWeight) };
+}
+
+/** What the count does to a zone, in plain words, for a Pib of side mine (null: no run). */
+export function status(z: Zone, mine: Side | null, band?: [number, number]): string {
+	const i = ink(z, band);
+	const who = (s: Side) => (s === mine ? 'your side' : name(s));
+	const Who = (s: Side) => (s === mine ? 'Your side' : name(s));
+	if (i.share === null) return 'Nobody has scored here yet. The first catch decides who takes it at the count.';
+	const close = i.contested ? ' Too close to call.' : '';
+	if (!i.holder) {
+		if (!i.next) return 'Level, and nobody holds it yet. Whoever scores next takes it at the count.';
+		return `Nobody holds it yet. ${Who(i.next)} takes it at the count, ahead by ${pts(i.gap)}.${close}`;
+	}
+	if (i.flips) {
+		if (!i.next) return `${Who(i.holder)} loses it at the count: nobody has points left here.`;
+		return `${Who(i.next)} takes it from ${who(i.holder)} at the count, ahead by ${pts(i.gap)}.${close}`;
+	}
+	if (i.gap === 0) return `Level: ${who(i.holder)} keeps it at the count only because it holds it.`;
+	return `${Who(i.holder)} keeps it at the count, ahead by ${pts(i.gap)}.${close}`;
+}
+
+export type Act = {
+	key: 'catch' | 'trainer' | 'ghost';
+	name: string;
+	/** Points it would add for your side. */
+	add: number;
+	/** Your side's share at the count after it, 0–100. */
+	after: number;
+	/** takes: it would win the zone; saves: stops a flip; keeps: you lead anyway; short: still behind; capped: the day's cap is used up. */
+	verdict: 'takes' | 'saves' | 'keeps' | 'short' | 'capped';
+	note: string;
+	/** Map share (0–100) it swings to your side at the count: the zone's weight when it takes or saves it. */
+	swing: number;
+};
+
+/** What one catch, one trainer beaten and one AI ghost beaten would do for side in z, by the rules the
+ * brain plays (base × home ground × handicap × your mode's rate, r.example.rate). left: base points
+ * left of today's cap (catches and trainers stop there; a ghost is uncapped), null when unknown.
+ * ponytail: a small copy of the rules page's sum (PR #77's earn); share it once that lands. */
+export function oneMore(z: Zone, r: Rules, side: Side, left: number | null): Act[] {
+	const swing = Math.round((z.weight * 100) / (r.mapWeight || 82));
+	const i = ink(z, r.contested);
+	const home = side === 'magma' ? (z.sea ? 1 : r.home.magma) : z.sea ? r.home.aqua : 1;
+	const mult = home * (r.handicap[side] ?? 1) * r.example.rate;
+	const acts: [Act['key'], string, number, boolean][] = [
+		['catch', 'catch', r.points.catch, true],
+		['trainer', 'trainer beaten', r.points.trainer, true],
+		['ghost', 'ghost beaten', r.points.ghost, false]
+	];
+	return acts.map(([key, label, base, capped]) => {
+		const b = capped && left !== null ? Math.max(0, Math.min(base, left)) : base;
+		const add = r1(b * mult);
+		const m = i.magma + (side === 'magma' ? add : 0);
+		const a = i.aqua + (side === 'aqua' ? add : 0);
+		const next = holderAt(m, a, z.holder);
+		const after = Math.round(((side === 'magma' ? m : a) * 100) / (m + a || 1));
+		let verdict: Act['verdict'];
+		let note: string;
+		if (add === 0) [verdict, note] = ['capped', "today's cap is used up"];
+		else if (i.next === side) [verdict, note] = ['keeps', 'you lead anyway'];
+		else if (next === side) [verdict, note] = z.holder === side ? ['saves', 'stops the flip'] : ['takes', 'takes it'];
+		else [verdict, note] = ['short', `${pts(Math.abs(m - a))} short`];
+		return { key, name: label, add, after, verdict, note, swing: verdict === 'takes' || verdict === 'saves' ? swing : 0 };
+	});
+}
+
+/** Painted in everyone's game (the tint): held and not contested. ponytail: the brain paints from the
+ * last count's contested band, this reads the live one; send the look in the API if they differ. */
+export const painted = (z: Pick<Zone, 'holder' | 'contested'>): Side | null => (z.contested ? null : z.holder);
+
+/** The weight mark: "×10" for a jackpot zone, "×3", none for ×1. */
+export const weightMark = (z: Pick<Zone, 'weight' | 'jackpot'>) => (z.jackpot || z.weight > 1 ? `×${z.weight}` : '');
+
+/** The night of the season the count ends: "Night 4 of 7"; '' before the season opens. */
+export function nightOf(season: { from: string } | null, nextTick: string, ticks: number): string {
+	if (!season || !ticks) return '';
+	const n = Math.round((Date.parse(nextTick) - Date.parse(season.from)) / 86_400_000);
+	return n >= 1 ? `Night ${Math.min(n, ticks)} of ${ticks}` : '';
+}
+
+/** Each zone's cells on the turf map's grid and its outline as an SVG path (one unit a cell): the
+ * edges of its cells that face another zone or the sea. */
+export const shapes: Record<string, { cells: { x: number; y: number }[]; x0: number; x1: number; outline: string }> = (() => {
+	const out: Record<string, { cells: { x: number; y: number }[]; x0: number; x1: number; outline: string }> = {};
+	const at = (x: number, y: number) => grid[y]?.[x];
+	grid.forEach((row, y) =>
+		row.forEach((id, x) => {
+			if (!id) return;
+			const s = (out[id] ??= { cells: [], x0: x, x1: x + 1, outline: '' });
+			s.cells.push({ x, y });
+			s.x0 = Math.min(s.x0, x);
+			s.x1 = Math.max(s.x1, x + 1);
+			if (at(x, y - 1) !== id) s.outline += `M${x} ${y}h1`;
+			if (at(x + 1, y) !== id) s.outline += `M${x + 1} ${y}v1`;
+			if (at(x, y + 1) !== id) s.outline += `M${x} ${y + 1}h1`;
+			if (at(x - 1, y) !== id) s.outline += `M${x} ${y}v1`;
+		})
+	);
+	return out;
+})();

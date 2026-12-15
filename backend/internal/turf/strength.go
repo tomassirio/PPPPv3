@@ -21,9 +21,11 @@ type member struct {
 	Active   bool
 }
 
-// members is every Pib who has reported, with their strength (their Trainer Score, or their v2 one
-// if higher, × (0.5 + the share of Hoenn's zones their side held at the last tick)) and whether
-// they are active: they earned points on 3 or more of the last 7 days (in the tick's zone).
+// members is every Pib with an active run, on its side (runs.Actives: from the moment they pick a
+// side, on the one they fight for now; not turf_pibs, which only a report writes), with their
+// strength (their Trainer Score, or their v2 one if higher, × (0.5 + the share of Hoenn's zones
+// their side held at the last tick)) and whether they are active: they earned points on 3 or more
+// of the last 7 days (in the tick's zone).
 func (s *Service) members(ctx context.Context) ([]member, error) {
 	score, err := s.pibs.V2Scores(ctx)
 	if err != nil {
@@ -48,19 +50,26 @@ func (s *Service) members(ctx context.Context) ([]member, error) {
 			held[runs.Side(*h)]++
 		}
 	}
-	rows, err := s.db.Query(ctx, `SELECT p.pib_id, p.side, p.game,
-			(SELECT count(DISTINCT (t.at AT TIME ZONE $2)::date) FROM turf_points t
-			 WHERE t.pib_id = p.pib_id AND t.at > $1) >= $3
-		FROM turf_pibs p ORDER BY p.pib_id`, s.Now().Add(-activeWindow*24*time.Hour), Zone(), activeDays)
+	rs, err := s.runs.Actives(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (member, error) {
-		var m member
-		err := row.Scan(&m.Pib, &m.Side, &m.Game, &m.Active)
-		m.Strength = float64(score[m.Pib]) * (0.5 + held[m.Side]/float64(len(gen3.Zones)))
-		return m, err
-	})
+	rows, err := s.db.Query(ctx, `SELECT pib_id FROM turf_points WHERE at > $1
+		GROUP BY pib_id HAVING count(DISTINCT (at AT TIME ZONE $2)::date) >= $3`, s.Now().Add(-activeWindow*24*time.Hour), Zone(), activeDays)
+	if err != nil {
+		return nil, err
+	}
+	act := map[int64]bool{}
+	var pib int64
+	if _, err := pgx.ForEachRow(rows, []any{&pib}, func() error { act[pib] = true; return nil }); err != nil {
+		return nil, err
+	}
+	out := make([]member, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, member{Pib: r.PibID, Side: r.Side, Game: string(r.Game), Active: act[r.PibID],
+			Strength: float64(score[r.PibID]) * (0.5 + held[r.Side]/float64(len(gen3.Zones)))})
+	}
+	return out, nil
 }
 
 // Totals is each Pib's turf points, all time: what they inked for their side (a blackout inks for

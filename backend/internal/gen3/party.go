@@ -55,6 +55,7 @@ func box(b []byte) (Mon, bool) {
 		Nick:     name(b[8 : 8+nameLen]), // outside the encrypted substructures
 		Met:      misc[1],
 		MetLevel: misc[2] & 0x7F,
+		Ball:     uint8(le.Uint16(misc[2:]) >> 11 & 0xF), // originsInfo: metLevel 7 bits, metGame 4, pokeball 4, otGender 1
 	}
 	if m.Species == 0 {
 		return Mon{}, false

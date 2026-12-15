@@ -194,3 +194,46 @@ func TestPickJackpots(t *testing.T) {
 		t.Fatalf("PPPP_SEASON_JACKPOTS=0 picks %v", p)
 	}
 }
+
+func TestAtCount(t *testing.T) {
+	side := func(c Count) runs.Side {
+		if c.Holder == nil {
+			return ""
+		}
+		return runs.Side(*c.Holder)
+	}
+	for _, c := range []struct {
+		name      string
+		last, now tally
+		m, a      float64
+		holder    runs.Side
+	}{
+		{"day 1: tonight's points alone", tally{}, tally{3, 2, ""}, 3, 2, runs.Magma},
+		{"nothing anywhere: nobody's", tally{}, tally{}, 0, 0, ""},
+		{"the old lead decays, tonight's does not", tally{100, 0, runs.Magma}, tally{100, 90, runs.Magma}, 85, 90, runs.Aqua},
+		{"a tie keeps the holder", tally{20, 0, runs.Aqua}, tally{20, 17, runs.Aqua}, 17, 17, runs.Aqua},
+	} {
+		got := atCount(c.last, c.now)
+		if got.Magma != c.m || got.Aqua != c.a || side(got) != c.holder {
+			t.Errorf("%s: %+v (%s), want %v/%v %s", c.name, got, side(got), c.m, c.a, c.holder)
+		}
+	}
+}
+
+func TestStreak(t *testing.T) {
+	m, a := runs.Magma, runs.Aqua
+	for _, c := range []struct {
+		holders []runs.Side
+		want    int
+	}{
+		{nil, 0},
+		{[]runs.Side{""}, 0},
+		{[]runs.Side{m, m, a, m}, 2},
+		{[]runs.Side{a, a, a}, 3},
+		{[]runs.Side{m, "", m}, 1},
+	} {
+		if got := streak(c.holders); got != c.want {
+			t.Errorf("streak(%v) = %d, want %d", c.holders, got, c.want)
+		}
+	}
+}

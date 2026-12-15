@@ -1,10 +1,12 @@
 <script lang="ts">
-	// A party as the Party cards show it (three by two: sprite, name, level, HP): /play's own, and a
-	// watched Pib's on /watch. full: bigger, all six slots (the empty ones faint), HP in numbers, shiny.
+	// A party as the Party cards show it (three by two: sprite, name, level, HP), each framed by its
+	// species' tier (app.css .tier-card): /play's own, and a watched Pib's on /watch. full: bigger, all six
+	// slots (the empty ones faint), HP in numbers, shiny.
 	import * as brain from '#lib/api.ts';
+	import { tierName } from '#lib/score.ts';
 
-	// names: species names in National order (the Pokédex's); empty: the line with no Pokémon.
-	let { party, names, empty, full = false }: { party: brain.Progress['party']; names: string[]; empty: string; full?: boolean } = $props();
+	// species: the Pokédex list in National order (names and tiers); empty: the line with no Pokémon.
+	let { party, species, empty, full = false }: { party: brain.Progress['party']; species: brain.DexEntry[]; empty: string; full?: boolean } = $props();
 
 	function hpClass(hp: number, maxHp: number): string {
 		if (!maxHp) return 'ok';
@@ -16,13 +18,15 @@
 <ul class="party" class:full>
 	{#each party as mon, i (i)}
 		{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
-		<li>
+		{@const sp = mon.egg ? undefined : species[mon.dex - 1]}
+		<li class={sp?.tier ? `tier-card tier-${sp.tier}` : ''}>
 			{#if mon.egg}
 				<span class="egg" aria-hidden="true"></span><b>Egg</b>
 			{:else}
-				{#key names[mon.dex - 1]}<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
+				{#if sp?.tier}<span class="tier-tag tier-{sp.tier}" title="{sp.tier} tier · {tierName[sp.tier]}">{sp.tier}</span>{/if}
+				{#key sp?.name}<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
 				<span class="mon">
-					<b>{names[mon.dex - 1] || `No. ${mon.dex}`}{#if mon.shiny}<i class="shiny" title="Shiny">★</i>{/if}</b>
+					<b>{sp?.name || `No. ${mon.dex}`}{#if mon.shiny}<i class="shiny" title="Shiny">★</i>{/if}</b>
 					<small class="muted">Lv {mon.level}</small>
 					{#if full}<small class="muted num hpn">HP {mon.hp}/{mon.maxHp}</small>{/if}
 					<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
@@ -37,7 +41,6 @@
 	{/if}
 </ul>
 {#if full && party.length === 0}<p class="muted sr-empty">{empty}</p>{/if}
-
 <style>
 	.party {
 		list-style: none;
@@ -45,13 +48,15 @@
 		padding: 0;
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 6px;
+		gap: 10px;
+		padding-top: 4px; /* room for the tier tags over the top row */
 	}
 	.party li {
 		min-height: 52px;
 		box-sizing: border-box;
 		padding: 4px 8px 4px 4px;
 		border-radius: 9px;
+		--frame-bg: var(--sunk);
 		background: var(--sunk);
 		border: 1px solid var(--border);
 		display: flex;
@@ -117,7 +122,7 @@
 	/* full (Team watch): bigger, six slots wide where they fit, else three by two. */
 	.full {
 		grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-		gap: 8px;
+		gap: 12px;
 	}
 	.full li {
 		min-height: 66px;

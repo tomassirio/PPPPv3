@@ -11,7 +11,7 @@
 	import type { DexCard, DexWho, Side } from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { gameName } from '#lib/names.ts';
-	import { tierColour } from '#lib/score.ts';
+	import { tierName } from '#lib/score.ts';
 	import Empty from '#lib/Empty.svelte';
 	import { icons } from '#lib/icons.ts';
 	import { cardNumber, filters, inTab, numberOf, race, ranges, shown, slotLine, stateOf, tileLabel, totals, when, type DexFilter, type DexTab } from '#lib/dex.ts';
@@ -91,7 +91,7 @@
 			<span class="muted num nowrap">{cardNumber(c)}</span>
 			<h2>{s === 'missing' ? '???' : c.name || `No. ${c.n}`}</h2>
 			{#if s !== 'missing' && c.tier}
-				<p><span class="tier" style:background={tierColour[c.tier]}>{c.tier}</span> <span class="muted">{c.points} points</span></p>
+				<p><span class="tier-tag tier-{c.tier}" title="{c.tier} tier · {tierName[c.tier]}">{c.tier}</span> <span class="muted">{c.points} points</span></p>
 			{/if}
 		</div>
 	</div>
@@ -412,14 +412,6 @@
 	.no {
 		font-size: 0.8rem;
 		color: var(--muted);
-	}
-	.tier {
-		display: inline-block;
-		padding: 0 0.45rem;
-		border-radius: 6px;
-		color: var(--bg);
-		font-weight: 700;
-		font-size: 0.75rem;
 	}
 	.none {
 		grid-column: 1 / -1;

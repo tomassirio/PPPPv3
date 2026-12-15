@@ -17,7 +17,7 @@
 <div class="run-tier">
 	<TierGem {grade} size={gem} />
 	<span class="lines">
-		<span class="top"><b class="big num"><Odometer value={score} /></b><small class="num">{week > 0 ? `+${week} this week` : 'Nothing yet this week'}</small></span>
+		<span class="top"><b class="big num"><Odometer value={score} /></b><small class="num" class:muted={week <= 0}>{week > 0 ? `+${week} this week` : 'Nothing yet this week'}</small></span>
 		<b class="title">{title}</b>
 	</span>
 </div>
@@ -67,6 +67,9 @@
 		font-size: 0.78rem;
 		font-weight: 600;
 		color: var(--good, #3fae4a);
+	}
+	.top small.muted {
+		color: var(--text-2);
 	}
 	.title {
 		font-size: 0.92rem;

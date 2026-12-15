@@ -1,0 +1,23 @@
+{{- with .Values.frontend.ingress.host }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $.Release.Name }}-frontend
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 32m      # ROM uploads, as the frontend's nginx
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600" # websockets
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [{{ . | quote }}]
+      secretName: {{ $.Values.frontend.ingress.tlsSecret }}
+  rules:
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: {{ $.Release.Name }}-frontend, port: { name: http } }
+{{- end }}

@@ -5,7 +5,7 @@ brain:
   image:
     repository: ghcr.io/tomassirio/ppppv3-backend
     tag: latest
-  publicURL: https://pppp-v3.tomassir.io  # OAuth redirect and Secure cookies follow it
+  publicURL: https://ppppv3.localhome.com  # OAuth redirect and Secure cookies follow it (pppp-v3.tomassir.io once it opens)
   admins: ""        # comma-separated emails made admins at start (CI: repo variable PPPP_ADMINS)
   devLogin: false   # /api/v1/auth/dev signs in as anyone: local only
   # Tunables as PPPP_* variables (backend/internal/platform/config), in the ConfigMap
@@ -67,6 +67,11 @@ data:
   existingClaim: ppppv3-data-pvc
 
 frontend:
+  # LAN-only ingress (class nginx: home network and Twingate, never the WAN controller nginx-public).
+  # "" = none. TLS is turing-pi-server's self-signed *.localhome.com.
+  ingress:
+    host: ppppv3.localhome.com
+    tlsSecret: localhome-tls
   image:
     repository: ghcr.io/tomassirio/ppppv3-frontend
     tag: latest

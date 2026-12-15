@@ -2,8 +2,13 @@
 // 240x160 screen, what lies on your own tile, how long ago. Shared by every layer on the ground
 // (notes here, stains in social plan 5). Pure, so node --test checks it.
 import { ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from './ghosts.ts';
-import type { Ground, Here } from './api.ts';
+import type { BorderPart, Ground, Here } from './api.ts';
 import type { Cam } from './screen.ts';
+
+/** What a screen's ground layers draw from: the frame's camera, where the Pib stands ("here") and
+ * what lies on their map. /play's is the live socket's own (live); a watch screen keeps one for the
+ * Pib it watches, from the parts its socket carries. */
+export type Scene = { cam: Cam | null; here: Here | null; ground: Ground };
 
 /** The camera to draw here's ground with: the frame's on screen, while it shows here's map and no
  * in-game menu/dialogue locks field controls. The layers follow it, not here.you, which comes 4
@@ -21,6 +26,24 @@ export function tileAt(x: number, y: number, cam: Cam): { x: number; y: number }
 	const sx = ME_X + x * TILE - s.x;
 	const sy = ME_Y + y * TILE - s.y;
 	return sx + TILE > 0 && sx < SCREEN_W && sy + TILE > 0 && sy < SCREEN_H ? { x: sx, y: sy } : null;
+}
+
+/** Turf borders kept for a map (group, num): the parts drawn in its tiles. */
+export type HeldBorders = { group: number; num: number; parts: BorderPart[] };
+
+/** held's drawn parts in the tiles of the map cam shows: as they are on held's map, moved by the
+ * camera's map's place when the camera has crossed into a linked map (so the lines stay put on the
+ * picture until that map's own borders arrive), null for any other map (a warp). */
+export function bordersOn(cam: Cam, held: HeldBorders): BorderPart[] | null {
+	let dx = 0;
+	let dy = 0;
+	if (cam.group !== held.group || cam.num !== held.num) {
+		const to = held.parts.find((p) => p.group === cam.group && p.num === cam.num);
+		if (!to) return null;
+		dx = to.mx;
+		dy = to.my;
+	}
+	return held.parts.filter((p) => p.look && p.png).map((p) => ({ ...p, x: p.x - dx, y: p.y - dy, mx: p.mx - dx, my: p.my - dy }));
 }
 
 /** What of list lies on the tile you stand on. */
@@ -42,4 +65,20 @@ export function mergeGround(cur: Ground, here: Here | null, m: Ground): Ground {
 	if (m.map !== here?.map) return cur;
 	const { t: _, ...part } = m as Ground & { t?: string };
 	return m.map === cur.map ? { ...cur, ...part } : part;
+}
+
+/** Takes a live "here" or "ground" part into scene (/play's live socket, a watch socket): a new map
+ * drops what lay on the last one. False for any other message. */
+export function takePart(scene: Scene, m: { t?: string }): boolean {
+	if (m.t === 'here') {
+		const here = m as Here;
+		scene.here = here;
+		if (here.map !== scene.ground.map) scene.ground = { map: here.map };
+		return true;
+	}
+	if (m.t === 'ground') {
+		scene.ground = mergeGround(scene.ground, scene.here, m as Ground);
+		return true;
+	}
+	return false;
 }

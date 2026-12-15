@@ -498,7 +498,13 @@ export type StainView = {
 export type Step = { x: number; y: number; side: Side; dir: 'up' | 'down' | 'left' | 'right'; gait: 'walk' | 'run' | 'bike' | 'mach' | 'jump'; pib: number; at: number };
 /** What lies on your map (/ws/live "ground"): each layer sends its own part under the same map; a
  * part missing from a message is unchanged. */
-export type Ground = { map: string; notes?: NoteView[]; stains?: StainView[]; steps?: Step[] };
+/** One map's turf border: which map (group, num) and where its top left tile falls in the map you
+ * stand on (mx, my); whose colour; where the drawn part falls (x, y) and its size in tiles; a 1-bit
+ * PNG (base64; white where the line is, 16 px a tile). The map you stand on is at 0, 0; its connected
+ * maps' near bands come along in their own zone's colour, and an unheld one as a part with no look
+ * and no picture (only its place, for re-anchoring as you cross into it). */
+export type BorderPart = { group: number; num: number; mx: number; my: number; look: Side | ''; x: number; y: number; w: number; h: number; png?: string };
+export type Ground = { map: string; notes?: NoteView[]; stains?: StainView[]; steps?: Step[]; borders?: BorderPart[] | null };
 /** The composer's lists (the ROM's are empty until a cartridge is uploaded). */
 export type NoteWords = { phrases: string[]; conjunctions: string[]; words: Record<string, string[]> };
 /** A note to leave: indexes into phrases and conjunctions, words by name. */

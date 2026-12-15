@@ -3,13 +3,16 @@
 	// public notes in --contested, team notes in their side's colour, pulsing. On the frame's camera,
 	// so a glow stays on its tile while you walk; hidden while the overworld is not running.
 	import { live } from '#lib/live.svelte.ts';
-	import { camOn, tileAt } from '#lib/ground.ts';
+	import { type Scene, camOn, tileAt } from '#lib/ground.ts';
+
+	/** Whose ground: /play's own by default, a watched Pib's on a watch screen. */
+	let { scene = live }: { scene?: Scene } = $props();
 	import { SCREEN_H, SCREEN_W } from '#lib/ghosts.ts';
 
 	const glows = $derived.by(() => {
-		const cam = camOn(live.cam, live.here);
+		const cam = camOn(scene.cam, scene.here);
 		if (!cam) return [];
-		return (live.ground.notes ?? []).flatMap((n) => {
+		return (scene.ground.notes ?? []).flatMap((n) => {
 			const t = tileAt(n.x, n.y, cam);
 			return t ? [{ id: n.id, ...t, side: n.scope === 'team' ? n.side : undefined }] : [];
 		});

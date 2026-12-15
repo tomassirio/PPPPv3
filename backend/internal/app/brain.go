@@ -114,11 +114,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	prometheus.MustRegister(events.Collector(db, rdb))
-	turfSvc.OnLooks = consoles.SetLooks // zone looks: the tint in the games (and turf weather, if on)
 	turfSvc.Weather = cfg.TurfWeather
-	if err := turfSvc.Looks(ctx); err != nil {
-		return fmt.Errorf("turf: %w", err)
-	}
 	feedSvc := feed.New(db)
 	dexSvc := dex.New(db, runsSvc, pibsSvc, cartsSvc)
 	dexSvc.Tiers = func(ctx context.Context) (t [387]dex.Tier) {
@@ -134,6 +130,15 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	groundSvc := ground.New(hub.Send, cartsSvc)
 	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
 	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
+	bordersSvc := ground.NewBorders(groundSvc, cartsSvc)
+	groundSvc.OnEnter(bordersSvc.Enter)               // and, on a held zone's town or route, its walkable outline
+	turfSvc.OnLooks = func(looks map[string]string) { // zone looks: the tint in the games (and turf weather, if on), the borders on /play
+		consoles.SetLooks(looks)
+		bordersSvc.SetLooks(looks)
+	}
+	if err := turfSvc.Looks(ctx); err != nil {
+		return fmt.Errorf("turf: %w", err)
+	}
 	marksSvc, err := ground.NewMarks(groundSvc, rdb, cfg.DataDir, ground.Limits{StainsFor: cfg.StainsFor, StainsPerPib: cfg.StainsPerPib,
 		FootprintsFor: cfg.FootprintsFor, StepsFor: cfg.StepsFor, StepsPerMap: cfg.StepsPerMap, DarkFor: cfg.DarkFor, DarkEvery: cfg.DarkEvery})
 	if err != nil {
@@ -399,7 +404,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return true, false, nil
 			}
 			return watchSvc.May(ctx, pibOf(ctx), pib)
-		}, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
+		}, Ground: groundSvc.Watch, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
 			// ponytail: the card may ask before feed's reader applied it (milliseconds); wait for the
 			// reader's offset here if a stale party ever shows.
 			if err := glog.reset(ctx, time.Now(), c.PibID, c.RunID); err != nil {

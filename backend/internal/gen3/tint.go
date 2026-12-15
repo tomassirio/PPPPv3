@@ -66,14 +66,7 @@ func (t *Tinter) Step(r ROM, read func(addr, n uint32) []byte, looks map[string]
 	if len(m) != 2 {
 		return nil
 	}
-	look := ""
-	if group, num := int8(m[0]), int8(m[1]); group == 0 && num >= 0 && num < outdoorMaps {
-		if zone, ok := ZoneOf(r.Game, group, num); ok {
-			if _, ok := tintTo[looks[zone]]; ok {
-				look = looks[zone]
-			}
-		}
-	}
+	look := LookAt(r.Game, int8(m[0]), int8(m[1]), looks)
 	u, f := read(unfaded, uint32(n*palBytes)), read(faded, uint32(n*palBytes))
 	if len(u) != n*palBytes || len(f) != n*palBytes {
 		return nil
@@ -112,6 +105,20 @@ func paint(slots []tintSlot, look string, weight int, unfaded, faded uint32, u, 
 		p.look, p.out = look, next
 	}
 	return ws
+}
+
+// LookAt is the look ("magma" or "aqua") map group, num shows under looks (zone id → look): only
+// a town or route (map group 0, maps 0–49) of a zone with a look; "" anywhere else. The tint and the
+// turf borders (outline.go) both follow it.
+func LookAt(g Game, group, num int8, looks map[string]string) string {
+	if group != 0 || num < 0 || num >= outdoorMaps {
+		return ""
+	}
+	zone, ok := ZoneOf(g, group, num)
+	if _, has := tintTo[looks[zone]]; !ok || !has {
+		return ""
+	}
+	return looks[zone]
 }
 
 // holds says whether any slot may still hold our colours.

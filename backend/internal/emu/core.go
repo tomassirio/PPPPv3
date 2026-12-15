@@ -49,7 +49,15 @@ static void pppp_peek(struct mCore* c, uint32_t addr, uint32_t n, uint8_t* out) 
 	for (uint32_t i = 0; i < n; i++) out[i] = c->busRead8(c, addr + i);
 }
 static void pppp_poke(struct mCore* c, uint32_t addr, uint32_t n, const uint8_t* in) {
-	for (uint32_t i = 0; i < n; i++) c->busWrite8(c, addr + i, in[i]);
+	uint32_t i = 0;
+	for (; i < n; i++) {
+		if (!((addr + i) & 1) && i + 1 < n) { // halfwords where it can: VRAM takes no byte writes
+			c->busWrite16(c, addr + i, in[i] | (in[i + 1] << 8));
+			i++;
+		} else {
+			c->busWrite8(c, addr + i, in[i]);
+		}
+	}
 }
 */
 import "C"
@@ -153,16 +161,17 @@ func (k *Core) Peek(addr, n uint32) []byte {
 	return b
 }
 
-// Poke writes b into the GBA's work RAM (EWRAM 0x02000000..+256 KiB, IWRAM 0x03000000..+32 KiB)
-// or live ROM buffer (0x08000000..+romLen). Anything else is ignored so a wrong address can never
-// reach the IO registers or the save chip.
+// Poke writes b into the GBA's work RAM (EWRAM 0x02000000..+256 KiB, IWRAM 0x03000000..+32 KiB),
+// BG VRAM (0x06000000..+64 KiB: the map name sign's pixels) or live ROM buffer
+// (0x08000000..+romLen). Anything else is ignored so a wrong address can never reach the IO
+// registers or the save chip. Even addresses go as halfwords: VRAM ignores byte writes' layout.
 func (k *Core) Poke(addr uint32, b []byte) {
 	if len(b) == 0 {
 		return
 	}
 	end := uint64(addr) + uint64(len(b))
 	inRange := func(base, size uint64) bool { return uint64(addr) >= base && end <= base+size }
-	if inRange(0x02000000, 0x40000) || inRange(0x03000000, 0x8000) {
+	if inRange(0x02000000, 0x40000) || inRange(0x03000000, 0x8000) || inRange(0x06000000, 0x10000) {
 		C.pppp_poke(k.c, C.uint32_t(addr), C.uint32_t(len(b)), (*C.uint8_t)(unsafe.Pointer(&b[0])))
 	} else if inRange(0x08000000, uint64(k.romLen)) {
 		copy(unsafe.Slice((*byte)(k.rom), k.romLen)[addr-0x08000000:], b)

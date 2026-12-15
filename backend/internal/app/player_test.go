@@ -83,8 +83,12 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	if err := db.QueryRow(ctx, "INSERT INTO pibs (email, name, mode) VALUES ('gus@x.io', 'Gus', 'experienced') RETURNING id").Scan(&gus); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side, tone)
-		SELECT $1, id, 'ruby', 'magma', 0 FROM cartridges WHERE game = 'ruby' RETURNING id`, gus).Scan(&gusRun); err != nil {
+	if err := db.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side, tone, tier_seen)
+		SELECT $1, id, 'ruby', 'magma', 0, 'C' FROM cartridges WHERE game = 'ruby' RETURNING id`, gus).Scan(&gusRun); err != nil {
+		t.Fatal(err)
+	}
+	// Gus was a Gym Leader when tier-ups shipped (migration 0055): seen already.
+	if _, err := db.Exec(ctx, "INSERT INTO genesis_tiers VALUES ($1, 'C')", gusRun); err != nil {
 		t.Fatal(err)
 	}
 	for _, tb := range []string{"pibs", "runs"} {
@@ -182,6 +186,14 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	if raeRun.Tone != 1 || niaRun.Tone != 0 { // Gus has Magma's 0
 		t.Fatalf("tones rae %d nia %d", raeRun.Tone, niaRun.Tone)
 	}
+	// Tier-ups seen: Rae's up to D (then a stale tab's E changes nothing), Nia's E on her first run.
+	_, err = rs.SeenTier(ctx, rae.ID, "D")
+	must(err)
+	if r, err := rs.SeenTier(ctx, rae.ID, "E"); err != nil || r.TierSeen != "D" {
+		t.Fatalf("rae's tier seen %q %v", r.TierSeen, err)
+	}
+	_, err = rs.SeenTier(ctx, nia.ID, "E")
+	must(err)
 
 	// Reports, each with its Who as the brain's recorder sends it.
 	sc := score.New(db, rs, ps)
@@ -263,7 +275,7 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	}
 	again, err := rs.Again(ctx, nia.ID)
 	must(err)
-	if again.Tone != 0 || again.Side != runs.Aqua {
+	if again.Tone != 0 || again.Side != runs.Aqua || again.TierSeen != "" {
 		t.Fatalf("nia's next run %+v", again)
 	}
 	caughtUp(t, db, rdb, lr)

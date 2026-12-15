@@ -1,17 +1,26 @@
 <script lang="ts">
 	// Record broken (canvas MotionDesk): you just took #1 of a record. The stopwatch rattles, gold rays
-	// turn behind it, the value stamps down; 3.4 s over the page, never taking a click. The browser
-	// remembers each record's rank (localStorage); the first look only remembers.
+	// turn behind it, the value stamps down; 3.4 s over the page, never taking a click. Meanwhile the
+	// host says it in a toast (a `record` bubble) with Open card, readable after the stamp fades. The
+	// browser remembers each record's rank (localStorage); the first look only remembers.
 	// ponytail: your card every 5 minutes, not a push; a live `record` message makes it instant (and
 	// gives others their bubble) once the brain says when a #1 changes hands.
 	import { trainer, type PibRecord } from '#lib/api.ts';
 	import { newRecords, remember, remembered } from '#lib/motion.ts';
 	import { recordValue } from '#lib/score.ts';
+	import { live } from '#lib/live.svelte.ts';
+	import { untrack } from 'svelte';
 
 	let { pib }: { pib: number } = $props();
 	const KEY = 'pppp.records.seen';
 	let queue = $state<PibRecord[]>([]);
 	const shown = $derived(queue[0]);
+	$effect(() => {
+		const r = shown;
+		const href = `/trainer/${pib}`;
+		// untracked: the bubble stack is read inside, and this runs once per record shown
+		if (r) untrack(() => live.bubble({ kind: 'record', title: `New record: ${r.name}, ${recordValue(r.id, r.value)}`, line: '', action: 'Open card', href }));
+	});
 
 	$effect(() => {
 		const me = pib;

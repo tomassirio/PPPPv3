@@ -77,9 +77,11 @@ func Run(conn io.ReadWriteCloser) error {
 	var looks map[string]string // the zones' looks (wire.Looks), for the turf tint and the zone sign
 	var tint gen3.Tinter
 	var sign gen3.Signer
-	tinted := func() { // after a frame, before the next: the turf tint (gen3.Tinter) and the zone sign (gen3.Signer)
+	var battleTint gen3.BattleTinter
+	tinted := func() { // after a frame, before the next: the turf tint (gen3.Tinter), the zone sign (gen3.Signer) and the battle tint (gen3.BattleTinter)
 		if known {
-			for _, x := range append(tint.Step(game, core.Peek, looks), sign.Step(game, core.Peek, looks)...) {
+			writes := append(tint.Step(game, core.Peek, looks), sign.Step(game, core.Peek, looks)...)
+			for _, x := range append(writes, battleTint.Step(game, core.Peek, looks)...) {
 				core.Poke(x.Addr, x.Data)
 			}
 		}

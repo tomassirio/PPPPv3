@@ -11,6 +11,9 @@
 	import Badge from '#lib/Badge.svelte';
 	import TrainerPicker from '#lib/TrainerPicker.svelte';
 	import Graveyard from '#lib/Graveyard.svelte';
+	import TierGem from '#lib/TierGem.svelte';
+	import YourTiers from '#lib/YourTiers.svelte';
+	import { ladder, rankOf } from '#lib/tiers.ts';
 	import { icons } from '#lib/icons.ts';
 	import { achievementColour, achievementGroups, advice, badgeList, badgeNames, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierName, whereLine } from '#lib/score.ts';
 
@@ -23,6 +26,7 @@
 	let tab = $state<'party' | 'badges' | 'graves'>('party');
 	let graves = $state<brain.Grave[]>([]); // a USOABDNTT run's fainted Pokémon
 	let achs = $state<brain.Achievement[]>([]);
+	let tiersOpen = $state(false); // your own card: the Your tiers dialog
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 	brain.me().then((p) => (me = p), () => {});
@@ -81,7 +85,7 @@
 				<div class="name">
 					<h1>{c.name}<VetTag tag={c.veteran} /></h1>
 					<p>{sideName[c.side]} · {gameName[c.game]} · #{c.rank}</p>
-					<p>{#if c.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{c.title} · grade {c.grade}</p>
+					<p>{#if c.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{c.title}</p>
 					<small class="muted">{whereLine(c.where, now)}</small>
 					{#if rarest(achs).length}
 						<ul class="pills" aria-label="Rarest achievements">
@@ -90,8 +94,22 @@
 					{/if}
 				</div>
 				<div class="total">
-					<span><b class="num">{c.score}</b><small class="muted"> / 1000</small></span>
-					<small class="num week">+{c.week} this week</small>
+					<span class="tier"
+						><TierGem grade={c.grade} size={72} /><span class="score-col"
+							><span><b class="num">{c.score}</b><small class="muted"> / 1000</small></span><small class="num week">+{c.week} this week</small></span
+						></span
+					>
+					{#snippet steps()}
+						<ol class="ladder" aria-label="Grades: {c.grade} of {ladder.length}">
+							{#each ladder as t, i (t.grade)}<li class:off={i > rankOf(c.grade)} title="{t.name} · {t.grade}"><TierGem grade={t.grade} size={22} still /></li>{/each}
+						</ol>
+					{/snippet}
+					{#if me?.id === c.pib}
+						<button type="button" class="ladder-btn" aria-label="Your tiers: grade {c.grade}, dates and replays" onclick={() => (tiersOpen = true)}>{@render steps()}</button>
+						<YourTiers bind:open={tiersOpen} grade={c.grade} score={c.score} side={c.side} dates={c.tiers} />
+					{:else}
+						{@render steps()}
+					{/if}
 				</div>
 			</header>
 
@@ -279,6 +297,40 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
+	}
+	.tier {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+	}
+	.score-col {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+	}
+	.ladder {
+		list-style: none;
+		margin: 10px 0 0;
+		padding: 0;
+		display: flex;
+		gap: 4px;
+	}
+	.ladder-btn {
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		border-radius: 8px;
+	}
+	.ladder-btn:hover .ladder {
+		filter: brightness(1.15);
+	}
+	.ladder li {
+		line-height: 0;
+	}
+	.ladder .off {
+		opacity: 0.25;
+		filter: grayscale(1);
 	}
 	.total b {
 		font-size: 2.75rem;

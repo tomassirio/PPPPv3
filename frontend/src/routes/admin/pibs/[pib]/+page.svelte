@@ -10,6 +10,7 @@
 	import { ask } from '#lib/confirm.ts';
 	import { gameName, initials, played } from '#lib/names.ts';
 	import { modes } from '#lib/modes.ts';
+	import TierGem from '#lib/TierGem.svelte';
 	import { ago } from '#lib/alerts.ts';
 	import Party from '#lib/Party.svelte';
 	import WatchScreen from '#lib/WatchScreen.svelte';
@@ -168,7 +169,7 @@
 			{#if tab === 'overview'}
 				<dl class="facts">
 					<dt>Trainer Score</dt>
-					<dd>{card ? `${card.score} · ${card.title} · #${card.rank}` : 'None yet'}</dd>
+					<dd>{#if card}<span class="tiered"><TierGem grade={card.grade} size={20} />{card.score} · {card.title} · #{card.rank}</span>{:else}None yet{/if}</dd>
 					<dt>Badges · Pokédex</dt>
 					<dd>{card ? `${card.badges} · ${card.dex}` : '—'}</dd>
 					<dt>Turf</dt>
@@ -306,6 +307,11 @@
 	}
 	.facts dt {
 		color: var(--muted);
+	}
+	.tiered {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.facts dd {
 		margin: 0;

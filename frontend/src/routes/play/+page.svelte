@@ -20,12 +20,16 @@
 	import { chatAt } from '#lib/chat.ts';
 	import { whereLine } from '#lib/score.ts';
 	import { heldBy, holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
+	import TierGem from '#lib/TierGem.svelte';
+	import TierUp from '#lib/TierUp.svelte';
+	import { ladder, rankOf, tierUp, type TierUp as Climb } from '#lib/tiers.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { areaLine } from '#lib/nuzlocke.ts';
 	import WhatNow from '#lib/WhatNow.svelte';
 	import HelpMarks from '#lib/HelpMarks.svelte';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
+	import BattleFoe from '#lib/BattleFoe.svelte';
 	import GameOver from '#lib/GameOver.svelte';
 	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
 	import { opensItself } from '#lib/whatnow.ts';
@@ -127,6 +131,36 @@
 
 	const mePib = $derived(live.hello?.me.pib ?? null);
 	const myRow = $derived(mePib !== null ? (scores.find((r) => r.pib === mePib) ?? null) : null);
+	// The tier-up moment: once per grade a run reaches (the brain keeps what it showed, run.tierSeen);
+	// marked once it has played 1.5 s (or is closed), so a reload after that never plays it twice.
+	// Several at once: the highest step plays.
+	const tier = $state<{ climb: Climb | null; mark?: ReturnType<typeof setTimeout> }>({ climb: null });
+	$effect(() => {
+		const t = run && myRow && !tier.climb ? tierUp(run.tierSeen, myRow.grade) : null;
+		if (!t) return;
+		tier.climb = t;
+		run = { ...run!, tierSeen: t.to };
+		clearTimeout(tier.mark);
+		tier.mark = setTimeout(() => markSeen(t.to), 1500);
+	});
+	const markSeen = (grade: string) => {
+		clearTimeout(tier.mark);
+		tier.mark = undefined;
+		brain.seenTier(grade).catch(() => {});
+	};
+	function closeClimb() {
+		if (tier.mark && tier.climb) markSeen(tier.climb.to);
+		tier.climb = null;
+	}
+	// The bell's Replay (/play?tier=C): that step's moment again, for a grade this run has; nothing is written.
+	const replayTo = $derived.by(() => {
+		const g = page.url.searchParams.get('tier');
+		return g && myRow && rankOf(g) > 0 && rankOf(g) <= rankOf(myRow.grade) && ladder[rankOf(g)].grade === g ? ladder[rankOf(g)] : null;
+	});
+	const endReplay = () => goto('/play', { replace: true });
+	$effect(() => {
+		if (live.titleTick) untrack(() => brain.scoreboard('', 'score').then((s) => (scores = s), () => {}));
+	});
 	// The Here card: the zone you stand in, from the play socket's look message. On a map of no zone
 	// (inside a link room, the Battle Frontier) it keeps the last zone, marked off.
 	let standing = $state<{ zone: string; off: boolean } | null>(null);
@@ -812,6 +846,7 @@
 			<!-- Phones in portrait: the band between the info row and the pad. Party, Here, the newest chat
 			     line; a row that does not fit wraps out of sight, the last first (CSS, nothing measured). -->
 			<div class="strip">
+				<BattleFoe mode="chip" />
 				<BattleAdvice />
 				{#if me.mode === 'rookie' || guide.open}
 					<div class="s-guide">
@@ -843,7 +878,7 @@
 						{/each}
 					</ul>
 				{/if}
-				{#if hereZone}
+				{#if hereZone && !live.foe}
 					{@const chip = holderChip(hereZone)}
 					{@const pct = Math.round(hereZone.share * 100)}
 					{@const v = verdict(hereZone)}
@@ -932,9 +967,11 @@
 
 	<!-- Column 2: Here + Your Run -->
 	<section class="mid-col" aria-label="Here and Your Run">
+		<!-- A battle: the foe card in the Here card's place, a Rookie's advice under it. -->
+		{#if live.foe}<BattleFoe mode="card" />{/if}
 		<BattleAdvice />
 		<WhatNow />
-		<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />
+		{#if !live.foe}<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />{/if}
 		<RunCard {run} row={myRow} {card} {progress} />
 	</section>
 
@@ -980,6 +1017,7 @@
 								{whereLine(row.where, now)}
 							</span>
 						</div>
+						<TierGem grade={row.grade} size={20} />
 						<div class="s-right">
 							<span class="num s-pts">{row.score}</span>
 							<small class="num s-week">+{row.week} this week</small>
@@ -1017,11 +1055,19 @@
 
 	<!-- Phones: chat as a bottom sheet over the game (canvas SlateChatPhone). Esc and the backdrop close it. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-	<dialog class="chat-sheet" bind:this={chatSheet} aria-label="Chat" onclose={() => (sheetOpen = false)} onclick={(e) => e.target === chatSheet && chatSheet.close()}>
+	<dialog class="chat-sheet hp-dialog" bind:this={chatSheet} aria-label="Chat" onclose={() => (sheetOpen = false)} onclick={(e) => e.target === chatSheet && chatSheet.close()}>
 		<button type="button" class="sheet-x" aria-label="Close chat" onclick={() => chatSheet?.close()}>{@render icon(icons.close)}</button>
 		{#if sheetOpen}<Chat at={chatLink} />{/if}
 	</dialog>
+	<BattleFoe mode="window" /><!-- phones: the chip's card, outside the strip (it clips) -->
 </main>
+
+{#if replayTo && myRow && run && !tier.climb}
+	<TierUp from={ladder[rankOf(replayTo.grade) - 1].grade} to={replayTo.grade} score={replayTo.grade === myRow.grade ? myRow.score : replayTo.at} side={run.side} onclose={endReplay} />
+{/if}
+{#if tier.climb && myRow && run}
+	<TierUp from={tier.climb.from} to={tier.climb.to} chain={tier.climb.chain} score={myRow.score} side={run.side} onclose={closeClimb} />
+{/if}
 
 <style>
 	.play {
@@ -1820,6 +1866,7 @@
 		align-items: flex-end;
 		gap: 2px;
 		flex-shrink: 0;
+		min-width: 6.5rem; /* fixed so every row's tier gem lines up */
 	}
 	.s-pts {
 		font-size: 0.86rem;
@@ -2346,15 +2393,9 @@
 			height: 65dvh;
 			max-height: none;
 			padding: 0 0 env(safe-area-inset-bottom);
-			border: 0;
-			border-top: 1px solid var(--border-strong);
+			border-width: 1px 0 0; /* the host panel's frame (hp-dialog), as a bottom sheet */
 			border-radius: 16px 16px 0 0;
-			background: var(--panel);
-			color: var(--text);
 			animation: rise var(--in);
-		}
-		.chat-sheet::backdrop {
-			background: var(--scrim);
 		}
 		.chat-sheet :global(.chat) {
 			border: 0;
@@ -2368,14 +2409,15 @@
 			position: absolute;
 			top: 6px;
 			right: 6px;
-			width: 44px;
-			height: 44px;
-			min-height: 44px;
+			width: 40px;
+			height: 40px;
+			min-height: 40px;
 			padding: 0;
 			display: grid;
 			place-items: center;
-			border: 0;
-			background: transparent;
+			border: 1px solid var(--border-strong);
+			border-radius: 999px;
+			background: var(--sunk);
 			color: var(--text-2);
 		}
 	}

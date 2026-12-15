@@ -36,7 +36,7 @@ import (
 var replayTables = map[string][]string{
 	"feed":     {"game_events", "progress"},
 	"turf":     {"turf_points", "turf_pibs", "ticks", "zone_days", "weeks", "seasons", "turf_handicaps"},
-	"score":    {"scores", "trainer_points", "achievements", "achievement_checks", "records"},
+	"score":    {"scores", "trainer_points", "achievements", "achievement_checks", "records", "tier_ups"},
 	"dex":      {"dex_owners"},
 	"veterans": {"vet_collections", "vet_mons", "vet_v1_players", "vet_progress", "vet_milestones", "vet_withdrawals", "vet_dex_imports"},
 	"nuzlocke": {"nuzlocke_areas", "nuzlocke_dead", "nuzlocke_balls", "nuzlocke_trainer", "nuzlocke_memory"},

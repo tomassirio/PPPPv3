@@ -4,9 +4,12 @@
 	import Graveyard from '#lib/Graveyard.svelte';
 	import { me } from '#lib/mode.svelte.ts';
 	import { playTime } from '#lib/nuzlocke.ts';
+	import { gameOverLine } from '#lib/hostline.ts';
+	import HostCard from '#lib/HostCard.svelte';
 
-	// A USOABDNTT game over: the run's Graveyard and how far it got, then Start over: a new run on the
-	// same side with a fresh save, and any mode. A Pib still playing goes back to the game.
+	// A USOABDNTT game over: the side's host says goodbye to the run (HostCard), its Graveyard and how
+	// far it got, then Start over: a new run on the same side with a fresh save, and any mode. A Pib
+	// still playing goes back to the game.
 	let view = $state<brain.NuzlockeView | null>();
 	brain.nuzlocke().then(
 		(v) => {
@@ -36,7 +39,7 @@
 <main>
 	{#if view}
 		<h1>Game over</h1>
-		<p class="lead">Your last Pokémon fainted. This run is over.</p>
+		<div class="host"><HostCard line={gameOverLine(view.far, view.graves.length, view.run.side)} inline /></div>
 		{#if view.far}
 			<dl class="far">
 				<div><dt>Badges</dt><dd>{view.far.badges}</dd></div>
@@ -77,9 +80,9 @@
 		font-size: 2.2rem;
 		letter-spacing: 0.02em;
 	}
-	.lead {
-		color: var(--text-2);
-		font-size: 1.1rem;
+	.host {
+		width: 100%;
+		text-align: left;
 	}
 	.far {
 		display: grid;

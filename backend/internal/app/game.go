@@ -91,6 +91,7 @@ func (g *gameLog) written(ctx context.Context, at time.Time, run int64) bool {
 // under the Nuzlocke rules (battle): it changes every turn and only battle advice (live) and the
 // rules read it.
 func fields(s gen3.Snapshot, battle bool) (map[string]json.RawMessage, error) {
+	s.Battle = s.Battle.Bare() // the foe card's details change every turn and are live only
 	b, err := json.Marshal(s)
 	if err != nil {
 		return nil, err

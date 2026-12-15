@@ -39,13 +39,9 @@ type Hit struct {
 	Best  bool    `json:"best,omitempty"` // the hardest hit of this Pokémon's moves (power × mult)
 }
 
-// types are the Gen 3 type names by id (9 is the unused ??? type).
-var types = [...]string{"Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "???",
-	"Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark"}
-
 func typeName(t uint8) string {
-	if int(t) < len(types) {
-		return types[t]
+	if int(t) < len(gen3.TypeNames) {
+		return gen3.TypeNames[t]
 	}
 	return ""
 }

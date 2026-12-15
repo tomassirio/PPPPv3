@@ -61,6 +61,9 @@ func TestWordsROMs(t *testing.T) {
 			if len(w.Moves) != 354 || w.Moves[0] != "Pound" || w.Moves[353] != "Psycho Boost" {
 				t.Errorf("moves: %d, %q", len(w.Moves), w.Moves)
 			}
+			if len(w.MoveTypes) != len(w.Moves) || w.MoveTypes[0] != "Normal" || w.MoveTypes[52] != "Fire" || w.MoveTypes[353] != "Psychic" {
+				t.Errorf("move types: %d, %q", len(w.MoveTypes), w.MoveTypes) // Pound, Flamethrower (53), Psycho Boost
+			}
 			if len(w.Items) < 250 || w.Items[0] != "Master Ball" || !slices.Contains(w.Items, "Poké Ball") || !slices.Contains(w.Items, "TM01") {
 				t.Errorf("items: %d, %q", len(w.Items), w.Items)
 			}

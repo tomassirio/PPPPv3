@@ -1,10 +1,12 @@
 package ground
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/png"
 	"log/slog"
 	"slices"
 	"strings"
@@ -60,6 +62,7 @@ type Words struct {
 	Phrases      []string            `json:"phrases"`
 	Conjunctions []string            `json:"conjunctions"`
 	Words        map[string][]string `json:"words"`
+	MoveTypes    []string            `json:"moveTypes"` // Words["Moves"][i]'s type, for the composer's chips
 }
 
 // Draft is a note as the composer sends it: indexes into Phrases and Conjunctions, words by name.
@@ -105,6 +108,7 @@ var (
 	ErrNoNote      = errors.New("no such note")
 	ErrOwnNote     = errors.New("that is your own note")
 	ErrNotYours    = errors.New("not your note")
+	ErrNoIcon      = errors.New("no icon for that item")
 )
 
 // Notes are the notes Pibs leave on tiles: Postgres, pushed live to the Pibs on that map.
@@ -122,6 +126,7 @@ type Notes struct {
 	wmu      sync.Mutex
 	wordsSHA string // the cartridge the cached lists came from
 	words    gen3.WordLists
+	icons    map[string][]byte // item name -> its bag icon PNG; empty off Emerald
 }
 
 // NewNotes keeps each Pib's perPib newest notes, each for keep. It sends through g's live sender and
@@ -136,7 +141,7 @@ func NewNotes(db *pgxpool.Pool, g *Service, c *carts.Service, perPib int, keep t
 func (n *Notes) Words(ctx context.Context) (Words, error) {
 	w := Words{Phrases: Phrases, Conjunctions: Conjunctions, Words: map[string][]string{
 		CatPokemon: {}, CatItems: {}, CatMoves: {}, CatThings: Things,
-	}}
+	}, MoveTypes: []string{}}
 	var c carts.Cartridge
 	var err error
 	for _, g := range []carts.Game{carts.GameEmerald, carts.GameRuby, carts.GameSapphire} {
@@ -161,10 +166,44 @@ func (n *Notes) Words(ctx context.Context) (Words, error) {
 		if !ok {
 			return w, fmt.Errorf("cartridge %d: gen3 has no word table for it", c.ID)
 		}
-		n.wordsSHA, n.words = c.SHA1, l
+		n.wordsSHA, n.words, n.icons = c.SHA1, l, itemIcons(rom)
 	}
 	w.Words[CatPokemon], w.Words[CatItems], w.Words[CatMoves] = n.words.Pokemon, n.words.Items, n.words.Moves
+	w.MoveTypes = n.words.MoveTypes
 	return w, nil
+}
+
+// itemIcons draws every named item's bag icon (Emerald only: Ruby and Sapphire have none), keyed by
+// the name the composer lists. 377 icons of 24x24: drawn once per cartridge, a few hundred KB kept.
+func itemIcons(rom []byte) map[string][]byte {
+	out := map[string][]byte{}
+	names, _ := gen3.ItemNames(rom)
+	for id, name := range names {
+		if _, done := out[name]; done {
+			continue
+		}
+		if img, ok := gen3.ItemIcon(rom, id); ok {
+			var b bytes.Buffer
+			if png.Encode(&b, img) == nil {
+				out[name] = b.Bytes()
+			}
+		}
+	}
+	return out
+}
+
+// ItemIcon is the composer's icon for item word name; ErrNoIcon when the lists'
+// cartridge has none (Ruby, Sapphire) or no such item.
+func (n *Notes) ItemIcon(ctx context.Context, name string) ([]byte, error) {
+	if _, err := n.Words(ctx); err != nil {
+		return nil, err
+	}
+	n.wmu.Lock()
+	defer n.wmu.Unlock()
+	if b, ok := n.icons[name]; ok {
+		return b, nil
+	}
+	return nil, ErrNoIcon
 }
 
 // Render is a note's text: the phrase with its word; with a conjunction, a second line of it and

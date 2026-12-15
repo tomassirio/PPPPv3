@@ -194,6 +194,8 @@ func routes(h handlers) *http.ServeMux {
 
 	// Notes on the ground (the live socket's "ground" brings them)
 	signedIn("GET /api/v1/notes/words", h.ground.NoteWords)
+	// {file}: "Poké Ball.png", the item word's bag icon (Emerald's; 404 on Ruby or Sapphire)
+	signedIn("GET /api/v1/notes/item/{file}", h.ground.NoteItemIcon)
 	signedIn("POST /api/v1/notes", notMuted(h.ground.LeaveNote)) // {phrase, cat, word, conj?, phrase2?, cat2?, word2?, scope}
 	signedIn("DELETE /api/v1/notes/{id}", h.ground.RemoveNote)   // the author or an admin
 	signedIn("POST /api/v1/notes/{id}/good", h.ground.GoodNote)  // not your own; again changes nothing

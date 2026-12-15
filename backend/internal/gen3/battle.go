@@ -130,6 +130,10 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 	return out, true
 }
 
+// TypeNames are the type names by id (9 is the unused ??? type).
+var TypeNames = [...]string{"Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "???",
+	"Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark"}
+
 // Type ids (include/constants/pokemon.h): Mystery (9, "???") never matches.
 const (
 	TypeNormal uint8 = iota

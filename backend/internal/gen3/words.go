@@ -11,6 +11,7 @@ import (
 // written to disk or committed.
 type WordLists struct {
 	Pokemon, Items, Moves []string
+	MoveTypes             []string // Moves[i]'s type name (gBattleMoves: struct BattleMove, type at 2)
 }
 
 const (
@@ -33,8 +34,8 @@ func Words(rom []byte) (WordLists, bool) {
 	if r.Game == Emerald {
 		items = 377
 	}
-	names, moves, table, dex := r.speciesNames-romBase, r.moveNames-romBase, r.items-romBase, r.dexNums-romBase
-	if int(names)+speciesCount*speciesLen > len(rom) || int(moves)+moveCount*moveLen > len(rom) ||
+	names, moves, table, dex, bm := r.speciesNames-romBase, r.moveNames-romBase, r.items-romBase, r.dexNums-romBase, r.battleMoves-romBase
+	if int(names)+speciesCount*speciesLen > len(rom) || int(moves)+moveCount*moveLen > len(rom) || int(bm)+moveCount*12 > len(rom) ||
 		int(table)+items*itemSize > len(rom) || int(dex)+2*(speciesCount-1) > len(rom) {
 		return WordLists{}, false
 	}
@@ -57,6 +58,7 @@ func Words(rom []byte) (WordLists, bool) {
 	}
 	for i := uint32(1); i < moveCount; i++ {
 		w.Moves = append(w.Moves, title(name(rom[moves+i*moveLen:][:moveLen])))
+		w.MoveTypes = append(w.MoveTypes, TypeNames[min(int(rom[bm+i*12+2]), len(TypeNames)-1)])
 	}
 	return w, true
 }

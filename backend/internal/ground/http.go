@@ -70,6 +70,24 @@ func (h Handlers) NoteWords(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, words)
 }
 
+// NoteItemIcon serves /…/notes/item/{file}: "Poké Ball.png" (the name escaped), the item word's bag
+// icon from the cartridge the lists come from; 404 off Emerald.
+func (h Handlers) NoteItemIcon(w http.ResponseWriter, r *http.Request) {
+	name, ok := strings.CutSuffix(r.PathValue("file"), ".png")
+	if !ok {
+		noteFail(w, ErrNoIcon)
+		return
+	}
+	b, err := h.N.ItemIcon(r.Context(), name)
+	if err != nil {
+		noteFail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = w.Write(b)
+}
+
 // LeaveNote takes a Draft and answers 201 with the note.
 func (h Handlers) LeaveNote(w http.ResponseWriter, r *http.Request) {
 	var d Draft
@@ -121,7 +139,7 @@ func noteFail(w http.ResponseWriter, err error) {
 		web.Error(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrOwnNote), errors.Is(err, ErrNotYours):
 		web.Error(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, ErrNoNote):
+	case errors.Is(err, ErrNoNote), errors.Is(err, ErrNoIcon):
 		web.Error(w, http.StatusNotFound, err.Error())
 	default:
 		slog.Error("notes", "err", err)

@@ -41,6 +41,7 @@ func TestNoteRoutes(t *testing.T) {
 		Admin: func(context.Context) bool { return false }}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /notes/words", h.NoteWords)
+	mux.HandleFunc("GET /notes/item/{file}", h.NoteItemIcon)
 	mux.HandleFunc("POST /notes", h.LeaveNote)
 	mux.HandleFunc("DELETE /notes/{id}", h.RemoveNote)
 	mux.HandleFunc("POST /notes/{id}/good", h.GoodNote)
@@ -69,6 +70,7 @@ func TestNoteRoutes(t *testing.T) {
 		{ana, "POST", "/notes", `{"phrase": 8, "cat": "Things", "word": "lava", "scope": "public"}`, http.StatusBadRequest},
 		{ana, "POST", "/notes/x/good", "", http.StatusNotFound},
 		{ana, "DELETE", "/notes/99", "", http.StatusNotFound},
+		{ana, "GET", "/notes/item/Master%20Ball.png", "", http.StatusNotFound}, // no cartridge: no icons
 	} {
 		if rec := do(c.pib, c.method, c.path, c.body); rec.Code != c.want {
 			t.Errorf("%s %s %s: %d, want %d (%s)", c.method, c.path, c.body, rec.Code, c.want, rec.Body)

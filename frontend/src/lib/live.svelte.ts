@@ -36,6 +36,8 @@ class Live {
 	linkTick = $state(0);
 	/** Incremented when the brain changed your party (the Nuzlocke rules took some out, refilled it): /play reloads it. */
 	partyTick = $state(0);
+	/** Incremented when your title (and so maybe your grade) changed: /play reads the board and plays the tier-up. */
+	titleTick = $state(0);
 	/** Latest overworld invasion update involving this Pib. */
 	invasion = $state<Invasion | null>(null);
 	/** Gifts waiting for you to be free on the overworld (/play's notice); each one landing takes one off. */
@@ -162,10 +164,12 @@ class Live {
 					this.#swungAt = Date.now();
 					this.swing++;
 				}
-			} else if (m?.t === 'title' && this.hello)
-				// a new title: no alert row, a bubble to your trainer card
-				this.bubble({ kind: 'title', title: `You are now ${m.title}`, line: `Grade ${m.grade}. Your trainer card has it.`, action: 'Open card', href: `/trainer/${this.hello.me.pib}` });
-			else if (m?.t === 'dex_first') {
+			} else if (m?.t === 'title' && this.hello) {
+				// a new title: no alert row; /play plays the tier-up, elsewhere a bubble to your trainer card
+				this.titleTick++;
+				if (location.pathname !== '/play')
+					this.bubble({ kind: 'title', title: `You are now ${m.title}`, line: `Grade ${m.grade}. Your trainer card has it.`, action: 'Open card', href: `/trainer/${this.hello.me.pib}` });
+			} else if (m?.t === 'dex_first') {
 				const f: DexFirst = m; // everyone hears it; no alert row
 				this.dexFirsts++;
 				this.bubble({ kind: 'dex', title: firstLine(f), line: '', action: 'Open Dex', href: `/dex?n=${f.species}`, side: f.side });

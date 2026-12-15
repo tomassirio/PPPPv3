@@ -48,6 +48,8 @@ export type Run = {
 	/** Entered the Hall of Fame, in this mode: it sets the rates from then on. */
 	clearedAt?: string;
 	clearedMode?: Mode;
+	/** The grade whose tier-up moment this run has shown (absent: none, F). */
+	tierSeen?: string;
 };
 /** A USOABDNTT Pokémon key: personality and original trainer. */
 export type MonKey = { personality: number; otid: number };
@@ -527,6 +529,8 @@ export const games = () => api<Game[]>('GET', '/api/v1/games');
 export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 404]);
 /** The Pib's game as last read, or null before the first read. */
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
+/** The tier-up moment up to grade was shown (only raises): the run after. */
+export const seenTier = (grade: string) => api<Run>('POST', '/api/v1/run/tier-seen', { grade });
 export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST', '/api/v1/run', { side: side ?? '', game });
 /** The run that ended (a USOABDNTT game over), while there is no other; null otherwise. */
 export const endedRun = () => api<Run | null>('GET', '/api/v1/run/ended', undefined, [404]);

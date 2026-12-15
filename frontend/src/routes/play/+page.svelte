@@ -20,6 +20,9 @@
 	import { chatAt } from '#lib/chat.ts';
 	import { whereLine } from '#lib/score.ts';
 	import { holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
+	import TierGem from '#lib/TierGem.svelte';
+	import TierUp from '#lib/TierUp.svelte';
+	import { tierUp, type TierUp as Climb } from '#lib/tiers.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { areaLine } from '#lib/nuzlocke.ts';
@@ -127,6 +130,30 @@
 
 	const mePib = $derived(live.hello?.me.pib ?? null);
 	const myRow = $derived(mePib !== null ? (scores.find((r) => r.pib === mePib) ?? null) : null);
+	// The tier-up moment: once per grade a run reaches (the brain keeps what it showed, run.tierSeen);
+	// marked once it has played 1.5 s (or is closed), so a reload after that never plays it twice.
+	// Several at once: the highest step plays.
+	const tier = $state<{ climb: Climb | null; mark?: ReturnType<typeof setTimeout> }>({ climb: null });
+	$effect(() => {
+		const t = run && myRow && !tier.climb ? tierUp(run.tierSeen, myRow.grade) : null;
+		if (!t) return;
+		tier.climb = t;
+		run = { ...run!, tierSeen: t.to };
+		clearTimeout(tier.mark);
+		tier.mark = setTimeout(() => markSeen(t.to), 1500);
+	});
+	const markSeen = (grade: string) => {
+		clearTimeout(tier.mark);
+		tier.mark = undefined;
+		brain.seenTier(grade).catch(() => {});
+	};
+	function closeClimb() {
+		if (tier.mark && tier.climb) markSeen(tier.climb.to);
+		tier.climb = null;
+	}
+	$effect(() => {
+		if (live.titleTick) untrack(() => brain.scoreboard('', 'score').then((s) => (scores = s), () => {}));
+	});
 	// The Here card: the zone you stand in, from the play socket's look message. On a map of no zone
 	// (inside a link room, the Battle Frontier) it keeps the last zone, marked off.
 	let standing = $state<{ zone: string; off: boolean } | null>(null);
@@ -974,6 +1001,7 @@
 								{whereLine(row.where, now)}
 							</span>
 						</div>
+						<TierGem grade={row.grade} size={28} />
 						<div class="s-right">
 							<span class="num s-pts">{row.score}</span>
 							<small class="num s-week">+{row.week} this week</small>
@@ -1016,6 +1044,10 @@
 		{#if sheetOpen}<Chat at={chatLink} />{/if}
 	</dialog>
 </main>
+
+{#if tier.climb && myRow && run}
+	<TierUp from={tier.climb.from} to={tier.climb.to} chain={tier.climb.chain} score={myRow.score} side={run.side} onclose={closeClimb} />
+{/if}
 
 <style>
 	.play {

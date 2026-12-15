@@ -1,11 +1,12 @@
 <script lang="ts">
-	// /play's Your run card, after PPPPv2's GameStatus: the Score and the next title, the 8 badges (greyed
+	// /play's Your run card, after PPPPv2's GameStatus: the Score with its tier gem and the next tier (RunTier), the 8 badges (greyed
 	// until earned), the Pokédex, time played and the one thing that would raise the Score most.
 	import * as brain from '#lib/api.ts';
 	import Badge from '#lib/Badge.svelte';
+	import RunTier from '#lib/RunTier.svelte';
 	import { gameName } from '#lib/names.ts';
 	import { playTime } from '#lib/nuzlocke.ts';
-	import { advice, badgeList, nextTitle } from '#lib/score.ts';
+	import { advice, badgeList } from '#lib/score.ts';
 
 	let {
 		run,
@@ -15,7 +16,6 @@
 	}: { run: brain.Run | null; row: brain.ScoreRow | null; card: brain.TrainerCard | null; progress: brain.Progress | null } = $props();
 
 	const NATIONAL = 386;
-	const next = $derived(row ? nextTitle(row.score, row.title, card?.hallOfFame) : null);
 	// Which badges: the trainer card's flags; until it loads, the first N lit.
 	const badges = $derived(card ? badgeList(card.badgeFlags) : Array.from({ length: 8 }, (_, i) => i < (progress?.badges ?? 0)));
 	const won = $derived(badges.filter(Boolean).length);
@@ -29,21 +29,7 @@
 		{#if row}<a class="rank num" href="/scoreboard#me" title="Your place on the scoreboard">#{row.rank}</a>{/if}
 	</div>
 
-	{#if row}
-		<div class="score">
-			<span class="big num">{row.score}</span>
-			<span class="lines">
-				<b>{row.title} <span class="grade" title="Grade">{row.grade}</span></b>
-				<small class="muted">{row.week > 0 ? `+${row.week} this week` : 'Nothing yet this week'}</small>
-			</span>
-		</div>
-		{#if next}
-			<div class="track" role="img" aria-label="{row.score} of {next.at} to {next.name}">
-				<span style:width="{Math.min(100, (row.score / next.at) * 100)}%"></span>
-			</div>
-			<p class="muted next">{next.line}</p>
-		{/if}
-	{/if}
+	{#if row}<RunTier score={row.score} grade={row.grade} title={row.title} week={row.week} />{/if}
 
 	{#if progress}
 		<div class="row">
@@ -112,38 +98,6 @@
 	.rank:hover {
 		text-decoration: underline;
 	}
-	.score {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-	.big {
-		font-size: 2.5rem;
-		font-weight: 800;
-		line-height: 1;
-		color: var(--accent-tint);
-	}
-	.lines {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-	.lines b {
-		font-size: 0.95rem;
-	}
-	.lines small {
-		font-size: 0.78rem;
-	}
-	.grade {
-		display: inline-block;
-		margin-left: 4px;
-		padding: 0 6px;
-		border-radius: 5px;
-		background: var(--accent-soft);
-		color: var(--accent-tint);
-		font-size: 0.78rem;
-	}
 	.track {
 		height: 6px;
 		border-radius: 999px;
@@ -158,10 +112,6 @@
 	}
 	.track.dex span {
 		background: var(--ok);
-	}
-	.next {
-		margin: -4px 0 4px;
-		font-size: 0.8rem;
 	}
 	.row {
 		display: flex;

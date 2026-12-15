@@ -1,7 +1,7 @@
 // node --test (npm test): the scoreboard's and trainer card's pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { achievementGroups, clock, recordValue, advice, badgeList, bars, byDay, gapAbove, nextTitle, progressOf, rarest, sourceLabel, tierColour, whereLine } from './score.ts';
+import { achievementGroups, clock, recordValue, advice, badgeList, bars, byDay, gapAbove, nextTitle, progressOf, rarest, sourceLabel, tierName, whereLine } from './score.ts';
 import type { Achievement, AchievementTier, ScoreRow } from './api.ts';
 
 test('bars: each part as its share of 1000, clamped to its maximum', () => {
@@ -23,7 +23,7 @@ test('whereLine: playing, just now, or how long ago', () => {
 test('labels, colours and badges', () => {
 	assert.equal(sourceLabel('first_badge'), 'First on the server to a badge');
 	assert.equal(sourceLabel('club_win'), 'club_win');
-	assert.equal(tierColour.A, '#F2C94C');
+	assert.equal(tierName['S+'], 'Titan');
 	assert.deepEqual(badgeList(0b101), [true, false, true, false, false, false, false, false]);
 });
 

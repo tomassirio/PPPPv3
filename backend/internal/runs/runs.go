@@ -269,6 +269,15 @@ func (s *Service) Archived(ctx context.Context) ([]Run, error) {
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Run, error) { return scan(row) })
 }
 
+// Actives is every active run, by Pib: who plays for each side now (rosters, strength).
+func (s *Service) Actives(ctx context.Context) ([]Run, error) {
+	rows, err := s.db.Query(ctx, "SELECT "+cols+" FROM runs WHERE active ORDER BY pib_id")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Run, error) { return scan(row) })
+}
+
 // Joined is the active runs started in [from, to), oldest first: the Pibs who joined a side then.
 func (s *Service) Joined(ctx context.Context, from, to time.Time) ([]Run, error) {
 	rows, err := s.db.Query(ctx, "SELECT "+cols+" FROM runs WHERE active AND started_at >= $1 AND started_at < $2 ORDER BY started_at, id", from, to)

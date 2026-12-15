@@ -40,7 +40,8 @@
 		if (p) picked = p;
 	});
 	let intel = $state<brain.Intel | null>(null);
-	let names = $state<string[]>([]);
+	let species = $state<brain.DexEntry[]>([]);
+	const names = $derived(species.map((e) => e.name));
 	let now = $state(Date.now());
 	let pane = $state<'chat' | 'intel'>('chat'); // phones: what sits under the screen
 
@@ -64,7 +65,7 @@
 	onMount(() => {
 		brain.run().then((r) => (run = r), () => (run = null));
 		loadWall();
-		brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
+		brain.dex().then((d) => (species = d.species), () => {});
 		const poll = setInterval(() => {
 			now = Date.now();
 			loadWall();
@@ -199,7 +200,7 @@
 		</section>
 		<section class="party-s" aria-labelledby="party-h">
 			<h2 id="party-h">Party <small class="muted">{p?.party.length ?? 0} of 6</small></h2>
-			<Party party={p?.party ?? []} {names} empty={intel ? 'No Pokémon yet.' : 'Loading…'} full />
+			<Party party={p?.party ?? []} {species} empty={intel ? 'No Pokémon yet.' : 'Loading…'} full />
 		</section>
 		<section aria-labelledby="where-h">
 			<h2 id="where-h">Where</h2>

@@ -485,3 +485,156 @@ button:disabled {
 		transform: none;
 	}
 }
+
+/* A Pokémon framed by its species' tier (PPPPv2's Power Rating; score.NewTiers): .tier-card .tier-X, with
+   --frame-bg its inside. F plain; E green, D blue, C violet edges; B silver and A gold metal; S phoenix
+   red-orange-gold with a glow; S+ (box legends) obsidian-violet with a gold flare turning round it; M
+   (mythicals) a pastel holographic rainbow with a white flare turning. .tier-tag: the letter, in a card's corner or inline. */
+.tier-card {
+	position: relative;
+	isolation: isolate; /* its tag and turning ring stack inside it, never against the page's menus */
+}
+.tier-card.tier-E {
+	--tier: #4caf50;
+}
+.tier-card.tier-D {
+	--tier: #3d8bfd;
+}
+.tier-card.tier-C {
+	--tier: #9b5de5;
+}
+.tier-card:is(.tier-E, .tier-D, .tier-C) {
+	border-color: color-mix(in srgb, var(--tier) 65%, var(--border)) !important;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tier) 20%, transparent);
+}
+.tier-card:is(.tier-B, .tier-A, .tier-S, .tier-S\+, .tier-M) {
+	border: 2px solid transparent !important;
+	background:
+		linear-gradient(var(--frame-bg, var(--panel)), var(--frame-bg, var(--panel))) padding-box,
+		var(--tier-edge) border-box !important;
+}
+.tier-card.tier-B {
+	--tier-edge: linear-gradient(135deg, #8a959e, #eef2f5 45%, #a7b1b9 60%, #e3e8ec);
+}
+.tier-card.tier-A {
+	--tier-edge: linear-gradient(135deg, #b8860b, #f7d774 45%, #d9a520 60%, #fff0b3);
+	box-shadow: 0 2px 10px -4px rgb(247 200 80 / 0.55);
+}
+.tier-card.tier-S {
+	--tier-edge: linear-gradient(135deg, #9e1c12, #e0452a 30%, #f7a531 55%, #ffe08a 75%, #c8281e);
+	box-shadow: 0 0 0 1px rgb(224 69 42 / 0.3), 0 4px 20px -4px rgb(240 100 40 / 0.75);
+}
+/* S+ and M turn: .tier-ring (an <i> inside the card, only on those two) holds a big conic square
+   rotating behind the card's inside. A rotate is the compositor's work; a turning gradient (an
+   @property angle) repainted every tile every frame, ~1% CPU a tile. The ring sits 2px under the edge,
+   clipped to the card's corners, its ::after the card's inside. */
+.tier-card:is(.tier-S\+, .tier-M) {
+	background: transparent !important;
+}
+.tier-card.tier-S\+ {
+	--turn: conic-gradient(#3a0f5c, #9d4edd 14%, #ffd166 27%, #fff6d5 33%, #ffd166 39%, #9d4edd 52%, #3a0f5c 64%, #c77dff 82%, #3a0f5c);
+	box-shadow: 0 0 0 1px rgb(255 209 102 / 0.35), 0 4px 22px -4px rgb(123 44 191 / 0.85), 0 0 14px -6px rgb(255 209 102 / 0.9);
+}
+.tier-card.tier-M {
+	--turn: var(--turn-m);
+	box-shadow: 0 4px 18px -4px rgb(181 140 255 / 0.6);
+}
+:root {
+	/* M's pastel rainbow with a white flare, so its turn reads like S+'s gold one. */
+	--turn-m: conic-gradient(#ff6fb5, #ffd36f 14%, #fffaf0 21%, #7dffb0 28%, #6fd8ff 48%, #b58cff 68%, #ff6fb5);
+}
+.tier-ring {
+	position: absolute;
+	inset: -2px;
+	z-index: -1;
+	overflow: hidden;
+	border-radius: inherit;
+	pointer-events: none;
+}
+.tier-ring::before,
+.tier-ring::after {
+	content: '';
+	position: absolute;
+}
+.tier-ring::before {
+	left: 50%;
+	top: 50%;
+	width: 300%;
+	aspect-ratio: 1;
+	translate: -50% -50%;
+	background: var(--turn);
+	animation: tier-spin 4s linear infinite;
+}
+.tier-ring::after {
+	inset: 2px;
+	border-radius: inherit;
+	background: var(--frame-bg, var(--panel));
+}
+@keyframes tier-spin {
+	to {
+		rotate: 360deg;
+	}
+}
+.tier-tag {
+	min-width: 18px;
+	height: 18px;
+	padding: 0 4px;
+	box-sizing: border-box;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	vertical-align: middle;
+	border-radius: 6px;
+	font: 400 10px / 1 var(--font-pixel);
+	color: #1d1f1c;
+	background: #c9ced2;
+	box-shadow: 0 1px 0 rgb(0 0 0 / 0.25);
+}
+.tier-card > .tier-tag {
+	position: absolute;
+	top: -7px;
+	right: -7px;
+	z-index: 1;
+	pointer-events: none;
+}
+.tier-tag.tier-F {
+	color: var(--muted);
+	background: var(--sunk);
+	box-shadow: inset 0 0 0 1px var(--border);
+}
+.tier-tag.tier-E {
+	background: #7fd081;
+}
+.tier-tag.tier-D {
+	background: #8ab8ff;
+}
+.tier-tag.tier-C {
+	background: #c7a2f2;
+}
+.tier-tag.tier-B {
+	background: linear-gradient(135deg, #a7b1b9, #f4f7f9);
+}
+.tier-tag.tier-A {
+	background: linear-gradient(135deg, #d9a520, #fff0b3);
+}
+.tier-tag.tier-S {
+	color: #fff;
+	background: linear-gradient(135deg, #b3261e, #e0452a 45%, #f7a531);
+	box-shadow: 0 0 8px rgb(240 100 40 / 0.8);
+	text-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
+}
+.tier-tag.tier-S\+ {
+	color: #ffd166;
+	background: linear-gradient(135deg, #1a0826, #4a1673);
+	box-shadow: 0 0 0 1px #ffd166, 0 0 9px rgb(255 209 102 / 0.75);
+	text-shadow: 0 0 4px rgb(255 209 102 / 0.8);
+}
+.tier-tag.tier-M {
+	background: linear-gradient(135deg, #ff9ccc, #ffe39c, #9cffc8, #9ce4ff, #cbb0ff);
+	box-shadow: 0 0 8px rgb(181 140 255 / 0.8);
+}
+@media (prefers-reduced-motion: reduce) {
+	.tier-ring::before {
+		animation: none;
+	}
+}

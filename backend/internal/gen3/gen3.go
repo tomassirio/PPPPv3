@@ -35,6 +35,7 @@ type Mon struct {
 	Nick        string    `json:"nick,omitempty"`     // the nickname as the game shows it (the species name when none was given)
 	Met         uint8     `json:"met,omitempty"`      // metLocation: the map section it was caught or hatched in; 0xFF a fateful encounter
 	MetLevel    uint8     `json:"metLevel,omitempty"` // 0: hatched from an egg
+	Ball        uint8     `json:"ball,omitempty"`     // the ball it was caught in: its item id, ITEM_MASTER_BALL (1) .. ITEM_PREMIER_BALL (12)
 }
 
 // Key is what tells one Pokémon from every other: personality and original trainer.

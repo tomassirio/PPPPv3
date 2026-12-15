@@ -8,6 +8,10 @@ import type { Grant, Prize, Report, Reward, Side } from './api.ts';
 export type Host = 'cinder' | 'reef';
 export type Segment = 'season' | 'finale' | 'prize' | 'war' | 'you' | 'crowd' | 'forecast' | 'reward' | 'signoff';
 /** One bubble: who says it (or both hosts together), whether they are salty, and where its link goes. */
+/** What the hosts' panel needs of a line: who says it (both: together; duet: the two-colour
+ * sign-off), the text, and an optional quoted hint under it. */
+export type Spoken = { host: Host; text: string; both?: boolean; duet?: [string, string]; hint?: string };
+
 export type Said = {
 	host: Host;
 	both?: boolean;
@@ -19,7 +23,7 @@ export type Said = {
 	href?: string;
 };
 
-const SIGNOFFS: [string, string][] = [
+export const SIGNOFFS: [string, string][] = [
 	["Don't get burned,", "don't get washed!"],
 	['Stay scorching,', 'stay surging!'],
 	["Don't get toasted,", "don't get soaked!"]
@@ -265,6 +269,9 @@ export type TokenKind = 'plain' | 'magma' | 'aqua' | 'gold' | 'up' | 'down' | 'n
 export type Token = { kind: TokenKind; text: string };
 export type Mood = 'happy' | 'hyped' | 'smug' | 'salty' | 'shocked';
 
+/** Milliseconds per typing tick (two characters) in each mood: hyped and shocked rush, smug and salty drawl. */
+export const moodCadence: Record<Mood, number> = { hyped: 19, shocked: 16, happy: 25, smug: 31, salty: 35 };
+
 /** Facial expression for either host on a given line — both the speaker and the reacting co-host. */
 export function moodOf(line: Said, host: Host): Mood {
 	if (line.both) return 'hyped';
@@ -309,6 +316,23 @@ const FORMAT_RE = new RegExp(
 	].join('|'),
 	'g'
 );
+
+/** The tokens cut at the typewriter's position, each word with a stagger index (wi, counted across
+ * tokens; -1 for spaces) for the kinetic text. */
+export type Chunk = { kind: TokenKind; parts: { text: string; wi: number }[] };
+export function revealed(tokens: Token[], shown: number): Chunk[] {
+	let left = shown;
+	let wi = 0;
+	const out: Chunk[] = [];
+	for (const tok of tokens) {
+		if (left <= 0) break;
+		const slice = tok.text.length <= left ? tok.text : tok.text.slice(0, left);
+		left -= slice.length;
+		const parts = slice.split(/(\s+)/).filter(Boolean).map((text) => ({ text, wi: /^\s+$/.test(text) ? -1 : wi++ }));
+		out.push({ kind: tok.kind, parts });
+	}
+	return out;
+}
 
 /** Splits a report line into styled tokens so key numbers, sides, rank changes and rewards pop. */
 export function formatLine(text: string): Token[] {

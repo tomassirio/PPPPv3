@@ -5,7 +5,7 @@
 	import { me } from '#lib/mode.svelte.ts';
 	import { playTime } from '#lib/nuzlocke.ts';
 
-	// A Never Taxi game over: the run's Graveyard and how far it got, then Start over: a new run on the
+	// A USOABDNTT game over: the run's Graveyard and how far it got, then Start over: a new run on the
 	// same side with a fresh save, and any mode. A Pib still playing goes back to the game.
 	let view = $state<brain.NuzlockeView | null>();
 	brain.nuzlocke().then(

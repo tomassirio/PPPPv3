@@ -61,7 +61,7 @@ var (
 	ErrBadHandle   = errors.New("a handle is 2 to 16 letters, digits or _")
 	ErrHandleTaken = errors.New("that handle is taken")
 	ErrBadMode     = errors.New("a mode is rookie, experienced or nuzlocke")
-	ErrModeUp      = errors.New("modes only go down: Never Taxi, then Experienced, then Rookie")
+	ErrModeUp      = errors.New("modes only go down: USOABDNTT, then Experienced, then Rookie")
 	ErrBadAvatar   = errors.New(`an avatar is "" or "spinda"`)
 )
 
@@ -296,13 +296,13 @@ func (s *Service) Seen(ctx context.Context, id int64) error {
 }
 
 // modeRank orders the modes: a Pib may only move down (Nuzlocke, the Ultra Super Omega Archi Big-D
-// Never Taxi Trainer, then Experienced, then Rookie), so nobody starts a Nuzlocke with a full bag.
+// USOABDNTT, then Experienced, then Rookie), so nobody starts a Nuzlocke with a full bag.
 var modeRank = map[string]int{"rookie": 0, "experienced": 1, "nuzlocke": 2}
 
 // Rate is what a mode multiplies a Pib's turf points by, as they are earned: its weight in the war.
-// Rookie less, Never Taxi more, Experienced and no mode yet as they are. After the run's game clear
+// Rookie less, USOABDNTT more, Experienced and no mode yet as they are. After the run's game clear
 // (cleared: the mode it was cleared in, runs.Run.ClearedMode) a Champion's weight follows that mode:
-// Never Taxi ×1.6, Experienced ×1.2, Rookie ×1 (the Rookie became Experienced).
+// USOABDNTT ×1.6, Experienced ×1.2, Rookie ×1 (the Rookie became Experienced).
 func Rate(mode, cleared string) float64 {
 	switch cleared {
 	case "nuzlocke":
@@ -319,7 +319,7 @@ func Rate(mode, cleared string) float64 {
 }
 
 // PointsRate is what a mode multiplies a Pib's Points by (never the Trainer Score): Rookies earn as
-// much as Experienced Pibs, only their turf counts less; Never Taxi earns more of both until the
+// much as Experienced Pibs, only their turf counts less; USOABDNTT earns more of both until the
 // game clear (cleared not ""), then ×1 like everyone.
 func PointsRate(mode, cleared string) float64 {
 	if mode == "nuzlocke" && cleared == "" {
@@ -347,11 +347,11 @@ func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, erro
 	return s.ByID(ctx, id)
 }
 
-// ErrIntoNuzlocke refuses an admin's move into Never Taxi: its rules judge a game from its start.
-var ErrIntoNuzlocke = errors.New("only a new run can be Never Taxi: its rules judge the game from its start")
+// ErrIntoNuzlocke refuses an admin's move into USOABDNTT: its rules judge a game from its start.
+var ErrIntoNuzlocke = errors.New("only a new run can be USOABDNTT: its rules judge the game from its start")
 
 // AdminMode is an admin's (by) override of the Pib's mode (ev:admin): any way between Rookie and
-// Experienced, and out of Never Taxi; never into it (ErrIntoNuzlocke).
+// Experienced, and out of USOABDNTT; never into it (ErrIntoNuzlocke).
 func (s *Service) AdminMode(ctx context.Context, by, id int64, mode string) (Pib, error) {
 	if _, ok := modeRank[mode]; !ok {
 		return Pib{}, ErrBadMode

@@ -669,7 +669,7 @@ func meOf(ctx context.Context) pibs.Pib {
 }
 
 // cartOf is what the Pib's console boots: their run's cartridge, patched with their chosen sprite
-// and, with nicknames (a Never Taxi Pib) on a run not past the Hall of Fame, the Nuzlocke nickname
+// and, with nicknames (a USOABDNTT Pib) on a run not past the Hall of Fame, the Nuzlocke nickname
 // patch and catch block; and the run. SHA1 is computed from the unpatched ROM so save states stay valid across both
 // (neither moves memory layout). PatchSprite runs for the default sprite too: see PatchSprite.
 func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64, sprite string, nicknames bool) (fleet.Cart, runs.Run, error) {

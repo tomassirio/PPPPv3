@@ -42,7 +42,7 @@ const digs = new Set([3, 4]);
 const rail = (href: string) => `.rail > a:not(.p3)[href="${href}"]`;
 
 /** The tour for a Pib of side playing game in mode: /play's stops first, then the map and the team,
- * so it leaves /play only twice; a Never Taxi Pib also gets the Nuzlocke page. A Rookie hears about
+ * so it leaves /play only twice; a USOABDNTT Pib also gets the Nuzlocke page. A Rookie hears about
  * Help me, battle advice and mentors; the others where What now? waits and how to mentor one. */
 export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 	const team = sideName[side];
@@ -50,7 +50,7 @@ export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 	const box: Record<Game, string> = { ruby: 'Groudon', sapphire: 'Kyogre', emerald: 'Rayquaza' };
 	const screen: Record<string, string> = {
 		rookie: ' In a battle, advice on what to do shows beside it.',
-		nuzlocke: ' Never Taxi rules run inside it: the game itself stops a second catch in an area.'
+		nuzlocke: ' USOABDNTT rules run inside it: the game itself stops a second catch in an area.'
 	};
 	const out: Omit<Step, 'aside'>[] = [
 		{

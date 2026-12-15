@@ -102,7 +102,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/games", h.carts.Games)
 	signedIn("GET /api/v1/run", h.runs.Current)
 	signedIn("POST /api/v1/run", h.runs.Start)       // {"side": "magma", "game": "emerald"}: once, when joining
-	signedIn("GET /api/v1/run/ended", h.runs.Ended)  // the run that ended (Never Taxi game over), while there is no other
+	signedIn("GET /api/v1/run/ended", h.runs.Ended)  // the run that ended (USOABDNTT game over), while there is no other
 	signedIn("POST /api/v1/run/again", h.runs.Again) // after a game over: a new run, same game and side, fresh save
 	signedIn("GET /api/v1/tones", h.runs.Tones)      // [{pib, handle, name, side, tone}]: every active run, for name colours
 	signedIn("GET /api/v1/progress", h.feed.Mine)
@@ -173,7 +173,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/veterans/me", h.veterans.Who)                    // {"v1", "v2"}: played v1, has a v2 collection (the sidebar's tab)
 	signedIn("POST /api/v1/veterans/withdraw", h.veterans.Withdraw)        // {"mon": id} → 200 the page; 404 not yours, 409 locked, an egg, taken or no run
 	signedIn("GET /api/v1/nuzlocke", h.nuzlocke.Get)                       // {run, status, unnamed, graves, far, areas, alive}: the current run, else the ended one; 404 never played
-	signedIn("GET /api/v1/trainers/{pib}/graveyard", h.nuzlocke.Graveyard) // the Pib's fainted Never Taxi Pokémon, latest first
+	signedIn("GET /api/v1/trainers/{pib}/graveyard", h.nuzlocke.Graveyard) // the Pib's fainted USOABDNTT Pokémon, latest first
 
 	// The site-wide live socket (out only: hello, here) and the character sprite sheets
 	signedIn("GET /ws/live", h.live)
@@ -252,7 +252,7 @@ func routes(h handlers) *http.ServeMux {
 	admin("POST /api/v1/admin/gifts", h.report.Mystery)                                            // {"pib": n | "all": true, "item", "qty" | "species", "level"} → {sent}
 	admin("DELETE /api/v1/admin/chat/system", h.chat.ClearSystem)                                  // every system line → {cleared}
 	admin("GET /api/v1/admin/pibs/{pib}", h.pibs.Get)                                              // the Pib's row: mode, role, mute
-	admin("POST /api/v1/admin/pibs/{pib}/mode", h.pibs.SetMode)                                    // {"mode"}: 409 into Never Taxi
+	admin("POST /api/v1/admin/pibs/{pib}/mode", h.pibs.SetMode)                                    // {"mode"}: 409 into USOABDNTT
 	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute)                                       // {"for": "10m" | "1h" | "24h" | "0"}
 	admin("DELETE /api/v1/admin/link/cooldowns", h.audit("cooldown_reset", h.link.ResetCooldowns)) // optional ?pib=<id>
 	admin("GET /api/v1/admin/pibs/{pib}/events", h.history.Events)                                 // ?topic=&kind=&from=&to=: one Pib's events, every topic

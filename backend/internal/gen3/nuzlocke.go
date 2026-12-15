@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Writes for the Nuzlocke rules (Never Taxi): Pokémon out of the party and the PC boxes, living ones
+// Writes for the Nuzlocke rules (USOABDNTT): Pokémon out of the party and the PC boxes, living ones
 // from the boxes up into an empty party. Like PCItems and BoxMon they are built from
 // a read and applied between two frames while the player is free on the overworld.
 

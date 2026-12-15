@@ -18,7 +18,7 @@
 
 <script lang="ts">
 	// Bloodstains on your map (social spec, "Bloodstains", "On the screen"): a red splat on each tile
-	// where a Pib blacked out, above the prints and under the note glows; a Never Taxi party wipe is a
+	// where a Pib blacked out, above the prints and under the note glows; a USOABDNTT party wipe is a
 	// larger, darker pool with a skull. Stepping onto one with a replay plays
 	// it once by itself: centred, red-tinted, rising out of and dissolving into a red haze (v2). In GBA
 	// pixels on the 240x160 screen, sized in CSS.

@@ -45,7 +45,7 @@ type stain struct {
 	Wipe   *Wipe  `json:"wipe,omitempty"`
 }
 
-// Wipe is a Never Taxi blackout: every Pokémon in the party died under the Nuzlocke rules (the
+// Wipe is a USOABDNTT blackout: every Pokémon in the party died under the Nuzlocke rules (the
 // Graveyard's rows for them), and Over when it ended the run (game over).
 type Wipe struct {
 	Over   bool     `json:"over,omitempty"`
@@ -70,7 +70,7 @@ type StainView struct {
 	Reactions map[string]int `json:"reactions"`
 	MineFace  string         `json:"mine_face"` // "" when you have not reacted
 	Mine      bool           `json:"mine"`
-	Wipe      *Wipe          `json:"wipe,omitempty"` // a Never Taxi party wipe; nil for a plain blackout
+	Wipe      *Wipe          `json:"wipe,omitempty"` // a USOABDNTT party wipe; nil for a plain blackout
 }
 
 // StainsHere is the stains' part of the live "ground" message (notes send theirs): always the
@@ -111,7 +111,7 @@ func (s *Marks) gifPath(id string) string {
 }
 
 // Stain marks where pib blacked out (a gen3 "blackout" event, which carries the map and tile) and
-// shows it to everyone on that map; wipe, when not nil, is the Never Taxi party it killed. A map
+// shows it to everyone on that map; wipe, when not nil, is the USOABDNTT party it killed. A map
 // with no key (a link room) gets none. The Pib's oldest stains past the limit go.
 func (s *Marks) Stain(ctx context.Context, pib int64, game gen3.Game, e gen3.Event, wipe *Wipe) error {
 	group, num, x, y, ok := e.Tile()

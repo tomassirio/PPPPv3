@@ -1,5 +1,5 @@
 // Package mentor is Mentors and gifts for Rookies (spec 2026-12-12-gifts-design): an Experienced or
-// Never Taxi Pib picks one Rookie of their side as their pupil, earns a share of the pupil's Points
+// USOABDNTT Pib picks one Rookie of their side as their pupil, earns a share of the pupil's Points
 // (score pays it, asking Mentors), and sends them gifts from a weekly allowance into the in-game PC
 // (app delivers them through fleet, with the daily report's).
 package mentor
@@ -28,7 +28,7 @@ const (
 )
 
 var (
-	ErrNotMentor  = errors.New("only Experienced and Never Taxi players can mentor")
+	ErrNotMentor  = errors.New("only Experienced and USOABDNTT players can mentor")
 	ErrNoRun      = errors.New("start a run first")
 	ErrNotRookie  = errors.New("they are not a Rookie")
 	ErrOtherSide  = errors.New("they are not on your side")
@@ -479,7 +479,7 @@ func (s *Service) Delivered(ctx context.Context, id int64) error {
 
 func who(p pibs.Pib) Who { return Who{Pib: p.ID, Name: p.Name, Handle: p.Handle} }
 
-// View is me's Mentor panel (Experienced and Never Taxi) or "Your mentors" (a Rookie).
+// View is me's Mentor panel (Experienced and USOABDNTT) or "Your mentors" (a Rookie).
 // ponytail: a few queries per Rookie of the side; one batch when sides grow past a few dozen.
 func (s *Service) View(ctx context.Context, me int64) (View, error) {
 	v := View{PerWeek: PerWeek, Gifts: []Offer{}, Week: []Sent{}, Mentors: []Who{}, Rookies: map[int64]string{}}

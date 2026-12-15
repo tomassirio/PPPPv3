@@ -189,7 +189,7 @@
 					</label>
 					<button type="submit" class="btn-ok" disabled={!pib || mode === pib.mode}>Set mode</button>
 				</form>
-				<p class="hint">Rookie and Experienced either way, and out of Never Taxi. Only a new run can be Never Taxi: its rules judge the game from its start.</p>
+				<p class="hint">Rookie and Experienced either way, and out of USOABDNTT. Only a new run can be USOABDNTT: its rules judge the game from its start.</p>
 				<div class="row-actions">
 					{#if pib?.mutedUntil}
 						<span class="status-tag danger">Muted until {new Date(pib.mutedUntil).toLocaleString()}</span>

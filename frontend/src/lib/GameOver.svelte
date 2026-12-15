@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import * as brain from './api.ts';
 
-	// A Never Taxi game over over the game screen, about 4.6 s: the last frame drains to grey and
+	// A USOABDNTT game over over the game screen, about 4.6 s: the last frame drains to grey and
 	// darkens, the screen shakes (the parent's .dying), GAME OVER drops in letter by letter, the fallen
 	// pass by, then black; ondone goes to the Game over page. Reduced motion: a fade to black.
 	// --skip and --play exist for stills: a negative start and a paused clock.

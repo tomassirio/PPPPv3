@@ -40,7 +40,7 @@ type Run struct {
 	Active      bool       `json:"active"`
 	StartedAt   time.Time  `json:"startedAt"`
 	Tone        int        `json:"tone"`                  // the shade of the side's colour this Pib's name wears; unique per side among active runs
-	EndedAt     *time.Time `json:"endedAt,omitempty"`     // a Never Taxi run with no living Pokémon left (game over)
+	EndedAt     *time.Time `json:"endedAt,omitempty"`     // a USOABDNTT run with no living Pokémon left (game over)
 	EndReason   string     `json:"endReason,omitempty"`   // "nuzlocke"
 	ClearedAt   *time.Time `json:"clearedAt,omitempty"`   // entered the Hall of Fame
 	ClearedMode string     `json:"clearedMode,omitempty"` // the Pib's mode then: it sets the rates from then on (pibs.Rate)

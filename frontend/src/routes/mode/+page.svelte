@@ -6,7 +6,7 @@
 	import { modes } from '#lib/modes.ts';
 	import { championLine } from '#lib/nuzlocke.ts';
 
-	// Right after the side pick (canvas ModePickDesk), and after a Never Taxi game over's Start over. No
+	// Right after the side pick (canvas ModePickDesk), and after a USOABDNTT game over's Start over. No
 	// run yet: the side comes first (or the Game over screen, after one).
 	let run = $state<brain.Run | null>(null);
 	brain.run().then(
@@ -65,8 +65,8 @@
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	<aside class="ladder">
 		<p>You can step down later in Settings, never back up.</p>
-		<p class="steps" aria-label="Step-down order: Never Taxi, then Experienced, then Rookie">
-			<span>Never Taxi</span><i aria-hidden="true">→</i><span>Experienced</span><i aria-hidden="true">→</i><span>Rookie</span>
+		<p class="steps" aria-label="Step-down order: USOABDNTT, then Experienced, then Rookie">
+			<span>USOABDNTT</span><i aria-hidden="true">→</i><span>Experienced</span><i aria-hidden="true">→</i><span>Rookie</span>
 		</p>
 	</aside>
 </main>

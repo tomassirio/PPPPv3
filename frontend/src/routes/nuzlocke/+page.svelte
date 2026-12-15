@@ -8,7 +8,7 @@
 	import { me } from '#lib/mode.svelte.ts';
 	import { areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins } from '#lib/nuzlocke.ts';
 
-	// A Never Taxi run at a glance: every area with wild Pokémon on the region map (caught, fainted,
+	// A USOABDNTT run at a glance: every area with wild Pokémon on the region map (caught, fainted,
 	// got away, not met yet; shinies starred), the same as a list, the Graveyard, the rules.
 	// Kept after the Hall of Fame, as history.
 	let view = $state<brain.NuzlockeView | null>();
@@ -55,7 +55,7 @@
 
 <main>
 	{#if me.mode !== undefined && me.mode !== 'nuzlocke'}
-		<p class="muted only">Only for Never Taxi players.</p>
+		<p class="muted only">Only for USOABDNTT players.</p>
 	{:else if view}
 		<header>
 			<div class="title">
@@ -186,7 +186,7 @@
 			</aside>
 		</div>
 	{:else if view === null}
-		<p class="muted only">No Never Taxi run yet.</p>
+		<p class="muted only">No USOABDNTT run yet.</p>
 	{/if}
 </main>
 

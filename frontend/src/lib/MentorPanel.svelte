@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The Mentor panel (/team, top, for Experienced and Never Taxi players): your pupil, this week's
+	// The Mentor panel (/team, top, for Experienced and USOABDNTT players): your pupil, this week's
 	// gifts as cards (send, then confirm), where each sent gift is now, and the bonus you earned.
 	import * as brain from './api.ts';
 	import type { MentorView, ScoreRow, Side } from './api.ts';

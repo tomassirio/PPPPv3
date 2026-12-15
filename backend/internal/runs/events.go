@@ -13,7 +13,7 @@ import (
 )
 
 // The runs reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's runs started
-// (the first and each Again), ev:game's game clear (cleared) and Never Taxi game over (game_over).
+// (the first and each Again), ev:game's game clear (cleared) and USOABDNTT game over (game_over).
 
 // started is run_started's data: the run's id, reserved by the handler (other events name it), and
 // what the handler chose.

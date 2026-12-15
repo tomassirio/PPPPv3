@@ -2,7 +2,7 @@ import type { AreaRow, AreaStatus, Mode, Run, Section } from './api.ts';
 import { zoneIds } from './hoenn.ts';
 import { centreOf } from './marks.ts';
 
-// Never Taxi (Nuzlocke) words for /play, the Graveyard and the Game over screen, and the rates after
+// USOABDNTT (Nuzlocke) words for /play, the Graveyard and the Game over screen, and the rates after
 // the game clear. The brain enforces the rules; this only says them.
 
 /** The Here card's line: what the area the player is in allows. */

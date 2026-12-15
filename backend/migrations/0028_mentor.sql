@@ -1,4 +1,4 @@
--- Mentors (roadmap 6): an Experienced or Never Taxi Pib's one pupil, a Rookie on their side. The row
+-- Mentors (roadmap 6): an Experienced or USOABDNTT Pib's one pupil, a Rookie on their side. The row
 -- stays when the pupil drops them (pupil_id NULL): picked_at is when they may pick again (7 days on).
 -- The runs are the pair's when picked: the pair ends with either run.
 CREATE TABLE mentors (

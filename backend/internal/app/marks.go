@@ -14,7 +14,7 @@ import (
 // marks is the recorder's hook for ground: a report's blackouts become stains, and an active report
 // (a key in the last 5 minutes) marks the Pib's zone for the other side's turf map. runOf is
 // runs.ByID; it is asked only when there is something to mark. wipe says whether a blackout killed a
-// Never Taxi party (wipeOf); the recorder runs the rules before marks, so the report's deaths are in.
+// USOABDNTT party (wipeOf); the recorder runs the rules before marks, so the report's deaths are in.
 func marks(s *ground.Marks, runOf func(context.Context, int64) (runs.Run, error), wipe func(context.Context, runs.Run, gen3.Snapshot) *ground.Wipe) func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool) {
 	return func(ctx context.Context, run int64, snap gen3.Snapshot, events []gen3.Event, active bool) {
 		var blackouts []gen3.Event

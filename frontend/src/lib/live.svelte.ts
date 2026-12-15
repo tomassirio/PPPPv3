@@ -44,12 +44,12 @@ class Live {
 	whatNow = $state<WhatNow | null>(null);
 	/** A Rookie's battle advice, while a battle is on. */
 	battle = $state<Advice | null>(null);
-	/** Never Taxi: the area panel and the Pokémon still to name (null: not a Never Taxi run, or cleared). */
+	/** USOABDNTT: the area panel and the Pokémon still to name (null: not a USOABDNTT run, or cleared). */
 	nuzlocke = $state<NuzlockePanel | null>(null);
 	/** Veterans: a milestone reached or a reward landed; the page reads itself again when it moves. */
 	veteransTick = $state(0);
 	/** Counts deaths since the tab opened: the Graveyard reads itself again when it moves. */
-	/** The Never Taxi run just ended: the layout goes to the Game over screen. */
+	/** The USOABDNTT run just ended: the layout goes to the Game over screen. */
 	gameOver = $state(false);
 	/** Help me: your side's open requests, pib to when each ends; one leaves at its end by itself. */
 	help = $state<Record<number, string>>({});

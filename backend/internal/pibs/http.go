@@ -106,7 +106,7 @@ func (h AdminHandlers) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 // SetMode is an admin's override of the Pib's mode, {"mode": "rookie"}: 400 no mode, 404 no such
-// Pib, 409 into Never Taxi.
+// Pib, 409 into USOABDNTT.
 func (h AdminHandlers) SetMode(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Mode string `json:"mode"`

@@ -21,7 +21,7 @@
 		const [board, feed] = await Promise.all([brain.scoreboard(t.side, 'week'), brain.teamFeed().catch(() => [])]);
 		return { t, turf, me, board, feed };
 	});
-	// Mentors: the panel for Experienced and Never Taxi players, a Rookie's mentors, "Be their mentor".
+	// Mentors: the panel for Experienced and USOABDNTT players, a Rookie's mentors, "Be their mentor".
 	let mv = $state<brain.MentorView | null>(null);
 	let mentorError = $state('');
 	brain.mentor().then((v) => (mv = v), () => {});

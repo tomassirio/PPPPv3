@@ -27,7 +27,7 @@ const (
 	Stain    Kind = "stain"       // ref: the stain id
 	Achieve  Kind = "achievement" // ref: "<pib>:<achievement id>" (the card it is on)
 	Help     Kind = "help"        // ref: the Rookie's pib (their screen on /team/watch)
-	Champion Kind = "champion"    // the Pib beat the Champion (a Rookie became Experienced, Never Taxi rules ended); ref: the run id
+	Champion Kind = "champion"    // the Pib beat the Champion (a Rookie became Experienced, USOABDNTT rules ended); ref: the run id
 	Mentor   Kind = "mentor"      // a mentor's gift landed; ref: "gift:<mentor's pib>" (the pupil's) or "reached:<pupil's pib>" (the mentor's)
 )
 

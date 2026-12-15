@@ -4,10 +4,11 @@ import type { Mode } from './api.ts';
 // (Nuzlocke to Experienced to Rookie), never up; a game over clears the mode. turf multiplies the
 // turf points a Pib earns (pibs.Rate on the server), points its Points (pibs.PointsRate); neither
 // touches the Trainer Score. After the game clear the rates change (nuzlocke.ts ratesOf).
-export const modes: { id: Mode; name: string; start: string; tag: string; perks: string[]; turf: number; points: number }[] = [
+export const modes: { id: Mode; name: string; short: string; start: string; tag: string; perks: string[]; turf: number; points: number }[] = [
 	{
 		id: 'rookie',
 		name: 'Rookie',
+		short: 'Rookie',
 		start: 'Start as a Rookie',
 		tag: 'New to Pokémon, or a long time away.',
 		perks: ['What now? shows up when you are stuck', 'Battle advice beside the screen'],
@@ -17,6 +18,7 @@ export const modes: { id: Mode; name: string; start: string; tag: string; perks:
 	{
 		id: 'experienced',
 		name: 'Experienced',
+		short: 'Experienced',
 		start: 'Start as Experienced',
 		tag: 'You know your way around Hoenn.',
 		perks: ['Just the game', 'What now? and advice wait in the menu', 'Beat the Champion: turf ×1.2 after'],
@@ -26,7 +28,8 @@ export const modes: { id: Mode; name: string; start: string; tag: string; perks:
 	{
 		id: 'nuzlocke',
 		name: 'Ultra Super Omega Archi Big-D Never Taxi Trainer',
-		start: 'Start as a Never Taxi Trainer',
+		short: 'USOABDNTT',
+		start: 'Start as a USOABDNTT',
 		tag: 'A Nuzlocke. Pain, on purpose.',
 		perks: [
 			'One catch per area: the first wild Pokémon you meet there',
@@ -50,7 +53,7 @@ export const rank = (mode: Mode | '' | undefined) => modes.findIndex((m) => m.id
 // Pages a Pib without a mode may stay on.
 const pickFree = ['/', '/pending', '/start', '/mode', '/gameover'];
 
-/** Where a signed-in Pib belongs instead of path, or null to stay: after a Never Taxi game over
+/** Where a signed-in Pib belongs instead of path, or null to stay: after a USOABDNTT game over
  * (ended: no active run, an ended one) the Game over screen, until Start over; without a mode, /mode.
  * mode undefined: not known yet; ended undefined: still asking the brain, so no detour through /mode. */
 export function belongs(path: string, s: { mode: Mode | '' | undefined; ended: boolean | undefined }): string | null {

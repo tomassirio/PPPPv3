@@ -875,7 +875,7 @@ func TestShareSeasonBreakdown(t *testing.T) {
 	}
 }
 
-// TestModeRate: the same trainer pays a Rookie ×0.75 and a Never Taxi ×1.6 of an Experienced Pib,
+// TestModeRate: the same trainer pays a Rookie ×0.75 and a USOABDNTT ×1.6 of an Experienced Pib,
 // in the stored multiplier too; an invasion win the same.
 func TestModeRate(t *testing.T) {
 	ctx := context.Background()

@@ -42,20 +42,20 @@ export type Run = {
 	active: boolean;
 	startedAt: string;
 	tone: number;
-	/** A Never Taxi game over. */
+	/** A USOABDNTT game over. */
 	endedAt?: string;
 	endReason?: 'nuzlocke';
 	/** Entered the Hall of Fame, in this mode: it sets the rates from then on. */
 	clearedAt?: string;
 	clearedMode?: Mode;
 };
-/** A Never Taxi Pokémon key: personality and original trainer. */
+/** A USOABDNTT Pokémon key: personality and original trainer. */
 export type MonKey = { personality: number; otid: number };
 /** A region map section and its box on hoenn.ts' grid. */
 export type Section = { id: number; name: string; x: number; y: number; w: number; h: number };
 /** The area the player is in (/play's Nuzlocke panel); here: its section, wild Pokémon or not (the Nuzlocke page's pin). */
 export type AreaStatus = { here?: Section; kind: '' | 'free' | 'encounter' | 'used' | 'shiny' | 'static' | 'dupe' | 'noballs'; species?: string };
-/** A fainted Never Taxi Pokémon. */
+/** A fainted USOABDNTT Pokémon. */
 export type Grave = { key: MonKey; cause: 'fainted'; nickname: string; species: number; speciesName: string; level: number; area: string; at: string };
 /** An area with wild Pokémon (a region map section, its box on hoenn.ts' grid) and its encounter: species 0 not met yet. */
 export type AreaRow = Section & {
@@ -459,7 +459,7 @@ export type StainView = {
 	reactions: Partial<Record<Face, number>>;
 	mine_face: Face | '';
 	mine: boolean;
-	/** A Never Taxi party wipe: the fallen (National Dex), over when it ended the run. */
+	/** A USOABDNTT party wipe: the fallen (National Dex), over when it ended the run. */
 	wipe?: { over?: boolean; fallen: { nickname: string; species: number; level: number }[] };
 };
 /** A print in the game: a Pib of side passed (x, y) going dir by gait, at (unix ms). Never your own. */
@@ -528,7 +528,7 @@ export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 
 /** The Pib's game as last read, or null before the first read. */
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
 export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST', '/api/v1/run', { side: side ?? '', game });
-/** The run that ended (a Never Taxi game over), while there is no other; null otherwise. */
+/** The run that ended (a USOABDNTT game over), while there is no other; null otherwise. */
 export const endedRun = () => api<Run | null>('GET', '/api/v1/run/ended', undefined, [404]);
 /** After a game over: a new run, same game and side, a fresh save. */
 export const startOver = () => api<Run>('POST', '/api/v1/run/again');
@@ -651,7 +651,7 @@ export type MysteryGift = ({ pib: number } | { all: true }) & ({ item: number; q
 export const sendMystery = (g: MysteryGift) => api<{ sent: number }>('POST', '/api/v1/admin/gifts', g);
 export const clearSystemLines = () => api<{ cleared: number }>('DELETE', '/api/v1/admin/chat/system');
 export const adminPib = (pib: number) => api<Pib>('GET', `/api/v1/admin/pibs/${pib}`);
-/** 409 into Never Taxi: only a new run may be one. */
+/** 409 into USOABDNTT: only a new run may be one. */
 export const setPibMode = (pib: number, mode: Mode) => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mode`, { mode });
 
 /** The bell: newest first, older than before (an alert id) when given, with the unread count. */

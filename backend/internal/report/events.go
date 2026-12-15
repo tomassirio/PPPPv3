@@ -12,7 +12,7 @@ import (
 )
 
 // The report reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's claims, pack
-// picks and the dev tools' forgotten claim; ev:delivery's gifts written into the games; ev:world's
+// picks, the Konami code's gift (8f) and the dev tools' forgotten claim; ev:delivery's gifts written into the games; ev:world's
 // season_reset (dev tools: claims and picks go with the seasons); ev:admin's Mystery Gifts.
 
 // parcel is a gift as a claim or pick queues it: an item, or a Pokémon (Species at Level). ID is
@@ -100,6 +100,16 @@ func apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 			return err
 		}
 		return give(ctx, tx, e, d.Tick, d.Gifts, false)
+	case "konami": // once per Pib, ever
+		var d struct{ Gifts []parcel }
+		if err := json.Unmarshal(e.Data, &d); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, "INSERT INTO konami (pib_id, at) VALUES ($1, $2) ON CONFLICT DO NOTHING", e.Pib, e.At)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		return give(ctx, tx, e, e.At, d.Gifts, false)
 	case "mystery_gift": // ev:admin: an admin's gift, its time as its tick
 		var d struct{ Gifts []parcel }
 		if err := json.Unmarshal(e.Data, &d); err != nil {
@@ -147,10 +157,10 @@ func give(ctx context.Context, tx pgx.Tx, e events.Event, tick time.Time, gs []p
 	return nil
 }
 
-// Reset puts the claims, pack picks and gifts back to genesis (a replay). The gifts' ids were
+// Reset puts the claims, pack picks, Konami gifts and gifts back to genesis (a replay). The gifts' ids were
 // reserved when asked: their sequence stays where it is.
 func Reset(ctx context.Context, tx pgx.Tx) error {
-	for t, keep := range map[string]string{"daily_claims": "", "pack_picks": "", "gifts": "false"} {
+	for t, keep := range map[string]string{"daily_claims": "", "pack_picks": "", "konami": "", "gifts": "false"} {
 		if err := events.Restore(ctx, tx, t, keep); err != nil {
 			return err
 		}

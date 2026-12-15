@@ -60,7 +60,7 @@ func caughtUp(t *testing.T, db *pgxpool.Pool, rdb *redis.Client, rs []events.Rea
 
 // TestPlayerReplayIsDeterministic is the whole system's replay (phase 6's proof): a scripted journey
 // through the services as the brain wires them (each write appended to its topic, then applied by
-// the live readers): access asked and approved, a handle, a mode, a run, reports, a claim and its
+// the live readers): access asked and approved, a handle, a mode, the first day tour, a run, reports, a claim and its
 // gifts delivered, a mentor's pick, gift and drop, a veterans import, withdrawal and Pokédex
 // delivered, a game clear, a Never Taxi run's Nuzlocke deaths and game over and the next run, chat
 // lines and a delete, notes, a mute, v2's scores, v1's players, an invasion won. Every projection
@@ -165,6 +165,8 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	must(err)
 	_, err = ps.SetSprite(ctx, rae.ID, "steven")
 	must(err)
+	_, err = ps.Toured(ctx, rae.ID) // the first day tour
+	must(err)
 	raeRun, err := rs.Start(ctx, rae.ID, runs.Magma, carts.GameRuby)
 	must(err)
 	if _, err := rs.Start(ctx, rae.ID, runs.Magma, carts.GameRuby); err != runs.ErrHasRun {
@@ -197,6 +199,21 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	nia1.Battle = gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{{Species: gen3.SpeciesOf(277)}, {Foe: true, Species: gen3.SpeciesOf(288)}}}
 	must(g.report(ctx, t0.Add(2*time.Second), niaRun, nia1, nil, true))
 
+	// Settings and gags (8e, 8f): Rae picks a Spinda, turns zone alerts off and types the Konami code
+	// (twice: it pays once).
+	_, err = ps.SetAvatar(ctx, rae.ID, "spinda")
+	must(err)
+	_, err = ps.SetAlertsOff(ctx, rae.ID, []string{"flip"})
+	must(err)
+	if off, err := ps.Quiet(ctx, rae.ID, "flip"); !off || err != nil {
+		t.Fatalf("rae's zone alerts: off %v %v", off, err)
+	}
+	_, err = re.Konami(ctx, rae.ID)
+	must(err)
+	if _, err := re.Konami(ctx, rae.ID); err != report.ErrKonami {
+		t.Fatalf("konami twice: %v", err)
+	}
+
 	// Gus mentors Rae and sends a gift; Rae claims the day's reward; the gifts land.
 	must(me.Pick(ctx, gus, rae.ID))
 	_, err = me.Send(ctx, gus, "rare-candy")
@@ -208,7 +225,7 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	}
 	var landed []report.Gift
 	gifts(rs.ByID, re, me, func(_ int64, gf report.Gift) error { landed = append(landed, gf); return nil }, func(int64, any) {})(raeRun.ID)
-	if len(landed) < 2 || bells != 2 {
+	if len(landed) < 3 || bells != 2 {
 		t.Fatalf("landed %v, bells %d", landed, bells)
 	}
 	must(me.Drop(ctx, rae.ID, gus))

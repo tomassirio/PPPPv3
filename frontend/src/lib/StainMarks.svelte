@@ -6,6 +6,14 @@
 	export function playReplay(id: string) {
 		showing = { id, n: ++shown };
 	}
+
+	// Reaction float (8d, canvas MotionDesk): lands squashed, stretches, drifts up with a sway and fades
+	// (2.6 s). With a side it rides that side's starter (Torchic for Magma, Mudkip for Aqua).
+	let floats = $state<{ face: Face; at: number; side?: Side; key: number }[]>([]);
+	/** Floats face up from the bottom of the screen, at its place (0–5) among the six. */
+	export function floatReaction(face: Face, at: number, side?: Side) {
+		floats = [...floats, { face, at, side, key: ++shown }];
+	}
 </script>
 
 <script lang="ts">
@@ -16,7 +24,7 @@
 	// pixels on the 240x160 screen, sized in CSS.
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { live } from '#lib/live.svelte.ts';
-	import { replayGif } from '#lib/api.ts';
+	import { dexSprite, replayGif, type Face, type Side } from '#lib/api.ts';
 	import { camOn, onTile, tileAt } from '#lib/ground.ts';
 	import { SCREEN_H, SCREEN_W } from '#lib/ghosts.ts';
 
@@ -46,6 +54,7 @@
 		if (onStain.replay && !prefersReducedMotion.current) playReplay(onStain.id);
 	});
 
+	const starter = { magma: 255, aqua: 258 } as const;
 	const left = (x: number) => `${(x / SCREEN_W) * 100}%`;
 	const top = (y: number) => `${(y / SCREEN_H) * 100}%`;
 </script>
@@ -69,6 +78,12 @@
 		</span>
 	{/each}
 </div>
+{#each floats as f (f.key)}
+	<span class="float" aria-hidden="true" style:left="{14 + f.at * 14}%" onanimationend={() => (floats = floats.filter((x) => x.key !== f.key))}>
+		{#if f.side}<img class="mon" src={dexSprite(starter[f.side])} alt="" onerror={() => (f.side = undefined)} />{/if}
+		<img class="face" src="/faces/{f.face}.png" alt="" />
+	</span>
+{/each}
 {#if showing}
 	{#key showing.n}
 		<div class="replay" class:still={prefersReducedMotion.current} onanimationend={() => (showing = null)} role="img" aria-label="Replay of a blackout">
@@ -120,6 +135,73 @@
 		.mark {
 			animation: none;
 			opacity: 0.85;
+		}
+	}
+	.float {
+		position: absolute;
+		bottom: 8%;
+		width: 20%;
+		max-width: 64px;
+		aspect-ratio: 1;
+		translate: -50% 0;
+		z-index: 6; /* over the stain box */
+		pointer-events: none;
+		transform-origin: 50% 100%;
+		animation: float 2.6s ease-out both;
+	}
+	.float .mon {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		image-rendering: pixelated;
+	}
+	.float .face {
+		position: absolute;
+		right: 0;
+		bottom: 4%;
+		width: 42%;
+	}
+	.float:not(:has(.mon)) .face {
+		inset: 20%;
+		width: 60%;
+	}
+	@keyframes float {
+		0% {
+			opacity: 0;
+			transform: translateY(0) scale(1.35, 0.6);
+		}
+		7% {
+			opacity: 1;
+			transform: translateY(-4px) scale(0.85, 1.2);
+		}
+		14% {
+			transform: translateY(-10px) scale(1);
+		}
+		45% {
+			transform: translateY(-60px) translateX(6px);
+		}
+		70% {
+			opacity: 1;
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-130px) translateX(-4px);
+		}
+	}
+	@keyframes float-fade {
+		0%,
+		100% {
+			opacity: 0;
+		}
+		10%,
+		70% {
+			opacity: 1;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.float {
+			animation-name: float-fade;
 		}
 	}
 	/* The replay: centred, red-tinted, translucent so the game stays readable underneath. */

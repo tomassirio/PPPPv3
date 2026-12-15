@@ -67,6 +67,16 @@ func (h Handlers) Pick(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, p)
 }
 
+// Konami pays the Konami code's gift: 200 {"item", "qty", "name"}; 409 the second time, 404 without a run.
+func (h Handlers) Konami(w http.ResponseWriter, r *http.Request) {
+	g, err := h.S.Konami(r.Context(), h.PibOf(r.Context()))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, g)
+}
+
 // Reset (dev tools) forgets the Pib's claim of the latest tick: the report plays again.
 func (h Handlers) Reset(w http.ResponseWriter, r *http.Request) {
 	if err := h.S.Reset(r.Context(), h.PibOf(r.Context())); err != nil {
@@ -80,7 +90,7 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrBadPack), errors.Is(err, ErrBadGift):
 		web.Error(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, ErrClaimed), errors.Is(err, ErrPicked):
+	case errors.Is(err, ErrClaimed), errors.Is(err, ErrPicked), errors.Is(err, ErrKonami):
 		web.Error(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrNoTick), errors.Is(err, runs.ErrNoRun), errors.Is(err, ErrNoPack):
 		web.Error(w, http.StatusNotFound, err.Error())

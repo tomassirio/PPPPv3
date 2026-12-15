@@ -218,6 +218,16 @@ func (h Handlers) SetMode(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Tour marks the first day tour seen (done or skipped).
+func (h Handlers) Tour(w http.ResponseWriter, r *http.Request) {
+	p, err := h.S.Toured(r.Context(), h.PibOf(r.Context()))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, p)
+}
+
 // SetAdvice takes {"on": false} to turn battle advice off, true to turn it back on.
 func (h Handlers) SetAdvice(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -237,4 +247,24 @@ func (h Handlers) SetAdvice(w http.ResponseWriter, r *http.Request) {
 		h.OnAdvice(pib, in.On)
 	}
 	web.JSON(w, http.StatusOK, p)
+}
+
+// SetAvatar takes {"avatar": "spinda"} ("" for the Google picture, else initials).
+func (h Handlers) SetAvatar(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Avatar string `json:"avatar"`
+	}
+	if err := web.Decode(r, &in); err != nil {
+		web.Error(w, http.StatusBadRequest, ErrBadAvatar.Error())
+		return
+	}
+	p, err := h.S.SetAvatar(r.Context(), h.PibOf(r.Context()), in.Avatar)
+	switch {
+	case errors.Is(err, ErrBadAvatar):
+		web.Error(w, http.StatusBadRequest, err.Error())
+	case err != nil:
+		fail(w, err)
+	default:
+		web.JSON(w, http.StatusOK, p)
+	}
 }

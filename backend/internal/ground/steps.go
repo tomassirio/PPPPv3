@@ -94,10 +94,10 @@ func (s *Marks) stepped(pib int64, side, key string, a, b gen3.Where) {
 	if key == "" || !b.OW || b.Gait == gen3.GaitSurf || b.Gait == gen3.GaitDive {
 		return
 	}
-	at := s.now().UnixMilli()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, st := range trail(a, b) {
+		at := s.tick()
 		st.Side, st.Gait, st.Pib, st.At = side, b.Gait, pib, at
 		s.pending[key] = append(s.pending[key], st)
 	}

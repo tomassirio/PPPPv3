@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/pibs"
@@ -66,6 +67,29 @@ func (h Handlers) EmailAlerts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// AlertsOff takes {"off": ["flip", "mention"]}: the kinds (Toggles) the Pib turns off; the rest on.
+func (h Handlers) AlertsOff(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Off []string `json:"off"`
+	}
+	err := web.Decode(r, &b)
+	for _, k := range b.Off {
+		if !slices.Contains(Toggles, Kind(k)) {
+			err = errors.New("no such kind")
+		}
+	}
+	if err != nil {
+		web.Error(w, http.StatusBadRequest, `send {"off": [kinds]}: dm, mention, flip, stain, achievement, help, mentor`)
+		return
+	}
+	p, err := h.S.pibs.SetAlertsOff(r.Context(), h.PibOf(r.Context()), b.Off)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, p)
 }
 
 func fail(w http.ResponseWriter, err error) {

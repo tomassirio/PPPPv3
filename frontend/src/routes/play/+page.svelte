@@ -37,6 +37,7 @@
 	import Prints from '#lib/Prints.svelte';
 	import StainMarks from '#lib/StainMarks.svelte';
 	import StainEntry from '#lib/StainEntry.svelte';
+	import Odometer from '#lib/Odometer.svelte';
 	import GroundBox from '#lib/GroundBox.svelte';
 	import NoteEntry from '#lib/NoteEntry.svelte';
 	import Composer from '#lib/Composer.svelte';
@@ -485,7 +486,7 @@
 			if (!e.repeat) setFast(!fast);
 		};
 		addEventListener('keydown', space);
-		const offPads = listenGamepads(press);
+		const offPads = listenGamepads(press, prefs.padmap);
 		return () => {
 			gone = true;
 			clearInterval(poll);
@@ -952,7 +953,7 @@
 				{/if}
 				<div class="here-row">
 					<span>Your share today</span>
-					<span class="num">{#if share}<b>{share.you}</b> <span class="muted">of {share.side}</span>{:else}…{/if}</span>
+					<span class="num">{#if share}<b><Odometer value={share.you} gain={false} /></b> <span class="muted">of <Odometer value={share.side} /></span>{:else}…{/if}</span>
 				</div>
 				<div class="here-row">
 					<span>Your points this season</span>

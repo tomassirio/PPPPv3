@@ -1,13 +1,21 @@
 <script lang="ts">
 	// One section per setting. Email alerts: a digest of unread alerts,
-	// at most one an hour, to the sign-in address.
+	// at most one an hour, to the sign-in address. 8e's sections are components (lib/LookPanel,
+	// PadPanel, AlertKinds, AvatarPick, WhatsNew): this page only places them.
 	import { onMount } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import * as brain from '#lib/api.ts';
 	import HandleForm from '#lib/HandleForm.svelte';
 	import GoDark from '#lib/GoDark.svelte';
 	import YourMentors from '#lib/YourMentors.svelte';
+	import LookPanel from '#lib/LookPanel.svelte';
+	import PadPanel from '#lib/PadPanel.svelte';
+	import AlertKinds from '#lib/AlertKinds.svelte';
+	import AvatarPick from '#lib/AvatarPick.svelte';
+	import WhatsNew from '#lib/WhatsNew.svelte';
+	import { applyLook } from '#lib/look.ts';
 	import { me } from '#lib/mode.svelte.ts';
+	import { startTour } from '#lib/tour.svelte.ts';
 	import { championLine } from '#lib/nuzlocke.ts';
 	import { modes, rank, rates } from '#lib/modes.ts';
 	import {
@@ -29,7 +37,8 @@
 	let error = $state('');
 	let prefs = $state<Prefs>(loadPrefs());
 	let listening = $state<BindableButton | null>(null);
-	let gamepadName = $state('');
+	let version = $state('');
+	brain.status().then((s) => (version = s.version), () => {});
 	const desktop = new MediaQuery('(min-width: 861px)'); // the shell picker starts collapsed there
 
 	brain.me().then((p) => (pib = p), (e) => (error = e.message));
@@ -42,6 +51,7 @@
 	function update(next: Prefs) {
 		prefs = next;
 		savePrefs(next);
+		applyLook(next);
 	}
 
 	function resetKeys() {
@@ -85,13 +95,7 @@
 		}
 	}
 
-	function scanPads() {
-		const found = navigator.getGamepads?.().find((g) => g && g.connected);
-		gamepadName = found ? found.id : '';
-	}
-
 	onMount(() => {
-		scanPads();
 		const onKey = (e: KeyboardEvent) => {
 			if (!listening) return;
 			e.preventDefault();
@@ -104,13 +108,7 @@
 			listening = null;
 		};
 		addEventListener('keydown', onKey, true);
-		addEventListener('gamepadconnected', scanPads);
-		addEventListener('gamepaddisconnected', scanPads);
-		return () => {
-			removeEventListener('keydown', onKey, true);
-			removeEventListener('gamepadconnected', scanPads);
-			removeEventListener('gamepaddisconnected', scanPads);
-		};
+		return () => removeEventListener('keydown', onKey, true);
 	});
 </script>
 
@@ -118,8 +116,9 @@
 	<h1>Settings</h1>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 
-	<!-- Desktop: keyboard and sound left; you, go dark, alerts and the shell (collapsed) right. Phones:
-	     shell, sound, you, alerts; the keyboard only with a mouse or trackpad (pointer: fine). -->
+	<!-- Desktop: keyboard, controller, sound and look left; you, go dark, alerts, the shell (collapsed)
+	     and what's new right. Phones: shell, sound and look, you, alerts, controller, what's new; the
+	     keyboard only with a mouse or trackpad (pointer: fine). -->
 	<div class="grid">
 		<div class="col">
 			<section class="panel keyboard">
@@ -141,14 +140,9 @@
 						</button>
 					{/each}
 				</div>
-				<h2>Controller</h2>
-				{#if gamepadName}
-					<p class="pad-live"><span class="dot"></span>{gamepadName}</p>
-				{:else}
-					<p class="muted hint">Connect any standard USB or Bluetooth controller and press a button to wake it.</p>
-				{/if}
-				<p class="muted hint">D-Pad / Left Stick · Bottom = A · Right = B · LB / RB = L / R · Start / Select</p>
 			</section>
+
+			<section class="panel pad"><PadPanel {prefs} onchange={update} /></section>
 
 			<section class="panel sound">
 				<h2>Sound</h2>
@@ -186,11 +180,14 @@
 					</div>
 				</div>
 			</section>
+
+			<section class="panel look"><LookPanel {prefs} onchange={update} /></section>
 		</div>
 
 		<div class="col">
 			<section class="win you">
 				<HandleForm />
+				{#if pib}<AvatarPick {pib} onchange={(p) => (pib = p)} onerror={(m) => (error = m)} />{/if}
 				{#if pib}<p class="muted hint">Signed in as {pib.email}</p>{/if}
 			</section>
 
@@ -221,6 +218,7 @@
 				{/if}
 				<section class="panel alerts">
 					<h2>Alerts</h2>
+					<AlertKinds {pib} onerror={(m) => (error = m)} />
 					<label class="check">
 						<input type="checkbox" checked={pib.emailAlerts} onchange={toggleEmail} />
 						Email me my unread alerts
@@ -277,6 +275,9 @@
 					</button>
 				</div>
 			</details>
+			{#if run}<button type="button" class="tour-again" onclick={startTour}>Show the tour again</button>{/if}
+
+			<section class="panel news"><WhatsNew {version} /></section>
 		</div>
 	</div>
 </main>
@@ -298,6 +299,9 @@
 		flex-direction: column;
 		gap: 1.5rem;
 		min-width: 0;
+	}
+	.tour-again {
+		align-self: flex-start;
 	}
 	.panel {
 		background: var(--panel);
@@ -349,20 +353,6 @@
 		background: var(--bg);
 		border: 1px solid var(--border);
 		color: var(--text);
-	}
-	.pad-live {
-		margin: 0;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.9rem;
-	}
-	.dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: var(--ok);
-		flex-shrink: 0;
 	}
 	.preview {
 		display: grid;
@@ -519,7 +509,8 @@
 		.shell {
 			order: 1;
 		}
-		.sound {
+		.sound,
+		.look {
 			order: 2;
 		}
 		.you {
@@ -532,8 +523,13 @@
 		.alerts {
 			order: 5;
 		}
-		.keyboard {
+		.keyboard,
+		.pad {
 			order: 6;
+		}
+		.tour-again,
+		.news {
+			order: 7;
 		}
 		.keys {
 			grid-template-columns: minmax(0, 1fr);

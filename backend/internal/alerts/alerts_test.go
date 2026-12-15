@@ -215,3 +215,22 @@ func TestHandlers(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// A kind the Pib turned off in Settings is neither stored nor pushed; the others still are.
+func TestAlertsOff(t *testing.T) {
+	ctx := context.Background()
+	s, ps, _, pushed := setup(t)
+	ana, _ := ps.Ensure(ctx, "ana@x.io", "Ana")
+	if _, err := ps.SetAlertsOff(ctx, ana.ID, []string{"flip"}); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := s.Add(ctx, ana.ID, alerts.Flip, "Aqua took Route 104", "route-104"); err != nil || a.ID != 0 {
+		t.Fatalf("a quiet kind added %+v %v", a, err)
+	}
+	if _, err := s.Add(ctx, ana.ID, alerts.DM, "BO: hi", "dm:2"); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.List(ctx, ana.ID, 0); len(p.Alerts) != 1 || p.Alerts[0].Kind != alerts.DM || len(*pushed) != 1 {
+		t.Fatalf("list %+v, pushed %q", p, *pushed)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
 	"image/png"
 	"log/slog"
 	"net/http"
@@ -476,6 +477,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		},
 		alerts: alerts.Handlers{S: alertsSvc, PibOf: pibOf},
 		report: report.Handlers{S: reportSvc, PibOf: pibOf, Dev: cfg.DevTools},
+		frames: windowFrames(cartsSvc),
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)
@@ -596,9 +598,25 @@ func baseTotals(cs *carts.Service) func(context.Context) ([387]int, bool) {
 // regionMap is the region map as a PNG from the newest cartridge, Emerald first (all three draw
 // the same one); ok false while none is uploaded. Kept in memory once drawn: never on disk.
 func regionMap(cs *carts.Service) func(context.Context) ([]byte, bool) {
-	var mu sync.Mutex
-	var cached []byte
+	art := cartArt(cs, "the region map", func(rom []byte) ([]*image.Paletted, bool) {
+		img, ok := gen3.RegionMap(rom)
+		return []*image.Paletted{img}, ok
+	})
 	return func(ctx context.Context) ([]byte, bool) {
+		pngs, ok := art(ctx)
+		if !ok {
+			return nil, false
+		}
+		return pngs[0], true
+	}
+}
+
+// cartArt is what draw cuts from the newest cartridge, Emerald first, as PNGs; ok false while no
+// cartridge has it. Kept in memory once drawn: ROM art is never on disk.
+func cartArt(cs *carts.Service, what string, draw func(rom []byte) ([]*image.Paletted, bool)) func(context.Context) ([][]byte, bool) {
+	var mu sync.Mutex
+	var cached [][]byte
+	return func(ctx context.Context) ([][]byte, bool) {
 		mu.Lock()
 		defer mu.Unlock()
 		if cached != nil {
@@ -611,19 +629,23 @@ func regionMap(cs *carts.Service) func(context.Context) ([]byte, bool) {
 			}
 			rom, err := cs.Load(ctx, c.ID)
 			if err != nil {
-				slog.Error("cartridge not loaded for the region map", "cartridge", c.ID, "err", err)
+				slog.Error("cartridge not loaded for "+what, "cartridge", c.ID, "err", err)
 				continue
 			}
-			img, ok := gen3.RegionMap(rom)
+			imgs, ok := draw(rom)
 			if !ok {
 				continue
 			}
-			var b bytes.Buffer
-			if err := png.Encode(&b, img); err != nil {
-				slog.Error("region map", "err", err)
-				return nil, false
+			pngs := make([][]byte, len(imgs))
+			for i, img := range imgs {
+				var b bytes.Buffer
+				if err := png.Encode(&b, img); err != nil {
+					slog.Error(what, "err", err)
+					return nil, false
+				}
+				pngs[i] = b.Bytes()
 			}
-			cached = b.Bytes()
+			cached = pngs
 			return cached, true
 		}
 		return nil, false

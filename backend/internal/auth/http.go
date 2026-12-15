@@ -77,7 +77,7 @@ func (rt Handlers) signInEmail(w http.ResponseWriter, r *http.Request, email, na
 		http.Redirect(w, r, "/pending", http.StatusFound)
 		return
 	}
-	if err == nil && picture != "" && p.Picture != picture {
+	if err == nil && picture != "" && p.Avatar == "" && p.Picture != picture { // a Spinda's Picture is its drawing
 		if err := rt.Pibs.SetPicture(r.Context(), p.ID, picture); err != nil {
 			slog.Warn("profile picture not saved", "pib", p.ID, "err", err)
 		}

@@ -1,7 +1,7 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, myHelp, type Advice, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type WhatNow } from './api.ts';
+import { alerts, liveSocket, myHelp, type Advice, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type Side, type WhatNow } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { swings } from './motion.ts';
@@ -29,6 +29,9 @@ class Live {
 	#key = 0;
 	/** Counts server-first catches since the tab opened: the Pokédex reads itself again when it moves. */
 	dexFirsts = $state(0);
+	/** The war bar's push: the live map share as the brain read it after points or a tick, the sides
+	 * that just earned (they splash), n counting pushes. live is null until the first one. */
+	ink = $state<{ live: Record<Side, number> | null; sides: Side[]; n: number }>({ live: null, sides: [], n: 0 });
 	/** Incremented when Cable Club rooms or sessions change on the brain. */
 	linkTick = $state(0);
 	/** Incremented when the brain changed your party (the Nuzlocke rules took some out, refilled it): /play reloads it. */
@@ -194,6 +197,8 @@ class Live {
 			} else if (m?.t === 'mark') {
 				// ponytail: at most 60 on screen; a hidden tab runs no fades, so the oldest go first.
 				this.marks = [...this.marks.filter(this.fresh), { kind: m.kind, points: m.points, from: m.from, key: ++this.#key, at: Date.now() }].slice(-60);
+			} else if (m?.t === 'turf' && m.live) {
+				this.ink = { live: m.live, sides: m.sides ?? [], n: this.ink.n + 1 };
 			} else if (m?.t === 'link') {
 				this.linkTick++;
 			} else if (m?.t === 'invasion' && m.invasion) {

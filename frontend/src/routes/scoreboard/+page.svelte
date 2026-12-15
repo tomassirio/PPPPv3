@@ -47,7 +47,7 @@
 
 {#snippet score(r: brain.ScoreRow, gap: string | null)}
 	<span class="scored">
-		<TierGem grade={r.grade} size={28} />
+		<TierGem grade={r.grade} size={20} />
 		<span class="score">
 			<b class="num">{r.score}</b>
 			<small class="num">+{r.week} this week</small>

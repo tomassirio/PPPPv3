@@ -1001,7 +1001,7 @@
 								{whereLine(row.where, now)}
 							</span>
 						</div>
-						<TierGem grade={row.grade} size={28} />
+						<TierGem grade={row.grade} size={20} />
 						<div class="s-right">
 							<span class="num s-pts">{row.score}</span>
 							<small class="num s-week">+{row.week} this week</small>

@@ -19,3 +19,10 @@ test('belongs: no mode picks one, once the ended run is known', () => {
 	assert.equal(belongs('/play', { mode: 'nuzlocke', ended: false }), null);
 	assert.equal(belongs('/play', { mode: undefined, ended: undefined }), null);
 });
+
+test('belongs: admin pages stay put without a mode or after a game over', () => {
+	assert.equal(belongs('/admin', { mode: '', ended: false }), null);
+	assert.equal(belongs('/admin/pibs/x', { mode: '', ended: false }), null);
+	assert.equal(belongs('/admin', { mode: '', ended: true }), null);
+	assert.equal(belongs('/administrator', { mode: '', ended: false }), '/mode');
+});

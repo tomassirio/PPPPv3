@@ -55,8 +55,11 @@ const pickFree = ['/', '/pending', '/start', '/mode', '/gameover'];
 
 /** Where a signed-in Pib belongs instead of path, or null to stay: after a USOABDNTT game over
  * (ended: no active run, an ended one) the Game over screen, until Start over; without a mode, /mode.
+ * Admin pages are never detoured (the brain refuses them to non-admins).
  * mode undefined: not known yet; ended undefined: still asking the brain, so no detour through /mode. */
 export function belongs(path: string, s: { mode: Mode | '' | undefined; ended: boolean | undefined }): string | null {
+	// Admin pages work without a run: an admin adds the cartridges before anyone can pick a side.
+	if (path === '/admin' || path.startsWith('/admin/')) return null;
 	if (s.ended) return path === '/gameover' || path === '/' || path === '/pending' ? null : '/gameover';
 	if (s.mode !== '' || s.ended === undefined || pickFree.includes(path)) return null;
 	return '/mode';

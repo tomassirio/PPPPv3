@@ -688,6 +688,7 @@ func TestNight(t *testing.T) {
 		{"flips", fmt.Sprint(n.Flips), "[{route-101 Route 101 magma aqua} {route-102 Route 102 aqua magma}]"},
 		{"closest", n.Closest.ID, "route-103"},
 		{"week", string(n.WeekLeader), "aqua"},
+		{"share", fmt.Sprint(n.PrevShare, n.Share), "map[aqua:0.012 magma:0.024] map[aqua:0.012 magma:0.024]"}, // 2 zones and 1 before and after: a swap
 		{"points", fmt.Sprint(n.Points, n.Tipped), "20 [Route 102]"},
 		{"mvp", fmt.Sprintf("%s %v %s %v", n.MVP[runs.Magma].Name, n.MVP[runs.Magma].Points, n.MVP[runs.Aqua].Name, n.MVP[runs.Aqua].Points), "cami 20 jo 30"},
 		{"tint", fmt.Sprint(n.Tint), "map[aqua:1 magma:2]"},

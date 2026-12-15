@@ -1,11 +1,11 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, myHelp, type Advice, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type Side, type WhatNow } from './api.ts';
+import { alerts, liveSocket, myHelp, type Advice, type FoeCard, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type Side, type WhatNow } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { swings } from './motion.ts';
-import { mergeGround } from './ground.ts';
+import { takePart } from './ground.ts';
 import { toneBook } from './tones.svelte.ts';
 import type { Cam } from './screen.ts';
 
@@ -36,6 +36,8 @@ class Live {
 	linkTick = $state(0);
 	/** Incremented when the brain changed your party (the Nuzlocke rules took some out, refilled it): /play reloads it. */
 	partyTick = $state(0);
+	/** Incremented when your title (and so maybe your grade) changed: /play reads the board and plays the tier-up. */
+	titleTick = $state(0);
 	/** Latest overworld invasion update involving this Pib. */
 	invasion = $state<Invasion | null>(null);
 	/** Gifts waiting for you to be free on the overworld (/play's notice); each one landing takes one off. */
@@ -44,6 +46,8 @@ class Live {
 	whatNow = $state<WhatNow | null>(null);
 	/** A Rookie's battle advice, while a battle is on. */
 	battle = $state<Advice | null>(null);
+	/** The foe card: who you are fighting, while a wild or trainer battle is on (every mode). */
+	foe = $state<FoeCard | null>(null);
 	/** USOABDNTT: the area panel and the Pokémon still to name (null: not a USOABDNTT run, or cleared). */
 	nuzlocke = $state<NuzlockePanel | null>(null);
 	/** Veterans: a milestone reached or a reward landed; the page reads itself again when it moves. */
@@ -86,6 +90,7 @@ class Live {
 		this.giftsWaiting = 0;
 		this.whatNow = null;
 		this.battle = null;
+		this.foe = null;
 		this.nuzlocke = null;
 		this.gameOver = false;
 		this.bubbles = [];
@@ -144,11 +149,9 @@ class Live {
 				toneBook.load(); // and the tones of the Pibs who joined meanwhile
 				if (this.#late) this.#catchUp(m.me.pib);
 				this.#late = true;
-			} else if (m?.t === 'here') {
-				this.here = m;
-				if (m.map !== this.ground.map) this.ground = { map: m.map }; // left the map: its things go
-			} else if (m?.t === 'ground') this.ground = mergeGround(this.ground, this.here, m);
-			else if (m?.t === 'line' || m?.t === 'del') {
+			} else if (m && takePart(this, m)) {
+				// here and ground: what lies on your map (a new map drops the last one's)
+			} else if (m?.t === 'line' || m?.t === 'del') {
 				if (m.t === 'del') this.bubbles = this.bubbles.filter((b) => b.lineId !== m.id);
 				for (const fn of this.#listeners) fn(m);
 			} else if (m?.t === 'alert') {
@@ -162,10 +165,10 @@ class Live {
 					this.#swungAt = Date.now();
 					this.swing++;
 				}
-			} else if (m?.t === 'title' && this.hello)
-				// a new title: no alert row, a bubble to your trainer card
-				this.bubble({ kind: 'title', title: `You are now ${m.title}`, line: `Grade ${m.grade}. Your trainer card has it.`, action: 'Open card', href: `/trainer/${this.hello.me.pib}` });
-			else if (m?.t === 'dex_first') {
+			} else if (m?.t === 'title' && this.hello) {
+				// a new title, so a new grade: /play plays the tier-up; the bell's tier alert (with Replay) tells the rest
+				this.titleTick++;
+			} else if (m?.t === 'dex_first') {
 				const f: DexFirst = m; // everyone hears it; no alert row
 				this.dexFirsts++;
 				this.bubble({ kind: 'dex', title: firstLine(f), line: '', action: 'Open Dex', href: `/dex?n=${f.species}`, side: f.side });
@@ -182,6 +185,9 @@ class Live {
 				this.whatNow = m as WhatNow;
 			} else if (m?.t === 'battle') {
 				this.battle = m.on ? (m as Advice) : null;
+			} else if (m?.t === 'foe') {
+				const f: FoeCard = m;
+				this.foe = f.on && f.foes?.length ? f : null;
 			} else if (m?.t === 'nuzlocke') {
 				const n: NuzlockePanel = m;
 				this.nuzlocke = n.on ? n : null;

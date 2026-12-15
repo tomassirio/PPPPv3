@@ -10,6 +10,9 @@
 	import PibHistory from '#lib/admin/PibHistory.svelte';
 	import ConsoleCard from '#lib/admin/ConsoleCard.svelte';
 	import MysteryGift from '#lib/admin/MysteryGift.svelte';
+	import TierUp from '#lib/TierUp.svelte';
+	import RunTier from '#lib/RunTier.svelte';
+	import { ladder, type Grade } from '#lib/tiers.ts';
 
 	type Tab = 'desk' | 'broadcasts' | 'players' | 'history' | 'consoles' | 'cartridges';
 	type ScenarioFilter = 'all' | Scenario['group'];
@@ -37,6 +40,11 @@
 	let busy = $state(false);
 	let uploading = $state(false);
 	let previewReport = $state<ReportData | null>(null);
+	// Tier-up preview: the real moment with sample numbers (each step's score just past its floor).
+	let previewTier = $state<{ from: Grade; to: Grade; score: number } | null>(null);
+	let tierSide = $state<Side>('magma');
+	let demo = $state({ score: 205, grade: 'D' as Grade });
+	const steps = ladder.slice(1).map((t, i) => ({ from: ladder[i].grade, to: t.grade, score: t.at + 4 }));
 
 	const fail = (e: unknown) => {
 		error = (e as Error).message || 'Request failed';
@@ -487,6 +495,32 @@
 				{/each}
 			</div>
 		</section>
+		<section class="panel-card">
+			<div class="card-head">
+				<div>
+					<h2>Tier-up preview</h2>
+					<p class="hint">Play a Pib's tier-up moment, or the Your run card's small ones. Changes nothing.</p>
+				</div>
+				<div class="tag-row" role="group" aria-label="Side">
+					{#each ['magma', 'aqua'] as const as sd (sd)}
+						<button type="button" class="tag-btn" class:on={tierSide === sd} onclick={() => (tierSide = sd)}>{sd === 'magma' ? 'Magma' : 'Aqua'}</button>
+					{/each}
+				</div>
+			</div>
+			<div class="tag-row" role="group" aria-label="Tier-ups">
+				{#each steps as st (st.to)}
+					<button type="button" class="tag-btn" onclick={() => (previewTier = st)}>{st.from} → {st.to}</button>
+				{/each}
+			</div>
+			<div class="tier-demo">
+				<RunTier score={demo.score} grade={demo.grade} title="{tierSide === 'magma' ? 'Magma' : 'Aqua'} {ladder.find((t) => t.grade === demo.grade)?.name}" week={80} />
+			</div>
+			<div class="tag-row" role="group" aria-label="Small moments">
+				<button type="button" class="tag-btn" onclick={() => (demo = { score: Math.min(demo.score + 15, 299), grade: 'D' })}>+15 points, same tier</button>
+				<button type="button" class="tag-btn" onclick={() => (demo = { score: 612, grade: 'B' })}>At Champion's floor, no Hall of Fame</button>
+				<button type="button" class="tag-btn" onclick={() => (demo = { score: 205, grade: 'D' })}>Reset</button>
+			</div>
+		</section>
 	{:else if tab === 'players'}
 		<section class="panel-card">
 			<div class="card-head">
@@ -728,11 +762,25 @@
 	{/if}
 </main>
 
+{#if previewTier}
+	<TierUp from={previewTier.from} to={previewTier.to} score={previewTier.score} side={tierSide} onclose={() => (previewTier = null)} />
+{/if}
 {#if previewReport}
 	<Report report={previewReport} demo onclose={() => (previewReport = null)} />
 {/if}
 
 <style>
+	.tier-demo {
+		max-width: 460px;
+		margin: 14px 0;
+		padding: 18px 20px;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		border-radius: 14px;
+		background: var(--panel);
+		border: 1px solid var(--border);
+	}
 	.counts {
 		margin: 0 0 0.2rem;
 	}

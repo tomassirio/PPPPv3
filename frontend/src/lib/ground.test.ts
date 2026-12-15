@@ -1,7 +1,7 @@
 // node --test (npm test): tiles on the screen, your own tile, "ago", and the live ground state.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, camOn, camShift, mergeGround, onTile, tileAt, underYou } from './ground.ts';
+import { ago, bordersOn, camOn, camShift, mergeGround, onTile, tileAt, underYou } from './ground.ts';
 import { ME_X, ME_Y } from './ghosts.ts';
 import type { Here, NoteView } from './api.ts';
 import type { Cam } from './screen.ts';
@@ -66,4 +66,17 @@ test('ground parts merge per map', () => {
 	assert.equal(mergeGround(g, here('MAP_B'), { map: 'MAP_A', notes: [] }), g); // a map you left
 	g = mergeGround(withStains, here('MAP_B'), { map: 'MAP_B', notes: [] });
 	assert.deepEqual(g, { map: 'MAP_B', notes: [] }); // a new map starts from nothing
+});
+
+test('borders stay put on the picture as the camera crosses into a linked map', () => {
+	const cam = (num: number) => ({ group: 0, num, x: 10, y: 19, dx: 0, dy: 0 });
+	const part = (num: number, mx: number, my: number, look: 'aqua' | 'magma' | '') =>
+		({ group: 0, num, mx, my, look, x: mx, y: my, w: 20, h: look ? 20 : 0, png: look ? 'p' : undefined });
+	// On Route 101 (16): its own outline and Oldale (10) north of it, unheld.
+	const held = { group: 0, num: 16, parts: [part(16, 0, 0, 'aqua'), part(10, 0, -20, '')] };
+	assert.deepEqual(bordersOn(cam(16), held), [part(16, 0, 0, 'aqua')]);
+	// The camera is on Oldale before its borders come: Route 101's outline moves 20 rows down.
+	assert.deepEqual(bordersOn(cam(10), held), [{ ...part(16, 0, 0, 'aqua'), y: 20, my: 20 }]);
+	// A map that isn't linked (a warp): nothing.
+	assert.equal(bordersOn(cam(9), held), null);
 });

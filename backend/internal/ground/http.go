@@ -192,7 +192,7 @@ func (h Handlers) Unreact(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// RemoveStain deletes stain {id}: the owner's, or any by an admin.
+// RemoveStain deletes stain {id}; admins only.
 func (h Handlers) RemoveStain(w http.ResponseWriter, r *http.Request) {
 	if err := h.M.Remove(r.Context(), r.PathValue("id"), h.PibOf(r.Context()), h.Admin(r.Context())); err != nil {
 		markFail(w, err)

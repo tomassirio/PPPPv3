@@ -96,8 +96,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	scoreSvc := score.New(db, runsSvc, pibsSvc)
 	scoreSvc.DayStart, scoreSvc.WeekStart, scoreSvc.Online = turf.LastTick, turf.WeekStart, hub.Online // daily caps reset at the tick
 	scoreSvc.BaseTotals = baseTotals(cartsSvc)
-	scoreSvc.OnTitle = func(pib int64, title, grade string) { // a toast on the Pib's open tabs
+	scoreSvc.OnTitle = func(pib int64, title, grade string) { // a toast on the Pib's open tabs, and the bell
 		hub.Send(pib, map[string]string{"t": "title", "title": title, "grade": grade})
+		if _, err := alertsSvc.Add(ctx, pib, alerts.Tier, tierText(title, grade), grade); err != nil {
+			slog.Error("tier alert", "pib", pib, "err", err)
+		}
 	}
 	turfLoc, err := time.LoadLocation(cfg.TurfTZ) // SetTick checked it
 	if err != nil {
@@ -111,11 +114,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	prometheus.MustRegister(events.Collector(db, rdb))
-	turfSvc.OnLooks = consoles.SetLooks // zone looks: the tint in the games (and turf weather, if on)
 	turfSvc.Weather = cfg.TurfWeather
-	if err := turfSvc.Looks(ctx); err != nil {
-		return fmt.Errorf("turf: %w", err)
-	}
 	feedSvc := feed.New(db)
 	dexSvc := dex.New(db, runsSvc, pibsSvc, cartsSvc)
 	dexSvc.Tiers = func(ctx context.Context) (t [387]dex.Tier) {
@@ -131,6 +130,15 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	groundSvc := ground.New(hub.Send, cartsSvc)
 	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
 	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
+	bordersSvc := ground.NewBorders(groundSvc, cartsSvc)
+	groundSvc.OnEnter(bordersSvc.Enter)               // and, on a held zone's town or route, its walkable outline
+	turfSvc.OnLooks = func(looks map[string]string) { // zone looks: the tint in the games (and turf weather, if on), the borders on /play
+		consoles.SetLooks(looks)
+		bordersSvc.SetLooks(looks)
+	}
+	if err := turfSvc.Looks(ctx); err != nil {
+		return fmt.Errorf("turf: %w", err)
+	}
 	marksSvc, err := ground.NewMarks(groundSvc, rdb, cfg.DataDir, ground.Limits{StainsFor: cfg.StainsFor, StainsPerPib: cfg.StainsPerPib,
 		FootprintsFor: cfg.FootprintsFor, StepsFor: cfg.StepsFor, StepsPerMap: cfg.StepsPerMap, DarkFor: cfg.DarkFor, DarkEvery: cfg.DarkEvery})
 	if err != nil {
@@ -319,8 +327,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		}
 	}()
 	go clock.loop(ctx)
+	battle, battleUp := battleLive(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), func(ctx context.Context, d uint16) string {
+		t := scoreSvc.Tiers(ctx)
+		return t.Of(d).Letter
+	}, hub.Send)
 	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
-		battleAdvice(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), hub.Send), nuzHook, giveAll)
+		battle, nuzHook, giveAll)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	go chatSvc.Loop(ctx)
@@ -392,7 +404,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return true, false, nil
 			}
 			return watchSvc.May(ctx, pibOf(ctx), pib)
-		}, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
+		}, Ground: groundSvc.Watch, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
 			// ponytail: the card may ask before feed's reader applied it (milliseconds); wait for the
 			// reader's offset here if a stale party ever shows.
 			if err := glog.reset(ctx, time.Now(), c.PibID, c.RunID); err != nil {
@@ -423,7 +435,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return int8(p.MapGroup), int8(p.MapNum), err == nil
 			}},
 		link: link.Handlers{S: linkSvc, PibOf: pibOf},
-		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last)),
+		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last, battleUp)),
 		chat: chat.Handlers{S: chatSvc, Me: meOf},
 		me: pibs.Handlers{
 			S:     pibsSvc,

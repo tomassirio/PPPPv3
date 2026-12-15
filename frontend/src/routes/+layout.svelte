@@ -8,6 +8,7 @@
 	import { gameName, sideName } from '#lib/names.ts';
 	import Avatar from '#lib/Avatar.svelte';
 	import VetTag from '#lib/VetTag.svelte';
+	import TierGem from '#lib/TierGem.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { badge } from '#lib/alerts.ts';
 	import { countdown, mapShare, seasonBanner } from '#lib/turf.ts';
@@ -256,7 +257,7 @@
 						<div class="menu">
 							<div class="menu-head">
 								<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
-								<span><b>{pib.name}</b>{#if myCard}<small class="muted">{myCard.title} · {myCard.score}</small>{#if myCard.veteran}<small class="vet-line"><VetTag tag={myCard.veteran} /></small>{/if}{/if}{#if me.mode === 'rookie'}<small class="muted">Rookie mode</small>{/if}</span>
+								<span><b>{pib.name}</b>{#if myCard}<small class="muted tiered"><TierGem grade={myCard.grade} size={16} />{myCard.title} · {myCard.score}</small>{#if myCard.veteran}<small class="vet-line"><VetTag tag={myCard.veteran} /></small>{/if}{/if}{#if me.mode === 'rookie'}<small class="muted">Rookie mode</small>{/if}</span>
 							</div>
 							<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
 							<a href="/settings">{@render icon(icons.settings)}Settings</a>
@@ -521,6 +522,11 @@
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
+	}
+	.menu-head .tiered {
+		display: flex;
+		align-items: center;
+		gap: 5px;
 	}
 	.menu-head small {
 		font-size: 0.75rem;

@@ -7,10 +7,11 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { live } from '#lib/live.svelte.ts';
 	import { spriteSheet, type Ghost } from '#lib/api.ts';
-	import { camOn, camShift } from '#lib/ground.ts';
+	import { type Scene, camOn, camShift } from '#lib/ground.ts';
 	import { facingOf, frameOf, ME_X, ME_Y, place, SCREEN_H, SCREEN_W, TILE, type Facing, type Spot } from '#lib/ghosts.ts';
 
-	let { oninvade }: { oninvade?: (g: Ghost) => void } = $props();
+	// scene: whose ground (/play's own by default, a watched Pib's on a watch screen); oninvade only on /play.
+	let { oninvade, scene = live }: { oninvade?: (g: Ghost) => void; scene?: Scene } = $props();
 
 	type Walk = { x: number; y: number; facing: Facing; step: number; walking: boolean };
 	let walks = $state<Record<number, Walk>>({});
@@ -18,7 +19,7 @@
 
 	// Each here: a ghost one tile from where it was faces that way and walks for ~200 ms.
 	$effect(() => {
-		const pibs = live.here?.pibs ?? [];
+		const pibs = scene.here?.pibs ?? [];
 		untrack(() => {
 			for (const key of Object.keys(walks)) if (!pibs.some((g) => g.pib === +key)) delete walks[+key];
 			for (const g of pibs) {
@@ -44,9 +45,9 @@
 	onDestroy(() => timers.forEach(clearTimeout));
 
 	// Your own overlay hides while the overworld is not running (a battle, a menu screen).
-	const cam = $derived(camOn(live.cam, live.here));
+	const cam = $derived(camOn(scene.cam, scene.here));
 	function shown(): { g: Ghost; spot: Spot; frame: number; flip: boolean }[] {
-		const here = live.here;
+		const here = scene.here;
 		if (!here || !cam) return [];
 		return here.pibs.flatMap((g) => {
 			const spot = place(g.x - cam.x, g.y - cam.y);

@@ -4,13 +4,14 @@
 	// after a Grand Champion's four pack buttons (4d); a season finale gets the full-body stage.
 	import { tick } from 'svelte';
 	import { claimReward, pickPack, reportSprite, type Report } from './api.ts';
-	import { claimError, lines, moodOf, segmentLabel } from './report.ts';
+	import { claimError, gauge, lines, moodOf, segmentLabel } from './report.ts';
 	import { giftCard } from './alerts.ts';
 	import { live } from './live.svelte.ts';
 	import { loadPrefs } from './prefs.ts';
 	import { VoiceSynth } from './voice.ts';
 	import HostFullBody from './HostFullBody.svelte';
 	import HostDialogue from './HostDialogue.svelte';
+	import ReportGauge from './ReportGauge.svelte';
 
 	let {
 		report,
@@ -35,6 +36,7 @@
 	let fanfared = false;
 
 	const line = $derived(said[i]);
+	const war = $derived(gauge(report)); // tonight's count as the war bar, on the turf war step
 	const last = $derived(i === said.length - 1);
 	const onPrize = $derived(Boolean(finale?.prize) && line.segment === 'prize');
 	const onTeaser = $derived(
@@ -305,6 +307,10 @@
 	{/if}
 {/snippet}
 
+{#snippet between()}
+	{#if war}<ReportGauge {...war} />{/if}
+{/snippet}
+
 {#snippet below()}
 	{#if last && report.pack && !picked}
 		<div class="packs" class:grand-packs={grand} role="group" aria-label="Grand Champion packs: pick one">
@@ -355,6 +361,7 @@
 	{decor}
 	stage={finale ? stage : undefined}
 	center={onTeaser && seasonInfo?.prizeSpecies ? center : undefined}
+	between={war && line.segment === 'war' ? between : undefined}
 	{below}
 	{actions}
 	{after}

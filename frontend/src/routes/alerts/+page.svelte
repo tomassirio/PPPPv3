@@ -7,7 +7,7 @@
 	import { icons } from '#lib/icons.ts';
 	import Empty from '#lib/Empty.svelte';
 
-	const mark: Record<brain.Alert['kind'], string> = { dm: icons.chat, mention: icons.chat, flip: icons.turf, stain: icons.bell, achievement: icons.scores, help: icons.help, mentor: icons.gift, champion: icons.scores };
+	const mark: Record<brain.Alert['kind'], string> = { dm: icons.chat, mention: icons.chat, flip: icons.turf, stain: icons.bell, achievement: icons.scores, help: icons.help, mentor: icons.gift, champion: icons.scores, tier: icons.scores };
 	let list = $state<brain.Alert[]>([]);
 	let more = $state(false);
 	let loading = $state(true);

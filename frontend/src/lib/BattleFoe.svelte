@@ -1,0 +1,411 @@
+<script module lang="ts">
+	// Shared by the chip (phones, in the strip) and its window (outside the strip, which clips).
+	const view = $state({ open: false, pick: 0 });
+</script>
+
+<script lang="ts">
+	// The foe card (spec 2026-12-15-battle-foe): the Pokémon you are fighting, in the Here card's place
+	// while a wild or trainer battle is on (live.foe, from the brain's guide.Foes). mode: "card" in /play's
+	// middle column (desktop, tablets); "chip" a row in the phone strip, a tap opens "window", a card over
+	// the page with Minimize (canvas PlayPhoneBattle). A double shows one foe at a time, with a switcher.
+	import * as brain from '#lib/api.ts';
+	import { typeColor } from '#lib/advice.ts';
+	import { chipLine, hpBar, hpLine, moveFacts, natureLine, statNames, stars } from '#lib/foe.ts';
+	import { live } from '#lib/live.svelte.ts';
+	import { tierName } from '#lib/score.ts';
+
+	let { mode }: { mode: 'card' | 'chip' | 'window' } = $props();
+
+	const card = $derived(live.foe);
+	const foes = $derived(card?.foes ?? []);
+	const foe = $derived(foes[Math.min(view.pick, foes.length - 1)]);
+	$effect(() => {
+		if (!card) view.open = false; // the battle ended: the next one starts folded
+	});
+
+	// The sprite: the Pokédex serves it once a report has the species seen, which a first sighting
+	// beats by a second or so. ponytail: four tries, 1.5 s apart.
+	let tries = $state(0);
+	let lastDex = 0;
+	$effect(() => {
+		if (foe && foe.dex !== lastDex) {
+			lastDex = foe.dex;
+			tries = 0;
+		}
+	});
+	function retry() {
+		if (tries < 4) setTimeout(() => tries++, 1500);
+	}
+</script>
+
+{#snippet type(t: string)}
+	<span class="type" style:--t={typeColor(t)}>{t}</span>
+{/snippet}
+
+{#snippet sprite(f: brain.FoeMon, size: number)}
+	<span class="sprite {f.tier ? `tier-card tier-${f.tier}` : ''}" style:--s="{size}px">
+		{#if f.tier === 'S+' || f.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
+		{#key `${f.dex}-${tries}`}<img class="pi" src={brain.dexSprite(f.dex)} alt="" width="64" height="64" onerror={retry} />{/key}
+	</span>
+{/snippet}
+
+{#if foe && mode === 'chip'}
+	{@const hp = hpBar(foe)}
+	<button type="button" class="foe-chip" aria-expanded={view.open} aria-label="{chipLine(foe)}: the Pokémon you are fighting" onclick={() => (view.open = !view.open)}>
+		{@render sprite(foe, 32)}
+		<span class="chip-name"><b>{foe.name}</b> <span class="muted">Lv {foe.level}</span></span>
+		<span class="hp chip-hp" aria-hidden="true"><span class={hp.kind} style:width="{hp.pct}%"></span></span>
+		<span class="num chip-pct">{hp.pct}%{#if foe.status}<span class="status"> {foe.status}</span>{/if}</span>
+		{#if foes.length > 1}<span class="muted">+{foes.length - 1}</span>{/if}
+	</button>
+{:else if foe && (mode === 'card' || view.open)}
+	{@const hp = hpBar(foe)}
+	<section class="win foe" class:window={mode === 'window'} aria-label="The Pokémon you are fighting" aria-live="polite">
+		<header>
+			{@render sprite(foe, 64)}
+			<div class="who">
+				<span class="muted small">{card?.wild ? 'Wild' : "Trainer's"}{#if foe.item}{' · holds '}<b class="item">{foe.item}</b>{/if}</span>
+				<h2>{foe.name}{#if foe.gender}<span class="gender" data-g={foe.gender}>{foe.gender}</span>{/if} <span class="lv">Lv {foe.level}</span>{#if foe.shiny}<i class="shiny" title="Shiny">★</i>{/if}</h2>
+				<span class="types">
+					{#each foe.types as t (t)}{@render type(t)}{/each}
+					{#if foe.tier}<span class="tier-tag tier-{foe.tier}" title="{foe.tier} tier · {tierName[foe.tier]}">{foe.tier}</span><span class="muted small">{tierName[foe.tier]}</span>{/if}
+				</span>
+			</div>
+			{#if mode === 'window'}<button type="button" class="min" onclick={() => (view.open = false)}>Minimize</button>{/if}
+		</header>
+
+		{#if foes.length > 1}
+			<div class="pick" role="group" aria-label="Foes">
+				{#each foes as f, i (i)}
+					<button type="button" aria-pressed={f === foe} onclick={() => (view.pick = i)}>{f.name} <span class="muted">Lv {f.level}</span></button>
+				{/each}
+			</div>
+		{/if}
+
+		<div class="hpbox">
+			<div class="row"><span class="muted">HP</span><span class="num">{hpLine(foe)}</span></div>
+			<span class="hp" role="img" aria-label="HP {hp.pct}%"><span class={hp.kind} style:width="{hp.pct}%"></span></span>
+		</div>
+
+		<dl class="facts">
+			<div><dt>Nature</dt><dd>{foe.nature.name}</dd>{#if natureLine(foe.nature)}<dd class="muted small">{natureLine(foe.nature)}</dd>{/if}</div>
+			<div><dt>Ability</dt><dd>{foe.ability || '—'}</dd></div>
+			<div><dt>Hidden Power</dt><dd>{foe.hiddenPower.type}</dd><dd class="muted small num">{foe.hiddenPower.power}</dd></div>
+		</dl>
+
+		<div class="stats-head">
+			<span>Stats</span>
+			<span class="ivs">IVs <b class="num">{foe.ivTotal}/186</b> <span class="stars" role="img" aria-label="{foe.stars} of 3 stars">{stars(foe.stars)}</span></span>
+		</div>
+		<table class="stats" aria-label="Stats, and each one's IV of 31">
+			<tbody>
+				{#each statNames as s, i (s)}
+					{@const iv = foe.ivs[i]}
+					<tr>
+						<th scope="row">{s}</th>
+						<td class="num val">{foe.stats[i]}</td>
+						<td class="iv"><span class="ivbar" aria-hidden="true"><span class:max={iv === 31} style:width="{(iv * 100) / 31}%"></span></span><b class="num">{iv}</b></td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+
+		{#if foe.moves.length}
+			<ul class="moves" aria-label="Moves">
+				{#each foe.moves as m, i (i)}
+					{@const x = moveFacts(m)}
+					<li>
+						<span class="mv"><b>{m.name}</b>{@render type(m.type)}</span>
+						<span class="muted small num">{x.power}{m.power > 1 ? ' pow' : ''} · {x.accuracy} · PP {x.pp}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/if}
+
+<style>
+	h2,
+	dl,
+	dd {
+		margin: 0;
+	}
+	.small {
+		font-size: 0.75rem;
+	}
+	.foe {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 14px 16px;
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+		box-shadow: inset 0 3px 0 var(--accent);
+		font-size: 0.85rem;
+		font-weight: 400;
+		box-sizing: border-box;
+	}
+	:global(:root[data-frame]) .foe {
+		box-shadow: none;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.sprite {
+		--frame-bg: var(--sunk);
+		flex-shrink: 0;
+		width: var(--s);
+		height: var(--s);
+		box-sizing: border-box;
+		border-radius: 12px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		display: grid;
+		place-items: center;
+		overflow: visible;
+	}
+	.sprite img {
+		width: 100%;
+		height: 100%;
+	}
+	.who {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+	}
+	.item {
+		color: var(--text);
+		font-weight: 600;
+	}
+	h2 {
+		font-size: 1.15rem;
+		font-weight: 700;
+		line-height: 1.2;
+	}
+	.gender {
+		margin-left: 2px;
+		font-weight: 400;
+		color: var(--aqua);
+	}
+	.gender[data-g='♀'] {
+		color: #ff7fb0;
+	}
+	.lv {
+		font-weight: 500;
+		color: var(--muted);
+	}
+	.shiny {
+		margin-left: 4px;
+		font-style: normal;
+		color: var(--gold);
+	}
+	.types {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 5px;
+	}
+	.type {
+		padding: 1px 8px;
+		border-radius: 999px;
+		font-size: 0.7rem;
+		font-weight: 700;
+		color: #111;
+		background: var(--t);
+	}
+	.min {
+		align-self: flex-start;
+		min-height: 36px;
+		padding: 0 12px;
+		border-radius: 999px;
+		font-size: 0.75rem;
+	}
+	.pick {
+		display: flex;
+		gap: 6px;
+	}
+	.pick button {
+		flex: 1;
+		min-height: 32px;
+		border-radius: 8px;
+		font-size: 0.78rem;
+	}
+	.pick button[aria-pressed='true'] {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+	.hpbox {
+		display: grid;
+		gap: 4px;
+	}
+	.row {
+		display: flex;
+		justify-content: space-between;
+		font-size: 0.78rem;
+	}
+	.hp,
+	.ivbar {
+		display: block;
+		height: 6px;
+		border-radius: 999px;
+		overflow: hidden;
+		background: var(--sunk);
+	}
+	.hp > span,
+	.ivbar > span {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+	}
+	.hp .ok {
+		background: var(--hp-ok);
+	}
+	.hp .mid {
+		background: var(--hp-mid);
+	}
+	.hp .low {
+		background: var(--hp-low);
+	}
+	.facts {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 8px;
+		padding: 10px 0;
+		border-top: 1px solid var(--rule);
+		border-bottom: 1px solid var(--rule);
+	}
+	dt {
+		font-size: 0.72rem;
+		color: var(--muted);
+	}
+	.facts dd:first-of-type {
+		font-weight: 700;
+	}
+	.stats {
+		width: 100%;
+		border-collapse: collapse;
+	}
+	.stats-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		margin-bottom: -8px;
+		font-weight: 700;
+	}
+	.ivs {
+		font-weight: 400;
+		color: var(--muted);
+	}
+	.ivs b {
+		color: var(--text);
+	}
+	.stars {
+		color: var(--gold);
+		letter-spacing: 1px;
+	}
+	.stats th,
+	.stats td {
+		padding: 2px 0;
+		text-align: left;
+		font-weight: 400;
+	}
+	tbody th {
+		width: 30%;
+		color: var(--text-2, var(--muted));
+	}
+	.val {
+		width: 14%;
+		font-weight: 700;
+	}
+	.iv {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.ivbar {
+		flex: 1;
+	}
+	.ivbar > span {
+		background: var(--accent);
+	}
+	.ivbar > span.max {
+		background: var(--gold);
+	}
+	.iv b {
+		width: 2ch;
+		text-align: right;
+	}
+	.moves {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 14px;
+	}
+	.moves li {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 6px 0;
+		border-bottom: 1px solid var(--rule);
+		min-width: 0;
+	}
+	.mv {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 6px;
+	}
+	.foe-chip {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 4px 12px 4px 4px;
+		border-radius: 999px;
+		background: var(--panel);
+		border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
+		color: var(--text);
+		font-size: 0.8rem;
+		text-align: left;
+	}
+	.foe-chip .sprite {
+		border-radius: 999px;
+	}
+	.foe-chip :global(.tier-tag) {
+		display: none;
+	}
+	.chip-name {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.chip-hp {
+		flex: 1;
+		min-width: 40px;
+	}
+	.status {
+		color: var(--hp-mid);
+		font-weight: 700;
+	}
+	/* Phones: a card over the pad, the game screen left in sight, no scrim (canvas PlayPhoneBattle);
+	   Minimize gives the pad back. /play mounts it outside the strip. */
+	.window {
+		position: fixed;
+		left: 50%;
+		bottom: max(12px, env(safe-area-inset-bottom));
+		translate: -50% 0;
+		width: min(420px, calc(100vw - 24px));
+		max-height: 62dvh;
+		overflow-y: auto;
+		z-index: 35;
+		box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
+		gap: 10px;
+		padding: 12px 14px;
+		font-size: 0.8rem;
+	}
+</style>

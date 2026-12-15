@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"sync"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -11,25 +12,37 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
-// battleOff clears a battle advice panel.
-var battleOff = guide.BattleAdvice{T: "battle"}
+// battleOff clears a battle advice panel; foeOff brings the Here card back.
+var (
+	battleOff = guide.BattleAdvice{T: "battle"}
+	foeOff    = guide.FoeCard{T: "foe"}
+)
 
-// battleAdvice is the recorder's hook for battle advice: when a run's battle changes it sends the
-// Pib's tabs the advice, a Rookie with advice on only. A panel that was sent is always taken down
-// (the battle ends, or the Pib's other run reports no battle), so it never sticks. ponytail: a tab
-// that connects mid-battle sees the panel from the next change (a switch-in, a learned move); add
-// it to the live hello if Rookies miss it. Turning advice on mid-battle shows it at the next
-// report (within 30 s). A mode change mid-battle leaves a sent panel until the battle ends.
-func battleAdvice(runOf func(context.Context, int64) (runs.Run, error), pibOf func(context.Context, int64) (pibs.Pib, error),
-	names func(context.Context, int64) (gen3.Names, bool), send func(int64, any)) func(context.Context, int64, gen3.Snapshot) {
+// battleLive is the recorder's hook for the battle on screen: when a run's battle changes it sends
+// the Pib's tabs the foe card (every mode) and battle advice (a Rookie with advice on only). Whatever
+// was sent is always taken down (the battle ends, or the Pib's other run reports no battle), so it
+// never sticks; advice turned off or a mode change mid-battle takes the advice down at the next
+// change; turning it on mid-battle shows it at the next change (a turn: the foe's HP). up is what
+// a Pib has up now, for the live hello: a tab opened mid-battle shows it at once.
+func battleLive(runOf func(context.Context, int64) (runs.Run, error), pibOf func(context.Context, int64) (pibs.Pib, error),
+	names func(context.Context, int64) (gen3.Names, bool), tier func(context.Context, uint16) string,
+	send func(int64, any)) (hook func(context.Context, int64, gen3.Snapshot), up func(int64) []any) {
 	type shown struct {
-		run int64
-		b   gen3.Battle
+		run    int64
+		b      gen3.Battle
+		advice bool  // an advice panel is up too
+		sent   []any // the card and the advice as sent, for the hello
 	}
-	// Only the recorder goroutine calls this. last: the panel each Pib has up, one entry per Pib;
-	// owner: a run's Pib (never changes; a few bytes per run, never evicted).
+	// Only the recorder goroutine writes last (what each Pib has up, one entry per Pib); the hello
+	// reads it under mu. owner: a run's Pib (never changes; a few bytes per run, never evicted).
+	var mu sync.Mutex
 	last, owner := map[int64]shown{}, map[int64]int64{}
-	return func(ctx context.Context, run int64, snap gen3.Snapshot) {
+	up = func(pib int64) []any {
+		mu.Lock()
+		defer mu.Unlock()
+		return last[pib].sent
+	}
+	hook = func(ctx context.Context, run int64, snap gen3.Snapshot) {
 		b := snap.Battle
 		if pib, ok := owner[run]; ok {
 			l, up := last[pib]
@@ -39,41 +52,61 @@ func battleAdvice(runOf func(context.Context, int64) (runs.Run, error), pibOf fu
 		}
 		r, err := runOf(ctx, run)
 		if err != nil {
-			slog.Error("battle advice: run", "run", run, "err", err)
+			slog.Error("battle card: run", "run", run, "err", err)
 			return // the next report tries again
 		}
 		owner[run] = r.PibID
 		l, up := last[r.PibID]
-		if !b.On {
+		down := func() {
 			if up {
+				mu.Lock()
 				delete(last, r.PibID)
-				send(r.PibID, battleOff)
+				mu.Unlock()
+				send(r.PibID, foeOff)
+				if l.advice {
+					send(r.PibID, battleOff)
+				}
 			}
+		}
+		if !b.On || !r.Active {
+			down()
 			return
 		}
 		if up && l.run == run && b.Equal(l.b) {
-			return
-		}
-		p, err := pibOf(ctx, r.PibID)
-		if err != nil {
-			slog.Error("battle advice: pib", "pib", r.PibID, "err", err)
-			return
-		}
-		if p.Mode != "rookie" || !p.Advice || !r.Active {
 			return
 		}
 		n, ok := names(ctx, r.CartridgeID)
 		if !ok {
 			return
 		}
-		a := guide.Advice(b, snap.Owned, n)
-		send(r.PibID, a)
-		if a.On {
-			last[r.PibID] = shown{run, b}
-		} else { // nothing to show (a Safari battle with nothing to catch): the panel is down
-			delete(last, r.PibID)
+		card := guide.Foes(b, n)
+		if !card.On {
+			down()
+			return
 		}
+		for i := range card.Foes {
+			card.Foes[i].Tier = tier(ctx, uint16(card.Foes[i].Dex))
+		}
+		send(r.PibID, card)
+		s := shown{run: run, b: b, sent: []any{card}}
+		p, err := pibOf(ctx, r.PibID)
+		if err != nil {
+			slog.Error("battle advice: pib", "pib", r.PibID, "err", err)
+		}
+		if err == nil && p.Mode == "rookie" && p.Advice {
+			a := guide.Advice(b, snap.Owned, n)
+			send(r.PibID, a) // off for a Safari battle with nothing to catch: the panel is down
+			if s.advice = a.On; a.On {
+				s.sent = append(s.sent, a)
+			}
+		} else if up && l.advice {
+			send(r.PibID, battleOff)
+		}
+		mu.Lock()
+		last[r.PibID] = s
+		mu.Unlock()
 	}
+	return hook, up
 }
 
 // battleNames reads a cartridge's names for battle advice, once per cartridge. ponytail: never

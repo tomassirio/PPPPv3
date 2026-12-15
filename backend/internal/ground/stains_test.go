@@ -67,9 +67,12 @@ func TestStains(t *testing.T) {
 		t.Fatalf("alerts %q", alerts)
 	}
 
-	// Only the owner or an admin removes; the GIF goes with it.
+	// Only an admin removes, not even its owner; the GIF goes with it.
 	if err := s.Remove(ctx, id, 2, false); !errors.Is(err, ErrNotYourStain) {
 		t.Fatalf("JO removes ANA's: %v", err)
+	}
+	if err := s.Remove(ctx, id, 1, false); !errors.Is(err, ErrNotYourStain) {
+		t.Fatalf("ANA removes her own: %v", err)
 	}
 	if err := s.Replay(ctx, 1, []byte("GIF89a")); err != nil {
 		t.Fatal(err)

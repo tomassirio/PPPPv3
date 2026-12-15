@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
 // bst gives every species a total of 400 (D), Treecko's line 530 (A) and Slaking 670.
@@ -136,6 +137,14 @@ func TestTitle(t *testing.T) {
 		if n+" "+g != c.want {
 			t.Errorf("Title(%d, %v, %v) = %s %s, want %s", c.total, c.hof, c.full, n, g, c.want)
 		}
+	}
+	// runs.Grades (the tier-up's order) is this table's, lowest first.
+	var grades []string
+	for _, t := range slices.Backward(titles) {
+		grades = append(grades, t.grade)
+	}
+	if !slices.Equal(grades, runs.Grades) {
+		t.Errorf("runs.Grades %v, titles %v", runs.Grades, grades)
 	}
 }
 

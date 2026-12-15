@@ -583,3 +583,57 @@ func TestWatch(t *testing.T) {
 	expect(t, w, wire.Unwatch) // watchers never kept it: the player was the last viewer
 	closed(mate, StatusOffline)
 }
+
+// A watch socket carries the watched Pib's ground parts (Handlers.Ground) as JSON text beside the
+// frames, asked with the spy flag MayWatch gave, and stops the subscription when it closes.
+func TestWatchGround(t *testing.T) {
+	f := New()
+	cart := Cart{RunID: 7, PibID: 5, Game: gen3.Emerald, ROM: []byte("rom"), SHA1: "sha"}
+	parts := make(chan any, 1)
+	asked := make(chan string, 2)
+	h := Handlers{F: f, Secret: "s3cret", CartOf: func(context.Context) (Cart, error) { return cart, nil },
+		MayWatch: func(_ context.Context, pib int64) (bool, bool, error) { return true, true, nil },
+		Ground: func(pib int64, spy bool) (<-chan any, func()) {
+			asked <- fmt.Sprint("watch ", pib, spy)
+			return parts, func() { asked <- "stop" }
+		}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /watch/{pib}", h.Watch)
+	mux.HandleFunc("/worker", h.Worker)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	url := "ws" + strings.TrimPrefix(srv.URL, "http")
+	w := linkWorker(t, f, url, 1)
+	w.SetReadLimit(1 << 20)
+	p, err := f.Watch(cart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	expect(t, w, wire.Watch)
+	ws, _, err := websocket.Dial(ctx(t), url+"/watch/5", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, w, wire.KeyFrame)
+	if got := <-asked; got != "watch 5 true" {
+		t.Fatalf("Ground asked %q", got)
+	}
+	parts <- map[string]any{"t": "here", "map": "MAP_ROUTE101"}
+	if k, b, err := ws.Read(ctx(t)); err != nil || k != websocket.MessageText || string(b) != `{"map":"MAP_ROUTE101","t":"here"}` {
+		t.Fatalf("part: %v %q %v", k, b, err)
+	}
+	send(t, w, wire.Video, cart.PibID, []byte("\x01key"))
+	if k, b, err := ws.Read(ctx(t)); err != nil || k != websocket.MessageBinary || string(b) != "V\x01key" {
+		t.Fatalf("frame: %v %q %v", k, b, err)
+	}
+	ws.Close(websocket.StatusNormalClosure, "")
+	select {
+	case got := <-asked:
+		if got != "stop" {
+			t.Fatalf("got %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the subscription never stopped")
+	}
+}

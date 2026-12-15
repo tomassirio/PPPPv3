@@ -15,7 +15,9 @@ const base = (over: Partial<Report> = {}): Report => ({
 		score: { magma: 14, aqua: 10 },
 		flips: [{ zone: 'slateport', name: 'Slateport City', from: 'aqua', to: 'magma' }],
 		closest: { id: 'route-110', name: 'Route 110', share: 0.49 },
-		weekLeader: 'magma'
+		weekLeader: 'magma',
+		share: { magma: 0.31, aqua: 0.22 },
+		prevShare: { magma: 0.27, aqua: 0.24 }
 	},
 	you: {
 		points: 185,
@@ -182,7 +184,9 @@ export const scenarios: Scenario[] = [
 				score: { magma: 9, aqua: 16 },
 				flips: [{ zone: 'lilycove', name: 'Lilycove City', from: 'magma', to: 'aqua' }],
 				closest: { id: 'mt-chimney', name: 'Mt. Chimney', share: 0.51 },
-				weekLeader: 'aqua'
+				weekLeader: 'aqua',
+				share: { magma: 0.2, aqua: 0.36 },
+				prevShare: { magma: 0.23, aqua: 0.3 }
 			},
 			you: { points: 95, tipped: [], rank: 2, rankDelta: -1, title: '' },
 			forecast: {

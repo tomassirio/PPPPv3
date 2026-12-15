@@ -89,11 +89,19 @@ type Service struct {
 	enter         []func(pib int64, key string) // OnEnter: set while wiring, read only after
 	marks         *Marks                        // NewMarks: set while wiring; nil, Move leaves no prints
 	CooldownUntil func(pib int64) time.Time     // optional: returns invasion cooldown expiry for pib
+
+	wmu      sync.Mutex
+	watchers map[int64]map[*watcher]bool // Watch: spectators by the Pib they watch
 }
 
 // New sends live messages through send (live.Hub.Send) and cuts sprite sheets from c's cartridges.
 func New(send func(pib int64, v any), c *carts.Service) *Service {
-	return &Service{send: send, carts: c, who: map[int64]Who{}, at: map[int64]*spot{}, sheets: map[string][]byte{}}
+	s := &Service{carts: c, who: map[int64]Who{}, at: map[int64]*spot{}, sheets: map[string][]byte{}, watchers: map[int64]map[*watcher]bool{}}
+	s.send = func(pib int64, v any) { // every ground message goes to the Pib's tabs and their spectators (spectate.go)
+		send(pib, v)
+		s.spectate(pib, v)
+	}
+	return s
 }
 
 // Playing records who pib's ghost is, as their play socket opens (a switch may have changed it).

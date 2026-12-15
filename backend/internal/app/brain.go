@@ -96,8 +96,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	scoreSvc := score.New(db, runsSvc, pibsSvc)
 	scoreSvc.DayStart, scoreSvc.WeekStart, scoreSvc.Online = turf.LastTick, turf.WeekStart, hub.Online // daily caps reset at the tick
 	scoreSvc.BaseTotals = baseTotals(cartsSvc)
-	scoreSvc.OnTitle = func(pib int64, title, grade string) { // a toast on the Pib's open tabs
+	scoreSvc.OnTitle = func(pib int64, title, grade string) { // a toast on the Pib's open tabs, and the bell
 		hub.Send(pib, map[string]string{"t": "title", "title": title, "grade": grade})
+		if _, err := alertsSvc.Add(ctx, pib, alerts.Tier, tierText(title, grade), grade); err != nil {
+			slog.Error("tier alert", "pib", pib, "err", err)
+		}
 	}
 	turfLoc, err := time.LoadLocation(cfg.TurfTZ) // SetTick checked it
 	if err != nil {

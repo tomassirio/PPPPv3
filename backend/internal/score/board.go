@@ -88,6 +88,8 @@ type Card struct {
 	BadgeFlags int      `json:"badgeFlags"` // bit n-1 = badge n
 	Recent     []Recent `json:"recent"`     // the latest awards, a page (History)
 	Records    []Record `json:"records"`    // every record as the Pib holds it, ranked among everyone
+	// Tiers is when the card's run reached each grade; one reached before tier dates were kept is missing.
+	Tiers map[string]time.Time `json:"tiers"`
 }
 
 // rows reads every Pib's score row, unranked, with what the scoreboard shows beside it.
@@ -243,7 +245,24 @@ func (s *Service) Card(ctx context.Context, pib int64) (Card, error) {
 	if c.Records, err = s.Records(ctx, pib); err != nil {
 		return Card{}, fmt.Errorf("trainer card: %w", err)
 	}
+	if c.Tiers, err = s.tierDates(ctx, pib); err != nil {
+		return Card{}, fmt.Errorf("trainer card: %w", err)
+	}
 	return c, nil
+}
+
+// tierDates is when pib's card run (as rows picks it: the live run, else the latest) reached each grade.
+func (s *Service) tierDates(ctx context.Context, pib int64) (map[string]time.Time, error) {
+	rows, err := s.db.Query(ctx, `SELECT grade, at FROM tier_ups WHERE run_id = (SELECT s.run_id FROM scores s
+		JOIN runs r ON r.id = s.run_id WHERE s.pib_id = $1 ORDER BY r.active DESC, s.updated_at DESC LIMIT 1)`, pib)
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]time.Time{}
+	var g string
+	var at time.Time
+	_, err = pgx.ForEachRow(rows, []any{&g, &at}, func() error { m[g] = at; return nil })
+	return m, err
 }
 
 // HistoryPage is how many awards History gives at once.

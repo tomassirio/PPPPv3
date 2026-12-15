@@ -7,6 +7,7 @@ package runs
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -44,6 +45,7 @@ type Run struct {
 	EndReason   string     `json:"endReason,omitempty"`   // "nuzlocke"
 	ClearedAt   *time.Time `json:"clearedAt,omitempty"`   // entered the Hall of Fame
 	ClearedMode string     `json:"clearedMode,omitempty"` // the Pib's mode then: it sets the rates from then on (pibs.Rate)
+	TierSeen    string     `json:"tierSeen,omitempty"`    // the grade whose tier-up moment the Pib has seen ('' = none: F)
 }
 
 type SideState struct {
@@ -96,11 +98,11 @@ func New(db *pgxpool.Pool, c *carts.Service, p *pibs.Service) *Service {
 	return &Service{db: db, carts: c, pibs: p}
 }
 
-const cols = "id, pib_id, cartridge_id, game, side, active, started_at, coalesce(tone, 0), ended_at, coalesce(end_reason, ''), cleared_at, coalesce(cleared_mode, '')"
+const cols = "id, pib_id, cartridge_id, game, side, active, started_at, coalesce(tone, 0), ended_at, coalesce(end_reason, ''), cleared_at, coalesce(cleared_mode, ''), tier_seen"
 
 func scan(row pgx.Row) (Run, error) {
 	var r Run
-	err := row.Scan(&r.ID, &r.PibID, &r.CartridgeID, &r.Game, &r.Side, &r.Active, &r.StartedAt, &r.Tone, &r.EndedAt, &r.EndReason, &r.ClearedAt, &r.ClearedMode)
+	err := row.Scan(&r.ID, &r.PibID, &r.CartridgeID, &r.Game, &r.Side, &r.Active, &r.StartedAt, &r.Tone, &r.EndedAt, &r.EndReason, &r.ClearedAt, &r.ClearedMode, &r.TierSeen)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, ErrNoRun
 	}
@@ -206,6 +208,29 @@ func (s *Service) start(ctx context.Context, pib, cart int64, game carts.Game, s
 		return Run{}, ErrHasRun
 	}
 	return r, err
+}
+
+// Grades are the Trainer Score's grades, lowest first (score.Title's).
+var Grades = []string{"F", "E", "D", "C", "B", "A", "S", "S+"}
+
+// ErrBadGrade is a grade not in Grades.
+var ErrBadGrade = errors.New("no such grade")
+
+// SeenTier records that the Pib saw the tier-up moment of their active run up to grade (ev:player's
+// tier_seen); nothing when the run has seen that grade or a higher one. The run, as it is after.
+func (s *Service) SeenTier(ctx context.Context, pibID int64, grade string) (Run, error) {
+	if !slices.Contains(Grades, grade) {
+		return Run{}, ErrBadGrade
+	}
+	r, err := s.Current(ctx, pibID)
+	if err != nil || slices.Index(Grades, grade) <= slices.Index(Grades, r.TierSeen) {
+		return r, err
+	}
+	if err := events.Do(ctx, s.db, s.Player, Apply, events.Event{Kind: "tier_seen", Pib: pibID, Run: r.ID,
+		Data: events.Data(map[string]string{"grade": grade})}); err != nil {
+		return Run{}, err
+	}
+	return s.ByID(ctx, r.ID)
 }
 
 // End ends an active run for reason ("nuzlocke": no living Pokémon left): it becomes an inactive row

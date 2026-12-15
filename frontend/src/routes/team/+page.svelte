@@ -8,6 +8,7 @@
 	import type { Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import Avatar from '#lib/Avatar.svelte';
+	import TierGem from '#lib/TierGem.svelte';
 	import { ago } from '#lib/alerts.ts';
 	import { claimed, countdown, lead, needs, said } from '#lib/turf.ts';
 	import Empty from '#lib/Empty.svelte';
@@ -197,6 +198,7 @@
 										{/if}
 									{/if}
 								</span>
+								{#if r}<TierGem grade={r.grade} size={24} />{/if}
 								<b class="num ink" data-side={t.side}>+{r?.week ?? 0}</b>
 							</div>
 						{/each}

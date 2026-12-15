@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
+	"strings"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
@@ -37,6 +38,16 @@ func flipAlerts(rs *runs.Service, as *alerts.Service) func(context.Context, gen3
 			}
 		}
 	}
+}
+
+// tierText is a tier alert: "You are now a Gym Leader · C" from the sided title "Magma Gym Leader".
+func tierText(sided, grade string) string {
+	_, name, _ := strings.Cut(sided, " ")
+	a := "a "
+	if strings.ContainsRune("AEIOU", rune(name[0])) {
+		a = "an "
+	}
+	return "You are now " + a + name + " · " + grade
 }
 
 // chWord names a chat channel in a mention alert.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Game, Mode, Side } from './api.ts';
-import { cartridge, seasonLines, tickText, welcomeLines, type SeasonFacts } from './welcome.ts';
+import { cartridge, formatWelcome, seasonLines, tickText, welcomeLines, type SeasonFacts } from './welcome.ts';
 
 test("the side's host leads the welcome, the other teases, and it ends on the tour question", () => {
 	const m = welcomeLines('magma', 'ruby', 'experienced', 'tuvi', 6);
@@ -126,4 +126,19 @@ test('nothing from the brain still says something sensible', () => {
 		['First up:', 'Stuck? He', "Don't get"]
 	);
 	assert.equal(tickText('21:30', 'Europe/Amsterdam'), '21:30, Amsterdam time');
+});
+
+test('welcome lines chip the cartridges, modes and numbers on top of the report formatting, losing no text', () => {
+	const text = 'Your Ruby has Groudon on the box. Never Taxi turf counts ×1.6, every catch +1 for Aqua 3%.';
+	const t = formatWelcome(text);
+	assert.equal(t.map((x) => x.text).join(''), text);
+	const kind = (w: string) => t.find((x) => x.text === w)?.kind;
+	assert.equal(kind('Ruby'), 'magma');
+	assert.equal(kind('Groudon'), 'magma');
+	assert.equal(kind('Never Taxi'), 'gold');
+	assert.equal(kind('×1.6'), 'num');
+	assert.equal(kind('+1'), 'num');
+	assert.equal(kind('Aqua 3%'), 'aqua');
+	assert.equal(formatWelcome('Sapphire')[0].kind, 'aqua');
+	assert.ok(seasonLines(facts()).at(-1)!.duet);
 });

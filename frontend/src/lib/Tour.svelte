@@ -1,12 +1,13 @@
 <script lang="ts">
-	// The first day tour (canvas TourDesk, TourPhone), told by the Pib's side's host: each step goes to
-	// its real screen and lights up its control; the card sits beside it, pointing at it, the line typed
-	// out with the host's voice, then the other host chips in (the lead reacting). Ends with ondone (the
-	// layout plays the season briefing next).
+	// The first day tour, told by the Pib's side's host: each step goes to its real screen and lights
+	// up its control; the card (the daily report's panel, compact: header chips, progress, portrait and
+	// speech bubble, Back / Next) sits beside it, pointing at it, the line typed out with the host's
+	// voice, then the other host chips in (the lead reacting). Ends with ondone (the layout plays the
+	// season briefing next).
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { frameURL, type Game, type Mode, type Side } from './api.ts';
+	import type { Game, Mode, Side } from './api.ts';
 	import { place, steps, type Box } from './tour.ts';
 	import { tour } from './tour.svelte.ts';
 	import { guide } from './whatnow.svelte.ts';
@@ -16,6 +17,7 @@
 	import { typewriter } from './typing.svelte.ts';
 	import HostPortrait from './HostPortrait.svelte';
 	import KineticText from './KineticText.svelte';
+	import { formatWelcome } from './welcome.ts';
 
 	let { side, game, mode, ondone }: { side: Side; game: Game; mode: Mode | ''; ondone: () => void } = $props();
 	const all = $derived(steps(side, game, mode));
@@ -118,37 +120,44 @@
 		bind:offsetHeight={cardH}
 		style:left={at ? `${at.x}px` : null}
 		style:top={at ? `${at.y}px` : null}
-		style:--frame-default="url('{frameURL(1)}')"
+		data-host={part ? tease : host}
 		data-arrow={at?.arrow}
 		style:--at="{at?.at ?? 0}px"
 	>
-		<div class="head">
-			<span class="face" data-side={side}><HostPortrait {host} mood={part ? s.aside.react : 'happy'} active={!part} speaking={!part && t.typing} /></span>
-			<div class="title">
-				<span class="who">{hostName[host]}</span>
-				<h2 id="tour-h">{s.title}</h2>
-			</div>
-			<span class="n" aria-label="Stop {tour.step + 1} of {all.length}">{tour.step + 1}/{all.length}</span>
+		<header>
+			<span class="label">The tour</span>
+			<h2 id="tour-h" class="seg-pill">{s.title}</h2>
+			<button type="button" class="skip" onclick={finish}>Skip</button>
+		</header>
+		<div class="progress" aria-hidden="true">
+			{#each all as _, i (i)}<i class:now={i === tour.step} class:done={i < tour.step}></i>{/each}
 		</div>
-		<p id="tour-p" aria-live="polite">
-			{#if part}<KineticText text={s.text} mood="happy" />{:else}<KineticText text={s.text.slice(0, t.shown)} mood="happy" /><span class="rest" aria-hidden="true">{s.text.slice(t.shown)}</span>{/if}
-		</p>
-		<!-- The other host's aside: room kept from the start, so the card never grows under its pointer. -->
-		<div class="aside" class:on={part === 1} data-side={side === 'magma' ? 'aqua' : 'magma'}>
-			<span class="face small"><HostPortrait host={tease} mood={part ? s.aside.mood : 'happy'} active={part === 1} speaking={part === 1 && t.typing} /></span>
-			<p aria-live="polite">
-				<b class="who">{hostName[tease]}</b>
-				{#if part}<KineticText text={s.aside.text.slice(0, t.shown)} mood={s.aside.mood} /><span class="rest" aria-hidden="true">{s.aside.text.slice(t.shown)}</span>{:else}<span class="rest" aria-hidden="true">{s.aside.text}</span>{/if}
+		<!-- The untyped rest keeps its room, so the card never grows under its pointer while they talk. -->
+		<div class="row" class:on={!part} data-host={host}>
+			<span class="frame"><HostPortrait {host} mood={part ? s.aside.react : 'happy'} active={!part} speaking={!part && t.typing} /></span>
+			<p class="say" id="tour-p" aria-live="polite">
+				<span class="pointer" aria-hidden="true"></span>
+				<b class="who">{hostName[host]}</b>
+				<span class="text">
+					<KineticText tokens={formatWelcome(s.text)} shown={part ? s.text.length : t.shown} mood="happy" />{#if !part}<span class="rest" aria-hidden="true">{s.text.slice(t.shown)}</span>{/if}
+				</span>
 			</p>
 		</div>
-		<div class="foot">
-			<div class="dots" aria-hidden="true">
-				{#each all as _, i (i)}<i class:now={i === tour.step} class:done={i < tour.step}></i>{/each}
-			</div>
-			<button type="button" class="skip" onclick={finish}>Skip</button>
-			{#if tour.step > 0}<button type="button" class="back" onclick={() => go(-1)}>Back</button>{/if}
-			<button type="button" class="next" bind:this={next} onclick={() => go(1)}>{last ? 'Done' : 'Next'}</button>
+		<div class="row aside" class:on={part === 1} data-host={tease}>
+			<span class="frame"><HostPortrait host={tease} mood={part ? s.aside.mood : 'happy'} active={part === 1} speaking={part === 1 && t.typing} /></span>
+			<p class="say" aria-live="polite">
+				<span class="pointer" aria-hidden="true"></span>
+				<b class="who">{hostName[tease]}</b>
+				<span class="text">
+					{#if part}<KineticText tokens={formatWelcome(s.aside.text)} shown={t.shown} mood={s.aside.mood} /><span class="rest" aria-hidden="true">{s.aside.text.slice(t.shown)}</span>{:else}<span class="rest" aria-hidden="true">{s.aside.text}</span>{/if}
+				</span>
+			</p>
 		</div>
+		<footer>
+			<span class="dots" aria-label="Stop {tour.step + 1} of {all.length}">{tour.step + 1} / {all.length}</span>
+			{#if tour.step > 0}<button type="button" class="button nav-btn" onclick={() => go(-1)}>‹ Back</button>{/if}
+			<button type="button" class="button nav-btn" class:primary={last} bind:this={next} onclick={() => go(1)}>{last ? 'Done' : 'Next →'}</button>
+		</footer>
 	</div>
 </div>
 
@@ -174,210 +183,222 @@
 			width var(--in),
 			height var(--in);
 	}
-	/* The Emerald window (as the hosts' scene): Settings' frame, else the cartridge's first, else a plain
-	   thick border. Placed by tour.ts's place once measured; until then out of sight. */
+	/* The daily report's panel, compact (HostDialogue's look). Placed by tour.ts's place once measured;
+	   until then out of sight. */
 	.card {
 		position: fixed;
 		left: 0;
 		top: 0;
 		visibility: hidden;
-		width: 400px;
+		width: 420px;
 		box-sizing: border-box;
-		padding: 2px 4px;
+		padding: 14px 16px;
+		border-radius: 16px;
+		background:
+			radial-gradient(ellipse 90% 45% at 50% 0%, color-mix(in srgb, var(--host-c) 14%, transparent), transparent 70%),
+			var(--panel);
+		border: 1px solid color-mix(in srgb, var(--host-c) 45%, var(--border-strong));
+		box-shadow:
+			0 28px 70px -18px rgb(0 0 0 / 0.85),
+			0 0 0 1px rgb(255 255 255 / 0.04) inset;
+		color: var(--text);
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-		border: 24px solid #b5ae9d;
-		border-image: var(--frame, var(--frame-default)) 8 fill / 24px round;
-		background: #f8f8f4;
-		color: #22262b;
 		outline: none;
 		transition:
 			left var(--in),
-			top var(--in);
+			top var(--in),
+			border-color var(--in);
+		--host-c: var(--magma);
+	}
+	.card[data-host='reef'] {
+		--host-c: var(--aqua);
 	}
 	.card.placed {
 		visibility: visible;
 	}
-	/* The pointer: a paper triangle out of the frame's edge toward the spotlight. */
+	/* The pointer toward the spotlight, out of the panel's edge. */
 	.card[data-arrow]::before {
 		content: '';
 		position: absolute;
 		border: 11px solid transparent;
 	}
 	.card[data-arrow='left']::before {
-		left: -46px;
-		top: calc(var(--at) - 35px);
-		border-right-color: #f8f8f4;
+		left: -23px;
+		top: calc(var(--at) - 11px);
+		border-right-color: color-mix(in srgb, var(--host-c) 45%, var(--border-strong));
 	}
 	.card[data-arrow='right']::before {
-		right: -46px;
-		top: calc(var(--at) - 35px);
-		border-left-color: #f8f8f4;
+		right: -23px;
+		top: calc(var(--at) - 11px);
+		border-left-color: color-mix(in srgb, var(--host-c) 45%, var(--border-strong));
 	}
 	.card[data-arrow='up']::before {
-		top: -46px;
-		left: calc(var(--at) - 35px);
-		border-bottom-color: #f8f8f4;
+		top: -23px;
+		left: calc(var(--at) - 11px);
+		border-bottom-color: color-mix(in srgb, var(--host-c) 45%, var(--border-strong));
 	}
 	.card[data-arrow='down']::before {
-		bottom: -46px;
-		left: calc(var(--at) - 35px);
-		border-top-color: #f8f8f4;
+		bottom: -23px;
+		left: calc(var(--at) - 11px);
+		border-top-color: color-mix(in srgb, var(--host-c) 45%, var(--border-strong));
 	}
-	.head {
+	header,
+	footer {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
 	}
-	.face {
-		width: 52px;
-		height: 52px;
+	.seg-pill {
+		margin: 0 auto 0 0;
+		padding: 2px 9px;
+		border-radius: 999px;
+		font-size: 0.72rem;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+		color: var(--gold);
+		border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+		background: color-mix(in srgb, var(--gold) 12%, var(--sunk));
+	}
+	.skip {
+		min-height: 32px;
+		padding: 0 12px;
+		border-radius: 999px;
+		border: 1px solid var(--border-strong);
+		background: var(--sunk);
+		color: var(--text-2);
+		font-size: 0.8rem;
+	}
+	.progress {
+		display: flex;
+		gap: 5px;
+	}
+	.progress i {
+		flex: 1;
+		height: 5px;
+		border-radius: 999px;
+		background: var(--border);
+	}
+	.progress i.done {
+		background: color-mix(in srgb, var(--host-c) 55%, var(--border));
+	}
+	.progress i.now {
+		background: var(--host-c);
+	}
+	/* A host and their bubble: the speaker lit, the other dimmed until their turn. */
+	.row {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+		opacity: 0.52;
+		transition: opacity 220ms ease;
+		--accent: var(--magma);
+		--line: color-mix(in srgb, var(--magma) 75%, var(--border));
+	}
+	.row[data-host='reef'] {
+		--accent: var(--aqua);
+		--line: color-mix(in srgb, var(--aqua) 75%, var(--border));
+	}
+	.row.on {
+		opacity: 1;
+	}
+	.frame {
 		flex-shrink: 0;
-		border-radius: 12px;
-		background: color-mix(in srgb, var(--accent) 18%, #ebe9e2);
+		width: 60px;
+		aspect-ratio: 1;
+		border-radius: 14px;
+		padding: 3px;
+		box-sizing: border-box;
+		background:
+			radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 72%),
+			var(--sunk);
+		border: 1.5px solid var(--border);
 		display: grid;
 		place-items: center;
-		overflow: hidden;
+		transition: border-color var(--in), box-shadow var(--in);
 	}
-	.title {
+	.row.on .frame {
+		border-color: color-mix(in srgb, var(--accent) 85%, #ffffff);
+		box-shadow: 3px 4px 0 color-mix(in srgb, var(--accent) 45%, #0c0d12);
+	}
+	.aside .frame {
+		width: 44px;
+		border-radius: 11px;
+	}
+	.say {
+		position: relative;
 		flex: 1;
-		min-width: 0;
+		margin: 0;
+		padding: 9px 12px;
+		border-radius: 12px;
+		border: 1.5px solid var(--line);
+		background: var(--sunk);
 		display: flex;
 		flex-direction: column;
+		gap: 3px;
+		font-size: 0.95rem;
+		line-height: 1.5;
+	}
+	.aside .say {
+		font-size: 0.88rem;
+	}
+	.pointer {
+		position: absolute;
+		left: -8px;
+		top: 18px;
+		width: 12px;
+		height: 12px;
+		background: var(--sunk);
+		border-left: 1.5px solid var(--line);
+		border-bottom: 1.5px solid var(--line);
+		transform: rotate(45deg);
 	}
 	.who {
 		font-family: var(--font-label);
-		font-size: 11px;
-		color: #5e656d;
+		font-size: 0.72rem;
+		color: var(--magma-tint);
 	}
-	h2 {
-		margin: 0;
-		font-family: var(--font-pixel);
-		font-weight: 400;
-		font-size: 20px;
-		line-height: 1.2;
-		color: #22262b;
+	.row[data-host='reef'] .who {
+		color: var(--aqua-tint);
 	}
-	.n {
-		align-self: flex-start;
-		font-family: var(--font-label);
-		font-size: 12px;
-		color: #5e656d;
-	}
-	/* The untyped rest keeps its room, so the card never grows while the host talks. */
-	p {
-		margin: 0;
-		font-size: 15px;
-		line-height: 1.5;
+	.text {
+		color: var(--text-2);
 	}
 	.rest {
 		visibility: hidden;
 	}
-	/* The other host, a smaller face and a speech line, faded until their turn. */
-	.aside {
-		display: flex;
-		align-items: flex-start;
-		gap: 8px;
-		padding: 8px 10px;
-		border-radius: 10px;
-		background: #ebe9e2;
-		opacity: 0.55;
-		transition: opacity var(--out);
-	}
-	.aside.on {
-		opacity: 1;
-	}
-	.aside p {
-		font-size: 14px;
-		font-style: italic;
-	}
-	.aside .who {
-		font-style: normal;
-		margin-right: 4px;
-	}
-	.face.small {
-		width: 36px;
-		height: 36px;
-		border-radius: 9px;
-	}
-	.foot {
-		display: flex;
-		align-items: center;
-		gap: 4px;
+	footer {
+		justify-content: flex-end;
 	}
 	.dots {
-		flex: 1;
-		display: flex;
-		gap: 5px;
+		margin-right: auto;
+		font-size: 0.78rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--muted);
 	}
-	.dots i {
-		width: 14px;
-		height: 6px;
-		background: #d8d4c4;
-	}
-	.dots i.done {
-		background: #5e656d;
-	}
-	.dots i.now {
-		background: var(--accent, #c8361e);
-	}
-	.foot button {
-		min-height: 40px;
+	.nav-btn {
 		padding: 0 12px;
-		border: 0;
-		border-radius: 6px;
-		background: transparent;
-		color: #22262b;
-		font-size: 14px;
-		cursor: pointer;
-	}
-	.foot .skip {
-		color: #5e656d;
-	}
-	.foot button:hover {
-		background: #ebe9e2;
-	}
-	.foot .next {
-		background: #22262b;
-		color: #f8f8f4;
-		font-weight: 700;
-		padding: 0 16px;
-	}
-	.foot .next:hover {
-		background: #3a4047;
-	}
-	.foot button:focus-visible {
-		outline: 2px solid var(--accent, #22262b);
-		outline-offset: 2px;
 	}
 	@media (max-width: 767px) {
 		.card {
 			width: calc(100vw - 24px);
-			border-width: 16px;
-			border-image-width: 16px;
+			padding: 12px;
 		}
-		.card[data-arrow='up']::before {
-			top: -38px;
-			left: calc(var(--at) - 27px);
+		.frame {
+			width: 48px;
 		}
-		.card[data-arrow='down']::before {
-			bottom: -38px;
-			left: calc(var(--at) - 27px);
+		.aside .frame {
+			width: 38px;
 		}
-		.face {
-			width: 44px;
-			height: 44px;
-		}
-		.face.small {
-			width: 32px;
-			height: 32px;
+		.say {
+			font-size: 0.9rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.hole,
 		.card,
-		.aside {
+		.row {
 			transition: none;
 		}
 	}

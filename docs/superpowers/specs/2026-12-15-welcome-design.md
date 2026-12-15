@@ -76,6 +76,18 @@ question, the tour, and the season briefing (kept: it is today's numbers, a usef
   Pib's side: "Out here, we're the heroes"), Emerald's Battle Frontier vs the Battle Tower, the home
   ground bonus from the brain's rules.
 
+## Round 3: the daily report's panel (user, 2026-12-15)
+
+- The welcome, the tour question and the season briefing use the daily report's panel, shared as
+  `HostDialogue.svelte` (the report renders through it too, unchanged: its finale stage, mystery
+  spotlight, packs, badge and confetti are snippets): header "Welcome to Hoenn" with the season and
+  game · mode chips and a topic per part (Welcome / The tour / Season N), progress pips, the portrait
+  cards, the speech bubble with chips (`formatWelcome`: the report's sides and numbers plus cartridges,
+  legendaries, modes, places, rates), the two-colour pixel sign-off (a `duet` line) and Let's play.
+- The tour stop card is the same panel, compact: "The tour" and the stop as a chip, pips, each host's
+  portrait with a bubble, Back / Next.
+- `KineticText` renders the report's kinetic, chip-highlighted text for both.
+
 ## Out
 
 - No new event, table or migration (0048 stays unused): `toured` already says "seen the welcome".

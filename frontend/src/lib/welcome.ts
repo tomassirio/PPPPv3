@@ -3,12 +3,12 @@
 // other teases. Pure, so node --test reaches every line.
 import type { Game, Mode, Rules, Side, Team, Turf } from './api.ts';
 import { gameName, sideName } from './names.ts';
-import { hostOf, SIGNOFFS, type Host, type Mood } from './report.ts';
+import { formatLine, hostOf, SIGNOFFS, type Host, type Mood, type Token, type TokenKind } from './report.ts';
 import { shortDate } from './turf.ts';
 
 /** One line of a scene. react: the other host's face meanwhile. panel: what the stage shows between
  * the hosts (the side's emblem, the season's numbers). */
-export type Line = { host: Host; mood: Mood; react?: Mood; text: string; both?: boolean; panel: 'hello' | 'season' };
+export type Line = { host: Host; mood: Mood; react?: Mood; text: string; both?: boolean; duet?: [string, string]; panel: 'hello' | 'season' };
 
 const other = (s: Side): Side => (s === 'magma' ? 'aqua' : 'magma');
 const word: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
@@ -185,6 +185,32 @@ export function seasonLines(f: SeasonFacts): Line[] {
 		say(lead, 'shocked', `${rate ? `Never Taxi turf counts ×${rate}. ` : ''}Your Graveyard and every area's encounter are on the Nuzlocke page.`, 'smug');
 
 	const [a, b] = SIGNOFFS[0];
-	out.push({ host: lead, mood: 'hyped', text: `${a} ${b}`, both: true, panel: 'season' });
+	out.push({ host: lead, mood: 'hyped', text: `${a} ${b}`, both: true, duet: [a, b], panel: 'season' });
 	return out;
+}
+
+/** Each host's face on a line: the speaker in the line's mood, the other in its reaction; together, hyped. */
+export const faceOf = (l: Line, h: Host): Mood => (l.both ? 'hyped' : h === l.host ? l.mood : (l.react ?? 'happy'));
+
+// The welcome's chips on top of the report's: the cartridges and their legendaries in their colours,
+// modes and places in gold, rates and points as numbers.
+const WELCOME_RE = /(?<magma>\b(?:Ruby|Groudon)\b)|(?<aqua>\b(?:Sapphire|Kyogre)\b)|(?<gold>\b(?:Emerald|Rayquaza|Rookie|Experienced|Never Taxi|Battle Frontier|Battle Tower|Littleroot|PPPPv3)\b)|(?<num>×\d+(?:\.\d+)?|\+\d+\b|\b\d+ (?:days|stops|Pibs?)\b)/g;
+
+/** A welcome line as chips: the report's formatting, then the welcome's names and numbers in its plain parts. */
+export function formatWelcome(text: string): Token[] {
+	return formatLine(text).flatMap((t) => {
+		if (t.kind !== 'plain') return [t];
+		const out: Token[] = [];
+		let pos = 0;
+		for (const m of t.text.matchAll(WELCOME_RE)) {
+			const at = m.index ?? 0;
+			if (at > pos) out.push({ kind: 'plain', text: t.text.slice(pos, at) });
+			const g = m.groups!;
+			const kind: TokenKind = g.magma ? 'magma' : g.aqua ? 'aqua' : g.gold ? 'gold' : 'num';
+			out.push({ kind, text: m[0] });
+			pos = at + m[0].length;
+		}
+		if (pos < t.text.length) out.push({ kind: 'plain', text: t.text.slice(pos) });
+		return out;
+	});
 }

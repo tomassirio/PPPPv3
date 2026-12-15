@@ -151,12 +151,11 @@
 		if (!run || tour.phase !== 'season') return;
 		facts = { side: run.side, mode: me.mode ?? '', now: Date.now(), turf: ok(t), team: ok(team), rules: ok(rules), whatNow: live.whatNow?.text ?? null, skipped: tour.skipped && !tour.again };
 	}
-	const seasonPanel = $derived.by(() => {
-		const s = facts?.turf?.season;
-		if (!s || !facts?.turf) return null;
-		const m = mapShare(facts.turf.share);
-		return { n: s.n, left: seasonBanner(s, facts.now).split(' · ').at(-1) ?? '', share: { magma: m.magma, aqua: m.aqua }, held: facts.turf.held };
-	});
+	const modeShort = { rookie: 'Rookie', experienced: 'Experienced', nuzlocke: 'Never Taxi' };
+	// The welcome panel's chip: the season, the Pib's game and mode (one chip, so phones keep a short header).
+	const sceneChips = $derived(
+		run ? [[turf?.season ? `S${turf.season.n}` : '', gameName[run.game], me.mode ? modeShort[me.mode] : ''].filter(Boolean).join(' · ')] : []
+	);
 	// The war bar is map share (4d): Magma's fill from the left, Aqua's from the right, nobody's between.
 	const ms = $derived(turf ? mapShare(turf.share) : null);
 	// The Veterans tab: only for those who played PPPPv1 or have a PPPPv2 collection; asked once.
@@ -360,11 +359,11 @@
 		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
 		{#if run && tour.phase === 'welcome'}
-			<HostScene lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)} side={run.side} ask onend={welcomed} />
+			<HostScene lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)} chips={sceneChips} ask onend={welcomed} />
 		{:else if run && tour.phase === 'tour'}
 			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={briefing} />
 		{:else if run && tour.phase === 'season' && facts}
-			<HostScene lines={seasonLines(facts)} side={run.side} season={seasonPanel} onend={() => (tour.phase = null)} />
+			<HostScene lines={seasonLines(facts)} chips={sceneChips} season={facts.turf?.season ? `Season ${facts.turf.season.n}` : ''} onend={() => (tour.phase = null)} />
 		{/if}
 	</div>
 {/if}

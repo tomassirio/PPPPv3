@@ -18,6 +18,8 @@ brain:
     PPPP_SEASON_START: "2027-02-15"                  # the 00:00 tick that opens Season 1
     PPPP_SEASON_TICKS: "7"                           # season length in ticks
     PPPP_SEASON_CYCLE: "5"                           # seasons per cycle: prizes, then the Grand Champion
+    PPPP_SEASON_JACKPOTS: "2"                        # zones each new season makes ×10 in the map share; "0": none
+    PPPP_TURF_WEATHER: "false"                       # the zone holder's weather in the games (kept, off: the tint replaced it); workers read it too
     PPPP_SPY: "true"                                 # the daily spy target on /watch; "false": none picked
     PPPP_SEASON_NEW_CYCLE: "false"                   # after the Grand Champion: start over at Mew?
     PPPP_COMING_SOON: "true"                         # the launch gate: "Coming soon" for all but admins

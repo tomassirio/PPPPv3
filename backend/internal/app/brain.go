@@ -83,6 +83,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	if err := turf.SetSeasons(cfg.Seasons, cfg.SeasonStart, cfg.SeasonTicks, cfg.SeasonCycle, cfg.SeasonNewCycle); err != nil {
 		return err
 	}
+	if err := turf.SetJackpots(cfg.SeasonJackpots); err != nil {
+		return err
+	}
 	hub := live.New()
 	mailer := alerts.Mailer{On: cfg.MailEnabled, Host: cfg.MailHost, Port: cfg.MailPort,
 		Username: cfg.MailUsername, Password: cfg.MailPassword, From: cfg.MailFrom}
@@ -108,7 +111,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	prometheus.MustRegister(events.Collector(db, rdb))
-	turfSvc.OnLooks = consoles.SetLooks // zone looks: turf weather in the games, the tint on /play
+	turfSvc.OnLooks = consoles.SetLooks // zone looks: the tint in the games (and turf weather, if on)
+	turfSvc.Weather = cfg.TurfWeather
 	if err := turfSvc.Looks(ctx); err != nil {
 		return fmt.Errorf("turf: %w", err)
 	}

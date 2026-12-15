@@ -405,7 +405,7 @@ func TestHandlers(t *testing.T) {
 		want []string
 	}{
 		{"map", h.Map, "", 200, []string{
-			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false,"weight":1,"weather":"sun"}`,
+			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false,"weight":1,"baseWeight":1}`, // no weather mark: PPPP_TURF_WEATHER off
 			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-09T00:00:00Z"`}},
 		{"zone", h.Zone, "route-101", 200, []string{
 			fmt.Sprintf(`"top":[{"pib":%d,"name":"cami","side":"magma","points":12}]`, pib),
@@ -500,6 +500,15 @@ func TestLooks(t *testing.T) {
 	add(t, db, pa, ra, runs.Aqua, "route-101", 100, tue.Add(2*time.Minute))
 	m, err := s.Map(ctx)
 	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range m.Zones {
+		if z.Weather != "" {
+			t.Errorf("%s weather %q with turf weather off", z.ID, z.Weather)
+		}
+	}
+	s.Weather = true // PPPP_TURF_WEATHER=true: the marks come back
+	if m, err = s.Map(ctx); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"route-101": "sun", "route-102": "rain", "route-103": "", "route-104": "", "route-119": ""}
@@ -671,7 +680,7 @@ func TestNight(t *testing.T) {
 		{"week", string(n.WeekLeader), "aqua"},
 		{"points", fmt.Sprint(n.Points, n.Tipped), "20 [Route 102]"},
 		{"mvp", fmt.Sprintf("%s %v %s %v", n.MVP[runs.Magma].Name, n.MVP[runs.Magma].Points, n.MVP[runs.Aqua].Name, n.MVP[runs.Aqua].Points), "cami 20 jo 30"},
-		{"weather", fmt.Sprint(n.Weather), "map[rain:1 sun:2]"},
+		{"tint", fmt.Sprint(n.Tint), "map[aqua:1 magma:2]"},
 		{"at risk", fmt.Sprint(spots(n.AtRisk)), "[route-103 route-102]"},
 		{"need you", fmt.Sprint(spots(n.NeedYou)), "[route-101]"},
 	} {
@@ -698,9 +707,11 @@ func TestSeasons(t *testing.T) {
 	if err := turf.SetSeasons(true, "2026-12-14", 7, 2, false); err != nil {
 		t.Fatal(err)
 	}
+	_ = turf.SetJackpots(0) // the base weights only (TestJackpots has the ×10 zones)
 	defer func() {
 		_ = turf.SetTick("21:00", "America/Argentina/Buenos_Aires")
 		_ = turf.SetSeasons(false, "2026-12-14", 7, 5, false)
+		_ = turf.SetJackpots(2)
 	}()
 	s, db := setup(t)
 	pm, rm := player(t, db, "cami", runs.Magma)
@@ -923,5 +934,93 @@ func TestRules(t *testing.T) {
 	// Route 124 is sea: 2 × 1.3 × 0.92 × 1 = 2.392 → 2.4.
 	if e := r.Example; !e.Sea || e.Home != 1.3 || e.Points != 2.4 {
 		t.Fatalf("aqua example %+v", e)
+	}
+}
+
+// TestJackpots: the tick that opens a season picks its ×10 zones among those half the active Pibs
+// reached and keeps them on its row; the map, the rules' map weight and the season's close weigh
+// them 10. A season that started before (no picks on its row) keeps the base weights.
+func TestJackpots(t *testing.T) {
+	ctx := context.Background()
+	if err := turf.SetTick("00:00", "America/Argentina/Buenos_Aires"); err != nil {
+		t.Fatal(err)
+	}
+	if err := turf.SetSeasons(true, "2026-12-14", 7, 5, false); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = turf.SetTick("21:00", "America/Argentina/Buenos_Aires")
+		_ = turf.SetSeasons(false, "2026-12-14", 7, 5, false)
+	}()
+	s, db := setup(t)
+	pm, rm := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	tick := func(d int) time.Time { return ams(2026, 12, d, 0, 0) }
+	// Both active (3 of the last 7 days), both reached Route 101 and Route 102; only Cami Oldale.
+	for d := 10; d <= 12; d++ {
+		for _, z := range []string{"route-101", "route-102"} {
+			add(t, db, pm, rm, runs.Magma, z, 1, ams(2026, 12, d, 12, 0))
+			add(t, db, pa, ra, runs.Aqua, z, 1, ams(2026, 12, d, 12, 0))
+		}
+	}
+	add(t, db, pm, rm, runs.Magma, "oldale", 1, ams(2026, 12, 12, 12, 0))
+	runAt := func(now time.Time) {
+		t.Helper()
+		s.Now = func() time.Time { return now }
+		if err := s.RunDue(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runAt(tick(13).Add(time.Minute)) // before Season 1: no picks
+	runAt(tick(14).Add(time.Minute)) // Season 1 opens
+	jp, err := s.JackpotsNow(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Oldale, reached by one of the two (half), is in the pool too: three zones to pick 2 from.
+	if len(jp) != 2 {
+		t.Fatalf("season 1's ×10 zones %v, want 2", jp)
+	}
+	for _, z := range jp {
+		if z != "route-101" && z != "route-102" && z != "oldale" {
+			t.Fatalf("%s picked: nobody reached it", z)
+		}
+	}
+	base := map[string]int{"route-101": 1, "route-102": 1, "oldale": 2}
+	wantWeight := 82 + 20 - base[jp[0]] - base[jp[1]]
+	m, err := s.Map(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range m.Zones {
+		if j := slices.Contains(jp, z.ID); z.Jackpot != j || (j && (z.Weight != 10 || z.BaseWeight != base[z.ID])) {
+			t.Fatalf("%s: weight %d base %d jackpot %v", z.ID, z.Weight, z.BaseWeight, z.Jackpot)
+		}
+	}
+	r, err := s.Rules(ctx, runs.Magma, "rookie", "")
+	if err != nil || r.MapWeight != wantWeight || r.Jackpot != 10 || r.Jackpots != 2 {
+		t.Fatalf("rules: map weight %d (want %d), jackpot %d ×%d %v", r.MapWeight, wantWeight, r.Jackpot, r.Jackpots, err)
+	}
+	// Magma holds the first ×10 zone at the close: its share is 10 over the season's total.
+	add(t, db, pm, rm, runs.Magma, jp[0], 5, ams(2026, 12, 15, 12, 0))
+	runAt(tick(21).Add(time.Minute))
+	ss, err := s.Seasons(ctx)
+	if err != nil || len(ss) != 1 {
+		t.Fatalf("seasons %+v %v", ss, err)
+	}
+	if want := math.Round(10/float64(wantWeight)*1000) / 1000; ss[0].Share[runs.Magma] != want || ss[0].Winner != runs.Magma {
+		t.Fatalf("season 1 share %v, want magma %v", ss[0].Share, want)
+	}
+	// Season 2's picks are on the closing tick's row (it opens Season 2), seeded by 2: replayable.
+	var two []string
+	if err := db.QueryRow(ctx, "SELECT jackpots FROM ticks WHERE at = $1", tick(21)).Scan(&two); err != nil || len(two) != 2 {
+		t.Fatalf("season 2's picks %v %v", two, err)
+	}
+	// A season already running when this shipped: its opening row has none, base weights.
+	if _, err := db.Exec(ctx, "UPDATE ticks SET jackpots = '{}' WHERE at = $1", tick(21)); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = s.Rules(ctx, runs.Magma, "rookie", ""); err != nil || r.MapWeight != 82 {
+		t.Fatalf("rules of a season with no picks: map weight %d %v", r.MapWeight, err)
 	}
 }

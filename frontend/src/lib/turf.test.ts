@@ -1,13 +1,13 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, countdown, sparkline, lead, claimed, said, sourceReason, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner } from './turf.ts';
+import { clock, countdown, sparkline, lead, claimed, said, sourceReason, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
 	id, name: id, sea: false, magma, aqua,
 	share: magma + aqua ? magma / (magma + aqua) : 0,
-	holder: null, contested: false, weight: 1
+	holder: null, contested: false, weight: 1, baseWeight: 1
 });
 
 test('clock', () => {
@@ -29,13 +29,6 @@ test('countdown', () => {
 test('sparkline', () => {
 	assert.equal(sparkline([1, 0.5, 0], 100, 40), '0.0,0.0 50.0,20.0 100.0,40.0');
 	assert.equal(sparkline([0.5], 100, 40), '0,20.0 100,20.0');
-});
-
-test('weather mark: sun for Magma, rain for Aqua, none otherwise', () => {
-	assert.equal(weatherMark({ ...zone('a', 1, 0), weather: 'sun' }), '☀︎');
-	assert.equal(weatherMark({ ...zone('b', 0, 1), weather: 'rain' }), '☂︎');
-	assert.equal(weatherMark(zone('c', 1, 1)), '');
-	assert.equal(weatherMark(undefined), '');
 });
 
 test('lead', () => {
@@ -142,6 +135,7 @@ test('map share, weight pills and the season banner', () => {
 	assert.deepEqual(mapShare({ magma: 0.305, aqua: 0.695 }), { magma: 31, aqua: 69, text: 'Magma 31% · Aqua 69%' });
 	assert.equal(weightPill({ weight: 1 }), '');
 	assert.equal(weightPill({ weight: 3 }), '×3');
+	assert.equal(weightPill({ weight: 10 }), '×10'); // a season's ×10 zone
 	const s = { n: 3, from: '2026-12-28T03:00:00Z', to: '2027-01-04T03:00:00Z' };
 	assert.equal(seasonBanner(s, Date.parse('2026-12-30T12:00:00Z')), 'Season 3 · Started Dec 28 · 4 days left');
 	assert.equal(seasonBanner(s, Date.parse('2027-01-02T12:00:00Z')), 'Season 3 · Started Dec 28 · 1 day left');

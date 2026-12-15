@@ -298,6 +298,12 @@ func TestReplayIsDeterministic(t *testing.T) {
 	// handicap and the tick's achievement check, and the spy targets. A restarted clock appends none
 	// of them again.
 	tick1 := turf.NextTick(t0)
+	// Seasons on, Season 1 opening at tick1: the clock picks its ×10 zones into the tick event.
+	tz, _ := time.LoadLocation(turf.Zone())
+	if err := turf.SetSeasons(true, tick1.In(tz).Format(time.DateOnly), 7, 5, false); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = turf.SetSeasons(false, "2026-12-14", 7, 5, false) }()
 	clockTurf := turf.New(db, rs, ps)
 	clockTurf.Scores = func(context.Context) (map[int64]int, error) { // a is far stronger: a handicap
 		return map[int64]int{w.a.PibID: 800, w.b.PibID: 100}, nil
@@ -330,6 +336,13 @@ func TestReplayIsDeterministic(t *testing.T) {
 	}
 	if kinds := worldKinds(t, rdb); strings.Join(kinds, " ") != "tick ticked spy" {
 		t.Fatalf("ev:world %v, want one tick, ticked and spy", kinds)
+	}
+	if es, err := events.Range(ctx, rdb, evWorld, "0-0", 1); err != nil || !strings.Contains(string(es[0].Data), `"jackpots":[`) {
+		t.Fatalf("Season 1's opening tick carries no ×10 zones: %v %v", es, err)
+	}
+	var jackpots int
+	if err := db.QueryRow(ctx, "SELECT cardinality(jackpots) FROM ticks WHERE at = $1", tick1).Scan(&jackpots); err != nil || jackpots != 2 {
+		t.Fatalf("Season 1's ×10 zones on its tick: %d %v", jackpots, err)
 	}
 	step()
 	// After the tick: b plays, paid with the handicap the clock put in ticked.

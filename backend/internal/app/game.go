@@ -403,7 +403,7 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 	withWorld(&tr, func(ctx context.Context, tx pgx.Tx, e events.Event, d worldData) (err error) {
 		switch e.Kind {
 		case "tick":
-			flips, err = turf.ApplyTick(ctx, tx, d.Tick)
+			flips, err = turf.ApplyTick(ctx, tx, d.Tick, d.Jackpots)
 		case "ticked":
 			err = turf.ApplyHandicap(ctx, tx, e.At, d.Handicap)
 		case "season_reset":

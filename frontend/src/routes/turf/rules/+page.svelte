@@ -45,7 +45,7 @@ more points holds · counted at {r.tick}
 {pct(r.contested[0])} to {pct(r.contested[1])}: contested</pre>
 				<p>
 					Every night at {r.tick} ({r.tz.replaceAll('_', ' ')}) the map is counted: the side with more points holds each zone, a tie keeps the holder.
-					A contested zone stays held but brings no weather and adds nothing to strength.
+					A contested zone stays held but brings no tint and adds nothing to strength.
 				</p>
 			</li>
 			<li style:--ink="var(--aqua-tint)">
@@ -57,7 +57,7 @@ more points holds · counted at {r.tick}
 				<h2><span class="n">4</span>Home ground</h2>
 				<pre>Magma on land × {x(r.home.magma)}
 Aqua at sea × {x(r.home.aqua)}</pre>
-				<p>Magma pushes on routes and towns, Aqua on the sea. A zone's holder sets its weather in everyone's game: Magma's sun, Aqua's rain.</p>
+				<p>Magma pushes on routes and towns, Aqua on the sea. A zone's holder tints its towns and routes in everyone's game: Magma red, Aqua blue.</p>
 			</li>
 			<li style:--ink="var(--ok)">
 				<h2><span class="n">5</span>Keeping it fair</h2>
@@ -80,6 +80,7 @@ won by map share (zone weight, {r.mapWeight} in all)</pre>
 						Trainer Score, Pokémon and records carry over.
 					</p>
 					{#if r.weights?.length}<p class="muted small">{groups(r.weights).join(' · ')}</p>{/if}
+					{#if r.jackpots}<p class="muted small">Each season, {r.jackpots} zones count ×{r.jackpot}: gold on the turf map.</p>{/if}
 				{:else}
 					<h2><span class="n">6</span>Weeks</h2>
 					<pre>Sunday's count wins the week</pre>

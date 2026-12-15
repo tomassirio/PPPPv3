@@ -2,7 +2,7 @@
 	import * as brain from '#lib/api.ts';
 	import Avatar from '#lib/Avatar.svelte';
 	import { grid, townCells, W, H } from '#lib/hoenn.ts';
-	import { countdown, mapShare, seasonBanner, weatherMark, weightPill, sparkline, trend, zoneRows, type ZoneFilter } from '#lib/turf.ts';
+	import { countdown, mapShare, seasonBanner, weightPill, sparkline, trend, zoneRows, type ZoneFilter } from '#lib/turf.ts';
 	import { sideName } from '#lib/names.ts';
 	import { centreOf, turfOpacity } from '#lib/marks.ts';
 	import { ago } from '#lib/ground.ts';
@@ -157,6 +157,7 @@
 			side: z?.contested ? undefined : z?.holder,
 			nobody: !z?.contested && !z?.holder,
 			weight: z?.weight ?? 1,
+			jackpot: !!z?.jackpot,
 			pill: weightPill(z)
 		};
 	};
@@ -177,6 +178,7 @@
 				<span><i class="cell" data-side="aqua"></i>Aqua</span>
 				<span><i class="cell contested"></i>Contested</span>
 				<span><i class="cell nobody"></i>Nobody yet</span>
+				{#if turf.zones.some((z) => z.jackpot)}<span><b class="weight jackpot">×10</b>This season's ×10 zones</span>{/if}
 				{#if mySide}
 					<span><i class="pin-dot you"></i>You</span>
 					<span><i class="pin-dot mate" data-side={mySide}></i>Teammate</span>
@@ -195,11 +197,9 @@
 					{#each grid as row, y (y)}
 						{#each row as id, x (x)}
 							{#if id}
-								{@const mark = weatherMark(byId.get(id))}
 								{@const c = cellState(id)}
 								{@const f = flipOf.get(id)}
 								<a class={c.cls} data-side={c.side} href="/turf/{id}" title={byId.get(id)?.name ?? id} tabindex="-1">
-									{#if mark}<span class="wx">{mark}</span>{/if}
 									{#if f}{#key flipN}<i class="px" style:--from={fromColour[f.from]} style:--to={fromColour[f.z.holder ?? 'nobody']} style:--d="{rippleAt(x, y, f.c)}ms"></i>{/key}{/if}
 								</a>
 							{:else}
@@ -213,7 +213,7 @@
 						{/each}
 					{/if}
 					{#each pills as p (p.z.id)}
-						<span class="weight pill w{p.z.weight}" class:edge={p.c.x > W - 3} class:start={p.c.x < 1} class:town-pill={p.town && showLabels} data-side={p.side} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">{p.text}</span>
+						<span class="weight pill w{p.z.weight}" class:jackpot={p.z.jackpot} class:edge={p.c.x > W - 3} class:start={p.c.x < 1} class:town-pill={p.town && showLabels} data-side={p.side} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">{p.text}</span>
 					{/each}
 					{#if showLabels}
 						{#each townCells as t (t.id)}
@@ -222,7 +222,7 @@
 							<span class="town" class:flip class:below={t.side === 'below'} style:left={flip ? null : `${((t.x + 0.5) / W) * 100}%`} style:right={flip ? `${((W - t.x - 0.5) / W) * 100}%` : null} style:top="{((t.y + 0.5) / H) * 100}%"
 								><i></i><span class="tag"
 									><span class="ink" class:nobody={l.nobody} data-side={l.side}>{l.name}</span
-									>{#if l.pill}<b class="weight w{l.weight}" data-side={l.side}>{l.pill}</b>{/if}</span
+									>{#if l.pill}<b class="weight w{l.weight}" class:jackpot={l.jackpot} data-side={l.side}>{l.pill}</b>{/if}</span
 								></span
 							>
 						{/each}
@@ -359,7 +359,7 @@
 								<tr>
 									<td>
 										<a href="/turf/{z.id}">{z.name}</a>
-										{#if z.weight > 1}<span class="weight" data-side={z.contested ? undefined : (z.holder ?? undefined)}>×{z.weight}</span>{/if}
+										{#if z.weight > 1}<span class="weight" class:jackpot={z.jackpot} data-side={z.contested ? undefined : (z.holder ?? undefined)}>×{z.weight}</span>{/if}
 										{#if hereMates.length}<small class="here-mates">{hereMates.map((p) => (p.pib === myId ? 'You' : p.name)).join(', ')} here</small>{/if}
 										{#if enemy && seen[z.id]}<small class="muted">{sideName[enemy]} seen {ago(seen[z.id], now)}</small>{/if}
 									</td>
@@ -785,19 +785,6 @@
 	.home-magma::after {
 		background: var(--magma-tint);
 	}
-	/* Turf weather: bottom-right, so the home-ground dot (top-left) stays clear. */
-	.cell .wx {
-		position: absolute;
-		right: 6%;
-		bottom: 0;
-		font-size: 0.7rem;
-		line-height: 1;
-		color: var(--text);
-		text-shadow: 0 0 2px var(--bg);
-	}
-	.legend .wx {
-		font-style: normal;
-	}
 	/* The enemy's footprints: two small prints at the zone, fading over the window. */
 	.foot {
 		position: absolute;
@@ -846,7 +833,8 @@
 		font-size: 11px;
 		padding: 1px 7px;
 	}
-	.pill.w5 {
+	.pill.w5,
+	.pill.w10 {
 		font-size: 14px;
 		padding: 2px 9px;
 		font-weight: 700;
@@ -927,7 +915,8 @@
 		font-size: 8.5px;
 		padding: 0 4px;
 	}
-	.town .w5 {
+	.town .w5,
+	.town .w10 {
 		font-size: 9px;
 		padding: 0 4px;
 		font-weight: 700;

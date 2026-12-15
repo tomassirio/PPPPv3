@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { flipped, flipNews, gainText, newRecords, odoText, states, swings, zoneState } from './motion.ts';
 import type { PibRecord, Zone } from './api.ts';
 
-const zone = (id: string, holder: Zone['holder'], contested = false): Zone => ({ id, name: id, sea: false, magma: 1, aqua: 1, share: 0.5, holder, contested, weight: 1 });
+const zone = (id: string, holder: Zone['holder'], contested = false): Zone => ({ id, name: id, sea: false, magma: 1, aqua: 1, share: 0.5, holder, contested, weight: 1, baseWeight: 1 });
 
 test('zoneState', () => {
 	assert.equal(zoneState(zone('a', 'aqua')), 'aqua');

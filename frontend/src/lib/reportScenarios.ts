@@ -33,7 +33,7 @@ const base = (over: Partial<Report> = {}): Report => ({
 		newcomers: []
 	},
 	forecast: {
-		weather: { sun: 3, rain: 1 },
+		tint: { magma: 3, aqua: 1 },
 		atRisk: [{ id: 'mauville', name: 'Mauville City', share: 0.52 }],
 		needYou: [{ id: 'route-110', name: 'Route 110', share: 0.49 }]
 	},
@@ -69,7 +69,8 @@ export const scenarios: Scenario[] = [
 				to: '2026-04-19T00:00:00Z',
 				prized: true,
 				prizeSpecies: 151,
-				prizeHint: "Nowhere on the map… until it decides to find you."
+				prizeHint: "Nowhere on the map… until it decides to find you.",
+				jackpots: ['Route 110', 'Lilycove City']
 			}
 		})
 	},
@@ -185,7 +186,7 @@ export const scenarios: Scenario[] = [
 			},
 			you: { points: 95, tipped: [], rank: 2, rankDelta: -1, title: '' },
 			forecast: {
-				weather: { sun: 1, rain: 4 },
+				tint: { magma: 1, aqua: 4 },
 				atRisk: [{ id: 'route-119', name: 'Route 119', share: 0.48 }],
 				needYou: [{ id: 'mt-chimney', name: 'Mt. Chimney', share: 0.51 }]
 			},

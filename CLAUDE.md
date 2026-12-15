@@ -47,7 +47,8 @@ Google: the home page shows a dev sign-in form (any email, tick Admin to be one)
 
 Backend tests start Postgres and Redis containers (testcontainers): Docker must be running.
 Emulator tests boot the `.gba` files in `PPPP_TEST_ROMS` and skip without it.
-The weather ROM test also needs `<rom name>.sav` next to a ROM, saved on a town or route.
+The weather and tint ROM tests also need `<rom name>.sav` next to a ROM, saved on a town or route
+(`PPPP_TINT_SHOTS=<dir>` writes the tint test's screens).
 
 ```
 cd backend && gofmt -l . && go vet ./... && PPPP_TEST_ROMS=~/Downloads go test -count=1 ./...

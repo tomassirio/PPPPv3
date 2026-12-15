@@ -34,8 +34,10 @@ type Rules struct {
 	Seasons       bool                  `json:"seasons"`
 	SeasonTicks   int                   `json:"seasonTicks"`
 	SeasonCycle   int                   `json:"seasonCycle"`
-	MapWeight     int                   `json:"mapWeight"`
-	Weights       []Weighted            `json:"weights"` // the zones worth more than 1, heaviest first
+	MapWeight     int                   `json:"mapWeight"` // the season's total: base weights, a ×10 zone's 10 in place of its base
+	Jackpot       int                   `json:"jackpot"`   // a ×10 zone's weight
+	Jackpots      int                   `json:"jackpots"`  // ×10 zones each new season gets (0: none)
+	Weights       []Weighted            `json:"weights"`   // the zones worth more than 1 this season (×10 ones included), heaviest first
 	Example       Example               `json:"example"`
 }
 
@@ -63,6 +65,10 @@ func (s *Service) Rules(ctx context.Context, side runs.Side, mode, cleared strin
 	if err != nil {
 		return Rules{}, fmt.Errorf("rules: %w", err)
 	}
+	jp, err := s.JackpotsNow(ctx)
+	if err != nil {
+		return Rules{}, fmt.Errorf("rules: %w", err)
+	}
 	r := Rules{
 		Points: map[string]float64{"catch": baseCatch, "trainer": baseTrainer, "badge": baseBadge,
 			"blackout": baseBlackout, "invasion": baseInvasion, "ghost": baseGhost},
@@ -73,14 +79,15 @@ func (s *Service) Rules(ctx context.Context, side runs.Side, mode, cleared strin
 		ActiveDays: activeDays, ActiveWindow: activeWindow, ClosedAt: runs.ClosedAt,
 		Modes: map[string]float64{},
 		Tick:  fmt.Sprintf("%02d:%02d", tickHour, tickMin), TZ: Zone(),
-		Seasons: seasons.on, SeasonTicks: seasons.ticks, SeasonCycle: seasons.cycle, MapWeight: mapWeight,
+		Seasons: seasons.on, SeasonTicks: seasons.ticks, SeasonCycle: seasons.cycle, MapWeight: totalWeight(jp),
+		Jackpot: JackpotWeight, Jackpots: jackpotCount,
 	}
 	for _, m := range []string{"rookie", "experienced", "nuzlocke"} {
 		r.Modes[m] = pibs.Rate(m, "")
 		r.Modes["cleared:"+m] = pibs.Rate(m, m)
 	}
 	for _, z := range gen3.Zones {
-		if w := weight(z.ID); w > 1 {
+		if w := weightIn(z.ID, jp); w > 1 {
 			r.Weights = append(r.Weights, Weighted{z.Name, w})
 		}
 	}

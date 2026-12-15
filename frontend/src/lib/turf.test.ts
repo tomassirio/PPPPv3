@@ -1,7 +1,7 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, countdown, sparkline, lead, claimed, said, sourceReason, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner } from './turf.ts';
+import { clock, countdown, sparkline, lead, claimed, said, sourceReason, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner, verdict } from './turf.ts';
 import type { Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -74,14 +74,14 @@ test('earns here: a badge only in a gym town, the home bonus by side and ground'
 	const rustboro = { id: 'rustboro', name: 'Rustboro City', sea: false };
 	assert.deepEqual(earnsHere(rustboro, 'magma'), {
 		lines: [
-			{ label: 'A catch here', pts: 1 },
-			{ label: 'A trainer beaten here', pts: 2 },
-			{ label: 'A badge (Rustboro Gym)', pts: 10, badge: 1 }
+			{ label: 'A catch here', short: 'Catch', pts: 1 },
+			{ label: 'A trainer beaten here', short: 'Trainer', pts: 2 },
+			{ label: 'A badge (Rustboro Gym)', short: 'Badge', pts: 10, badge: 1 }
 		],
 		bonus: { label: 'Magma on land', mult: '×1.15' }
 	});
 	assert.equal(earnsHere(rustboro, 'aqua').bonus, null);
-	assert.deepEqual(earnsHere({ id: 'oldale', name: 'Oldale Town', sea: false }, 'aqua').lines[2], { label: 'A badge (Oldale has no gym)', pts: 0 });
+	assert.deepEqual(earnsHere({ id: 'oldale', name: 'Oldale Town', sea: false }, 'aqua').lines[2], { label: 'A badge (Oldale has no gym)', short: 'Badge', pts: 0 });
 	const r105 = earnsHere({ id: 'route-105', name: 'Route 105', sea: true }, 'aqua');
 	assert.equal(r105.lines[2].pts, 0);
 	assert.deepEqual(r105.bonus, { label: 'Aqua at sea', mult: '×1.3' });
@@ -162,4 +162,14 @@ test('nearest, trend and the All zones table', () => {
 	assert.deepEqual(zoneRows(zs, 'land', null).map((z) => z.id), ['ever-grande', 'route-101']);
 	assert.equal(zoneRows(zs, 'near', 'oldale').length, 3);
 	assert.deepEqual(zoneRows([...zs, { ...zone('sootopolis', 0, 0), weight: 5 }], 'all', null)[0].id, 'sootopolis'); // heaviest first
+});
+
+test('verdict', () => {
+	assert.deepEqual(verdict({ magma: 0, aqua: 0, holder: null }), { side: null, short: 'No points yet', rest: 'the first catch claims it', count: false });
+	assert.deepEqual(verdict({ magma: 2, aqua: 5.2, holder: 'magma' }), { side: 'aqua', short: 'Aqua takes it', rest: 'ahead by 3.2', count: true });
+	assert.deepEqual(verdict({ magma: 20, aqua: 8, holder: 'magma' }), { side: 'magma', short: 'Magma keeps it', rest: 'ahead by 12', count: true });
+	assert.equal(verdict({ magma: 0.01, aqua: 0, holder: null }).short, 'Magma claims it');
+	assert.equal(verdict({ magma: 0.01, aqua: 0, holder: null }).rest, 'ahead by 0.1'); // never "0.0"
+	assert.deepEqual(verdict({ magma: 3, aqua: 3, holder: 'aqua' }), { side: 'aqua', short: 'Tied', rest: 'Aqua keeps it unless someone scores', count: false });
+	assert.equal(verdict({ magma: 3, aqua: 3, holder: null }).rest, 'the next point claims it');
 });

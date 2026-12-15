@@ -134,6 +134,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/dex", h.dex.List)                          // every species, the firsts, the top first catchers
 	signedIn("GET /api/v1/dex/{n}", h.dex.Card)                      // one species by National Dex number
 	signedIn("GET /api/v1/dex/sprite/{file}", h.dex.Sprite)          // {file}: 359.png
+	signedIn("GET /api/v1/dex/shadow/{file}", h.dex.Shadow)          // the sprite, or its silhouette while unseen
 	signedIn("GET /api/v1/report/sprite/{file}", h.dex.PublicSprite) // seasonal prize, pack & cover legendaries
 	signedIn("GET /api/v1/badge/{file}", h.dex.Badge)                // {file}: 1.png .. 8.png
 

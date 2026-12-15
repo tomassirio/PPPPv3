@@ -317,6 +317,30 @@ func TestCartridgeROMs(t *testing.T) {
 	if _, err := w.s.Sprite(ctx, 150); !errors.Is(err, dex.ErrUnseen) { // Mewtwo: nobody has seen it
 		t.Fatalf("an unseen species' sprite: %v", err)
 	}
+	// Shadow: the seen sprite as it is, an unseen one as a one-colour silhouette.
+	if sb, err := w.s.Shadow(ctx, 359); err != nil || !bytes.Equal(sb, b) {
+		t.Fatalf("seen Absol's shadow should be its sprite: %v", err)
+	}
+	sh, err := w.s.Shadow(ctx, 150)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(sh))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shades, visible := map[uint32]bool{}, 0
+	for y := range img.Bounds().Dy() {
+		for x := range img.Bounds().Dx() {
+			if r, g, bl, al := img.At(x, y).RGBA(); al != 0 {
+				visible++
+				shades[r<<16^g<<8^bl] = true
+			}
+		}
+	}
+	if visible == 0 || len(shades) != 1 {
+		t.Fatalf("Mewtwo's silhouette: %d visible pixels in %d colours", visible, len(shades))
+	}
 	for n := 1; n <= 8; n++ { // the gym badges, 16x16 each
 		b, err := w.s.Badge(ctx, n)
 		if err != nil {

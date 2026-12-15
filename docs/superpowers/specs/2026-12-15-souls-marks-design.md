@@ -75,8 +75,9 @@ then what fills it, with sprites.
   every part is a button back to its step. On the review the message grows and the three rows are
   Leave the message / Add (or Remove) the second part / Read by Everyone · My team (left/right or
   Select). Start leaves from any step once complete.
-- **Pictures:** Pokémon tiles show the Dex sprite (`dexSprite`; a species nobody has seen yet is
-  refused by the brain, so the tile shows a dim ball outline instead: no spoilers), items their bag
+- **Pictures:** Pokémon tiles show the Dex sprite, or its silhouette while nobody has seen the species
+  (`GET /api/v1/dex/shadow/{n}.png`, `dex.Shadow`: every visible pixel one dark slate; no spoiler, no
+  gap in the grid), items their bag
   icon at 2x, moves a type chip, Things plain text (no art exists for them).
 - **New brain data:** `GET /api/v1/notes/item/{name}.png`, the item word's bag icon from Emerald's
   gItemIconTable (pret pokeemerald.sym 0x08614410: per item an LZ77 4bpp 24x24 icon and an LZ77

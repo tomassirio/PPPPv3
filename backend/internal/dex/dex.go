@@ -9,6 +9,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
 	"image/png"
 	"log/slog"
 	"sync"
@@ -208,6 +211,43 @@ func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
 		return nil, ErrUnseen
 	}
 	return s.drawSprite(ctx, dex)
+}
+
+// Shadow is Sprite for a species some Pib has seen, else its silhouette: every visible pixel one
+// dark colour, so a grid of every species (the note composer) is whole without spoiling one.
+func (s *Service) Shadow(ctx context.Context, dex uint16) ([]byte, error) {
+	b, err := s.Sprite(ctx, dex)
+	if !errors.Is(err, ErrUnseen) {
+		return b, err
+	}
+	if b, err = s.drawSprite(ctx, dex); err != nil {
+		return nil, err
+	}
+	return silhouette(b)
+}
+
+// silhouette is a PNG with its visible pixels painted one dark slate, the transparent ones kept.
+func silhouette(b []byte) ([]byte, error) {
+	src, err := png.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil, fmt.Errorf("dex: silhouette: %w", err)
+	}
+	r := src.Bounds()
+	dst := image.NewNRGBA(r)
+	draw.Draw(dst, r, src, r.Min, draw.Src)
+	shade := color.NRGBA{R: 0x2a, G: 0x2e, B: 0x3a, A: 0xff}
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			if dst.NRGBAAt(x, y).A != 0 {
+				dst.SetNRGBA(x, y, shade)
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, dst); err != nil {
+		return nil, fmt.Errorf("dex: silhouette: %w", err)
+	}
+	return buf.Bytes(), nil
 }
 
 // PublicSprite serves front sprites for broadcast prize, pack, and cover legendary species even

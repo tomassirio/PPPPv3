@@ -6,7 +6,7 @@
 	// through the Pib's own key map) and from the page (gamepad, through button); the game gets none
 	// while it is open. Typing reaches only the search field, and only once the Pib goes there.
 	import { onMount, tick } from 'svelte';
-	import { dexSprite, leaveNote, noteItemIcon, noteWords, type NoteWords } from '#lib/api.ts';
+	import { dexShadow, leaveNote, noteItemIcon, noteWords, type NoteWords } from '#lib/api.ts';
 	import { keyboard, type Button } from '#lib/input.ts';
 	import { typeColor } from '#lib/advice.ts';
 	import { act, CATS, complete, draft, go, isWord, options, pick, REVIEW, sentence, start, steps, type Action, type Composer, type Step } from '#lib/notes.ts';
@@ -136,7 +136,7 @@
 	const blank = (s: string) => s.replace('____', '___');
 	const dexOf = (name: string) => (words?.words['Pokémon'] ?? []).indexOf(name) + 1;
 	const typeOf = (name: string) => words?.moveTypes?.[(words.words['Moves'] ?? []).indexOf(name)] ?? '';
-	// Pictures the brain refused (a species nobody has seen, items off Emerald): a dim ball instead.
+	// Pictures the brain refused (items off Emerald; an unseen species comes as its silhouette): a dim ball instead.
 	let missing = $state<Record<string, true>>({});
 	const KIND = { Pokémon: 'mon', Items: 'item', Moves: 'move', Things: 'thing' } as const;
 	const kind = $derived(isWord(c.step) ? KIND[c.tab] : c.step === 'conj' ? 'conj' : 'phrase');
@@ -223,7 +223,7 @@
 				{#each list as o, i (o + i)}
 					<button role="option" aria-selected={i === c.cursor} class:cursor={i === c.cursor} onclick={() => set(pick({ ...c, cursor: i }, words!, i))}>
 						{#if kind === 'mon' || kind === 'item'}
-							{@const src = kind === 'mon' ? dexSprite(dexOf(o)) : noteItemIcon(o)}
+							{@const src = kind === 'mon' ? dexShadow(dexOf(o)) : noteItemIcon(o)}
 							<span class="art" class:none={missing[src]}>
 								{#if !missing[src]}<img {src} alt="" width={kind === 'mon' ? 64 : 48} height={kind === 'mon' ? 64 : 48} loading="lazy" onerror={() => (missing[src] = true)} />{/if}
 							</span>
@@ -611,7 +611,7 @@
 	.art img {
 		image-rendering: pixelated;
 	}
-	/* No picture (a species nobody has seen yet, or a Ruby/Sapphire cartridge's items): a dim ball. */
+	/* No picture (a Ruby/Sapphire cartridge's items): a dim ball. */
 	.art.none::after {
 		content: '';
 		width: 22px;

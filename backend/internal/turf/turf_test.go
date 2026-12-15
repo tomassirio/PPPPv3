@@ -925,3 +925,51 @@ func TestRules(t *testing.T) {
 		t.Fatalf("aqua example %+v", e)
 	}
 }
+
+// TestTeamRoster: a side's roster is the Pibs whose active run fights for it, from the moment they
+// pick it (before any report), on their side now, and not after their run ends.
+func TestTeamRoster(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pm, _ := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	roster := func(side runs.Side) []int64 {
+		t.Helper()
+		tm, err := s.Team(ctx, side)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []int64
+		for _, m := range tm.Roster {
+			ids = append(ids, m.Pib)
+		}
+		return ids
+	}
+	// No report yet: each side has its one Pib.
+	if got := roster(runs.Magma); !slices.Equal(got, []int64{pm}) {
+		t.Fatalf("magma roster = %v", got)
+	}
+	if got := roster(runs.Aqua); !slices.Equal(got, []int64{pa}) {
+		t.Fatalf("aqua roster = %v", got)
+	}
+	// Tuvi reported as Aqua, then switched to Magma: Magma's at once, not at the next report.
+	if _, err := s.Earn(ctx, ra, gen3.Snapshot{}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE runs SET side = 'magma' WHERE id = $1", ra); err != nil {
+		t.Fatal(err)
+	}
+	if got := roster(runs.Aqua); len(got) != 0 {
+		t.Fatalf("aqua after the switch = %v", got)
+	}
+	if got := roster(runs.Magma); len(got) != 2 {
+		t.Fatalf("magma after the switch = %v", got)
+	}
+	// A run that ended plays for nobody.
+	if _, err := db.Exec(ctx, "UPDATE runs SET active = false WHERE id = $1", ra); err != nil {
+		t.Fatal(err)
+	}
+	if got := roster(runs.Magma); !slices.Equal(got, []int64{pm}) {
+		t.Fatalf("magma after the run ended = %v", got)
+	}
+}

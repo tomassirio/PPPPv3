@@ -104,9 +104,8 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, r runs.Ru
 		slog.Warn("report dropped as a torn read", "run", runID, "events", len(events))
 		return nil, nil
 	}
-	// ponytail: a Pib's side, run and strength here move only at their next accepted report, so a
-	// switch shows up in team strength up to 30 s late (longer if they stop playing); write it from
-	// runs.Switch if that lag matters.
+	// A Pib's badges and top level here move at their accepted reports; rosters and strength read
+	// runs (members), so a pick or a switch counts at once.
 	if _, err := tx.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (pib_id) DO UPDATE SET run_id = EXCLUDED.run_id, side = EXCLUDED.side, game = EXCLUDED.game,
 			badges = EXCLUDED.badges, top_level = EXCLUDED.top_level, updated_at = EXCLUDED.updated_at

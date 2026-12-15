@@ -33,6 +33,7 @@
 	import { onTile } from '#lib/ground.ts';
 	import { HoldA } from '#lib/hold.ts';
 	import NoteGlows from '#lib/NoteGlows.svelte';
+	import Borders from '#lib/Borders.svelte';
 	import Prints from '#lib/Prints.svelte';
 	import StainMarks from '#lib/StainMarks.svelte';
 	import StainEntry from '#lib/StainEntry.svelte';
@@ -665,10 +666,11 @@
 		</header>
 
 		<div class="monitor-card">
-			<!-- Stacking inside .screen bottom up: canvas, the ground (prints, stains, note glows), ghosts, chat bubbles,
+			<!-- Stacking inside .screen bottom up: canvas, the ground (turf borders, prints, stains, note glows), ghosts, chat bubbles,
 			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
 			<div class="screen" class:dying bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
+				<Borders />
 				<Prints />
 				<StainMarks />
 				<NoteGlows />

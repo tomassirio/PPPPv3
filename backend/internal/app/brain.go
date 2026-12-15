@@ -111,11 +111,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	consoles := fleet.New()
 	prometheus.MustRegister(consoles.Collectors()...)
 	prometheus.MustRegister(events.Collector(db, rdb))
-	turfSvc.OnLooks = consoles.SetLooks // zone looks: the tint in the games (and turf weather, if on)
 	turfSvc.Weather = cfg.TurfWeather
-	if err := turfSvc.Looks(ctx); err != nil {
-		return fmt.Errorf("turf: %w", err)
-	}
 	feedSvc := feed.New(db)
 	dexSvc := dex.New(db, runsSvc, pibsSvc, cartsSvc)
 	dexSvc.Tiers = func(ctx context.Context) (t [387]dex.Tier) {
@@ -131,6 +127,15 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	groundSvc := ground.New(hub.Send, cartsSvc)
 	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
 	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
+	bordersSvc := ground.NewBorders(groundSvc, hub.Send, cartsSvc)
+	groundSvc.OnEnter(bordersSvc.Enter)               // and, on a held zone's town or route, its walkable outline
+	turfSvc.OnLooks = func(looks map[string]string) { // zone looks: the tint in the games (and turf weather, if on), the borders on /play
+		consoles.SetLooks(looks)
+		bordersSvc.SetLooks(looks)
+	}
+	if err := turfSvc.Looks(ctx); err != nil {
+		return fmt.Errorf("turf: %w", err)
+	}
 	marksSvc, err := ground.NewMarks(groundSvc, rdb, cfg.DataDir, ground.Limits{StainsFor: cfg.StainsFor, StainsPerPib: cfg.StainsPerPib,
 		FootprintsFor: cfg.FootprintsFor, StepsFor: cfg.StepsFor, StepsPerMap: cfg.StepsPerMap, DarkFor: cfg.DarkFor, DarkEvery: cfg.DarkEvery})
 	if err != nil {

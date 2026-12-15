@@ -76,7 +76,7 @@
 <svelte:head><title>Pibs' Pokédex · PPPPv3</title></svelte:head>
 
 {#snippet who(w: DexWho)}
-	<a class="who" href="/trainer/{w.pib}" data-side={w.side}>{sideWord[w.side]} <span style:color={inkOf(w)}>{w.name}</span></a>
+	<a class="who" href="/trainer/{w.pib}" data-side={w.side}><span style:color={inkOf(w)}>{w.name}</span> <span class="team">{sideWord[w.side]}</span></a>
 	<small class="muted">{when(w.at, now)}</small>
 {/snippet}
 
@@ -222,7 +222,7 @@
 				<h2>Most first catches</h2>
 				<ol>
 					{#each data?.leaders ?? [] as l (l.pib)}
-						<li data-side={l.side}><a href="/trainer/{l.pib}">{sideWord[l.side]} <span style:color={inkOf(l)}>{l.name}</span></a><b class="num">{l.firsts}</b></li>
+						<li data-side={l.side}><a href="/trainer/{l.pib}"><span style:color={inkOf(l)}>{l.name}</span> <span class="team">{sideWord[l.side]}</span></a><b class="num">{l.firsts}</b></li>
 					{:else}
 						<li class="muted">No first catches yet.</li>
 					{/each}
@@ -691,6 +691,11 @@
 		color: var(--accent-tint);
 		font-weight: 700;
 		text-decoration: none;
+	}
+	.team {
+		font-size: 0.8em;
+		font-weight: 600;
+		opacity: 0.75;
 	}
 	.sheet {
 		display: none;

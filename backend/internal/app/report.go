@@ -36,7 +36,7 @@ func night(t *turf.Service) func(context.Context, int64, runs.Side) (report.Nigh
 			return out
 		}
 		r := report.Night{Tick: n.Tick, Prev: n.Prev, Points: n.Points, Tipped: n.Tipped,
-			War:      report.War{Score: n.Held, Flips: []report.Flip{}, WeekLeader: n.WeekLeader},
+			War:      report.War{Score: n.Held, Flips: []report.Flip{}, WeekLeader: n.WeekLeader, Share: n.Share, PrevShare: n.PrevShare},
 			MVP:      map[runs.Side]*report.Who{},
 			Forecast: report.Forecast{Tint: n.Tint, AtRisk: zones(n.AtRisk), NeedYou: zones(n.NeedYou)}}
 		for _, j := range n.Jackpots {

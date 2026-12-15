@@ -3,6 +3,7 @@
 // tick always reads the same and each day differs. A segment with no data says nothing. The host
 // whose side held fewer zones after the tick is salty. The first report after a season closed (4d)
 // opens with its finale, where the season's loser is the salty one.
+import { mapShare } from './turf.ts';
 import type { Grant, Prize, Report, Reward, Side } from './api.ts';
 
 export type Host = 'cinder' | 'reef';
@@ -352,4 +353,19 @@ export function formatLine(text: string): Token[] {
 	}
 	if (pos < text.length) out.push({ kind: 'plain', text: text.slice(pos) });
 	return out;
+}
+
+/** The turf war step's gauge: the map share (whole percents) after the tick before (from) and after
+ * this one (to), the zones each side holds, and the sides whose share grew (they splash). null when
+ * the brain sent no shares (an older brain, the admin's scenarios without them). */
+export function gauge(r: Pick<Report, 'war'>): { from: Record<Side, number>; to: Record<Side, number>; zones: Record<Side, number>; grew: Side[] } | null {
+	const { share, prevShare, score } = r.war;
+	if (!share) return null;
+	const pct = (s: Record<Side, number>) => {
+		const m = mapShare(s);
+		return { magma: m.magma, aqua: m.aqua };
+	};
+	const to = pct(share);
+	const from = prevShare ? pct(prevShare) : { magma: 0, aqua: 0 };
+	return { from, to, zones: score, grew: (['magma', 'aqua'] as const).filter((s) => to[s] > from[s]) };
 }

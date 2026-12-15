@@ -6,6 +6,31 @@ export type Mode = 'rookie' | 'experienced' | 'nuzlocke';
 /** Battle advice (a Rookie's, /ws/live): mult 0 to 4, -1 for a move without power. */
 export type Hit = { move: string; foe: string; type: string; mult: number; label: string; best?: boolean };
 export type Foe = { name: string; types: string[] };
+/** The foe card (backend guide.FoeCard): the Pokémon a Pib is fighting, wild or a trainer's. */
+export type FoeMove = { name: string; type: string; power: number; accuracy: number; pp: number; maxPp: number };
+export type FoeMon = {
+	dex: number;
+	name: string;
+	gender?: string;
+	level: number;
+	tier?: Tier;
+	types: string[];
+	shiny?: boolean;
+	item?: string;
+	hp: number;
+	maxHp: number;
+	status?: string;
+	/** HP, Attack, Defense, Speed, Sp. Atk, Sp. Def; ivs in the same order. */
+	stats: number[];
+	ivs: number[];
+	ivTotal: number;
+	stars: number;
+	nature: { name: string; up?: string; down?: string };
+	ability: string;
+	hiddenPower: { type: string; power: number };
+	moves: FoeMove[];
+};
+export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; foes?: FoeMon[] };
 export type Advice = { t: 'battle'; on: boolean; foes?: Foe[]; mons?: { name: string; moves: Hit[] }[]; double?: boolean; catch?: string };
 export type Pib = {
 	id: number;
@@ -415,6 +440,9 @@ export type Report = {
 		flips: { zone: string; name: string; from: Side | ''; to: Side | '' }[];
 		closest: ReportZone | null;
 		weekLeader: Side | '';
+		/** Each side's map share (0–1, by zone weight) after the tick and after the one before: the gauge. */
+		share?: Record<Side, number>;
+		prevShare?: Record<Side, number>;
 	};
 	/** null: you earned nothing at the tick. rankDelta: places up since your last claim; title: new since then. */
 	you: { points: number; tipped: string[]; rank: number; rankDelta: number; title: string } | null;

@@ -27,6 +27,7 @@ const chip: Record<Kind, string> = {
 	dex: 'Server first',
 	gift: 'Gift',
 	champion: 'Champion',
+	tier: 'Tier up',
 	record: 'Record'
 };
 const mood: Record<Kind, Mood> = {
@@ -43,6 +44,7 @@ const mood: Record<Kind, Mood> = {
 	dex: 'hyped',
 	gift: 'hyped',
 	champion: 'hyped',
+	tier: 'hyped',
 	record: 'hyped'
 };
 // One tag per kind per host, after the news.
@@ -61,6 +63,7 @@ const tag: Record<Host, Record<Kind, string>> = {
 		dex: 'Nobody got there first but you!',
 		gift: 'Special delivery!',
 		champion: 'Champion! Hoenn bows!',
+		tier: 'New stone, new shine!',
 		record: 'Nobody touches that!'
 	},
 	reef: {
@@ -77,6 +80,7 @@ const tag: Record<Host, Record<Kind, string>> = {
 		dex: 'First wave, all yours.',
 		gift: 'Fresh catch for you.',
 		champion: 'Champion. Totally tubular.',
+		tier: 'Leveled up. Gnarly.',
 		record: 'Top of the wave.'
 	}
 };

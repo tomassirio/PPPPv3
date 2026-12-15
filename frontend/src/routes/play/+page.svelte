@@ -1842,6 +1842,7 @@
 		align-items: flex-end;
 		gap: 2px;
 		flex-shrink: 0;
+		min-width: 6.5rem; /* fixed so every row's tier gem lines up */
 	}
 	.s-pts {
 		font-size: 0.86rem;

@@ -323,6 +323,7 @@
 		flex-direction: column;
 		align-items: flex-end;
 		white-space: nowrap;
+		min-width: 6.5rem; /* fixed so every row's tier gem lines up */
 	}
 	.score > b {
 		font-size: 1.15rem;

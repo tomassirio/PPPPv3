@@ -56,7 +56,7 @@ type panel struct {
 
 // nuzlockeHook is the recorder's hook for the game clear and the Nuzlocke rules. On every report:
 // a run that just entered the Hall of Fame is cleared once (its mode kept for the rates; a Rookie
-// becomes Experienced: ev:game's cleared, a Never Taxi run's rules stop), and a Never Taxi run not cleared gets the
+// becomes Experienced: ev:game's cleared, a USOABDNTT run's rules stop), and a USOABDNTT run not cleared gets the
 // rules (nuzlocke.Step): toasts on the game screen, the panel on /play when it changed, the game's
 // writes delivered (deliver; tests call it to wait for one), and on game over the run ends. Only
 // the recorder goroutine calls it, with the report's ev:game id ("": not appended).
@@ -266,7 +266,7 @@ func catchBlock(send func(pib int64, used []uint8, allow uint32) error, rec func
 	}
 }
 
-// champion is the game clear's word to the Pib: a Rookie becomes Experienced; a Never Taxi run's
+// champion is the game clear's word to the Pib: a Rookie becomes Experienced; a USOABDNTT run's
 // rules end; an Experienced Pib is told their turf weighs more.
 func champion(ctx context.Context, x rules, r runs.Run, p pibs.Pib) {
 	text := "You beat the Champion! Your turf counts ×1.2 from now on."
@@ -283,7 +283,7 @@ func champion(ctx context.Context, x rules, r runs.Run, p pibs.Pib) {
 	}
 }
 
-// ruled says whether run is still under the Nuzlocke rules: active, not cleared, its Pib Never Taxi.
+// ruled says whether run is still under the Nuzlocke rules: active, not cleared, its Pib USOABDNTT.
 func ruled(x rules, pib, run int64) bool {
 	ctx := context.Background()
 	r, err := x.run(ctx, run)
@@ -294,7 +294,7 @@ func ruled(x rules, pib, run int64) bool {
 	return err == nil && p.Mode == "nuzlocke"
 }
 
-// gameOver ends a Never Taxi run with no living Pokémon: the run ends (its Points and turf stay), the
+// gameOver ends a USOABDNTT run with no living Pokémon: the run ends (its Points and turf stay), the
 // mode is cleared so any can be picked (both ev:game's game_over), the Pib's tabs go to the Game over
 // screen, the console goes.
 func gameOver(ctx context.Context, x rules, r runs.Run) {

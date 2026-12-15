@@ -164,7 +164,7 @@ func TestReplayAttach(t *testing.T) {
 	}
 }
 
-// A Never Taxi wipe rides with its stain: the fallen and whether it ended the run. A plain one has none.
+// A USOABDNTT wipe rides with its stain: the fallen and whether it ended the run. A plain one has none.
 func TestStainWipe(t *testing.T) {
 	s, b := marked(t)
 	ctx := context.Background()

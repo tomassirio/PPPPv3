@@ -334,7 +334,7 @@ func (s *Service) MentorBonus(ctx context.Context, pib int64) (int, error) {
 }
 
 // scaled is a Points award's base at a mode's rate (pibs.Rate), at least 1.
-// ponytail: 1-point awards round to 1 for Rookies and 2 for Never Taxi; fine while most are 5 and up.
+// ponytail: 1-point awards round to 1 for Rookies and 2 for USOABDNTT; fine while most are 5 and up.
 func scaled(base int, rate float64) int {
 	return max(1, int(math.Round(float64(base)*rate)))
 }

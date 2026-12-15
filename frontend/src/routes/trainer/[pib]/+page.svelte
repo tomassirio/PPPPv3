@@ -21,7 +21,7 @@
 	let more = $state(false);
 	let loading = $state(false);
 	let tab = $state<'party' | 'badges' | 'graves'>('party');
-	let graves = $state<brain.Grave[]>([]); // a Never Taxi run's fainted Pokémon
+	let graves = $state<brain.Grave[]>([]); // a USOABDNTT run's fainted Pokémon
 	let achs = $state<brain.Achievement[]>([]);
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});

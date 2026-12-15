@@ -1,4 +1,4 @@
--- Nuzlocke rules (Never Taxi) and game clear. A run ends (ended_at, end_reason) when a Never Taxi
+-- Nuzlocke rules (USOABDNTT) and game clear. A run ends (ended_at, end_reason) when a USOABDNTT
 -- Pib has no living Pokémon left; the Pib starts a new run on the same side. cleared_at: the run
 -- entered the Hall of Fame, once; cleared_mode: the Pib's mode then (it sets the rates afterwards).
 ALTER TABLE runs

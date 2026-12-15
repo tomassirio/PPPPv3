@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { dexSprite, type Grave } from './api.ts';
 
-	// A Never Taxi run's fainted Pokémon, latest first: nickname, species, level, where and when.
+	// A USOABDNTT run's fainted Pokémon, latest first: nickname, species, level, where and when.
 	let { graves, empty = 'Nobody has fainted yet.' }: { graves: Grave[]; empty?: string } = $props();
 	const when = (at: string) => new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>

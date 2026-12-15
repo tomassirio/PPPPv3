@@ -68,7 +68,7 @@
 		if (choices.length && !choices.some((z) => z.id === zoneId)) zoneId = choices[0].id;
 	});
 	const zone = $derived(byId.get(zoneId));
-	const modeName = (m: Mode) => modes.find((o) => o.id === m)?.name ?? m;
+	const modeName = (m: Mode) => modes.find((o) => o.id === m)?.short ?? m;
 	const paid = $derived(r ? earn(r, { action, sea: zone?.sea ?? false, side, mode, cleared, level }, zone?.name, modeName(mode)) : null);
 	let explain = $state(-1); // the chip whose meaning shows under the sum
 	const sumKey = $derived(`${action}|${side}|${zone?.sea}|${mode}|${cleared}`);
@@ -175,7 +175,7 @@
 				<label class="field">
 					<span class="label">Mode</span>
 					<select bind:value={mode}>
-						{#each modes as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
+						{#each modes as m (m.id)}<option value={m.id}>{m.short}</option>{/each}
 					</select>
 				</label>
 				<label class="check"><input type="checkbox" bind:checked={cleared} /> Beat the Champion</label>

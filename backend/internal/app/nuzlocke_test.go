@@ -203,7 +203,7 @@ func TestNuzlockeNotReal(t *testing.T) {
 	}
 	f.mu.Unlock()
 
-	// Zig dies for real; the Pib leaves Never Taxi before the write lands: no write, memory gone.
+	// Zig dies for real; the Pib leaves USOABDNTT before the write lands: no write, memory gone.
 	s.Party[0].HP, s.Party[1].HP = 20, 0
 	f.notNow = 100
 	hook(ctx, f.run.ID, s, "")

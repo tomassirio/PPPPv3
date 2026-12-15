@@ -17,7 +17,7 @@ export const whatsNew: News[] = [
 	{
 		date: '2026-12-13',
 		lines: [
-			'Never Taxi plays by Nuzlocke rules, enforced by the game.',
+			'USOABDNTT plays by Nuzlocke rules, enforced by the game.',
 			'Mentors can send gifts to their Rookies.',
 			'Confirmations in the app instead of the browser’s, and fast mode stays on when you come back.'
 		]
@@ -25,7 +25,7 @@ export const whatsNew: News[] = [
 	{
 		date: '2026-12-12',
 		lines: [
-			'Play modes: Rookie, Experienced and Never Taxi.',
+			'Play modes: Rookie, Experienced and USOABDNTT.',
 			'For Rookies: What now?, battle advice and Help me.',
 			'Every name in its own shade of red or blue.'
 		]

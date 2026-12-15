@@ -72,7 +72,7 @@
 		const to = gated ? null : belongs(page.url.pathname, me);
 		if (to) goto(to, { replaceState: true });
 	});
-	// A Never Taxi game over (the brain cleared the mode): every tab goes to the Game over screen, /play
+	// A USOABDNTT game over (the brain cleared the mode): every tab goes to the Game over screen, /play
 	// after its Game over sequence (it sets me.ended itself).
 	$effect(() => {
 		if (!live.gameOver || page.url.pathname === '/play') return;
@@ -153,7 +153,7 @@
 		if (!run || tour.phase !== 'season') return;
 		facts = { side: run.side, mode: me.mode ?? '', now: Date.now(), turf: ok(t), team: ok(team), rules: ok(rules), whatNow: live.whatNow?.text ?? null, skipped: tour.skipped && !tour.again };
 	}
-	const modeShort = { rookie: 'Rookie', experienced: 'Experienced', nuzlocke: 'Never Taxi' };
+	const modeShort = { rookie: 'Rookie', experienced: 'Experienced', nuzlocke: 'USOABDNTT' };
 	// The welcome panel's chip: the season, the Pib's game and mode (one chip, so phones keep a short header).
 	const sceneChips = $derived(
 		run ? [[turf?.season ? `S${turf.season.n}` : '', gameName[run.game], me.mode ? modeShort[me.mode] : ''].filter(Boolean).join(' · ')] : []
@@ -171,7 +171,7 @@
 	$effect(() => {
 		if (pib) brain.vetWho().then((w) => (vet = w.v1 || w.v2), () => {});
 	});
-	// Nuzlocke: Never Taxi Pibs only, after the Hall of Fame too (history); a game over clears the mode.
+	// Nuzlocke: USOABDNTT Pibs only, after the Hall of Fame too (history); a game over clears the mode.
 	const mainNav = $derived([
 		{ href: '/play', label: 'Play', d: icons.play },
 		...(me.mode === 'nuzlocke' ? [{ href: '/nuzlocke', label: 'Nuzlocke', d: icons.nuzlocke }] : []),

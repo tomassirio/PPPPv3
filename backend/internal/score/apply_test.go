@@ -14,7 +14,7 @@ import (
 // Apply (ev:game) takes time from the report, never the clock: the Score, its Points, the
 // achievement it unlocks and the record it sets are all at the report's time; and the run paid is
 // the report's, even once it is no longer the Pib's current one; the Pib's mode is the report's (a
-// Never Taxi rate here, whatever the table says now).
+// USOABDNTT rate here, whatever the table says now).
 func TestApplyAtTheReportsTime(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)

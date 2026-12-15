@@ -110,7 +110,7 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err = tx.Exec(ctx, "UPDATE pibs SET alerts_off = $2 WHERE id = $1", e.Pib, append([]string{}, d.Off...))
 	case "cleared": // ev:game: a Rookie who beats the Champion becomes Experienced
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = 'experienced' WHERE id = $1 AND mode = 'rookie'", e.Pib)
-	case "game_over": // ev:game: a Never Taxi game over clears the mode, none chosen
+	case "game_over": // ev:game: a USOABDNTT game over clears the mode, none chosen
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = NULL WHERE id = $1", e.Pib)
 	case "muted": // ev:admin: until nil unmutes
 		_, err = tx.Exec(ctx, "UPDATE pibs SET muted_until = $2 WHERE id = $1", e.Pib, d.Until)

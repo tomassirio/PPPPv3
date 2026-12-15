@@ -49,7 +49,7 @@ test("the story's villain: your side in Ruby (Magma) and Sapphire (Aqua), both i
 	assert.equal(cartridge.emerald.villain, 'both');
 });
 
-test('Never Taxi tells the real rules and its rate', () => {
+test('USOABDNTT tells the real rules and its rate', () => {
 	const t = welcomeLines('aqua', 'sapphire', 'nuzlocke', '', 7).map((l) => l.text).join(' ');
 	assert.match(t, /first wild Pokémon in each area/);
 	assert.match(t, /nickname/);
@@ -57,7 +57,7 @@ test('Never Taxi tells the real rules and its rate', () => {
 	assert.match(t, /No Pokémon left anywhere and the run is over/);
 	assert.match(t, /×1\.6/);
 	const s = seasonLines(facts({ mode: 'nuzlocke' })).map((l) => l.text).join(' ');
-	assert.match(s, /Never Taxi turf counts ×1\.6/);
+	assert.match(s, /USOABDNTT turf counts ×1\.6/);
 	assert.match(s, /What now\? in your menu/);
 	assert.match(seasonLines(facts({ mode: 'rookie' })).map((l) => l.text).join(' '), /turf counts ×0\.75 while you learn\. Stuck\? Help me/);
 });
@@ -129,13 +129,13 @@ test('nothing from the brain still says something sensible', () => {
 });
 
 test('welcome lines chip the cartridges, modes and numbers on top of the report formatting, losing no text', () => {
-	const text = 'Your Ruby has Groudon on the box. Never Taxi turf counts ×1.6, every catch +1 for Aqua 3%.';
+	const text = 'Your Ruby has Groudon on the box. USOABDNTT turf counts ×1.6, every catch +1 for Aqua 3%.';
 	const t = formatWelcome(text);
 	assert.equal(t.map((x) => x.text).join(''), text);
 	const kind = (w: string) => t.find((x) => x.text === w)?.kind;
 	assert.equal(kind('Ruby'), 'magma');
 	assert.equal(kind('Groudon'), 'magma');
-	assert.equal(kind('Never Taxi'), 'gold');
+	assert.equal(kind('USOABDNTT'), 'gold');
 	assert.equal(kind('×1.6'), 'num');
 	assert.equal(kind('+1'), 'num');
 	assert.equal(kind('Aqua 3%'), 'aqua');

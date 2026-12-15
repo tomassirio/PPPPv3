@@ -351,11 +351,11 @@ func TestModeRate(t *testing.T) {
 	for _, n := range []string{"b", "a", "c"} { // b first: its first_badge is the server's
 		w.record(t, n, snap, ev("badge", map[string]any{"badge": 1.0}))
 	}
-	// Badge 50 (+100 first): Rookie 50, Never Taxi 80 + 160, none 50.
+	// Badge 50 (+100 first): Rookie 50, USOABDNTT 80 + 160, none 50.
 	if a, b, c := w.points(t, "a"), w.points(t, "b"), w.points(t, "c"); a != 50 || b != 240 || c != 50 {
 		t.Errorf("badge points a %d b %d c %d, want 50 240 50", a, b, c)
 	}
-	// 24 repeat catches, 20 paid: 1 point each is 1 for a Rookie, 2 for Never Taxi.
+	// 24 repeat catches, 20 paid: 1 point each is 1 for a Rookie, 2 for USOABDNTT.
 	for _, n := range []string{"a", "b", "c"} {
 		for i := 1; i <= 3; i++ {
 			w.record(t, n, gen3.Snapshot{Badges: 1, Captures: uint32(8 * i)}, ev("catch_any", map[string]any{"n": 8.0}))
@@ -383,13 +383,13 @@ func TestModeRate(t *testing.T) {
 	if totals[0] != totals[1] || totals[1] != totals[2] || totals[0] == 0 {
 		t.Errorf("trainer scores %v, want all equal and > 0", totals)
 	}
-	// After the game clear a Never Taxi Pib earns ×1: a repeat catch (cap spent) pays nothing, badge 2 is 50 + 100 (the server's first).
+	// After the game clear a USOABDNTT Pib earns ×1: a repeat catch (cap spent) pays nothing, badge 2 is 50 + 100 (the server's first).
 	if _, err := w.db.Exec(ctx, "UPDATE runs SET cleared_at = now(), cleared_mode = 'nuzlocke' WHERE id = $1", w.runs["b"].ID); err != nil {
 		t.Fatal(err)
 	}
 	w.record(t, "b", gen3.Snapshot{Badges: 3, Captures: 24}, ev("badge", map[string]any{"badge": 2.0}))
 	if got := w.points(t, "b"); got != 240+40+150 {
-		t.Errorf("cleared Never Taxi has %d points, want %d", got, 240+40+150)
+		t.Errorf("cleared USOABDNTT has %d points, want %d", got, 240+40+150)
 	}
 }
 

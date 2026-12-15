@@ -536,7 +536,7 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 			}
 		}
 	}
-	// nuzlocke: the rules on each report of a Never Taxi run not cleared (by the report's Who), from
+	// nuzlocke: the rules on each report of a USOABDNTT run not cleared (by the report's Who), from
 	// its own tables and memory; live, each result goes to the recorder's hook (nz.box).
 	var res *nuzlocke.Result
 	nr := reader("nuzlocke", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, w *score.Who) error {

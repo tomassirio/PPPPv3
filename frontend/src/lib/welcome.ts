@@ -67,7 +67,7 @@ function modeLines(mode: Mode | ''): [Mood, string, Mood, string] | null {
 	if (mode === 'nuzlocke')
 		return [
 			'shocked',
-			'Never Taxi. Brave. Only the first wild Pokémon in each area can be caught, every one gets a nickname, and one that faints is gone for good.',
+			'USOABDNTT. Brave. Only the first wild Pokémon in each area can be caught, every one gets a nickname, and one that faints is gone for good.',
 			'smug',
 			'No Pokémon left anywhere and the run is over. Your turf and Points count ×1.6 for the pain.'
 		];
@@ -182,7 +182,7 @@ export function seasonLines(f: SeasonFacts): Line[] {
 	if (f.mode === 'rookie')
 		say(lead, 'happy', `${rate && rate < 1 ? `As a Rookie your turf counts ×${rate} while you learn. ` : ''}Stuck? Help me, next to What now?, asks your side to point the way on your screen.`);
 	else if (f.mode === 'nuzlocke')
-		say(lead, 'shocked', `${rate ? `Never Taxi turf counts ×${rate}. ` : ''}Your Graveyard and every area's encounter are on the Nuzlocke page.`, 'smug');
+		say(lead, 'shocked', `${rate ? `USOABDNTT turf counts ×${rate}. ` : ''}Your Graveyard and every area's encounter are on the Nuzlocke page.`, 'smug');
 
 	const [a, b] = SIGNOFFS[0];
 	out.push({ host: lead, mood: 'hyped', text: `${a} ${b}`, both: true, duet: [a, b], panel: 'season' });
@@ -194,7 +194,7 @@ export const faceOf = (l: Line, h: Host): Mood => (l.both ? 'hyped' : h === l.ho
 
 // The welcome's chips on top of the report's: the cartridges and their legendaries in their colours,
 // modes and places in gold, rates and points as numbers.
-const WELCOME_RE = /(?<magma>\b(?:Ruby|Groudon)\b)|(?<aqua>\b(?:Sapphire|Kyogre)\b)|(?<gold>\b(?:Emerald|Rayquaza|Rookie|Experienced|Never Taxi|Battle Frontier|Battle Tower|Littleroot|PPPPv3)\b)|(?<num>×\d+(?:\.\d+)?|\+\d+\b|\b\d+ (?:days|stops|Pibs?)\b)/g;
+const WELCOME_RE = /(?<magma>\b(?:Ruby|Groudon)\b)|(?<aqua>\b(?:Sapphire|Kyogre)\b)|(?<gold>\b(?:Emerald|Rayquaza|Rookie|Experienced|USOABDNTT|Battle Frontier|Battle Tower|Littleroot|PPPPv3)\b)|(?<num>×\d+(?:\.\d+)?|\+\d+\b|\b\d+ (?:days|stops|Pibs?)\b)/g;
 
 /** A welcome line as chips: the report's formatting, then the welcome's names and numbers in its plain parts. */
 export function formatWelcome(text: string): Token[] {

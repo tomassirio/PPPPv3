@@ -1,4 +1,4 @@
-// node --test (npm test): Never Taxi's words and the rates after the game clear.
+// node --test (npm test): USOABDNTT's words and the rates after the game clear.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { areaLine, areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, playTime, ratesOf } from './nuzlocke.ts';

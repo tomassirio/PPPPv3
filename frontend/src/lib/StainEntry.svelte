@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A stain in the box (social spec, "The box"): who blacked out here and when, the six faces with
 	// their counts (yours lit; again takes it back; never on your own), Replay when it has one, Remove
-	// for its owner or an admin. A Never Taxi wipe (Nuzlocke spec, "Bloodstains") says so: deep red, a
+	// for its owner or an admin. A USOABDNTT wipe (Nuzlocke spec, "Bloodstains") says so: deep red, a
 	// skull, the fallen with their sprites.
 	import { dexSprite, react, unreact, removeStain, type Face, type StainView } from '#lib/api.ts';
 	import { ago } from '#lib/ground.ts';

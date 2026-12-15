@@ -1,8 +1,8 @@
-// Package nuzlocke enforces the Nuzlocke rules of Never Taxi runs: a fainted Pokémon is dead, only an
+// Package nuzlocke enforces the Nuzlocke rules of USOABDNTT runs: a fainted Pokémon is dead, only an
 // area's first wild encounter may be caught (dupe and shiny clauses), every Pokémon wears a
 // nickname, a wiped party refills from the PC, and no living Pokémon left is game over. The rules
 // (Step) are pure; the Service keeps each run's areas and dead in Postgres and its memory of the
-// run's reports in memory. app runs it on every report of a Never Taxi run not yet cleared, and
+// run's reports in memory. app runs it on every report of a USOABDNTT run not yet cleared, and
 // does what it says in the game through fleet.
 package nuzlocke
 
@@ -97,7 +97,7 @@ func (s *Service) Report(ctx context.Context, run int64, snap gen3.Snapshot, w W
 	return res, err
 }
 
-// Apply runs the rules on one report of a Never Taxi run (ev:game's nuzlocke reader) in tx at the
+// Apply runs the rules on one report of a USOABDNTT run (ev:game's nuzlocke reader) in tx at the
 // report's time at, and stores what they found (new areas, the dead and the released) and the
 // run's memory; invaded: an invasion or live PvP battle was on for the Pib (the report says). A
 // failed write reloads the stored rows at the next report and forgets this report's new Pokémon, so

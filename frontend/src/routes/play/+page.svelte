@@ -48,7 +48,7 @@
 	import InvasionIntro, { type Fighter } from '#lib/InvasionIntro.svelte';
 
 	let canvas: HTMLCanvasElement;
-	// A Never Taxi game over: the Game over sequence over the screen, then the layout sends the tab on.
+	// A USOABDNTT game over: the Game over sequence over the screen, then the layout sends the tab on.
 	let dying = $state(false);
 	$effect(() => {
 		if (!live.gameOver) return;
@@ -72,7 +72,7 @@
 
 	let today = $state<Today | null>(null);
 	let run = $state<brain.Run | null>(null);
-	// Never Taxi: the Here card's area line. The brain pushes it on change (live.nuzlocke); the start is read once.
+	// USOABDNTT: the Here card's area line. The brain pushes it on change (live.nuzlocke); the start is read once.
 	let nuzStart = $state<brain.AreaStatus | null>(null);
 	$effect(() => {
 		if (me.mode === 'nuzlocke') brain.nuzlocke().then((v) => (nuzStart = v?.run.active && !v.run.clearedAt ? v.status : null), () => {});

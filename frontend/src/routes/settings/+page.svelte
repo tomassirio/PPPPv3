@@ -204,7 +204,7 @@
 					{/each}
 					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.tag ?? ''}</p>
 					{#if championLine(run)}<p class="hint">{championLine(run)}</p>{/if}
-					<p class="muted hint">Modes only go down: Never Taxi to Experienced to Rookie, never back up.</p>
+					<p class="muted hint">Modes only go down: USOABDNTT to Experienced to Rookie, never back up.</p>
 					{#if pib.mode === 'rookie'}
 						<label class="check">
 							<input type="checkbox" checked={pib.advice} onchange={toggleAdvice} />

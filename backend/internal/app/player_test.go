@@ -62,7 +62,7 @@ func caughtUp(t *testing.T, db *pgxpool.Pool, rdb *redis.Client, rs []events.Rea
 // through the services as the brain wires them (each write appended to its topic, then applied by
 // the live readers): access asked and approved, a handle, a mode, the first day tour, a run, reports, a claim and its
 // gifts delivered, a mentor's pick, gift and drop, a veterans import, withdrawal and Pokédex
-// delivered, a game clear, a Never Taxi run's Nuzlocke deaths and game over and the next run, chat
+// delivered, a game clear, a USOABDNTT run's Nuzlocke deaths and game over and the next run, chat
 // lines and a delete, notes, a mute, v2's scores, v1's players, an invasion won. Every projection
 // table wiped (truncated) and every reader replayed: each table comes back the same, rows from before
 // go-live (genesis) included.
@@ -172,7 +172,7 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	if _, err := rs.Start(ctx, rae.ID, runs.Magma, carts.GameRuby); err != runs.ErrHasRun {
 		t.Fatalf("a second start: %v", err)
 	}
-	// Nia plays Never Taxi on Aqua.
+	// Nia plays USOABDNTT on Aqua.
 	nia, err := ps.Ensure(ctx, "nia@x.io", "Nia")
 	must(err)
 	_, err = ps.SetMode(ctx, nia.ID, "nuzlocke")
@@ -189,7 +189,7 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	g.who = func(ctx context.Context, r runs.Run) (score.Who, error) { return sc.WhoOf(ctx, r, false) }
 	rae1 := gen3.Snapshot{Name: "RAE", Badges: 1, Party: []gen3.Mon{{Dex: 252, Level: 7}}, Owned: dexSet(252), Seen: dexSet(252)}
 	must(g.report(ctx, t0, raeRun, rae1, []gen3.Event{{Kind: "seen", Data: map[string]any{"dex": 252}}}, true))
-	// Nia's Never Taxi: Treecko faints to a wild Zigzagoon on Route 104 (the rules see the battle).
+	// Nia's USOABDNTT: Treecko faints to a wild Zigzagoon on Route 104 (the rules see the battle).
 	leafy := gen3.Mon{Personality: 1, OTID: 0xABCD1234, Species: gen3.SpeciesOf(277), Dex: 277, Level: 5, HP: 20, MaxHP: 20, Met: 16, MetLevel: 5, Nick: "LEAFY"}
 	wurm := gen3.Mon{Personality: 2, OTID: 0xABCD1234, Species: gen3.SpeciesOf(265), Dex: 265, Level: 5, HP: 20, MaxHP: 20, Met: 16, MetLevel: 5, Nick: "WURMPLE"}
 	nia1 := gen3.Snapshot{Name: "NIA", TrainerID: 0x1234, OTID: 0xABCD1234, Party: []gen3.Mon{leafy, wurm}, Balls: 5}
@@ -320,7 +320,7 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	_, err = ps.AdminMode(ctx, boss.ID, gus, "rookie")
 	must(err)
 	if _, err := ps.AdminMode(ctx, boss.ID, gus, "nuzlocke"); err != pibs.ErrIntoNuzlocke {
-		t.Fatalf("into Never Taxi: %v", err)
+		t.Fatalf("into USOABDNTT: %v", err)
 	}
 	must(ch.Announce(ctx, rae.ID, "ROO unlocked something"))
 	if n, err := ch.ClearSystem(ctx, boss.ID); err != nil || n != 1 {

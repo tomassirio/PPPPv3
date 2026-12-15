@@ -18,11 +18,23 @@ var (
 	popupFunc = map[string]uint32{"AXVE0": 0x080A2FF4, "AXPE0": 0x080A2FF4, "AXVE1": 0x080A3014, "AXPE1": 0x080A3014, "AXVE2": 0x080A3014, "AXPE2": 0x080A3014, "BPEE0": 0x080D487C}
 )
 
-// TestZoneSign colours the map name popup of a game saved on a town or route (needs "<rom>.sav"
+// windowPal says addr is in BG palettes 13–15 of gPlttBufferUnfaded or Faded: the sign writes
+// nothing else.
+func windowPal(g gen3.Game, addr uint32) bool {
+	for _, b := range []uint32{unfadedAt[g], fadedAt[g]} {
+		if addr >= b+13*32 && addr < b+16*32 {
+			return true
+		}
+	}
+	return false
+}
+
+// TestZoneSign stains the map name popup of a game saved on a town or route (needs "<rom>.sav"
 // next to a ROM in $PPPP_TEST_ROMS, as TestTurfTint; continuing a game shows the popup): Magma's
-// look draws the name and, on Emerald, a second line in red, Aqua's in blue, on screen; a
-// contested zone leaves the sign as the game draws it; once the popup is gone the colour taken
-// goes back. With $PPPP_SIGN_SHOTS set, each look's screen is written there as a PNG.
+// look moves the sign's palette toward red, Aqua's toward blue, on screen, the letters' colours and
+// the map's palettes untouched; a contested zone leaves the sign as the game draws it; once the
+// popup is gone the game's colours come back. With $PPPP_SIGN_SHOTS set, each look's screen is
+// written there as v2-<game>-<zone>-<look>.png.
 func TestZoneSign(t *testing.T) {
 	paths, _ := filepath.Glob(filepath.Join(os.Getenv("PPPP_TEST_ROMS"), "*.gba"))
 	ran := 0
@@ -89,22 +101,8 @@ func TestZoneSign(t *testing.T) {
 				t.Skipf("saved on map %d.%d (%q): needs a town or route", s.MapGroup, s.MapNum, zone)
 			}
 			start, windows := k.State(), k.Peek(unfadedAt[g]+13*32, 3*32) // BG 13–15: the windows' palettes
-			// sided counts the pixels of the sign's area (the top 96×40) drawn in a look's colour.
-			sided := func(c [3]int) int {
-				n := 0
-				px := k.Pixels()
-				for y := range 40 {
-					for x := range 96 {
-						p := px[y*Width+x]
-						if int(p&0xFF)>>3 == c[0] && int(p>>8&0xFF)>>3 == c[1] && int(p>>16&0xFF)>>3 == c[2] {
-							n++
-						}
-					}
-				}
-				return n
-			}
-			red, blue := [3]int{31, 7, 4}, [3]int{6, 16, 31}
-			show := func(looks map[string]string, name string) (*gen3.Signer, map[string]int) {
+			// sign is the screen's sign area (the top 96×40) and BG 13–15 after a few frames of looks.
+			show := func(looks map[string]string, name string) (*gen3.Signer, []uint32, []byte) {
 				t.Helper()
 				if err := k.LoadState(start); err != nil {
 					t.Fatal(err)
@@ -113,32 +111,69 @@ func TestZoneSign(t *testing.T) {
 				var tint gen3.Tinter
 				for range 10 {
 					k.RunFrame()
-					for _, x := range append(tint.Step(r, k.Peek, looks), sign.Step(r, k.Peek, looks)...) {
+					ws := sign.Step(r, k.Peek, looks)
+					for _, x := range ws {
+						if !windowPal(g, x.Addr) {
+							t.Fatalf("%s: a sign write outside the window palettes: %08x", name, x.Addr)
+						}
+					}
+					for _, x := range append(tint.Step(r, k.Peek, looks), ws...) {
 						k.Poke(x.Addr, x.Data)
 					}
 				}
 				if dir := os.Getenv("PPPP_SIGN_SHOTS"); dir != "" {
 					if png, err := Still(k.Pixels()); err == nil {
-						_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("%s-%s-%s.png", g, zone, name)), png, 0o644)
+						_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("v2-%s-%s-%s.png", g, zone, name)), png, 0o644)
 					}
 				}
-				return &sign, map[string]int{"red": sided(red), "blue": sided(blue)}
+				area := make([]uint32, 0, 96*40)
+				for y := range 40 {
+					area = append(area, k.Pixels()[y*Width:y*Width+96]...)
+				}
+				if pltt := k.Peek(plttRAM+13*32, 3*32); string(pltt) != string(k.Peek(unfadedAt[g]+13*32, 3*32)) {
+					t.Fatalf("%s: the screen's window palettes differ from Unfaded", name)
+				}
+				return &sign, area, k.Peek(unfadedAt[g]+13*32, 3*32)
 			}
-			if _, n := show(map[string]string{zone: ""}, "contested"); n["red"]+n["blue"] != 0 {
-				t.Fatalf("a contested zone coloured the sign: %v", n)
+			_, plain, pals := show(map[string]string{zone: ""}, "contested")
+			if string(pals) != string(windows) {
+				t.Fatal("a contested zone changed the sign")
 			}
-			least := 40 // the name alone: a few dozen pixels; Emerald's second line adds as many
-			if g == gen3.Emerald {
-				least = 100
+			// stained: the letters' colours (2 and 3) and colour 0 of each window palette kept, most
+			// others moved toward ch (0 red, 2 blue), and the sign's pixels changed on screen.
+			stained := func(name string, area []uint32, pals []byte, ch int) {
+				t.Helper()
+				moved := 0
+				for i := 0; i < len(pals); i += 2 {
+					a, b := binary.LittleEndian.Uint16(windows[i:]), binary.LittleEndian.Uint16(pals[i:])
+					if c := i % 32 / 2; c == 0 || (g == gen3.Emerald && i/32 == 1 && (c == 2 || c == 3)) {
+						if a != b {
+							t.Fatalf("%s: palette %d colour %d changed (the letters' or the backdrop)", name, 13+i/32, c)
+						}
+						continue
+					}
+					if a != b {
+						moved++
+						if (b>>(5*ch))&31 < (a>>(5*ch))&31 {
+							t.Fatalf("%s: colour %04x → %04x away from channel %d", name, a, b, ch)
+						}
+					}
+				}
+				changed := 0
+				for i := range area {
+					if area[i] != plain[i] {
+						changed++
+					}
+				}
+				if moved < 8 || changed < 500 {
+					t.Fatalf("%s: %d colours moved, %d sign pixels changed", name, moved, changed)
+				}
 			}
-			if _, n := show(map[string]string{zone: "aqua"}, "aqua"); n["blue"] < least || n["red"] != 0 {
-				t.Fatalf("aqua: %v pixels", n)
-			}
-			sign, n := show(map[string]string{zone: "magma"}, "magma")
-			if n["red"] < least || n["blue"] != 0 {
-				t.Fatalf("magma: %v pixels", n)
-			}
-			// The popup slides away: the colour taken goes back in the palette.
+			_, area, pals := show(map[string]string{zone: "aqua"}, "aqua")
+			stained("aqua", area, pals, 2)
+			sign, area, pals := show(map[string]string{zone: "magma"}, "magma")
+			stained("magma", area, pals, 0)
+			// The popup slides away: the game's colours back.
 			looks := map[string]string{zone: "magma"}
 			for f := 0; popup() != -1; f++ {
 				if f == 600 {
@@ -154,9 +189,6 @@ func TestZoneSign(t *testing.T) {
 				for _, x := range sign.Step(r, k.Peek, looks) {
 					k.Poke(x.Addr, x.Data)
 				}
-			}
-			if n := sided(red); n != 0 {
-				t.Fatalf("%d red pixels left after the popup", n)
 			}
 			if got := k.Peek(unfadedAt[g]+13*32, 3*32); string(got) != string(windows) {
 				t.Fatalf("the windows' palettes did not come back:\n% x\n% x", got, windows)

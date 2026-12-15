@@ -10,12 +10,21 @@ also say Held by Magma or Held by Aqua in their respective colours." Two places:
 1. In the game: the map name popup (the wooden "ROUTE 101" sign that slides in on a new map).
 2. On /play: the location strip above the game (pin + "OLDALE TOWN").
 
+## Revision (user feedback on the first build)
+
+The first build drew the name in the holder's colour and added "HELD BY MAGMA/AQUA" under it in a
+hand-drawn font. The user: "It's ugly. Change the letters back to white, to the original. Just
+colour the panel. Remove the held by... the colour should be enough." So the letters are the game's
+own, the second line and its font are gone, and the panel is stained instead.
+
 ## Rules
 
 - Only on a town or route (map group 0, maps 0–49, the tint's rule) of a zone with a look: held and
   uncontested. Contested, unheld, indoors, caves, battles, menus: the sign as the game draws it.
-- Magma red RGB(31, 7, 4), Aqua blue RGB(6, 16, 31) (BGR555), brighter than the tint's colours so
-  they read on wood and on a white window.
+- The panel (Emerald's wooden, marble, brick… sign with its frame; the R/S window and frame) blended
+  45% toward the site's colours: --magma #e85d3f, --aqua #38b6ff (RGB(29, 11, 7) / (7, 22, 31) in
+  5 bits). The wood's grain stays (every shade moves the same way); the letters (colours 2 and 3)
+  and colour 0 are never touched.
 - No state of its own: it follows the looks the consoles already get (`wire.Looks`), so nothing new
   goes through events. Replay is untouched.
 
@@ -28,46 +37,31 @@ also say Held by Magma or Held by Aqua in their respective colours." Two places:
 | task fn (.sym) | 1.0 `0x080A2FF4`, 1.1/1.2 `0x080A3014` (Ruby and Sapphire alike) | `0x080D487C` |
 | gTasks | `0x03004B20` | `0x03005E00` |
 | printed in states | 0 slide in, 1 wait, 2 slide out (drawn at creation) | 0, 1, 2 (6 waits before printing, 4 erases) |
-| window | `Menu_DrawStdWindowFrame(0, 0, 13, 3)`: 12×2 tiles inside, one 16 px line | `AddMapNamePopUpWindow`: BG0 (1,1), 10×3 tiles, 80×24 px; the name in FONT_NARROW at y 3 (rows 6–15) |
-| palette | frame 14, text 15 | 14 (the theme's: wood, marble, …) |
+| window | `Menu_DrawStdWindowFrame(0, 0, 13, 3)`: 12×2 tiles inside | `AddMapNamePopUpWindow`: BG0 (1,1), 10×3 tiles, its frame around |
+| palette | frame 14, text 15 | 14 (the theme's: `LoadMapNamePopUpWindowBg`) |
 
-The name's pixels are colour 2 of the window's palette (the font's foreground; 3 is its shadow,
-`TEXT_COLOR_TRANSPARENT` behind so the wood shows through).
+The name's pixels are colours 2 and 3 of the window's palette (the font's foreground and shadow;
+`TEXT_COLOR_TRANSPARENT` behind, so the panel shows through). Emerald's wood uses colours 8–14.
 
 ## Approach
 
 Like the tint: a per-console `gen3.Signer`, run in the console process after every frame next to
-`Tinter`, writing through `Core.Poke`.
+`Tinter`. Palette writes only: no VRAM.
 
 1. Find the popup task in gTasks (its fn for the revision, keyed by CB2_Overworld as the ROM table
    tells revisions apart) in a printed state, in the overworld on a town or route with a look.
-2. Read BG0CNT (char and screen base) and the window's tilemap: interior (1,1)..(w,h) plus the
-   frame. The interior must be one distinct, non-blank tile per cell in one palette, else it is not
-   the popup (window not put yet, erased, another window over it). BG0's blank tile is shared with
-   the rest of the layer: painting it once turned the whole map into the sign's letters (caught on
-   the local stack walking Oldale to Route 101; `TestSignerRuby` keeps it out).
-3. Pick a colour index no pixel of the window or its frame (same palette) uses, highest first; keep
-   it while the popup lasts. Move every colour-2 pixel of the interior to it.
-4. Emerald only: under the name (rows 17–21, shadow to 22, of 24) "HELD BY MAGMA" / "HELD BY AQUA"
-   in a 5-pixel-high pixel font (3 wide, M 5 wide), centred, foreground the new index, shadow 3
-   (the theme's dark).
-5. Set that index to the look's colour in gPlttBufferUnfaded, and in Faded when no fade runs
-   (Faded's palette equals Unfaded's), so it shows the next VBlank. Once the popup is gone, the
-   game's colour goes back if the slot still holds ours.
+2. Read BG0's tilemap (BG0CNT's screen base). The interior must be one distinct, non-blank tile per
+   cell in one palette, else it is not the popup (window not put yet, or erased).
+3. The palettes to stain: the frame's (all but colour 0) and the interior's (all but 0, 2 and 3;
+   on Emerald the same palette, so the letters' colours are kept). If any tile of BG0 outside the
+   popup's rectangle uses one of them (a dialogue box, the start menu), nothing is stained.
+4. Blend them in gPlttBufferUnfaded, and in Faded when no fade runs (Faded's palette equals
+   Unfaded's), so it shows the next VBlank. The game's colours are kept per palette and go back once
+   the popup is gone (or another window takes the palette), if the slot still holds ours; a new
+   popup that loads its palette again is taken as the new base.
 
-Each frame checks again: the game copies the window to VRAM a frame after printing, and a new popup
-prints anew. Only differing tiles are written.
-
-`Core.Poke` now also takes BG VRAM (0x06000000..+64 KiB), with halfword writes at even addresses:
-VRAM does not take byte writes as RAM does.
-
-### R/S: no second line
-
-The R/S popup is one 16 px line in a 12×2-tile window: no room under the name, and the frame's
-tiles are the standard window frame every window shares, so nothing can go on it. R/S gets the name
-in the holder's colour only. Not run on a real R/S game: no R/S save on a town exists locally and
-the new-game intro (truck, clock, Mom) was not reached by a scripted walk; a fake-memory test
-(`TestSignerRuby`) lays the window out as pret's code does.
+R/S is covered by a fake-memory test only: no R/S save on a town exists locally and a scripted walk
+through the new-game intro (truck, clock, Mom) never reached a popup.
 
 ## Page
 
@@ -83,18 +77,20 @@ no zone. The holder comes from the turf map the page already loads.
 
 ## Tests
 
-- `gen3.TestSignerRuby`: the R/S window on fake memory: name pixels moved, palette colour set in
-  both buffers, nothing contested, nothing on a blank window, colour back after the popup.
+- `gen3.TestSignerRuby`: the R/S window on fake memory: frame palette stained but colour 0, text
+  palette but 0, 2, 3, in both buffers; nothing contested, nothing on a blank window, the game's
+  colours back while another window shares the palette and after the popup.
 - `emu.TestZoneSign` (real ROM + `.sav` on a town or route; continuing shows the popup): contested
-  unchanged; Aqua and Magma put ≥100 pixels of the colour in the sign's area on screen (Emerald;
-  ≥40 elsewhere) and none of the other; after the popup, no coloured pixels and the window
-  palettes back. Run on two Emerald saves (Oldale, Littleroot); `PPPP_SIGN_SHOTS` writes screens.
+  unchanged; Aqua and Magma move the window palettes toward blue / red with colours 0, 2, 3 kept,
+  the sign's pixels change on screen, the sign writes nothing but BG 13–15; the game's colours
+  back after the popup. Run on two Emerald saves (Oldale, Littleroot); `PPPP_SIGN_SHOTS` writes
+  `v2-*` screens.
 - `turf.test.ts`: `heldBy`.
 
 ## Plan (as built)
 
-1. `gen3/sign.go` (`Signer`, `popupTask`, the small font) + `sign_test.go`.
-2. `emu/core.go` Poke to VRAM, halfwords; `emu/console.go` runs `Signer.Step` after `Tinter.Step`.
+1. `gen3/sign.go` (`Signer`, `popupTask`, `stain`) + `sign_test.go`.
+2. `emu/console.go` runs `Signer.Step` after `Tinter.Step`.
 3. `emu/sign_test.go`.
 4. `lib/turf.ts` `heldBy`; `/play` strip and the zone name from the look message.
 5. Docs: architecture rows, CLAUDE.md test note.

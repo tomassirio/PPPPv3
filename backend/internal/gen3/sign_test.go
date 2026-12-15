@@ -3,14 +3,16 @@ package gen3
 import (
 	"bytes"
 	"encoding/binary"
+	"slices"
 	"testing"
 )
 
 // TestSignerRuby runs Signer.Step on Ruby memory with a popup laid out as Menu_DrawStdWindowFrame
-// and MenuPrint_Centered leave it (frame in palette 14, text tiles in 15, the name in colour 2):
-// the name's pixels move to a colour the window does not use, set to Magma's; nothing for a
-// contested zone or once the popup's task ends, when the colour goes back. (The real-ROM check is
-// emu's TestZoneSign, on Emerald saves.)
+// and MenuPrint_Centered leave it (frame tiles in palette 14, text tiles in 15): the frame's
+// palette stained but colour 0, the text's but 0 and the letters' 2 and 3, in both buffers;
+// nothing for a contested zone, a window not put yet, or while another window shares the palette;
+// the game's colours back once the popup's task ends. (The real-ROM check is emu's TestZoneSign,
+// on Emerald saves.)
 func TestSignerRuby(t *testing.T) {
 	le := binary.LittleEndian
 	r := roms["AXVE2"]
@@ -24,64 +26,73 @@ func TestSignerRuby(t *testing.T) {
 		}
 	}
 	put(rsMain+4, le.AppendUint32(nil, r.overworld|1))
-	put(rsSave1+4, []byte{0, 9}) // Littleroot
-	text := bytes.Repeat([]byte{0x16, 0x41}, 16*16)
-	put(rsUnfaded, text)
-	put(rsFaded, text)
-	// BG0: characters at 0x06008000 (block 2), the tilemap at 0x0600F800 (block 31).
-	put(bg0cnt, le.AppendUint16(nil, 2<<2|31<<8))
-	const char, screen = 0x06008000, 0x0600F800
+	put(rsSave1+4, []byte{0, 9})                    // Littleroot
+	grey := bytes.Repeat([]byte{0x10, 0x42}, 16*16) // every colour RGB(16, 16, 16)
+	put(rsUnfaded, grey)
+	put(rsFaded, grey)
+	put(bg0cnt, le.AppendUint16(nil, 2<<2|31<<8)) // BG0's tilemap at 0x0600F800 (block 31)
+	const screen = 0x0600F800
 	for y := range 4 {
 		for x := range 14 {
-			tile, pal := uint16(1), uint16(14) // the frame's one tile
+			tile, pal := uint16(1), uint16(14) // the frame
 			if x >= 1 && x <= 12 && y >= 1 && y <= 2 {
 				tile, pal = uint16(16+(y-1)*12+x-1), 15
 			}
 			put(screen+uint32(y*32+x)*2, le.AppendUint16(nil, tile|pal<<12))
 		}
 	}
-	put(char+32, bytes.Repeat([]byte{0xFE}, 32)) // the frame: colours 14 and 15, of palette 14
-	white, named := bytes.Repeat([]byte{0x11}, 32), bytes.Repeat([]byte{0x11, 0x23, 0x32, 0x11}, 8)
-	for i := range 24 {
-		put(char+uint32(16+i)*32, white)
-	}
-	put(char+uint32(16+3)*32, named) // a letter's tile: colours 2 and 3
-	task := func(state int16) {
+	task := func(active byte) {
 		b := le.AppendUint32(nil, popupTask[r.overworld]|1)
-		b = append(b, 1, 0, 0, 0)
-		put(rsTasks+3*taskSize, le.AppendUint16(b, uint16(state)))
+		b = append(b, active, 0, 0, 0)
+		put(rsTasks+3*taskSize, le.AppendUint16(b, 1)) // state 1: on screen
 	}
+	pal := func(n uint32) []byte { return read(rsUnfaded+n*palBytes, palBytes) }
+	magma := map[string]string{"littleroot": "magma"}
 	task(1)
 	var s Signer
-	// A popup task whose window is not put yet (or erased): BG0's blank tile everywhere, which the
-	// rest of BG0 shares. Never touched (it once painted the whole map).
-	saved := read(screen, 4*64)
-	put(screen, make([]byte, 4*64))
-	if ws := s.Step(r, read, map[string]string{"littleroot": "magma"}); len(ws) != 0 {
-		t.Fatalf("no window yet: %d writes", len(ws))
-	}
-	put(screen, saved)
 	if ws := s.Step(r, read, map[string]string{"littleroot": ""}); len(ws) != 0 {
 		t.Fatalf("contested: %d writes", len(ws))
 	}
-	ws := s.Step(r, read, map[string]string{"littleroot": "magma"})
-	apply(ws)
-	got := read(char+uint32(16+3)*32, 4)
-	if !bytes.Equal(got, []byte{0x11, 0xF3, 0x3F, 0x11}) {
-		t.Fatalf("the name's pixels: % x, want colour 2 as 15", got)
+	window := read(screen, 4*64)
+	put(screen, make([]byte, 4*64)) // the task runs, its window not put yet: BG0's blank tile
+	if ws := s.Step(r, read, magma); len(ws) != 0 {
+		t.Fatalf("no window yet: %d writes", len(ws))
 	}
-	slot := uint32(15*palBytes + 15*2)
-	if c := le.Uint16(read(rsUnfaded+slot, 2)); c != signColour("magma") || le.Uint16(read(rsFaded+slot, 2)) != c {
-		t.Fatalf("palette 15 colour 15 = %04x", c)
+	put(screen, window)
+	apply(s.Step(r, read, magma))
+	for _, c := range []struct {
+		n    uint32
+		keep []int
+	}{{14, []int{0}}, {15, []int{0, textFg, textShadow}}} {
+		p := pal(c.n)
+		for i := range 16 {
+			kept := bytes.Equal(p[i*2:i*2+2], grey[:2])
+			if want := slices.Contains(c.keep, i); kept != want {
+				t.Fatalf("palette %d colour %d: % x (kept %v)", c.n, i, p[i*2:i*2+2], kept)
+			}
+		}
+		if c := le.Uint16(p[2:]); c&31 <= 16 || c>>10&31 >= 16 {
+			t.Fatalf("not toward red: %04x", c)
+		}
+		if !bytes.Equal(read(rsFaded+c.n*palBytes, palBytes), p) {
+			t.Fatalf("palette %d: Faded differs", c.n)
+		}
 	}
-	if ws := s.Step(r, read, map[string]string{"littleroot": "magma"}); len(ws) != 0 {
-		t.Fatalf("coloured already: %d writes", len(ws))
+	if ws := s.Step(r, read, magma); len(ws) != 0 {
+		t.Fatalf("stained already: %d writes", len(ws))
 	}
-	task(4) // gone
-	put(rsTasks+3*taskSize+4, []byte{0})
-	apply(s.Step(r, read, map[string]string{"littleroot": "magma"}))
-	if c := le.Uint16(read(rsUnfaded+slot, 2)); c != 0x4116 {
-		t.Fatalf("after the popup: %04x, want the game's 4116 back", c)
+	// Another window in palette 15 (a dialogue box) comes up: the game's colours back meanwhile.
+	put(screen+(10*32+20)*2, le.AppendUint16(nil, 300|15<<12))
+	apply(s.Step(r, read, magma))
+	if !bytes.Equal(pal(14), grey[:palBytes]) || !bytes.Equal(pal(15), grey[:palBytes]) {
+		t.Fatal("another window shares the palette: not put back")
+	}
+	put(screen+(10*32+20)*2, []byte{0, 0})
+	apply(s.Step(r, read, magma))
+	task(0) // the popup's task ends
+	apply(s.Step(r, read, magma))
+	if !bytes.Equal(pal(14), grey[:palBytes]) || !bytes.Equal(read(rsFaded+15*palBytes, palBytes), grey[:palBytes]) {
+		t.Fatal("after the popup: the game's colours not back")
 	}
 	if ws := s.Step(r, read, nil); len(ws) != 0 {
 		t.Fatalf("nothing to do: %d writes", len(ws))

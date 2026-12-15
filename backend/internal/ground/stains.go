@@ -22,7 +22,7 @@ var Faces = map[string]string{"like": "👍", "love": "❤️", "haha": "😆", 
 
 var (
 	ErrNoStain      = errors.New("no such stain")
-	ErrNotYourStain = errors.New("that stain is not yours")
+	ErrNotYourStain = errors.New("only an admin removes a stain")
 	ErrOwnStain     = errors.New("not on your own stain")
 	ErrFace         = errors.New("no such face")
 )
@@ -233,13 +233,13 @@ func (s *Marks) ReplayFile(ctx context.Context, id string) (string, error) {
 	return s.gifPath(st.ID), nil
 }
 
-// Remove deletes a stain: its owner's, or any by an admin.
+// Remove deletes a stain; only an admin may (a Pib's own blackouts stay where they fell).
 func (s *Marks) Remove(ctx context.Context, id string, pib int64, admin bool) error {
 	st, err := s.get(ctx, id)
 	if err != nil {
 		return err
 	}
-	if st.Pib != pib && !admin {
+	if !admin {
 		return ErrNotYourStain
 	}
 	if _, err := s.drop(ctx, id); err != nil {

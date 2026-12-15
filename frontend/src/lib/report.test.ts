@@ -1,7 +1,7 @@
 // node --test (npm test): the daily report's lines.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claimError, formatLine, hash, lines, list, loser, moodOf, prizeText, rewardText, type Said } from './report.ts';
+import { claimError, formatLine, gauge, hash, lines, list, loser, moodOf, prizeText, rewardText, type Said } from './report.ts';
 import { voiceBlip } from './voice.ts';
 import type { Report, Season } from './api.ts';
 
@@ -241,4 +241,12 @@ test('voiceBlip gives Cinder and Reef distinct pitches and skips punctuation', (
 	assert.ok(c.freq > r.freq, 'Cinder speaks higher than Reef');
 	assert.ok(voiceBlip('cinder', 'hyped', 'A')!.freq > c.freq, 'hyped lifts pitch');
 	assert.ok(voiceBlip('reef', 'salty', 'A')!.freq < r.freq, 'salty drops pitch');
+});
+
+test("the turf war gauge: the shares before and after the tick, the zones, who grew; none without shares", () => {
+	const war = { score: { magma: 21, aqua: 20 }, flips: [], closest: null, weekLeader: 'magma' as const };
+	const g = gauge({ war: { ...war, share: { magma: 0.524, aqua: 0.476 }, prevShare: { magma: 0.5, aqua: 0.49 } } });
+	assert.deepEqual(g, { from: { magma: 50, aqua: 49 }, to: { magma: 52, aqua: 48 }, zones: { magma: 21, aqua: 20 }, grew: ['magma'] });
+	assert.deepEqual(gauge({ war: { ...war, share: { magma: 0.1, aqua: 0.2 } } })?.from, { magma: 0, aqua: 0 });
+	assert.equal(gauge({ war }), null);
 });

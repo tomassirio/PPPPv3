@@ -43,15 +43,22 @@ type BordersHere struct {
 	Borders []Part `json:"borders"`
 }
 
-// Part is one map's outline: whose colour, where its top left tile falls in the map the Pib stands
-// on, its size in tiles, and the picture (a 1-bit PNG, base64 in JSON: white where the line is).
+// Part is one map's outline: which map (group, num) and where its top left tile falls in the map the
+// Pib stands on (mx, my), whose colour, where the drawn part's top left tile falls (x, y), its size
+// in tiles, and the picture (a 1-bit PNG, base64 in JSON: white where the line is). A linked map with
+// no look comes as a part with no look and no picture: the browser uses its place to keep drawing the
+// outline it has as the Pib crosses into it, until that map's own borders arrive.
 type Part struct {
-	Look string `json:"look"`
-	X    int    `json:"x"`
-	Y    int    `json:"y"`
-	W    int    `json:"w"`
-	H    int    `json:"h"`
-	PNG  []byte `json:"png"`
+	Group int    `json:"group"`
+	Num   int    `json:"num"`
+	MX    int    `json:"mx"`
+	MY    int    `json:"my"`
+	Look  string `json:"look"`
+	X     int    `json:"x"`
+	Y     int    `json:"y"`
+	W     int    `json:"w"`
+	H     int    `json:"h"`
+	PNG   []byte `json:"png,omitempty"`
 }
 
 // NewBorders sends through g (to the Pib's tabs and spectators) and cuts outlines from c's cartridges.
@@ -117,22 +124,28 @@ func (b *Borders) Enter(pib int64, key string) {
 		return
 	}
 	var parts []Part
+	held := false
 	if l := look(int(group), int(num)); l != "" {
-		parts = append(parts, Part{Look: l, W: here.W, H: here.H, PNG: here.PNG})
+		parts, held = append(parts, Part{Group: int(group), Num: int(num), Look: l, W: here.W, H: here.H, PNG: here.PNG}), true
 	}
 	for _, k := range here.Links {
-		l := look(k.Group, k.Num)
-		if l == "" {
-			continue
-		}
+		x, y := k.At(here.W, here.H)
+		p := Part{Group: k.Group, Num: k.Num, MX: x, MY: y}
+		// Cut whether held or not: the whole map is drawn and kept, so its own borders go out at once
+		// when the Pib crosses into it.
 		next, err := b.Cut(ctx, game, k.Group, k.Num)
 		if err != nil {
 			slog.Warn("borders not cut", "map", key, "link", k, "err", err)
 			continue
 		}
-		x, y := k.At(here.W, here.H)
-		bx, by, bw, bh := k.Band()
-		parts = append(parts, Part{Look: l, X: x + bx, Y: y + by, W: bw, H: bh, PNG: b.band(next, k.Side, bx, by, bw, bh)})
+		if l := look(k.Group, k.Num); l != "" {
+			bx, by, bw, bh := k.Band()
+			p.Look, p.X, p.Y, p.W, p.H, p.PNG, held = l, x+bx, y+by, bw, bh, b.band(next, k.Side, bx, by, bw, bh), true
+		}
+		parts = append(parts, p)
+	}
+	if !held {
+		parts = nil
 	}
 	b.g.send(pib, BordersHere{T: "ground", Map: key, Borders: parts})
 }

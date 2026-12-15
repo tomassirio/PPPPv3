@@ -44,8 +44,9 @@ note glows) sit on it through `camOn`/`camShift`. The borders are one more groun
   and offset in the coordinates of the map the Pib stands on (`gen3.Link.At`, `Band`). Each takes its
   own zone's look, so a line carries on across the seam and changes colour exactly at the border
   between zones (Oldale held by Magma, Route 101 by Aqua).
-- **Sent** by `ground.Borders` as the live socket's `ground` part `borders: [{look, x, y, w, h,
-  png}]`: one part per map with a look (the Pib's own at 0, 0; neighbours' bands where they fall), the
+- **Sent** by `ground.Borders` as the live socket's `ground` part `borders: [{group, num, mx, my,
+  look, x, y, w, h, png}]` (mx, my: where that map's top left tile falls; an unheld linked map comes
+  with no look or picture, only its place): one part per map with a look (the Pib's own at 0, 0; neighbours' bands where they fall), the
   picture a 1-bit PNG (white where the line is), from ground's `OnEnter` (a new map, a new socket) and
   again to everyone on a map when the looks change (after a tick). `borders: null` when no map in view
   has a look. Outlines are drawn once per cartridge and map and kept in memory with their PNG; each
@@ -53,7 +54,14 @@ note glows) sit on it through `camOn`/`camShift`. The borders are one more groun
 - **Drawn** by `Borders.svelte`, the bottom ground layer: one canvas per part, the PNG painted in the
   side's light tint (`--magma-tint` / `--aqua-tint`), scaled pixelated, 85% opaque with a soft glow of
   the same colour (a 1.5 px drop-shadow); all shifted by the frame's camera, so they move with the
-  scroll mid-step. Static (reduced motion changes nothing). Hidden whenever `camOn` is null: battles,
+  scroll mid-step. Static (reduced motion changes nothing).
+- **Crossing a seam** without a blink (the user saw the lines vanish for a moment at each crossing):
+  the camera reaches the next map a little before "here" does, and that map's borders a little
+  after. `Borders.svelte` keeps the last outline and draws it while the overworld is free, moved by
+  the next map's place (`bordersOn`) when the camera is on a linked map; a new outline paints its
+  canvases unseen and replaces the old one once all have painted. Each linked map is drawn in full
+  (and cached) when its band is sent, so its own borders go out at once. After a warp (a map that
+  isn't linked) the old outline is hidden; the fades hide it as before. Hidden whenever `camOn` is null: battles,
   menus, dialogues, scripts, warps and their fades, and until "here" names the new map.
 
 ## Decisions
@@ -82,6 +90,7 @@ three maps meet shows two).
 in `PPPP_TEST_ROMS`: Littleroot lined along its west edge and over its south trees, not across the
 seam to Route 101 nor round the lab; no line in Route 101's tall grass or along its and Route 103's
 ledges; none round Oldale's house), `TestBordersEnter` (the map's part, a neighbour's band in its own
-colour, only the neighbour's when only it is held), `TestWatchParts` (ground: spectators
+colour, an unheld one's place, only the neighbour's when only it is held), `ground.test.ts` (`bordersOn`:
+the outline moved into a linked map, none after a warp), `TestWatchParts` (ground: spectators
 get here first, the parts, ghost updates; a spy no team notes), `TestWatchGround` (fleet: parts as
 text frames beside the binary video).

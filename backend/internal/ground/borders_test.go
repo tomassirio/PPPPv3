@@ -60,7 +60,7 @@ func TestBordersEnter(t *testing.T) {
 	b.SetLooks(map[string]string{r101: "aqua"}) // a look change re-sends to everyone on a map
 	m := last()
 	j, _ := json.Marshal(m)
-	if string(j) != `{"t":"ground","map":"MAP_ROUTE101","borders":[{"look":"aqua","x":0,"y":0,"w":20,"h":20,"png":"cjEwMQ=="}]}` {
+	if string(j) != `{"t":"ground","map":"MAP_ROUTE101","borders":[{"group":0,"num":16,"mx":0,"my":0,"look":"aqua","x":0,"y":0,"w":20,"h":20,"png":"cjEwMQ=="},{"group":0,"num":10,"mx":0,"my":-20,"look":"","x":0,"y":0,"w":0,"h":0}]}` {
 		t.Fatalf("held: %s", j)
 	}
 	// Oldale held by the other side: its band of 8 rows next to the seam comes along in its colour.
@@ -71,7 +71,7 @@ func TestBordersEnter(t *testing.T) {
 	}
 	// Only Oldale held: just its band.
 	b.SetLooks(map[string]string{oldale: "magma"})
-	if m = last(); len(m.Borders) != 1 || m.Borders[0].Look != "magma" {
+	if m = last(); len(m.Borders) != 1 || m.Borders[0].Look != "magma" || m.Borders[0].Num != 10 || m.Borders[0].MY != -20 {
 		t.Fatalf("only Oldale: %+v", m.Borders)
 	}
 	b.Enter(1, "MAP_ROUTE102") // no longer there: nothing

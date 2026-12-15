@@ -1011,7 +1011,7 @@
 
 	<!-- Phones: chat as a bottom sheet over the game (canvas SlateChatPhone). Esc and the backdrop close it. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-	<dialog class="chat-sheet" bind:this={chatSheet} aria-label="Chat" onclose={() => (sheetOpen = false)} onclick={(e) => e.target === chatSheet && chatSheet.close()}>
+	<dialog class="chat-sheet hp-dialog" bind:this={chatSheet} aria-label="Chat" onclose={() => (sheetOpen = false)} onclick={(e) => e.target === chatSheet && chatSheet.close()}>
 		<button type="button" class="sheet-x" aria-label="Close chat" onclick={() => chatSheet?.close()}>{@render icon(icons.close)}</button>
 		{#if sheetOpen}<Chat at={chatLink} />{/if}
 	</dialog>
@@ -2327,15 +2327,9 @@
 			height: 65dvh;
 			max-height: none;
 			padding: 0 0 env(safe-area-inset-bottom);
-			border: 0;
-			border-top: 1px solid var(--border-strong);
+			border-width: 1px 0 0; /* the host panel's frame (hp-dialog), as a bottom sheet */
 			border-radius: 16px 16px 0 0;
-			background: var(--panel);
-			color: var(--text);
 			animation: rise var(--in);
-		}
-		.chat-sheet::backdrop {
-			background: var(--scrim);
 		}
 		.chat-sheet :global(.chat) {
 			border: 0;
@@ -2349,14 +2343,15 @@
 			position: absolute;
 			top: 6px;
 			right: 6px;
-			width: 44px;
-			height: 44px;
-			min-height: 44px;
+			width: 40px;
+			height: 40px;
+			min-height: 40px;
 			padding: 0;
 			display: grid;
 			place-items: center;
-			border: 0;
-			background: transparent;
+			border: 1px solid var(--border-strong);
+			border-radius: 999px;
+			background: var(--sunk);
 			color: var(--text-2);
 		}
 	}

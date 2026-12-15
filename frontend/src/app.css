@@ -648,3 +648,77 @@ button:disabled {
 		animation: none;
 	}
 }
+
+/* Host panels (2026-12-15-host-panels-design.md): the daily report's frame for plain dialogs, in the
+   viewer's side colour (--accent): a top glow, a tinted border, the report's shadow and blurred
+   backdrop. .hp-chip is the report's topic chip. */
+.hp-dialog {
+	box-sizing: border-box;
+	border-radius: 20px;
+	background:
+		radial-gradient(ellipse 90% 45% at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%),
+		var(--panel);
+	border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+	box-shadow:
+		0 28px 70px -18px rgb(0 0 0 / 0.85),
+		0 0 0 1px rgb(255 255 255 / 0.04) inset;
+	color: var(--text);
+}
+.hp-dialog::backdrop {
+	background: rgb(6 10 14 / 0.62);
+	backdrop-filter: blur(12px) saturate(0.8);
+	-webkit-backdrop-filter: blur(12px) saturate(0.8);
+}
+@media (max-width: 767px) {
+	.hp-dialog {
+		border-radius: 16px;
+	}
+}
+.hp-chip {
+	display: inline-block;
+	padding: 2px 9px;
+	border-radius: 999px;
+	font-family: var(--font-body);
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	line-height: 1.5;
+	background: color-mix(in srgb, var(--accent) 12%, var(--sunk));
+	border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+	color: var(--accent-tint);
+	white-space: nowrap;
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+/* A host panel's header: the title (and its chip) left, the round close right (the report's Skip). */
+.hp-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+.hp-x {
+	flex-shrink: 0;
+	width: 36px;
+	min-height: 36px;
+	padding: 0;
+	border-radius: 999px;
+	border: 1px solid var(--border-strong);
+	background: var(--sunk);
+	color: var(--text-2);
+	font-size: 1rem;
+	line-height: 1;
+}
+/* A well inside a host panel (the report's bubble ground). */
+.hp-well {
+	border-radius: 12px;
+	border: 1px solid var(--border);
+	background: var(--sunk);
+}

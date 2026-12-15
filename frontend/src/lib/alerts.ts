@@ -13,7 +13,7 @@ export type Card = { title: string; line: string; action: string; href: string |
  * server-first catch (to the Pokédex), an earnings toast (points, over the game), a chat line
  * that pinged you (line, over the game) or a daily reward on its way to or in your PC (gift). key:
  * unique in the tab; lineId: a chat line's, so a delete drops it. */
-export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift'; lineId?: number };
+export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift' | 'record'; lineId?: number };
 
 /** A gift's bubble: claimed (on its way), landed in the PC, or waiting for room there; from: a mentor's. */
 export function giftCard(g: { item: string; qty: number; level?: number; full?: boolean; from?: string }, landed: boolean): Card {

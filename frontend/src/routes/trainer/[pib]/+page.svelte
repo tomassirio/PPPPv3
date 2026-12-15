@@ -12,6 +12,7 @@
 	import TrainerPicker from '#lib/TrainerPicker.svelte';
 	import Graveyard from '#lib/Graveyard.svelte';
 	import TierGem from '#lib/TierGem.svelte';
+	import YourTiers from '#lib/YourTiers.svelte';
 	import { ladder, rankOf } from '#lib/tiers.ts';
 	import { icons } from '#lib/icons.ts';
 	import { achievementColour, achievementGroups, advice, badgeList, badgeNames, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierName, whereLine } from '#lib/score.ts';
@@ -25,6 +26,7 @@
 	let tab = $state<'party' | 'badges' | 'graves'>('party');
 	let graves = $state<brain.Grave[]>([]); // a USOABDNTT run's fainted Pokémon
 	let achs = $state<brain.Achievement[]>([]);
+	let tiersOpen = $state(false); // your own card: the Your tiers dialog
 	let names = $state<string[]>([]); // species names, National order: the Pokédex's
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 	brain.me().then((p) => (me = p), () => {});
@@ -97,9 +99,17 @@
 							><span><b class="num">{c.score}</b><small class="muted"> / 1000</small></span><small class="num week">+{c.week} this week</small></span
 						></span
 					>
-					<ol class="ladder" aria-label="Grades: {c.grade} of {ladder.length}">
-						{#each ladder as t, i (t.grade)}<li class:off={i > rankOf(c.grade)} title="{t.name} · {t.grade}"><TierGem grade={t.grade} size={22} still /></li>{/each}
-					</ol>
+					{#snippet steps()}
+						<ol class="ladder" aria-label="Grades: {c.grade} of {ladder.length}">
+							{#each ladder as t, i (t.grade)}<li class:off={i > rankOf(c.grade)} title="{t.name} · {t.grade}"><TierGem grade={t.grade} size={22} still /></li>{/each}
+						</ol>
+					{/snippet}
+					{#if me?.id === c.pib}
+						<button type="button" class="ladder-btn" aria-label="Your tiers: grade {c.grade}, dates and replays" onclick={() => (tiersOpen = true)}>{@render steps()}</button>
+						<YourTiers bind:open={tiersOpen} grade={c.grade} score={c.score} side={c.side} dates={c.tiers} />
+					{:else}
+						{@render steps()}
+					{/if}
 				</div>
 			</header>
 
@@ -304,6 +314,16 @@
 		padding: 0;
 		display: flex;
 		gap: 4px;
+	}
+	.ladder-btn {
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		border-radius: 8px;
+	}
+	.ladder-btn:hover .ladder {
+		filter: brightness(1.15);
 	}
 	.ladder li {
 		line-height: 0;

@@ -58,3 +58,19 @@ SVG and keyframes are the source; copied to `_scratch/gx/tiers/mock/`).
 - Medals or a title badge (dropped by the user). Records, podium and other existing medals stay.
 - Sound for the moment.
 - A tier-down moment (grades never drop within a run).
+
+## Round 2: the hosts' panel, replays, the bell
+
+- The tier-up plays in the daily report's panel (HostDialogue): "Tier up" with the climb and the side as
+  chips, the Pib's side's host announces (title, stone, grade, score as chips), the other gives an aside,
+  both sign off in two colours ("YOU ARE NOW A GYM LEADER!"), Nice! closes. The gem's moment plays between
+  the portraits, centred, with room on every side (on phones on its own row above them). S → S+'s
+  page-wide showpiece centres on that gem, then dissolves into the panel. Lines: `tierLines` in tiers.ts.
+- When each tier was reached: the score reader writes `tier_ups` (run, grade, at = the report's time) on
+  the report that raised the grade (a first report: F up to its grade). Genesis: `genesis_tier_ups`
+  starts empty, so tiers from before show "Before go-live". The trainer card carries `tiers` {grade: at}.
+- Your tiers: the Your run gem (and the ladder on your own trainer card) opens the ladder with dates and
+  Replay on every tier reached; a replay writes nothing.
+- The bell: OnTitle (live only, after the commit) adds a `tier` alert, "You are now a Gym Leader · C",
+  ref the grade, always on; its action, Replay, is `/play?tier=C`. On /play it never bubbles (the moment
+  plays there); the old title bubble is gone.

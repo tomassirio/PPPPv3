@@ -21,7 +21,8 @@
 		mentor: icons.gift,
 		dex: icons.dex,
 		gift: icons.gift,
-		champion: icons.scores
+		champion: icons.scores,
+		tier: icons.scores
 	};
 </script>
 

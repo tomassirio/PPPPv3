@@ -7,7 +7,14 @@
 	import TierGem from './TierGem.svelte';
 	import { ladder, locked, rankOf, within } from './tiers.ts';
 
-	let { score, grade, title, week, gem = 56 }: { score: number; grade: string; title: string; week: number; gem?: number } = $props();
+	let {
+		score,
+		grade,
+		title,
+		week,
+		gem = 56,
+		ontiers
+	}: { score: number; grade: string; title: string; week: number; gem?: number; ontiers?: () => void } = $props();
 
 	const next = $derived(ladder[rankOf(grade) + 1]);
 	const lock = $derived(locked(score, grade));
@@ -15,7 +22,11 @@
 </script>
 
 <div class="run-tier">
-	<TierGem {grade} size={gem} />
+	{#if ontiers}
+		<button type="button" class="gem-btn" aria-label="Your tiers: {title}, grade {grade}" title="Your tiers" onclick={ontiers}><TierGem {grade} size={gem} /></button>
+	{:else}
+		<TierGem {grade} size={gem} />
+	{/if}
 	<span class="lines">
 		<span class="top"><b class="big num"><Odometer value={score} /></b><small class="num" class:muted={week <= 0}>{week > 0 ? `+${week} this week` : 'Nothing yet this week'}</small></span>
 		<b class="title">{title}</b>
@@ -41,6 +52,18 @@
 </p>
 
 <style>
+	.gem-btn {
+		padding: 0;
+		border: 0;
+		background: none;
+		line-height: 0;
+		border-radius: 12px;
+		cursor: pointer;
+		transition: transform 0.15s;
+	}
+	.gem-btn:hover {
+		transform: scale(1.06);
+	}
 	.run-tier {
 		display: flex;
 		align-items: center;

@@ -22,7 +22,7 @@
 	import { holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
 	import TierGem from '#lib/TierGem.svelte';
 	import TierUp from '#lib/TierUp.svelte';
-	import { tierUp, type TierUp as Climb } from '#lib/tiers.ts';
+	import { ladder, rankOf, tierUp, type TierUp as Climb } from '#lib/tiers.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { areaLine } from '#lib/nuzlocke.ts';
@@ -151,6 +151,12 @@
 		if (tier.mark && tier.climb) markSeen(tier.climb.to);
 		tier.climb = null;
 	}
+	// The bell's Replay (/play?tier=C): that step's moment again, for a grade this run has; nothing is written.
+	const replayTo = $derived.by(() => {
+		const g = page.url.searchParams.get('tier');
+		return g && myRow && rankOf(g) > 0 && rankOf(g) <= rankOf(myRow.grade) && ladder[rankOf(g)].grade === g ? ladder[rankOf(g)] : null;
+	});
+	const endReplay = () => goto('/play', { replace: true });
 	$effect(() => {
 		if (live.titleTick) untrack(() => brain.scoreboard('', 'score').then((s) => (scores = s), () => {}));
 	});
@@ -1045,6 +1051,9 @@
 	</dialog>
 </main>
 
+{#if replayTo && myRow && run && !tier.climb}
+	<TierUp from={ladder[rankOf(replayTo.grade) - 1].grade} to={replayTo.grade} score={replayTo.grade === myRow.grade ? myRow.score : replayTo.at} side={run.side} onclose={endReplay} />
+{/if}
 {#if tier.climb && myRow && run}
 	<TierUp from={tier.climb.from} to={tier.climb.to} chain={tier.climb.chain} score={myRow.score} side={run.side} onclose={closeClimb} />
 {/if}

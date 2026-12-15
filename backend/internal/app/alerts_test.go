@@ -17,6 +17,12 @@ func TestAlertTexts(t *testing.T) {
 	if got := flipText(z, runs.Aqua, ""); got != "Aqua lost Route 104" {
 		t.Errorf("lost = %q", got)
 	}
+	if got := tierText("Magma Gym Leader", "C"); got != "You are now a Gym Leader · C" {
+		t.Errorf("tier = %q", got)
+	}
+	if got := tierText("Aqua Elite Four", "B"); got != "You are now an Elite Four · B" {
+		t.Errorf("tier = %q", got)
+	}
 	for _, c := range []struct {
 		kind          string
 		ch            chat.Channel

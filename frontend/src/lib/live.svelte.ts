@@ -165,10 +165,8 @@ class Live {
 					this.swing++;
 				}
 			} else if (m?.t === 'title' && this.hello) {
-				// a new title: no alert row; /play plays the tier-up, elsewhere a bubble to your trainer card
+				// a new title, so a new grade: /play plays the tier-up; the bell's tier alert (with Replay) tells the rest
 				this.titleTick++;
-				if (location.pathname !== '/play')
-					this.bubble({ kind: 'title', title: `You are now ${m.title}`, line: `Grade ${m.grade}. Your trainer card has it.`, action: 'Open card', href: `/trainer/${this.hello.me.pib}` });
 			} else if (m?.t === 'dex_first') {
 				const f: DexFirst = m; // everyone hears it; no alert row
 				this.dexFirsts++;

@@ -1,7 +1,7 @@
 // node --test (npm test): the tier ladder's pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ladder, locked, rankOf, tierUp, within } from './tiers.ts';
+import { ladder, locked, rankOf, tierUp, within, tierLines, formatTier } from './tiers.ts';
 
 test('tierUp: plays nothing when the grade was seen, or is lower', () => {
 	assert.equal(tierUp('C', 'C'), null);
@@ -40,4 +40,28 @@ test('locked: locks the next tier only at its floor without the game', () => {
 	assert.deepEqual(locked(930, 'S'), { name: 'Pokémon Master', needs: 'Hoenn Dex' });
 	assert.equal(locked(330, 'D'), null);
 	assert.equal(locked(999, 'S+'), null);
+});
+
+test("tierLines: the side's host leads, the other teases, both sign off", () => {
+	const l = tierLines('aqua', 'C', 305);
+	assert.equal(l.length, 3);
+	assert.equal(l[0].host, 'reef');
+	assert.equal(l[0].text, 'Aqua Gym Leader! 305 points: the Amethyst is yours, grade C.');
+	assert.equal(l[1].host, 'cinder');
+	assert.deepEqual(l[2].duet, ['YOU ARE NOW', 'A GYM LEADER!']);
+	assert.deepEqual(tierLines('magma', 'B', 452)[2].duet, ['YOU ARE NOW', 'AN ELITE FOUR!']);
+	assert.match(tierLines('magma', 'A', 604, ['B', 'C', 'A'])[0].text, /Climbed B → C → A in one go!$/);
+});
+test('formatTier: title, stone and grade in gold, the score a number', () => {
+	const kinds = formatTier('Magma Gym Leader! 305 points: the Amethyst is yours, grade C.').filter((t) => t.kind !== 'plain');
+	assert.deepEqual(
+		kinds.map((t) => [t.kind, t.text]),
+		[
+			['magma', 'Magma'],
+			['gold', 'Gym Leader'],
+			['num', '305 points'],
+			['gold', 'Amethyst'],
+			['gold', 'grade C']
+		]
+	);
 });

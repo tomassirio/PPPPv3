@@ -1,13 +1,17 @@
 <script lang="ts">
-	// The tier-up moment (trainer tiers, the approved mockup's animation B): your run's card flips to the
-	// new gem, the Emerald window rises with "You are now …!" typed, and Cinder and Reef cheer. Up to B
-	// it is short; B → A cracks the diamond and pours gold, A → S circles a phoenix trail into the ruby,
-	// S → S+ takes the whole screen: 202 lights, a flash, the brilliant, POKÉMON MASTER. Click, Esc or
-	// A ▸ closes it; reduced motion is a calm fade to the last frame. Transform and opacity only (the
-	// crack lines draw with a dash offset); everything runs once or a few times, then holds.
-	import HostFullBody from './HostFullBody.svelte';
+	// The tier-up moment (trainer tiers) in the daily report's panel (HostDialogue): the header says
+	// "Tier up" with the climb and the side, the Pib's side's host announces, the other gives an aside,
+	// both sign off in two colours, Nice! closes. Between the portraits the gem changes as the approved
+	// mockup's animation B had it: up to B it cracks and drops, B → A cracks the diamond and pours gold,
+	// A → S circles a phoenix trail into the ruby; S → S+ first takes the whole screen (202 lights, the
+	// ruby spinning, a flash, rings, POKÉMON MASTER) and then dissolves into the panel. Skip, Esc or
+	// Nice! close it; reduced motion is a calm fade. Transform and opacity only, everything runs once or
+	// a few times, then holds.
+	import HostDialogue from './HostDialogue.svelte';
 	import TierGem from './TierGem.svelte';
-	import { ladder, rankOf, tierUp, within, type Grade } from './tiers.ts';
+	import { loadPrefs } from './prefs.ts';
+	import { VoiceSynth } from './voice.ts';
+	import { formatTier, ladder, rankOf, tierFace, tierLines, tierUp, type Grade } from './tiers.ts';
 	import type { Side } from './api.ts';
 
 	let {
@@ -21,13 +25,32 @@
 
 	const mode = $derived(tierUp(from, to)?.moment ?? 'short');
 	const t1 = $derived(ladder[rankOf(to)]);
-	const next = $derived(ladder[rankOf(to) + 1]);
 	const sideName = $derived(side === 'magma' ? 'Magma' : 'Aqua');
-	const an = (name: string) => (/^[AEIOU]/.test(name) ? 'an' : 'a');
-	const line = $derived(next ? `${next.name} at ${next.at} · ${Math.max(0, next.at - score)} to go` : 'Top of the ladder');
-	const climbed = $derived(chain.length > 2 ? chain.join(' → ') : '');
+	const lines = $derived(tierLines(side, to, score, chain));
 	const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-	const talker = $derived(side === 'magma' ? 'cinder' : 'reef');
+
+	let i = $state(0);
+	let dialog: HTMLDialogElement | undefined = $state();
+	const prefs = loadPrefs();
+	let muted = $state(prefs.muted);
+	const voice = new VoiceSynth(prefs.muted, prefs.volume);
+	const focus = (el: HTMLElement) => el.focus();
+	// S → S+'s page-wide lights centre on the gem in the panel: where it sits, measured once the panel
+	// has popped in (and again on a resize).
+	let at = $state<{ x: number; y: number } | null>(null);
+	function spot(el: HTMLElement) {
+		const read = () => {
+			const r = el.getBoundingClientRect();
+			at = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+		};
+		read();
+		const t = setTimeout(read, 350);
+		addEventListener('resize', read);
+		return () => {
+			clearTimeout(t);
+			removeEventListener('resize', read);
+		};
+	}
 
 	// The mockup's particles, fixed so every play is the same.
 	const gold = ['#ffd166', '#ff6b3d', '#fff1c2'];
@@ -43,473 +66,225 @@
 		const c = lights[j % 4];
 		return `--x: ${(Math.cos(a) * r).toFixed(1)}vmax; --y: ${(Math.sin(a) * r).toFixed(1)}vmax; animation-delay: ${(1 + ((j % 101) / 101) * 1.5).toFixed(2)}s; background: ${c}; color: ${c}`;
 	});
-	const letters = [...'POKÉMON MASTER'].map((ch, j) => ({ ch: ch === ' ' ? '\u00a0' : ch, delay: (3.7 + j * 0.09).toFixed(2) }));
+	const letters = [...'POKÉMON MASTER'].map((ch, j) => ({ ch: ch === ' ' ? ' ' : ch, delay: (3.7 + j * 0.09).toFixed(2) }));
 	const party = ['#e85d3f', '#38b6ff', '#ffd166', '#ff957a', '#82d4ff'];
 	const confetti = Array.from({ length: 40 }, (_, j) => `left: ${(j * 97) % 100}%; animation-delay: ${(4.4 + (j % 10) * 0.18).toFixed(2)}s; background: ${party[j % 5]}`);
 	const cf = [
-		['12%', '#e85d3f', 0],
-		['24%', '#f2c14e', 0.3],
-		['37%', '#38b6ff', 0.7],
-		['51%', '#edebe3', 0.15],
-		['63%', '#e85d3f', 0.9],
-		['76%', '#38b6ff', 0.45],
-		['88%', '#f2c14e', 1.1]
+		['8%', '#e85d3f', 0],
+		['22%', '#f2c14e', 0.3],
+		['36%', '#38b6ff', 0.7],
+		['50%', '#edebe3', 0.15],
+		['64%', '#e85d3f', 0.9],
+		['78%', '#38b6ff', 0.45],
+		['92%', '#f2c14e', 1.1]
 	] as const;
-
-	let root = $state<HTMLButtonElement>();
-	$effect(() => {
-		root?.focus({ preventScroll: true });
-	});
-	const key = (e: KeyboardEvent) => {
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			onclose();
-		}
-	};
 </script>
 
-{#snippet face(g: Grade, cls: string)}
-	{@const t = ladder[rankOf(g)]}
-	<span class="face {cls}"
-		><TierGem grade={g} size={72} still /><span class="nums"><span class="sc num">{score}</span><span class="tt">{sideName} {t.name}</span></span></span
-	>
-{/snippet}
-
-{#snippet host(h: 'cinder' | 'reef', where: string, delay: number, big: boolean)}
-	<span class={big ? 'host2' : 'host'} style="{where}; --hd: {delay}s"
-		><span class="body"><HostFullBody host={h} mood="hyped" active speaking={h === talker} /></span><span class="px name" data-host={h}
-			>{h === 'cinder' ? 'Cinder' : 'Reef'}</span
-		></span
-	>
-{/snippet}
-
-{#if mode === 'master'}
-	<button
-		class="mo"
-		class:rm={reduced}
-		bind:this={root}
-		onclick={onclose}
-		onkeydown={key}
-		aria-label="You are now a Pokémon Master. Click or press Escape to close."
-	>
-		<span class="mobg"></span>
-		<span class="mc">
-			{#each dots as d, j (j)}<span class="dot" style={d}></span>{/each}
-			<span class="mburst"></span>
-			<span class="mruby"><span class="spin"><TierGem grade="S" size={120} still /><span class="glare"></span></span></span>
-			<span class="mring"></span><span class="mring late"></span>
-			<span class="mgem"><TierGem grade="S+" size={168} /></span>
-		</span>
-		<span class="mflash"></span>
-		<span class="mtitle">{#each letters as l, j (j)}<span class="ml" style:animation-delay="{l.delay}s">{l.ch}</span>{/each}</span>
-		<span class="msub">{sideName} Pokémon Master · Hall of Fame and the Hoenn Dex{#if climbed}<br />{climbed}{/if}</span>
-		{#each confetti as c, j (j)}<span class="cf2" style={c}></span>{/each}
-		<span class="mwrap"
-			><span class="mwin">
-				{@render host('cinder', 'left: 10px', 0, true)}
-				{@render host('reef', 'right: 10px', 0.15, true)}
-				<span class="mwin-text">You are now a Pokémon Master!</span><span class="px">A ▸</span>
-			</span></span
-		>
-		<span class="mhint px">Click or Esc to close</span>
-	</button>
-{:else}
-	<button class="shell" bind:this={root} onclick={onclose} onkeydown={key} aria-label="You are now {an(t1.name)} {t1.name}. Click or press Escape to close.">
-		<span class="backdrop"></span>
-		<span class="stage opt-{mode === 'short' ? 'b' : mode}" class:rm={reduced} style="--w1: {within(score, to)}%">
-			<span class="cam">
-				<span class="head">
-					<span class="flip">{@render face(from, 'front')}{@render face(to, 'back')}</span>
-					<span class="track"><span class="fill bar-old"></span><span class="fill bar-new"></span></span>
-					<span class="line">{line}</span>
-				</span>
-				<span class="fx scrim"></span>
-				{#if mode === 'champ'}
-					<span class="fx mom">
-						<span class="fx raysg"></span>
-						<span class="gold"
-							><TierGem grade={from} size={96} still /><svg class="cracks" viewBox="0 0 40 40" aria-hidden="true"
-								><path
-									d="M20 5 L22 14 L17 19 L23 25 L19 35 M22 14 L31 12 M17 19 L8 21 M23 25 L32 30"
-									fill="none"
-									stroke="#fff3bf"
-									stroke-width="1.4"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								/></svg
-							><span class="halo"></span></span
-						>
-						<span class="gnew"><TierGem grade={to} size={96} /></span>
-						<span class="fx shock"></span>
-					</span>
-				{:else if mode === 'legend'}
-					<span class="fx mom">
-						<span class="fx orbit"></span>
-						<span class="gold"><TierGem grade={from} size={96} still /><span class="halo"></span></span>
-						{#each embers as e, j (j)}<span class="fx emb" style={e}></span>{/each}
-						<span class="fx flashr"></span>
-						<span class="gnew"><TierGem grade={to} size={96} /><span class="glare"></span></span>
-					</span>
-					{#each sparks as e, j (j)}<span class="fx spk" style={e}></span>{/each}
-				{/if}
-				{#each cf as [left, colour, d] (left)}<span class="fx cf" style="left: {left}; background: {colour}; --d: {d}s"></span>{/each}
-				{@render host('cinder', 'left: 18px', 0, false)}
-				{@render host('reef', 'right: 18px', 0.25, false)}
-				<span class="emw">
-					{#if mode === 'short'}
-						<span class="slot">
-							<span class="oldp"
-								><TierGem grade={from} size={64} still /><svg class="crack" viewBox="0 0 64 64" aria-hidden="true"
-									><path d="M30 4 L35 20 L27 30 L37 42 L31 60 M35 20 L48 24 M27 30 L14 33 M37 42 L50 50" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="bevel" /></svg
-								></span
-							>
-							<span class="newp"><TierGem grade={to} size={64} /></span>
-							<span class="dust"></span>
-						</span>
-					{/if}
-					<span class="words">
-						<span class="typed">You are now {an(t1.name)} {t1.name}!</span>
-						<span class="sub">{sideName} {t1.name} · {t1.stone} · {t1.grade}{#if climbed}<br />Climbed {climbed}{/if}</span>
-					</span>
-					<span class="px a">A ▸</span>
-				</span>
+{#snippet decor()}
+	<span class="fall opt-{mode}" class:rm={reduced} aria-hidden="true">
+		{#each cf as [left, colour, d] (left)}<span class="cf" style="left: {left}; background: {colour}; --d: {d}s"></span>{/each}
+		{#if mode === 'legend'}{#each sparks as e, j (j)}<span class="spk" style={e}></span>{/each}{/if}
+	</span>
+	{#if mode === 'master'}
+		<!-- The showpiece: over the whole page, the panel under it, then gone. -->
+		<span class="mo" class:rm={reduced} aria-hidden="true" style:--gx={at ? `${at.x}px` : '50%'} style:--gy={at ? `${at.y}px` : '40%'}>
+			<span class="mobg"></span>
+			<span class="mc">
+				{#each dots as d, j (j)}<span class="dot" style={d}></span>{/each}
+				<span class="mburst"></span>
+				<span class="mruby"><span class="spin"><TierGem grade="S" size={120} still /><span class="glare"></span></span></span>
+				<span class="mring"></span><span class="mring late"></span>
+				<span class="mgem"><TierGem grade="S+" size={168} /></span>
 			</span>
+			<span class="mflash"></span>
+			<span class="mtitle">{#each letters as l, j (j)}<span class="ml" style:animation-delay="{l.delay}s">{l.ch}</span>{/each}</span>
+			{#each confetti as c, j (j)}<span class="cf2" style={c}></span>{/each}
 		</span>
-		<span class="hint px">Click or Esc to close</span>
-	</button>
-{/if}
+	{/if}
+{/snippet}
+
+{#snippet center()}
+	<div class="gemstage opt-{mode}" class:rm={reduced}>
+		<span class="mom" {@attach spot}>
+			{#if mode === 'short'}
+				<span class="oldp"
+					><TierGem grade={from} size={96} still /><svg class="crack" viewBox="0 0 64 64" aria-hidden="true"
+						><path d="M30 4 L35 20 L27 30 L37 42 L31 60 M35 20 L48 24 M27 30 L14 33 M37 42 L50 50" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="bevel" /></svg
+					></span
+				>
+				<span class="gnew"><TierGem grade={to} size={96} /></span>
+				<span class="dust"></span>
+			{:else if mode === 'champ'}
+				<span class="raysg"></span>
+				<span class="gold"
+					><TierGem grade={from} size={96} still /><svg class="cracks" viewBox="0 0 40 40" aria-hidden="true"
+						><path
+							d="M20 5 L22 14 L17 19 L23 25 L19 35 M22 14 L31 12 M17 19 L8 21 M23 25 L32 30"
+							fill="none"
+							stroke="#fff3bf"
+							stroke-width="1.4"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/></svg
+					><span class="halo"></span></span
+				>
+				<span class="gnew"><TierGem grade={to} size={96} /></span>
+				<span class="shock"></span>
+			{:else if mode === 'legend'}
+				<span class="orbit"></span>
+				<span class="gold"><TierGem grade={from} size={96} still /><span class="halo"></span></span>
+				{#each embers as e, j (j)}<span class="emb" style={e}></span>{/each}
+				<span class="flashr"></span>
+				<span class="gnew"><TierGem grade={to} size={96} /><span class="glare"></span></span>
+			{:else}
+				<span class="gnew"><TierGem grade={to} size={96} /></span>
+			{/if}
+		</span>
+		<span class="what"><b class="num">{score}</b> {t1.stone} · {t1.grade}</span>
+	</div>
+{/snippet}
+
+{#snippet actions(last: boolean)}
+	{#if last}<button type="button" class="button primary" onclick={() => dialog?.close()} {@attach focus}>Nice!</button>{/if}
+{/snippet}
+
+<HostDialogue
+	{lines}
+	moodOf={tierFace}
+	{voice}
+	bind:muted
+	bind:i
+	bind:dialog
+	format={formatTier}
+	label="Tier up: you are now {sideName} {t1.name}"
+	eyebrow="Tier up"
+	chips={[`${from} → ${to}`, sideName]}
+	topic={t1.name}
+	gold={rankOf(to) >= 5}
+	variant={mode === 'short' ? '' : 'finale'}
+	{decor}
+	{center}
+	{actions}
+	{onclose}
+/>
 
 <style>
-	/* The shell: a full-screen button, the stage centred on a dimmed page. */
-	.shell,
-	.mo {
-		position: fixed;
-		inset: 0;
-		z-index: 1000;
-		border: 0;
-		padding: 0;
-		margin: 0;
-		width: 100%;
-		height: 100%;
-		background: transparent;
-		cursor: pointer;
-		color: #fff;
-		font: inherit;
-		overflow: hidden;
-		text-align: center;
-	}
-	.shell:focus,
-	.mo:focus {
-		outline: none;
-	}
-	.shell {
-		display: grid;
-		place-items: center;
-	}
-	.shell span,
-	.mo span {
-		display: block;
-	}
-	.backdrop {
-		position: absolute;
-		inset: 0;
-		background: rgb(4 6 8 / 0.72);
-		opacity: 0;
-		animation: in 0.3s forwards;
-	}
-	.hint,
-	.mhint {
-		position: absolute;
-		top: 16px;
-		right: 18px;
-		font-size: 11px;
-		color: #939e98;
-		opacity: 0;
-		animation: in 0.4s 0.6s forwards;
-	}
-	.px {
-		font-family: var(--font-pixel);
-		font-weight: 400;
-		letter-spacing: 0.02em;
-	}
 	.num {
 		font-variant-numeric: tabular-nums;
 	}
+	span {
+		display: block;
+	}
 
-	/* The stage (the mockup's .stage and its timings). */
-	.stage {
-		position: relative;
-		width: min(460px, calc(100vw - 24px));
-		height: 440px;
-		border-radius: 14px;
-		background: #1a2228;
-		border: 1px solid #2c3840;
-		overflow: hidden;
-		text-align: left;
-		color: #edebe3;
-		box-shadow: 0 24px 60px rgb(0 0 0 / 0.55);
-		animation: rise 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both;
-		--cfd: 2s;
-		--hb: 0.7s;
-		--wd: 0.5s;
-		--td: 1.9s;
-		--sd: 2.9s;
-	}
-	.opt-champ {
-		--cfd: 2.6s;
-		--hb: 2.5s;
-		--wd: 2.3s;
-		--td: 2.8s;
-		--sd: 3.8s;
-	}
-	.opt-legend {
-		--cfd: 3s;
-		--hb: 3s;
-		--wd: 2.8s;
-		--td: 3.3s;
-		--sd: 4.3s;
-	}
-	.cam {
+	/* Confetti (and A → S's sparks) inside the panel, behind its words. */
+	.fall {
 		position: absolute;
 		inset: 0;
-	}
-	.head {
-		padding: 26px 22px 0;
-	}
-	.head > * + * {
-		margin-top: 16px;
-	}
-	.flip {
-		display: grid;
-	}
-	.face {
-		grid-area: 1 / 1;
-		display: flex !important;
-		gap: 18px;
-		align-items: center;
-	}
-	.nums {
-		display: flex !important;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.sc {
-		font-size: 32px;
-		font-weight: 800;
-		line-height: 1;
-	}
-	.tt {
-		font-weight: 700;
-		font-size: 15px;
-	}
-	.back {
-		opacity: 0;
-	}
-	.track {
-		position: relative;
-		height: 10px;
-		border-radius: 999px;
-		background: #141b20;
-		box-shadow: inset 0 0 0 1px #2c3840;
 		overflow: hidden;
-	}
-	.fill {
-		position: absolute;
-		left: 0;
-		top: 0;
-		bottom: 0;
-		border-radius: 999px;
-		background: linear-gradient(90deg, var(--accent-shade), var(--accent) 70%, var(--accent-tint));
-	}
-	.bar-old {
-		width: 100%;
-	}
-	.bar-new {
-		width: var(--w1);
-		opacity: 0;
-	}
-	.line {
-		font-size: 13px;
-		color: #c6cec9;
-	}
-	.fx {
-		position: absolute;
+		border-radius: inherit;
 		pointer-events: none;
+		z-index: 0;
+		--cfd: 2s;
 	}
-	.scrim {
-		inset: 0;
-		background: rgb(8 11 13 / 0.62);
-		opacity: 0;
-		animation: in 0.3s 0.4s forwards;
+	.fall.opt-champ {
+		--cfd: 2.6s;
 	}
-	.opt-champ .scrim {
-		background: rgb(8 11 13 / 0.78);
-		animation-delay: 0s;
+	.fall.opt-legend {
+		--cfd: 3s;
 	}
-	.opt-legend .scrim {
-		background: rgb(6 4 4 / 0.88);
-		animation-delay: 0s;
+	.fall.opt-master {
+		--cfd: 6s;
 	}
-	.opt-b .front {
-		animation: out 0.35s 0.2s forwards;
-	}
-	.opt-b .back {
-		animation: in 0.35s 0.3s forwards;
-	}
-	.opt-champ .front,
-	.opt-legend .front {
-		animation: out 0.3s 1.6s forwards;
-	}
-	.opt-champ .back,
-	.opt-legend .back {
-		animation: in 0.3s 1.7s forwards;
-	}
-	.bar-old {
-		animation: out 0.3s 0.3s forwards;
-	}
-	.bar-new {
-		animation: in 0.4s 0.5s both;
-	}
-
-	/* The Emerald window. */
-	.emw {
+	.cf,
+	.spk {
 		position: absolute;
-		left: 12px;
-		right: 12px;
-		bottom: 12px;
-		display: flex !important;
-		gap: 16px;
-		align-items: center;
-		background: #f8f8f4;
-		color: #22262b;
-		border: 4px solid #2b3f52;
-		border-radius: 6px;
-		box-shadow:
-			inset 0 0 0 3px #f8f8f4,
-			inset 0 0 0 6px #7fb2d6,
-			0 12px 30px rgb(0 0 0 / 0.55);
-		padding: 14px 12px 14px 18px;
-		animation: rise 0.45s var(--wd) cubic-bezier(0.2, 1.3, 0.4, 1) both;
-	}
-	.words {
-		flex: 1;
-		min-width: 0;
-		display: flex !important;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.typed {
-		font-weight: 800;
-		font-size: 16px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: clip;
-		clip-path: inset(0 100% 0 0);
-		animation: type 1.1s steps(26) var(--td) forwards;
-	}
-	.sub {
-		font-size: 13px;
-		color: #3a4047;
+		top: -12px;
 		opacity: 0;
-		animation: in 0.3s var(--sd) forwards;
-	}
-	.a {
-		font-size: 14px;
-		min-width: 44px;
-		min-height: 44px;
-		display: grid !important;
-		place-items: center;
-	}
-	.slot {
-		position: relative;
-		width: 64px;
-		height: 64px;
-		flex: none;
-	}
-	.slot > * {
-		position: absolute;
-		inset: 0;
-	}
-	.oldp {
-		animation: crackfall 0.5s 1.35s ease-in forwards;
-	}
-	.crack {
-		position: absolute;
-		inset: 0;
-		opacity: 0;
-		animation: in 0.08s 1.05s forwards;
-	}
-	.newp {
-		opacity: 0;
-		animation: drop 0.55s 1.75s cubic-bezier(0.3, 1.5, 0.5, 1) forwards;
-	}
-	.dust {
-		inset: -10px !important;
-		border-radius: 50%;
-		border: 3px solid #7fb2d6;
-		opacity: 0;
-		animation: dust 0.5s 2.1s ease-out;
-	}
-
-	/* Cinder and Reef. */
-	.host,
-	.host2 {
-		position: absolute;
-		display: grid !important;
-		justify-items: center;
-		gap: 2px;
-	}
-	.host {
-		bottom: 114px;
-		opacity: 0;
-		animation:
-			rise 0.4s calc(var(--hb) + var(--hd, 0s)) both,
-			bob 0.5s calc(var(--hb) + 0.4s + var(--hd, 0s)) ease-in-out 12 alternate;
-	}
-	.body {
-		width: 60px;
-		height: 80px;
-	}
-	.host2 .body {
-		width: 66px;
-		height: 88px;
-	}
-	.body :global(svg) {
-		width: 100%;
-		height: 100%;
-	}
-	.name {
-		font-size: 10px;
-	}
-	.name[data-host='cinder'] {
-		color: #ff957a;
-	}
-	.name[data-host='reef'] {
-		color: #82d4ff;
 	}
 	.cf {
-		top: 0;
 		width: 6px;
 		height: 6px;
-		opacity: 0;
 		animation: fall 1.8s calc(var(--cfd) + var(--d, 0s)) ease-in 4;
 	}
+	.spk {
+		width: 3px;
+		height: 9px;
+		border-radius: 2px;
+		animation: spark 1.3s ease-in 2;
+	}
 
-	/* The centre of the big moments. */
+	/* The gem between the portraits. */
+	.gemstage {
+		display: grid;
+		justify-items: center;
+		gap: 8px;
+	}
+	/* On a phone the panel's two-column hosts row puts the gem on its own row above the portraits, centred. */
+	@media (max-width: 767px) {
+		.gemstage {
+			grid-column: 1 / -1;
+			grid-row: 1;
+			padding: 18px 0 4px;
+		}
+	}
 	.mom {
-		left: 50%;
-		top: 20px;
-		width: 104px;
-		height: 104px;
-		margin-left: -52px;
-		display: grid !important;
+		position: relative;
+		width: 120px;
+		height: 120px;
+		display: grid;
 		place-items: center;
 	}
 	.mom > * {
 		grid-area: 1 / 1;
 	}
-	.gold {
+	/* The effects round the gem never size the stage: centred on it, as wide as they need. */
+	.raysg,
+	.shock,
+	.orbit,
+	.flashr,
+	.dust,
+	.emb {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		margin: calc(var(--fx) / -2) 0 0 calc(var(--fx) / -2);
+		width: var(--fx);
+		height: var(--fx);
+	}
+	.raysg {
+		--fx: 220px;
+	}
+	.shock {
+		--fx: 104px;
+	}
+	.orbit {
+		--fx: 160px;
+	}
+	.flashr {
+		--fx: 190px;
+	}
+	.dust {
+		--fx: 110px;
+	}
+	.emb {
+		--fx: 5px;
+	}
+	.what {
+		font-size: 0.82rem;
+		color: var(--text-2);
+		white-space: nowrap;
+	}
+	.what b {
+		color: var(--text);
+		font-size: 1rem;
+	}
+	.gold,
+	.oldp,
+	.gnew {
 		position: relative;
+	}
+	.gnew {
+		opacity: 0;
 	}
 	.halo,
 	.glare {
@@ -525,10 +300,30 @@
 	.glare {
 		background: radial-gradient(closest-side, #fff, rgb(255 255 255 / 0.7) 50%, rgb(255 255 255 / 0) 100%);
 	}
-	.gnew {
-		position: relative;
+
+	/* Up to B: the old gem cracks and falls, the new one drops in. */
+	.crack {
+		position: absolute;
+		inset: 0;
+		width: 96px;
+		height: 96px;
 		opacity: 0;
+		animation: in 0.08s 1.05s forwards;
 	}
+	.oldp {
+		animation: crackfall 0.5s 1.35s ease-in forwards;
+	}
+	.opt-short .gnew {
+		animation: drop 0.55s 1.75s cubic-bezier(0.3, 1.5, 0.5, 1) forwards;
+	}
+	.dust {
+		border-radius: 50%;
+		border: 3px solid var(--accent-tint);
+		opacity: 0;
+		animation: dust 0.5s 2.1s ease-out;
+	}
+
+	/* B → A: the diamond cracks, gold pours out. */
 	.cracks {
 		position: absolute;
 		inset: 0;
@@ -549,7 +344,6 @@
 		animation: in 0.45s 1.05s forwards;
 	}
 	.raysg {
-		inset: -60%;
 		opacity: 0;
 		background: repeating-conic-gradient(#ffd166 0 6deg, transparent 6deg 20deg);
 		mask: radial-gradient(circle, #000 15%, transparent 62%);
@@ -559,15 +353,15 @@
 		animation: gemIn 0.6s 1.75s cubic-bezier(0.3, 1.5, 0.5, 1) forwards;
 	}
 	.shock {
-		inset: 0;
 		border-radius: 50%;
 		border: 3px solid #ffd166;
 		box-shadow: 0 0 18px #ffd166;
 		opacity: 0;
 		animation: shock 0.9s 1.8s ease-out;
 	}
+
+	/* A → S: a phoenix trail circles, embers gather into the ruby. */
 	.orbit {
-		inset: -28px;
 		border-radius: 50%;
 		opacity: 0;
 		background: conic-gradient(transparent 0 55%, #9e1c12 70%, #e0452a 82%, #f7a531 92%, #fff1c2 99%, transparent 100%);
@@ -581,10 +375,6 @@
 		animation: in 0.7s 1.2s forwards;
 	}
 	.emb {
-		left: 50%;
-		top: 50%;
-		width: 5px;
-		height: 5px;
 		border-radius: 1px;
 		opacity: 0;
 		animation: converge 0.6s both;
@@ -596,28 +386,27 @@
 		animation: glareOut 0.7s 1.9s forwards;
 	}
 	.flashr {
-		inset: -40%;
 		border-radius: 50%;
 		opacity: 0;
 		background: radial-gradient(circle, #fff1c2, #e0452a 35%, transparent 65%);
 		animation: flash 0.6s 1.85s;
 	}
-	.opt-legend .cam {
-		animation: bump 0.45s 2s;
-	}
-	.spk {
-		top: -12px;
-		width: 3px;
-		height: 9px;
-		border-radius: 2px;
-		opacity: 0;
-		animation: spark 1.3s ease-in 2;
+	.opt-master .gnew {
+		animation: gemIn 0.6s 5.6s cubic-bezier(0.3, 1.5, 0.5, 1) forwards;
 	}
 
-	/* S → S+: the whole screen. */
+	/* S → S+: the whole screen, over the panel, until it dissolves into it. */
+	.mo {
+		position: fixed;
+		inset: 0;
+		z-index: 5;
+		pointer-events: none;
+		overflow: hidden;
+		text-align: center;
+		animation: out 0.7s 5.6s forwards;
+	}
 	.mo > * {
 		position: absolute;
-		pointer-events: none;
 	}
 	.mobg {
 		inset: 0;
@@ -626,8 +415,8 @@
 		animation: to96 0.9s forwards;
 	}
 	.mc {
-		left: 50%;
-		top: 40%;
+		left: var(--gx);
+		top: var(--gy);
 		width: 0;
 		height: 0;
 	}
@@ -692,7 +481,7 @@
 	.mtitle {
 		left: 0;
 		right: 0;
-		top: calc(40% + 110px);
+		top: calc(var(--gy) + 100px);
 		font:
 			800 clamp(26px, 6.5vw, 52px) / 1.1 Inter,
 			sans-serif;
@@ -708,55 +497,6 @@
 		color: transparent;
 		animation: letterIn 0.4s both;
 	}
-	.msub {
-		left: 16px;
-		right: 16px;
-		top: calc(40% + 110px + clamp(40px, 9vw, 70px));
-		font:
-			600 15px / 1.4 Inter,
-			sans-serif;
-		color: #c6cec9;
-		opacity: 0;
-		animation: in 0.5s 5.1s forwards;
-	}
-	.mwrap {
-		left: 0;
-		right: 0;
-		bottom: 22px;
-		display: flex !important;
-		justify-content: center;
-	}
-	.mwin {
-		position: relative;
-		width: min(480px, calc(100% - 32px));
-		display: flex !important;
-		gap: 14px;
-		align-items: center;
-		background: #f8f8f4;
-		color: #22262b;
-		border: 4px solid #2b3f52;
-		border-radius: 6px;
-		box-shadow:
-			inset 0 0 0 3px #f8f8f4,
-			inset 0 0 0 6px #7fb2d6;
-		padding: 14px 16px;
-		text-align: left;
-		opacity: 0;
-		animation: rise 0.5s 4.4s cubic-bezier(0.2, 1.3, 0.4, 1) forwards;
-	}
-	.mwin-text {
-		flex: 1;
-		font-weight: 800;
-		font-size: 16px;
-	}
-	.host2 {
-		bottom: 100%;
-		margin-bottom: 6px;
-		opacity: 0;
-		animation:
-			rise 0.4s calc(4.6s + var(--hd, 0s)) forwards,
-			bob 0.45s calc(5s + var(--hd, 0s)) ease-in-out 12 alternate;
-	}
 	.cf2 {
 		top: -14px;
 		width: 7px;
@@ -767,6 +507,7 @@
 
 	/* Reduced motion: no particles, every step a calm fade to its last frame. */
 	.rm .cf,
+	.rm .spk,
 	.rm .crack,
 	.rm .dust,
 	.rm .raysg,
@@ -774,71 +515,25 @@
 	.rm .orbit,
 	.rm .emb,
 	.rm .flashr,
-	.rm .spk,
-	.rm .dot,
-	.rm .mflash,
-	.rm .mburst,
-	.rm .mring,
-	.rm .mruby,
-	.rm .cf2,
 	.rm .cracks,
 	.rm .halo,
-	.rm .glare {
+	.rm .glare,
+	.mo.rm {
 		display: none !important;
 	}
-	.rm *,
-	.rm {
-		animation-duration: 0.01s !important;
-		animation-delay: 0s !important;
-		animation-iteration-count: 1 !important;
-	}
-	.rm .front,
-	.rm .back,
-	.rm .emw,
-	.rm .scrim,
-	.rm .bar-old,
-	.rm .bar-new,
-	.rm .oldp,
-	.rm .newp,
-	.rm .sub,
-	.rm .gold,
-	.rm .gnew,
-	.rm .mobg,
-	.rm .mgem,
-	.rm .ml,
-	.rm .msub,
-	.rm .mwin,
-	.rm .host2,
-	.rm .host,
-	.rm .mhint {
+	.rm * {
 		animation-duration: 0.6s !important;
 		animation-delay: 0.3s !important;
+		animation-iteration-count: 1 !important;
 		animation-timing-function: ease !important;
 	}
 	.rm .oldp,
 	.rm .gold {
 		animation-name: out !important;
 	}
-	.rm .newp,
-	.rm .gnew,
-	.rm .mgem,
-	.rm .ml,
-	.rm .host,
-	.rm .host2,
-	.rm .mwin {
+	.rm .gnew {
 		animation-name: in !important;
-	}
-	.rm .typed {
-		clip-path: none;
-		animation: none !important;
-	}
-	.rm .gnew,
-	.rm .newp,
-	.rm .mgem {
 		animation-delay: 0.6s !important;
-	}
-	.rm .mgem {
-		transform: translate(-50%, -50%);
 	}
 
 	@keyframes out {

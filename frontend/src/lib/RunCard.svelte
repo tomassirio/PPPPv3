@@ -4,6 +4,7 @@
 	import * as brain from '#lib/api.ts';
 	import Badge from '#lib/Badge.svelte';
 	import RunTier from '#lib/RunTier.svelte';
+	import YourTiers from '#lib/YourTiers.svelte';
 	import { gameName } from '#lib/names.ts';
 	import { playTime } from '#lib/nuzlocke.ts';
 	import { advice, badgeList } from '#lib/score.ts';
@@ -16,6 +17,7 @@
 	}: { run: brain.Run | null; row: brain.ScoreRow | null; card: brain.TrainerCard | null; progress: brain.Progress | null } = $props();
 
 	const NATIONAL = 386;
+	let tiers = $state(false); // the Your tiers dialog
 	// Which badges: the trainer card's flags; until it loads, the first N lit.
 	const badges = $derived(card ? badgeList(card.badgeFlags) : Array.from({ length: 8 }, (_, i) => i < (progress?.badges ?? 0)));
 	const won = $derived(badges.filter(Boolean).length);
@@ -29,7 +31,10 @@
 		{#if row}<a class="rank num" href="/scoreboard#me" title="Your place on the scoreboard">#{row.rank}</a>{/if}
 	</div>
 
-	{#if row}<RunTier score={row.score} grade={row.grade} title={row.title} week={row.week} />{/if}
+	{#if row}
+		<RunTier score={row.score} grade={row.grade} title={row.title} week={row.week} ontiers={run ? () => (tiers = true) : undefined} />
+		{#if run}<YourTiers bind:open={tiers} grade={row.grade} score={row.score} side={run.side} dates={card?.tiers} />{/if}
+	{/if}
 
 	{#if progress}
 		<div class="row">

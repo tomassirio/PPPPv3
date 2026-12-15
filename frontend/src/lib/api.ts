@@ -258,6 +258,8 @@ export type TrainerCard = ScoreRow & {
 	recent: Award[];
 	/** Every record as the Pib holds it, ranked among everyone. */
 	records: PibRecord[];
+	/** When the card's run reached each grade; one reached before dates were kept is missing. */
+	tiers?: Record<string, string>;
 };
 export type RecordId = 'playtime' | 'owned' | 'catches' | 'shinies' | 'toplevel' | 'tower' | 'trainers' | 'ribbons' | 'badges8' | 'champion' | 'turf' | 'streak';
 /** A record (4e): low ones are speed records (seconds on the play clock), lower is better. */
@@ -375,7 +377,7 @@ export class WaitError extends Error {
 }
 /** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain, an achievement
  * (ref "<pib>:<id>"). Also pushed live as {t: 'alert', ...}. */
-export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement' | 'help' | 'mentor' | 'champion'; text: string; ref: string; at: string; read: boolean };
+export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement' | 'help' | 'mentor' | 'champion' | 'tier'; text: string; ref: string; at: string; read: boolean };
 export type Alerts = { alerts: Alert[]; unread: number };
 /** The daily report (4c): the latest tick as you read it. A zone's share is Magma's (0–1). */
 export type ReportZone = { id: string; name: string; share: number };

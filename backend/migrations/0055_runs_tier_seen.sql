@@ -8,3 +8,16 @@ ALTER TABLE genesis_runs ADD COLUMN tier_seen text NOT NULL DEFAULT '';
 CREATE TABLE genesis_tiers (run_id bigint PRIMARY KEY, grade text NOT NULL);
 INSERT INTO genesis_tiers SELECT run_id, grade FROM scores;
 UPDATE runs r SET tier_seen = g.grade FROM genesis_tiers g WHERE r.id = g.run_id;
+-- When each tier was reached (the score reader, on the report that raised the grade). The genesis copy
+-- starts empty: tiers reached before this shipped have no date ("before go-live").
+CREATE TABLE tier_ups (
+    run_id bigint NOT NULL,
+    pib_id bigint NOT NULL,
+    grade  text NOT NULL,
+    at     timestamptz NOT NULL,
+    PRIMARY KEY (run_id, grade)
+);
+CREATE TABLE genesis_tier_ups (LIKE tier_ups INCLUDING ALL);
+-- The bell's tier-up entry ("You are now a Gym Leader · C").
+ALTER TABLE alerts DROP CONSTRAINT alerts_kind_check,
+    ADD CONSTRAINT alerts_kind_check CHECK (kind IN ('dm', 'mention', 'flip', 'stain', 'achievement', 'help', 'mentor', 'champion', 'tier'));

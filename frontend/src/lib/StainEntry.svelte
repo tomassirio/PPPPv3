@@ -36,160 +36,125 @@
 </script>
 
 <article class="entry" class:wipe={stain.wipe}>
-	<p class="head">
-		{#if stain.wipe}
+	{#if stain.wipe}
+		<p class="serif head">
 			<svg class="skull" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
 				<path fill="currentColor" fill-rule="evenodd" d="M2 0h4v1h1v1h1v3H7v1H6v2H2V6H1V5H0V2h1V1h1zM1 2h2v2H1zM5 2h2v2H5zM3 5h2v1H3z" />
 			</svg>
-			<span><span class="handle">{stain.mine ? 'Your' : stain.handle}</span>{stain.mine ? '' : "'s"}</span>
-			<span class="sub">{stain.wipe.over ? 'run ended here' : 'party was wiped out here'} · {ago(stain.at)}</span>
-		{:else}
-			<span class="dot" aria-hidden="true"></span>
-			<span class="handle">{stain.mine ? 'You' : stain.handle}</span>
-			<span class="sub">blacked out here · {ago(stain.at)}</span>
-		{/if}
-	</p>
-	{#if stain.wipe}
+			{stain.mine ? 'Your' : `${stain.handle}'s`}
+			{stain.wipe.over ? 'run ended here' : 'party was wiped out here'}
+		</p>
 		<ul class="fallen">
 			{#each stain.wipe.fallen as f, i (i)}
 				<li title="{f.nickname} · Lv {f.level}">
-					<img src={dexSprite(f.species)} alt="" width="32" height="32" />
+					<img src={dexSprite(f.species)} alt="" width="24" height="24" />
 					<span>† {f.nickname}</span>
 				</li>
 			{/each}
 		</ul>
+	{:else}
+		<p class="serif head">{stain.mine ? 'You' : stain.handle} blacked out here</p>
 	{/if}
-	<div class="acts">
-		<div class="faces">
+	<div class="meta">
+		<span>{ago(stain.at)}</span>
+		<span class="faces">
 			{#each faces as face (face)}
 				<button class="face" class:lit={stain.mine_face === face} disabled={stain.mine} aria-pressed={stain.mine_face === face} aria-label={face} onclick={pick(face)}>
-					<img src="/faces/{face}.png" alt="" /><span class="cnt">{stain.reactions[face] ?? 0}</span>
+					<img src="/faces/{face}.png" alt="" />{#if stain.reactions[face]}<span class="cnt">{stain.reactions[face]}</span>{/if}
 				</button>
 			{/each}
-		</div>
-		<div class="ops">
-			{#if stain.replay}<button class="replay-btn" onclick={() => playReplay(stain.id)}>▶ Replay</button>{/if}
-			{#if stain.mine || admin}<button class="danger" onclick={run(() => removeStain(stain.id))}>Remove</button>{/if}
-		</div>
-		{#if error}<span class="error" role="alert">{error}</span>{/if}
+		</span>
+		{#if stain.replay}<button onclick={() => playReplay(stain.id)}>Replay</button>{/if}
+		{#if stain.mine || admin}<button class="danger" onclick={run(() => removeStain(stain.id))}>Remove</button>{/if}
 	</div>
+	{#if error}<p class="error" role="alert">{error}</p>{/if}
 </article>
 
 <style>
 	p {
 		margin: 0;
 	}
-	.head {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		font-size: 0.95em;
-	}
-	.dot {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: #ef4452;
-		box-shadow: 0 0 6px rgb(239 68 82 / 0.7);
-		flex-shrink: 0;
-	}
-	.wipe {
-		margin: 0 -6px;
-		padding: 5px 6px;
-		border-radius: 6px;
-		border: 1px solid #5c0b16;
-		background: linear-gradient(180deg, rgb(92 11 22 / 0.55), rgb(40 4 10 / 0.6));
-	}
-	.wipe .handle,
+	.wipe .head.serif,
 	.skull {
-		color: #ff6b78;
-	}
-	.wipe .sub {
-		color: #d9a3a8;
+		color: #ff8a94;
 	}
 	.skull {
-		width: 0.95em;
-		height: 0.95em;
-		flex-shrink: 0;
+		width: 0.7em;
+		height: 0.7em;
+		margin-right: 0.15em;
 		filter: drop-shadow(0 0 4px rgb(239 68 82 / 0.7));
 	}
 	.fallen {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 2px 6px;
-		margin: 4px 0 0;
+		justify-content: center;
+		gap: 0 10px;
+		margin: 2px 0 0;
 		padding: 0;
 		list-style: none;
 	}
 	.fallen li {
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		min-width: 40px;
-		font-size: 0.78em;
-		color: #e8c4c7;
+		gap: 2px;
+		font-family: var(--serif);
+		font-variant: small-caps;
+		font-size: 0.9em;
+		color: #d9a3a8;
 	}
 	.fallen img {
 		image-rendering: pixelated;
 		filter: grayscale(1) sepia(0.6) hue-rotate(-30deg) saturate(2.2) brightness(0.8);
 	}
-	.handle {
-		font-weight: 700;
-		text-transform: uppercase;
-		color: var(--text);
-	}
-	.sub {
-		color: var(--muted);
-	}
-	.acts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 5px;
-		align-items: center;
-		margin-top: 5px;
-	}
 	.faces {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
+		display: inline-flex;
+		gap: 0;
 	}
-	.ops {
-		display: flex;
-		gap: 4px;
-		margin-left: auto;
-	}
-	.face {
+	.faces .face {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
-		border-radius: 999px;
-		padding: 2px 7px 2px 5px;
-		background: var(--sunk);
-	}
-	.face.lit {
-		border-color: color-mix(in srgb, var(--alert) 70%, transparent);
-		background: color-mix(in srgb, var(--alert) 18%, var(--sunk));
-		color: #fff;
+		gap: 2px;
+		padding: 0 3px;
 	}
 	.face img {
-		width: 1.25em;
-		height: 1.25em;
-		opacity: 0.72;
+		width: 14px;
+		height: 14px;
+		opacity: 0.45;
+		filter: grayscale(0.6);
+		transition:
+			opacity 100ms ease,
+			filter 100ms ease;
 	}
 	.face.lit img,
+	.face:global(.cursor) img,
 	.face:hover:not(:disabled) img {
 		opacity: 1;
+		filter: none;
+	}
+	/* The cursor on a face: lit and haloed instead of the box's ◆ (whose rule comes later at equal specificity). */
+	.face:global(.cursor)::before {
+		content: none !important;
+	}
+	.face:global(.cursor) img {
+		filter: drop-shadow(0 0 3px #e8b65c);
+	}
+	.face:disabled img {
+		opacity: 0.35;
 	}
 	.cnt {
+		font-family: var(--font-num);
+		font-variant: normal;
 		font-variant-numeric: tabular-nums;
-		font-size: 0.92em;
+		font-size: 0.78em;
+		letter-spacing: 0;
+		color: #a99f8c;
 	}
-	.replay-btn {
-		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-		color: var(--accent-tint);
+	.face.lit .cnt {
+		color: #efe6d2;
 	}
 	.error {
-		color: var(--alert);
+		margin-top: 3px;
+		color: #ff7a86;
 		font-size: 0.9em;
 	}
 </style>

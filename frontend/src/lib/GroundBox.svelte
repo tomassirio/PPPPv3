@@ -7,7 +7,8 @@
 	import type { Snippet } from 'svelte';
 	import type { Button } from '#lib/input.ts';
 
-	let { focused = $bindable(false), children }: { focused: boolean; children: Snippet } = $props();
+	// resting: hidden for now (a stain's replay plays first, souls-marks spec), keeping focus and cursor.
+	let { focused = $bindable(false), resting = false, children }: { focused: boolean; resting?: boolean; children: Snippet } = $props();
 	let box: HTMLElement;
 	let at = $state(0);
 
@@ -31,88 +32,168 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<section class="box" class:focused bind:this={box} aria-label="On this spot" onmousedown={(e) => e.preventDefault()}>
+<section class="box" class:focused class:resting bind:this={box} aria-label="On this spot" onmousedown={(e) => e.preventDefault()}>
+	<span class="rule" aria-hidden="true"></span>
 	{@render children()}
 	<p class="hint">{focused ? 'B: back to game' : 'R: choose'}</p>
 </section>
 
 <style>
+	/* A caption, not a card (souls-marks spec): a band across the bottom of the screen on a dark
+	   gradient, centred serif text under a thin ornamental rule, text buttons. */
 	.box {
 		--px: calc(100cqw / 240);
+		--serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+		--ink: #efe6d2;
+		--ink-dim: #a99f8c;
+		--gold: #e8b65c;
 		position: absolute;
-		left: 6px;
-		right: 6px;
-		bottom: 6px;
+		left: 0;
+		right: 0;
+		bottom: 0;
 		z-index: 5;
-		max-height: 30%;
+		max-height: 45%;
 		box-sizing: border-box;
 		overflow-y: auto;
-		scrollbar-width: thin;
-		scrollbar-color: var(--border-strong) transparent;
-		padding: 7px 10px 6px;
-		border: 1px solid var(--border-strong);
-		border-radius: 9px;
-		background: color-mix(in srgb, var(--rail) 90%, transparent);
-		backdrop-filter: blur(8px);
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
-		color: var(--text);
+		scrollbar-width: none;
+		padding: max(14px, calc(9 * var(--px))) 12px max(5px, calc(3 * var(--px)));
+		border-radius: 0 0 4px 4px;
+		background: linear-gradient(to top, rgb(6 4 3 / 0.92), rgb(6 4 3 / 0.78) 55%, rgb(6 4 3 / 0.35) 85%, transparent);
+		color: var(--ink);
 		font-size: max(11px, calc(5.2 * var(--px)));
-		line-height: 1.35;
+		line-height: 1.3;
+		text-align: center;
+		animation: caption 250ms ease-out both;
 	}
-	.box.focused {
-		border-color: var(--accent);
-		box-shadow:
-			0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
-			0 8px 24px rgba(0, 0, 0, 0.72);
+	.box.resting {
+		visibility: hidden;
+		animation: none;
+	}
+	@keyframes caption {
+		from {
+			opacity: 0;
+			transform: translateY(3px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.box {
+			animation: none;
+		}
+	}
+	/* A hairline fading out at both ends, a small diamond in the middle. */
+	.rule {
+		position: relative;
+		display: block;
+		width: min(70%, 320px);
+		height: 7px;
+		margin: 0 auto 3px;
+		background: linear-gradient(to right, transparent, color-mix(in srgb, var(--gold) 70%, transparent) 30% 70%, transparent) center / 100% 1px no-repeat;
+		opacity: 0.7;
+	}
+	.rule::after {
+		content: '';
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 5px;
+		height: 5px;
+		translate: -50% -50%;
+		rotate: 45deg;
+		border: 1px solid var(--gold);
+		background: rgb(6 4 3);
+	}
+	.box.focused .rule {
+		opacity: 1;
+		filter: drop-shadow(0 0 3px var(--gold));
+	}
+	.box :global(.serif) {
+		margin: 0;
+		font-family: var(--serif);
+		font-size: 1.32em;
+		font-weight: 400;
+		letter-spacing: 0.01em;
+		line-height: 1.2;
+		color: var(--ink);
+		text-shadow:
+			0 0 10px rgb(0 0 0 / 0.9),
+			0 1px 1px rgb(0 0 0 / 0.9);
+	}
+	.box :global(.meta) {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		align-items: baseline;
+		gap: 2px 12px;
+		margin: 2px 0 0;
+		font-family: var(--serif);
+		font-variant: small-caps;
+		letter-spacing: 0.06em;
+		color: var(--ink-dim);
 	}
 	.box :global(.entry + .entry) {
 		margin-top: 6px;
 		padding-top: 6px;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid rgb(232 182 92 / 0.18);
 	}
 	.box :global(button) {
-		min-height: 26px;
-		padding: 2px 8px;
-		border: 1px solid var(--border);
-		border-radius: 6px;
-		background: var(--surface);
-		color: var(--text);
-		font-size: 0.9em;
-		font-weight: 600;
+		min-height: 24px;
+		padding: 0 4px;
+		border: 0;
+		background: none;
+		color: var(--ink);
+		font-family: var(--serif);
+		font-size: 1em;
+		font-variant: small-caps;
+		letter-spacing: 0.08em;
 		cursor: pointer;
 		transition:
-			background 100ms ease,
-			border-color 100ms ease,
-			color 100ms ease;
+			color 100ms ease,
+			text-shadow 100ms ease;
 	}
-	.box :global(button:hover:not(:disabled)) {
-		background: var(--raised);
-		border-color: var(--border-strong);
+	.box :global(button:disabled) {
+		cursor: default;
 	}
+	.box :global(button:hover:not(:disabled)),
 	.box :global(button.cursor) {
-		background: var(--accent);
-		border-color: var(--accent-tint);
-		color: var(--accent-ink);
+		color: var(--gold);
+		text-shadow: 0 0 8px rgb(232 182 92 / 0.6);
 		outline: none;
 	}
+	.box :global(button.cursor)::before {
+		content: '◆ ';
+		font-size: 0.7em;
+		vertical-align: 0.15em;
+	}
+	.box :global(button:focus-visible) {
+		outline: 1px solid var(--gold);
+		outline-offset: 1px;
+	}
 	.box :global(button.danger) {
-		color: var(--muted);
+		color: var(--ink-dim);
 	}
 	.box :global(button.danger:hover:not(:disabled)) {
-		color: var(--alert);
-		border-color: color-mix(in srgb, var(--alert) 50%, transparent);
-		background: color-mix(in srgb, var(--alert) 12%, var(--surface));
+		color: #ff7a86;
+		text-shadow: 0 0 8px rgb(255 80 96 / 0.5);
 	}
 	.hint {
-		margin: 4px 0 0;
+		position: absolute;
+		right: 8px;
+		bottom: max(4px, calc(2.5 * var(--px)));
+		margin: 0;
 		font-family: var(--font-label);
-		font-size: 0.72em;
+		font-size: 0.62em;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		text-align: right;
-		color: var(--muted);
+		color: rgb(169 159 140 / 0.8);
+		text-shadow: 0 1px 2px rgb(0 0 0 / 0.9);
+	}
+	/* No R key on a touch screen: the buttons are tapped. */
+	@media (pointer: coarse) {
+		.hint {
+			display: none;
+		}
 	}
 	.box.focused .hint {
-		color: var(--accent-tint);
+		color: var(--gold);
 	}
 </style>

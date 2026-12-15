@@ -1,7 +1,7 @@
 // node --test (npm test): tiles on the screen, your own tile, "ago", and the live ground state.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, camOn, camShift, mergeGround, onTile, tileAt } from './ground.ts';
+import { ago, camOn, camShift, mergeGround, onTile, tileAt, underYou } from './ground.ts';
 import { ME_X, ME_Y } from './ghosts.ts';
 import type { Here, NoteView } from './api.ts';
 import type { Cam } from './screen.ts';
@@ -10,6 +10,8 @@ const still: Cam = { group: 0, num: 9, x: 10, y: 20, dx: 0, dy: 0 };
 
 test('tile placement', () => {
 	assert.deepEqual(tileAt(10, 20, still), { x: ME_X, y: ME_Y });
+	assert.ok(underYou(tileAt(10, 20, still)!));
+	assert.ok(!underYou(tileAt(11, 20, still)!));
 	assert.deepEqual(tileAt(3, 16, still), { x: 0, y: ME_Y - 64 });
 	assert.deepEqual(tileAt(17, 25, still), { x: 224, y: ME_Y + 80 });
 	assert.equal(tileAt(18, 20, still), null);

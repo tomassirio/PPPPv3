@@ -27,6 +27,10 @@ export function tileAt(x: number, y: number, cam: Cam): { x: number; y: number }
 export const onTile = <T extends { x: number; y: number }>(list: T[] | undefined, you: { x: number; y: number }) =>
 	(list ?? []).filter((t) => t.x === you.x && t.y === you.y);
 
+/** Whether a tile placed by tileAt is the one you stand still on (the player sprite is drawn there,
+ * in the game's picture, under every layer: a mark there dims so you stay visible). */
+export const underYou = (t: { x: number; y: number }) => t.x === ME_X && t.y === ME_Y;
+
 /** "just now", "5 min ago", "2 h ago", "3 d ago". */
 export function ago(at: string, now = Date.now()): string {
 	const min = Math.floor((now - Date.parse(at)) / 60_000);

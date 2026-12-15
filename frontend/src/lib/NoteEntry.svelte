@@ -14,17 +14,13 @@
 </script>
 
 <article class="entry {note.scope}" data-side={note.side}>
-	<p class="text">{note.text}</p>
+	<p class="serif text">{note.text}</p>
 	<div class="meta">
-		<p class="by">
-			<span class="handle">{note.handle}</span> · {ago(note.at)}{note.scope === 'team' ? ' · team' : ''} · {note.goods} good
-		</p>
-		<div class="acts">
-			{#if !note.mine}
-				{#if note.good}<span class="good-done">✓ Good</span>{:else}<button class="good-btn" onclick={run(() => goodNote(note.id))}>Good</button>{/if}
-			{/if}
-			{#if note.mine || admin}<button class="danger" onclick={run(() => removeNote(note.id))}>Remove</button>{/if}
-		</div>
+		<p class="by">{note.handle} · {ago(note.at)}{note.scope === 'team' ? ' · team' : ''} · {note.goods} good</p>
+		{#if !note.mine}
+			{#if note.good}<span class="good-done">✓ good</span>{:else}<button onclick={run(() => goodNote(note.id))}>Good</button>{/if}
+		{/if}
+		{#if note.mine || admin}<button class="danger" onclick={run(() => removeNote(note.id))}>Remove</button>{/if}
 	</div>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 </article>
@@ -35,51 +31,19 @@
 	}
 	.text {
 		white-space: pre-line;
-		font-family: var(--font-num);
-		font-size: 1.08em;
-		font-weight: 600;
-		color: var(--text);
-	}
-	.meta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-		margin-top: 4px;
-	}
-	.by {
-		font-size: 0.85em;
-		color: var(--muted);
-	}
-	.handle {
-		font-weight: 700;
-		text-transform: uppercase;
-		color: var(--text-2);
-	}
-	.acts {
-		display: flex;
-		gap: 5px;
-		align-items: center;
-		margin-left: auto;
-	}
-	.good-btn {
-		border-color: color-mix(in srgb, var(--contested) 45%, var(--border));
-		color: var(--contested);
 	}
 	.good-done {
-		font-size: 0.85em;
-		font-weight: 600;
-		color: var(--ok);
+		color: #d9b46a;
 	}
-	.team[data-side='magma'] .text {
-		color: var(--magma-tint);
+	.team[data-side='magma'] .text.serif {
+		color: color-mix(in srgb, var(--magma-tint) 55%, #efe6d2);
 	}
-	.team[data-side='aqua'] .text {
-		color: var(--aqua-tint);
+	.team[data-side='aqua'] .text.serif {
+		color: color-mix(in srgb, var(--aqua-tint) 55%, #efe6d2);
 	}
 	.error {
 		margin-top: 3px;
-		color: var(--alert);
+		color: #ff7a86;
 		font-size: 0.9em;
 	}
 </style>

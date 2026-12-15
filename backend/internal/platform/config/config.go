@@ -30,6 +30,8 @@ type Config struct {
 	SeasonTicks        int       // PPPP_SEASON_TICKS, a season's length in ticks
 	SeasonCycle        int       // PPPP_SEASON_CYCLE, seasons per cycle: prizes, then the Grand Champion
 	SeasonNewCycle     bool      // PPPP_SEASON_NEW_CYCLE=true: after a Grand Champion, start over at the first prize
+	SeasonJackpots     int       // PPPP_SEASON_JACKPOTS (2): zones each new season makes ×10 in the map share; 0 none, at most 5
+	TurfWeather        bool      // PPPP_TURF_WEATHER=true: the zone holder's weather in the games (off: only the tint)
 	Spy                bool      // PPPP_SPY ("true" default): each tick picks each side's spy target (team watch)
 	BrainURL           string    // PPPP_BRAIN_URL, where workers reach the brain (ws://host:port)
 	ComingSoon         bool      // PPPP_COMING_SOON=true: the launch gate; only admins get in
@@ -87,6 +89,7 @@ func FromEnv() (Config, error) {
 		Seasons:            env("PPPP_SEASONS", "true") == "true",
 		SeasonStart:        env("PPPP_SEASON_START", "2026-12-14"),
 		SeasonNewCycle:     os.Getenv("PPPP_SEASON_NEW_CYCLE") == "true",
+		TurfWeather:        os.Getenv("PPPP_TURF_WEATHER") == "true",
 		Spy:                env("PPPP_SPY", "true") == "true",
 		BrainURL:           strings.TrimRight(env("PPPP_BRAIN_URL", "ws://127.0.0.1:8080"), "/"),
 		ComingSoon:         os.Getenv("PPPP_COMING_SOON") == "true",
@@ -114,6 +117,11 @@ func FromEnv() (Config, error) {
 	}
 	c.SeasonTicks = num("PPPP_SEASON_TICKS", 7)
 	c.SeasonCycle = num("PPPP_SEASON_CYCLE", 5)
+	if n, err := strconv.Atoi(env("PPPP_SEASON_JACKPOTS", "2")); err != nil || n < 0 || n > 5 {
+		errs = append(errs, errors.New("PPPP_SEASON_JACKPOTS: want 0 to 5"))
+	} else {
+		c.SeasonJackpots = n
+	}
 	c.ChatMaxLen = num("PPPP_CHAT_MAX_LEN", 300)
 	c.ChatEvery = dur("PPPP_CHAT_EVERY", time.Second)
 	c.MassMentionEvery = dur("PPPP_MASS_MENTION_EVERY", 10*time.Minute)

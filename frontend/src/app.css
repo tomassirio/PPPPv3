@@ -395,6 +395,16 @@ button:disabled {
 	border-color: var(--accent-tint);
 	color: var(--accent-ink);
 }
+/* A season's ×10 zone: gold whoever holds it; the holder's colour rings it. */
+.weight.jackpot {
+	background: var(--gold);
+	border-color: #fff3c4;
+	color: #2a1d00;
+	font-weight: 700;
+}
+.weight.jackpot[data-side] {
+	box-shadow: 0 0 0 2px var(--accent);
+}
 
 /* Clean V2-inspired primary card surface. */
 .win {

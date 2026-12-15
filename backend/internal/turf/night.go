@@ -42,9 +42,10 @@ type Night struct {
 	Points     float64           // the Pib's points counted at it (blackouts are the other side's)
 	Tipped     []string          // zone names that flipped to the Pib's side with their points in
 	MVP        map[runs.Side]*Top
-	Weather    map[string]int // zones under each turf weather from it: "sun", "rain"
-	AtRisk     []Spot         // the side's zones the other is closest to taking, 3 at most
-	NeedYou    []Spot         // the other side's zones the side is closest to taking, 3 at most
+	Tint       map[runs.Side]int // zones each side tints in the games from it (held, not contested)
+	Jackpots   []Spot            // the running season's ×10 zones (share: Magma's at the tick)
+	AtRisk     []Spot            // the side's zones the other is closest to taking, 3 at most
+	NeedYou    []Spot            // the other side's zones the side is closest to taking, 3 at most
 }
 
 // Latest is when the latest tick ran for; ErrNoTick before the first.
@@ -66,7 +67,7 @@ func margin(share float64) float64 { return math.Abs(share - 0.5) }
 // forecast. No Pib's zone is in it but the Pib's own tipped zones: a dark Pib stays hidden.
 func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, error) {
 	n := Night{Held: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, Flips: []Flip{}, Tipped: []string{},
-		MVP: map[runs.Side]*Top{}, Weather: map[string]int{"sun": 0, "rain": 0}, AtRisk: []Spot{}, NeedYou: []Spot{}}
+		MVP: map[runs.Side]*Top{}, Tint: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, Jackpots: []Spot{}, AtRisk: []Spot{}, NeedYou: []Spot{}}
 	var err error
 	if n.Tick, err = s.Latest(ctx); err != nil {
 		return n, err
@@ -105,7 +106,7 @@ func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, 
 		if t == nil {
 			continue
 		}
-		v := view(z, t)
+		v := view(z, t, nil)
 		spot := Spot{z.ID, z.Name, v.Share}
 		if t.holder != "" {
 			n.Held[t.holder]++
@@ -120,9 +121,7 @@ func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, 
 			continue
 		}
 		if t.holder != "" && !v.Contested {
-			if wx := weather(z.ID, string(t.holder)); wx != "" {
-				n.Weather[wx]++
-			}
+			n.Tint[t.holder]++
 		}
 		mine, theirs := t.magma, t.aqua
 		if side == runs.Aqua {
@@ -133,6 +132,20 @@ func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, 
 			n.AtRisk = append(n.AtRisk, spot)
 		case t.holder == other && mine > 0:
 			n.NeedYou = append(n.NeedYou, spot)
+		}
+	}
+	if seasons.on {
+		_, from, _ := seasonAt(n.Tick)
+		jp, err := jackpotsOf(ctx, s.db, from)
+		if err != nil {
+			return fail(err)
+		}
+		for _, id := range jp {
+			sh := 0.0
+			if t := now[id]; t != nil {
+				sh = share(t.magma, t.aqua)
+			}
+			n.Jackpots = append(n.Jackpots, Spot{id, zones[id].Name, sh})
 		}
 	}
 	byClose := func(a, b Spot) int {

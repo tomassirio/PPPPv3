@@ -38,7 +38,10 @@ func night(t *turf.Service) func(context.Context, int64, runs.Side) (report.Nigh
 		r := report.Night{Tick: n.Tick, Prev: n.Prev, Points: n.Points, Tipped: n.Tipped,
 			War:      report.War{Score: n.Held, Flips: []report.Flip{}, WeekLeader: n.WeekLeader},
 			MVP:      map[runs.Side]*report.Who{},
-			Forecast: report.Forecast{Weather: n.Weather, AtRisk: zones(n.AtRisk), NeedYou: zones(n.NeedYou)}}
+			Forecast: report.Forecast{Tint: n.Tint, AtRisk: zones(n.AtRisk), NeedYou: zones(n.NeedYou)}}
+		for _, j := range n.Jackpots {
+			r.Jackpots = append(r.Jackpots, j.Name)
+		}
 		for _, f := range n.Flips {
 			r.War.Flips = append(r.War.Flips, report.Flip(f))
 		}

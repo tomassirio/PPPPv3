@@ -3,6 +3,7 @@ package emu
 import (
 	"bufio"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -73,6 +74,15 @@ func Run(conn io.ReadWriteCloser) error {
 	}()
 
 	game, known := gen3.Identify(boot[0])
+	var looks map[string]string // the zones' looks (wire.Looks), for the turf tint
+	var tint gen3.Tinter
+	tinted := func() { // after a frame, before the next: the turf tint (gen3.Tinter)
+		if known {
+			for _, x := range tint.Step(game, core.Peek, looks) {
+				core.Poke(x.Addr, x.Data)
+			}
+		}
+	}
 	enc := NewEncoder()
 	audio := make([]int16, 2048)
 	pcm := make([]byte, 0, 4096)
@@ -138,6 +148,11 @@ func Run(conn io.ReadWriteCloser) error {
 			}
 		case wire.KeyFrame:
 			key = true
+		case wire.Looks:
+			var l map[string]string
+			if json.Unmarshal(m.Payload, &l) == nil {
+				looks = l
+			}
 		case wire.Pause:
 			paused = true
 		case wire.Resume:
@@ -417,6 +432,7 @@ func Run(conn io.ReadWriteCloser) error {
 				cam = camera(core, game, known)
 			}
 			core.RunFrame()
+			tinted()
 			if i < n-1 {
 				if frames++; frames%ReplayEvery == 0 && !building {
 					ring.Add(core.Pixels())

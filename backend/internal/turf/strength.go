@@ -46,7 +46,7 @@ func (s *Service) members(ctx context.Context) ([]member, error) {
 	}
 	held := map[runs.Side]float64{}
 	for _, zone := range gen3.Zones {
-		if h := view(zone, z[zone.ID]).Holder; h != nil {
+		if h := view(zone, z[zone.ID], nil).Holder; h != nil {
 			held[runs.Side(*h)]++
 		}
 	}
@@ -142,7 +142,7 @@ func (s *Service) Looks(ctx context.Context) error {
 	}
 	looks := map[string]string{}
 	for _, zone := range gen3.Zones {
-		if v := view(zone, z[zone.ID]); v.Holder != nil && !v.Contested {
+		if v := view(zone, z[zone.ID], nil); v.Holder != nil && !v.Contested {
 			looks[zone.ID] = *v.Holder
 		}
 	}

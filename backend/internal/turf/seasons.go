@@ -1,14 +1,18 @@
 package turf
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"math"
+	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
@@ -38,7 +42,8 @@ func SetSeasons(on bool, start string, ticks, cycle int, newCycle bool) error {
 	return nil
 }
 
-// weights is each zone's weight in the map share (4d); every zone not listed weighs 1. 82 in all.
+// weights is each zone's base weight in the map share (4d); every zone not listed weighs 1. 82 in
+// all. A season's ×10 zones (jackpots) weigh JackpotWeight instead.
 var weights = map[string]int{
 	"ever-grande": 5, "sootopolis": 5,
 	"rustboro": 3, "dewford": 3, "mauville": 3, "lavaridge": 3, "petalburg": 3, "fortree": 3, "mossdeep": 3,
@@ -53,7 +58,7 @@ func weight(zone string) int {
 	return 1
 }
 
-// mapWeight is every zone's weight added up.
+// mapWeight is every zone's base weight added up.
 var mapWeight = func() (n int) {
 	for id := range zones {
 		n += weight(id)
@@ -61,22 +66,143 @@ var mapWeight = func() (n int) {
 	return
 }()
 
-// mapShares is each side's map share (0–1, to 3 places) from the zone weight each holds.
-func mapShares(held map[runs.Side]int) map[runs.Side]float64 {
-	f := func(w int) float64 { return math.Round(float64(w)/float64(mapWeight)*1000) / 1000 }
+// JackpotWeight is a ×10 zone's weight in its season's map share, whatever its base weight.
+const JackpotWeight = 10
+
+// jackpotCount is how many ×10 zones each season gets (PPPP_SEASON_JACKPOTS; SetJackpots).
+// ponytail: package-level like the tick's settings.
+var jackpotCount = 2
+
+// SetJackpots sets how many zones each new season makes ×10 (0 none, at most 5).
+func SetJackpots(n int) error {
+	if n < 0 || n > 5 {
+		return fmt.Errorf("PPPP_SEASON_JACKPOTS %d: want 0 to 5", n)
+	}
+	jackpotCount = n
+	return nil
+}
+
+// weightIn is zone's weight in a season whose ×10 zones are jp.
+func weightIn(zone string, jp []string) int {
+	if slices.Contains(jp, zone) {
+		return JackpotWeight
+	}
+	return weight(zone)
+}
+
+// totalWeight is every zone's weight in a season whose ×10 zones are jp: the map share's whole.
+func totalWeight(jp []string) int {
+	n := mapWeight
+	for _, z := range jp {
+		if _, ok := zones[z]; ok {
+			n += JackpotWeight - weight(z)
+		}
+	}
+	return n
+}
+
+// mapShares is each side's map share (0–1, to 3 places) from the zone weight each holds, in a season
+// whose ×10 zones are jp.
+func mapShares(held map[runs.Side]int, jp []string) map[runs.Side]float64 {
+	all := float64(totalWeight(jp))
+	f := func(w int) float64 { return math.Round(float64(w)/all*1000) / 1000 }
 	return map[runs.Side]float64{runs.Magma: f(held[runs.Magma]), runs.Aqua: f(held[runs.Aqua])}
 }
 
-// weighed is the zone weight each side holds in z.
-func weighed(z map[string]*tally) map[runs.Side]int {
+// weighed is the zone weight each side holds in z, in a season whose ×10 zones are jp.
+func weighed(z map[string]*tally, jp []string) map[runs.Side]int {
 	held := map[runs.Side]int{}
 	for id, t := range z {
 		if t.holder != "" {
-			held[t.holder] += weight(id)
+			held[t.holder] += weightIn(id, jp)
 		}
 	}
 	return held
 }
+
+// jackpotsOf is the ×10 zones stored on the tick at (the season it opened); none for any other.
+func jackpotsOf(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, at time.Time) ([]string, error) {
+	var jp []string
+	err := q.QueryRow(ctx, "SELECT jackpots FROM ticks WHERE at = $1", at).Scan(&jp)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return jp, err
+}
+
+// JackpotsNow is the running season's ×10 zones; none with seasons off or before it opened.
+func (s *Service) JackpotsNow(ctx context.Context) ([]string, error) {
+	if !seasons.on {
+		return nil, nil
+	}
+	_, from, _ := seasonAt(s.Now())
+	jp, err := jackpotsOf(ctx, s.db, from)
+	if err != nil {
+		return nil, fmt.Errorf("jackpots: %w", err)
+	}
+	return jp, nil
+}
+
+// PickJackpots is season n's ×10 zones, picked by the brain's clock when it appends the tick that
+// opens the season (ev:world keeps them: replay never picks again). The pool: zones at least half of
+// the active Pibs (points on activeDays of the last activeWindow days) have earned a point in, ever;
+// with fewer than jackpotCount there, every zone without story weather. A shuffle seeded with n
+// picks them; they come back in gen3.Zones order.
+func (s *Service) PickJackpots(ctx context.Context, n int) ([]string, error) {
+	if jackpotCount == 0 {
+		return nil, nil
+	}
+	rows, err := s.db.Query(ctx, `WITH active AS (
+			SELECT pib_id FROM turf_points WHERE at > $1 GROUP BY pib_id
+			HAVING count(DISTINCT (at AT TIME ZONE $2)::date) >= $3)
+		SELECT zone, count(DISTINCT pib_id) * 2 >= (SELECT count(*) FROM active)
+		FROM turf_points WHERE pib_id IN (SELECT pib_id FROM active) GROUP BY zone`,
+		s.Now().Add(-activeWindow*24*time.Hour), Zone(), activeDays)
+	if err != nil {
+		return nil, fmt.Errorf("pick jackpots: %w", err)
+	}
+	reached := map[string]bool{}
+	var zone string
+	var half bool
+	if _, err := pgx.ForEachRow(rows, []any{&zone, &half}, func() error { reached[zone] = half; return nil }); err != nil {
+		return nil, fmt.Errorf("pick jackpots: %w", err)
+	}
+	return pickJackpots(n, reached), nil
+}
+
+// pickJackpots is PickJackpots' choice from the zones reached (true: by at least half the active Pibs).
+func pickJackpots(n int, reached map[string]bool) []string {
+	var pool, rest []string
+	for _, z := range gen3.Zones {
+		if reached[z.ID] {
+			pool = append(pool, z.ID)
+		}
+		if !gen3.StoryWeather(z.ID) {
+			rest = append(rest, z.ID)
+		}
+	}
+	if len(pool) < jackpotCount {
+		pool = rest
+	}
+	r := rand.New(rand.NewPCG(uint64(n), 0x5EA50))
+	var out []string
+	for _, i := range r.Perm(len(pool))[:jackpotCount] {
+		out = append(out, pool[i])
+	}
+	slices.SortFunc(out, func(a, b string) int { return cmp.Compare(zoneIndex[a], zoneIndex[b]) })
+	return out
+}
+
+// zoneIndex is each zone's place in gen3.Zones.
+var zoneIndex = func() map[string]int {
+	m := map[string]int{}
+	for i, z := range gen3.Zones {
+		m[z.ID] = i
+	}
+	return m
+}()
 
 // dayOf is t's date in the tick's zone as days since 1970: whole days between ticks, DST or not.
 func dayOf(t time.Time) int {
@@ -215,7 +341,11 @@ func (s *Service) ResetSeason(ctx context.Context) (time.Time, error) {
 // map shares, the winner (the larger share; equal is a draw) and, at a prized cycle's last season,
 // the Grand Champion (the side that won most of its seasons; equal is both).
 func closeSeason(ctx context.Context, tx pgx.Tx, n int, at time.Time, z map[string]*tally) error {
-	held := weighed(z)
+	jp, err := jackpotsOf(ctx, tx, bound(n-1))
+	if err != nil {
+		return err
+	}
+	held := weighed(z, jp)
 	var winner runs.Side
 	switch {
 	case held[runs.Magma] > held[runs.Aqua]:
@@ -248,8 +378,8 @@ func closeSeason(ctx context.Context, tx pgx.Tx, n int, at time.Time, z map[stri
 		}
 		grand = &g
 	}
-	sh := mapShares(held)
-	_, err := tx.Exec(ctx, `INSERT INTO seasons (n, cycle, pos, first_tick, last_tick, magma_share, aqua_share, winner, grand)
+	sh := mapShares(held, jp)
+	_, err = tx.Exec(ctx, `INSERT INTO seasons (n, cycle, pos, first_tick, last_tick, magma_share, aqua_share, winner, grand)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (n) DO NOTHING`,
 		n, cycle, pos, bound(n-1), at, sh[runs.Magma], sh[runs.Aqua], sideOrNil(winner), grand)
 	return err

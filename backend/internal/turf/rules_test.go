@@ -1,6 +1,7 @@
 package turf
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -146,8 +147,51 @@ func TestMapShare(t *testing.T) {
 		t.Fatalf("zones by weight: %v", n)
 	}
 	z := map[string]*tally{"sootopolis": {holder: runs.Aqua}, "route-101": {holder: runs.Magma}, "rustboro": {holder: runs.Magma}, "route-102": {}}
-	if sh := mapShares(weighed(z)); sh[runs.Magma] != 0.049 || sh[runs.Aqua] != 0.061 {
+	if sh := mapShares(weighed(z, nil), nil); sh[runs.Magma] != 0.049 || sh[runs.Aqua] != 0.061 {
 		t.Fatalf("shares = %v", sh)
+	}
+	// Sootopolis (5) and Route 101 (1) ×10: 82 - 5 - 1 + 20 = 96; Magma 10 + 3, Aqua 10.
+	jp := []string{"sootopolis", "route-101"}
+	if w := totalWeight(jp); w != 96 {
+		t.Fatalf("the map with two ×10 zones weighs %d, want 96", w)
+	}
+	if sh := mapShares(weighed(z, jp), jp); sh[runs.Magma] != 0.135 || sh[runs.Aqua] != 0.104 {
+		t.Fatalf("shares with ×10 zones = %v", sh)
+	}
+}
+
+func TestPickJackpots(t *testing.T) {
+	defer func(n int) { jackpotCount = n }(jackpotCount)
+	reached := map[string]bool{"littleroot": true, "oldale": true, "route-101": true, "route-102": true, "route-103": false}
+	a, b := pickJackpots(3, reached), pickJackpots(3, reached)
+	if len(a) != 2 || !slices.Equal(a, b) {
+		t.Fatalf("season 3's picks %v then %v: want the same 2", a, b)
+	}
+	for _, z := range a {
+		if !reached[z] {
+			t.Fatalf("%s picked: not reached by half the active Pibs", z)
+		}
+	}
+	seen := map[string]bool{}
+	for n := 1; n <= 20; n++ {
+		for _, z := range pickJackpots(n, reached) {
+			seen[z] = true
+		}
+	}
+	if len(seen) < 3 {
+		t.Fatalf("20 seasons pick only %v", seen)
+	}
+	// Too few reached: every zone without story weather.
+	for n := 1; n <= 30; n++ {
+		for _, z := range pickJackpots(n, map[string]bool{"littleroot": true}) {
+			if gen3.StoryWeather(z) {
+				t.Fatalf("season %d picked %s, a story-weather zone", n, z)
+			}
+		}
+	}
+	jackpotCount = 0
+	if p := pickJackpots(1, reached); len(p) != 0 {
+		t.Fatalf("PPPP_SEASON_JACKPOTS=0 picks %v", p)
 	}
 }
 

@@ -119,6 +119,7 @@ type SeasonInfo struct {
 	Prized       bool      `json:"prized"`
 	PrizeSpecies uint16    `json:"prizeSpecies,omitempty"`
 	PrizeHint    string    `json:"prizeHint,omitempty"`
+	Jackpots     []string  `json:"jackpots,omitempty"` // its ×10 zones, by name
 }
 
 // FillPrize populates PrizeSpecies and PrizeHint from Pos when Prized is true.

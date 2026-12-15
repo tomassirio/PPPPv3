@@ -104,8 +104,6 @@
 		chatUnread = 0;
 		if (untrack(() => phone.current)) openChat();
 	});
-	let tint = $state<Side | null>(null);
-	let tintColour = $state<Side>('magma'); // the last one: a fade-out keeps its colour
 	// The key legend shows by itself for the first five sessions, then behind "Keys and controls".
 	let keysOpen = $state(false);
 	// The ⋯ menu under the screen: a <details>, closed on a pick or a click anywhere else.
@@ -393,7 +391,6 @@
 		let chain = Promise.resolve(); // frames are deltas: decode strictly in order
 		let camKey = ''; // the last frame's camera bytes: live.cam changes only when they do
 		status = 'connecting';
-		tint = null;
 		ws = playSocket();
 		ws.binaryType = 'arraybuffer';
 		ws.onopen = () => ws?.send(JSON.stringify({ b: 'fast', d: fast })); // the worker keeps keys across sockets: say which
@@ -407,12 +404,9 @@
 				}
 				if (m.status === 'restarting') status = 'restarting';
 				if (m.toast) toast(m.toast);
-				const t = tintOf(m);
-				if (typeof m.zone === 'string' && t !== undefined) standing = stoodIn(standing, m.zone);
-				if (t !== undefined) {
-					tint = t;
-					if (t) tintColour = t;
-				}
+				// The zone message ({"zone","name","look"}): where the Pib stands. The look itself is drawn
+				// by the game (the turf tint in its palettes), no overlay here.
+				if (typeof m.zone === 'string' && tintOf(m) !== undefined) standing = stoodIn(standing, m.zone);
 				return;
 			}
 			const msg = new Uint8Array(e.data);
@@ -671,11 +665,10 @@
 		</header>
 
 		<div class="monitor-card">
-			<!-- Stacking inside .screen bottom up: canvas, turf tint, the ground (prints, stains, note glows), ghosts, chat bubbles,
+			<!-- Stacking inside .screen bottom up: canvas, the ground (prints, stains, note glows), ghosts, chat bubbles,
 			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
 			<div class="screen" class:dying bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
-				<div class="tint" data-side={tintColour} class:on={tint !== null} aria-hidden="true"></div>
 				<Prints />
 				<StainMarks />
 				<NoteGlows />
@@ -1094,7 +1087,6 @@
 		box-sizing: border-box;
 	}
 	.screen {
-		--tint-strength: 0.18; /* how strongly the holder's colour washes over the game */
 		position: relative;
 		container-type: inline-size; /* the box and the composer size their text from it (cqw) */
 		width: min(calc(100cqi - var(--w)), calc((100dvh - var(--h)) * 1.5));
@@ -1411,27 +1403,6 @@
 		image-rendering: pixelated;
 		background: #000;
 		border-radius: 4px;
-	}
-	/* The holder's colour over the game (turf war): under the fast badge, overlay and today counter. */
-	.tint {
-		position: absolute;
-		inset: 0;
-		border-radius: 4px;
-		pointer-events: none;
-		mix-blend-mode: color;
-		opacity: 0;
-		transition: opacity 1s;
-	}
-	.tint {
-		background: var(--accent);
-	}
-	.tint.on {
-		opacity: var(--tint-strength);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.tint {
-			transition: none;
-		}
 	}
 	.overlay {
 		position: absolute;

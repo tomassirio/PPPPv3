@@ -51,7 +51,11 @@ func (s *Service) RunDue(ctx context.Context) error {
 	}
 	for _, at := range due {
 		var flips []Flip
-		if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) (err error) { flips, err = ApplyTick(ctx, tx, at); return err }); err != nil {
+		jp, err := s.TickJackpots(ctx, at)
+		if err != nil {
+			return err
+		}
+		if err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) (err error) { flips, err = ApplyTick(ctx, tx, at, jp); return err }); err != nil {
 			return fmt.Errorf("tick %s: %w", at, err)
 		}
 		if s.OnFlip != nil {
@@ -66,12 +70,25 @@ func (s *Service) RunDue(ctx context.Context) error {
 	return s.Refresh(ctx)
 }
 
+// TickJackpots is what the clock puts in the tick at at: the ×10 zones it picks when that tick opens
+// a season (PickJackpots), none for any other.
+func (s *Service) TickJackpots(ctx context.Context, at time.Time) ([]string, error) {
+	if st, ok := SeasonAt(at); ok && st.Day == 1 {
+		return s.PickJackpots(ctx, st.N)
+	}
+	return nil, nil
+}
+
 // ApplyTick is ev:world's tick at at, in tx: it decays every zone, counts every ledger row no tick
 // has counted yet (applied before it in stream order: the tick decides, not the rows' time),
-// decides holders and, at a season's close or on Sunday, the season or the week. Once: a tick that
-// ran is a no-op. It returns the zones that changed hands.
-func ApplyTick(ctx context.Context, tx pgx.Tx, at time.Time) ([]Flip, error) {
-	tag, err := tx.Exec(ctx, "INSERT INTO ticks (at, ran_at) VALUES ($1, $1) ON CONFLICT DO NOTHING", at)
+// decides holders and, at a season's close or on Sunday, the season or the week. jackpots are the
+// ×10 zones of the season it opens, as the event carries them. Once: a tick that ran is a no-op. It
+// returns the zones that changed hands.
+func ApplyTick(ctx context.Context, tx pgx.Tx, at time.Time, jackpots []string) ([]Flip, error) {
+	if jackpots == nil {
+		jackpots = []string{}
+	}
+	tag, err := tx.Exec(ctx, "INSERT INTO ticks (at, ran_at, jackpots) VALUES ($1, $1, $2) ON CONFLICT DO NOTHING", at, jackpots)
 	if err != nil || tag.RowsAffected() == 0 {
 		return nil, err // already ran
 	}

@@ -8,8 +8,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -70,7 +72,10 @@ type Fleet struct {
 	mu            sync.Mutex
 	consoles      map[int64]*console // by Pib
 	looks         map[string]string  // zone → "magma"/"aqua", from the brain (SetLooks)
-	wg            sync.WaitGroup
+	// Weather turns turf weather on (PPPP_TURF_WEATHER): the zone holder's weather written into each
+	// console (weather.go). Off by default: the tint replaced it. Set before the first Watch.
+	Weather bool
+	wg      sync.WaitGroup
 
 	pauseAfter, parkAfter, lifeEvery time.Duration
 }
@@ -82,11 +87,23 @@ func New(dataDir, self string) *Fleet {
 }
 
 // SetLooks takes the zones' looks from the brain (zone id → "magma" or "aqua": held, not contested
-// at the last tick). Every console draws turf weather from them at its next read.
+// at the last tick) and passes them to every console, which tints its game from them every frame
+// (gen3.Tinter); with Weather on, every console also draws turf weather from them at its next read.
 func (f *Fleet) SetLooks(looks map[string]string) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.looks = looks
+	cs := slices.Collect(maps.Values(f.consoles))
+	f.mu.Unlock()
+	for _, c := range cs {
+		c.sendLooks(looks)
+	}
+}
+
+// sendLooks passes the zones' looks to the console (a booting one gets them once Ready).
+func (c *console) sendLooks(looks map[string]string) {
+	if b, err := json.Marshal(looks); err == nil {
+		c.send(wire.Looks, b)
+	}
 }
 
 func (f *Fleet) looksNow() map[string]string {
@@ -422,9 +439,13 @@ func (c *console) run() error {
 		return fmt.Errorf("console did not boot: %c %v", k, err)
 	}
 	_ = conn.SetDeadline(time.Time{})
+	looks, _ := json.Marshal(c.f.looksNow()) // before c.mu: Watch takes f.mu, then c.mu
 	c.mu.Lock()
 	c.conn, c.proc, c.up = conn, cmd.Process, time.Now()
 	c.sendLocked(wire.Keys, binary.LittleEndian.AppendUint16(nil, c.keys))
+	if looks != nil {
+		c.sendLocked(wire.Looks, looks) // the turf tint from its first frame
+	}
 	if c.paused || c.holding { // nobody watches, or a hold is mid-write (unhold resumes it)
 		c.sendLocked(wire.Pause, nil)
 	}
@@ -573,7 +594,7 @@ func (c *console) peek(addr, n uint32) []byte {
 	}
 }
 
-// watchGame reads the game every readEvery, keeps turf weather on it and reports progress (see
+// watchGame reads the game every readEvery, keeps turf weather on it (Weather) and reports progress (see
 // Fleet.OnProgress).
 func (c *console) watchGame() {
 	tick := time.NewTicker(readEvery)
@@ -620,7 +641,9 @@ func (c *console) watchGame() {
 		}
 		prevBattle := last.Battle
 		last, have = s, true
-		mine = c.turfWeather(s, c.f.looksNow(), mine)
+		if c.f.Weather {
+			mine = c.turfWeather(s, c.f.looksNow(), mine)
+		}
 		if now || len(ev) > 0 || !last.Battle.Equal(prevBattle) || time.Since(reported) >= progressEvery { // a battle change: advice at once
 			c.f.OnProgress(c.cart.RunID, s, ev, c.active())
 			reported = time.Now()

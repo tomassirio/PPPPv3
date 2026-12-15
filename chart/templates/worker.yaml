@@ -44,6 +44,8 @@ spec:
               valueFrom: { secretKeyRef: { name: {{ $name }}, key: secret } }
             - name: PPPP_DATA_DIR
               value: /data
+            - name: PPPP_TURF_WEATHER
+              value: {{ .Values.brain.settings.PPPP_TURF_WEATHER | default "false" | quote }}
           ports: [{ containerPort: 8080, name: http }]
           volumeMounts:
             - name: data

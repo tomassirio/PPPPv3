@@ -163,16 +163,20 @@ export function lines(r: Report): Said[] {
 			),
 			salty: false
 		});
+		// The season's ×10 zones ride on the rival's line: the kickoff stays short.
+		const jp = s.jackpots ?? [];
+		const jackpots = jp.length ? ` And ${list(jp)} ${jp.length === 1 ? 'counts' : 'count'} ×10 on the map this season!` : '';
 		out.push({
 			host: hostOf[rival],
 			segment: 'season',
-			text: pick(
-				[
-					`Zero zones held, zero excuses! First team to lock down the gym towns sets the pace for Season ${s.n}!`,
-					`Fresh board, fresh battle! Don't blink — ${sideWord[rival]} is gunning for the map from minute one!`
-				],
-				12
-			),
+			text:
+				pick(
+					[
+						`Zero zones held, zero excuses! First team to lock down the gym towns sets the pace for Season ${s.n}!`,
+						`Fresh board, fresh battle! Don't blink — ${sideWord[rival]} is gunning for the map from minute one!`
+					],
+					12
+				) + jackpots,
 			salty: false
 		});
 		if (s.prized && s.prizeHint) {
@@ -232,11 +236,11 @@ export function lines(r: Report): Said[] {
 
 	// 3. Your day & forecast combined for your side (one snappy personal briefing with map link).
 	const y = r.you;
-	const { sun, rain } = r.forecast.weather;
+	const { magma: redZones, aqua: blueZones } = r.forecast.tint;
 	const risk = r.forecast.atRisk[0];
 	const need = r.forecast.needYou[0];
 	const fcHref = need ? `/turf/${need.id}` : risk ? `/turf/${risk.id}` : undefined;
-	const sky = sun || rain ? `Today: drought over ${sun} zones, rain over ${rain}.` : '';
+	const sky = redZones || blueZones ? `Today Hoenn shows Magma red in ${redZones} zones, Aqua blue in ${blueZones}.` : '';
 	const ask = need ? ` ${need.name} needs you.` : risk ? ` Hold ${risk.name}: it's close.` : '';
 	const fcText = (sky + ask).trim();
 	if (y) {
@@ -309,9 +313,9 @@ const FORMAT_RE = new RegExp(
 	[
 		'(?<up>\\bUp \\d+ to #\\d+)',
 		'(?<down>\\bDown \\d+ to #\\d+)',
-		'(?<magma>\\bMagma(?: (?:holds )?\\d+%?)?|\\bdrought\\b)',
-		'(?<aqua>\\bAqua(?: \\d+%?)?|\\brain\\b)',
-		'(?<gold>\\bGrand Champion\\b|\\bSeason \\d+\\b|\\bDay \\d+\\b|\\b\\d+-tick streak bonus\\b|\\b\\d+× [^.,]+|\\bMaster Ball\\b|\\bLv \\d+\\b)',
+		'(?<magma>\\bMagma(?: (?:holds )?\\d+%?| red)?)',
+		'(?<aqua>\\bAqua(?: \\d+%?| blue)?)',
+		'(?<gold>\\bGrand Champion\\b|\\bSeason \\d+\\b|\\bDay \\d+\\b|\\b\\d+-tick streak bonus\\b|\\b\\d+× [^.,]+|\\bMaster Ball\\b|×10\\b|\\bLv \\d+\\b)',
 		'(?<num>\\b\\d+(?:\\.\\d+)? (?:points|zones)\\b|\\b\\d+–\\d+\\b|#\\d+\\b|\\(\\d+(?:\\.\\d+)?\\))'
 	].join('|'),
 	'g'

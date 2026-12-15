@@ -20,7 +20,8 @@ import (
 
 // ev:world (docs/superpowers/specs/2026-12-14-events-design.md): what the brain's clock decides.
 //
-//	kind tick          at the tick    data {"tick": T}: turf decays, counts, holds, closes the week or season
+//	kind tick          at the tick    data {"tick": T, "jackpots": [zone]}: turf decays, counts, holds, closes the
+//	                                  week or season; jackpots: the season it opens' ×10 zones (picked here, once)
 //	kind ticked        after it       data {"tick": T, "handicap": {…}, "turf": {pib: {…}}}: the handicap from
 //	                                  then on (turf), the tick's achievement check with each Pib's turf (score)
 //	kind spy           after it       data {"tick": T, "spy": {side: pib}}: the daily spy targets (watch)
@@ -30,6 +31,7 @@ const evWorld = "ev:world"
 // worldData is an ev:world event's data.
 type worldData struct {
 	Tick     time.Time                  `json:"tick"`               // the tick it is (tick) or follows (ticked, spy)
+	Jackpots []string                   `json:"jackpots,omitempty"` // tick: the ×10 zones of the season it opens
 	Handicap map[runs.Side]float64      `json:"handicap,omitempty"` // ticked
 	Turf     map[int64]score.TurfCounts `json:"turf,omitempty"`     // ticked: Pibs with any
 	Spy      map[runs.Side]int64        `json:"spy,omitempty"`      // spy: sides with a target
@@ -106,7 +108,11 @@ func (w *world) step(ctx context.Context) error {
 		return err
 	}
 	for _, at := range due {
-		if _, err := w.append(ctx, "tick", at, worldData{Tick: at}); err != nil {
+		jp, err := w.t.TickJackpots(ctx, at)
+		if err != nil {
+			return err
+		}
+		if _, err := w.append(ctx, "tick", at, worldData{Tick: at, Jackpots: jp}); err != nil {
 			return err
 		}
 	}
@@ -199,7 +205,14 @@ func (w *world) loop(ctx context.Context) {
 
 // force is turf's Clock (dev tools): kind at at now, and back once turf has applied it.
 func (w *world) force(ctx context.Context, kind string, at time.Time) error {
-	id, err := w.append(ctx, kind, at, worldData{Tick: at})
+	d := worldData{Tick: at}
+	if kind == "tick" {
+		var err error
+		if d.Jackpots, err = w.t.TickJackpots(ctx, at); err != nil {
+			return err
+		}
+	}
+	id, err := w.append(ctx, kind, at, d)
 	if err != nil || id == "" {
 		return err
 	}

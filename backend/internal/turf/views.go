@@ -18,16 +18,18 @@ import (
 var ErrNoZone = errors.New("no such zone")
 
 type ZoneView struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	Sea       bool    `json:"sea"`
-	Magma     float64 `json:"magma"`
-	Aqua      float64 `json:"aqua"`
-	Share     float64 `json:"share"` // Magma's, 0–1; 0 with no points
-	Holder    *string `json:"holder"`
-	Contested bool    `json:"contested"`
-	Weight    int     `json:"weight"`            // its weight in the map share: 1, 2, 3 or 5
-	Weather   string  `json:"weather,omitempty"` // "sun" or "rain": turf weather in the games (the last tick's look)
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	Sea        bool    `json:"sea"`
+	Magma      float64 `json:"magma"`
+	Aqua       float64 `json:"aqua"`
+	Share      float64 `json:"share"` // Magma's, 0–1; 0 with no points
+	Holder     *string `json:"holder"`
+	Contested  bool    `json:"contested"`
+	Weight     int     `json:"weight"`            // its weight in this season's map share: its base, or 10 for a ×10 zone
+	BaseWeight int     `json:"baseWeight"`        // its weight in any season: 1, 2, 3 or 5
+	Jackpot    bool    `json:"jackpot,omitempty"` // one of this season's ×10 zones
+	Weather    string  `json:"weather,omitempty"` // "sun" or "rain": turf weather in the games (the last tick's look); only with PPPP_TURF_WEATHER
 	// WeekAgo is Magma's share 7 ticks back (the map's trend); null without a count then.
 	WeekAgo *float64 `json:"weekAgo,omitempty"`
 	// Count is the zone if the tick ran now (Map only): the turf map's ink and its "flips at the count".
@@ -78,7 +80,7 @@ type Weeks struct {
 type Map struct {
 	Zones     []ZoneView            `json:"zones"`
 	Held      map[runs.Side]int     `json:"held"`
-	Share     map[runs.Side]float64 `json:"share"` // map share: the zone weight each side holds ÷ 82
+	Share     map[runs.Side]float64 `json:"share"` // map share: the zone weight each side holds ÷ the season's total (82, more with ×10 zones)
 	Live      map[runs.Side]float64 `json:"live"`  // the map share if the tick ran now (LiveShare)
 	Weeks     Weeks                 `json:"weeks"` // weeks won; with seasons on, seasons won
 	NextTick  time.Time             `json:"nextTick"`
@@ -142,9 +144,11 @@ func share(m, a float64) float64 {
 	return math.Round(m/(m+a)*1000) / 1000
 }
 
-func view(z gen3.Zone, t *tally) ZoneView {
+// view is zone z as tally t has it, in a season whose ×10 zones are jp.
+func view(z gen3.Zone, t *tally, jp []string) ZoneView {
 	v := ZoneView{ID: z.ID, Name: z.Name, Sea: z.Sea, Magma: round1(t.magma), Aqua: round1(t.aqua),
-		Share: share(t.magma, t.aqua), Holder: sideOrNil(t.holder), Weight: weight(z.ID)}
+		Share: share(t.magma, t.aqua), Holder: sideOrNil(t.holder), Weight: weightIn(z.ID, jp), BaseWeight: weight(z.ID)}
+	v.Jackpot = slices.Contains(jp, z.ID)
 	v.Contested = t.magma > 0 && t.aqua > 0 && v.Share >= contestedLo && v.Share <= contestedHi
 	return v
 }
@@ -220,7 +224,11 @@ func (s *Service) LiveShare(ctx context.Context) (map[runs.Side]float64, error) 
 			t.holder = ""
 		}
 	}
-	return mapShares(weighed(z)), nil
+	jp, err := s.JackpotsNow(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("live share: %w", err)
+	}
+	return mapShares(weighed(z, jp), jp), nil
 }
 
 // Map is the whole of Hoenn: every zone, zones held and map share, weeks (or seasons) won, when the
@@ -236,6 +244,10 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 	}
 	out := Map{Held: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, NextTick: NextTick(LastTick(s.Now())).UTC()}
 	looks := s.looksNow()
+	jp, err := s.JackpotsNow(ctx)
+	if err != nil {
+		return Map{}, fmt.Errorf("turf map: %w", err)
+	}
 	ago := map[string]float64{}
 	var id string
 	var m, a float64
@@ -260,8 +272,10 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 	}
 	for _, zone := range gen3.Zones {
 		t := z[zone.ID]
-		v := view(zone, t)
-		v.Weather = weather(zone.ID, looks[zone.ID])
+		v := view(zone, t, jp)
+		if s.Weather {
+			v.Weather = weather(zone.ID, looks[zone.ID])
+		}
 		c := atCount(*last[zone.ID], *t)
 		v.Count = &c
 		if t.holder != "" {
@@ -275,7 +289,7 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 			out.Held[t.holder]++
 		}
 	}
-	out.Share = mapShares(weighed(z))
+	out.Share = mapShares(weighed(z, jp), jp)
 	if out.Live, err = s.LiveShare(ctx); err != nil {
 		return Map{}, fmt.Errorf("turf map: %w", err)
 	}
@@ -327,7 +341,11 @@ func (s *Service) Zone(ctx context.Context, id string) (ZonePage, error) {
 	if err != nil {
 		return ZonePage{}, fmt.Errorf("zone: %w", err)
 	}
-	p := ZonePage{Zone: view(zone, z[id]), Days: []Day{}, Top: []Top{}, Feed: []Entry{}}
+	jp, err := s.JackpotsNow(ctx)
+	if err != nil {
+		return ZonePage{}, fmt.Errorf("zone: %w", err)
+	}
+	p := ZonePage{Zone: view(zone, z[id], jp), Days: []Day{}, Top: []Top{}, Feed: []Entry{}}
 	names := s.namer(ctx)
 
 	var tick time.Time

@@ -36,6 +36,7 @@ func work(ctx context.Context, cfg config.Config, secret string) error {
 		return err
 	}
 	f := worker.New(cfg.DataDir, self)
+	f.Weather = cfg.TurfWeather // off: the consoles only tint
 	prometheus.MustRegister(f.Collectors()...)
 	f.Link(ctx, cfg.BrainURL+workerLink, secret)
 	return nil

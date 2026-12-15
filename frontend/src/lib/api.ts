@@ -118,19 +118,16 @@ export type Zone = {
 	share: number;
 	holder: Side | null;
 	contested: boolean;
-	/** Its weight in the map share (4d): 1, 2, 3 or 5; 10 for a jackpot zone. */
+	/** Its weight in this season's map share: its base (1, 2, 3 or 5), or 10 for a ×10 zone. */
 	weight: number;
-	/** Turf weather in the games: Magma's drought sun or Aqua's rain (held at the last tick, no story weather). */
-	weather?: 'sun' | 'rain';
-	/** Magma's share 7 counts back (the trend); missing before there were 7. */
-	weekAgo?: number;
+	/** Its weight in any season: 1, 2, 3 or 5. */
+	baseWeight: number;
+	/** One of this season's ×10 zones. */
+	jackpot?: boolean;
 	/** The zone if the count ran now (the turf map's ink); only GET /api/v1/turf has it. */
 	count?: { magma: number; aqua: number; holder: Side | null };
 	/** Counts in a row its holder has held it (0 with none); only GET /api/v1/turf has it. */
 	nights?: number;
-	/** This season's ×10 zone (feat/turf-tint): weight is then 10, baseWeight its usual one. */
-	jackpot?: boolean;
-	baseWeight?: number;
 };
 /** A closed season (4d). share: each side's map share (0–1) at its close; winner '' a draw; grand: the
  * cycle's Grand Champion at its last season ('both' on a tie, '' at any other). */
@@ -213,8 +210,13 @@ export type Rules = {
 	seasons: boolean;
 	seasonTicks: number;
 	seasonCycle: number;
+	/** The season's total weight: what the map share divides by (×10 zones included). */
 	mapWeight: number;
+	/** The zones worth more than 1 this season (×10 ones included). */
 	weights: { name: string; weight: number }[] | null;
+	/** A ×10 zone's weight (10), and how many each new season gets (0: none). */
+	jackpot: number;
+	jackpots: number;
 	example: { side: Side; zone: string; sea: boolean; base: number; home: number; handicap: number; rate: number; points: number };
 };
 export type Tier = 'S+' | 'M' | 'S' | 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
@@ -396,6 +398,8 @@ export type SeasonInfo = {
 	prized: boolean;
 	prizeSpecies?: number;
 	prizeHint?: string;
+	/** The season's ×10 zones, by name. */
+	jackpots?: string[];
 };
 /** The first report after a season closed opens with it: the final shares, the MVPs, your prize. */
 export type Finale = { season: Season; mvp: Partial<Record<Side, ReportWho>>; prize: Prize | null; earlier: Prize[] | null };
@@ -415,7 +419,8 @@ export type Report = {
 		firsts: (ReportWho & { species: number; speciesName: string })[];
 		newcomers: ReportWho[];
 	};
-	forecast: { weather: { sun: number; rain: number }; atRisk: ReportZone[]; needYou: ReportZone[] };
+	/** tint: zones each side colours in the games (held, not contested). */
+	forecast: { tint: Record<Side, number>; atRisk: ReportZone[]; needYou: ReportZone[] };
 	reward: Reward;
 	season?: SeasonInfo | null;
 	finale: Finale | null;

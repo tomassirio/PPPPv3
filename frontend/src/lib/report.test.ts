@@ -16,7 +16,7 @@ const report = (over: Partial<Report> = {}): Report => ({
 	},
 	you: { points: 41.5, tipped: [], rank: 7, rankDelta: 2, title: '' },
 	crowd: { mvp: { magma: { pib: 1, name: 'Ana', side: 'magma', points: 60 } }, firsts: [], newcomers: [] },
-	forecast: { weather: { sun: 18, rain: 21 }, atRisk: [{ id: 'route-110', name: 'Route 110', share: 0.52 }], needYou: [] },
+	forecast: { tint: { magma: 18, aqua: 21 }, atRisk: [{ id: 'route-110', name: 'Route 110', share: 0.52 }], needYou: [] },
 	reward: { day: 12, item: 3, name: 'Great Ball', qty: 3, bonus: null, streak: 4, claimed: false, prize: null },
 	finale: null,
 	pack: null,
@@ -43,7 +43,7 @@ test('segments with no data are skipped and daily reports stay short', () => {
 	const quiet = report({
 		you: null,
 		crowd: { mvp: {}, firsts: [], newcomers: [] },
-		forecast: { weather: { sun: 0, rain: 0 }, atRisk: [], needYou: [] }
+		forecast: { tint: { magma: 0, aqua: 0 }, atRisk: [], needYou: [] }
 	});
 	assert.deepEqual([...new Set(lines(quiet).map((l) => l.segment))], ['war', 'reward', 'signoff']);
 	const full = lines(report({ crowd: { mvp: {}, firsts: [{ pib: 2, name: 'Bo', side: 'aqua', species: 359, speciesName: 'ABSOL' }], newcomers: [] } }));
@@ -53,13 +53,13 @@ test('segments with no data are skipped and daily reports stay short', () => {
 });
 
 test('your day, the forecast link and the reward', () => {
-	const ls = lines(report({ forecast: { weather: { sun: 1, rain: 2 }, atRisk: [], needYou: [{ id: 'route-111', name: 'Route 111', share: 0.3 }] } }));
+	const ls = lines(report({ forecast: { tint: { magma: 1, aqua: 2 }, atRisk: [], needYou: [{ id: 'route-111', name: 'Route 111', share: 0.3 }] } }));
 	const you = ls.find((l) => l.segment === 'you');
 	assert.equal(you?.host, 'cinder');
 	assert.match(you!.text, /41\.5 points.*Up 2 to #7/);
 	assert.equal(you?.href, '/turf/route-111');
 	// Forecast stands alone when the player had no points yesterday.
-	const onlyFc = lines(report({ you: null, forecast: { weather: { sun: 1, rain: 2 }, atRisk: [], needYou: [{ id: 'route-111', name: 'Route 111', share: 0.3 }] } }));
+	const onlyFc = lines(report({ you: null, forecast: { tint: { magma: 1, aqua: 2 }, atRisk: [], needYou: [{ id: 'route-111', name: 'Route 111', share: 0.3 }] } }));
 	assert.equal(onlyFc.find((l) => l.segment === 'forecast')?.href, '/turf/route-111');
 	assert.equal(ls.find((l) => l.segment === 'reward')?.text, 'Day 12 of your calendar: 3× Great Ball.');
 	assert.equal(ls.at(-1)?.segment, 'signoff');
@@ -125,11 +125,13 @@ test('day 1 of a season is a dedicated kickoff broadcast with no previous-day re
 			to: '2026-04-19T00:00:00Z',
 			prized: true,
 			prizeSpecies: 151,
-			prizeHint: 'A playful phantom said to hold the DNA of every Pokémon.'
+			prizeHint: 'A playful phantom said to hold the DNA of every Pokémon.',
+			jackpots: ['Route 110', 'Lilycove City']
 		}
 	});
 	const ls = lines(r);
 	assert.equal(ls[0].segment, 'season');
+	assert.ok(ls.some((l) => l.segment === 'season' && /Route 110 and Lilycove City count ×10 on the map this season/.test(l.text)), 'names the ×10 zones');
 	assert.match(ls[0].text, /Season 1/);
 	assert.ok(ls.some((l) => l.segment === 'prize' && /playful phantom/.test(l.hint ?? '')), 'includes mystery prize clue on its own prize beat');
 	assert.ok(
@@ -187,7 +189,8 @@ test('formatLine highlights sides, rank changes, rewards and numbers without los
 		'You put in 41.5 points. Up 2 to #7.',
 		'Your day: 10 points. Down 1 to #9.',
 		'Day 7 of your calendar: 2× Rare Candy, plus a 7-tick streak bonus: 1× Nugget.',
-		'Today: drought over 18 zones, rain over 21.'
+		'Today Hoenn shows Magma red in 18 zones, Aqua blue in 21.',
+		'And Route 110 and Lilycove City count ×10 on the map this season!'
 	];
 	for (const s of samples) {
 		const toks = formatLine(s);

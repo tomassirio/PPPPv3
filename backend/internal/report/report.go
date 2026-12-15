@@ -81,9 +81,9 @@ type Crowd struct {
 }
 
 type Forecast struct {
-	Weather map[string]int `json:"weather"` // zones under each turf weather: "sun", "rain"
-	AtRisk  []Zone         `json:"atRisk"`
-	NeedYou []Zone         `json:"needYou"`
+	Tint    map[runs.Side]int `json:"tint"` // zones each side tints in the games (held, not contested)
+	AtRisk  []Zone            `json:"atRisk"`
+	NeedYou []Zone            `json:"needYou"`
 }
 
 // Night is what turf knows of the latest tick for one Pib (app wires turf.Night to it).
@@ -94,6 +94,7 @@ type Night struct {
 	Tipped     []string
 	MVP        map[runs.Side]*Who
 	Forecast   Forecast
+	Jackpots   []string // the running season's ×10 zones, by name
 }
 
 // Reward is a calendar day's reward: its grant, the streak bonus, and whether it is claimed.
@@ -270,6 +271,7 @@ func (s *Service) Report(ctx context.Context, pib int64, pv *Preview) (Report, e
 	if s.SeasonAt != nil {
 		if si := s.SeasonAt(n.Tick); si != nil {
 			si.FillPrize()
+			si.Jackpots = n.Jackpots
 			r.Season = si
 		}
 	}

@@ -31,6 +31,7 @@
 		decor,
 		stage,
 		center,
+		between,
 		below,
 		actions,
 		after,
@@ -54,6 +55,7 @@
 		decor?: Snippet;
 		stage?: Snippet<[L, boolean]>;
 		center?: Snippet;
+		between?: Snippet;
 		below?: Snippet;
 		actions: Snippet<[boolean]>;
 		after?: Snippet;
@@ -210,6 +212,8 @@
 				{@render portrait('reef')}
 			</div>
 		{/if}
+
+		{@render between?.()}
 
 		<!-- svelte-ignore a11y_autofocus -->
 		<button

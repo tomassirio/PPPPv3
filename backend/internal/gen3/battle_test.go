@@ -46,10 +46,10 @@ func TestReadBattle(t *testing.T) {
 	mudkip := [8]uint16{283, water, water, 20, 33, 55, 0, 0} // Tackle, Water Gun
 	geodude := [8]uint16{74, rock, ground, 15, 33, 111, 0, 0}
 	for _, g := range []Game{Ruby, Emerald} {
-		// A wild single: Mudkip vs Geodude; the foe's moves are not ours to show.
+		// A wild single: Mudkip vs Geodude (the foe's details: TestReadBattleFoe).
 		b, ok := ReadBattle(g, battleMem(g, true, 0x04, 0, mudkip, geodude).read)
 		want := []BattleMon{{Species: 283, Types: [2]uint8{11, 11}, Moves: [4]uint16{33, 55}}, {Foe: true, Species: 74, Types: [2]uint8{5, 4}}}
-		if !ok || !b.On || !b.Wild || len(b.Mons) != 2 || b.Mons[0] != want[0] || b.Mons[1] != want[1] {
+		if bare := b.Bare(); !ok || !b.On || !b.Wild || len(b.Mons) != 2 || bare.Mons[0] != want[0] || bare.Mons[1] != want[1] || b.Mons[1].Info.HP != 15 {
 			t.Fatalf("%s wild single = %+v %v", g, b, ok)
 		}
 		// A trainer double: battler 2 absent, battler 3 fainted.
@@ -101,6 +101,37 @@ func TestReadBattle(t *testing.T) {
 		// Out of a battle.
 		if b, ok := ReadBattle(g, memory{}.read); !ok || b.On {
 			t.Errorf("%s overworld = %+v %v", g, b, ok)
+		}
+	}
+}
+
+// TestReadBattleFoe lays a foe out as pret's struct BattlePokemon and reads its details back; the
+// player's battler keeps none, and Bare drops them for the recorder.
+func TestReadBattleFoe(t *testing.T) {
+	le := binary.LittleEndian
+	for _, g := range []Game{Ruby, Emerald} {
+		m := battleMem(g, true, 0x04, 0, [8]uint16{283, 11, 11, 20, 33}, [8]uint16{261, 17, 17, 9, 33, 336})
+		foe := m[map[Game]uint32{Ruby: rsBattleRAM.count, Emerald: eBattleRAM.count}[g]][battleMonsAt+battleMonSize:]
+		for j, v := range []uint16{8, 7, 9, 6, 5} { // attack, defense, speed, spAttack, spDefense
+			le.PutUint16(foe[2+2*j:], v)
+		}
+		le.PutUint32(foe[0x14:], 21|28<<5|9<<10|28<<15|14<<20|12<<25)
+		foe[0x20] = 50                         // Run Away
+		copy(foe[0x24:], []byte{30, 40, 0, 0}) // pp
+		foe[0x2A] = 3                          // level
+		le.PutUint16(foe[0x2C:], 12)           // maxHP
+		le.PutUint16(foe[0x2E:], 139)          // item
+		foe[0x3B] = 0b0100                     // one PP Up on the second move
+		le.PutUint32(foe[0x4C:], 1<<3)         // poisoned
+		b, ok := ReadBattle(g, m.read)
+		want := FoeInfo{Level: 3, HP: 9, MaxHP: 12, Stats: [5]uint16{8, 7, 9, 6, 5}, IVs: 21 | 28<<5 | 9<<10 | 28<<15 | 14<<20 | 12<<25,
+			Ability: 50, PP: [4]uint8{30, 40}, PPBonuses: 4, Item: 139, Status: 8}
+		if !ok || len(b.Mons) != 2 || b.Mons[1].Info != want || b.Mons[1].Moves != [4]uint16{33, 336} || b.Mons[0].Info != (FoeInfo{}) {
+			t.Fatalf("%s foe = %+v %v", g, b, ok)
+		}
+		bare := b.Bare()
+		if bare.Mons[1].Info != (FoeInfo{}) || bare.Mons[1].Moves != [4]uint16{} || bare.Mons[0].Moves != b.Mons[0].Moves || b.Mons[1].Info != want {
+			t.Errorf("%s bare = %+v (from %+v)", g, bare, b)
 		}
 	}
 }
@@ -168,9 +199,15 @@ func TestBattleROMs(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s (%s): no names", path, r.Game)
 		}
-		if n.Species[25] != "Pikachu" || n.Species[411] != "Chimecho" || n.Moves[33].Name != "Tackle" ||
-			n.Moves[85] != (Move{"Thunderbolt", TypeElectric, 95}) || n.Moves[33].Power != 35 {
-			t.Errorf("%s: names %q %q %+v %+v", path, n.Species[25], n.Species[411], n.Moves[33], n.Moves[85])
+		if n.Species[25] != "Pikachu" || n.Species[411] != "Chimecho" || n.Moves[33] != (Move{"Tackle", TypeNormal, 35, 95, 35}) ||
+			n.Moves[85] != (Move{"Thunderbolt", TypeElectric, 95, 100, 15}) || n.Moves[129].Accuracy != 0 {
+			t.Errorf("%s: names %q %q %+v %+v %+v", path, n.Species[25], n.Species[411], n.Moves[33], n.Moves[85], n.Moves[129])
+		}
+		if len(n.Abilities) != 78 || n.Abilities[1] != "Stench" || n.Abilities[50] != "Run Away" || n.Abilities[77] != "Air Lock" {
+			t.Errorf("%s: abilities %q", path, n.Abilities)
+		}
+		if n.Gender[25] != 127 || n.Gender[113] != 254 || n.Gender[81] != 255 || n.Items[13] != "Potion" {
+			t.Errorf("%s: gender %d %d %d, item 13 %q", path, n.Gender[25], n.Gender[113], n.Gender[81], n.Items[13])
 		}
 	}
 }

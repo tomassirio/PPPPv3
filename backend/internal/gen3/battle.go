@@ -2,6 +2,7 @@ package gen3
 
 import (
 	"encoding/binary"
+	"fmt"
 	"slices"
 )
 
@@ -19,9 +20,35 @@ type BattleMon struct {
 	Foe     bool
 	Species uint16    // internal species id
 	Types   [2]uint8  // type1, type2 (equal when single-typed)
-	Moves   [4]uint16 // the player's battlers only; zeros for foes
+	Moves   [4]uint16 // the battler's moves (gBattleMons +0x0C)
 	Shiny   bool      // personality (+0x48) against otId (+0x54)
 	PID     uint32    // personality: the Nuzlocke catch block lets the area's own encounter through
+	Info    FoeInfo   // foes only, for the foe card; zero for the player's battlers
+}
+
+// FoeInfo is what the foe card shows of a foe beyond BattleMon (struct BattlePokemon offsets).
+type FoeInfo struct {
+	Level     uint8     // +0x2A
+	HP, MaxHP uint16    // +0x28, +0x2C
+	Stats     [5]uint16 // attack, defense, speed, spAttack, spDefense (+0x02..+0x0A)
+	IVs       uint32    // +0x14: 5 bits each, HP, Atk, Def, Spe, SpA, SpD from bit 0
+	Ability   uint8     // +0x20: the ability id
+	PP        [4]uint8  // +0x24
+	PPBonuses uint8     // +0x3B: 2 bits per move, PP Ups used
+	Item      uint16    // +0x2E
+	Status    uint32    // status1 +0x4C: sleep turns in bits 0-2, then PSN, BRN, FRZ, PAR, TOX
+}
+
+// Bare is b as the recorder stores it for the Nuzlocke rules: without the foes' moves and details,
+// which change every turn and only the live foe card reads.
+func (b Battle) Bare() Battle {
+	b.Mons = slices.Clone(b.Mons)
+	for i := range b.Mons {
+		if b.Mons[i].Foe {
+			b.Mons[i].Moves, b.Mons[i].Info = [4]uint16{}, FoeInfo{}
+		}
+	}
+	return b
 }
 
 // Equal says whether two reads show the same battle.
@@ -120,9 +147,15 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 		}
 		bm := BattleMon{Foe: b[positionsAt+i]&1 == 1, Species: sp, Types: [2]uint8{m[0x21], m[0x22]},
 			Shiny: shiny(le.Uint32(m[0x54:]), le.Uint32(m[0x48:])), PID: le.Uint32(m[0x48:])}
-		if !bm.Foe {
-			for j := range 4 {
-				bm.Moves[j] = le.Uint16(m[0x0C+2*j:])
+		for j := range 4 {
+			bm.Moves[j] = le.Uint16(m[0x0C+2*j:])
+		}
+		if bm.Foe {
+			bm.Info = FoeInfo{Level: m[0x2A], HP: hp, MaxHP: le.Uint16(m[0x2C:]), IVs: le.Uint32(m[0x14:]),
+				Ability: m[0x20], PP: [4]uint8(m[0x24:0x28]), PPBonuses: m[0x3B], Item: le.Uint16(m[0x2E:]),
+				Status: le.Uint32(m[0x4C:])}
+			for j := range 5 {
+				bm.Info.Stats[j] = le.Uint16(m[2+2*j:])
 			}
 		}
 		out.Mons = append(out.Mons, bm)
@@ -212,19 +245,32 @@ func Effect(attack uint8, defend [2]uint8) float64 {
 	return m
 }
 
-// Move is one move's name and what battle advice needs of it (gBattleMoves).
+// Move is one move's name and what battle advice and the foe card need of it (struct BattleMove:
+// power +1, type +2, accuracy +3, pp +4).
 type Move struct {
-	Name  string
-	Type  uint8
-	Power uint8
+	Name     string
+	Type     uint8
+	Power    uint8
+	Accuracy uint8 // percent; 0 never misses
+	PP       uint8 // before PP Ups
 }
 
 // Names are a cartridge's species and move names (title-cased) and its moves' types and power, by
-// internal id, for battle advice.
+// internal id, for battle advice; items, abilities and gender ratios for the foe card.
 type Names struct {
-	Species []string
-	Moves   []Move
+	Species   []string
+	Moves     []Move
+	Gender    []uint8 // base stats +16 by species: 0 always male, 254 female, 255 genderless
+	Items     map[uint16]string
+	Abilities []string // by ability id; 0 is "-------"
 }
+
+// gAbilityNames (ABILITIES_COUNT 78 × ABILITY_NAME_LENGTH+1 13) from pret's .sym files; the rev2
+// rows are rev1's (rom.go). Checked on the Emerald, Ruby and Sapphire Rev 2 ROMs (TestBattleROMs).
+var abilityNames = map[string]uint32{"AXVE0": 0x081FA248, "AXVE1": 0x081FA260, "AXVE2": 0x081FA260,
+	"AXPE0": 0x081FA1D8, "AXPE1": 0x081FA1F0, "AXPE2": 0x081FA1F0, "BPEE0": 0x0831B6DB}
+
+const abilityCount, abilityLen = 78, 13
 
 // ReadNames reads Names out of rom; ok is false for a revision gen3 does not know or a short ROM.
 func ReadNames(rom []byte) (Names, bool) {
@@ -233,16 +279,26 @@ func ReadNames(rom []byte) (Names, bool) {
 		return Names{}, false
 	}
 	sp, mv, bm := int(r.speciesNames-romBase), int(r.moveNames-romBase), int(r.battleMoves-romBase)
-	if sp+speciesCount*speciesLen > len(rom) || mv+moveCount*moveLen > len(rom) || bm+moveCount*12 > len(rom) {
+	base, ab := int(r.baseStats-romBase), int(abilityNames[fmt.Sprintf("%s%d", rom[0xAC:0xB0], rom[0xBC])]-romBase)
+	if sp+speciesCount*speciesLen > len(rom) || mv+moveCount*moveLen > len(rom) || bm+moveCount*12 > len(rom) ||
+		base+speciesCount*28 > len(rom) || ab < 0 || ab+abilityCount*abilityLen > len(rom) {
 		return Names{}, false
 	}
-	var n Names
+	items, ok := ItemNames(rom)
+	if !ok {
+		return Names{}, false
+	}
+	n := Names{Items: items}
 	for i := range speciesCount {
 		n.Species = append(n.Species, title(name(rom[sp+i*speciesLen:][:speciesLen])))
+		n.Gender = append(n.Gender, rom[base+i*28+16])
 	}
 	for i := range moveCount {
 		b := rom[bm+i*12:]
-		n.Moves = append(n.Moves, Move{title(name(rom[mv+i*moveLen:][:moveLen])), b[2], b[1]})
+		n.Moves = append(n.Moves, Move{title(name(rom[mv+i*moveLen:][:moveLen])), b[2], b[1], b[3], b[4]})
+	}
+	for i := range abilityCount {
+		n.Abilities = append(n.Abilities, title(name(rom[ab+i*abilityLen:][:abilityLen])))
 	}
 	return n, true
 }

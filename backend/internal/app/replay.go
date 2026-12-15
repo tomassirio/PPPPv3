@@ -45,7 +45,7 @@ var replayTables = map[string][]string{
 	"watch":    {"spy_targets"},
 	"pibs":     {"pibs", "access_requests"},
 	"runs":     {"runs"},
-	"report":   {"daily_claims", "pack_picks", "gifts"},
+	"report":   {"daily_claims", "pack_picks", "konami", "gifts"},
 	"mentor":   {"mentors", "mentor_gifts"},
 }
 

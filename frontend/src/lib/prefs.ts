@@ -6,12 +6,22 @@ export type Plastic = 'solid' | 'clear';
 export type BindableButton = Exclude<Button, 'fast'>;
 export type KeyMap = Record<BindableButton, string>;
 
+export type Theme = 'auto' | 'light' | 'dark';
+/** Gamepad button (Standard Gamepad index) for each GBA button; the d-pad also takes the left stick. */
+export type PadMap = Record<BindableButton, number>;
+
+// Settings 8e: frame, theme and pad live in this browser (they suit a screen and a controller, not a
+// Pib); the avatar and the alert kinds are the Pib's (the brain's, ev:player).
 export interface Prefs {
 	shell: ShellId;
 	plastic: Plastic;
 	keymap: KeyMap;
 	muted: boolean;
 	volume: number;
+	/** Window frame 1–20 on every .win, 0 for none (the plain card). */
+	frame: number;
+	theme: Theme;
+	padmap: PadMap;
 }
 
 export interface ShellSpec {
@@ -43,6 +53,16 @@ export const DEFAULT_KEYMAP: KeyMap = {
 	select: 'Backspace'
 };
 
+/** Standard Gamepad mapping: bottom face = A, right = B, bumpers L/R, Back/Start, the d-pad. */
+export const DEFAULT_PADMAP: PadMap = { a: 0, b: 1, l: 4, r: 5, select: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
+
+/** Standard Gamepad button names (Xbox-style), by index. */
+const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', 'D-pad Up', 'D-pad Down', 'D-pad Left', 'D-pad Right', 'Home'];
+export const padName = (i: number) => PAD_NAMES[i] ?? `Button ${i}`;
+
+export const FRAMES = 20;
+export const THEMES: Theme[] = ['auto', 'light', 'dark'];
+
 export const BUTTON_LABELS: Record<BindableButton, string> = {
 	up: 'D-Pad Up',
 	down: 'D-Pad Down',
@@ -66,7 +86,10 @@ export function defaultPrefs(): Prefs {
 		plastic: 'solid',
 		keymap: { ...DEFAULT_KEYMAP },
 		muted: false,
-		volume: 0.85
+		volume: 0.85,
+		frame: 0,
+		theme: 'dark',
+		padmap: { ...DEFAULT_PADMAP }
 	};
 }
 
@@ -91,7 +114,14 @@ export function loadPrefs(): Prefs {
 			typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
 				? Math.min(1, Math.max(0, parsed.volume))
 				: base.volume;
-		return { shell, plastic, keymap, muted, volume };
+		const frame = Number.isInteger(parsed.frame) && parsed.frame! >= 0 && parsed.frame! <= FRAMES ? parsed.frame! : base.frame;
+		const theme = THEMES.includes(parsed.theme as Theme) ? (parsed.theme as Theme) : base.theme;
+		const padmap: PadMap = { ...DEFAULT_PADMAP };
+		for (const b of BUTTON_ORDER) {
+			const i = parsed.padmap?.[b];
+			if (Number.isInteger(i) && i! >= 0) padmap[b] = i!;
+		}
+		return { shell, plastic, keymap, muted, volume, frame, theme, padmap };
 	} catch {
 		return base;
 	}
@@ -106,9 +136,9 @@ export function savePrefs(prefs: Prefs): void {
 	}
 }
 
-/** Rebinds a button to `code`, swapping with any button that previously held `code`. */
-export function rebindButton(keymap: KeyMap, button: BindableButton, code: string): KeyMap {
-	const next: KeyMap = { ...keymap };
+/** Rebinds a button to `code`, swapping with any button that previously held `code` (keys or pad). */
+export function rebindButton<T extends string | number>(keymap: Record<BindableButton, T>, button: BindableButton, code: T): Record<BindableButton, T> {
+	const next = { ...keymap };
 	const prevCode = next[button];
 	for (const other of BUTTON_ORDER) {
 		if (other !== button && next[other] === code) {

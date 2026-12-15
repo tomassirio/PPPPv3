@@ -35,13 +35,12 @@ export function listenKeyboard(press: Press, map: Record<string, Button> = keybo
 }
 
 // Standard Gamepad mapping: face buttons (bottom = A, right = B), shoulders, select/start, d-pad.
-const pad: [number, Button][] = [
-	[0, 'a'], [1, 'b'], [4, 'l'], [5, 'r'], [8, 'select'], [9, 'start'],
-	[12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']
-];
+const standard: Partial<Record<Button, number>> = { a: 0, b: 1, l: 4, r: 5, select: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
 
-/** Polls every gamepad once an animation frame (the left stick counts as the d-pad). */
-export function listenGamepads(press: Press): () => void {
+/** Polls every gamepad once an animation frame (the left stick counts as the d-pad); map: Settings'
+ * gamepad button for each GBA button. */
+export function listenGamepads(press: Press, map: Partial<Record<Button, number>> = standard): () => void {
+	const pad = Object.entries(map).map(([b, i]) => [i, b] as [number, Button]);
 	const held = new Set<Button>();
 	let raf = 0;
 	const poll = () => {

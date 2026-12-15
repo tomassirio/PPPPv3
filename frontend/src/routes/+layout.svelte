@@ -22,6 +22,8 @@
 	import { guide } from '#lib/whatnow.svelte.ts';
 	import Tour from '#lib/Tour.svelte';
 	import { startTour, tour } from '#lib/tour.svelte.ts';
+	import Look from '#lib/Look.svelte';
+	import Konami from '#lib/Konami.svelte';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -190,6 +192,7 @@
 {/snippet}
 
 <Confirm />
+<Look />
 
 {#if gate === undefined || (gate.closed && pib === undefined)}
 	<!-- asking the brain: nothing yet -->
@@ -323,6 +326,7 @@
 		</div>
 		<AlertBubbles />
 		{#if pib}<RecordBroken pib={pib.id} />{/if}
+		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
 		{#if tour.open && run}<Tour side={run.side} game={run.game} rookie={me.mode === 'rookie'} />{/if}
 	</div>

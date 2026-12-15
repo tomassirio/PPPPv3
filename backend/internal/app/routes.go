@@ -62,6 +62,7 @@ type handlers struct {
 	nuzlocke nuzlocke.Handlers
 	link     link.Handlers
 	system   system
+	frames   http.HandlerFunc // Settings' window frames, cut from a cartridge
 	gate     gate
 
 	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
@@ -182,6 +183,13 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/alerts", h.alerts.List)                 // ?before=<id>: newest first, with the unread count
 	signedIn("POST /api/v1/alerts/read", h.alerts.Read)           // {"upTo": id}
 	signedIn("PUT /api/v1/me/email-alerts", h.alerts.EmailAlerts) // {"on": true}
+	signedIn("PUT /api/v1/me/alerts", h.alerts.AlertsOff)         // {"off": ["flip"]}: the kinds turned off, the rest on
+
+	// Settings' look and the gags (8e, 8f)
+	signedIn("GET /api/v1/frames/{n}", h.frames)         // window frame n (1–20), a 24x24 PNG from a cartridge
+	signedIn("GET /api/v1/spinda/{pid}", pibs.SpindaSVG) // {pid}: <8 hex>.svg, a Spinda avatar (a Pib's picture)
+	signedIn("PUT /api/v1/me/avatar", h.me.SetAvatar)    // {"avatar": "spinda"} or ""
+	signedIn("POST /api/v1/konami", h.report.Konami)     // the Konami code's gift into the PC: once; 409 after, 404 without a run
 
 	// Notes on the ground (the live socket's "ground" brings them)
 	signedIn("GET /api/v1/notes/words", h.ground.NoteWords)

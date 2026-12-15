@@ -39,7 +39,7 @@
 	<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 	<span class="who">
 		<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}<VetTag tag={r.veteran} /></span>
-		<small class="title-line">{r.title} · {r.grade}</small>
+		<small class="title-line">{#if r.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{r.title} · {r.grade}</small>
 		<small class="where" class:away={!r.where.online}>{whereLine(r.where, now)}</small>
 	</span>
 {/snippet}

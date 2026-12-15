@@ -81,7 +81,7 @@
 				<div class="name">
 					<h1>{c.name}<VetTag tag={c.veteran} /></h1>
 					<p>{sideName[c.side]} · {gameName[c.game]} · #{c.rank}</p>
-					<p>{c.title} · grade {c.grade}</p>
+					<p>{#if c.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{c.title} · grade {c.grade}</p>
 					<small class="muted">{whereLine(c.where, now)}</small>
 					{#if rarest(achs).length}
 						<ul class="pills" aria-label="Rarest achievements">

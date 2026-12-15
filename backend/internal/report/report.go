@@ -21,6 +21,7 @@ import (
 var (
 	ErrNoTick  = errors.New("no tick has run yet")
 	ErrClaimed = errors.New("today's reward is claimed already")
+	ErrKonami  = errors.New("the Konami code pays once")
 )
 
 // Zone is a zone in the report: its id, name and Magma's share (0–1) at the tick.
@@ -370,6 +371,28 @@ func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, er
 	}
 	r.Claimed = true
 	return r, nil
+}
+
+// KonamiGift is what the Konami code puts into the PC, once per Pib (8f): a Rare Candy.
+var KonamiGift = grant(rareCandy, 1)
+
+// Konami queues KonamiGift into the Pib's PC, once ever (ErrKonami after); runs.ErrNoRun without a run.
+func (s *Service) Konami(ctx context.Context, pib int64) (Grant, error) {
+	if _, err := s.runs.Current(ctx, pib); err != nil {
+		return Grant{}, err
+	}
+	var done bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM konami WHERE pib_id = $1)", pib).Scan(&done); err != nil || done {
+		return Grant{}, cmp.Or(err, ErrKonami)
+	}
+	gifts, err := s.ids(ctx, []parcel{{Item: int(KonamiGift.Item), Qty: KonamiGift.Qty}})
+	if err != nil {
+		return Grant{}, fmt.Errorf("konami: %w", err)
+	}
+	if err := s.do(ctx, events.Event{Kind: "konami", Pib: pib, Data: events.Data(map[string][]parcel{"gifts": gifts})}); err != nil {
+		return Grant{}, fmt.Errorf("konami: %w", err)
+	}
+	return KonamiGift, nil
 }
 
 // Reset (dev tools) forgets pib's claim of the latest tick and its gifts not delivered yet, so the

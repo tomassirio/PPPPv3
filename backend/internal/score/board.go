@@ -57,6 +57,7 @@ type Row struct {
 	Party       []Mon     `json:"party"`
 	Where       Where     `json:"where"`
 	Veteran     *Veteran  `json:"veteran,omitempty"` // a PPPPv1 player or PPPPv2 veteran: the tag
+	Traitor     bool      `json:"traitor,omitempty"` // switched sides (the Defector tag): the Traitor title (8f)
 
 	reached time.Time
 }
@@ -111,9 +112,10 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 	if err != nil {
 		return nil, nil, err
 	}
-	veteran := map[int64]*Veteran{}
+	veteran, traitor := map[int64]*Veteran{}, map[int64]bool{}
 	for _, p := range all {
 		names[p.ID] = [4]string{p.Name, p.Handle, p.Picture, p.Sprite}
+		traitor[p.ID] = p.DefectedAt != nil
 		e := strings.ToLower(p.Email)
 		v2score, scored := v2Scores[p.ID]
 		if v := (Veteran{V1: v1[e], V2: v2[e] || scored}); v.V1 || v.V2 {
@@ -149,7 +151,7 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 			return nil, nil, err
 		}
 		r.Name, r.Handle, r.Picture, r.Sprite = names[r.Pib][0], names[r.Pib][1], names[r.Pib][2], names[r.Pib][3]
-		r.Veteran = veteran[r.Pib]
+		r.Veteran, r.Traitor = veteran[r.Pib], traitor[r.Pib]
 		r.Title = Titled(r.Side, r.Title)
 		r.Turf = turf[r.Pib]
 		r.Party = []Mon{}

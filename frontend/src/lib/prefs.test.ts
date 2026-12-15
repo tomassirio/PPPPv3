@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_KEYMAP, formatKeyCode, keysOnStart, rebindButton, resolveShell } from './prefs.ts';
+import { DEFAULT_KEYMAP, DEFAULT_PADMAP, formatKeyCode, keysOnStart, loadPrefs, rebindButton, resolveShell } from './prefs.ts';
 
 test('rebindButton swaps conflicting key cleanly', () => {
 	const next = rebindButton(DEFAULT_KEYMAP, 'a', DEFAULT_KEYMAP.b);
@@ -29,4 +29,28 @@ test('keysOnStart: the key legend shows by itself for the first five sessions', 
 	const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
 	const shown = Array.from({ length: 7 }, () => keysOnStart(store));
 	assert.deepEqual(shown, [true, true, true, true, true, false, false]);
+});
+
+test('loadPrefs keeps a frame, a theme and a pad map, and drops nonsense', () => {
+	const store = new Map<string, string>();
+	(globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) };
+	try {
+		store.set('ppppv3:prefs:v1', JSON.stringify({ frame: 13, theme: 'light', padmap: { a: 2, b: 'x' } }));
+		const p = loadPrefs();
+		assert.equal(p.frame, 13);
+		assert.equal(p.theme, 'light');
+		assert.equal(p.padmap.a, 2);
+		assert.equal(p.padmap.b, DEFAULT_PADMAP.b);
+		store.set('ppppv3:prefs:v1', JSON.stringify({ frame: 21, theme: 'neon' }));
+		assert.equal(loadPrefs().frame, 0);
+		assert.equal(loadPrefs().theme, 'dark');
+	} finally {
+		delete (globalThis as { localStorage?: unknown }).localStorage;
+	}
+});
+
+test('rebindButton swaps pad buttons too', () => {
+	const next = rebindButton(DEFAULT_PADMAP, 'a', DEFAULT_PADMAP.b);
+	assert.equal(next.a, 1);
+	assert.equal(next.b, 0);
 });

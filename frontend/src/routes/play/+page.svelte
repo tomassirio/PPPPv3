@@ -486,7 +486,7 @@
 			if (!e.repeat) setFast(!fast);
 		};
 		addEventListener('keydown', space);
-		const offPads = listenGamepads(press);
+		const offPads = listenGamepads(press, prefs.padmap);
 		return () => {
 			gone = true;
 			clearInterval(poll);

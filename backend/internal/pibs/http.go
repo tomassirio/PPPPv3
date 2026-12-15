@@ -196,3 +196,23 @@ func (h Handlers) SetAdvice(w http.ResponseWriter, r *http.Request) {
 	}
 	web.JSON(w, http.StatusOK, p)
 }
+
+// SetAvatar takes {"avatar": "spinda"} ("" for the Google picture, else initials).
+func (h Handlers) SetAvatar(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Avatar string `json:"avatar"`
+	}
+	if err := web.Decode(r, &in); err != nil {
+		web.Error(w, http.StatusBadRequest, ErrBadAvatar.Error())
+		return
+	}
+	p, err := h.S.SetAvatar(r.Context(), h.PibOf(r.Context()), in.Avatar)
+	switch {
+	case errors.Is(err, ErrBadAvatar):
+		web.Error(w, http.StatusBadRequest, err.Error())
+	case err != nil:
+		fail(w, err)
+	default:
+		web.JSON(w, http.StatusOK, p)
+	}
+}

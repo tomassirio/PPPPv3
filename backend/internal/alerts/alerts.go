@@ -31,6 +31,9 @@ const (
 	Mentor   Kind = "mentor"      // a mentor's gift landed; ref: "gift:<mentor's pib>" (the pupil's) or "reached:<pupil's pib>" (the mentor's)
 )
 
+// Toggles are the kinds a Pib may turn off in Settings (8e). Champion is once a run: always on.
+var Toggles = []Kind{DM, Mention, Flip, Stain, Achieve, Help, Mentor}
+
 type Alert struct {
 	ID   int64     `json:"id"`
 	Kind Kind      `json:"kind"`
@@ -74,9 +77,13 @@ func New(db *pgxpool.Pool, p *pibs.Service, push func(pib int64, v any)) *Servic
 		Every: time.Hour, Retention: 720 * time.Hour}
 }
 
-// Add stores an alert for pib and pushes it to their open tabs as {"t": "alert", ...}.
+// Add stores an alert for pib and pushes it to their open tabs as {"t": "alert", ...}; nothing (a
+// zero Alert) when the Pib turned its kind off.
 func (s *Service) Add(ctx context.Context, pib int64, kind Kind, text, ref string) (Alert, error) {
 	a := Alert{Kind: kind, Text: text, Ref: ref, At: s.Now()}
+	if off, err := s.pibs.Quiet(ctx, pib, string(kind)); err != nil || off {
+		return Alert{}, err
+	}
 	if err := s.db.QueryRow(ctx, "INSERT INTO alerts (pib, kind, text, ref, at) VALUES ($1, $2, $3, $4, $5) RETURNING id",
 		pib, kind, text, ref, a.At).Scan(&a.ID); err != nil {
 		return a, fmt.Errorf("add alert: %w", err)

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,6 +41,8 @@ type Pib struct {
 	Mode        string     `json:"mode"`                 // "rookie", "experienced" or "nuzlocke"; "" until picked on /mode
 	Advice      bool       `json:"advice"`               // battle advice for a Rookie (Settings); on by default
 	Toured      bool       `json:"toured"`               // saw or skipped the first day tour (ev:player's toured)
+	Avatar      string     `json:"avatar"`               // "" (Picture: Google's, else initials) or "spinda" (Picture: the Pib's Spinda)
+	AlertsOff   []string   `json:"alertsOff"`            // alert kinds the Pib turned off (Settings): never stored nor pushed
 }
 
 // Muted says whether the Pib may not send lines or leave notes at now.
@@ -59,6 +62,7 @@ var (
 	ErrHandleTaken = errors.New("that handle is taken")
 	ErrBadMode     = errors.New("a mode is rookie, experienced or nuzlocke")
 	ErrModeUp      = errors.New("modes only go down: Never Taxi, then Experienced, then Rookie")
+	ErrBadAvatar   = errors.New(`an avatar is "" or "spinda"`)
 )
 
 type Service struct {
@@ -75,11 +79,13 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
-const cols = "id, email, name, picture, sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, toured_at IS NOT NULL"
+// cols: a Spinda avatar is the Pib's picture everywhere (SpindaPath); its spots from the Pib's uuid.
+const cols = `id, email, name, CASE avatar WHEN 'spinda' THEN '/api/v1/spinda/' || substr(md5(uuid::text), 1, 8) || '.svg' ELSE picture END,
+	sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, toured_at IS NOT NULL, avatar, alerts_off`
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.Toured)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.Toured, &p.Avatar, &p.AlertsOff)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -344,6 +350,41 @@ func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, erro
 // SetAdvice turns the Pib's battle advice on or off.
 func (s *Service) SetAdvice(ctx context.Context, id int64, on bool) (Pib, error) {
 	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET advice = $2 WHERE id = $1 RETURNING "+cols, id, on))
+}
+
+// Avatars are the avatars a Pib may pick: "" (their Google picture, else initials) and "spinda".
+var Avatars = []string{"", "spinda"}
+
+// SetAvatar sets the Pib's avatar (one of Avatars, else ErrBadAvatar).
+func (s *Service) SetAvatar(ctx context.Context, id int64, avatar string) (Pib, error) {
+	if !slices.Contains(Avatars, avatar) {
+		return Pib{}, ErrBadAvatar
+	}
+	if err := s.do(ctx, events.Event{Kind: "avatar", Pib: id, Data: events.Data(map[string]string{"avatar": avatar})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByID(ctx, id)
+}
+
+// SetAlertsOff sets the alert kinds the Pib turned off (alerts checks them; Quiet).
+func (s *Service) SetAlertsOff(ctx context.Context, id int64, kinds []string) (Pib, error) {
+	if kinds == nil {
+		kinds = []string{}
+	}
+	if err := s.do(ctx, events.Event{Kind: "alerts_off", Pib: id, Data: events.Data(map[string][]string{"off": kinds})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByID(ctx, id)
+}
+
+// Quiet says whether the Pib turned alerts of kind off.
+func (s *Service) Quiet(ctx context.Context, id int64, kind string) (bool, error) {
+	var off bool
+	err := s.db.QueryRow(ctx, "SELECT $2 = ANY(alerts_off) FROM pibs WHERE id = $1", id, kind).Scan(&off)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return off, err
 }
 
 // SetEmailAlerts turns the Pib's email digest of unread alerts on or off.

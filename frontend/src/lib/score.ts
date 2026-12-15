@@ -1,20 +1,10 @@
-// The scoreboard's and trainer card's pure logic: tier colours, the Score's parts as a bar, where
+// The scoreboard's and trainer card's pure logic: tier names, the Score's parts as a bar, where
 // a Pib is, and what each Points source is called.
 import type { Achievement, AchievementTier, Award, Parts, RecordId, ScoreRow, ScoreSort, Tier } from './api.ts';
 import { ago } from './alerts.ts';
 
-/** A species tier's colour (the canvas's ProfileDesk; S+, M, S and E added in its scale). */
-export const tierColour: Record<Tier, string> = {
-	'S+': '#FF7AC6',
-	M: '#B48CFF',
-	S: '#FF9F43',
-	A: '#F2C94C',
-	B: '#C9CED8',
-	C: '#7FD18B',
-	D: '#7FB5E6',
-	E: '#A3A6B4',
-	F: '#8A8D9C'
-};
+/** A species tier's name (PPPPv2's), for titles: "S+ tier · Titan". */
+export const tierName: Record<Tier, string> = { 'S+': 'Titan', M: 'Mythical', S: 'Legendary', A: 'Elite', B: 'Strong', C: 'Solid', D: 'Fair', E: 'Common', F: 'Weak' };
 
 export const sorts: { key: ScoreSort; label: string }[] = [
 	{ key: 'score', label: 'Score' },

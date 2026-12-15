@@ -935,3 +935,86 @@ func TestRules(t *testing.T) {
 		t.Fatalf("aqua example %+v", e)
 	}
 }
+
+// TestLiveShare: the bar's share is the map as the tick would leave it now; the held share waits.
+func TestLiveShare(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pm, rm := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	tue := ams(2026, 12, 1, 21, 0)
+	s.Now = func() time.Time { return tue.Add(-2 * time.Hour) }
+
+	// Before any tick: Magma's uncounted 40 in Route 101 is Magma's map share already, not held yet.
+	add(t, db, pm, rm, runs.Magma, "route-101", 40, tue.Add(-3*time.Hour))
+	m, err := s.Map(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := m.Live[runs.Magma]
+	if m.Share[runs.Magma] != 0 || one <= 0 || m.Live[runs.Aqua] != 0 {
+		t.Fatalf("before the tick: share %v live %v", m.Share, m.Live)
+	}
+
+	// The tick: 40/0 Magma's. Then Aqua earns 35: 40×0.85 = 34 < 35, so Aqua would take it now.
+	s.Now = func() time.Time { return tue.Add(time.Minute) }
+	if err := s.RunDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	add(t, db, pa, ra, runs.Aqua, "route-101", 35, tue.Add(time.Hour))
+	live, err := s.LiveShare(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, _ = s.Map(ctx); m.Share[runs.Magma] != one || live[runs.Aqua] != one || live[runs.Magma] != 0 {
+		t.Fatalf("after Aqua's 35: share %v live %v", m.Share, live)
+	}
+}
+
+// TestTeamRoster: a side's roster is the Pibs whose active run fights for it, from the moment they
+// pick it (before any report), on their side now, and not after their run ends.
+func TestTeamRoster(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	pm, _ := player(t, db, "cami", runs.Magma)
+	pa, ra := player(t, db, "tuvi", runs.Aqua)
+	roster := func(side runs.Side) []int64 {
+		t.Helper()
+		tm, err := s.Team(ctx, side)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []int64
+		for _, m := range tm.Roster {
+			ids = append(ids, m.Pib)
+		}
+		return ids
+	}
+	// No report yet: each side has its one Pib.
+	if got := roster(runs.Magma); !slices.Equal(got, []int64{pm}) {
+		t.Fatalf("magma roster = %v", got)
+	}
+	if got := roster(runs.Aqua); !slices.Equal(got, []int64{pa}) {
+		t.Fatalf("aqua roster = %v", got)
+	}
+	// Tuvi reported as Aqua, then switched to Magma: Magma's at once, not at the next report.
+	if _, err := s.Earn(ctx, ra, gen3.Snapshot{}, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE runs SET side = 'magma' WHERE id = $1", ra); err != nil {
+		t.Fatal(err)
+	}
+	if got := roster(runs.Aqua); len(got) != 0 {
+		t.Fatalf("aqua after the switch = %v", got)
+	}
+	if got := roster(runs.Magma); len(got) != 2 {
+		t.Fatalf("magma after the switch = %v", got)
+	}
+	// A run that ended plays for nobody.
+	if _, err := db.Exec(ctx, "UPDATE runs SET active = false WHERE id = $1", ra); err != nil {
+		t.Fatal(err)
+	}
+	if got := roster(runs.Magma); !slices.Equal(got, []int64{pm}) {
+		t.Fatalf("magma after the run ended = %v", got)
+	}
+}

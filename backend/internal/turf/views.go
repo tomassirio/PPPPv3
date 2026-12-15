@@ -79,6 +79,7 @@ type Map struct {
 	Zones     []ZoneView            `json:"zones"`
 	Held      map[runs.Side]int     `json:"held"`
 	Share     map[runs.Side]float64 `json:"share"` // map share: the zone weight each side holds ÷ 82
+	Live      map[runs.Side]float64 `json:"live"`  // the map share if the tick ran now (LiveShare)
 	Weeks     Weeks                 `json:"weeks"` // weeks won; with seasons on, seasons won
 	NextTick  time.Time             `json:"nextTick"`
 	Season    *SeasonNow            `json:"season"`    // the season running; null with seasons off
@@ -156,8 +157,8 @@ func (s *Service) zonesNow(ctx context.Context, live bool) (map[string]*tally, e
 		z[zone.ID] = &tally{}
 	}
 	var id string
-	var m, a, p float64
-	var h, side runs.Side
+	var m, a float64
+	var h runs.Side
 	var last *time.Time
 	if err := s.db.QueryRow(ctx, "SELECT max(at) FROM ticks").Scan(&last); err != nil {
 		return nil, err
@@ -179,9 +180,17 @@ func (s *Service) zonesNow(ctx context.Context, live bool) (map[string]*tally, e
 	if !live {
 		return z, nil
 	}
+	return z, s.addUncounted(ctx, z)
+}
+
+// addUncounted adds to z the ledger rows no tick has counted yet.
+func (s *Service) addUncounted(ctx context.Context, z map[string]*tally) error {
+	var id string
+	var p float64
+	var side runs.Side
 	rows, err := s.db.Query(ctx, "SELECT zone, side, sum(points) FROM turf_points WHERE tick IS NULL GROUP BY zone, side")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	_, err = pgx.ForEachRow(rows, []any{&id, &side, &p}, func() error {
 		if t := z[id]; t != nil {
@@ -189,7 +198,29 @@ func (s *Service) zonesNow(ctx context.Context, live bool) (map[string]*tally, e
 		}
 		return nil
 	})
-	return z, err
+	return err
+}
+
+// LiveShare is the map share if the tick ran now: the last tick's points decayed, plus the rows no
+// tick counted yet, holders by the tick's rule (settle's, without writing anything).
+func (s *Service) LiveShare(ctx context.Context) (map[runs.Side]float64, error) {
+	z, err := s.zonesNow(ctx, false)
+	if err != nil {
+		return nil, fmt.Errorf("live share: %w", err)
+	}
+	for _, t := range z {
+		t.magma, t.aqua = t.magma*decay, t.aqua*decay
+	}
+	if err := s.addUncounted(ctx, z); err != nil {
+		return nil, fmt.Errorf("live share: %w", err)
+	}
+	for _, t := range z {
+		t.holder = holder(t.magma, t.aqua, t.holder)
+		if t.magma+t.aqua == 0 {
+			t.holder = ""
+		}
+	}
+	return mapShares(weighed(z)), nil
 }
 
 // Map is the whole of Hoenn: every zone, zones held and map share, weeks (or seasons) won, when the
@@ -245,6 +276,9 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 		}
 	}
 	out.Share = mapShares(weighed(z))
+	if out.Live, err = s.LiveShare(ctx); err != nil {
+		return Map{}, fmt.Errorf("turf map: %w", err)
+	}
 	if out.Champions, err = s.Seasons(ctx); err != nil {
 		return Map{}, fmt.Errorf("turf map: %w", err)
 	}

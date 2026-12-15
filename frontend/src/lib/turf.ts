@@ -54,7 +54,7 @@ export function mapShare(share: Record<Side, number>): { magma: number; aqua: nu
 /** A zone's weight pill on the map: "×3"; none for ×1. */
 export const weightPill = (z: Pick<Zone, 'weight'> | undefined) => (z && z.weight > 1 ? `×${z.weight}` : '');
 
-const shortDate = (iso: string) =>
+export const shortDate = (iso: string) =>
 	new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 /** The season banner: "Season 3 · Started Dec 7 · 4 days left", "Season 1 · Starts Dec 14 (2d 4h)". */
@@ -109,21 +109,21 @@ export function holderChip(z: Pick<Zone, 'holder' | 'contested'>): { side: Side 
 	return { side: null, text: 'Nobody yet' };
 }
 
-const gyms = ['rustboro', 'dewford', 'mauville', 'lavaridge', 'petalburg', 'fortree', 'mossdeep', 'sootopolis']; // gen3.BadgeTown
+export const gyms = ['rustboro', 'dewford', 'mauville', 'lavaridge', 'petalburg', 'fortree', 'mossdeep', 'sootopolis']; // gen3.BadgeTown
 
 /** What earns points in a zone: base points per line (0: none here; badge: the gym's badge number), and side's home bonus there (×1.15
  * Magma on land, ×1.3 Aqua at sea), null when it does not apply. */
 export function earnsHere(
 	z: Pick<Zone, 'id' | 'name' | 'sea'>,
 	side: Side
-): { lines: { label: string; pts: number; badge?: number }[]; bonus: { label: string; mult: string } | null } {
+): { lines: { label: string; short: string; pts: number; badge?: number }[]; bonus: { label: string; mult: string } | null } {
 	const town = z.name.replace(/ (Town|City)$/, '');
 	const lines = [
-		{ label: 'A catch here', pts: 1 },
-		{ label: 'A trainer beaten here', pts: 2 },
+		{ label: 'A catch here', short: 'Catch', pts: 1 },
+		{ label: 'A trainer beaten here', short: 'Trainer', pts: 2 },
 		gyms.includes(z.id)
-			? { label: `A badge (${town} Gym)`, pts: 10, badge: gyms.indexOf(z.id) + 1 }
-			: { label: z.id.startsWith('route-') ? 'A badge (no gym on a route)' : `A badge (${town} has no gym)`, pts: 0 }
+			? { label: `A badge (${town} Gym)`, short: 'Badge', pts: 10, badge: gyms.indexOf(z.id) + 1 }
+			: { label: z.id.startsWith('route-') ? 'A badge (no gym on a route)' : `A badge (${town} has no gym)`, short: 'Badge', pts: 0 }
 	];
 	const bonus =
 		side === 'magma' && !z.sea ? { label: 'Magma on land', mult: '×1.15' } : side === 'aqua' && z.sea ? { label: 'Aqua at sea', mult: '×1.3' } : null;
@@ -258,6 +258,23 @@ export function closest(zones: Zone[], n: number, band?: [number, number]): Zone
 		.slice(0, n);
 }
 
+const sideWord = (s: Side) => (s === 'magma' ? 'Magma' : 'Aqua');
+/** A points gap as the Here card says it: one decimal under 10 ("3.2"), whole above; never "0.0". */
+const gap = (d: number) => (d >= 10 ? String(Math.round(d)) : Math.max(d, 0.1).toFixed(1));
+
+/** What the next count does to a zone, by the tick's rule (more points holds, a tie keeps the holder).
+ * short: "Aqua takes it"; rest: "ahead by 3.2"; count: the short happens at the next count. side: who
+ * leads now (the line's colour), null for none. */
+export function verdict(z: Pick<Zone, 'magma' | 'aqua' | 'holder'>): { side: Side | null; short: string; rest: string; count: boolean } {
+	if (z.magma + z.aqua === 0) return { side: null, short: 'No points yet', rest: 'the first catch claims it', count: false };
+	if (z.magma === z.aqua)
+		return z.holder
+			? { side: z.holder, short: 'Tied', rest: `${sideWord(z.holder)} keeps it unless someone scores`, count: false }
+			: { side: null, short: 'Tied', rest: 'the next point claims it', count: false };
+	const leader: Side = z.magma > z.aqua ? 'magma' : 'aqua';
+	const how = leader === z.holder ? 'keeps it' : z.holder ? 'takes it' : 'claims it';
+	return { side: leader, short: `${sideWord(leader)} ${how}`, rest: `ahead by ${gap(Math.abs(z.magma - z.aqua))}`, count: true };
+}
 /** The map share if the count ran now (0–100 each): each side's zones at the count, by weight. */
 export function shareAtCount(zones: Zone[], mapWeight: number): Record<Side, number> {
 	const w = { magma: 0, aqua: 0 };

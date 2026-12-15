@@ -21,9 +21,14 @@
 	import { belongs } from '#lib/modes.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
 	import Tour from '#lib/Tour.svelte';
-	import { startTour, tour } from '#lib/tour.svelte.ts';
+	import HostScene from '#lib/HostScene.svelte';
+	import { startWelcome, tour } from '#lib/tour.svelte.ts';
+	import { seasonLines, welcomeLines, type SeasonFacts } from '#lib/welcome.ts';
+	import { steps } from '#lib/tour.ts';
 	import Look from '#lib/Look.svelte';
 	import Konami from '#lib/Konami.svelte';
+	import WarBar from '#lib/WarBar.svelte';
+	import Odometer from '#lib/Odometer.svelte';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -122,12 +127,45 @@
 		reportChecked = true;
 		untrack(() => loadReport(true));
 	});
-	// The first day tour: once per Pib (any device), on /play with a run and a mode, after the report.
+	// The welcome: once per Pib (any device), on /play with a run and a mode, after the report. The
+	// hosts greet, ask about the tour, then tell the season. Answering (or skipping) counts as seen.
 	$effect(() => {
-		if (pib && !pib.toured && run && me.mode && !showReport && !tour.started && page.url.pathname === '/play') startTour();
+		if (pib && !pib.toured && run && me.mode && !showReport && !tour.started && page.url.pathname === '/play') startWelcome();
 	});
-	// The war bar is map share (4d): Magma's fill from the left, Aqua's from the right, nobody's between.
-	const ms = $derived(turf ? mapShare(turf.share) : null);
+	function welcomed(answer: 'tour' | 'skip' | 'done') {
+		if (!tour.again && pib && !pib.toured) {
+			pib.toured = true;
+			brain.toured().catch(() => {}); // seen on this device anyway: tour.started holds it for the tab
+		}
+		tour.skipped = answer === 'skip';
+		if (answer === 'tour') tour.phase = 'tour';
+		else if (answer === 'skip') briefing();
+		else tour.phase = null;
+	}
+	// The season briefing's facts, read when it starts; what fails to come is left out of it.
+	let facts = $state<SeasonFacts | null>(null);
+	async function briefing() {
+		tour.phase = 'season';
+		facts = null;
+		const [t, team, rules] = await Promise.allSettled([brain.turf(), brain.team(), brain.rules()]);
+		const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null);
+		if (ok(t)) turf = ok(t);
+		if (!run || tour.phase !== 'season') return;
+		facts = { side: run.side, mode: me.mode ?? '', now: Date.now(), turf: ok(t), team: ok(team), rules: ok(rules), whatNow: live.whatNow?.text ?? null, skipped: tour.skipped && !tour.again };
+	}
+	const modeShort = { rookie: 'Rookie', experienced: 'Experienced', nuzlocke: 'Never Taxi' };
+	// The welcome panel's chip: the season, the Pib's game and mode (one chip, so phones keep a short header).
+	const sceneChips = $derived(
+		run ? [[turf?.season ? `S${turf.season.n}` : '', gameName[run.game], me.mode ? modeShort[me.mode] : ''].filter(Boolean).join(' · ')] : []
+	);
+	// The war bar is the live map share (season flow): the map if the tick ran now, Magma's ink from the
+	// left, Aqua's from the right, nobody's between. The brain pushes it after points and ticks.
+	$effect(() => {
+		const l = live.ink.live;
+		if (l) untrack(() => turf && (turf = { ...turf, live: l }));
+	});
+	const ms = $derived(turf ? mapShare(turf.live ?? turf.share) : null);
+	const warTitle = 'Map share if the tick ran now. Zones change hands at the tick.';
 	// The Veterans tab: only for those who played PPPPv1 or have a PPPPv2 collection; asked once.
 	let vet = $state(false);
 	$effect(() => {
@@ -246,10 +284,10 @@
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
 			{#if turf && ms}
-				<a class="mini-war" href="/turf" aria-label="Hoenn war, map share: {ms.text}">
-					<span class="war-m num">{ms.magma}%</span>
-					<span class="war-track"><span class="war-fill" style:width="{ms.magma}%"></span><span class="war-fill a" style:width="{ms.aqua}%"></span></span>
-					<span class="war-a num">{ms.aqua}%</span>
+				<a class="mini-war" href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
+					<span class="war-m num"><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
+					<span class="war-track"><WarBar magma={ms.magma} aqua={ms.aqua} splash={live.ink} /></span>
+					<span class="war-a num"><span class="pct"><Odometer value={ms.aqua} gain={false} />%</span></span>
 				</a>
 				<span class="grow"></span>
 			{/if}
@@ -313,11 +351,11 @@
 		<div class="content">
 			{#if turf && ms}
 				<div class="war-strip">
-					<a class="war-pill" href="/turf" aria-label="Hoenn Turf War, map share: {ms.text}">
+					<a class="war-pill" href="/turf" title={warTitle} aria-label="Hoenn Turf War, map share if the tick ran now: {ms.text}">
 						<span class="war-label label" class:season={!!turf.season}>{turf.season ? seasonBanner(turf.season, now) : 'Hoenn War'}</span>
-						<span class="war-m num">Magma {ms.magma}%</span>
-						<span class="war-track"><span class="war-fill" style:width="{ms.magma}%"></span><span class="war-fill a" style:width="{ms.aqua}%"></span></span>
-						<span class="war-a num">{ms.aqua}% Aqua</span>
+						<span class="war-m num"><span>Magma</span><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
+						<span class="war-track"><WarBar magma={ms.magma} aqua={ms.aqua} splash={live.ink} /></span>
+						<span class="war-a num"><span class="pct"><Odometer value={ms.aqua} gain={false} />%</span><span>Aqua</span></span>
 						<span class="war-tick">{countdown(turf.nextTick, now)}</span>
 					</a>
 				</div>
@@ -328,7 +366,13 @@
 		{#if pib}<RecordBroken pib={pib.id} />{/if}
 		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
-		{#if tour.open && run}<Tour side={run.side} game={run.game} rookie={me.mode === 'rookie'} />{/if}
+		{#if run && tour.phase === 'welcome'}
+			<HostScene lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)} chips={sceneChips} ask onend={welcomed} />
+		{:else if run && tour.phase === 'tour'}
+			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={briefing} />
+		{:else if run && tour.phase === 'season' && facts}
+			<HostScene lines={seasonLines(facts)} chips={sceneChips} season={facts.turf?.season ? `Season ${facts.turf.season.n}` : ''} onend={() => (tour.phase = null)} />
+		{/if}
 	</div>
 {/if}
 
@@ -367,9 +411,12 @@
 		background: var(--rail);
 		border-right: 1px solid var(--border);
 	}
+	/* Sticky makes the rail a stacking context: its z-index lifts the account menu it opens over the
+	   page (positioned content after it in the page, like the tier-framed party). */
 	.rail {
 		position: sticky;
 		top: 0;
+		z-index: 30;
 		height: 100svh;
 		height: 100dvh;
 		box-sizing: border-box;
@@ -624,22 +671,21 @@
 		color: var(--aqua-tint);
 	}
 	.war-track {
-		display: flex;
-		justify-content: space-between;
-		width: 84px;
-		height: 6px;
-		border-radius: 999px;
-		background: var(--border);
-		overflow: hidden;
-	}
-	.war-fill {
 		display: block;
-		height: 100%;
-		background: var(--magma);
-		transition: width 300ms ease;
+		width: 132px;
 	}
-	.war-fill.a {
-		background: var(--aqua);
+	.war-m,
+	.war-a,
+	.pct {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
+		line-height: 1.2;
+		white-space: nowrap;
+		font-variant-numeric: tabular-nums;
+	}
+	.pct {
+		gap: 0;
 	}
 	.war-tick {
 		font-family: var(--font-label);
@@ -723,7 +769,8 @@
 			text-decoration: none;
 		}
 		.mini-war .war-track {
-			width: 56px;
+			width: 64px;
+			--war-h: 8px;
 		}
 	}
 
@@ -748,7 +795,8 @@
 			text-decoration: none;
 		}
 		.mini-war .war-track {
-			width: 64px;
+			width: 72px;
+			--war-h: 8px;
 		}
 	}
 	@media (pointer: coarse) and (max-height: 500px) {

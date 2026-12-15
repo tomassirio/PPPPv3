@@ -90,7 +90,8 @@ export type Progress = {
 	dexOwned: number;
 	playSeconds: number;
 	/** species is the game's internal index; dex the National Dex number. */
-	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean; shiny?: boolean }[];
+	/** nick: the name the game shows (the species' own, in capitals, when none was given); ball: the item id it was caught in (1 Master .. 12 Premier). */
+	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean; shiny?: boolean; nick?: string; ball?: number }[];
 	updatedAt: string;
 };
 export type Console = {
@@ -117,8 +118,10 @@ export type Zone = {
 	share: number;
 	holder: Side | null;
 	contested: boolean;
-	/** Its weight in the map share (4d): 1, 2, 3 or 5. */
+	/** Its weight in the map share (4d): 1, 2, 3 or 5; 10 for a jackpot zone. */
 	weight: number;
+	/** One of this season's ×10 zones (feat/turf-tint); missing before that lands. */
+	jackpot?: boolean;
 	/** Turf weather in the games: Magma's drought sun or Aqua's rain (held at the last tick, no story weather). */
 	weather?: 'sun' | 'rain';
 	/** Magma's share 7 counts back (the trend); missing before there were 7. */
@@ -150,6 +153,8 @@ export type Turf = {
 	held: Record<Side, number>;
 	/** Map share: the zone weight each side holds ÷ 82 (0–1); the rest is nobody's. */
 	share: Record<Side, number>;
+	/** The map share if the tick ran now (the war bar's): today's points counted, holders by the tick's rule. */
+	live: Record<Side, number>;
 	/** Weeks won; with seasons on, seasons won. */
 	weeks: { magma: number; aqua: number; draw: number };
 	nextTick: string;

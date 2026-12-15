@@ -2,7 +2,6 @@
 	import { inkOf } from '#lib/tones.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import Avatar from '#lib/Avatar.svelte';
-	import Badge from '#lib/Badge.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -19,8 +18,8 @@
 	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
-	import { nextTitle, whereLine } from '#lib/score.ts';
-	import { direction, earnsHere, holderChip, lead, mapShare, nearestAtRisk, sourceReason, stoodIn } from '#lib/turf.ts';
+	import { whereLine } from '#lib/score.ts';
+	import { holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { areaLine } from '#lib/nuzlocke.ts';
@@ -37,13 +36,14 @@
 	import Prints from '#lib/Prints.svelte';
 	import StainMarks from '#lib/StainMarks.svelte';
 	import StainEntry from '#lib/StainEntry.svelte';
-	import Odometer from '#lib/Odometer.svelte';
 	import GroundBox from '#lib/GroundBox.svelte';
 	import NoteEntry from '#lib/NoteEntry.svelte';
 	import Composer from '#lib/Composer.svelte';
 	import Chat from '#lib/Chat.svelte';
 	import Bubbles from '#lib/Bubbles.svelte';
 	import Party from '#lib/Party.svelte';
+	import HereCard from '#lib/HereCard.svelte';
+	import RunCard from '#lib/RunCard.svelte';
 	import LinkPanel from '#lib/LinkPanel.svelte';
 	import InvasionIntro, { type Fighter } from '#lib/InvasionIntro.svelte';
 
@@ -120,20 +120,20 @@
 	}
 	let linkOpen = $state(false);
 	let linkPanel: LinkPanel | undefined = $state();
-	let names = $state<string[]>([]); // species names, National order: the Pokédex's (the Party card)
+	let species = $state<brain.DexEntry[]>([]); // the Pokédex list, National order: names and tiers (the party)
+	const names = $derived(species.map((e) => e.name));
+	let card = $state<brain.TrainerCard | null>(null); // your trainer card: which badges, the Score's parts
 	// The phone strip's chat row: the newest line you can see (team, everyone, then whatever comes live).
 	let lastLine = $state<brain.Line | null>(null);
 	const newer = (l: brain.Line | undefined) => l && (!lastLine || l.id > lastLine.id) && (lastLine = l);
 
 	const mePib = $derived(live.hello?.me.pib ?? null);
 	const myRow = $derived(mePib !== null ? (scores.find((r) => r.pib === mePib) ?? null) : null);
-	const next = $derived(myRow ? nextTitle(myRow.score, myRow.title) : null);
 	// The Here card: the zone you stand in, from the play socket's look message. On a map of no zone
 	// (inside a link room, the Battle Frontier) it keeps the last zone, marked off.
 	let standing = $state<{ zone: string; off: boolean } | null>(null);
 	let share = $state<brain.Shares | null>(null);
 	const hereZone = $derived(turf && standing ? (turf.zones.find((z) => z.id === standing!.zone) ?? null) : null);
-	const atRisk = $derived(turf && run ? nearestAtRisk(turf.zones, standing?.zone ?? null, run.side) : null);
 	const loadShare = (id: string) =>
 		brain.zoneToday(id).then((s) => standing?.zone === id && (share = s), () => {});
 	const standingZone = $derived(standing?.zone);
@@ -147,7 +147,7 @@
 	);
 
 	const loadToday = () => fetchToday().then((t) => (today = t), () => {});
-	const loadNames = () => brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
+	const loadNames = () => brain.dex().then((d) => (species = d.species), () => {});
 	// A species the Pokédex hides until a report shows it held (a gift just landed) asks again each poll.
 	// ponytail: the whole list every 30 s while one stays unnamed; a per-species name call if that weighs.
 	const loadProgress = () =>
@@ -158,10 +158,15 @@
 	$effect(() => {
 		if (live.partyTick) untrack(loadProgress); // the brain changed the party: now, not at the next poll
 	});
+	const loadCard = () => mePib !== null && brain.trainer(mePib).then((c) => (card = c), () => {});
+	$effect(() => {
+		if (mePib !== null) untrack(loadCard); // the hello may come after the first loadWorld
+	});
 	const loadWorld = () => {
 		now = Date.now();
 		brain.turf().then((t) => (turf = t), () => {});
 		brain.scoreboard('', 'score').then((s) => (scores = s), () => {});
+		loadCard();
 		brain.alerts().then((a) => (activity = a.alerts), () => {});
 		if (standing) loadShare(standing.zone);
 	};
@@ -825,9 +830,12 @@
 					<ul class="s-party" aria-label="Party">
 						{#each progress.party as mon, i (i)}
 							{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
-							<li>
+							{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
+							<li class={tier ? `tier-card tier-${tier}` : ''}>
 								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
 								{:else}
+									{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
+									{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
 									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
 									<small class="num">Lv {mon.level}</small>
 									<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
@@ -839,13 +847,14 @@
 				{#if hereZone}
 					{@const chip = holderChip(hereZone)}
 					{@const pct = Math.round(hereZone.share * 100)}
+					{@const v = verdict(hereZone)}
 					<a class="s-row" href="/turf/{hereZone.id}">
 						<span class="holder-mark" data-side={chip.side} class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>
-						<b class="s-text">{hereZone.name}</b>
+						<b class="s-text">{chip.text}</b>
 						{#if nuzText}<span class="nuz-line" data-kind={nuz?.kind}>{nuzText}</span>{/if}
-						{#if hereZone.weight > 1}<span class="weight" data-side={chip.side}>×{hereZone.weight} map share</span>{/if}
+						{#if hereZone.weight > 1}<span class="weight" data-side={chip.side} title="Counts as {hereZone.weight} zones in the map share">×{hereZone.weight}</span>{/if}
 						{#if hereZone.magma + hereZone.aqua > 0}<span class="num"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
-						<span class="info-dim">You <b class="num">{share ? `${share.you}/${share.side}` : '…'}</b></span>
+						<b class="ink s-verdict" data-side={v.side}>{v.short}</b>
 					</a>
 				{/if}
 				{#if lastLine}
@@ -872,7 +881,7 @@
 				<h2 id="party-h" class="card-title">Party</h2>
 				{#if run}<span class="muted small">{gameName[run.game]} · live from your game</span>{/if}
 			</div>
-			<Party party={progress?.party ?? []} {names} empty={progress ? 'No Pokémon yet.' : 'Waiting for your game…'} />
+			<Party party={progress?.party ?? []} {species} empty={progress ? 'No Pokémon yet.' : 'Waiting for your game…'} />
 		</section>
 
 		<div
@@ -884,22 +893,22 @@
 			aria-label="Mobile handheld buttons"
 		>
 			<div class="shoulders">
-				<button class:down={held.l} {@attach hold('l')}>L</button>
-				<button class:down={held.r} {@attach hold('r')}>R</button>
+				<button class:held={held.l} {@attach hold('l')}>L</button>
+				<button class:held={held.r} {@attach hold('r')}>R</button>
 			</div>
 			<div class="dpad" {@attach dpadTouch}>
-				<button class="up" class:down={held.up} aria-label="Up">▲</button>
-				<button class="left" class:down={held.left} aria-label="Left">◀</button>
-				<button class="right" class:down={held.right} aria-label="Right">▶</button>
-				<button class="down" class:down={held.down} aria-label="Down">▼</button>
+				<button class="up" class:held={held.up} aria-label="Up">▲</button>
+				<button class="left" class:held={held.left} aria-label="Left">◀</button>
+				<button class="right" class:held={held.right} aria-label="Right">▶</button>
+				<button class="down" class:held={held.down} aria-label="Down">▼</button>
 			</div>
 			<div class="ab">
-				<button class="b" class:down={held.b} {@attach hold('b')}>B</button>
-				<button class="a" class:down={held.a} {@attach hold('a')}>A</button>
+				<button class="b" class:held={held.b} {@attach hold('b')}>B</button>
+				<button class="a" class:held={held.a} {@attach hold('a')}>A</button>
 			</div>
 			<div class="menu">
-				<button class:down={held.select} {@attach hold('select')}>SELECT</button>
-				<button class:down={held.start} {@attach hold('start')}>START</button>
+				<button class:held={held.select} {@attach hold('select')}>SELECT</button>
+				<button class:held={held.start} {@attach hold('start')}>START</button>
 			</div>
 		</div>
 		<!-- Phones: beside the pad, outside it (keys typed on these stay theirs). Landscape adds the menu. -->
@@ -926,98 +935,8 @@
 	<section class="mid-col" aria-label="Here and Your Run">
 		<BattleAdvice />
 		<WhatNow />
-		<div class="card here-card" class:off={standing?.off}>
-			<span class="label">HERE</span>
-			{#if hereZone && run}
-				{@const chip = holderChip(hereZone)}
-				{@const pct = Math.round(hereZone.share * 100)}
-				{@const earns = earnsHere(hereZone, run.side)}
-				<div class="here-head">
-					<a class="here-name" href="/turf/{hereZone.id}">{hereZone.name}</a>
-					<span class="holder-chip" data-side={chip.side} class:contested={chip.text === 'Contested'}>{chip.text}</span>
-				</div>
-				{#if nuzText}<p class="nuz-line" data-kind={nuz?.kind}>{nuzText}</p>{/if}
-				{#if hereZone.weight > 1}<p class="here-weight"><span class="weight" data-side={chip.side}>×{hereZone.weight} map share</span> worth {hereZone.weight} zones when the season closes</p>{/if}
-				{#if standing?.off}<p class="muted off-note">Not a turf zone · last in {hereZone.name}</p>{/if}
-				{#if hereZone.magma + hereZone.aqua > 0}
-					<div class="split-nums">
-						<span class="ink" data-side="magma">Magma {pct}%</span>
-						<span class="ink" data-side="aqua">{100 - pct}% Aqua</span>
-					</div>
-					<div class="split-bar" aria-hidden="true">
-						<span class="m" style:width="{pct}%"></span>
-						<span class="a" style:width="{100 - pct}%"></span>
-					</div>
-				{:else}
-					<p class="muted">No points here yet: the first catch claims it.</p>
-				{/if}
-				<div class="here-row">
-					<span>Your share today</span>
-					<span class="num">{#if share}<b><Odometer value={share.you} gain={false} /></b> <span class="muted">of <Odometer value={share.side} /></span>{:else}…{/if}</span>
-				</div>
-				<div class="here-row">
-					<span>Your points this season</span>
-					<span class="num">{#if share}<b>{share.seasonYou}</b>{:else}…{/if}</span>
-				</div>
-				{#if share?.seasonBreakdown?.length}
-					<ul class="season-breakdown">
-						{#each share.seasonBreakdown as b (b.source)}
-							<li><span>{sourceReason(b.source, b.count)}</span><b class="num">+{b.points}</b></li>
-						{/each}
-					</ul>
-				{/if}
-				<ul class="earns">
-					{#each earns.lines as e (e.label)}
-						<li><span>{#if e.badge}<Badge n={e.badge} size={16} /> {/if}{e.label}</span><b class="num">{e.pts ? `+${e.pts}` : '—'}</b></li>
-					{/each}
-					{#if earns.bonus}<li><span>{earns.bonus.label}: every point</span><b class="num ink" data-side={run.side}>{earns.bonus.mult}</b></li>{/if}
-				</ul>
-			{:else if standing?.off === true || (turf && !standing)}
-				<p class="muted">{standing ? 'Not a turf zone' : 'Waiting for your game…'}</p>
-			{:else}
-				<p class="muted">Loading…</p>
-			{/if}
-			{#if atRisk}
-				{@const l = lead(atRisk)}
-				{@const dir = standing ? direction(standing.zone, atRisk.id) : ''}
-				<div class="at-risk">
-					<div>
-						<span class="label">NEAREST AT RISK</span>
-						<p><b>{atRisk.name}</b> · <span class="ink" data-side={l.side}>{l.text}</span>{dir ? ` · ${dir} of here` : ''}</p>
-					</div>
-					<a class="map-btn" href="/turf/{atRisk.id}">Map →</a>
-				</div>
-			{:else if turf}
-				<div class="at-risk">
-					<p class="muted">Nothing at risk near you.</p>
-					<a class="map-btn" href="/turf">Map →</a>
-				</div>
-			{/if}
-		</div>
-
-		<div class="card run-card">
-			<div class="card-head">
-				<span class="card-title">YOUR RUN{#if run} · <span class="accent">{gameName[run.game]}</span>{/if}</span>
-				{#if myRow}<a class="run-rank num" href="/scoreboard#me">#{myRow.rank}</a>{/if}
-			</div>
-			{#if myRow}
-				<div class="run-score">
-					<span class="big-num num">{myRow.score}</span>
-					<span class="run-lines">
-						<b>{myRow.title} · {myRow.grade}</b>
-						<small class="num">+{myRow.week} this week</small>
-					</span>
-				</div>
-				{#if next}
-					<div class="score-track" role="img" aria-label="{myRow.score} of {next.at} to {next.name}">
-						<span style:width="{Math.min(100, (myRow.score / next.at) * 100)}%"></span>
-					</div>
-					<p class="muted small next-title">{next.line}</p>
-				{/if}
-			{:else}
-				<p class="muted">{progress ? `${progress.trainer}'s journey: the Score comes with the next report.` : 'Waiting for your game…'}</p>
-			{/if}
-		</div>
+		<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />
+		<RunCard {run} row={myRow} {card} {progress} />
 	</section>
 
 	<!-- Column 3: Tabbed Multiplayer Dock (Scoreboard | Activity | Chat) -->
@@ -1611,42 +1530,7 @@
 	.card-link:hover {
 		text-decoration: underline;
 	}
-	/* Off a turf zone: the last zone dimmed by colour, not opacity, so its text keeps AA contrast. */
-	.here-weight {
-		margin: 6px 0 0;
-		font-size: 0.8rem;
-		color: var(--text-2);
-	}
-	.here-card.off :is(.here-name, .split-nums span, .here-row, .here-row b, .season-breakdown li, .season-breakdown b, .earns li, .earns b) {
-		color: var(--muted);
-	}
-	.here-card.off .split-bar {
-		opacity: 0.5;
-	}
-	.off-note {
-		margin: -6px 0 0;
-		font-size: 0.78rem;
-	}
-	.here-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		margin-top: -6px;
-	}
-	.here-name {
-		font-size: 1.25rem;
-		font-weight: 700;
-		color: var(--text);
-		text-decoration: none;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.here-name:hover {
-		text-decoration: underline;
-	}
+
 	.nuz-line {
 		margin: 0;
 		font-size: 0.8rem;
@@ -1662,123 +1546,9 @@
 	.nuz-line[data-kind='shiny'] {
 		color: var(--gold);
 	}
-	.holder-chip {
-		flex-shrink: 0;
-		padding: 2px 10px;
-		border-radius: 999px;
-		font-size: 0.75rem;
-		font-weight: 700;
-		color: var(--text-2);
-		border: 1px solid var(--border-strong);
-	}
-	.holder-chip[data-side] {
-		color: var(--accent-tint);
-		border-color: var(--accent);
-		background: var(--accent-deep);
-	}
-	.holder-chip.contested {
-		color: var(--contested);
-		border-color: var(--contested);
-		background: var(--contested-deep);
-	}
-	.split-nums {
-		display: flex;
-		justify-content: space-between;
-		font-size: 0.85rem;
-		font-weight: 700;
-		margin-bottom: -6px;
-	}
-	.split-bar {
-		height: 6px;
-		border-radius: 999px;
-		overflow: hidden;
-		display: flex;
-		background: var(--sunk);
-	}
-	.split-bar .m {
-		background: var(--magma);
-	}
-	.split-bar .a {
-		background: var(--aqua);
-	}
-	.here-row,
-	.earns li {
-		display: flex;
-		justify-content: space-between;
-		gap: 8px;
-		font-size: 0.85rem;
-		color: var(--text-2);
-	}
-	.here-row b,
-	.earns b {
-		color: var(--text);
-	}
-	.season-breakdown {
-		list-style: none;
-		margin: -4px 0 2px;
-		padding: 6px 8px;
-		border-radius: 6px;
-		background: var(--sunk);
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-	.season-breakdown li {
-		display: flex;
-		justify-content: space-between;
-		gap: 8px;
-		font-size: 0.78rem;
-		color: var(--text-2);
-	}
-	.season-breakdown b {
-		color: var(--text);
-		font-weight: 600;
-	}
-	.earns {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.at-risk {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
-		padding: 10px 12px;
-		border-radius: 10px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-	}
-	.at-risk p {
-		margin: 2px 0 0;
-		font-size: 0.82rem;
-		color: var(--text-2);
-	}
-	.at-risk b {
-		color: var(--text);
-	}
-	.map-btn {
-		flex-shrink: 0;
-		padding: 6px 12px;
-		border-radius: 8px;
-		border: 1px solid var(--border-strong);
-		background: var(--raised);
-		color: var(--text);
-		font-size: 0.8rem;
-		font-weight: 600;
-		text-decoration: none;
-	}
-	.map-btn:hover {
-		border-color: var(--accent);
-	}
 
-	/* Your Run card (V2 heart) */
-	.run-card {
-		flex: 1;
-	}
+
+
 	.s-rank {
 		width: 28px;
 		height: 28px;
@@ -1808,18 +1578,7 @@
 		color: #1c0f06;
 		border-color: #f1bd93;
 	}
-	.score-track {
-		height: 5px;
-		border-radius: 999px;
-		background: var(--bg);
-		overflow: hidden;
-	}
-	.score-track span {
-		display: block;
-		height: 100%;
-		background: var(--accent);
-		border-radius: 999px;
-	}
+
 
 	/* 6-slot party strip */
 	.hp {
@@ -1890,38 +1649,7 @@
 		border-radius: 50% 50% 45% 45% / 60% 60% 40% 40%;
 		background: #eee8d5;
 	}
-	/* The Run card: the Score big, the title, this week, the next title. */
-	.run-rank {
-		margin-left: auto;
-		color: var(--accent-tint);
-		text-decoration: none;
-	}
-	.run-score {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-	.big-num {
-		font-size: 2.4rem;
-		font-weight: 800;
-		line-height: 1;
-		color: var(--accent-tint);
-	}
-	.run-lines {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.run-lines b {
-		font-size: 0.85rem;
-	}
-	.run-lines small {
-		font-size: 0.75rem;
-		color: var(--text-2);
-	}
-	.next-title {
-		margin: 0;
-	}
+
 	.s-week {
 		font-size: 0.68rem;
 		color: var(--muted);
@@ -2193,7 +1921,7 @@
 		border: 0;
 		transition: transform 60ms ease, filter 60ms ease, background 60ms ease, box-shadow 60ms ease;
 	}
-	.pad button.down {
+	.pad button.held {
 		transform: scale(0.94);
 		filter: brightness(1.22);
 		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.45), 0 0 0 2px color-mix(in srgb, var(--accent-tint) 65%, transparent);
@@ -2232,7 +1960,7 @@
 		color: var(--text-2);
 		font-size: 0.78rem;
 	}
-	.dpad button.down {
+	.dpad button.held {
 		color: var(--accent-tint);
 		background: color-mix(in srgb, var(--accent) 26%, var(--raised));
 	}
@@ -2492,18 +2220,36 @@
 			display: grid;
 			grid-template-columns: repeat(6, minmax(0, 1fr));
 			gap: 4px;
+			padding-top: 7px;
 		}
 		.s-party li {
 			display: flex;
 			flex-direction: column;
 			align-items: center;
 			gap: 1px;
-			padding: 2px 4px 4px;
+			padding: 7px 4px 4px;
 			border-radius: 9px;
+			--frame-bg: var(--sunk);
 			background: var(--sunk);
 			border: 1px solid var(--border);
 			font-size: 0.68rem;
 			color: var(--text-2);
+		}
+		/* The tier letter sits on the slot's top edge, centred, above the sprite (the list leaves it room). */
+		.s-party .tier-tag {
+			top: -7px;
+			right: auto;
+			left: 50%;
+			translate: -50% 0;
+			min-width: 14px;
+			height: 14px;
+			padding: 0 3px;
+			border-radius: 4px;
+			font-size: 8px;
+		}
+		.s-verdict {
+			flex: none;
+			font-size: 0.78rem;
 		}
 		.s-party img {
 			width: 34px;

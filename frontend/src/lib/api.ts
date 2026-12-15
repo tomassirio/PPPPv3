@@ -436,6 +436,9 @@ export type Report = {
 		flips: { zone: string; name: string; from: Side | ''; to: Side | '' }[];
 		closest: ReportZone | null;
 		weekLeader: Side | '';
+		/** Each side's map share (0–1, by zone weight) after the tick and after the one before: the gauge. */
+		share?: Record<Side, number>;
+		prevShare?: Record<Side, number>;
 	};
 	/** null: you earned nothing at the tick. rankDelta: places up since your last claim; title: new since then. */
 	you: { points: number; tipped: string[]; rank: number; rankDelta: number; title: string } | null;

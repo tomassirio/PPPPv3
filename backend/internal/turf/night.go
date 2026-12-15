@@ -34,13 +34,15 @@ type Flip struct {
 
 // Night is the latest tick as one Pib on one side reads it in the daily report.
 type Night struct {
-	Tick, Prev time.Time         // the latest tick and the one before (the first tick: a day before it)
-	Held       map[runs.Side]int // zones each side holds after it: the war's score
-	Flips      []Flip            // zones that changed hands at it
-	Closest    *Spot             // the zone both sides inked closest to 50/50; nil if none
-	WeekLeader runs.Side         // more points counted in the 7 days up to it; "" a draw
-	Points     float64           // the Pib's points counted at it (blackouts are the other side's)
-	Tipped     []string          // zone names that flipped to the Pib's side with their points in
+	Tick, Prev time.Time             // the latest tick and the one before (the first tick: a day before it)
+	Held       map[runs.Side]int     // zones each side holds after it: the war's score
+	Flips      []Flip                // zones that changed hands at it
+	Closest    *Spot                 // the zone both sides inked closest to 50/50; nil if none
+	WeekLeader runs.Side             // more points counted in the 7 days up to it; "" a draw
+	Share      map[runs.Side]float64 // each side's map share after it (by zone weight, ×10 zones included)
+	PrevShare  map[runs.Side]float64 // the same after the tick before (0 each on the first, or after a reset)
+	Points     float64               // the Pib's points counted at it (blackouts are the other side's)
+	Tipped     []string              // zone names that flipped to the Pib's side with their points in
 	MVP        map[runs.Side]*Top
 	Tint       map[runs.Side]int // zones each side tints in the games from it (held, not contested)
 	Jackpots   []Spot            // the running season's ×10 zones (share: Magma's at the tick)
@@ -134,12 +136,30 @@ func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, 
 			n.NeedYou = append(n.NeedYou, spot)
 		}
 	}
-	if seasons.on {
-		_, from, _ := seasonAt(n.Tick)
-		jp, err := jackpotsOf(ctx, s.db, from)
-		if err != nil {
-			return fail(err)
+	jpAt := func(at time.Time) ([]string, error) {
+		if !seasons.on {
+			return nil, nil
 		}
+		_, from, _ := seasonAt(at)
+		return jackpotsOf(ctx, s.db, from)
+	}
+	jp, err := jpAt(n.Tick)
+	if err != nil {
+		return fail(err)
+	}
+	jpPrev, err := jpAt(n.Prev)
+	if err != nil {
+		return fail(err)
+	}
+	n.Share = mapShares(weighed(now, jp), jp)
+	held := map[runs.Side]int{}
+	for id, h := range was {
+		if h != "" {
+			held[h] += weightIn(id, jpPrev)
+		}
+	}
+	n.PrevShare = mapShares(held, jpPrev)
+	if seasons.on {
 		for _, id := range jp {
 			sh := 0.0
 			if t := now[id]; t != nil {

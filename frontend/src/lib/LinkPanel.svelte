@@ -4,6 +4,8 @@
 	import * as brain from '#lib/api.ts';
 	import type { Ghost, Invasion, LinkKind, LinkState } from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { invasionLine } from '#lib/hostline.ts';
+	import HostCard from '#lib/HostCard.svelte';
 
 	let { open = $bindable(false), ontoast }: { open: boolean; ontoast?: (msg: string) => void } = $props();
 
@@ -87,34 +89,35 @@
 </script>
 
 {#if pendingInvasion && me !== null}
+	{@const invaded = pendingInvasion.target === me}
 	<div class="inv-banner" role="alert">
-		{#if pendingInvasion.target === me}
-			<p class="inv-title">
-				<b>{pendingInvasion.invaderHandle || 'A trainer'}</b> invaded you on {pendingInvasion.map.replace(/_/g, ' ')}!
-			</p>
-			<div class="inv-actions">
-				<button type="button" class="pill primary" disabled={busy} onclick={() => runAction(() => brain.respondInvasion(pendingInvasion.id, true), 'Link cable plugged!')}>
-					Accept Battle
-				</button>
-				<button type="button" class="pill" disabled={busy} onclick={() => runAction(() => brain.respondInvasion(pendingInvasion.id, false))}>
-					Decline
-				</button>
-			</div>
-		{:else}
-			<p class="inv-title">
-				Invading <b>{pendingInvasion.targetHandle || 'trainer'}</b>… waiting for response
-			</p>
-		{/if}
+		<HostCard
+			line={invasionLine(
+				{ invaded, who: invaded ? pendingInvasion.invaderHandle : pendingInvasion.targetHandle, map: pendingInvasion.map },
+				live.hello?.me.side
+			)}
+		>
+			{#snippet actions()}
+				{#if invaded}
+					<button type="button" class="pill primary" disabled={busy} onclick={() => runAction(() => brain.respondInvasion(pendingInvasion.id, true), 'Link cable plugged!')}>
+						Accept Battle
+					</button>
+					<button type="button" class="pill" disabled={busy} onclick={() => runAction(() => brain.respondInvasion(pendingInvasion.id, false))}>
+						Decline
+					</button>
+				{/if}
+			{/snippet}
+		</HostCard>
 	</div>
 {/if}
 
-<dialog bind:this={dialog} class="link-dialog" onclose={() => (open = false)}>
-	<header class="head">
+<dialog bind:this={dialog} class="link-dialog hp-dialog" aria-labelledby="link-h" onclose={() => (open = false)}>
+	<header class="head hp-head">
 		<div>
-			<h2>Cable Club &amp; Map Invasions</h2>
+			<h2 id="link-h">Cable Club &amp; Map Invasions <span class="hp-chip">Link</span></h2>
 			<p class="sub">2–4 player GBA Link Cable across pods, or challenge a nearby ghost on your map.</p>
 		</div>
-		<button type="button" class="close" aria-label="Close" onclick={() => (open = false)}>×</button>
+		<button type="button" class="hp-x" aria-label="Close" onclick={() => (open = false)}>×</button>
 	</header>
 
 	{#if err}<p class="err" role="alert">{err}</p>{/if}
@@ -237,65 +240,35 @@
 </dialog>
 
 <style>
+	/* The invasion prompt: the host's compact panel (HostCard), top centre over everything. */
 	.inv-banner {
 		position: fixed;
 		top: 12px;
 		left: 50%;
 		translate: -50% 0;
 		z-index: 60;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding: 10px 14px;
-		border-radius: 10px;
-		background: color-mix(in srgb, var(--surface, #16181d) 94%, #9e2a2b);
-		border: 1px solid #d1495b;
-		color: var(--ink, #f5f5f5);
-		box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-	}
-	.inv-title {
-		margin: 0;
-		font-size: 0.9rem;
-	}
-	.inv-actions {
-		display: flex;
-		gap: 8px;
+		width: min(440px, calc(100vw - 24px));
 	}
 	.link-dialog {
-		width: min(520px, calc(100vw - 24px));
+		width: min(560px, calc(100vw - 24px));
 		max-height: 85dvh;
-		padding: 18px;
-		border-radius: 14px;
-		border: 1px solid var(--line, rgba(255, 255, 255, 0.14));
-		background: var(--surface, #16181d);
-		color: var(--ink, #f5f5f5);
-	}
-	.link-dialog::backdrop {
-		background: rgba(0, 0, 0, 0.6);
+		padding: 18px 20px;
 	}
 	.head {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 12px;
-		margin-bottom: 12px;
+		margin-bottom: 14px;
 	}
 	.head h2 {
 		margin: 0;
 		font-size: 1.05rem;
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 	.sub {
 		margin: 4px 0 0;
 		font-size: 0.82rem;
 		opacity: 0.72;
-	}
-	.close {
-		background: none;
-		border: 0;
-		color: inherit;
-		font-size: 1.4rem;
-		line-height: 1;
-		cursor: pointer;
 	}
 	.err {
 		margin: 0 0 10px;
@@ -306,20 +279,22 @@
 		font-size: 0.85rem;
 	}
 	.card {
-		padding: 12px;
-		border-radius: 10px;
-		border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+		padding: 12px 14px;
+		border-radius: 12px;
+		border: 1px solid var(--border);
+		background: var(--sunk);
 		margin-bottom: 10px;
 	}
 	.card.active {
-		border-color: var(--accent, #58b368);
+		border-color: color-mix(in srgb, var(--accent) 75%, var(--border));
 	}
 	.card h3 {
 		margin: 0 0 8px;
-		font-size: 0.88rem;
-		text-transform: uppercase;
+		font-family: var(--font-label);
+		font-size: 0.72rem;
+		font-weight: 400;
 		letter-spacing: 0.04em;
-		opacity: 0.8;
+		color: var(--accent-tint);
 	}
 	.row {
 		display: flex;
@@ -335,10 +310,11 @@
 		align-items: center;
 	}
 	select {
+		min-height: 36px;
 		padding: 6px 10px;
-		border-radius: 8px;
-		border: 1px solid var(--line, rgba(255, 255, 255, 0.16));
-		background: var(--bg, #101216);
+		border-radius: 9px;
+		border: 1px solid var(--border-strong);
+		background: var(--panel);
 		color: inherit;
 	}
 	.slots,
@@ -358,7 +334,7 @@
 		gap: 8px;
 		padding: 6px 8px;
 		border-radius: 8px;
-		background: rgba(255, 255, 255, 0.04);
+		background: var(--panel);
 		font-size: 0.86rem;
 	}
 	.slot-num {

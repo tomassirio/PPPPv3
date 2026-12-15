@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Zone } from './api.ts';
-import { clock, countdown, sparkline, lead, claimed, said, sourceReason, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
+import { clock, countdown, sparkline, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
 import type { Rules, Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -62,6 +62,9 @@ test('holder chip: contested first, then the holder, else nobody', () => {
 	assert.deepEqual(holderChip({ holder: 'magma', contested: true }), { side: null, text: 'Contested' });
 	assert.deepEqual(holderChip({ holder: 'aqua', contested: false }), { side: 'aqua', text: 'Aqua holds' });
 	assert.deepEqual(holderChip({ holder: null, contested: false }), { side: null, text: 'Nobody yet' });
+	assert.deepEqual(heldBy({ holder: 'magma', contested: false }), { side: 'magma', text: 'Held by Magma' });
+	assert.deepEqual(heldBy({ holder: 'aqua', contested: true }), { side: null, text: 'Contested' });
+	assert.equal(heldBy({ holder: null, contested: false }), null);
 });
 
 test('earns here: a badge only in a gym town, the home bonus by side and ground', () => {

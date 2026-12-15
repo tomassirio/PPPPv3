@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The one confirm dialog (see confirm.ts). Native <dialog>: focus trap and Esc come free.
 	import { host, type Question } from './confirm.ts';
+	import { live } from './live.svelte.ts';
 
 	let el: HTMLDialogElement | undefined = $state();
 	let q = $state.raw<Question | null>(null);
@@ -12,7 +13,7 @@
 
 <!-- A click on the backdrop lands on the dialog itself. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={el} class="confirm" aria-labelledby="confirm-title" onclose={() => host.open?.done(false)} onclick={(e) => e.target === el && el.close()}>
+<dialog bind:this={el} class="confirm hp-dialog" data-side={live.hello?.me.side ?? undefined} aria-labelledby="confirm-title" onclose={() => host.open?.done(false)} onclick={(e) => e.target === el && el.close()}>
 	{#if q}
 		<h2 id="confirm-title">{q.title}</h2>
 		{#if q.body}<p>{q.body}</p>{/if}
@@ -33,23 +34,14 @@
 </dialog>
 
 <style>
+	/* The host panel's frame (hp-dialog in app.css), in the viewer's side colour (it sits outside the shell). */
 	.confirm {
-		width: min(420px, 100vw - 32px);
-		box-sizing: border-box;
+		width: min(440px, 100vw - 32px);
 		margin: auto;
-		padding: 20px;
-		border: 1px solid var(--border-strong);
-		border-radius: 14px;
-		background: var(--panel);
-		color: var(--text);
-		box-shadow: 0 18px 48px -12px rgb(0 0 0 / 0.7);
+		padding: 20px 22px;
 	}
 	.confirm[open] {
 		animation: pop 160ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.confirm::backdrop {
-		background: var(--scrim);
-		backdrop-filter: blur(3px);
 	}
 	.confirm[open]::backdrop {
 		animation: fade 160ms ease;

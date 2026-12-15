@@ -104,6 +104,14 @@ export function holderChip(z: Pick<Zone, 'holder' | 'contested'>): { side: Side 
 	return { side: null, text: 'Nobody yet' };
 }
 
+/** The location strip's mark after a zone's name (what the zone sign says in the game): "Held by
+ * Magma"/"Held by Aqua" in the holder's colour, "Contested", or nothing for a zone nobody holds. */
+export function heldBy(z: Pick<Zone, 'holder' | 'contested'>): { side: Side | null; text: string } | null {
+	if (z.contested) return { side: null, text: 'Contested' };
+	if (z.holder) return { side: z.holder, text: z.holder === 'magma' ? 'Held by Magma' : 'Held by Aqua' };
+	return null;
+}
+
 export const gyms = ['rustboro', 'dewford', 'mauville', 'lavaridge', 'petalburg', 'fortree', 'mossdeep', 'sootopolis']; // gen3.BadgeTown
 
 /** What earns points in a zone: base points per line (0: none here; badge: the gym's badge number), and side's home bonus there (×1.15

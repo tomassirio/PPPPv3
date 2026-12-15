@@ -166,6 +166,14 @@ func TestRecordScore(t *testing.T) {
 	if board[0].Title != "Magma "+name {
 		t.Errorf("title %q", board[0].Title)
 	}
+	// Each tier reached is dated once: F on the first report, E on the one that raised it.
+	card, err := w.s.Card(ctx, w.runs["a"].PibID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, e := card.Tiers["F"], card.Tiers["E"]; len(card.Tiers) != 2 || f.IsZero() || e.Before(f) {
+		t.Errorf("tiers = %v", card.Tiers)
+	}
 
 	// An archived run's reports change nothing.
 	if _, err := w.db.Exec(ctx, "UPDATE runs SET active = false WHERE id = $1", w.runs["b"].ID); err != nil {

@@ -6,6 +6,7 @@
 	// Battle advice: who the Rookie is fighting, how each of their moves lands on it, the move to pick,
 	// and whether the wild one is new for the Pokédex.
 	const b = $derived(live.battle);
+	const shownFoes = $derived(live.foe ? [] : (b?.foes ?? [])); // the foe card above says who it is
 	let error = $state('');
 
 	async function turnOff() {
@@ -26,11 +27,11 @@
 {#if b?.on && (b.mons?.length || b.catch)}
 	<section class="advice" aria-live="polite" aria-label="Battle advice">
 		<header>
-			<p class="label">Battle advice</p>
+			<span class="hp-chip">Battle advice</span>
 			<button type="button" class="off" onclick={turnOff}>Turn off</button>
 		</header>
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
-		{#each b.foes ?? [] as f, i (i)}
+		{#each shownFoes as f, i (i)}
 			<p class="vs"><span class="muted">vs</span> <b>{f.name}</b> {@render types(f.types)}</p>
 		{/each}
 		{#each b.mons ?? [] as m, i (i)}
@@ -58,13 +59,16 @@
 {/if}
 
 <style>
+	/* The host panel's frame, inline (2026-12-15-host-panels-design.md): the side's glow and edge. */
 	.advice {
 		display: grid;
 		gap: 0.6rem;
 		padding: 0.85rem 1rem;
-		border-radius: 14px;
-		background: var(--panel);
-		border: 1px solid var(--border);
+		border-radius: 16px;
+		background:
+			radial-gradient(ellipse 90% 45% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+			var(--panel);
+		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border-strong));
 		box-sizing: border-box;
 	}
 	/* A short phone's strip: it scrolls, never grows over the game. */
@@ -85,9 +89,12 @@
 	}
 	.off {
 		min-height: 28px;
-		padding: 0 0.6rem;
+		padding: 0 0.7rem;
+		border-radius: 999px;
+		border-color: var(--border-strong);
+		background: var(--sunk);
 		font-size: 0.75rem;
-		color: var(--muted);
+		color: var(--text-2);
 	}
 	.vs {
 		display: flex;

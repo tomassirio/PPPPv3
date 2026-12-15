@@ -104,7 +104,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
-	class="composer"
+	class="composer hp-dialog"
 	role="dialog"
 	aria-label="Leave a note"
 	tabindex="-1"
@@ -174,12 +174,8 @@
 		gap: 8px;
 		box-sizing: border-box;
 		padding: 10px 12px;
-		border: 1px solid var(--border-strong);
-		border-radius: 11px;
-		box-shadow: 0 16px 40px rgba(0, 0, 0, 0.78);
-		background: color-mix(in srgb, var(--rail) 95%, transparent);
+		border-radius: 14px; /* the host panel's frame (hp-dialog), a little tighter over the game */
 		backdrop-filter: blur(10px);
-		color: var(--text);
 		font-family: var(--font-body);
 		font-size: 13px;
 		line-height: 1.3;
@@ -212,10 +208,11 @@
 		min-width: 32px;
 		min-height: 32px;
 		padding: 0;
-		border-color: transparent;
-		background: transparent;
-		color: var(--muted);
-		font-size: 16px;
+		border-radius: 999px;
+		border-color: var(--border-strong);
+		background: var(--sunk);
+		color: var(--text-2);
+		font-size: 14px;
 	}
 	.close:hover:not(:disabled) {
 		background: var(--raised);

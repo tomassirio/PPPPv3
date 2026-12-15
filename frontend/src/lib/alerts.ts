@@ -13,7 +13,7 @@ export type Card = { title: string; line: string; action: string; href: string |
  * server-first catch (to the Pokédex), an earnings toast (points, over the game), a chat line
  * that pinged you (line, over the game) or a daily reward on its way to or in your PC (gift). key:
  * unique in the tab; lineId: a chat line's, so a delete drops it. */
-export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift'; lineId?: number };
+export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift' | 'record'; lineId?: number };
 
 /** A gift's bubble: claimed (on its way), landed in the PC, or waiting for room there; from: a mentor's. */
 export function giftCard(g: { item: string; qty: number; level?: number; full?: boolean; from?: string }, landed: boolean): Card {
@@ -38,7 +38,7 @@ export const stack = <T extends { kind: string }>(bubbles: T[], b: T, max = 2) =
 /** Whether an alert bubbles on this page: on /play, DMs and mentions are the chat's edge bubbles; a
  * mentor's gift to you never (its gift toast says it). */
 export const bubblesOn = (a: Pick<Bubble, 'kind'> & { ref?: string }, path: string) =>
-	!(path === '/play' && (a.kind === 'dm' || a.kind === 'mention')) && !(a.kind === 'mentor' && a.ref?.startsWith('gift:'));
+	!(path === '/play' && (a.kind === 'dm' || a.kind === 'mention' || a.kind === 'tier')) && !(a.kind === 'mentor' && a.ref?.startsWith('gift:'));
 
 /** How long ago at was: now, 5m, 2h, 3d. */
 export function ago(at: string, now: number): string {
@@ -56,6 +56,7 @@ export function alertHref(a: Pick<Alert, 'kind' | 'ref'>): string | null {
 	if (a.kind === 'help') return /^\d+$/.test(a.ref) ? `/team/watch?pib=${a.ref}` : null;
 	if (a.kind === 'mentor') return '/team';
 	if (a.kind === 'champion') return '/settings';
+	if (a.kind === 'tier') return /^(S\+|[A-F])$/.test(a.ref) ? `/play?tier=${encodeURIComponent(a.ref)}` : null;
 	if (a.kind === 'achievement') {
 		const pib = /^(\d+):/.exec(a.ref)?.[1];
 		return pib ? `/trainer/${pib}#achievements` : null;
@@ -79,6 +80,7 @@ export function card(a: Pick<Alert, 'kind' | 'text' | 'ref'>): Card {
 	if (a.kind === 'achievement') return { title: a.text, line: 'Your trainer card has it.', action: href ? 'Open card' : '', href };
 	if (a.kind === 'help') return { title: a.text, line: 'Open their screen, then tap or draw on it to show the way.', action: href ? 'Help' : '', href };
 	if (a.kind === 'mentor') return { title: a.text, line: '', action: 'Open team', href };
+	if (a.kind === 'tier') return { title: a.text, line: 'Your tier-up, with Cinder and Reef.', action: href ? 'Replay' : '', href };
 	if (a.kind === 'champion') return { title: a.text, line: 'Your play mode and rates are in Settings.', action: 'Open Settings', href };
 	const i = a.text.indexOf(': ');
 	if ((a.kind === 'dm' || a.kind === 'mention') && i > 0) {

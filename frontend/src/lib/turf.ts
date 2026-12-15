@@ -54,7 +54,7 @@ export function mapShare(share: Record<Side, number>): { magma: number; aqua: nu
 /** A zone's weight pill on the map: "×3"; none for ×1. */
 export const weightPill = (z: Pick<Zone, 'weight'> | undefined) => (z && z.weight > 1 ? `×${z.weight}` : '');
 
-const shortDate = (iso: string) =>
+export const shortDate = (iso: string) =>
 	new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 /** The season banner: "Season 3 · Started Dec 7 · 4 days left", "Season 1 · Starts Dec 14 (2d 4h)". */

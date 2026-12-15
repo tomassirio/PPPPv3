@@ -19,7 +19,7 @@ export type Said = {
 	href?: string;
 };
 
-const SIGNOFFS: [string, string][] = [
+export const SIGNOFFS: [string, string][] = [
 	["Don't get burned,", "don't get washed!"],
 	['Stay scorching,', 'stay surging!'],
 	["Don't get toasted,", "don't get soaked!"]

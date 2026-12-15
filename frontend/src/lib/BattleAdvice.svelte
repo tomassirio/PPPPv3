@@ -6,6 +6,7 @@
 	// Battle advice: who the Rookie is fighting, how each of their moves lands on it, the move to pick,
 	// and whether the wild one is new for the Pokédex.
 	const b = $derived(live.battle);
+	const shownFoes = $derived(live.foe ? [] : (b?.foes ?? [])); // the foe card above says who it is
 	let error = $state('');
 
 	async function turnOff() {
@@ -30,7 +31,7 @@
 			<button type="button" class="off" onclick={turnOff}>Turn off</button>
 		</header>
 		{#if error}<p class="err" role="alert">{error}</p>{/if}
-		{#each b.foes ?? [] as f, i (i)}
+		{#each shownFoes as f, i (i)}
 			<p class="vs"><span class="muted">vs</span> <b>{f.name}</b> {@render types(f.types)}</p>
 		{/each}
 		{#each b.mons ?? [] as m, i (i)}

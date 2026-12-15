@@ -74,8 +74,9 @@ helm lint chart
 Push to main → version tag → arm64 images `ghcr.io/tomassirio/ppppv3-{backend,frontend}` → approve
 the `prod` environment → `helm upgrade --install ppppv3 ./chart -n ppppv3`. turing-pi-server owns the
 namespace and the CI secrets (`config/github/PPPPv3.yaml`). Until launch it is LAN-only:
-https://ppppv3.localhome.com (ingress class `nginx`, `frontend.ingress`; away from home through
-Twingate; `brain.publicURL` follows it). Going public: a Cloudflare Tunnel route to
+https://ppppv3.home.tomassir.io (ingress class `nginx`, `frontend.ingress`; Technitium zone
+home.tomassir.io, no public record; a Let's Encrypt `*.home.tomassir.io` so phones trust it and the
+PWA installs; away from home through Twingate; `brain.publicURL` follows it). Going public: a Cloudflare Tunnel route to
 `ppppv3-frontend.ppppv3:80` and `publicURL` back to https://pppp-v3.tomassir.io.
 
 Rebuild from events (every projection table back to its genesis copy, then every event: one

@@ -1,0 +1,15 @@
+{
+	"name": "PPPPv3",
+	"short_name": "PPPPv3",
+	"description": "Magma vs Aqua: a private Game Boy Advance each, one turf war over Hoenn.",
+	"start_url": "/play",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#11161a",
+	"theme_color": "#11161a",
+	"icons": [
+		{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{ "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	]
+}

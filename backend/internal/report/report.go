@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -136,6 +137,7 @@ type Gift struct {
 
 type Service struct {
 	db   *pgxpool.Pool
+	once sync.Mutex // Claim's and Konami's check, then append: two tabs at once must not both be told they were paid
 	runs *runs.Service
 	pibs *pibs.Service
 
@@ -316,7 +318,11 @@ func (s *Service) Report(ctx context.Context, pib int64, pv *Preview) (Report, e
 // Claim pays pib's reward for the latest tick: the claim and its gifts, with the prizes of every
 // season that closed since their last claim, in one transaction, once (ErrClaimed after). runs.ErrNoRun
 // without a run, ErrNoTick before the first tick. pv (dev tools) pays a previewed day.
+//
+// ponytail: one lock for every Pib's claim (one brain); per-Pib locks if claims ever queue up.
 func (s *Service) Claim(ctx context.Context, pib int64, pv *Preview) (Reward, error) {
+	s.once.Lock()
+	defer s.once.Unlock()
 	if _, err := s.runs.Current(ctx, pib); err != nil {
 		return Reward{}, err
 	}
@@ -382,6 +388,8 @@ var KonamiGift = grant(rareCandy, 1)
 
 // Konami queues KonamiGift into the Pib's PC, once ever (ErrKonami after); runs.ErrNoRun without a run.
 func (s *Service) Konami(ctx context.Context, pib int64) (Grant, error) {
+	s.once.Lock()
+	defer s.once.Unlock()
 	if _, err := s.runs.Current(ctx, pib); err != nil {
 		return Grant{}, err
 	}

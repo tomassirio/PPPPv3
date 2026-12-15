@@ -722,7 +722,7 @@
 						{#each stainsHere as s (s.id)}<StainEntry stain={s} {admin} />{/each}
 					</GroundBox>
 				{/if}
-				{#if composing}<Composer bind:this={composer} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
+				{#if composing}<Composer bind:this={composer} keys={codeToButton(prefs.keymap)} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
 				{#if inInvasionBattle}<span class="fast" aria-label="2× PvP speed">▶▶ 2× PvP</span>{:else if fast}<span class="fast" aria-label="Fast mode">▶▶ 4×</span>{/if}
 				{#if giftsLine}<p class="gifts-waiting" role="status">{giftsLine}</p>{/if}
 				{#if invasionIntro}

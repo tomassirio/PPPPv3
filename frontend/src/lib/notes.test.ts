@@ -1,20 +1,21 @@
-// node --test (npm test): the composer's slot machine, its sentence and type-ahead.
+// node --test (npm test): the composer's steps, its sentence and search.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { act, complete, draft, filterWords, open, options, pick, render, sentence, start, type Action, type Composer } from './notes.ts';
+import { act, complete, draft, filterWords, go, options, pick, render, sentence, start, type Action, type Composer } from './notes.ts';
 import type { NoteWords } from './api.ts';
 
 const w: NoteWords = {
 	phrases: ['____ ahead', 'No ____ ahead', 'Beware of ____', 'Try ____', 'Praise ____!'],
 	conjunctions: ['and then', 'but', ','],
-	words: { Pokémon: ['Bulbasaur', 'Ivysaur', 'Kyogre', 'Zubat'], Items: ['Poké Ball', 'Potion', 'PP Up', 'Rare Candy'], Moves: [], Things: ['rain', 'Team Aqua', 'Team Magma'] }
+	words: { Pokémon: ['Bulbasaur', 'Ivysaur', 'Kyogre', 'Zubat'], Items: ['Poké Ball', 'Potion', 'PP Up', 'Rare Candy'], Moves: [], Things: ['rain', 'Team Aqua', 'Team Magma'] },
+	moveTypes: []
 };
 
-/** Runs actions from c, failing on a close or a leave. */
-function run(c: Composer, ...as: Action[]): Composer {
+/** Runs actions from c with cols columns, failing on a close or a leave. */
+function run(c: Composer, cols: number, ...as: Action[]): Composer {
 	for (const a of as) {
-		const next = act(c, w, a);
-		assert.ok(next && next !== 'leave', `${a} at ${c.slot}/${c.focus} ended the composer`);
+		const next = act(c, w, a, cols);
+		assert.ok(next && next !== 'leave', `${a} at ${c.step} ended the composer`);
 		c = next;
 	}
 	return c;
@@ -31,142 +32,123 @@ test('render matches the brain', () => {
 	assert.equal(render(w, 2, 'a trap', 2, 1, 'rain'), 'Beware of a trap,\nNo rain ahead'); // "," keeps the capital
 });
 
-test('opens on a random phrase, its word slot open: one pick and Leave', () => {
-	let c = start(w, () => 0.5); // phrase 2 of 5
-	assert.equal(c.phrase, 2);
-	assert.deepEqual([c.slot, c.focus, c.tab, c.cursor], ['word', 'grid', 'Pokémon', 0]);
-	assert.equal(text(c), 'Beware of ___');
-	assert.equal(complete(c), false);
+test('the phrase first, then its word, then the review: one part and Leave', () => {
+	let c = start();
+	assert.deepEqual([c.step, c.cursor, c.find], ['phrase', 0, false]); // keys go to the phrase list, never the search
+	assert.equal(text(c), '___');
 	assert.equal(act(c, w, 'start'), c); // Start does nothing until complete
-	c = run(c, 'right', 'right', 'right', 'choose'); // Zubat
-	assert.equal(c.word, 'Zubat');
-	assert.equal(c.focus, 'leave'); // nothing empty left
+	c = run(c, 1, 'down', 'down', 'choose'); // Beware of ____
+	assert.deepEqual([c.step, c.tab, c.cursor], ['word', 'Pokémon', 0]);
+	assert.equal(text(c), 'Beware of ___');
+	c = run(c, 3, 'right', 'right', 'right', 'choose'); // Zubat, on the second row of three
+	assert.deepEqual([c.step, c.cursor], ['review', 0]);
 	assert.equal(text(c), 'Beware of Zubat');
-	assert.equal(act(c, w, 'choose'), 'leave');
-	assert.equal(act(run(c, 'back'), w, 'start'), 'leave'); // Start leaves from anywhere
+	assert.equal(act(c, w, 'choose'), 'leave'); // the review opens on Leave
 	assert.deepEqual(draft(c), { phrase: 2, cat: 'Pokémon', word: 'Zubat', scope: 'public' });
 });
 
-test('the grid: rows wrap, columns clamp, pages', () => {
-	let c = start(w, () => 0); // words: 3 columns
-	c = run(c, 'right', 'right', 'right');
-	assert.equal(c.cursor, 3); // wrapped to the second row
-	c = run(c, 'up');
-	assert.equal(c.cursor, 0);
-	c = run(c, 'up', 'left');
-	assert.equal(c.cursor, 0); // the edges hold
-	c = run(c, 'right', 'down');
-	assert.equal(c.cursor, 3); // under a missing cell: the last one
-	c = run(c, 'pageUp');
-	assert.equal(c.cursor, 0);
-	c = run(c, 'pageDown');
+test('the grid: rows wrap, columns clamp, pages, and up off the top reaches the search', () => {
+	let c = run(start(), 1, 'choose');
+	c = run(c, 3, 'right', 'right', 'right');
 	assert.equal(c.cursor, 3);
+	c = run(c, 3, 'up');
+	assert.equal(c.cursor, 0);
+	c = run(c, 3, 'left');
+	assert.equal(c.cursor, 0); // the edges hold
+	c = run(c, 3, 'right', 'down');
+	assert.equal(c.cursor, 3); // under a missing cell: the last one
+	c = run(c, 3, 'pageUp', 'pageDown');
+	assert.equal(c.cursor, 3);
+	c = run(c, 3, 'up', 'up');
+	assert.equal(c.find, true);
+	assert.equal(act(c, w, 'choose', 3) && (act(c, w, 'choose', 3) as Composer).word, ''); // in the search, A picks nothing
+	c = run(c, 3, 'down');
+	assert.deepEqual([c.find, c.cursor], [false, 0]);
+	const phrases = run(start(), 2, 'up');
+	assert.equal(phrases.find, false); // no search over the phrases
 });
 
-test('reopening a slot replaces only it; a word keeps its category', () => {
-	let c = start(w, () => 0);
-	c = run(c, 'r', 'r', 'r', 'right', 'choose'); // Things: Team Aqua
-	assert.deepEqual([c.cat, c.word], ['Things', 'Team Aqua']);
-	c = open(c, w, 'phrase');
-	assert.deepEqual([c.focus, c.cursor], ['grid', 0]);
-	c = run(c, 'right', 'right', 'right', 'right', 'choose'); // Praise ____!
+test('L and R switch the word categories; a word keeps its category when revisited', () => {
+	let c = run(start(), 1, 'down', 'down', 'down', 'down', 'choose'); // Praise ____!
+	c = run(c, 2, 'r', 'r', 'r');
+	assert.equal(c.tab, 'Things');
+	c = run(c, 2, 'l', 'l', 'l', 'l');
+	assert.equal(c.tab, 'Things'); // tabs wrap
+	c = run(c, 2, 'right', 'choose');
 	assert.equal(text(c), 'Praise Team Aqua!');
-	assert.equal(c.focus, 'leave');
-	c = open(c, w, 'word');
-	assert.deepEqual([c.tab, c.cursor], ['Things', 1]); // its tab, the word selected
-	c = run(c, 'l'); // Moves: no words yet
+	c = go(c, w, 'word');
+	assert.deepEqual([c.tab, c.cursor], ['Things', 1]);
+	c = run(c, 2, 'l'); // Moves: no words yet
 	assert.equal(options(c, w).length, 0);
-	assert.equal(act(c, w, 'choose'), c); // nothing to pick
-	assert.equal(c.word, 'Team Aqua'); // switching tabs picks nothing
+	assert.equal(act(c, w, 'choose'), c);
+	c = go(c, w, 'phrase');
+	c = run(c, 1, 'up', 'up', 'up', 'choose'); // from Praise up to No ____ ahead: the word is kept, so straight to the review
+	assert.deepEqual([c.step, text(c)], ['review', 'No Team Aqua ahead']);
 });
 
-test('the second part: add, fill in order, remove', () => {
-	let c = pick(start(w, () => 0.5), w, 3); // Beware of Zubat
-	c = open(c, w, 'more');
-	assert.deepEqual([c.slot, c.focus], ['conj', 'grid']);
+test('the second part: added from the review, filled in order, removed', () => {
+	let c = pick(pick(start(), w, 2), w, 3); // Beware of Zubat
+	c = run(c, 1, 'down', 'choose'); // "Add a second part"
+	assert.deepEqual([c.step, c.two], ['conj', true]);
 	assert.equal(text(c), 'Beware of Zubat\n___ ___');
 	assert.equal(complete(c), false);
 	c = pick(c, w, 1); // but
-	assert.deepEqual([c.slot, c.cursor], ['phrase2', 0]);
+	assert.deepEqual([c.step, c.cursor], ['phrase2', 0]);
 	c = pick(c, w, 4); // praise ____!
-	assert.deepEqual([c.slot, c.tab], ['word2', 'Pokémon']);
+	assert.deepEqual([c.step, c.tab], ['word2', 'Pokémon']);
 	assert.equal(text(c), 'Beware of Zubat\nbut praise ___!');
-	c = pick(run(c, 'r', 'r', 'r'), w, 0); // Things: rain
-	assert.equal(c.focus, 'leave');
+	c = pick(run(c, 1, 'r', 'r', 'r'), w, 0); // Things: rain
+	assert.equal(c.step, 'review');
 	assert.equal(text(c), render(w, 2, 'Zubat', 1, 4, 'rain'));
 	assert.deepEqual(draft(c), { phrase: 2, cat: 'Pokémon', word: 'Zubat', conj: 1, phrase2: 4, cat2: 'Things', word2: 'rain', scope: 'public' });
-	c = open(c, w, 'conj');
-	assert.equal(c.cursor, 1);
-	c = pick(c, w, 2); // ","
+	c = pick(go(c, w, 'conj'), w, 2); // ","
 	assert.equal(text(c), 'Beware of Zubat,\nPraise rain!');
-	c = open(c, w, 'conj');
-	assert.equal(options(c, w).at(-1), 'Remove second part');
-	c = pick(c, w, 3);
+	c = run(c, 1, 'down', 'choose'); // "Remove the second part"
 	assert.equal(text(c), 'Beware of Zubat');
+	assert.deepEqual([c.step, c.cursor], ['review', 1]);
 	assert.deepEqual(draft(c), { phrase: 2, cat: 'Pokémon', word: 'Zubat', scope: 'public' });
-	assert.equal(c.focus, 'leave');
 });
 
-test('L and R: slots, except in a word grid where they switch tabs; Tab always moves slots', () => {
-	let c = start(w, () => 0);
-	c = run(c, 'r');
-	assert.deepEqual([c.slot, c.tab, c.cursor], ['word', 'Items', 0]);
-	c = run(c, 'l', 'l');
-	assert.equal(c.tab, 'Things'); // tabs wrap
-	c = run(c, 'prevSlot');
-	assert.equal(c.slot, 'phrase');
-	c = run(c, 'l');
-	assert.equal(c.slot, 'phrase'); // the first slot holds
-	c = run(c, 'r');
-	assert.equal(c.slot, 'word');
-	c = run(c, 'nextSlot');
-	assert.equal(c.slot, 'word'); // one part: no further slot in the grid
-	c = open(c, w, 'more');
-	c = run(c, 'r', 'r', 'r');
-	assert.deepEqual([c.slot, c.focus], ['word2', 'grid']);
+test('B goes back a step; from the phrase it closes; from an unpicked conjunction it drops the second part', () => {
+	let c = pick(pick(start(), w, 0), w, 0); // Bulbasaur ahead
+	c = run(c, 1, 'back');
+	assert.equal(c.step, 'word');
+	c = run(c, 1, 'back');
+	assert.equal(c.step, 'phrase');
+	assert.equal(act(c, w, 'back'), null);
+	c = run(go(c, w, 'review'), 1, 'down', 'choose', 'back');
+	assert.deepEqual([c.step, c.two, text(c)], ['review', false, 'Bulbasaur ahead']);
+	c = run(c, 1, 'down', 'choose');
+	c = pick(c, w, 0); // and then
+	c = run(c, 1, 'back', 'back');
+	assert.deepEqual([c.step, c.two], ['review', true]); // a picked conjunction stays
+	c = run(c, 1, 'back');
+	assert.equal(c.step, 'word2');
 });
 
-test('B goes up a level: grid, slots, close; slots reach + and then…', () => {
-	let c = start(w, () => 0);
-	c = run(c, 'back');
-	assert.deepEqual([c.slot, c.focus], ['word', 'slots']);
-	c = run(c, 'left');
-	assert.equal(c.slot, 'phrase');
-	c = run(c, 'right', 'right');
-	assert.equal(c.slot, 'more');
-	c = run(c, 'right');
-	assert.equal(c.slot, 'more'); // the last holds
-	c = run(c, 'choose');
-	assert.deepEqual([c.slot, c.focus], ['conj', 'grid']); // the second part, its conjunction open
-	c = run(c, 'back', 'left', 'choose');
-	assert.deepEqual([c.slot, c.focus], ['word', 'grid']);
-	assert.equal(act(run(c, 'back'), w, 'back'), null);
-	c = pick(c, w, 0); // a word: on to the empty conjunction
-	assert.equal(c.slot, 'conj');
-});
-
-test('Leave focus and Select', () => {
-	let c = pick(start(w, () => 0), w, 0);
-	assert.equal(c.focus, 'leave');
-	c = run(c, 'select');
+test('who reads it: the review row, left and right, and Select anywhere', () => {
+	let c = pick(pick(start(), w, 0), w, 0);
+	c = run(c, 1, 'down', 'down', 'right');
 	assert.equal(c.scope, 'team');
-	assert.equal(run(c, 'select').scope, 'public');
-	c = run(c, 'back');
-	assert.deepEqual([c.slot, c.focus], ['word', 'slots']);
+	c = run(c, 1, 'choose');
+	assert.equal(c.scope, 'public');
+	c = run(go(c, w, 'phrase'), 1, 'select');
+	assert.equal(c.scope, 'team');
+	assert.equal(act(c, w, 'start'), 'leave'); // Start leaves from anywhere once complete
 });
 
-test('type-ahead: substring, case and accents blind; reopening clears it', () => {
+test('search: substring, case and accents blind; a new category or step clears it', () => {
 	assert.deepEqual(filterWords(w.words.Items, 'poke'), ['Poké Ball']);
 	assert.deepEqual(filterWords(w.words.Items, ' P '), ['Poké Ball', 'Potion', 'PP Up']);
-	assert.deepEqual(filterWords(w.words.Items, ''), w.words.Items);
-	const c = { ...start(w, () => 0), filter: 'saur' };
-	assert.deepEqual(options(c, w), ['Bulbasaur', 'Ivysaur']);
-	assert.equal(pick(c, w, 1).word, 'Ivysaur');
-	assert.equal(open(pick(c, w, 1), w, 'word').filter, '');
+	let c = { ...run(start(), 1, 'choose', 'r'), filter: 'pot' };
+	assert.deepEqual(options(c, w), ['Potion']);
+	assert.equal(run(c, 1, 'r').filter, '');
+	assert.equal(go(c, w, 'word').filter, '');
 });
 
 test('no words yet: the composer still opens', () => {
-	const c = start({ phrases: [], conjunctions: [], words: {} });
-	assert.equal(complete(c), false);
-	assert.deepEqual(options(c, w), w.words['Pokémon']);
+	const none: NoteWords = { phrases: [], conjunctions: [], words: {}, moveTypes: [] };
+	const c = start();
+	assert.equal(options(c, none).length, 0);
+	assert.equal(act(c, none, 'choose'), c);
 });

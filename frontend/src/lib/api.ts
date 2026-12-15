@@ -468,7 +468,7 @@ export type Step = { x: number; y: number; side: Side; dir: 'up' | 'down' | 'lef
  * part missing from a message is unchanged. */
 export type Ground = { map: string; notes?: NoteView[]; stains?: StainView[]; steps?: Step[] };
 /** The composer's lists (the ROM's are empty until a cartridge is uploaded). */
-export type NoteWords = { phrases: string[]; conjunctions: string[]; words: Record<string, string[]> };
+export type NoteWords = { phrases: string[]; conjunctions: string[]; words: Record<string, string[]>; moveTypes: string[] };
 /** A note to leave: indexes into phrases and conjunctions, words by name. */
 export type NoteDraft = {
 	phrase: number;
@@ -673,6 +673,8 @@ export const playSocket = () => new WebSocket(`${location.protocol === 'https:' 
 /** The site-wide live socket: out only, text {"t": ...} (hello, here, line, del, alert, ground, title, dex_first). */
 export const liveSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`);
 export const noteWords = () => api<NoteWords>('GET', '/api/v1/notes/words');
+/** An item word's bag icon, 24x24 (Emerald's; 404 when the lists come from Ruby or Sapphire). */
+export const noteItemIcon = (name: string) => `/api/v1/notes/item/${encodeURIComponent(name)}.png`;
 /** Leaves a note where the brain last saw you stand free: 409 "stand somewhere first" or a taken tile. */
 export const leaveNote = (d: NoteDraft) => api<NoteView>('POST', '/api/v1/notes', d);
 export const goodNote = (id: number) => api<void>('POST', `/api/v1/notes/${id}/good`);

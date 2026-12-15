@@ -26,6 +26,7 @@
 	import WhatNow from '#lib/WhatNow.svelte';
 	import HelpMarks from '#lib/HelpMarks.svelte';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
+	import BattleFoe from '#lib/BattleFoe.svelte';
 	import GameOver from '#lib/GameOver.svelte';
 	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
 	import { opensItself } from '#lib/whatnow.ts';
@@ -806,6 +807,7 @@
 			<!-- Phones in portrait: the band between the info row and the pad. Party, Here, the newest chat
 			     line; a row that does not fit wraps out of sight, the last first (CSS, nothing measured). -->
 			<div class="strip">
+				<BattleFoe mode="chip" />
 				<BattleAdvice />
 				{#if me.mode === 'rookie' || guide.open}
 					<div class="s-guide">
@@ -837,7 +839,7 @@
 						{/each}
 					</ul>
 				{/if}
-				{#if hereZone}
+				{#if hereZone && !live.foe}
 					{@const chip = holderChip(hereZone)}
 					{@const pct = Math.round(hereZone.share * 100)}
 					{@const v = verdict(hereZone)}
@@ -926,9 +928,11 @@
 
 	<!-- Column 2: Here + Your Run -->
 	<section class="mid-col" aria-label="Here and Your Run">
+		<!-- A battle: the foe card in the Here card's place, a Rookie's advice under it. -->
+		{#if live.foe}<BattleFoe mode="card" />{/if}
 		<BattleAdvice />
 		<WhatNow />
-		<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />
+		{#if !live.foe}<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />{/if}
 		<RunCard {run} row={myRow} {card} {progress} />
 	</section>
 
@@ -1015,6 +1019,7 @@
 		<button type="button" class="sheet-x" aria-label="Close chat" onclick={() => chatSheet?.close()}>{@render icon(icons.close)}</button>
 		{#if sheetOpen}<Chat at={chatLink} />{/if}
 	</dialog>
+	<BattleFoe mode="window" /><!-- phones: the chip's card, outside the strip (it clips) -->
 </main>
 
 <style>

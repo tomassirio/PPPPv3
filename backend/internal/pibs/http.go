@@ -86,6 +86,58 @@ func (h AdminHandlers) Mute(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, p)
 }
 
+// Get serves the Pib in the path value "pib" (admin): mode, role, mute.
+func (h AdminHandlers) Get(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("pib"), 10, 64)
+	if err != nil {
+		web.Error(w, http.StatusBadRequest, "bad pib")
+		return
+	}
+	p, err := h.S.ByID(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		web.Error(w, http.StatusNotFound, "no such Pib")
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, p)
+}
+
+// SetMode is an admin's override of the Pib's mode, {"mode": "rookie"}: 400 no mode, 404 no such
+// Pib, 409 into Never Taxi.
+func (h AdminHandlers) SetMode(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Mode string `json:"mode"`
+	}
+	id, err := strconv.ParseInt(r.PathValue("pib"), 10, 64)
+	if err == nil {
+		err = web.Decode(r, &in)
+	}
+	if err != nil {
+		web.Error(w, http.StatusBadRequest, ErrBadMode.Error())
+		return
+	}
+	var by int64
+	if h.PibOf != nil {
+		by = h.PibOf(r.Context())
+	}
+	p, err := h.S.AdminMode(r.Context(), by, id, in.Mode)
+	switch {
+	case errors.Is(err, ErrBadMode):
+		web.Error(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, ErrNotFound):
+		web.Error(w, http.StatusNotFound, "no such Pib")
+	case errors.Is(err, ErrIntoNuzlocke):
+		web.Error(w, http.StatusConflict, err.Error())
+	case err != nil:
+		fail(w, err)
+	default:
+		web.JSON(w, http.StatusOK, p)
+	}
+}
+
 // Handlers serve the signed-in Pib's own settings. PibOf gives the id of the Pib asking.
 type Handlers struct {
 	S              *Service

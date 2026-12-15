@@ -64,6 +64,7 @@ type handlers struct {
 	system   system
 	frames   http.HandlerFunc // Settings' window frames, cut from a cartridge
 	gate     gate
+	balance  balance
 
 	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
 }
@@ -242,6 +243,16 @@ func routes(h handlers) *http.ServeMux {
 	admin("POST /api/v1/admin/consoles/{pib}/restart", h.audit("console_restarted", h.fleet.Restart))
 	admin("GET /api/v1/admin/consoles/{pib}/snapshots", h.fleet.Snapshots) // of the Pib's current run, newest first
 	admin("POST /api/v1/admin/consoles/{pib}/snapshots/{stamp}/restore", h.audit("snapshot_restored", h.fleet.Restore, "stamp"))
+	admin("GET /api/v1/admin/consoles/{pib}/save.sav", h.fleet.Sav)                                // the current run's .sav, a download; 404 before the game's first save
+	admin("POST /api/v1/admin/consoles/{pib}/save", h.audit("console_saved", h.fleet.Save))        // a state now (the resume point); 404 not running
+	admin("POST /api/v1/admin/consoles/{pib}/close", h.audit("console_closed", h.fleet.Close))     // a state, then parked: the player is dropped
+	admin("GET /api/v1/admin/workers", h.fleet.Workers)                                            // [{name, cores, load, consoles}]
+	admin("GET /api/v1/admin/balance", h.balance.Balance)                                          // {magma, aqua}: pibs, online, playing, strength, open, handicap, share, held
+	admin("GET /api/v1/admin/gifts", h.report.Items)                                               // what a Mystery Gift may be besides a Pokémon
+	admin("POST /api/v1/admin/gifts", h.report.Mystery)                                            // {"pib": n | "all": true, "item", "qty" | "species", "level"} → {sent}
+	admin("DELETE /api/v1/admin/chat/system", h.chat.ClearSystem)                                  // every system line → {cleared}
+	admin("GET /api/v1/admin/pibs/{pib}", h.pibs.Get)                                              // the Pib's row: mode, role, mute
+	admin("POST /api/v1/admin/pibs/{pib}/mode", h.pibs.SetMode)                                    // {"mode"}: 409 into Never Taxi
 	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute)                                       // {"for": "10m" | "1h" | "24h" | "0"}
 	admin("DELETE /api/v1/admin/link/cooldowns", h.audit("cooldown_reset", h.link.ResetCooldowns)) // optional ?pib=<id>
 	admin("GET /api/v1/admin/pibs/{pib}/events", h.history.Events)                                 // ?topic=&kind=&from=&to=: one Pib's events, every topic

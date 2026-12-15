@@ -167,7 +167,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	helpSvc.Zone, helpSvc.Alert, helpSvc.Send, helpSvc.Mentors = helpZone(feedSvc), helpAlert(alertsSvc), hub.Send, mentorSvc.MentorIDs
 	watchSvc.Help = helpSvc.OpenMany // the wall's "Needs help"
 	// ev:social: chat lines and notes through their readers; stains' reactions kept as the record.
-	chatSvc.Social, notesSvc.Social = writer(db, rdb, evSocial, "chat"), writer(db, rdb, evSocial, "notes")
+	chatSvc.Social, chatSvc.Admin, notesSvc.Social = writer(db, rdb, evSocial, "chat"), writer(db, rdb, evAdmin, "chat"), writer(db, rdb, evSocial, "notes")
 	marksSvc.Record = keep(rdb, evSocial)
 	// ev:world: the clock appends each tick, then (once turf applied it) the handicap and the tick's
 	// achievement check, and the spy targets; a brain that starts after a tick catches up, once.
@@ -384,6 +384,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			}
 			return cart, err
 		}, Secret: secret, MayWatch: func(ctx context.Context, pib int64) (bool, bool, error) {
+			if meOf(ctx).Role == pibs.RoleAdmin { // admins watch anyone, never as a spy
+				return true, false, nil
+			}
 			return watchSvc.May(ctx, pibOf(ctx), pib)
 		}, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
 			// ponytail: the card may ask before feed's reader applied it (milliseconds); wait for the
@@ -393,7 +396,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			}
 			hub.Send(c.PibID, map[string]any{"t": "party"})
 		}},
-		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf},
+		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf, Admin: func(ctx context.Context) bool { return meOf(ctx).Role == pibs.RoleAdmin }},
 		help:   help.Handlers{S: helpSvc, PibOf: pibOf},
 		mentor: mentor.Handlers{S: mentorSvc, PibOf: pibOf},
 		veterans: veterans.Handlers{S: vetSvc, Names: vetNames(cartsSvc),
@@ -489,6 +492,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			},
 		},
 		system:   system{version: version, db: db, rdb: rdb},
+		balance:  balance{runs: runsSvc, turf: turfSvc, consoles: consoles, online: hub.Online},
 		gate:     gateOf(cfg),
 		devTools: cfg.DevTools,
 	})

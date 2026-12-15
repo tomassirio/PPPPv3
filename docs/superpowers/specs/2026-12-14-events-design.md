@@ -346,7 +346,9 @@ phase 5.
   is a few hundred kB, under Redis's limits, no chunking). Record only: `console_restarted`,
   `snapshot_restored` {stamp}, `cooldown_reset`, `world_reset` (appended after the wipe: the new
   history's first event; reset-world copies the kept imports' genesis again). The imports' CLIs
-  append and wait for the running brain's readers. No god messages or admin gifts exist.
+  append and wait for the running brain's readers. No god messages exist; admin gifts, mode overrides and
+  clearing system lines came with 8b (`2026-12-14-admin-8b-design.md`): `mystery_gift` (report), `mode` (pibs),
+  `system_cleared` (chat), and the record `console_saved`, `console_closed`.
 - **Nuzlocke** is a `Late` reader of `ev:game`: on its first start its offsets and genesis are the
   topic's head (migration 0038 copied its tables then), and a replay starts there. The rules'
   memory (known Pokémon, the last foe, the link window, the spared) is `nuzlocke_memory`, so a

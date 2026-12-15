@@ -82,6 +82,16 @@ func (h Handlers) Delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// ClearSystem clears every system line (admin): 200 {"cleared": n}.
+func (h Handlers) ClearSystem(w http.ResponseWriter, r *http.Request) {
+	n, err := h.S.ClearSystem(r.Context(), h.Me(r.Context()).ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, map[string]int{"cleared": n})
+}
+
 func fail(w http.ResponseWriter, err error) {
 	var wait WaitError
 	switch {

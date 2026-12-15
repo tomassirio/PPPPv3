@@ -347,6 +347,29 @@ func (s *Service) SetMode(ctx context.Context, id int64, mode string) (Pib, erro
 	return s.ByID(ctx, id)
 }
 
+// ErrIntoNuzlocke refuses an admin's move into Never Taxi: its rules judge a game from its start.
+var ErrIntoNuzlocke = errors.New("only a new run can be Never Taxi: its rules judge the game from its start")
+
+// AdminMode is an admin's (by) override of the Pib's mode (ev:admin): any way between Rookie and
+// Experienced, and out of Never Taxi; never into it (ErrIntoNuzlocke).
+func (s *Service) AdminMode(ctx context.Context, by, id int64, mode string) (Pib, error) {
+	if _, ok := modeRank[mode]; !ok {
+		return Pib{}, ErrBadMode
+	}
+	p, err := s.ByID(ctx, id)
+	if err != nil {
+		return Pib{}, err
+	}
+	if mode == "nuzlocke" && p.Mode != "nuzlocke" {
+		return Pib{}, ErrIntoNuzlocke
+	}
+	if err := events.Do(ctx, s.db, s.Admin, Apply, events.Event{Kind: "mode", Pib: id,
+		Data: events.Data(map[string]any{"mode": mode, "by": by})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByID(ctx, id)
+}
+
 // SetAdvice turns the Pib's battle advice on or off.
 func (s *Service) SetAdvice(ctx context.Context, id int64, on bool) (Pib, error) {
 	return scan(s.db.QueryRow(ctx, "UPDATE pibs SET advice = $2 WHERE id = $1 RETURNING "+cols, id, on))

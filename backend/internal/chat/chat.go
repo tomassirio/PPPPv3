@@ -129,6 +129,8 @@ type Service struct {
 	// Social appends an ev:social event and waits for the chat reader to apply it (app wires it);
 	// nil: applied at once (tests, tools).
 	Social func(context.Context, events.Event) error
+	// Admin appends an ev:admin event (system lines cleared) and waits for the chat reader; nil: at once.
+	Admin func(context.Context, events.Event) error
 }
 
 // line is ev:social's line: who sent it is the event's Pib, its id reserved by the sender.
@@ -143,7 +145,8 @@ type lineData struct {
 	Mentions []int64 `json:"mentions,omitempty"` // who it pinged (the record; the bells are live)
 }
 
-// Apply is the chat reader's handler (ev:social): lines, deletes and the retention, in tx at e.At.
+// Apply is the chat reader's handler (ev:social): lines, deletes and the retention, in tx at e.At;
+// ev:admin's system lines cleared.
 func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	var err error
 	switch e.Kind {
@@ -158,6 +161,8 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		if err = json.Unmarshal(e.Data, &d); err == nil {
 			_, err = tx.Exec(ctx, "UPDATE messages SET deleted_at = $2, deleted_by = $3 WHERE id = $1 AND deleted_at IS NULL", d.ID, e.At, e.Pib)
 		}
+	case "system_cleared": // ev:admin: every system line so far
+		_, err = tx.Exec(ctx, "UPDATE messages SET deleted_at = $1, deleted_by = $2 WHERE system AND deleted_at IS NULL", e.At, e.Pib)
 	case "lines_pruned":
 		var d struct{ Before time.Time }
 		if err = json.Unmarshal(e.Data, &d); err == nil {
@@ -474,6 +479,35 @@ func (s *Service) Delete(ctx context.Context, by pibs.Pib, id int64) error {
 		s.Send(pib, Del{T: "del", ID: id})
 	}
 	return nil
+}
+
+// ClearSystem soft-deletes every system line (Announce, AnnounceTeam) for an admin (ev:admin), and
+// tells everyone with the site open; n is how many went.
+func (s *Service) ClearSystem(ctx context.Context, by int64) (n int, err error) {
+	rows, err := s.db.Query(ctx, "SELECT id FROM messages WHERE system AND deleted_at IS NULL")
+	if err != nil {
+		return 0, fmt.Errorf("clear system lines: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, fmt.Errorf("clear system lines: %w", err)
+	}
+	if err := events.Do(ctx, s.db, s.Admin, Apply, events.Event{Kind: "system_cleared", Pib: by}); err != nil {
+		return 0, fmt.Errorf("clear system lines: %w", err)
+	}
+	if len(ids) == 0 || s.Send == nil {
+		return len(ids), nil
+	}
+	people, err := s.people(ctx)
+	if err != nil {
+		return len(ids), err
+	}
+	for pib := range people {
+		for _, id := range ids {
+			s.Send(pib, Del{T: "del", ID: id})
+		}
+	}
+	return len(ids), nil
 }
 
 // Prune hard-deletes lines older than the retention (none with retention 0), through ev:social;

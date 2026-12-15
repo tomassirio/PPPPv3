@@ -243,4 +243,17 @@ func TestMayAndWall(t *testing.T) {
 	if r := get("/watch"); r.Code != http.StatusOK {
 		t.Fatalf("wall: %d", r.Code)
 	}
+
+	// An admin watches anyone.
+	admin := true
+	h.Admin = func(context.Context) bool { return admin }
+	mux = http.NewServeMux()
+	mux.HandleFunc("GET /watch/{pib}/intel", h.Intel)
+	if r := get("/watch/" + id(kai) + "/intel"); r.Code != http.StatusOK {
+		t.Fatalf("kai's intel for an admin: %d", r.Code)
+	}
+	admin = false
+	if r := get("/watch/" + id(kai) + "/intel"); r.Code != http.StatusForbidden {
+		t.Fatalf("kai's intel, not an admin: %d", r.Code)
+	}
 }

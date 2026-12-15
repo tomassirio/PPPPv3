@@ -125,9 +125,10 @@ func (s *Marks) Stain(ctx context.Context, pib int64, game gen3.Game, e gen3.Eve
 		handle = "PIB"
 	}
 	now := s.now()
-	st := stain{ID: rand.Text(), Pib: pib, Handle: handle, Map: key, X: x, Y: y, At: now.UnixMilli(), Wipe: wipe}
+	st := stain{ID: rand.Text(), Pib: pib, Handle: handle, Map: key, X: x, Y: y, Wipe: wipe}
 	s.rmu.Lock()
 	defer s.rmu.Unlock()
+	st.At = s.tick()
 	if w, ok := s.gifs[pib]; ok && now.Sub(w.at) < replayFor {
 		delete(s.gifs, pib)
 		if err := s.writeGIF(st.ID, w.gif); err != nil {

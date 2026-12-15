@@ -6,12 +6,21 @@ import { gameName, sideName } from './names.ts';
 import { hostOf, SIGNOFFS, type Host, type Mood } from './report.ts';
 import { shortDate } from './turf.ts';
 
-/** One line of a scene. panel: what the stage shows between the hosts (the side's emblem, the season's numbers). */
-export type Line = { host: Host; mood: Mood; text: string; both?: boolean; panel: 'hello' | 'season' };
+/** One line of a scene. react: the other host's face meanwhile. panel: what the stage shows between
+ * the hosts (the side's emblem, the season's numbers). */
+export type Line = { host: Host; mood: Mood; react?: Mood; text: string; both?: boolean; panel: 'hello' | 'season' };
 
 const other = (s: Side): Side => (s === 'magma' ? 'aqua' : 'magma');
 const word: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
 const DAY = 86_400_000;
+
+/** Each cartridge as this app cares about it: the legendary on its box, the team its story makes the
+ * villain (both in Emerald), and what only it has. */
+export const cartridge: Record<Game, { mascot: string; villain: Side | 'both'; extra: string }> = {
+	ruby: { mascot: 'Groudon', villain: 'magma', extra: 'the Battle Tower after the League' },
+	sapphire: { mascot: 'Kyogre', villain: 'aqua', extra: 'the Battle Tower after the League' },
+	emerald: { mascot: 'Rayquaza', villain: 'both', extra: 'the whole Battle Frontier after the League' }
+};
 
 /** The nightly count's time as said aloud: "midnight, Buenos Aires time", "21:00, Amsterdam time". */
 export function tickText(tick: string, tz: string): string {
@@ -19,36 +28,78 @@ export function tickText(tick: string, tz: string): string {
 	return `${tick === '00:00' ? 'midnight' : tick}${city ? `, ${city} time` : ''}`;
 }
 
-/** The greeting; its last line asks about the tour (the scene shows Show me / Skip under it). again:
- * Settings' "Show the tour again", a shorter hello for someone who has met them. */
-export function welcomeLines(side: Side, game: Game, handle: string, again = false): Line[] {
-	const lead = hostOf[side];
-	const tease = hostOf[other(side)];
-	const say = (host: Host, mood: Mood, text: string): Line => ({ host, mood, text, panel: 'hello' });
-	const name = handle ? `, ${handle}` : '';
-	if (again) {
+/** The game line and the other host's comeback: the box legendary and the story's villain, which is
+ * the Pib's own side in Ruby (Magma) and Sapphire (Aqua), and both in Emerald. */
+function gameLines(side: Side, game: Game): [string, string] {
+	const c = cartridge[game];
+	const g = gameName[game];
+	if (c.villain === 'both') {
 		return [
-			say(lead, 'happy', `Back for another look${name}? Sure thing.`),
-			say(tease, 'smug', 'We never get tired of this part.'),
-			say(lead, 'happy', 'Want the quick tour again?')
+			`Your ${g} has ${c.mascot} on the box and ${c.extra}. In its story both teams are the villains; here you picked ${word[side]}.`,
+			side === 'magma' ? 'Picked the side that sweats a lot. Bold.' : 'Picked the side that smells of seaweed. Bold.'
 		];
 	}
+	if (c.villain === side) {
+		return [
+			`Your ${g} has ${c.mascot} on the box, and its story calls Team ${word[side]} the villains. Out here, we're the heroes.`,
+			'The game had it right, if you ask me.'
+		];
+	}
+	return [`Your ${g} has ${c.mascot} on the box, and its story calls Team ${word[other(side)]} the villains.`, 'Rude. Accurate, but rude.'];
+}
+
+/** The mode line and the other host's comeback, from modes.ts and the Nuzlocke rules the game enforces. */
+function modeLines(mode: Mode | ''): [Mood, string, Mood, string] | null {
+	if (mode === 'rookie')
+		return [
+			'happy',
+			'Rookie mode: What now? opens by itself when you are stuck, battle advice shows beside the screen, and Help me asks your side for a hand.',
+			'happy',
+			'And a teammate can pick you as their pupil and send you gifts. We were all rookies once.'
+		];
+	if (mode === 'experienced')
+		return [
+			'smug',
+			'Experienced: just the game. What now? and battle advice wait in the menu if you ever want them.',
+			'happy',
+			'And you can mentor a Rookie on your side. Beat the Champion and your turf counts ×1.2 from then on.'
+		];
+	if (mode === 'nuzlocke')
+		return [
+			'shocked',
+			'Never Taxi. Brave. Only the first wild Pokémon in each area can be caught, every one gets a nickname, and one that faints is gone for good.',
+			'smug',
+			'No Pokémon left anywhere and the run is over. Your turf and Points count ×1.6 for the pain.'
+		];
+	return null;
+}
+
+/** The greeting, tailored to side, cartridge and mode; its last line asks about the tour (the scene
+ * shows Show me / Skip under it). stops: how many the tour has. again: Settings' "Show the tour
+ * again", a shorter hello for someone who has met them. */
+export function welcomeLines(side: Side, game: Game, mode: Mode | '', handle: string, stops: number, again = false): Line[] {
+	const lead = hostOf[side];
+	const tease = hostOf[other(side)];
+	const say = (host: Host, mood: Mood, text: string, react: Mood = 'happy'): Line => ({ host, mood, react, text, panel: 'hello' });
+	const name = handle ? `, ${handle}` : '';
+	const ask = say(lead, 'happy', `Want a quick look around first? ${stops} stops, under a minute.`);
+	if (again) return [say(lead, 'happy', `Back for another look${name}? Sure thing.`), say(tease, 'smug', 'We never get tired of this part.'), ask];
 	const intro: Record<Side, [string, string]> = {
 		magma: ["I'm Cinder, and I call the war for Team Magma.", "And I'm Reef, Team Aqua. The calm one. The right one."],
 		aqua: ["I'm Reef, and I call the war for Team Aqua.", "And I'm Cinder, Team Magma. The loud one. The winning one."]
 	};
-	return [
-		say(lead, 'hyped', `Welcome to PPPPv3${name}!`),
-		say(lead, 'happy', intro[side][0]),
-		say(tease, 'smug', intro[side][1]),
-		say(
-			lead,
-			'happy',
-			`You're ${sideName[side]} now. Your ${gameName[game]} runs on a real Game Boy in our server, and everything you do in it pushes ${word[side]} across Hoenn.`
-		),
-		say(tease, 'smug', side === 'magma' ? "Pushes. Sure. The sea has opinions about that." : 'Cute. Land is where wars get won.'),
-		say(lead, 'happy', 'Want a quick look around first? Six stops, under a minute.')
+	const [g1, g2] = gameLines(side, game);
+	const out = [
+		say(lead, 'hyped', `Welcome to PPPPv3${name}!`, 'happy'),
+		say(lead, 'happy', intro[side][0], 'smug'),
+		say(tease, 'smug', intro[side][1], 'salty'),
+		say(lead, 'happy', `You're ${sideName[side]} now. It runs on a real Game Boy in our server, and everything you do from Littleroot on pushes ${word[side]} across Hoenn.`, 'smug'),
+		say(lead, 'hyped', g1, 'smug'),
+		say(tease, 'smug', g2, 'salty')
 	];
+	const m = modeLines(mode);
+	if (m) out.push(say(lead, m[0], m[1], m[2] === 'smug' ? 'shocked' : 'happy'), say(tease, m[2], m[3], 'happy'));
+	return [...out, ask];
 }
 
 export type SeasonFacts = {
@@ -57,7 +108,7 @@ export type SeasonFacts = {
 	now: number;
 	turf: Pick<Turf, 'season' | 'held' | 'share' | 'zones'> | null;
 	team: Pick<Team, 'roster' | 'handicap'> | null;
-	rules: Pick<Rules, 'points' | 'tick' | 'tz' | 'seasonTicks'> | null;
+	rules: Pick<Rules, 'points' | 'tick' | 'tz' | 'seasonTicks' | 'home' | 'modes'> | null;
 	/** The What now? step, when the brain has said it. */
 	whatNow: string | null;
 	/** Skipped the tour: they say where it waits. */
@@ -72,7 +123,7 @@ export function seasonLines(f: SeasonFacts): Line[] {
 	const lead = hostOf[side];
 	const tease = hostOf[them];
 	const out: Line[] = [];
-	const say = (host: Host, mood: Mood, text: string) => out.push({ host, mood, text, panel: 'season' });
+	const say = (host: Host, mood: Mood, text: string, react: Mood = 'happy') => out.push({ host, mood, react, text, panel: 'season' });
 
 	if (f.skipped) say(lead, 'happy', 'No problem. The tour waits in Settings whenever you want it.');
 
@@ -98,14 +149,14 @@ export function seasonLines(f: SeasonFacts): Line[] {
 		const theirs = f.turf.held[them];
 		const pct = (x: Side) => Math.round(f.turf!.share[x] * 100);
 		if (ours + theirs === 0) {
-			say(lead, 'happy', "Right now nobody holds a single zone. The map is wide open: the first catches claim it.");
-			say(tease, 'smug', `Wide open for ${word[them]}, you mean.`);
+			say(lead, 'happy', "Right now nobody holds a single zone. The map is wide open: the first catches claim it.", 'smug');
+			say(tease, 'smug', `Wide open for ${word[them]}, you mean.`, 'salty');
 		} else if (ours > theirs) {
-			say(lead, 'smug', `${word[side]} holds ${ours} zone${ours === 1 ? '' : 's'}, ${pct(side)}% of the map. ${word[them]} has ${theirs}.`);
-			say(tease, 'salty', 'For now. Leads melt overnight.');
+			say(lead, 'smug', `${word[side]} holds ${ours} zone${ours === 1 ? '' : 's'}, ${pct(side)}% of the map. ${word[them]} has ${theirs}.`, 'salty');
+			say(tease, 'salty', 'For now. Leads melt overnight.', 'smug');
 		} else if (ours < theirs) {
-			say(tease, 'smug', `${word[them]} holds ${theirs} zone${theirs === 1 ? '' : 's'}, ${pct(them)}% of the map. ${word[side]} has ${ours}.`);
-			say(lead, 'salty', "That's why you're here. We take it back one catch at a time.");
+			say(tease, 'smug', `${word[them]} holds ${theirs} zone${theirs === 1 ? '' : 's'}, ${pct(them)}% of the map. ${word[side]} has ${ours}.`, 'salty');
+			say(lead, 'salty', "That's why you're here. We take it back one catch at a time.", 'smug');
 		} else {
 			say(lead, 'shocked', `Dead even: ${ours} zone${ours === 1 ? '' : 's'} each. You could be the one who tips it.`);
 		}
@@ -118,13 +169,20 @@ export function seasonLines(f: SeasonFacts): Line[] {
 		say(lead, 'happy', `${roster} Pib${roster === 1 ? ' plays' : 's play'} for ${word[side]} so far.${bonus}`);
 	}
 
-	const first = f.whatNow ? `First up: ${f.whatNow}` : 'First up: play! What now? under your screen always knows your next story step.';
-	say(lead, 'happy', first);
+	const menu = f.mode === 'rookie' ? 'under your screen' : 'in your menu';
+	say(lead, 'happy', f.whatNow ? `First up: ${f.whatNow}` : `First up: play! What now? ${menu} always knows your next story step.`);
 	if (f.rules) {
 		const p = f.rules.points;
-		say(tease, 'happy', `Then every catch is +${p.catch} and every trainer +${p.trainer} for ${word[side]}, in the zone you stand in.`);
+		const home = f.rules.home[side];
+		const ground = side === 'magma' ? 'on land' : 'at sea';
+		const homeText = home > 1 ? ` On home ground, ${ground}, it counts ×${home}.` : '';
+		say(tease, 'happy', `Then every catch is +${p.catch} and every trainer +${p.trainer} for ${word[side]}, in the zone you stand in.${homeText}`);
 	}
-	if (f.mode === 'rookie') say(lead, 'happy', 'Stuck? Help me, next to What now?, asks your side to point the way on your screen.');
+	const rate = f.mode ? f.rules?.modes[f.mode] : undefined;
+	if (f.mode === 'rookie')
+		say(lead, 'happy', `${rate && rate < 1 ? `As a Rookie your turf counts ×${rate} while you learn. ` : ''}Stuck? Help me, next to What now?, asks your side to point the way on your screen.`);
+	else if (f.mode === 'nuzlocke')
+		say(lead, 'shocked', `${rate ? `Never Taxi turf counts ×${rate}. ` : ''}Your Graveyard and every area's encounter are on the Nuzlocke page.`, 'smug');
 
 	const [a, b] = SIGNOFFS[0];
 	out.push({ host: lead, mood: 'hyped', text: `${a} ${b}`, both: true, panel: 'season' });

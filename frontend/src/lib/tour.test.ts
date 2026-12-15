@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Mode } from './api.ts';
 import { place, steps } from './tour.ts';
 
 test('the tour walks /play first, then the map and the team', () => {
-	const s = steps('aqua', 'sapphire', false);
+	const s = steps('aqua', 'sapphire', 'experienced');
 	assert.deepEqual(
 		s.map((x) => x.href),
 		['/play', '/play', '/play', '/play', '/turf', '/team']
@@ -14,9 +15,23 @@ test('the tour walks /play first, then the map and the team', () => {
 	assert.equal(s.filter((x) => x.whatNow).length, 1);
 });
 
-test('only a Rookie hears about Help me', () => {
-	assert.ok(steps('magma', 'ruby', true).some((x) => /Help me/.test(x.text)));
-	assert.ok(!steps('magma', 'ruby', false).some((x) => /Help me/.test(x.text)));
+test('each mode hears its own tour, each cartridge its own legendary', () => {
+	const text = (m: Mode) => steps('magma', 'ruby', m).map((x) => x.text).join(' ');
+	assert.match(text('rookie'), /Help me/);
+	assert.match(text('rookie'), /advice/);
+	assert.match(text('rookie'), /mentor you/);
+	for (const m of ['experienced', 'nuzlocke'] as Mode[]) {
+		assert.doesNotMatch(text(m), /Help me|Rookie mode|mentor you/);
+		assert.match(text(m), /Mentor a Rookie/);
+		assert.match(text(m), /waits in your menu/);
+	}
+	const nz = steps('aqua', 'sapphire', 'nuzlocke');
+	assert.equal(nz.at(-1)!.href, '/nuzlocke');
+	assert.match(nz.map((x) => x.text).join(' '), /second catch in an area/);
+	assert.equal(steps('aqua', 'sapphire', 'rookie').length, 6);
+	assert.match(steps('aqua', 'emerald', 'rookie')[0].text, /Emerald.*Rayquaza/);
+	assert.match(steps('aqua', 'ruby', 'rookie')[0].text, /Ruby.*Groudon/);
+	assert.match(nz[0].text, /Sapphire.*Kyogre/);
 });
 
 test('the card sits beside its spotlight, pointing at it', () => {

@@ -1,25 +1,30 @@
 <script lang="ts">
 	// The first day tour (canvas TourDesk, TourPhone), told by the Pib's side's host: each step goes to
 	// its real screen and lights up its control; the card sits beside it, pointing at it, the line typed
-	// out with the host's voice. Ends with ondone (the layout plays the season briefing next).
+	// out with the host's voice, then the other host chips in (the lead reacting). Ends with ondone (the
+	// layout plays the season briefing next).
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { frameURL, type Game, type Side } from './api.ts';
+	import { frameURL, type Game, type Mode, type Side } from './api.ts';
 	import { place, steps, type Box } from './tour.ts';
 	import { tour } from './tour.svelte.ts';
 	import { guide } from './whatnow.svelte.ts';
-	import { hostName, hostOf } from './report.ts';
+	import { hostName, hostOf, type Host } from './report.ts';
 	import { loadPrefs } from './prefs.ts';
 	import { VoiceSynth } from './voice.ts';
 	import { typewriter } from './typing.svelte.ts';
 	import HostPortrait from './HostPortrait.svelte';
+	import KineticText from './KineticText.svelte';
 
-	let { side, game, rookie, ondone }: { side: Side; game: Game; rookie: boolean; ondone: () => void } = $props();
-	const all = $derived(steps(side, game, rookie));
+	let { side, game, mode, ondone }: { side: Side; game: Game; mode: Mode | ''; ondone: () => void } = $props();
+	const all = $derived(steps(side, game, mode));
 	const s = $derived(all[tour.step] ?? all[0]);
 	const last = $derived(tour.step === all.length - 1);
 	const host = $derived(hostOf[side]);
+	const tease: Host = $derived(host === 'cinder' ? 'reef' : 'cinder');
+	// 0: the lead's line types; 1: the aside does (it starts a beat after the line ends).
+	let part = $state(0);
 	let spot = $state<Box | null>(null);
 	let cardW = $state(0);
 	let cardH = $state(0);
@@ -28,7 +33,12 @@
 	let next: HTMLButtonElement | undefined = $state();
 	const prefs = loadPrefs();
 	const voice = new VoiceSynth(prefs.muted, prefs.volume);
-	const t = typewriter(voice, () => ({ text: s.text, host, mood: 'happy' }));
+	const t = typewriter(voice, () => (part ? { text: s.aside.text, host: tease, mood: s.aside.mood } : { text: s.text, host, mood: 'happy' }));
+	$effect(() => {
+		if (part || t.typing) return;
+		const id = setTimeout(() => (part = 1), 350);
+		return () => clearTimeout(id);
+	});
 	const at = $derived(cardW && vw ? place(spot, { w: cardW, h: cardH }, { w: vw, h: vh }, vw < 768) : null);
 
 	// The step's control's box on screen (where the light goes; nothing measures the page's height).
@@ -49,6 +59,7 @@
 		let late: ReturnType<typeof setTimeout>;
 		untrack(async () => {
 			spot = null;
+			part = 0;
 			guide.open = !!step.whatNow;
 			if (page.url.pathname !== step.href) await goto(step.href);
 			await tick();
@@ -112,14 +123,24 @@
 		style:--at="{at?.at ?? 0}px"
 	>
 		<div class="head">
-			<span class="face" data-side={side}><HostPortrait {host} mood="happy" active speaking={t.typing} /></span>
+			<span class="face" data-side={side}><HostPortrait {host} mood={part ? s.aside.react : 'happy'} active={!part} speaking={!part && t.typing} /></span>
 			<div class="title">
 				<span class="who">{hostName[host]}</span>
 				<h2 id="tour-h">{s.title}</h2>
 			</div>
 			<span class="n" aria-label="Stop {tour.step + 1} of {all.length}">{tour.step + 1}/{all.length}</span>
 		</div>
-		<p id="tour-p" aria-live="polite"><span>{s.text.slice(0, t.shown)}</span><span class="rest" aria-hidden="true">{s.text.slice(t.shown)}</span></p>
+		<p id="tour-p" aria-live="polite">
+			{#if part}<KineticText text={s.text} mood="happy" />{:else}<KineticText text={s.text.slice(0, t.shown)} mood="happy" /><span class="rest" aria-hidden="true">{s.text.slice(t.shown)}</span>{/if}
+		</p>
+		<!-- The other host's aside: room kept from the start, so the card never grows under its pointer. -->
+		<div class="aside" class:on={part === 1} data-side={side === 'magma' ? 'aqua' : 'magma'}>
+			<span class="face small"><HostPortrait host={tease} mood={part ? s.aside.mood : 'happy'} active={part === 1} speaking={part === 1 && t.typing} /></span>
+			<p aria-live="polite">
+				<b class="who">{hostName[tease]}</b>
+				{#if part}<KineticText text={s.aside.text.slice(0, t.shown)} mood={s.aside.mood} /><span class="rest" aria-hidden="true">{s.aside.text.slice(t.shown)}</span>{:else}<span class="rest" aria-hidden="true">{s.aside.text}</span>{/if}
+			</p>
+		</div>
 		<div class="foot">
 			<div class="dots" aria-hidden="true">
 				{#each all as _, i (i)}<i class:now={i === tour.step} class:done={i < tour.step}></i>{/each}
@@ -253,6 +274,33 @@
 	.rest {
 		visibility: hidden;
 	}
+	/* The other host, a smaller face and a speech line, faded until their turn. */
+	.aside {
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+		padding: 8px 10px;
+		border-radius: 10px;
+		background: #ebe9e2;
+		opacity: 0.55;
+		transition: opacity var(--out);
+	}
+	.aside.on {
+		opacity: 1;
+	}
+	.aside p {
+		font-size: 14px;
+		font-style: italic;
+	}
+	.aside .who {
+		font-style: normal;
+		margin-right: 4px;
+	}
+	.face.small {
+		width: 36px;
+		height: 36px;
+		border-radius: 9px;
+	}
 	.foot {
 		display: flex;
 		align-items: center;
@@ -321,10 +369,15 @@
 			width: 44px;
 			height: 44px;
 		}
+		.face.small {
+			width: 32px;
+			height: 32px;
+		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.hole,
-		.card {
+		.card,
+		.aside {
 			transition: none;
 		}
 	}

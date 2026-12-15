@@ -265,6 +265,9 @@ export type TokenKind = 'plain' | 'magma' | 'aqua' | 'gold' | 'up' | 'down' | 'n
 export type Token = { kind: TokenKind; text: string };
 export type Mood = 'happy' | 'hyped' | 'smug' | 'salty' | 'shocked';
 
+/** Milliseconds per typing tick (two characters) in each mood: hyped and shocked rush, smug and salty drawl. */
+export const moodCadence: Record<Mood, number> = { hyped: 19, shocked: 16, happy: 25, smug: 31, salty: 35 };
+
 /** Facial expression for either host on a given line — both the speaker and the reacting co-host. */
 export function moodOf(line: Said, host: Host): Mood {
 	if (line.both) return 'hyped';

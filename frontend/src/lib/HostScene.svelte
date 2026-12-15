@@ -12,6 +12,7 @@
 	import { typewriter } from './typing.svelte.ts';
 	import type { Line } from './welcome.ts';
 	import HostFullBody from './HostFullBody.svelte';
+	import KineticText from './KineticText.svelte';
 
 	type Season = { n: number; left: string; share: { magma: number; aqua: number }; held: Record<Side, number> };
 	let {
@@ -60,9 +61,16 @@
 	const focus = (el: HTMLElement) => el.focus();
 </script>
 
+<!-- The speaker talks (mouth, bounce) while the line types; the other host reacts to it with a face
+     and a one-off move (keyed by the line, so each line gets its own reaction). -->
 {#snippet figure(host: Host, s: Side)}
+	{@const mood = on(host) ? line.mood : (line.react ?? 'happy')}
 	<div class="figure" class:on={on(host)} data-side={s}>
-		<HostFullBody {host} mood={line.host === host || line.both ? line.mood : 'happy'} active={on(host)} speaking={on(host) && t.typing} />
+		{#key i}
+			<div class="react" data-react={on(host) ? null : mood}>
+				<HostFullBody {host} {mood} active={on(host)} speaking={on(host) && t.typing} />
+			</div>
+		{/key}
 	</div>
 {/snippet}
 
@@ -105,7 +113,7 @@
 				<span class="who">
 					{#if line.both}<b class="cinder">Cinder</b> and <b class="reef">Reef</b>{:else}<b class={line.host}>{hostName[line.host]}</b>{/if}
 				</span>
-				<span class="text" aria-live="polite">{words(line.text)}</span>
+				<span class="text" aria-live="polite"><KineticText text={words(line.text)} mood={line.both ? 'hyped' : line.mood} /></span>
 				{#if !last && !t.typing}<span class="more" aria-hidden="true">▼</span>{/if}
 			</button>
 			{#if last && !t.typing}
@@ -192,8 +200,8 @@
 		max-width: 230px;
 		justify-self: center;
 		width: 100%;
-		opacity: 0.55;
-		filter: saturate(0.7);
+		opacity: 0.78;
+		filter: saturate(0.8);
 		transform: scale(0.94);
 		transform-origin: 50% 100%;
 		transition:
@@ -205,6 +213,61 @@
 		opacity: 1;
 		filter: none;
 		transform: none;
+	}
+	.react {
+		transform-origin: 50% 100%;
+	}
+	.react[data-react='smug'] {
+		animation: lean 700ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+	}
+	.react[data-react='salty'] {
+		animation: huff 420ms ease-in-out 120ms 2;
+	}
+	.react[data-react='shocked'] {
+		animation: startle 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	.react[data-react='happy'] {
+		animation: nod 600ms ease-in-out 200ms;
+	}
+	.react[data-react='hyped'] {
+		animation: hop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) 2 alternate;
+	}
+	.figure[data-side='magma'] .react {
+		--toward: 1;
+	}
+	.figure[data-side='aqua'] .react {
+		--toward: -1;
+	}
+	@keyframes lean {
+		to {
+			transform: rotate(calc(var(--toward) * -4deg)) translateX(calc(var(--toward) * -4px));
+		}
+	}
+	@keyframes huff {
+		25% {
+			transform: translateX(-3px);
+		}
+		75% {
+			transform: translateX(3px);
+		}
+	}
+	@keyframes startle {
+		30% {
+			transform: translateY(-14px) scale(1.04, 0.97);
+		}
+		to {
+			transform: translateX(calc(var(--toward) * -6px));
+		}
+	}
+	@keyframes nod {
+		40% {
+			transform: rotate(calc(var(--toward) * 2deg)) translateY(2px);
+		}
+	}
+	@keyframes hop {
+		to {
+			transform: translateY(-8px);
+		}
 	}
 
 	.panel {
@@ -433,6 +496,9 @@
 		.figure {
 			transition: opacity var(--out);
 			transform: none;
+		}
+		.react {
+			animation: none !important;
 		}
 	}
 </style>

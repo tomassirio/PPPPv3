@@ -59,6 +59,23 @@ question, the tour, and the season briefing (kept: it is today's numbers, a usef
 - Sound: off when the app is muted (`prefs.muted`, read when a scene opens); the scene's own "Sound
   on/off" toggles it for the scene only (as the daily report).
 
+## Round 2: talking hosts, mode and cartridge (user, 2026-12-15)
+
+- The hosts talk as in the daily report: the speaker's mouth and bounce run while the line types (at
+  the report's `moodCadence`), the words move in the speaker's mood (`KineticText`), and the other host
+  reacts with a face and a one-off move (`Line.react`; smug lean, salty huff, shocked startle). The tour
+  card is a two-host exchange: the side's host says the stop, then the other chips in (`Step.aside`).
+  Reduced motion: still poses, whole lines.
+- Lines follow the mode (`welcomeLines(side, game, mode, ...)`, `steps(side, game, mode)`): only a
+  Rookie hears about Help me, battle advice and mentors; Experienced hears that What now? waits in
+  the menu and that they can mentor; Never Taxi hears the enforced Nuzlocke rules (first wild
+  encounter per area, nicknames, fainted is gone, none left ends the run, ×1.6) and gets a seventh
+  stop, the Nuzlocke page.
+- Lines follow the cartridge (`cartridge` in welcome.ts): the box legendary (Groudon, Kyogre,
+  Rayquaza), the story's villain (Magma in Ruby, Aqua in Sapphire, both in Emerald; when it is the
+  Pib's side: "Out here, we're the heroes"), Emerald's Battle Frontier vs the Battle Tower, the home
+  ground bonus from the brain's rules.
+
 ## Out
 
 - No new event, table or migration (0048 stays unused): `toured` already says "seen the welcome".

@@ -24,6 +24,7 @@
 	import HostScene from '#lib/HostScene.svelte';
 	import { startWelcome, tour } from '#lib/tour.svelte.ts';
 	import { seasonLines, welcomeLines, type SeasonFacts } from '#lib/welcome.ts';
+	import { steps } from '#lib/tour.ts';
 	import Look from '#lib/Look.svelte';
 	import Konami from '#lib/Konami.svelte';
 
@@ -359,9 +360,9 @@
 		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
 		{#if run && tour.phase === 'welcome'}
-			<HostScene lines={welcomeLines(run.side, run.game, pib?.handle ?? '', tour.again)} side={run.side} ask onend={welcomed} />
+			<HostScene lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)} side={run.side} ask onend={welcomed} />
 		{:else if run && tour.phase === 'tour'}
-			<Tour side={run.side} game={run.game} rookie={me.mode === 'rookie'} ondone={briefing} />
+			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={briefing} />
 		{:else if run && tour.phase === 'season' && facts}
 			<HostScene lines={seasonLines(facts)} side={run.side} season={seasonPanel} onend={() => (tour.phase = null)} />
 		{/if}

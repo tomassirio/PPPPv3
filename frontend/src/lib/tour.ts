@@ -1,21 +1,61 @@
-import type { Game, Side } from './api.ts';
+import type { Game, Mode, Side } from './api.ts';
 import { gameName, sideName } from './names.ts';
+import type { Mood } from './report.ts';
 
 /** One stop of the first day tour: the screen it goes to, and what it lights up there (the first
  * selector on screen: the rail on a desktop, the top bar on a phone; none, the page is the thing).
- * The side's host says the text. */
-export type Step = { title: string; text: string; href: string; spot: string[]; whatNow?: boolean };
+ * The side's host says the text, then the other host chips in with the aside (in its mood, the lead
+ * reacting with react). */
+export type Step = {
+	title: string;
+	text: string;
+	href: string;
+	spot: string[];
+	whatNow?: boolean;
+	aside: { text: string; mood: Mood; react: Mood };
+};
+
+/** What the other host says after each stop, by who is chipping in: Cinder loud, Reef dry. */
+const asides: Record<'cinder' | 'reef', string[]> = {
+	cinder: [
+		'Play loud, play fast. The map notices.',
+		'I never get lost. I take scenic routes.',
+		'Trash talk goes in Everyone. Please.',
+		'Bell rings, something of yours is on fire.',
+		'Red is the correct colour, by the way.',
+		'Bring friends. Loud ones.',
+		"Name them well. You'll miss them."
+	],
+	reef: [
+		'Play calm. The map notices that too.',
+		"Even I check it. Don't tell anyone.",
+		'Team chat is where the plans happen. Quietly.',
+		'Bell rings, zone gone. Usually yours.',
+		'Blue suits it better. Just saying.',
+		'A small side wins too. Ask the handicap.',
+		'Every grave has a story. Keep them short.'
+	]
+};
+// The asides that poke the lead's side; the lead pouts at those and smiles at the rest.
+const digs = new Set([3, 4]);
 
 const rail = (href: string) => `.rail > a:not(.p3)[href="${href}"]`;
 
-/** The tour for a Pib of side playing game: /play's stops first, then the map and the team, so it
- * leaves /play only twice. A Rookie's What now? adds Help me. */
-export function steps(side: Side, game: Game, rookie: boolean): Step[] {
+/** The tour for a Pib of side playing game in mode: /play's stops first, then the map and the team,
+ * so it leaves /play only twice; a Never Taxi Pib also gets the Nuzlocke page. A Rookie hears about
+ * Help me, battle advice and mentors; the others where What now? waits and how to mentor one. */
+export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 	const team = sideName[side];
-	return [
+	const rookie = mode === 'rookie';
+	const box: Record<Game, string> = { ruby: 'Groudon', sapphire: 'Kyogre', emerald: 'Rayquaza' };
+	const screen: Record<string, string> = {
+		rookie: ' In a battle, advice on what to do shows beside it.',
+		nuzlocke: ' Never Taxi rules run inside it: the game itself stops a second catch in an area.'
+	};
+	const out: Omit<Step, 'aside'>[] = [
 		{
 			title: 'Your Game Boy',
-			text: `Your own ${gameName[game]}, running live in our server. Catch, battle, explore: it all counts for ${team} in the zone you stand in.`,
+			text: `Your own ${gameName[game]}, running live in our server, ${box[game]} waiting at the end. Catch, battle, explore: it all counts for ${team} in the zone you stand in.${screen[mode] ?? ''}`,
 			href: '/play',
 			spot: ['.screen']
 		},
@@ -23,7 +63,7 @@ export function steps(side: Side, game: Game, rookie: boolean): Step[] {
 			title: 'What now?',
 			text: rookie
 				? 'Your next story step, always here. Stuck a while and it opens by itself; Help me asks your side to point the way on your screen.'
-				: 'Lost the thread? This tells you your next story step, any time.',
+				: 'Lost the thread? What now? waits in your menu and tells you your next story step, any time.',
 			href: '/play',
 			spot: ['.whatnow'],
 			whatNow: true
@@ -48,11 +88,23 @@ export function steps(side: Side, game: Game, rookie: boolean): Step[] {
 		},
 		{
 			title: 'Your team',
-			text: `Everyone playing for ${team}, and where we need you. Scores, Hall and Dex are in the menu when you want more.`,
+			text: `Everyone playing for ${team}, and where we need you. ${
+				rookie ? 'Teammates can mentor you from here: gifts, and a hand when you are stuck.' : 'Mentor a Rookie from here and earn a share of their Points.'
+			} Scores, Hall and Dex are in the menu.`,
 			href: '/team',
 			spot: ['header.win', rail('/team')]
 		}
 	];
+	const tease = side === 'magma' ? 'reef' : 'cinder';
+	if (mode === 'nuzlocke') {
+		out.push({
+			title: 'Your Nuzlocke',
+			text: "Your Graveyard and every area's first encounter. A Pokémon that faints is gone; none left anywhere ends the run. Beat the Champion and the rules end.",
+			href: '/nuzlocke',
+			spot: ['main > header', rail('/nuzlocke')]
+		});
+	}
+	return out.map((x, i) => ({ ...x, aside: { text: asides[tease][i], mood: i === 6 ? 'happy' : 'smug', react: digs.has(i) ? 'salty' : 'happy' } }));
 }
 
 export type Box = { x: number; y: number; w: number; h: number };

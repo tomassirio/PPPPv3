@@ -1,6 +1,6 @@
-// A host's line typed out with their voice blips (the daily report's cadence): the welcome scene and
+// A host's line typed out with their voice blips at the daily report's cadence for the mood: the welcome scene and
 // the tour card. Reduced motion shows the whole line at once and says nothing.
-import type { Host, Mood } from './report.ts';
+import { moodCadence, type Host, type Mood } from './report.ts';
 import type { VoiceSynth } from './voice.ts';
 
 export type Spoken = { text: string; host: Host; mood: Mood; both?: boolean };
@@ -26,7 +26,7 @@ export function typewriter(voice: VoiceSynth, line: () => Spoken) {
 				else voice.speakChar(host, mood, ch);
 			}
 			if (t.shown >= text.length) clearInterval(id);
-		}, 24);
+		}, moodCadence[mood]);
 		return () => clearInterval(id);
 	});
 	return {

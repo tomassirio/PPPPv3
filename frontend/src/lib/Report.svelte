@@ -6,7 +6,7 @@
 	// Height from CSS dvh, never JS.
 	import { tick } from 'svelte';
 	import { claimReward, pickPack, reportSprite, type Report } from './api.ts';
-	import { claimError, formatLine, hostName, lines, moodOf, segmentLabel, type Host, type Mood, type Token } from './report.ts';
+	import { claimError, formatLine, hostName, lines, moodCadence, moodOf, segmentLabel, type Host, type Mood, type Token } from './report.ts';
 	import { giftCard } from './alerts.ts';
 	import { live } from './live.svelte.ts';
 	import { loadPrefs } from './prefs.ts';
@@ -100,14 +100,6 @@
 		}
 		return out;
 	});
-
-	const moodCadence: Record<Mood, number> = {
-		hyped: 19,
-		shocked: 16,
-		happy: 25,
-		smug: 31,
-		salty: 35
-	};
 
 	$effect(() => {
 		dialog?.showModal();

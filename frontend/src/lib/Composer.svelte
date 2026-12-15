@@ -136,8 +136,10 @@
 	const blank = (s: string) => s.replace('____', '___');
 	const dexOf = (name: string) => (words?.words['Pokémon'] ?? []).indexOf(name) + 1;
 	const typeOf = (name: string) => words?.moveTypes?.[(words.words['Moves'] ?? []).indexOf(name)] ?? '';
-	const missing = (e: Event) => (e.currentTarget as HTMLElement).parentElement?.classList.add('none');
-	const kind = $derived(isWord(c.step) ? c.tab : c.step === 'conj' ? 'conj' : 'phrase');
+	// Pictures the brain refused (a species nobody has seen, items off Emerald): a dim ball instead.
+	let missing = $state<Record<string, true>>({});
+	const KIND = { Pokémon: 'mon', Items: 'item', Moves: 'move', Things: 'thing' } as const;
+	const kind = $derived(isWord(c.step) ? KIND[c.tab] : c.step === 'conj' ? 'conj' : 'phrase');
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -154,7 +156,7 @@
 			{#each order as s, i (i)}
 				<li>
 					<button aria-current={s === c.step ? 'step' : undefined} class:done={s !== c.step && i < (reach < 0 ? order.length : reach)} disabled={!ready || !reachable(s)} onclick={() => set(go(c, words!, s))}>
-						<span class="n">{i + 1}</span>{LABEL[s]}
+						<span class="n">{i + 1}</span><span class="l">{LABEL[s]}</span>
 					</button>
 				</li>
 			{/each}
@@ -220,11 +222,12 @@
 			<div class="grid {kind}" class:active={!c.find} role="listbox" aria-labelledby="composer-ask" bind:this={grid}>
 				{#each list as o, i (o + i)}
 					<button role="option" aria-selected={i === c.cursor} class:cursor={i === c.cursor} onclick={() => set(pick({ ...c, cursor: i }, words!, i))}>
-						{#if kind === 'Pokémon'}
-							<span class="art"><img src={dexSprite(dexOf(o))} alt="" width="64" height="64" loading="lazy" onerror={missing} /></span>
-						{:else if kind === 'Items'}
-							<span class="art"><img src={noteItemIcon(o)} alt="" width="48" height="48" loading="lazy" onerror={missing} /></span>
-						{:else if kind === 'Moves' && typeOf(o)}
+						{#if kind === 'mon' || kind === 'item'}
+							{@const src = kind === 'mon' ? dexSprite(dexOf(o)) : noteItemIcon(o)}
+							<span class="art" class:none={missing[src]}>
+								{#if !missing[src]}<img {src} alt="" width={kind === 'mon' ? 64 : 48} height={kind === 'mon' ? 64 : 48} loading="lazy" onerror={() => (missing[src] = true)} />{/if}
+							</span>
+						{:else if kind === 'move' && typeOf(o)}
 							<span class="type" style:--type={typeColor(typeOf(o))}>{typeOf(o)}</span>
 						{/if}
 						<span class="name">{o === ',' ? ', (comma)' : blank(o)}</span>
@@ -292,10 +295,12 @@
 		}
 	}
 	button {
+		min-height: 0;
 		font: inherit;
 		color: inherit;
 		background: none;
 		border: 0;
+		border-radius: 0;
 		padding: 0;
 		cursor: pointer;
 		touch-action: manipulation;
@@ -384,6 +389,7 @@
 	}
 	.message.big {
 		flex: 1;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
@@ -479,6 +485,7 @@
 		border-bottom-color: var(--gold);
 	}
 	.find {
+		box-sizing: border-box;
 		flex: 0 1 11rem;
 		min-width: 0;
 		min-height: 26px;
@@ -524,6 +531,7 @@
 		gap: 6px;
 		min-height: 30px;
 		padding: 2px 6px 2px 18px;
+		justify-content: flex-start;
 		border-radius: 3px;
 		color: var(--ink-dim);
 		font-family: var(--serif);
@@ -553,56 +561,58 @@
 		background: var(--gold);
 		box-shadow: 0 0 6px var(--gold);
 	}
-	.grid.Moves button,
-	.grid.Things button {
+	.grid.move button,
+	.grid.thing button {
 		font-size: 14px;
 	}
 
 	/* Sprite tiles: the picture over its name; the cursor is a gold frame. */
-	.grid.Pokémon,
-	.grid.Items {
+	.grid.mon,
+	.grid.item {
 		--min: 76px;
 		gap: 4px;
 	}
-	.grid.Pokémon button,
-	.grid.Items button {
+	.grid.mon button,
+	.grid.item button {
 		flex-direction: column;
 		justify-content: flex-start;
 		gap: 0;
+		height: 86px; /* buttons in a scrolling grid shrank to min-height: a fixed tile */
 		padding: 2px 2px 4px;
 		border: 1px solid transparent;
 		font-family: var(--font-body);
 		font-size: 11px;
 		text-align: center;
 	}
-	.grid.Pokémon button::before,
-	.grid.Items button::before {
+	.grid.mon button::before,
+	.grid.item button::before {
 		display: none;
 	}
-	.grid.active.Pokémon button.cursor,
-	.grid.active.Items button.cursor {
+	.grid.active.mon button.cursor,
+	.grid.active.item button.cursor {
 		border-color: var(--gold);
 		background: radial-gradient(circle at 50% 40%, rgb(232 182 92 / 0.2), transparent 70%);
 		box-shadow: 0 0 10px -2px rgb(232 182 92 / 0.6);
 	}
 	.art {
+		flex-shrink: 0;
 		position: relative;
 		display: grid;
 		place-items: center;
 		width: 64px;
 		height: 64px;
 	}
-	.grid.Items .art {
+	.grid.item button {
+		height: 74px;
+	}
+	.grid.item .art {
 		height: 52px;
 	}
 	.art img {
 		image-rendering: pixelated;
 	}
 	/* No picture (a species nobody has seen yet, or a Ruby/Sapphire cartridge's items): a dim ball. */
-	.art:global(.none) img {
-		display: none;
-	}
-	.art:global(.none)::after {
+	.art.none::after {
 		content: '';
 		width: 22px;
 		height: 22px;
@@ -749,8 +759,8 @@
 		.steps button {
 			min-height: 40px;
 		}
-		.grid.Pokémon,
-		.grid.Items {
+		.grid.mon,
+		.grid.item {
 			--min: 70px;
 		}
 		.find {
@@ -760,6 +770,13 @@
 			font-size: 16px; /* under 16px iOS zooms into the field */
 		}
 		footer {
+			display: none;
+		}
+		/* Only the step you are on is named: six labels do not fit one line. */
+		.steps {
+			gap: 2px 10px;
+		}
+		.steps button:not([aria-current='step']) .l {
 			display: none;
 		}
 	}

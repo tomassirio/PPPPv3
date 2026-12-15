@@ -5,7 +5,9 @@
 	// skull, the fallen with their sprites.
 	import { dexSprite, react, unreact, removeStain, type Face, type StainView } from '#lib/api.ts';
 	import { ago } from '#lib/ground.ts';
-	import { playReplay } from '#lib/StainMarks.svelte';
+	import { floatReaction, playReplay } from '#lib/StainMarks.svelte';
+	import { untrack } from 'svelte';
+	import { live } from '#lib/live.svelte.ts';
 
 	let { stain, admin }: { stain: StainView; admin: boolean } = $props();
 	const faces: Face[] = ['like', 'love', 'haha', 'wow', 'sad', 'angry'];
@@ -17,6 +19,20 @@
 		f().catch((e) => (error = e.message));
 	};
 	const pick = (face: Face) => run(() => (stain.mine_face === face ? unreact(stain.id) : react(stain.id, face)));
+
+	// Reaction float (8d): a face whose count goes up floats over the screen (StainMarks draws it); yours
+	// rides your side's starter, others' float bare (the stain view does not say their side).
+	let before: { counts: Partial<Record<Face, number>>; mine: string } | undefined;
+	$effect(() => {
+		const counts = stain.reactions;
+		const mine = stain.mine_face;
+		untrack(() => {
+			if (before)
+				for (const f of faces)
+					if ((counts[f] ?? 0) > (before.counts[f] ?? 0)) floatReaction(f, faces.indexOf(f), mine === f && before.mine !== f ? (live.hello?.me.side ?? undefined) : undefined);
+			before = { counts: { ...counts }, mine };
+		});
+	});
 </script>
 
 <article class="entry" class:wipe={stain.wipe}>

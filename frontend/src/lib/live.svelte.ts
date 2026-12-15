@@ -4,6 +4,7 @@
 import { alerts, liveSocket, myHelp, type Advice, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type WhatNow } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
+import { swings } from './motion.ts';
 import { mergeGround } from './ground.ts';
 import { toneBook } from './tones.svelte.ts';
 import type { Cam } from './screen.ts';
@@ -17,6 +18,11 @@ class Live {
 	cam = $state.raw<Cam | null>(null);
 	#listeners = new Set<(m: Line | Del) => void>();
 	unread = $state(0);
+	/** The bell (8d): ring counts live alerts (the badge pops on each), swing team alerts that bubbled
+	 * (the bell swings, at most once a minute). */
+	ring = $state(0);
+	swing = $state(0);
+	#swungAt = 0;
 	/** Every bubble on screen, newest on top, two at most in total. Each leaves when its 8 s fuse (CSS,
 	 * held by hover and focus) burns out: whoever shows it calls drop. */
 	bubbles = $state<Bubble[]>([]);
@@ -145,8 +151,14 @@ class Live {
 			} else if (m?.t === 'alert') {
 				const a: Alert = m;
 				this.unread++;
+				this.ring++;
 				// On /play, DMs and mentions are the chat's edge bubbles (they come as lines).
-				if (bubblesOn(a, location.pathname)) this.bubble({ kind: a.kind, ...card(a) });
+				const shows = bubblesOn(a, location.pathname);
+				if (shows) this.bubble({ kind: a.kind, ...card(a) });
+				if (swings(a.kind, shows, this.#swungAt, Date.now())) {
+					this.#swungAt = Date.now();
+					this.swing++;
+				}
 			} else if (m?.t === 'title' && this.hello)
 				// a new title: no alert row, a bubble to your trainer card
 				this.bubble({ kind: 'title', title: `You are now ${m.title}`, line: `Grade ${m.grade}. Your trainer card has it.`, action: 'Open card', href: `/trainer/${this.hello.me.pib}` });

@@ -2,6 +2,7 @@
 	import { inkOf } from '#lib/tones.svelte.ts';
 	import { page } from '$app/state';
 	import Badge from '#lib/Badge.svelte';
+	import Odometer from '#lib/Odometer.svelte';
 	import * as brain from '#lib/api.ts';
 	import { earnsHere, said, sparkline } from '#lib/turf.ts';
 
@@ -82,9 +83,9 @@
 		<section class="share" data-state={state}>
 			{#if z.magma + z.aqua > 0}
 				<div class="score">
-					<span class="num ink" data-side="magma">{pct(z.share)}</span>
-					<span class="label">MAGMA {z.magma.toFixed(1)} · AQUA {z.aqua.toFixed(1)}</span>
-					<span class="num ink" data-side="aqua">{pct(1 - z.share)}</span>
+					<span class="num ink" data-side="magma"><Odometer value={Math.round(z.share * 100)} gain={false} />%</span>
+					<span class="label"><span data-side="magma">MAGMA <Odometer value={z.magma} fixed={1} /></span> · <span data-side="aqua">AQUA <Odometer value={z.aqua} fixed={1} /></span></span>
+					<span class="num ink" data-side="aqua"><Odometer value={Math.round((1 - z.share) * 100)} gain={false} />%</span>
 				</div>
 				<span class="bar" style:--m={z.share * 100}></span>
 			{:else}
@@ -210,6 +211,11 @@
 	}
 	.score .num {
 		font-size: 1.75rem;
+	}
+	/* The odometers keep their unit and their side's name with them. */
+	.score .num,
+	.score .label > span {
+		white-space: nowrap;
 	}
 	.bar.empty {
 		background: var(--border);

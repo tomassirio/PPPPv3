@@ -14,7 +14,7 @@ import (
 
 // The pibs reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's access requests,
 // Pibs joining, handles, sprites and modes; ev:game's game clear and game over (the mode the game
-// changes); ev:admin's mutes and v2's Trainer Scores. Battle advice and email alerts are UI preferences, not events: written directly.
+// changes); ev:admin's mutes and v2's Trainer Scores; ev:player's avatar and alert kinds off (8e). Battle advice and email alerts are UI preferences, not events: written directly.
 
 type access struct {
 	ID      int64  `json:"id,omitempty"`   // approved: the Pib's, reserved by the handler (older events: none)
@@ -69,6 +69,8 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		Handle string     `json:"handle"`
 		Sprite string     `json:"sprite"`
 		Mode   string     `json:"mode"`
+		Avatar string     `json:"avatar"`
+		Off    []string   `json:"off"`
 		Until  *time.Time `json:"until"`
 		Scores []v2Score  `json:"scores"`
 	}
@@ -100,6 +102,10 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err = tx.Exec(ctx, "UPDATE pibs SET sprite = $2 WHERE id = $1", e.Pib, d.Sprite)
 	case "mode":
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1", e.Pib, d.Mode)
+	case "avatar":
+		_, err = tx.Exec(ctx, "UPDATE pibs SET avatar = $2 WHERE id = $1", e.Pib, d.Avatar)
+	case "alerts_off":
+		_, err = tx.Exec(ctx, "UPDATE pibs SET alerts_off = $2 WHERE id = $1", e.Pib, append([]string{}, d.Off...))
 	case "cleared": // ev:game: a Rookie who beats the Champion becomes Experienced
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = 'experienced' WHERE id = $1 AND mode = 'rookie'", e.Pib)
 	case "game_over": // ev:game: a Never Taxi game over clears the mode, none chosen
@@ -130,9 +136,10 @@ func Reset(ctx context.Context, tx pgx.Tx) error {
 	}
 	for _, q := range []string{
 		"UPDATE pibs SET handle = '__' || id",
-		"UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT, muted_until = NULL, v2_trainer_score = NULL WHERE id NOT IN (SELECT id FROM genesis_pibs)",
-		`UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode, muted_until = g.muted_until, v2_trainer_score = g.v2_trainer_score
-			FROM genesis_pibs g WHERE p.id = g.id`,
+		`UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT, muted_until = NULL, v2_trainer_score = NULL, avatar = DEFAULT, alerts_off = DEFAULT
+			WHERE id NOT IN (SELECT id FROM genesis_pibs)`,
+		`UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode, muted_until = g.muted_until, v2_trainer_score = g.v2_trainer_score,
+			avatar = g.avatar, alerts_off = g.alerts_off FROM genesis_pibs g WHERE p.id = g.id`,
 	} {
 		if _, err := tx.Exec(ctx, q); err != nil {
 			return fmt.Errorf("pibs: reset: %w", err)

@@ -41,6 +41,10 @@ var popupTask = map[uint32]uint32{
 // with the wood's grain still there.
 var signTo = map[string][3]int{"magma": {29, 11, 7}, "aqua": {7, 22, 31}}
 
+// signTone is how aqua is laid on instead: the wood's orange blended toward blue only greyed it, so
+// each shade first takes aqua's colour at its own lightness (the grain kept), then 16/20 of that.
+const signTone = 16
+
 const signWeight = 9
 
 // Signer keeps one console's stained palettes between frames: the game's own colours (base) and
@@ -168,8 +172,16 @@ func stain(base [palBytes]byte, look string, keep uint16) [palBytes]byte {
 		}
 		c := binary.LittleEndian.Uint16(base[i*2:])
 		ch := [3]int{int(c & 31), int(c >> 5 & 31), int(c >> 10 & 31)}
-		for k := range ch {
-			ch[k] += (to[k] - ch[k]) * signWeight / 20
+		if look == "aqua" {
+			// lightness ×100 (Rec. 601 weights) of the shade and of aqua
+			l, lt := 30*ch[0]+59*ch[1]+11*ch[2], 30*to[0]+59*to[1]+11*to[2]
+			for k := range ch {
+				ch[k] += (min(31, to[k]*l/lt) - ch[k]) * signTone / 20
+			}
+		} else {
+			for k := range ch {
+				ch[k] += (to[k] - ch[k]) * signWeight / 20
+			}
 		}
 		binary.LittleEndian.PutUint16(out[i*2:], uint16(ch[0]|ch[1]<<5|ch[2]<<10))
 	}

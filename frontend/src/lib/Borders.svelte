@@ -1,15 +1,18 @@
 <script lang="ts">
 	// Turf borders (docs/superpowers/specs/2026-12-15-turf-borders-design.md): on a held zone's town or
-	// route, the walkable ground outlined in the holder's colour, 1 GBA pixel with a dark rim past it.
-	// The bottom ground layer: one SVG in map pixels, shifted by the frame's camera so it scrolls with
-	// the picture mid-step; hidden while the overworld is not free (battles, menus, dialogues, warps).
+	// route, the walkable ground outlined in the holder's colour, 1 GBA pixel with a soft glow. The
+	// bottom ground layer: one SVG in map pixels, shifted by the frame's camera so it scrolls with the
+	// picture mid-step; hidden while the overworld is not free (battles, menus, dialogues, warps).
 	import { live } from '#lib/live.svelte.ts';
-	import { camOn, camShift } from '#lib/ground.ts';
+	import { type Scene, camOn, camShift } from '#lib/ground.ts';
 	import { ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from '#lib/ghosts.ts';
-	import { borderPaths } from '#lib/borders.ts';
+	import { borderPath } from '#lib/borders.ts';
 
-	const borders = $derived(live.ground.borders ?? null);
-	const paths = $derived(borders ? borderPaths(borders.edges) : null);
+	/** Whose ground: /play's own by default, a watched Pib's on a watch screen. */
+	let { scene = live }: { scene?: Scene } = $props();
+
+	const borders = $derived(scene.ground.borders ?? null);
+	const path = $derived(borders ? borderPath(borders.edges) : '');
 	// The map's size in pixels, as far as its runs reach (+1 tile: a run's line may sit past it).
 	const size = $derived.by(() => {
 		let w = 1;
@@ -20,11 +23,11 @@
 		}
 		return { w: w * TILE, h: h * TILE };
 	});
-	const cam = $derived(camOn(live.cam, live.here));
+	const cam = $derived(camOn(scene.cam, scene.here));
 	const shift = $derived(cam ? camShift(cam) : null);
 </script>
 
-{#if borders && paths && shift}
+{#if borders && path && shift}
 	<div class="layer" aria-hidden="true">
 		<div class="world" style:translate="{(-shift.x / SCREEN_W) * 100}% {(-shift.y / SCREEN_H) * 100}%">
 			<svg
@@ -36,8 +39,7 @@
 				style:width="{(size.w / SCREEN_W) * 100}%"
 				style:height="{(size.h / SCREEN_H) * 100}%"
 			>
-				<path class="edge" d={paths.edge} />
-				<path class="line" d={paths.line} />
+				<path d={path} />
 			</svg>
 		</div>
 	</div>
@@ -45,6 +47,7 @@
 
 <style>
 	.layer {
+		--px: calc(100cqw / 240);
 		position: absolute;
 		inset: 0;
 		overflow: hidden;
@@ -58,21 +61,16 @@
 	svg {
 		position: absolute;
 		overflow: visible;
-		opacity: 0.9;
+		opacity: 0.85;
+		filter: drop-shadow(0 0 calc(1.5 * var(--px)) var(--c));
 	}
 	svg[data-side='magma'] {
-		--c: var(--magma);
-		--rim: var(--magma-ink);
+		--c: var(--magma-tint);
 	}
 	svg[data-side='aqua'] {
-		--c: var(--aqua);
-		--rim: var(--aqua-ink);
+		--c: var(--aqua-tint);
 	}
-	.line {
+	path {
 		fill: var(--c);
-	}
-	.edge {
-		fill: var(--rim);
-		opacity: 0.85;
 	}
 </style>

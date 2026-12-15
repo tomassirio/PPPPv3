@@ -11,14 +11,16 @@ import (
 )
 
 func TestBordersEnter(t *testing.T) {
-	g := New(func(int64, any) {}, nil)
 	var mu sync.Mutex
 	var got []BordersHere
-	b := NewBorders(g, func(_ int64, v any) {
-		mu.Lock()
-		defer mu.Unlock()
-		got = append(got, v.(BordersHere))
+	g := New(func(_ int64, v any) {
+		if m, ok := v.(BordersHere); ok {
+			mu.Lock()
+			defer mu.Unlock()
+			got = append(got, m)
+		}
 	}, nil)
+	b := NewBorders(g, nil)
 	cuts := 0
 	b.Edges = func(_ context.Context, game gen3.Game, group, num int8) ([]gen3.Edge, error) {
 		cuts++
@@ -58,7 +60,7 @@ func TestBordersEnter(t *testing.T) {
 		t.Fatalf("held: %+v", m)
 	}
 	j, _ := json.Marshal(m)
-	if string(j) != `{"t":"ground","map":"MAP_ROUTE101","borders":{"look":"aqua","edges":[[1,2,3,"u"]]}}` {
+	if string(j) != `{"t":"ground","map":"MAP_ROUTE101","borders":{"look":"aqua","edges":[[1,2,3,"u",0]]}}` {
 		t.Fatalf("json: %s", j)
 	}
 	b.Enter(1, "MAP_ROUTE102") // no longer there: nothing

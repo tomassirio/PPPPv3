@@ -30,7 +30,10 @@ type Handlers struct {
 	CartOf   func(context.Context) (Cart, error)
 	Secret   string
 	MayWatch func(ctx context.Context, pib int64) (ok, spy bool, err error)
-	OnReset  func(context.Context, Cart)
+	// Ground, if set, gives a watch socket the watched Pib's ground parts (ground.Service.Watch: ghosts,
+	// notes, marks, borders, as their /play gets them), JSON text beside the frames; spy: a spy target.
+	Ground  func(pib int64, spy bool) (parts <-chan any, stop func())
+	OnReset func(context.Context, Cart)
 }
 
 // Worker is a worker's link (worker.Fleet.Link), authenticated by "Authorization: Bearer <Secret>".
@@ -184,10 +187,27 @@ func (h Handlers) Watch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer v.Close()
+	var parts <-chan any // nil without Ground: never ready
+	if h.Ground != nil {
+		var stop func()
+		parts, stop = h.Ground(pib, spy)
+		defer stop()
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case p := <-parts:
+			b, err := json.Marshal(p) // ponytail: once per spectator; marshal once per part if crowds watch one Pib
+			if err != nil {
+				continue
+			}
+			wctx, done := context.WithTimeout(ctx, 5*time.Second)
+			err = ws.Write(wctx, websocket.MessageText, b)
+			done()
+			if err != nil {
+				return
+			}
 		case m, ok := <-v.C:
 			if !ok {
 				ws.Close(websocket.StatusCode(v.code), map[int]string{StatusSpyOver: "a new spy target"}[v.code])

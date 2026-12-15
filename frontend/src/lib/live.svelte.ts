@@ -5,7 +5,7 @@ import { alerts, liveSocket, myHelp, type Advice, type ShownMark, type Alert, ty
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { swings } from './motion.ts';
-import { mergeGround } from './ground.ts';
+import { takePart } from './ground.ts';
 import { toneBook } from './tones.svelte.ts';
 import type { Cam } from './screen.ts';
 
@@ -144,11 +144,9 @@ class Live {
 				toneBook.load(); // and the tones of the Pibs who joined meanwhile
 				if (this.#late) this.#catchUp(m.me.pib);
 				this.#late = true;
-			} else if (m?.t === 'here') {
-				this.here = m;
-				if (m.map !== this.ground.map) this.ground = { map: m.map }; // left the map: its things go
-			} else if (m?.t === 'ground') this.ground = mergeGround(this.ground, this.here, m);
-			else if (m?.t === 'line' || m?.t === 'del') {
+			} else if (m && takePart(this, m)) {
+				// here and ground: what lies on your map (a new map drops the last one's)
+			} else if (m?.t === 'line' || m?.t === 'del') {
 				if (m.t === 'del') this.bubbles = this.bubbles.filter((b) => b.lineId !== m.id);
 				for (const fn of this.#listeners) fn(m);
 			} else if (m?.t === 'alert') {

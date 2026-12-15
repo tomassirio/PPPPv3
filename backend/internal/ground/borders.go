@@ -18,8 +18,7 @@ import (
 // borders, sent as a Pib is shown a map (OnEnter) and again when the looks change. /play draws it on
 // the frame's camera.
 type Borders struct {
-	g    *Service
-	send func(pib int64, v any)
+	g *Service
 	// Edges cuts a map's outline; New makes it read the game's newest cartridge (tests set a fake).
 	Edges func(ctx context.Context, g gen3.Game, group, num int8) ([]gen3.Edge, error)
 
@@ -41,9 +40,9 @@ type Outline struct {
 	Edges []gen3.Edge `json:"edges"`
 }
 
-// NewBorders sends through send (live.Hub.Send) and cuts outlines from c's cartridges.
-func NewBorders(g *Service, send func(pib int64, v any), c *carts.Service) *Borders {
-	b := &Borders{g: g, send: send, cut: map[string][]gen3.Edge{}}
+// NewBorders sends through g (to the Pib's tabs and spectators) and cuts outlines from c's cartridges.
+func NewBorders(g *Service, c *carts.Service) *Borders {
+	b := &Borders{g: g, cut: map[string][]gen3.Edge{}}
 	b.Edges = func(ctx context.Context, game gen3.Game, group, num int8) ([]gen3.Edge, error) {
 		cart, err := c.ForGame(ctx, carts.Game(game))
 		if err != nil {
@@ -104,14 +103,14 @@ func (b *Borders) Enter(pib int64, key string) {
 		}
 		msg.Borders = &Outline{Look: look, Edges: e}
 	}
-	b.send(pib, msg)
+	b.g.send(pib, msg)
 }
 
-// MarshalJSON writes each run as [x, y, n, "side"]: a long route has hundreds.
+// MarshalJSON writes each run as [x, y, n, "side", ext]: a long route has hundreds.
 func (o Outline) MarshalJSON() ([]byte, error) {
 	es := make([][]any, len(o.Edges))
 	for i, e := range o.Edges {
-		es[i] = []any{e.X, e.Y, e.N, string(e.Side)}
+		es[i] = []any{e.X, e.Y, e.N, string(e.Side), e.Ext}
 	}
 	return json.Marshal(struct {
 		Look  string  `json:"look"`

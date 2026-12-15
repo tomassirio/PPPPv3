@@ -127,7 +127,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	groundSvc := ground.New(hub.Send, cartsSvc)
 	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
 	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
-	bordersSvc := ground.NewBorders(groundSvc, hub.Send, cartsSvc)
+	bordersSvc := ground.NewBorders(groundSvc, cartsSvc)
 	groundSvc.OnEnter(bordersSvc.Enter)               // and, on a held zone's town or route, its walkable outline
 	turfSvc.OnLooks = func(looks map[string]string) { // zone looks: the tint in the games (and turf weather, if on), the borders on /play
 		consoles.SetLooks(looks)
@@ -397,7 +397,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return true, false, nil
 			}
 			return watchSvc.May(ctx, pibOf(ctx), pib)
-		}, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
+		}, Ground: groundSvc.Watch, OnReset: func(ctx context.Context, c fleet.Cart) { // the card's party was the game before the power cycle
 			// ponytail: the card may ask before feed's reader applied it (milliseconds); wait for the
 			// reader's offset here if a stale party ever shows.
 			if err := glog.reset(ctx, time.Now(), c.PibID, c.RunID); err != nil {

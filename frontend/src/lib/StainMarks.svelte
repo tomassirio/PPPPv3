@@ -25,13 +25,16 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { live } from '#lib/live.svelte.ts';
 	import { dexSprite, replayGif, type Face, type Side } from '#lib/api.ts';
-	import { camOn, onTile, tileAt } from '#lib/ground.ts';
+	import { type Scene, camOn, onTile, tileAt } from '#lib/ground.ts';
+
+	/** Whose ground: /play's own by default, a watched Pib's on a watch screen. */
+	let { scene = live }: { scene?: Scene } = $props();
 	import { SCREEN_H, SCREEN_W } from '#lib/ghosts.ts';
 
 	const marks = $derived.by(() => {
-		const cam = camOn(live.cam, live.here);
+		const cam = camOn(scene.cam, scene.here);
 		if (!cam) return [];
-		return (live.ground.stains ?? []).flatMap((s) => {
+		return (scene.ground.stains ?? []).flatMap((s) => {
 			const at = tileAt(s.x, s.y, cam);
 			return at ? [{ s, at }] : [];
 		});
@@ -40,9 +43,10 @@
 	// Stepping onto a stain's tile plays its newest replay; stepping off (or opening a menu) stops it.
 	let stoodOn = '';
 	$effect(() => {
-		const here = live.here;
+		if (scene !== live) return; // the replay is /play's own: a watch wall would play it on every screen
+		const here = scene.here;
 		const onStain =
-			here && here.you.free && live.ground.map === here.map ? onTile(live.ground.stains, here.you).at(-1) : undefined;
+			here && here.you.free && scene.ground.map === here.map ? onTile(scene.ground.stains, here.you).at(-1) : undefined;
 		if (!onStain) {
 			stoodOn = '';
 			showing = null;
@@ -78,13 +82,13 @@
 		</span>
 	{/each}
 </div>
-{#each floats as f (f.key)}
+{#each scene === live ? floats : [] as f (f.key)}
 	<span class="float" aria-hidden="true" style:left="{14 + f.at * 14}%" onanimationend={() => (floats = floats.filter((x) => x.key !== f.key))}>
 		{#if f.side}<img class="mon" src={dexSprite(starter[f.side])} alt="" onerror={() => (f.side = undefined)} />{/if}
 		<img class="face" src="/faces/{f.face}.png" alt="" />
 	</span>
 {/each}
-{#if showing}
+{#if showing && scene === live}
 	{#key showing.n}
 		<div class="replay" class:still={prefersReducedMotion.current} onanimationend={() => (showing = null)} role="img" aria-label="Replay of a blackout">
 			<img src={replayGif(showing.id, showing.n)} alt="" />

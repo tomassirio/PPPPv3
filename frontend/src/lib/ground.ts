@@ -5,6 +5,11 @@ import { ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from './ghosts.ts';
 import type { Ground, Here } from './api.ts';
 import type { Cam } from './screen.ts';
 
+/** What a screen's ground layers draw from: the frame's camera, where the Pib stands ("here") and
+ * what lies on their map. /play's is the live socket's own (live); a watch screen keeps one for the
+ * Pib it watches, from the parts its socket carries. */
+export type Scene = { cam: Cam | null; here: Here | null; ground: Ground };
+
 /** The camera to draw here's ground with: the frame's on screen, while it shows here's map and no
  * in-game menu/dialogue locks field controls. The layers follow it, not here.you, which comes 4
  * times a second and leads the picture mid-step. */
@@ -42,4 +47,20 @@ export function mergeGround(cur: Ground, here: Here | null, m: Ground): Ground {
 	if (m.map !== here?.map) return cur;
 	const { t: _, ...part } = m as Ground & { t?: string };
 	return m.map === cur.map ? { ...cur, ...part } : part;
+}
+
+/** Takes a live "here" or "ground" part into scene (/play's live socket, a watch socket): a new map
+ * drops what lay on the last one. False for any other message. */
+export function takePart(scene: Scene, m: { t?: string }): boolean {
+	if (m.t === 'here') {
+		const here = m as Here;
+		scene.here = here;
+		if (here.map !== scene.ground.map) scene.ground = { map: here.map };
+		return true;
+	}
+	if (m.t === 'ground') {
+		scene.ground = mergeGround(scene.ground, scene.here, m as Ground);
+		return true;
+	}
+	return false;
 }

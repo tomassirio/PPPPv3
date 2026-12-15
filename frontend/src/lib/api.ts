@@ -467,8 +467,9 @@ export type Step = { x: number; y: number; side: Side; dir: 'up' | 'down' | 'lef
 /** What lies on your map (/ws/live "ground"): each layer sends its own part under the same map; a
  * part missing from a message is unchanged. */
 /** A run of turf border, in map tiles: from (x, y), n long; side is where the walkable tile is
- * (u/d: a horizontal run on the line above row y; l/r: a vertical run left of column x). */
-export type Edge = [x: number, y: number, n: number, side: 'u' | 'd' | 'l' | 'r'];
+ * (u/d: a horizontal run on the line above row y; l/r: a vertical run left of column x); ext, the
+ * ends that turn an inner corner (bit 0 the start, bit 1 the end: the line reaches 1 px further). */
+export type Edge = [x: number, y: number, n: number, side: 'u' | 'd' | 'l' | 'r', ext: number];
 /** A held zone's town or route: its walkable ground's outline, in the holder's colour. */
 export type Borders = { look: Side; edges: Edge[] };
 export type Ground = { map: string; notes?: NoteView[]; stains?: StainView[]; steps?: Step[]; borders?: Borders | null };

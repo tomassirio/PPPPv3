@@ -10,7 +10,29 @@
 	import { me } from '#lib/mode.svelte.ts';
 	import { modes } from '#lib/modes.ts';
 	import RulesStory from '#lib/RulesStory.svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { tick } from 'svelte';
 	import { actions, decayed, earn, fair, hold, pct, round1, season, x, type Action } from '#lib/rules.ts';
+
+	// Three tabs, the open one in the URL (?tab=calculator) so links and Back work.
+	const tabs = [
+		{ id: 'how', name: 'How it works' },
+		{ id: 'calculator', name: 'Calculator' },
+		{ id: 'details', name: 'Details' }
+	] as const;
+	type Tab = (typeof tabs)[number]['id'];
+	const tab = $derived<Tab>(tabs.find((t) => t.id === page.url.searchParams.get('tab'))?.id ?? 'how');
+	const pick = (t: Tab) => goto(t === 'how' ? page.url.pathname : `?tab=${t}`, { reset: false });
+	async function tabKey(e: KeyboardEvent) {
+		const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+		if (!d) return;
+		e.preventDefault();
+		const next = tabs[(tabs.findIndex((t) => t.id === tab) + d + tabs.length) % tabs.length].id;
+		await pick(next);
+		await tick();
+		document.getElementById(`tab-${next}`)?.focus();
+	}
 
 	let r = $state<brain.Rules | null>(null);
 	let zones = $state<brain.Zone[]>([]);
@@ -111,8 +133,16 @@
 	</header>
 
 	{#if r && paid && count && odds && close}
-		<RulesStory {r} {zones} {game} />
+		<div class="seg tabs" role="tablist" aria-label="Turf rules" tabindex="-1" onkeydown={tabKey}>
+			{#each tabs as t (t.id)}
+				<button type="button" role="tab" id="tab-{t.id}" aria-selected={tab === t.id} aria-controls="panel" tabindex={tab === t.id ? 0 : -1} onclick={() => pick(t.id)}>{t.name}</button>
+			{/each}
+		</div>
 
+		<div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">
+		{#if tab === 'how'}
+		<RulesStory {r} {zones} {game} ontry={() => pick('calculator')} />
+		{:else if tab === 'calculator'}
 		<section class="win calc" id="calc" aria-labelledby="h-earn">
 			<h2 id="h-earn">Try it: what a move is worth</h2>
 			<div class="seg wrap" role="group" aria-label="Action">
@@ -183,11 +213,12 @@
 			{#if explain >= 0}<p class="why" id="why" role="note">{paid.parts[explain].why}</p>{/if}
 			<p class="reading" aria-live="polite">{paid.reading}</p>
 			<p class="goes">
-				These points go to {sideName(side)} in {zone?.name}, toward tonight's {r.tick} count. <a href="#hold">How a zone is held ↓</a>
+				These points go to {sideName(side)} in {zone?.name}, toward tonight's {r.tick} count. <a href="?tab=details">How a zone is held →</a>
 			</p>
 			<p class="note">At most {x(r.cap)} a day, {x(r.presenceCap)} of it from playing; invasions come on top.</p>
 		</section>
 
+		{:else}
 		<div class="toys">
 			<section class="win" id="hold" aria-labelledby="h-hold">
 				<h2 id="h-hold">More points holds the zone</h2>
@@ -307,6 +338,8 @@
 				{/if}
 			</section>
 		</div>
+		{/if}
+		</div>
 	{/if}
 </main>
 
@@ -334,8 +367,13 @@
 	.today {
 		color: var(--text-2);
 	}
+	.tabs {
+		margin-bottom: 1rem;
+	}
+	.tabs button {
+		font-size: 0.9rem;
+	}
 	.toys {
-		margin-top: 1rem;
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
 		gap: 1rem;

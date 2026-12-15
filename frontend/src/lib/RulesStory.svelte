@@ -1,6 +1,6 @@
 <script lang="ts">
-	// The turf war as a story before any number (rules-interactive spec, round 2): six steps, one
-	// picture and one sentence each. Game pictures are cut from a cartridge by the brain at runtime
+	// The turf war as a story before any number (rules-interactive spec, rounds 2-3): eight steps,
+	// a headline, one picture and one sentence each; Back/Next, ←/→ and a swipe. Game pictures are cut from a cartridge by the brain at runtime
 	// (region map, sprites, badge, Pokémon); the Poké Ball, sun and rain are our own pixel drawings.
 	import * as brain from '#lib/api.ts';
 	import type { Game, Rules, Zone } from '#lib/api.ts';
@@ -8,22 +8,40 @@
 	import { grid, W, H } from '#lib/hoenn.ts';
 	import { pct, x } from '#lib/rules.ts';
 
-	let { r, zones, game }: { r: Rules; zones: Zone[]; game: Game } = $props();
+	let { r, zones, game, ontry }: { r: Rules; zones: Zone[]; game: Game; ontry: () => void } = $props();
 
 	const holder = $derived(new Map(zones.map((z) => [z.id, z.holder])));
 	let step = $state(0);
 	let pic = $state(true); // the region map loaded
 	let mon = $state(true); // the Pokémon's sprite loaded (only once some Pib has seen it)
 	const steps = $derived([
-		'Hoenn is split into zones: every town, route and stretch of sea.',
-		'What you do in a zone earns your side points there: catches, trainers beaten, badges, invasions, even just playing.',
-		`Every night at ${r.tick} each zone goes to the side with more points in it.`,
-		"The side holding a zone brings its weather to everyone's game there: Magma's sun, Aqua's rain.",
-		`Points fade a little every night (×${x(r.decay)}), so keep playing where you want to hold.`,
-		r.seasons
-			? `When the ${r.seasonTicks}-night season ends, the side holding most of the map wins. Big towns count up to ×5.`
-			: "Sunday's count wins the week: the side holding most of the map."
+		{ head: 'Zones', line: 'Hoenn is split into zones: every town, route and stretch of sea.' },
+		{ head: 'Points', line: 'What you do in a zone earns your side points there: catches, trainers beaten, badges, even just playing.' },
+		{ head: 'The nightly count', line: `Every night at ${r.tick} each zone goes to the side with more points in it.` },
+		{ head: 'Weather', line: "The side holding a zone brings its weather to everyone's game there: Magma's sun, Aqua's rain." },
+		{ head: 'Fade', line: `Points fade a little every night (×${x(r.decay)}), so keep playing where you want to hold.` },
+		{
+			head: 'Invasions',
+			line: `See a Pib from the other side on your map? Walk up next to them and press A. Win the live battle: +${x(r.points.invasion)}, on top of the ${x(r.cap)}-a-day limit.`
+		},
+		{
+			head: 'Ghosts',
+			line: `If they're busy or away, you fight their ghost: their own team, played by the game. Beat it: +${x(r.points.ghost)}.`
+		},
+		{
+			head: 'The season',
+			line: r.seasons
+				? `When the ${r.seasonTicks}-night season ends, the side holding most of the map wins. Big towns count up to ×5.`
+				: "Sunday's count wins the week: the side holding most of the map."
+		}
 	]);
+	let from = -1; // where a swipe began
+	const go = (d: number) => (step = Math.max(0, Math.min(steps.length - 1, step + d)));
+	function onkey(e: KeyboardEvent) {
+		if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea, [role="tab"]')) return;
+		if (e.key === 'ArrowRight') go(1);
+		if (e.key === 'ArrowLeft') go(-1);
+	}
 	const last = $derived(step === steps.length - 1);
 
 	// Pixel art from rows of characters; each character a colour, '.' empty.
@@ -50,9 +68,21 @@
 	</svg>
 {/snippet}
 
-<section class="win story" aria-labelledby="h-story" aria-roledescription="walk-through">
-	<h2 id="h-story">How the turf war works, in six steps</h2>
-	<div class="stage" aria-live="polite">
+<svelte:window onkeydown={onkey} />
+
+<section class="win story" aria-label="How the turf war works" aria-roledescription="walk-through">
+	<div
+		class="stage"
+		role="group"
+		aria-label="Step {step + 1} of {steps.length}: swipe or use the arrow keys"
+		aria-live="polite"
+		onpointerdown={(e) => e.pointerType !== 'mouse' && (from = e.clientX)}
+		onpointerup={(e) => {
+			if (from >= 0 && Math.abs(e.clientX - from) > 50) go(e.clientX < from ? 1 : -1);
+			from = -1;
+		}}
+		onpointercancel={() => (from = -1)}
+	>
 		{#key step}
 			<div class="frame">
 				<div class="pic" aria-hidden="true">
@@ -106,6 +136,17 @@
 								<span><i style:height="{(v / 40) * 110}px" style:--n={n}></i><b>{Math.round(v * 10) / 10}</b></span>
 							{/each}
 						</div>
+					{:else if step === 5}
+						<div class="duel big">
+							<i class="walker" style:background-image="url({brain.spriteSheet(game, 'magma_m')})" style:background-position="{(2 / 8) * 100}% 0" style:transform="scaleX(-1)"></i>
+							<b class="vs">VS</b>
+							<i class="walker" style:background-image="url({brain.spriteSheet(game, 'aqua_m')})" style:background-position="{(2 / 8) * 100}% 0"></i>
+						</div>
+					{:else if step === 6}
+						<div class="ghost">
+							<i class="walker" style:background-image="url({brain.spriteSheet(game, 'aqua_f')})" style:background-position="0 0"></i>
+							<span class="balls">{#each [0, 1, 2] as i (i)}{@render art(ball, 12, 12, 2, '')}{/each}</span>
+						</div>
 					{:else}
 						<div class="close">
 							<div class="legends">
@@ -117,19 +158,21 @@
 						</div>
 					{/if}
 				</div>
-				<p class="line">{steps[step]}</p>
+				<p class="count-of label">{step + 1} / {steps.length}</p>
+				<h2 class="head">{steps[step].head}</h2>
+				<p class="line">{steps[step].line}</p>
 			</div>
 		{/key}
 	</div>
 	<div class="nav">
 		<button type="button" onclick={() => step--} disabled={!step}>Back</button>
 		<span class="dots" role="group" aria-label="Steps">
-			{#each steps as _, i (i)}
-				<button type="button" class="dot" aria-label="Step {i + 1}" aria-current={i === step ? 'step' : undefined} onclick={() => (step = i)}></button>
+			{#each steps as s, i (i)}
+				<button type="button" class="dot" aria-label="Step {i + 1}: {s.head}" aria-current={i === step ? 'step' : undefined} onclick={() => (step = i)}></button>
 			{/each}
 		</span>
 		{#if last}
-			<a class="button primary" href="#calc">Try it ↓</a>
+			<button type="button" class="primary" onclick={ontry}>Try the calculator →</button>
 		{:else}
 			<button type="button" class="primary" onclick={() => step++}>Next</button>
 		{/if}
@@ -142,12 +185,18 @@
 		flex-direction: column;
 		gap: 0.85rem;
 	}
-	.story h2 {
-		margin: 0;
-		font-size: 1.1rem;
-	}
 	.stage {
 		border-radius: 10px;
+		touch-action: pan-y;
+		user-select: none;
+	}
+	.count-of {
+		margin: 0;
+	}
+	.head {
+		margin: 0;
+		font-size: 1.7rem;
+		line-height: 1.15;
 	}
 	.frame {
 		display: grid;
@@ -163,17 +212,45 @@
 		}
 	}
 	.pic {
-		height: 190px;
+		--z: 1.6;
+		height: 320px;
 		width: 100%;
 		display: grid;
 		place-items: center;
+		border-radius: 12px;
+		background: var(--sunk);
+	}
+	/* The pictures are drawn small and zoomed whole: pixel art stays crisp. */
+	.pic > :not(.hoenn) {
+		zoom: var(--z);
 	}
 	.line {
 		margin: 0;
-		max-width: 46ch;
-		font-size: 1.02rem;
+		max-width: 44ch;
+		font-size: 1.3rem;
 		line-height: 1.45;
-		min-height: 3em;
+		min-height: 4.4em;
+	}
+	.duel.big {
+		gap: 1.25rem;
+	}
+	.vs {
+		font-family: var(--font-pixel);
+		font-size: 1.2rem;
+		color: var(--contested);
+	}
+	.ghost {
+		display: grid;
+		justify-items: center;
+		gap: 0.5rem;
+	}
+	.ghost .walker {
+		opacity: 0.55;
+		filter: grayscale(0.4) drop-shadow(0 0 6px #9fd8ff);
+	}
+	.balls {
+		display: flex;
+		gap: 4px;
 	}
 	.nav {
 		display: flex;
@@ -230,7 +307,7 @@
 	/* 1: Hoenn's zones over the cartridge's region map. */
 	.hoenn {
 		position: relative;
-		width: min(100%, 340px);
+		width: min(100%, 560px);
 		aspect-ratio: var(--w) / var(--h);
 		display: grid;
 		grid-template-columns: repeat(var(--w), 1fr);
@@ -394,11 +471,33 @@
 	}
 	@media (max-width: 767px) {
 		.pic {
-			height: 170px;
+			--z: 1;
+			height: 230px;
+		}
+		.trio {
+			gap: 0.75rem;
+		}
+		.dots {
+			gap: 0;
+		}
+		.nav {
+			flex-wrap: wrap;
+			gap: 0.5rem;
+		}
+		.dots {
+			order: -1;
+			width: 100%;
+			justify-content: center;
+		}
+		.nav button {
+			padding: 0 0.8rem;
+		}
+		.head {
+			font-size: 1.4rem;
 		}
 		.line {
-			font-size: 0.95rem;
-			min-height: 4.4em;
+			font-size: 1.08rem;
+			min-height: 6em;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

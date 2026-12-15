@@ -44,3 +44,17 @@ Date: 2026-12-15. The user: "The turf rules are just too much text. Make them mo
   (what / home ground / fairness / mode) and a tap (hover with a mouse) explanation, and says
   where the points go, linking to the holding panel. Mode names come from `modes.ts`.
 - Odometer: tabular digits, so "+1.5" no longer shows a gap round the 1.
+
+## Round 3 ("include invasions and ghosts; more emphasis on the explanation; calculator in a tab")
+
+- Tabs: How it works (default) | Calculator | Details (holding, fade, fairness, season map), real
+  tablist (arrow keys), the tab in the URL (`?tab=calculator`, `?tab=details`; none = How it works).
+- The walk-through is eight steps with a bold headline, "n / 8", a large picture (zoomed whole, so
+  pixel art stays crisp) and the sentence in big type; ←/→ and a swipe move it. Steps: Zones,
+  Points, The nightly count, Weather, Fade, Invasions, Ghosts, The season; the last button is
+  "Try the calculator →".
+- Invasions and ghosts as the game plays them (link.Invade, turf.ApplyInvasion): walk up next to
+  an opposing Pib you see on your map and press A; a live battle won pays +10, a ghost (their
+  team played by the game when they are busy or away) +5, both outside the daily cap. Pictures:
+  Magma vs Aqua grunt sprites, a faded Aqua grunt with three of our Poké Balls
+  (`/api/v1/sprites/{game}/…`).

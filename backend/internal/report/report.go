@@ -63,6 +63,9 @@ type War struct {
 	Flips      []Flip            `json:"flips"`
 	Closest    *Zone             `json:"closest"`
 	WeekLeader runs.Side         `json:"weekLeader"` // "" a draw
+	// Each side's map share (0–1, by zone weight) after the tick and after the one before: the gauge.
+	Share     map[runs.Side]float64 `json:"share"`
+	PrevShare map[runs.Side]float64 `json:"prevShare"`
 }
 
 // You is the Pib's own day; nil in the report when they earned nothing at the tick.

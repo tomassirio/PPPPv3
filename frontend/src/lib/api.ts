@@ -6,6 +6,31 @@ export type Mode = 'rookie' | 'experienced' | 'nuzlocke';
 /** Battle advice (a Rookie's, /ws/live): mult 0 to 4, -1 for a move without power. */
 export type Hit = { move: string; foe: string; type: string; mult: number; label: string; best?: boolean };
 export type Foe = { name: string; types: string[] };
+/** The foe card (backend guide.FoeCard): the Pokémon a Pib is fighting, wild or a trainer's. */
+export type FoeMove = { name: string; type: string; power: number; accuracy: number; pp: number; maxPp: number };
+export type FoeMon = {
+	dex: number;
+	name: string;
+	gender?: string;
+	level: number;
+	tier?: Tier;
+	types: string[];
+	shiny?: boolean;
+	item?: string;
+	hp: number;
+	maxHp: number;
+	status?: string;
+	/** HP, Attack, Defense, Speed, Sp. Atk, Sp. Def; ivs in the same order. */
+	stats: number[];
+	ivs: number[];
+	ivTotal: number;
+	stars: number;
+	nature: { name: string; up?: string; down?: string };
+	ability: string;
+	hiddenPower: { type: string; power: number };
+	moves: FoeMove[];
+};
+export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; foes?: FoeMon[] };
 export type Advice = { t: 'battle'; on: boolean; foes?: Foe[]; mons?: { name: string; moves: Hit[] }[]; double?: boolean; catch?: string };
 export type Pib = {
 	id: number;
@@ -48,6 +73,8 @@ export type Run = {
 	/** Entered the Hall of Fame, in this mode: it sets the rates from then on. */
 	clearedAt?: string;
 	clearedMode?: Mode;
+	/** The grade whose tier-up moment this run has shown (absent: none, F). */
+	tierSeen?: string;
 };
 /** A USOABDNTT Pokémon key: personality and original trainer. */
 export type MonKey = { personality: number; otid: number };
@@ -256,6 +283,8 @@ export type TrainerCard = ScoreRow & {
 	recent: Award[];
 	/** Every record as the Pib holds it, ranked among everyone. */
 	records: PibRecord[];
+	/** When the card's run reached each grade; one reached before dates were kept is missing. */
+	tiers?: Record<string, string>;
 };
 export type RecordId = 'playtime' | 'owned' | 'catches' | 'shinies' | 'toplevel' | 'tower' | 'trainers' | 'ribbons' | 'badges8' | 'champion' | 'turf' | 'streak';
 /** A record (4e): low ones are speed records (seconds on the play clock), lower is better. */
@@ -373,7 +402,7 @@ export class WaitError extends Error {
 }
 /** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain, an achievement
  * (ref "<pib>:<id>"). Also pushed live as {t: 'alert', ...}. */
-export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement' | 'help' | 'mentor' | 'champion'; text: string; ref: string; at: string; read: boolean };
+export type Alert = { id: number; kind: 'dm' | 'mention' | 'flip' | 'stain' | 'achievement' | 'help' | 'mentor' | 'champion' | 'tier'; text: string; ref: string; at: string; read: boolean };
 export type Alerts = { alerts: Alert[]; unread: number };
 /** The daily report (4c): the latest tick as you read it. A zone's share is Magma's (0–1). */
 export type ReportZone = { id: string; name: string; share: number };
@@ -411,6 +440,9 @@ export type Report = {
 		flips: { zone: string; name: string; from: Side | ''; to: Side | '' }[];
 		closest: ReportZone | null;
 		weekLeader: Side | '';
+		/** Each side's map share (0–1, by zone weight) after the tick and after the one before: the gauge. */
+		share?: Record<Side, number>;
+		prevShare?: Record<Side, number>;
 	};
 	/** null: you earned nothing at the tick. rankDelta: places up since your last claim; title: new since then. */
 	you: { points: number; tipped: string[]; rank: number; rankDelta: number; title: string } | null;
@@ -527,6 +559,8 @@ export const games = () => api<Game[]>('GET', '/api/v1/games');
 export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 404]);
 /** The Pib's game as last read, or null before the first read. */
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
+/** The tier-up moment up to grade was shown (only raises): the run after. */
+export const seenTier = (grade: string) => api<Run>('POST', '/api/v1/run/tier-seen', { grade });
 export const startRun = (side: Side | undefined, game: Game) => api<Run>('POST', '/api/v1/run', { side: side ?? '', game });
 /** The run that ended (a USOABDNTT game over), while there is no other; null otherwise. */
 export const endedRun = () => api<Run | null>('GET', '/api/v1/run/ended', undefined, [404]);

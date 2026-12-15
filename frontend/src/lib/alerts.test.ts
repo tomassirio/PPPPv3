@@ -100,6 +100,8 @@ test('alertHref', () => {
 	assert.equal(href('stain', '9'), null);
 	assert.equal(href('achievement', '7:champion'), '/trainer/7#achievements');
 	assert.equal(href('achievement', 'champion'), null);
+	assert.equal(href('tier', 'S+'), '/play?tier=S%2B');
+	assert.equal(href('tier', 'Z'), null);
 });
 
 test('giftCard: on its way, landed, PC full', () => {

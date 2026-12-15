@@ -11,6 +11,7 @@
 	import type { RecordId, ScoreSort, Side } from '#lib/api.ts';
 	import { sideName } from '#lib/names.ts';
 	import VetTag from '#lib/VetTag.svelte';
+	import TierGem from '#lib/TierGem.svelte';
 	import { gapAbove, recordChips, recordValue, sorts, whereLine } from '#lib/score.ts';
 
 	let side = $state<Side | ''>('');
@@ -39,16 +40,19 @@
 	<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 	<span class="who">
 		<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}<VetTag tag={r.veteran} /></span>
-		<small class="title-line">{#if r.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{r.title} · {r.grade}</small>
+		<small class="title-line">{#if r.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{r.title}<TierGem grade={r.grade} size={16} /></small>
 		<small class="where" class:away={!r.where.online}>{whereLine(r.where, now)}</small>
 	</span>
 {/snippet}
 
 {#snippet score(r: brain.ScoreRow, gap: string | null)}
-	<span class="score">
-		<b class="num">{r.score}</b>
-		<small class="num">+{r.week} this week</small>
-		{#if gap}<small class="num"><b>{gap}</b></small>{/if}
+	<span class="scored">
+		<TierGem grade={r.grade} size={20} />
+		<span class="score">
+			<b class="num">{r.score}</b>
+			<small class="num">+{r.week} this week</small>
+			{#if gap}<small class="num"><b>{gap}</b></small>{/if}
+		</span>
 	</span>
 {/snippet}
 
@@ -304,11 +308,22 @@
 		background: var(--accent);
 		color: var(--accent-ink);
 	}
+	.scored {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 10px;
+	}
+	.title-line :global(.gem) {
+		margin-left: 6px;
+		vertical-align: -3px;
+	}
 	.score {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
 		white-space: nowrap;
+		min-width: 6.5rem; /* fixed so every row's tier gem lines up */
 	}
 	.score > b {
 		font-size: 1.15rem;

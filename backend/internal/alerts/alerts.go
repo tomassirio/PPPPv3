@@ -28,10 +28,11 @@ const (
 	Achieve  Kind = "achievement" // ref: "<pib>:<achievement id>" (the card it is on)
 	Help     Kind = "help"        // ref: the Rookie's pib (their screen on /team/watch)
 	Champion Kind = "champion"    // the Pib beat the Champion (a Rookie became Experienced, USOABDNTT rules ended); ref: the run id
+	Tier     Kind = "tier"        // the Pib's grade went up ("You are now a Gym Leader · C"); ref: the grade
 	Mentor   Kind = "mentor"      // a mentor's gift landed; ref: "gift:<mentor's pib>" (the pupil's) or "reached:<pupil's pib>" (the mentor's)
 )
 
-// Toggles are the kinds a Pib may turn off in Settings (8e). Champion is once a run: always on.
+// Toggles are the kinds a Pib may turn off in Settings (8e). Champion is once a run, a tier once a grade: always on.
 var Toggles = []Kind{DM, Mention, Flip, Stain, Achieve, Help, Mentor}
 
 type Alert struct {

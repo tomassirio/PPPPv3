@@ -95,11 +95,28 @@ func (h Handlers) Again(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusCreated, run)
 }
 
+// SeenTier takes {"grade": "B"}: the tier-up moment up to that grade was shown. 200 the run.
+func (h Handlers) SeenTier(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Grade string `json:"grade"`
+	}
+	if err := web.Decode(r, &in); err != nil {
+		web.Error(w, http.StatusBadRequest, ErrBadGrade.Error())
+		return
+	}
+	run, err := h.S.SeenTier(r.Context(), h.PibOf(r.Context()), in.Grade)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, run)
+}
+
 func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNoRun):
 		web.Error(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, ErrBadChoice):
+	case errors.Is(err, ErrBadChoice), errors.Is(err, ErrBadGrade):
 		web.Error(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, ErrHasRun):
 		web.Error(w, http.StatusConflict, err.Error())

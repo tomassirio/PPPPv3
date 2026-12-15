@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -198,7 +199,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, w Who, sn
 	if err != nil {
 		return err
 	}
-	var was, title, grade string
+	var was, wasGrade, title, grade string
 	b := &bonus{pupil: r.PibID, mentors: w.Mentors}
 	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
 		// One Pib at a time: caps are read and paid under it. Namespace 5 (turf's Earn is 3).
@@ -215,9 +216,9 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, w Who, sn
 		}
 		var old Parts
 		var hof, full bool
-		err := tx.QueryRow(ctx, `SELECT story, pokedex, team, key_items, side_quests, rarities, title, hall_of_fame, full_dex
+		err := tx.QueryRow(ctx, `SELECT story, pokedex, team, key_items, side_quests, rarities, title, grade, hall_of_fame, full_dex
 			FROM scores WHERE run_id = $1`, r.ID).Scan(&old.Story, &old.Pokedex, &old.Team, &old.KeyItems, &old.Side,
-			&old.Rarities, &was, &hof, &full)
+			&old.Rarities, &was, &wasGrade, &hof, &full)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -236,6 +237,15 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, w Who, sn
 			r.ID, r.PibID, best.Story, best.Pokedex, best.Team, best.KeyItems, best.Side, best.Rarities, best.Total(),
 			title, grade, hof, full, now, string(game), int(snap.Badges), snap.DexOwned,
 			int(snap.PlayHours)*3600+int(snap.PlayMinutes)*60+int(snap.PlaySeconds), pj, int(snap.MapGroup), int(snap.MapNum), string(r.Side))
+		if err != nil {
+			return err
+		}
+		// Every tier this report reached, dated by the report (a run's first report reaches F up to its grade).
+		from, to := slices.Index(runs.Grades, wasGrade)+1, slices.Index(runs.Grades, grade)
+		if to >= from {
+			_, err = tx.Exec(ctx, `INSERT INTO tier_ups (run_id, pib_id, grade, at) SELECT $1, $2, g, $4 FROM unnest($3::text[]) g
+				ON CONFLICT DO NOTHING`, r.ID, r.PibID, runs.Grades[from:to+1], now)
+		}
 		return err
 	})
 	if err != nil {

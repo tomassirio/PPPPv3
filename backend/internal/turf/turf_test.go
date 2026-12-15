@@ -508,6 +508,16 @@ func TestLooks(t *testing.T) {
 			t.Errorf("%s weather %q, want %q", z.ID, z.Weather, w)
 		}
 	}
+	// The map's count: Magma's 40 decayed against tonight's 100 for Aqua flips it at the next tick,
+	// and Magma has held it one night.
+	for _, z := range m.Zones {
+		if z.ID != "route-101" {
+			continue
+		}
+		if c := z.Count; c == nil || c.Magma != 34 || c.Aqua != 100 || c.Holder == nil || *c.Holder != "aqua" || z.Nights != 1 {
+			t.Errorf("route-101 count %+v, nights %d; want 34/100 to Aqua, 1 night", c, z.Nights)
+		}
+	}
 }
 
 func TestFlip(t *testing.T) {

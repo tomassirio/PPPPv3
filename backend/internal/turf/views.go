@@ -30,6 +30,43 @@ type ZoneView struct {
 	Weather   string  `json:"weather,omitempty"` // "sun" or "rain": turf weather in the games (the last tick's look)
 	// WeekAgo is Magma's share 7 ticks back (the map's trend); null without a count then.
 	WeekAgo *float64 `json:"weekAgo,omitempty"`
+	// Count is the zone if the tick ran now (Map only): the turf map's ink and its "flips at the count".
+	Count *Count `json:"count,omitempty"`
+	// Nights is how many ticks in a row Holder has held it (Map only; 0 with no holder).
+	Nights int `json:"nights"`
+}
+
+// Count is a zone as the tick would leave it now: the last tick's points decayed, plus the rows no
+// tick has counted yet, its holder by the tick's rule (settle's, without writing anything).
+type Count struct {
+	Magma  float64 `json:"magma"`
+	Aqua   float64 `json:"aqua"`
+	Holder *string `json:"holder"`
+}
+
+// atCount is a zone at the next tick from last (the last tick's tally) and now (last plus the rows
+// no tick counted yet).
+func atCount(last, now tally) Count {
+	m := last.magma*decay + now.magma - last.magma
+	a := last.aqua*decay + now.aqua - last.aqua
+	h := holder(m, a, last.holder)
+	if m+a == 0 {
+		h = ""
+	}
+	return Count{Magma: round1(m), Aqua: round1(a), Holder: sideOrNil(h)}
+}
+
+// streak is how many of holders (a zone's, newest tick first) in a row are the newest one's; 0
+// when the newest is nobody's.
+func streak(holders []runs.Side) int {
+	n := 0
+	for _, h := range holders {
+		if h == "" || h != holders[0] {
+			break
+		}
+		n++
+	}
+	return n
 }
 
 type Weeks struct {
@@ -162,12 +199,27 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 	if err != nil {
 		return Map{}, fmt.Errorf("turf map: %w", err)
 	}
+	last, err := s.zonesNow(ctx, false)
+	if err != nil {
+		return Map{}, fmt.Errorf("turf map: %w", err)
+	}
 	out := Map{Held: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, NextTick: NextTick(LastTick(s.Now())).UTC()}
 	looks := s.looksNow()
 	ago := map[string]float64{}
 	var id string
 	var m, a float64
-	rows, err := s.db.Query(ctx, `SELECT zone, magma, aqua FROM zone_days
+	var h runs.Side
+	held := map[string][]runs.Side{} // each zone's holders, newest tick first
+	// ponytail: the last 60 ticks; a streak longer than that shows as 60.
+	rows, err := s.db.Query(ctx, `SELECT zone, coalesce(holder, '') FROM zone_days
+		WHERE tick IN (SELECT at FROM ticks ORDER BY at DESC LIMIT 60) ORDER BY tick DESC`)
+	if err != nil {
+		return Map{}, fmt.Errorf("turf map: %w", err)
+	}
+	if _, err := pgx.ForEachRow(rows, []any{&id, &h}, func() error { held[id] = append(held[id], h); return nil }); err != nil {
+		return Map{}, fmt.Errorf("turf map: %w", err)
+	}
+	rows, err = s.db.Query(ctx, `SELECT zone, magma, aqua FROM zone_days
 		WHERE tick = (SELECT at FROM ticks ORDER BY at DESC OFFSET 7 LIMIT 1)`)
 	if err != nil {
 		return Map{}, fmt.Errorf("turf map: %w", err)
@@ -179,6 +231,11 @@ func (s *Service) Map(ctx context.Context) (Map, error) {
 		t := z[zone.ID]
 		v := view(zone, t)
 		v.Weather = weather(zone.ID, looks[zone.ID])
+		c := atCount(*last[zone.ID], *t)
+		v.Count = &c
+		if t.holder != "" {
+			v.Nights = streak(held[zone.ID])
+		}
 		if sh, ok := ago[zone.ID]; ok {
 			v.WeekAgo = &sh
 		}

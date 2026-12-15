@@ -118,8 +118,10 @@ export type Zone = {
 	share: number;
 	holder: Side | null;
 	contested: boolean;
-	/** Its weight in the map share (4d): 1, 2, 3 or 5. */
+	/** Its weight in the map share (4d): 1, 2, 3 or 5; 10 for a jackpot zone. */
 	weight: number;
+	/** One of this season's ×10 zones (feat/turf-tint); missing before that lands. */
+	jackpot?: boolean;
 	/** Turf weather in the games: Magma's drought sun or Aqua's rain (held at the last tick, no story weather). */
 	weather?: 'sun' | 'rain';
 	/** Magma's share 7 counts back (the trend); missing before there were 7. */

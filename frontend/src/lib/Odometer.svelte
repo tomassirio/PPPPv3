@@ -42,6 +42,8 @@
 		position: relative;
 		display: inline-flex;
 		vertical-align: bottom;
+		/* every digit as wide as the others: proportional digits left a gap round a narrow 1 */
+		font-variant-numeric: tabular-nums;
 	}
 	.cols {
 		display: inline-flex;

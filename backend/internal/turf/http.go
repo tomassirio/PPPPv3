@@ -99,6 +99,31 @@ func (h Handlers) Today(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, map[string]float64{"used": used, "cap": Cap})
 }
 
+// Rules is the turf war's rules, the worked example for the requesting Pib's side and mode (Magma's
+// before they have a run).
+func (h Handlers) Rules(w http.ResponseWriter, r *http.Request) {
+	pib := h.PibOf(r.Context())
+	run, err := h.S.runs.Current(r.Context(), pib)
+	if errors.Is(err, runs.ErrNoRun) {
+		run, err = runs.Run{Side: runs.Magma}, nil
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	p, err := h.S.pibs.ByID(r.Context(), pib)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	rules, err := h.S.Rules(r.Context(), run.Side, p.Mode, run.ClearedMode)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, rules)
+}
+
 // ZoneToday is the requesting Pib's points in /…/zones/{id} since the tick, and their side's there.
 func (h Handlers) ZoneToday(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")

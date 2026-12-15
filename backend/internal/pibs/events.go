@@ -13,7 +13,7 @@ import (
 )
 
 // The pibs reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's access requests,
-// Pibs joining, handles, sprites and modes; ev:game's game clear and game over (the mode the game
+// Pibs joining, handles, sprites, modes and the first day tour; ev:game's game clear and game over (the mode the game
 // changes); ev:admin's mutes and v2's Trainer Scores. Battle advice and email alerts are UI preferences, not events: written directly.
 
 type access struct {
@@ -100,6 +100,8 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err = tx.Exec(ctx, "UPDATE pibs SET sprite = $2 WHERE id = $1", e.Pib, d.Sprite)
 	case "mode":
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1", e.Pib, d.Mode)
+	case "toured": // the first day tour, seen or skipped: the first time counts
+		_, err = tx.Exec(ctx, "UPDATE pibs SET toured_at = coalesce(toured_at, $2) WHERE id = $1", e.Pib, e.At)
 	case "cleared": // ev:game: a Rookie who beats the Champion becomes Experienced
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = 'experienced' WHERE id = $1 AND mode = 'rookie'", e.Pib)
 	case "game_over": // ev:game: a Never Taxi game over clears the mode, none chosen
@@ -120,7 +122,7 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 }
 
 // Reset puts what the reader writes back to genesis (a replay). Pibs are never deleted (everything
-// points at them): the columns it writes (handle, sprite, mode) go back to their genesis copy's, and a
+// points at them): the columns it writes (handle, sprite, mode, toured_at) go back to their genesis copy's, and a
 // Pib created since waits with a placeholder handle ("__<id>") and the defaults until its event
 // creates it again. Every handle goes through the placeholder first, so none collides midway.
 // The columns no event writes (name, picture, role, prefs) stay as they are.
@@ -130,8 +132,8 @@ func Reset(ctx context.Context, tx pgx.Tx) error {
 	}
 	for _, q := range []string{
 		"UPDATE pibs SET handle = '__' || id",
-		"UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT, muted_until = NULL, v2_trainer_score = NULL WHERE id NOT IN (SELECT id FROM genesis_pibs)",
-		`UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode, muted_until = g.muted_until, v2_trainer_score = g.v2_trainer_score
+		"UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT, muted_until = NULL, v2_trainer_score = NULL, toured_at = NULL WHERE id NOT IN (SELECT id FROM genesis_pibs)",
+		`UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode, muted_until = g.muted_until, v2_trainer_score = g.v2_trainer_score, toured_at = g.toured_at
 			FROM genesis_pibs g WHERE p.id = g.id`,
 	} {
 		if _, err := tx.Exec(ctx, q); err != nil {

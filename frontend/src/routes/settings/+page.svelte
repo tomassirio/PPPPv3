@@ -8,6 +8,7 @@
 	import GoDark from '#lib/GoDark.svelte';
 	import YourMentors from '#lib/YourMentors.svelte';
 	import { me } from '#lib/mode.svelte.ts';
+	import { startTour } from '#lib/tour.svelte.ts';
 	import { championLine } from '#lib/nuzlocke.ts';
 	import { modes, rank, rates } from '#lib/modes.ts';
 	import {
@@ -277,6 +278,7 @@
 					</button>
 				</div>
 			</details>
+			{#if run}<button type="button" class="tour-again" onclick={startTour}>Show the tour again</button>{/if}
 		</div>
 	</div>
 </main>
@@ -298,6 +300,9 @@
 		flex-direction: column;
 		gap: 1.5rem;
 		min-width: 0;
+	}
+	.tour-again {
+		align-self: flex-start;
 	}
 	.panel {
 		background: var(--panel);
@@ -534,6 +539,9 @@
 		}
 		.keyboard {
 			order: 6;
+		}
+		.tour-again {
+			order: 7;
 		}
 		.keys {
 			grid-template-columns: minmax(0, 1fr);

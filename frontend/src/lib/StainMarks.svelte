@@ -3,9 +3,23 @@
 	// The replay on screen: one at a time; n makes each showing a new URL, so the GIF starts over.
 	let showing = $state<{ id: string; n: number } | null>(null);
 	let shown = 0;
+	// leaving: fading out after you stepped off the stain (a cut looked abrupt), then gone.
+	let leaving = $state(false);
+	let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Plays a stain's replay once over the game (the stain box's Replay). */
 	export function playReplay(id: string) {
+		clearTimeout(leaveTimer);
+		leaving = false;
 		showing = { id, n: ++shown };
+	}
+	/** Fades the replay out (0.6 s), then takes it away. */
+	function fadeReplay() {
+		if (!showing || leaving) return;
+		leaving = true;
+		leaveTimer = setTimeout(() => {
+			showing = null;
+			leaving = false;
+		}, 600);
 	}
 	/** Whether a replay is on screen: the stain's caption waits for it (souls-marks spec). */
 	export const replaying = () => showing !== null;
@@ -48,13 +62,19 @@
 			here && here.you.free && live.ground.map === here.map ? onTile(live.ground.stains, here.you).at(-1) : undefined;
 		if (!onStain) {
 			stoodOn = '';
-			showing = null;
+			fadeReplay();
 			return;
 		}
 		const tile = `${here!.map}:${here!.you.x},${here!.you.y}`;
 		if (tile === stoodOn) return;
 		stoodOn = tile;
 		if (onStain.replay && !prefersReducedMotion.current) playReplay(onStain.id);
+	});
+
+	// Who blacked out where the replay plays: you, or their handle.
+	const fallen = $derived.by(() => {
+		const s = showing && live.ground.stains?.find((x) => x.id === showing!.id);
+		return s ? (s.mine ? 'You' : s.handle) : '';
 	});
 
 	const starter = { magma: 255, aqua: 258 } as const;
@@ -93,8 +113,19 @@
 {/each}
 {#if showing}
 	{#key showing.n}
-		<div class="replay" class:still={prefersReducedMotion.current} onanimationend={() => (showing = null)} role="img" aria-label="Replay of a blackout">
-			<img src={replayGif(showing.id, showing.n)} alt="" />
+		<div class="replay-wrap" class:leaving>
+			<div
+				class="replay"
+				class:still={prefersReducedMotion.current}
+				onanimationend={(e) => e.target === e.currentTarget && (showing = null)}
+				role="img"
+				aria-label={fallen ? `Replay of ${fallen} blacking out` : 'Replay of a blackout'}
+			>
+				<div class="shot">
+					{#if fallen}<p class="who"><b>{fallen}</b> blacked out here</p>{/if}
+					<img src={replayGif(showing.id, showing.n)} alt="" />
+				</div>
+			</div>
 		</div>
 	{/key}
 {/if}
@@ -275,22 +306,51 @@
 		}
 	}
 	/* The replay: centred, red-tinted, over a dark vignette; nothing covers it (the caption waits). */
-	.replay {
+	.replay-wrap {
 		position: absolute;
 		inset: 0;
 		z-index: 4; /* over the ground, under the box */
+		pointer-events: none;
+		transition: opacity 0.6s ease-out;
+	}
+	.replay-wrap.leaving {
+		opacity: 0;
+	}
+	.replay {
+		position: absolute;
+		inset: 0;
 		display: grid;
 		place-items: center;
 		pointer-events: none;
-		background: radial-gradient(closest-side, rgb(120 8 24 / 0.35), rgb(8 2 4 / 0.55) 75%, rgb(8 2 4 / 0.7));
+		background: radial-gradient(closest-side, rgb(120 8 24 / 0.2), rgb(8 2 4 / 0.32) 75%, rgb(8 2 4 / 0.45));
 		animation: haze 6s ease-in-out both;
 	}
-	.replay img {
+	.shot {
 		width: 72%;
+		display: grid;
+		gap: 0.4em;
+		justify-items: center;
+		animation: rise 6s ease-in-out both;
+	}
+	/* The caption's serif and warm off-white (souls-marks spec), over the replay. */
+	.who {
+		margin: 0;
+		font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+		font-size: clamp(0.8rem, 3.4cqw, 1.15rem);
+		letter-spacing: 0.02em;
+		color: rgb(240 228 210 / 0.92);
+		text-shadow: 0 1px 6px rgb(0 0 0 / 0.85);
+	}
+	.who b {
+		font-weight: 600;
+		color: rgb(232 120 110);
+	}
+	.replay img {
+		width: 100%;
 		image-rendering: pixelated;
 		box-shadow: 0 0 24px rgb(160 16 36 / 0.55);
 		filter: sepia(0.55) saturate(2.2) hue-rotate(-28deg);
-		animation: rise 6s ease-in-out both;
+		opacity: 0.68; /* the game shows through */
 	}
 	@keyframes haze {
 		0%,
@@ -306,26 +366,25 @@
 		0% {
 			opacity: 0;
 			transform: translateY(12%) scale(0.9);
-			filter: sepia(0.55) saturate(2.2) hue-rotate(-28deg) blur(6px);
+			filter: blur(6px);
 		}
 		15%,
 		85% {
-			opacity: 0.88;
+			opacity: 1;
 			transform: none;
-			filter: sepia(0.55) saturate(2.2) hue-rotate(-28deg); /* sharp between the hazes */
+			filter: none; /* sharp between the hazes */
 		}
 		100% {
 			opacity: 0;
 			transform: translateY(-8%) scale(1.05);
-			filter: sepia(0.55) saturate(2.2) hue-rotate(-28deg) blur(8px);
+			filter: blur(8px);
 		}
 	}
 	/* Reduced motion: no rise, no haze; it shows for the replay's length and goes. */
 	.replay.still {
 		animation: still 5.5s step-end both;
 	}
-	.replay.still img {
-		opacity: 0.88;
+	.replay.still .shot {
 		animation: still 5.5s step-end both;
 	}
 	@keyframes still {

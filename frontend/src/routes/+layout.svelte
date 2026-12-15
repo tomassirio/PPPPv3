@@ -21,7 +21,10 @@
 	import { belongs } from '#lib/modes.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
 	import Tour from '#lib/Tour.svelte';
-	import { startTour, tour } from '#lib/tour.svelte.ts';
+	import HostScene from '#lib/HostScene.svelte';
+	import { startWelcome, tour } from '#lib/tour.svelte.ts';
+	import { seasonLines, welcomeLines, type SeasonFacts } from '#lib/welcome.ts';
+	import { steps } from '#lib/tour.ts';
 	import Look from '#lib/Look.svelte';
 	import Konami from '#lib/Konami.svelte';
 	import WarBar from '#lib/WarBar.svelte';
@@ -124,10 +127,37 @@
 		reportChecked = true;
 		untrack(() => loadReport(true));
 	});
-	// The first day tour: once per Pib (any device), on /play with a run and a mode, after the report.
+	// The welcome: once per Pib (any device), on /play with a run and a mode, after the report. The
+	// hosts greet, ask about the tour, then tell the season. Answering (or skipping) counts as seen.
 	$effect(() => {
-		if (pib && !pib.toured && run && me.mode && !showReport && !tour.started && page.url.pathname === '/play') startTour();
+		if (pib && !pib.toured && run && me.mode && !showReport && !tour.started && page.url.pathname === '/play') startWelcome();
 	});
+	function welcomed(answer: 'tour' | 'skip' | 'done') {
+		if (!tour.again && pib && !pib.toured) {
+			pib.toured = true;
+			brain.toured().catch(() => {}); // seen on this device anyway: tour.started holds it for the tab
+		}
+		tour.skipped = answer === 'skip';
+		if (answer === 'tour') tour.phase = 'tour';
+		else if (answer === 'skip') briefing();
+		else tour.phase = null;
+	}
+	// The season briefing's facts, read when it starts; what fails to come is left out of it.
+	let facts = $state<SeasonFacts | null>(null);
+	async function briefing() {
+		tour.phase = 'season';
+		facts = null;
+		const [t, team, rules] = await Promise.allSettled([brain.turf(), brain.team(), brain.rules()]);
+		const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null);
+		if (ok(t)) turf = ok(t);
+		if (!run || tour.phase !== 'season') return;
+		facts = { side: run.side, mode: me.mode ?? '', now: Date.now(), turf: ok(t), team: ok(team), rules: ok(rules), whatNow: live.whatNow?.text ?? null, skipped: tour.skipped && !tour.again };
+	}
+	const modeShort = { rookie: 'Rookie', experienced: 'Experienced', nuzlocke: 'Never Taxi' };
+	// The welcome panel's chip: the season, the Pib's game and mode (one chip, so phones keep a short header).
+	const sceneChips = $derived(
+		run ? [[turf?.season ? `S${turf.season.n}` : '', gameName[run.game], me.mode ? modeShort[me.mode] : ''].filter(Boolean).join(' · ')] : []
+	);
 	// The war bar is the live map share (season flow): the map if the tick ran now, Magma's ink from the
 	// left, Aqua's from the right, nobody's between. The brain pushes it after points and ticks.
 	$effect(() => {
@@ -336,7 +366,13 @@
 		{#if pib}<RecordBroken pib={pib.id} />{/if}
 		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
-		{#if tour.open && run}<Tour side={run.side} game={run.game} rookie={me.mode === 'rookie'} />{/if}
+		{#if run && tour.phase === 'welcome'}
+			<HostScene lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)} chips={sceneChips} ask onend={welcomed} />
+		{:else if run && tour.phase === 'tour'}
+			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={briefing} />
+		{:else if run && tour.phase === 'season' && facts}
+			<HostScene lines={seasonLines(facts)} chips={sceneChips} season={facts.turf?.season ? `Season ${facts.turf.season.n}` : ''} onend={() => (tour.phase = null)} />
+		{/if}
 	</div>
 {/if}
 

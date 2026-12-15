@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decayed, earn, fair, hold, pct, season, x } from './rules.ts';
+import { decayed, earn, fair, hold, jackpotLine, pct, season, tint, x } from './rules.ts';
 import type { Rules } from './api.ts';
 
 // The brain's numbers (GET /api/v1/turf/rules), with a handicap in force.
@@ -98,4 +98,18 @@ test('season: map share by weight, the larger wins, equal is a draw', () => {
 	] as const;
 	assert.deepEqual(season([...z], 82), { magma: 0.061, aqua: 0.049, winner: 'magma' });
 	assert.equal(season([{ weight: 2, holder: 'magma' }, { weight: 2, holder: 'aqua' }], 82).winner, null);
+});
+
+test('jackpot zones: by name once the brain marks them, the rule until then', () => {
+	assert.equal(jackpotLine([{ name: 'Route 110', weight: 1 }]), 'Each season one or two zones are worth ×10: fight for them.');
+	assert.equal(
+		jackpotLine([{ name: 'Route 119', weight: 10, jackpot: true }, { name: 'Ever Grande City', weight: 10 }, { name: 'Route 110', weight: 1 }]),
+		'This season, Route 119 and Ever Grande City are worth ×10: fight for them.'
+	);
+	assert.equal(jackpotLine([{ name: 'Route 119', weight: 1, jackpot: true }]), 'This season, Route 119 is worth ×10: fight for it.');
+});
+
+test('tint blends a colour toward the side', () => {
+	assert.equal(tint('#000000', '#ffffff', 0.5), '#808080');
+	assert.equal(tint('#68b848', '#ff3a2a', 0), '#68b848');
 });

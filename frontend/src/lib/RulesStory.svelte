@@ -6,7 +6,8 @@
 	import type { Game, Rules, Zone } from '#lib/api.ts';
 	import Badge from '#lib/Badge.svelte';
 	import { grid, W, H } from '#lib/hoenn.ts';
-	import { pct, x } from '#lib/rules.ts';
+	import { centreOf } from '#lib/marks.ts';
+	import { jackpotLine, jackpots, pct, tint, x } from '#lib/rules.ts';
 
 	let { r, zones, game, ontry }: { r: Rules; zones: Zone[]; game: Game; ontry: () => void } = $props();
 
@@ -15,10 +16,13 @@
 	let pic = $state(true); // the region map loaded
 	let mon = $state(true); // the Pokémon's sprite loaded (only once some Pib has seen it)
 	const steps = $derived([
-		{ head: 'Zones', line: 'Hoenn is split into zones: every town, route and stretch of sea.' },
+		{ head: 'Zones', line: `Hoenn is split into zones: every town, route and stretch of sea. ${jackpotLine(zones)}` },
 		{ head: 'Points', line: 'What you do in a zone earns your side points there: catches, trainers beaten, badges, even just playing.' },
 		{ head: 'The nightly count', line: `Every night at ${r.tick} each zone goes to the side with more points in it.` },
-		{ head: 'Weather', line: "The side holding a zone brings its weather to everyone's game there: Magma's sun, Aqua's rain." },
+		{
+			head: 'Your colours',
+			line: "The side holding a zone paints it: buildings and ground turn red for Magma, blue for Aqua, in everyone's game. Contested or unheld zones look normal."
+		},
 		{ head: 'Fade', line: `Points fade a little every night (×${x(r.decay)}), so keep playing where you want to hold.` },
 		{
 			head: 'Invasions',
@@ -31,7 +35,7 @@
 		{
 			head: 'The season',
 			line: r.seasons
-				? `When the ${r.seasonTicks}-night season ends, the side holding most of the map wins. Big towns count up to ×5.`
+				? `When the ${r.seasonTicks}-night season ends, the side holding most of the map wins. Big towns count up to ×5, and ${jackpots(zones).length ? 'this season’s ×10 zones' : 'each season’s one or two ×10 zones'} the most.`
 				: "Sunday's count wins the week: the side holding most of the map."
 		}
 	]);
@@ -51,14 +55,42 @@
 		['....kkkk....', '..kkrrrrkk..', '.krrrrrrwrk.', '.krrrrrrrrk.', 'krrrrrrrrrrk', 'kkkkkwwkkkkk', 'kwwwkwwkwwwk', 'kwwwwkkwwwwk', '.kwwwwwwwwk.', '.kwwwwwwwwk.', '..kkwwwwkk..', '....kkkk....'],
 		{ k: '#1b1b1b', r: '#e8433a', w: '#f4f1e8' }
 	);
-	const sun = rects(
-		['......y......', '..y...y...y..', '...y.....y...', '.....ooo.....', '....ooooo....', 'yy.ooowooo.yy', '...oooooooo..', '....ooooo....', '.....ooo.....', '...y.....y...', '..y...y...y..', '......y......'],
-		{ y: '#ffd24a', o: '#ff9a2a', w: '#fff3b0' }
-	);
-	const rain = rects(
-		['....ggggg....', '..ggggggggg..', '.gggwwggggggg', 'ggggggggggggg', '.ggggggggggg.', '.............', '..b...b...b..', '.b...b...b...', '...b...b...b.', '..b...b...b..'],
-		{ g: '#8da3b4', w: '#c9d6df', b: '#4fb8ff' }
-	);
+	// A small town, our own pixel art, drawn three ways: as it is, and held by each side (only the
+	// buildings and the ground take the side's colour; the Pib on it stays as they are).
+	const town = [
+		'gggggGgggggggggggGgggggg',
+		'gggtttgggRRRRRRRRRRgggGg',
+		'ggtttttgRRRRRRRRRRRRgggg',
+		'gtttttttRrrrrrrrrrrRgggg',
+		'gtttttttwwwwwwwwwwwwgggg',
+		'ggtttttgwkkwwddwwkkwgGgg',
+		'gggTTgggwkkwwddwwkkwgggg',
+		'gggTTgggwwwwwddwwwwwgggg',
+		'gGggggggggggpppgggggggGg',
+		'ggggggggggggpppggggggggg',
+		'pppppppppppppppppppppppp',
+		'pppppppppppppppppppppppp',
+		'ggggGggggggggggggggGgggg',
+		'gggggggggggggGgggggggggg',
+		'ggGgggggtttgggggggggggGg',
+		'gggggggtttttgggggGgggggg',
+		'ggggggggtTtggggggggggggg',
+		'gggggggggTgggggggggggggg'
+	];
+	const ground: Record<string, string> = { g: '#68b848', G: '#4f9a38', t: '#2f7a30', T: '#7a5230', R: '#d05a3a', r: '#9a3a26', w: '#ece4c8', k: '#5a8ad0', d: '#7a5230', p: '#d8c088' };
+	const paint = (to: string | null) => Object.fromEntries(Object.entries(ground).map(([k, v]) => [k, to ? tint(v, to, 0.55) : v]));
+	const towns = [
+		{ name: 'Unheld', side: undefined, px: rects(town, paint(null)) },
+		{ name: 'Magma', side: 'magma', px: rects(town, paint('#ff2a1a')) },
+		{ name: 'Aqua', side: 'aqua', px: rects(town, paint('#1a7aff')) }
+	];
+	const pib = rects(['..hh..', '.hhhh.', '.hssh.', '..ss..', '.cccc.', 'scccs.', '.cccc.', '.b..b.', '.k..k.'], {
+		h: '#f0f0f0',
+		s: '#f0c090',
+		c: '#3a9a4a',
+		b: '#2a2a6a',
+		k: '#222222'
+	});
 
 </script>
 
@@ -94,6 +126,10 @@
 									<i class:z={!!id} data-side={(id && holder.get(id)) || undefined}></i>
 								{/each}
 							{/each}
+							{#each jackpots(zones) as z (z.id)}
+								{@const c = centreOf(z.id)}
+								{#if c}<b class="weight jackpot" style:left="{((c.x + 0.5) / W) * 100}%" style:top="{((c.y + 0.5) / H) * 100}%">×10</b>{/if}
+							{/each}
 						</div>
 					{:else if step === 1}
 						<div class="trio">
@@ -125,9 +161,16 @@
 							<span class="tile" data-side="magma"><img src="/ui/magma.png" alt="" width="64" height="64" /></span>
 						</div>
 					{:else if step === 3}
-						<div class="weather">
-							<figure data-side="magma">{@render art(sun, 13, 12, 6, 'Sun')}<figcaption class="ink" data-side="magma">Magma: sun</figcaption></figure>
-							<figure data-side="aqua">{@render art(rain, 13, 10, 6, 'Rain')}<figcaption class="ink" data-side="aqua">Aqua: rain</figcaption></figure>
+						<div class="colours">
+							{#each towns as t (t.name)}
+								<figure>
+									<svg viewBox="0 0 24 18" width="96" height="72" shape-rendering="crispEdges">
+										{#each t.px as p, i (i)}<rect x={p.x} y={p.y} width="1" height="1" fill={p.fill} />{/each}
+										{#each pib as p, i (i)}<rect x={p.x + 19} y={p.y + 3} width="1" height="1" fill={p.fill} />{/each}
+									</svg>
+									<figcaption class:ink={!!t.side} data-side={t.side}>{t.name}</figcaption>
+								</figure>
+							{/each}
 						</div>
 					{:else if step === 4}
 						<div class="fade">
@@ -420,8 +463,18 @@
 		image-rendering: pixelated;
 	}
 
-	/* 4: weather. */
-	.weather {
+	/* 4: a held zone's colours. */
+	.hoenn .jackpot {
+		position: absolute;
+		transform: translate(-50%, -50%);
+	}
+	.jackpot {
+		background: var(--gold);
+		border-color: #fff3c4;
+		color: var(--accent-ink);
+		font-weight: 700;
+	}
+	.colours {
 		display: flex;
 		gap: clamp(1.5rem, 8vw, 4rem);
 		align-items: end;
@@ -476,6 +529,13 @@
 		}
 		.trio {
 			gap: 0.75rem;
+		}
+		.colours {
+			gap: 0.6rem;
+		}
+		.colours svg {
+			width: 92px;
+			height: 69px;
 		}
 		.dots {
 			gap: 0;

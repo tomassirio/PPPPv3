@@ -13,7 +13,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
-	import { actions, decayed, earn, fair, hold, pct, round1, season, x, type Action } from '#lib/rules.ts';
+	import { actions, decayed, earn, fair, hold, jackpotLine, pct, round1, season, x, type Action } from '#lib/rules.ts';
 
 	// Three tabs, the open one in the URL (?tab=calculator) so links and Back work.
 	const tabs = [
@@ -249,7 +249,7 @@
 					<span class="chip" data-side={count.holder ?? undefined}>{count.holder ? `${sideName(count.holder)} holds` : 'Nobody holds'}</span>
 					{#if count.contested}<span class="chip contested">Contested</span>{/if}
 				</p>
-				<p class="note">A tie keeps the holder. {pct(r.contested[0])}–{pct(r.contested[1])} is contested: still held, but no weather.</p>
+				<p class="note">A tie keeps the holder. {pct(r.contested[0])}–{pct(r.contested[1])} is contested: still held, but stays unpainted.</p>
 			</section>
 
 			<section class="win" aria-labelledby="h-decay" data-side={side}>
@@ -312,13 +312,14 @@
 							{/each}
 						{/each}
 						{#each pills as p (p.z.id)}
-							<span class="weight" data-side={held[p.z.id] ?? undefined} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">×{p.z.weight}</span>
+							<span class="weight" class:jackpot={p.z.jackpot || p.z.weight >= 10} data-side={held[p.z.id] ?? undefined} style:left="{((p.c.x + 0.5) / W) * 100}%" style:top="{((p.c.y + 0.5) / H) * 100}%">×{p.z.jackpot ? Math.max(p.z.weight, 10) : p.z.weight}</span>
 						{/each}
 					</div>
 					<div class="side-panel">
 					<p class="picked-line label" aria-live="polite">
 						{#if picked}{byId.get(picked)?.name} · ×{byId.get(picked)?.weight} · {sideName(held[picked] ?? null)}{:else}Tap a zone to flip it{/if}
 					</p>
+					<p class="jackpot-line"><b class="weight jackpot">×10</b> {jackpotLine(zones)}</p>
 					<div class="bar share" style:--m={close.magma * 100} style:--a={close.aqua * 100}></div>
 					<p class="verdict spread" aria-live="polite">
 						<span class="ink" data-side="magma">Magma {pct(close.magma)}</span>
@@ -757,6 +758,18 @@
 		position: absolute;
 		transform: translate(-50%, -50%);
 		pointer-events: none;
+	}
+	.map .weight.jackpot,
+	.jackpot-line .jackpot {
+		background: var(--gold);
+		border-color: #fff3c4;
+		color: var(--accent-ink);
+		font-weight: 700;
+	}
+	.jackpot-line {
+		margin: 0;
+		font-size: 0.9rem;
+		color: var(--text-2);
 	}
 	.picked-line {
 		margin: 0;

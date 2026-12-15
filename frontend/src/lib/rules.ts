@@ -128,3 +128,20 @@ export function season(zones: { weight: number; holder: Side | null }[], mapWeig
 	const aqua = f('aqua');
 	return { magma, aqua, winner: (magma > aqua ? 'magma' : aqua > magma ? 'aqua' : null) as Side | null };
 }
+
+/** This season's ×10 zones: marked jackpot by the brain (or weighing 10). */
+export const jackpots = <Z extends { jackpot?: boolean; weight: number }>(zones: Z[]) => zones.filter((z) => z.jackpot || z.weight >= 10);
+
+/** The sentence about them: by name once the brain marks them, else the rule. */
+export function jackpotLine(zones: { name: string; jackpot?: boolean; weight: number }[]): string {
+	const j = jackpots(zones).map((z) => z.name);
+	if (!j.length) return 'Each season one or two zones are worth ×10: fight for them.';
+	const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(j);
+	return `This season, ${names} ${j.length === 1 ? 'is' : 'are'} worth ×10: fight for ${j.length === 1 ? 'it' : 'them'}.`;
+}
+
+/** A colour blended toward a side's red or blue: how a held zone's buildings and ground look. */
+export function tint(hex: string, toward: string, amount = 0.45): string {
+	const c = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+	return `#${[0, 1, 2].map((i) => Math.round(c(hex, i) + (c(toward, i) - c(hex, i)) * amount).toString(16).padStart(2, '0')).join('')}`;
+}

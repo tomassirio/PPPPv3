@@ -39,7 +39,7 @@ Date: 2026-12-15. The user: "The turf rules are just too much text. Make them mo
   (`/api/v1/sprites/{game}/…`), the Stone Badge (`/api/v1/badge/1.png`), Zigzagoon
   (`/api/v1/dex/sprite/263.png`, hidden until some Pib has seen one), Groudon vs Kyogre
   (`/api/v1/report/sprite/383|382.png`): all cut from a cartridge at runtime; the side emblem
-  from `static/ui`; Poké Ball, sun and rain are pixel SVGs drawn in the component. No new endpoint.
+  from `static/ui`; Poké Ball (and, from round 4, the town scene) are pixel SVGs drawn in the component. No new endpoint.
 - The calculator reads its sum out as sentences (`earn(...).reading`), each chip has a caption
   (what / home ground / fairness / mode) and a tap (hover with a mouse) explanation, and says
   where the points go, linking to the holding panel. Mode names come from `modes.ts`.
@@ -51,10 +51,22 @@ Date: 2026-12-15. The user: "The turf rules are just too much text. Make them mo
   tablist (arrow keys), the tab in the URL (`?tab=calculator`, `?tab=details`; none = How it works).
 - The walk-through is eight steps with a bold headline, "n / 8", a large picture (zoomed whole, so
   pixel art stays crisp) and the sentence in big type; ←/→ and a swipe move it. Steps: Zones,
-  Points, The nightly count, Weather, Fade, Invasions, Ghosts, The season; the last button is
+  Points, The nightly count, Your colours (Weather until round 4), Fade, Invasions, Ghosts, The season; the last button is
   "Try the calculator →".
 - Invasions and ghosts as the game plays them (link.Invade, turf.ApplyInvasion): walk up next to
   an opposing Pib you see on your map and press A; a live battle won pays +10, a ghost (their
   team played by the game when they are busy or away) +5, both outside the daily cap. Pictures:
   Magma vs Aqua grunt sprites, a faded Aqua grunt with three of our Poké Balls
   (`/api/v1/sprites/{game}/…`).
+
+## Round 4 (turf weather off, held zones tinted instead; ×10 jackpot zones)
+
+- Step 4 is "Your colours": the side holding a zone paints its buildings and ground red or blue in
+  everyone's game; contested or unheld zones look normal. Picture: our own pixel town drawn three
+  ways (unheld, Magma, Aqua; `tint` in rules.ts blends the ground palette), the Pib on it untouched.
+- ×10 zones (built in feat/turf-tint): `Zone.jackpot?` (or weight 10) from `GET /api/v1/turf`.
+  Zones and The season steps and the Details map say "This season, X and Y are worth ×10: fight
+  for them" once the brain marks them, the rule ("one or two zones each season") until then; gold
+  ×10 marks on the walk-through map and the Details map.
+- No weather wording left on the page (Details: contested "still held, but stays unpainted"). The
+  rules API sends no weather text.

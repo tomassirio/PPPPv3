@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A stain in the box (social spec, "The box"): who blacked out here and when, the six faces with
 	// their counts (yours lit; again takes it back; never on your own), Replay when it has one, Remove
-	// for its owner or an admin. A USOABDNTT wipe (Nuzlocke spec, "Bloodstains") says so: deep red, a
+	// for an admin only (your own blackouts stay). A USOABDNTT wipe (Nuzlocke spec, "Bloodstains") says so: deep red, a
 	// skull, the fallen with their sprites.
 	import { dexSprite, react, unreact, removeStain, type Face, type StainView } from '#lib/api.ts';
 	import { ago } from '#lib/ground.ts';
@@ -69,7 +69,7 @@
 		</div>
 		<div class="ops">
 			{#if stain.replay}<button class="replay-btn" onclick={() => playReplay(stain.id)}>▶ Replay</button>{/if}
-			{#if stain.mine || admin}<button class="danger" onclick={run(() => removeStain(stain.id))}>Remove</button>{/if}
+			{#if admin}<button class="danger" onclick={run(() => removeStain(stain.id))}>Remove</button>{/if}
 		</div>
 		{#if error}<span class="error" role="alert">{error}</span>{/if}
 	</div>

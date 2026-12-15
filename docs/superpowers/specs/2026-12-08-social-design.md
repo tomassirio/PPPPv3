@@ -344,7 +344,7 @@ stain; three at most):
 - **Note:** the text on its one or two lines; "— JO · 2 h ago · 12 found it good"; **Good** (not
   your own, once; then "You found it good"), **Remove** (author or admin).
 - **Stain:** "JO blacked out here · 2 h ago"; the six faces with counts (yours lit), **Replay**
-  (when it has a GIF), **Remove** (owner or admin). Stepping on a stain plays the replay once by
+  (when it has a GIF), **Remove** (admins only: a Pib cannot remove their own). Stepping on a stain plays the replay once by
   itself: centred, red-tinted in CSS, rising out of and dissolving into a red haze (v2).
 - **Input:** the game keeps its keys while the box shows. `R` (keyboard S, gamepad RB; R does
   nothing in Hoenn's overworld) moves focus into the box: arrows pick, A presses, B or R gives the

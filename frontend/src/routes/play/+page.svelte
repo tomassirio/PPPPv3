@@ -19,7 +19,7 @@
 	import { icons } from '#lib/icons.ts';
 	import { chatAt } from '#lib/chat.ts';
 	import { whereLine } from '#lib/score.ts';
-	import { holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
+	import { heldBy, holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
 	import TierGem from '#lib/TierGem.svelte';
 	import TierUp from '#lib/TierUp.svelte';
 	import { ladder, rankOf, tierUp, type TierUp as Climb } from '#lib/tiers.ts';
@@ -174,9 +174,14 @@
 		share = null;
 		if (id) loadShare(id);
 	});
+	// The zone's name from the play socket's look message, which follows the map within a second; the
+	// scoreboard's where (polled) only when the Pib stands on no zone.
+	let zoneName = $state('');
 	const locationLabel = $derived(
-		myRow?.where.zone || (live.here?.map ? live.here.map.replace(/_/g, ' ') : 'Hoenn')
+		(standing && !standing.off && zoneName) || myRow?.where.zone || (live.here?.map ? live.here.map.replace(/_/g, ' ') : 'Hoenn')
 	);
+	// After the name, as the zone sign in the game: who holds where the Pib stands.
+	const heldHere = $derived(hereZone && !standing?.off ? heldBy(hereZone) : null);
 
 	const loadToday = () => fetchToday().then((t) => (today = t), () => {});
 	const loadNames = () => brain.dex().then((d) => (species = d.species), () => {});
@@ -440,7 +445,10 @@
 				if (m.toast) toast(m.toast);
 				// The zone message ({"zone","name","look"}): where the Pib stands. The look itself is drawn
 				// by the game (the turf tint in its palettes), no overlay here.
-				if (typeof m.zone === 'string' && tintOf(m) !== undefined) standing = stoodIn(standing, m.zone);
+				if (typeof m.zone === 'string' && tintOf(m) !== undefined) {
+					standing = stoodIn(standing, m.zone);
+					if (m.zone && typeof m.name === 'string') zoneName = m.name;
+				}
 				return;
 			}
 			const msg = new Uint8Array(e.data);
@@ -688,7 +696,8 @@
 					<path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" />
 				</svg>
 			</span>
-			<span class="loc-name">{locationLabel}</span>
+			<span class="loc-name" data-side={heldHere?.side ?? undefined}>{locationLabel}</span>
+			{#if heldHere}<span class="loc-held" data-side={heldHere.side ?? undefined}>{heldHere.text}</span>{/if}
 			{#if live.here && live.here.pibs.length > 0}<span class="muted">· {live.here.pibs.length} nearby</span>{/if}
 			{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
 			<span class="grow"></span>
@@ -817,11 +826,8 @@
 			<!-- Phones: one row for where you are, who is near and today's turf (the cards are gone). -->
 			<div class="info-row">
 				<span class="loc-pin">{@render icon(icons.pin, 16)}</span>
-				<b class="info-place">{locationLabel}</b>
-				{#if hereZone}
-					{@const chip = holderChip(hereZone)}
-					<span class="holder-mark" data-side={chip.side} class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>
-				{/if}
+				<b class="info-place" data-side={heldHere?.side ?? undefined}>{locationLabel}</b>
+				{#if heldHere}<span class="loc-held" data-side={heldHere.side ?? undefined}>{heldHere.text}</span>{/if}
 				{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
 				<span class="grow"></span>
 				{#if live.here && live.here.pibs.length > 0}
@@ -1116,6 +1122,19 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	/* The holder's colour on the name and its mark, as the zone sign in the game. */
+	.loc-name[data-side],
+	.info-place[data-side],
+	.loc-held[data-side] {
+		color: var(--accent-tint);
+	}
+	.loc-held {
+		flex-shrink: 0;
+		font-size: 0.78rem;
+		font-weight: 600;
+		white-space: nowrap;
+		color: var(--muted);
 	}
 
 	/* Recessed monitor card with integrated bottom control bar (like V2) */

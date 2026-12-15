@@ -1,8 +1,9 @@
 // node --test (npm test): the turf pages' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, countdown, sparkline, lead, claimed, said, sourceReason, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, trend, zoneRows, mapShare, weightPill, seasonBanner, verdict } from './turf.ts';
 import type { Zone } from './api.ts';
+import { clock, countdown, sparkline, lead, claimed, said, sourceReason, weatherMark, holderChip, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
+import type { Rules, Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
 	id, name: id, sea: false, magma, aqua,
@@ -149,19 +150,97 @@ test('map share, weight pills and the season banner', () => {
 	assert.equal(seasonBanner(s, Date.parse('2026-12-26T03:00:00Z')), 'Season 3 · Starts Dec 28 (2d 0h)');
 });
 
-test('nearest, trend and the All zones table', () => {
+test('nearest', () => {
 	const zs = [zone('ever-grande', 1, 0), zone('route-101', 1, 1), { ...zone('route-103', 5, 5), contested: true, sea: true }];
 	assert.deepEqual(nearest(zs, 'oldale', 2).map((z) => z.id), ['route-101', 'route-103']);
 	assert.deepEqual(nearest(zs, null, 2), []);
-	assert.equal(trend({ ...zone('x', 6, 4), weekAgo: 0.5 }, 'magma'), 'rising');
-	assert.equal(trend({ ...zone('x', 6, 4), weekAgo: 0.5 }, 'aqua'), 'falling');
-	assert.equal(trend({ ...zone('x', 6, 4), weekAgo: 0.59 }, 'aqua'), 'steady');
-	assert.equal(trend(zone('x', 6, 4), 'aqua'), 'steady');
-	assert.deepEqual(zoneRows(zs, 'all', null).map((z) => z.id), ['route-103', 'ever-grande', 'route-101']);
-	assert.deepEqual(zoneRows(zs, 'sea', null).map((z) => z.id), ['route-103']);
-	assert.deepEqual(zoneRows(zs, 'land', null).map((z) => z.id), ['ever-grande', 'route-101']);
-	assert.equal(zoneRows(zs, 'near', 'oldale').length, 3);
-	assert.deepEqual(zoneRows([...zs, { ...zone('sootopolis', 0, 0), weight: 5 }], 'all', null)[0].id, 'sootopolis'); // heaviest first
+});
+
+const at = (id: string, holder: Zone['holder'], magma: number, aqua: number, next: Zone['holder'] = holderAt(magma, aqua, holder)): Zone => ({
+	...zone(id, magma, aqua), holder, count: { magma, aqua, holder: next }
+});
+
+test('holderAt: the count rule', () => {
+	assert.equal(holderAt(0, 0, 'magma'), null);
+	assert.equal(holderAt(3, 2, null), 'magma');
+	assert.equal(holderAt(2, 2, 'aqua'), 'aqua');
+});
+
+test('ink: flips and contested come from the count, not the live split', () => {
+	const held = at('route-101', 'magma', 9, 11);
+	assert.deepEqual([ink(held).next, ink(held).flips, ink(held).contested, ink(held).gap], ['aqua', true, true, 2]);
+	const day1 = at('route-101', null, 3, 0);
+	assert.deepEqual([ink(day1).next, ink(day1).flips, ink(day1).share], ['magma', false, 1]); // day 1: nothing to flip
+	assert.equal(ink(at('route-101', null, 0, 0)).share, null);
+	// Without a count (a zone page's view): the live points.
+	assert.equal(ink({ ...zone('x', 1, 4), holder: 'magma' }).flips, true);
+});
+
+test('closest: nearest an even split, unscored left out', () => {
+	const zs = [at('a', null, 9, 1), at('b', null, 5, 5), { ...at('c', null, 6, 4), weight: 3 }, at('d', null, 4, 6), at('e', null, 0, 0)];
+	assert.deepEqual(closest(zs, 3).map((z) => z.id), ['b', 'c', 'd']);
+});
+
+test('shareAtCount', () => {
+	assert.deepEqual(shareAtCount([{ ...at('a', null, 1, 0), weight: 41 }, at('b', 'magma', 1, 3)], 82), { magma: 50, aqua: 1 });
+});
+
+test('status in plain words', () => {
+	assert.match(status(at('x', null, 0, 0), 'magma'), /Nobody has scored/);
+	assert.equal(status(at('x', null, 6, 2), 'magma'), 'Nobody holds it yet. Your side takes it at the count, ahead by 4.');
+	assert.equal(status(at('x', 'magma', 9, 11), 'magma'), 'Aqua takes it from your side at the count, ahead by 2. Too close to call.');
+	assert.equal(status(at('x', 'aqua', 2, 12), null), 'Aqua keeps it at the count, ahead by 10.');
+});
+
+const rules = {
+	points: { catch: 1, trainer: 2, badge: 10, blackout: 1, invasion: 10, ghost: 5 },
+	home: { magma: 1.15, aqua: 1.3 },
+	handicap: { magma: 1, aqua: 1.2 },
+	contested: [0.45, 0.55],
+	example: { rate: 1 }
+} as unknown as Rules;
+
+test('oneMore: what one action does, by the rules', () => {
+	// Magma on land, 1 behind: a catch (1.15) takes it, a trainer (2.3) too, a ghost (5.8 after rounding 5.75).
+	const z = at('route-101', null, 4, 5);
+	const acts = oneMore(z, rules, 'magma', 60);
+	assert.deepEqual(acts.map((a) => [a.key, a.add, a.verdict]), [['catch', 1.2, 'takes'], ['trainer', 2.3, 'takes'], ['ghost', 5.8, 'takes']]);
+	// Holding it and about to lose it: one action saves it.
+	assert.equal(oneMore(at('route-101', 'magma', 4, 5), rules, 'magma', 60)[1].verdict, 'saves');
+	// Far behind: short, by how much.
+	assert.equal(oneMore(at('route-101', 'aqua', 0, 20), rules, 'magma', 60)[0].note, '18.8 short');
+	// Aqua at sea with the handicap: 1 × 1.3 × 1.2; already ahead.
+	const sea = { ...at('route-124', 'aqua', 1, 9), sea: true };
+	assert.deepEqual(oneMore(sea, rules, 'aqua', 60).map((a) => [a.add, a.verdict]), [[1.6, 'keeps'], [3.1, 'keeps'], [7.8, 'keeps']]);
+	// The day's cap: catches and trainers stop, a ghost does not.
+	assert.deepEqual(oneMore(z, rules, 'magma', 0).map((a) => a.verdict), ['capped', 'capped', 'takes']);
+	assert.equal(oneMore(z, rules, 'magma', 1)[1].add, 1.2); // 1 base left of a trainer's 2
+	// A ×10 jackpot zone taken swings 10 of the map's weight.
+	const r = { ...rules, mapWeight: 91 } as Rules;
+	assert.deepEqual(oneMore({ ...z, weight: 10, jackpot: true }, r, 'magma', 60).map((a) => a.swing), [11, 11, 11]);
+	assert.equal(oneMore(at('route-101', 'aqua', 0, 20), r, 'magma', 60)[0].swing, 0);
+});
+
+test('painted and the weight mark', () => {
+	assert.equal(painted({ holder: 'magma', contested: false }), 'magma');
+	assert.equal(painted({ holder: 'magma', contested: true }), null);
+	assert.equal(painted({ holder: null, contested: false }), null);
+	assert.equal(weightMark({ weight: 10, jackpot: true }), '×10');
+	assert.equal(weightMark({ weight: 1 }), '');
+});
+
+test('nightOf', () => {
+	const s = { from: '2026-12-13T00:00:00Z' };
+	assert.equal(nightOf(s, '2026-12-14T00:00:00Z', 7), 'Night 1 of 7');
+	assert.equal(nightOf(s, '2026-12-17T00:00:00Z', 7), 'Night 4 of 7');
+	assert.equal(nightOf(s, '2026-12-13T00:00:00Z', 7), '');
+	assert.equal(nightOf(null, '2026-12-17T00:00:00Z', 7), '');
+});
+
+test('shapes: every zone has cells and a closed outline', () => {
+	assert.equal(Object.keys(shapes).length, 50);
+	assert.equal(shapes['littleroot'].outline.match(/M/g)?.length, 4); // one cell: four edges
+	assert.deepEqual([shapes['route-101'].x0, shapes['route-101'].x1], [4, 5]);
 });
 
 test('verdict', () => {

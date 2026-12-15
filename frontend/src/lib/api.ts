@@ -120,12 +120,17 @@ export type Zone = {
 	contested: boolean;
 	/** Its weight in the map share (4d): 1, 2, 3 or 5; 10 for a jackpot zone. */
 	weight: number;
-	/** One of this season's ×10 zones (feat/turf-tint); missing before that lands. */
-	jackpot?: boolean;
 	/** Turf weather in the games: Magma's drought sun or Aqua's rain (held at the last tick, no story weather). */
 	weather?: 'sun' | 'rain';
 	/** Magma's share 7 counts back (the trend); missing before there were 7. */
 	weekAgo?: number;
+	/** The zone if the count ran now (the turf map's ink); only GET /api/v1/turf has it. */
+	count?: { magma: number; aqua: number; holder: Side | null };
+	/** Counts in a row its holder has held it (0 with none); only GET /api/v1/turf has it. */
+	nights?: number;
+	/** This season's ×10 zone (feat/turf-tint): weight is then 10, baseWeight its usual one. */
+	jackpot?: boolean;
+	baseWeight?: number;
 };
 /** A closed season (4d). share: each side's map share (0–1) at its close; winner '' a draw; grand: the
  * cycle's Grand Champion at its last season ('both' on a tie, '' at any other). */

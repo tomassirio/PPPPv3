@@ -54,8 +54,22 @@ The phone has no run card (the cards leave /play on phones); its strip is unchan
 - Used on /play's Party card, the phone strip's party (the letter inside the slot's corner: the strip
   clips), Team watch and the admin Pib page (Party.svelte), the trainer card's party (the letter at the
   row's end) and the Dex card's tier chip (the inline tag). `tierColour` goes (nothing used it after).
-  The Dex grid's tiles keep their side edges (first catcher's side): a tier frame there would fight them.
   Prize and gift lists carry no tiers today, so they are left as they are.
+
+## Pokédex (/dex), added at the user's request
+
+- Grid tiles wear the tier frame once a species is seen (`DexEntry.tier`, hidden while nobody saw it):
+  caught ones in full; seen-only ones faded (desaturated, the silhouette as before); missing ones stay
+  the plain numbered tile. No letter on the tiles (386 letters are noise; the card has it).
+- The first catcher's side moves from the left stripe to a ringed dot in the tile's top-left corner:
+  the stripe ran along the frame and fought it; a dot sits inside the frame on any tier and reads at a
+  glance. The picked tile shows an accent outline outside the frame, so the frame keeps its colours.
+- Turning frames (S+, M) stand still in the grid and turn only under the pointer or focus.
+- The species card is PPPPv2's DexCard: a Pokédex-red frame and band ("#150 Mewtwo"), in the tier's
+  colours once seen (F and unseen keep the red), the picture with the tier letter, "Tier S+ · Titan" and
+  the points. S+ and M turn by rotating a conic square behind the card (a compositor transform: ~0% main
+  thread in headless Chrome, against ~9% for the @property repaint); S+'s band stays obsidian so the
+  flare never passes under the name. On phones the card is the bottom sheet. Reduced motion: still.
 
 ## Out
 

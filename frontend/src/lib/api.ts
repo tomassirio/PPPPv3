@@ -24,6 +24,8 @@ export type Pib = {
 	mode: Mode | '';
 	/** Battle advice for a Rookie; on by default. */
 	advice: boolean;
+	/** Saw or skipped the first day tour (any device). */
+	toured: boolean;
 	/** '' (picture: Google's, else initials) or 'spinda' (picture: their Spinda, spots their own). */
 	avatar: '' | 'spinda';
 	/** Alert kinds turned off in Settings: never stored nor pushed. */
@@ -176,6 +178,34 @@ export type Team = {
 	closed: Record<Side, boolean>;
 };
 export type Today = { used: number; cap: number };
+/** The turf war's rules as the brain plays them (GET /api/v1/turf/rules); modes: a mode's rate,
+ * 'cleared:<mode>' after the game clear in it. example: a trainer beaten in your home zone, now. */
+export type Rules = {
+	points: { catch: number; trainer: number; badge: number; blackout: number; invasion: number; ghost: number };
+	presenceBase: number;
+	presenceLevel: number;
+	presenceEvery: number;
+	presenceCap: number;
+	cap: number;
+	decay: number;
+	contested: [number, number];
+	home: Record<Side, number>;
+	handicapMin: number;
+	handicapMax: number;
+	handicap: Record<Side, number>;
+	activeDays: number;
+	activeWindow: number;
+	closedAt: number;
+	modes: Record<string, number>;
+	tick: string;
+	tz: string;
+	seasons: boolean;
+	seasonTicks: number;
+	seasonCycle: number;
+	mapWeight: number;
+	weights: { name: string; weight: number }[] | null;
+	example: { side: Side; zone: string; sea: boolean; base: number; home: number; handicap: number; rate: number; points: number };
+};
 export type Tier = 'S+' | 'M' | 'S' | 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 export type ScoreSort = 'score' | 'week' | 'badges' | 'dex' | 'turf';
 /** A scoreboard row. title has the side ("Magma Ace Trainer"); where.zone is empty off the turf. */
@@ -528,6 +558,7 @@ export const badgeArt = (n: number) => `/api/v1/badge/${n}.png?v=2`;
 export const regionMap = '/api/v1/turf/region.png';
 /** Points the Pib earned since the last daily tick, against the daily cap. */
 export const today = () => api<Today>('GET', '/api/v1/turf/today');
+export const rules = () => api<Rules>('GET', '/api/v1/turf/rules');
 /** The latest tick's report, or null before the first tick (or a run). preview (dev tools only):
  * "?day=7&streak=7", the reward as if it were that calendar day. */
 export const report = (preview = '') => api<Report | null>('GET', `/api/v1/report${preview}`, undefined, [404]);
@@ -554,6 +585,8 @@ export const setHandle = (handle: string) => api<Pib>('PUT', '/api/v1/me/handle'
 export const setSprite = (sprite: string) => api<Pib>('PUT', '/api/v1/me/sprite', { sprite });
 export const setMode = (mode: Mode) => api<Pib>('PUT', '/api/v1/me/mode', { mode });
 export const setAdvice = (on: boolean) => api<Pib>('PUT', '/api/v1/me/advice', { on });
+/** The first day tour seen or skipped. */
+export const toured = () => api<Pib>('PUT', '/api/v1/me/tour');
 export const mutePib = (pib: number, length: '10m' | '1h' | '24h' | '0') => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mute`, { for: length });
 /** One event in the admin's history of a Pib (every topic): data left out when large (a report's snapshot). */
 export type HistoryEvent = { id: string; topic: string; kind: string; at: string; pib?: number; run?: number; summary: string; data?: unknown };

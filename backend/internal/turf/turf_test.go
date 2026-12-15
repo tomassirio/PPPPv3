@@ -894,3 +894,34 @@ func TestModeRate(t *testing.T) {
 		t.Fatalf("champion invasion = %+v %v, want 13.8", inv, err)
 	}
 }
+
+// TestRules: the rules page's numbers are the game's, and its worked example pays as Apply would.
+func TestRules(t *testing.T) {
+	ctx := context.Background()
+	s, db := setup(t)
+	if _, err := db.Exec(ctx, "INSERT INTO turf_handicaps (at, magma, aqua) VALUES (now() - interval '1 hour', 1.09, 0.92)"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.Rules(ctx, runs.Magma, "rookie", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Cap != turf.Cap || r.Points["trainer"] != 2 || r.Home[runs.Aqua] != 1.3 || r.ClosedAt != runs.ClosedAt || r.Modes["nuzlocke"] != 1.6 || r.Modes["cleared:experienced"] != 1.2 {
+		t.Fatalf("rules %+v", r)
+	}
+	if len(r.Weights) == 0 || r.Weights[0].Weight != 5 || r.MapWeight != 82 {
+		t.Fatalf("weights %v of %d", r.Weights, r.MapWeight)
+	}
+	// Route 110 is land: trainer 2 × land 1.15 × handicap 1.09 × Rookie 0.75 = 1.88 → 1.9.
+	if e := r.Example; e.Sea || e.Home != 1.15 || e.Handicap != 1.09 || e.Rate != 0.75 || e.Points != 1.9 {
+		t.Fatalf("magma example %+v", e)
+	}
+	r, err = s.Rules(ctx, runs.Aqua, "experienced", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Route 124 is sea: 2 × 1.3 × 0.92 × 1 = 2.392 → 2.4.
+	if e := r.Example; !e.Sea || e.Home != 1.3 || e.Points != 2.4 {
+		t.Fatalf("aqua example %+v", e)
+	}
+}

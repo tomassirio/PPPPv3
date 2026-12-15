@@ -60,7 +60,7 @@ func caughtUp(t *testing.T, db *pgxpool.Pool, rdb *redis.Client, rs []events.Rea
 
 // TestPlayerReplayIsDeterministic is the whole system's replay (phase 6's proof): a scripted journey
 // through the services as the brain wires them (each write appended to its topic, then applied by
-// the live readers): access asked and approved, a handle, a mode, a run, reports, a claim and its
+// the live readers): access asked and approved, a handle, a mode, the first day tour, a run, reports, a claim and its
 // gifts delivered, a mentor's pick, gift and drop, a veterans import, withdrawal and Pokédex
 // delivered, a game clear, a Never Taxi run's Nuzlocke deaths and game over and the next run, chat
 // lines and a delete, notes, a mute, v2's scores, v1's players, an invasion won. Every projection
@@ -164,6 +164,8 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	_, err = ps.SetMode(ctx, rae.ID, "rookie")
 	must(err)
 	_, err = ps.SetSprite(ctx, rae.ID, "steven")
+	must(err)
+	_, err = ps.Toured(ctx, rae.ID) // the first day tour
 	must(err)
 	raeRun, err := rs.Start(ctx, rae.ID, runs.Magma, carts.GameRuby)
 	must(err)

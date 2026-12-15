@@ -281,3 +281,29 @@ func TestV2Tier(t *testing.T) {
 		}
 	}
 }
+
+func TestToured(t *testing.T) {
+	ctx := context.Background()
+	db := testkit.Postgres(t)
+	s := pibs.New(db)
+	a, _ := s.Ensure(ctx, "a@x.io", "A")
+	var kinds []string
+	s.Player = func(ctx context.Context, e events.Event) error {
+		kinds = append(kinds, e.Kind)
+		return events.Do(ctx, db, nil, pibs.Apply, e)
+	}
+	if a.Toured {
+		t.Fatal("a new Pib has toured")
+	}
+	for range 2 { // done, then Show again and done again: one event
+		if p, err := s.Toured(ctx, a.ID); err != nil || !p.Toured {
+			t.Fatalf("toured = %v %v", p.Toured, err)
+		}
+	}
+	if !slices.Equal(kinds, []string{"toured"}) {
+		t.Fatalf("events %v: want one toured", kinds)
+	}
+	if _, err := s.Toured(ctx, 999); !errors.Is(err, pibs.ErrNotFound) {
+		t.Fatalf("unknown pib: %v", err)
+	}
+}

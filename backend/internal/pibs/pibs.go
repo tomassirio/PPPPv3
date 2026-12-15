@@ -40,6 +40,7 @@ type Pib struct {
 	EmailAlerts bool       `json:"emailAlerts"`          // a digest of unread alerts by email (Settings)
 	Mode        string     `json:"mode"`                 // "rookie", "experienced" or "nuzlocke"; "" until picked on /mode
 	Advice      bool       `json:"advice"`               // battle advice for a Rookie (Settings); on by default
+	Toured      bool       `json:"toured"`               // saw or skipped the first day tour (ev:player's toured)
 	Avatar      string     `json:"avatar"`               // "" (Picture: Google's, else initials) or "spinda" (Picture: the Pib's Spinda)
 	AlertsOff   []string   `json:"alertsOff"`            // alert kinds the Pib turned off (Settings): never stored nor pushed
 }
@@ -80,11 +81,11 @@ func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)
 
 // cols: a Spinda avatar is the Pib's picture everywhere (SpindaPath); its spots from the Pib's uuid.
 const cols = `id, email, name, CASE avatar WHEN 'spinda' THEN '/api/v1/spinda/' || substr(md5(uuid::text), 1, 8) || '.svg' ELSE picture END,
-	sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, avatar, alerts_off`
+	sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, toured_at IS NOT NULL, avatar, alerts_off`
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.Avatar, &p.AlertsOff)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.Toured, &p.Avatar, &p.AlertsOff)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -260,6 +261,18 @@ func (s *Service) SetPicture(ctx context.Context, id int64, picture string) erro
 		return ErrNotFound
 	}
 	return err
+}
+
+// Toured marks the first day tour seen (done or skipped): an ev:player event the first time only.
+func (s *Service) Toured(ctx context.Context, id int64) (Pib, error) {
+	p, err := s.ByID(ctx, id)
+	if err != nil || p.Toured {
+		return p, err
+	}
+	if err := s.do(ctx, events.Event{Kind: "toured", Pib: id, Data: events.Data(struct{}{})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByID(ctx, id)
 }
 
 // SetSprite updates a Pib's chosen custom character sprite ("" = default Brendan/May).

@@ -166,6 +166,16 @@ func (h Handlers) SetMode(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Tour marks the first day tour seen (done or skipped).
+func (h Handlers) Tour(w http.ResponseWriter, r *http.Request) {
+	p, err := h.S.Toured(r.Context(), h.PibOf(r.Context()))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, p)
+}
+
 // SetAdvice takes {"on": false} to turn battle advice off, true to turn it back on.
 func (h Handlers) SetAdvice(w http.ResponseWriter, r *http.Request) {
 	var in struct {

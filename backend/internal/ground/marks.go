@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -43,6 +44,7 @@ type Marks struct {
 
 	mu      sync.Mutex
 	pending map[string][]Step // new prints by map key, until the next flush
+	lastAt  atomic.Int64      // newest print or stain ms: a sorted set tie would order by member, not by time
 
 	rmu  sync.Mutex           // a stain and a replay of the same blackout meet under it
 	gifs map[int64]waitingGIF // a replay that came before its stain
@@ -128,4 +130,17 @@ func (s *Marks) Enter(pib int64, key string) {
 		return
 	}
 	s.g.send(pib, stains.msg(key, pib))
+}
+
+// tick is now in ms, but past every earlier print and stain: Redis orders equal scores by member, which
+// would shuffle prints and stains made in one millisecond.
+//
+// ponytail: prints and stains share one clock, and a burst runs it ahead of the wall by one ms each.
+func (s *Marks) tick() int64 {
+	for {
+		old := s.lastAt.Load()
+		if n := max(s.now().UnixMilli(), old+1); s.lastAt.CompareAndSwap(old, n) {
+			return n
+		}
+	}
 }

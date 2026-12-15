@@ -12,6 +12,7 @@
 	import { badge } from '#lib/alerts.ts';
 	import { countdown, mapShare, seasonBanner } from '#lib/turf.ts';
 	import AlertBubbles from '#lib/AlertBubbles.svelte';
+	import RecordBroken from '#lib/RecordBroken.svelte';
 	import Report from '#lib/Report.svelte';
 	import Confirm from '#lib/Confirm.svelte';
 	import ComingSoon from '#lib/ComingSoon.svelte';
@@ -19,6 +20,8 @@
 	import { me } from '#lib/mode.svelte.ts';
 	import { belongs } from '#lib/modes.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
+	import Tour from '#lib/Tour.svelte';
+	import { startTour, tour } from '#lib/tour.svelte.ts';
 	import Look from '#lib/Look.svelte';
 	import Konami from '#lib/Konami.svelte';
 
@@ -119,6 +122,10 @@
 		reportChecked = true;
 		untrack(() => loadReport(true));
 	});
+	// The first day tour: once per Pib (any device), on /play with a run and a mode, after the report.
+	$effect(() => {
+		if (pib && !pib.toured && run && me.mode && !showReport && !tour.started && page.url.pathname === '/play') startTour();
+	});
 	// The war bar is map share (4d): Magma's fill from the left, Aqua's from the right, nobody's between.
 	const ms = $derived(turf ? mapShare(turf.share) : null);
 	// The Veterans tab: only for those who played PPPPv1 or have a PPPPv2 collection; asked once.
@@ -169,10 +176,15 @@
 {#snippet railLinks(items: { href: string; label: string; d: string }[])}
 	{#each items as it (it.href)}
 		<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined}>
-			{@render icon(it.d)}<span>{it.label}</span>
-			{#if it.href === '/alerts' && live.unread}<b class="badge">{badge(live.unread)}</b>{/if}
+			{#if it.href === '/alerts'}{@render bell()}{:else}{@render icon(it.d)}{/if}<span>{it.label}</span>
 		</a>
 	{/each}
+{/snippet}
+
+<!-- The bell (canvas MotionDesk): the badge pops with each live alert, the bell swings for a team one. -->
+{#snippet bell()}
+	{#key live.swing}<span class="bell" class:swing={live.swing > 0}>{@render icon(icons.bell)}</span>{/key}
+	{#if live.unread}{#key live.ring}<b class="badge" class:pop={live.ring > 0}>{badge(live.unread)}</b>{/key}{/if}
 {/snippet}
 
 {#snippet wordmark()}
@@ -242,8 +254,7 @@
 				<span class="grow"></span>
 			{/if}
 			<a class="mob-bell" href="/alerts" aria-label="Alerts{live.unread ? `, ${live.unread} unread` : ''}">
-				{@render icon(icons.bell)}
-				{#if live.unread}<b class="badge">{badge(live.unread)}</b>{/if}
+				{@render bell()}
 			</a>
 			{#if run}<span class="chip" data-side={run.side}>{run.side === 'magma' ? 'Magma' : 'Aqua'}</span>{/if}
 			{#if me.mode === 'rookie'}<span class="chip rookie">Rookie</span>{/if}
@@ -314,8 +325,10 @@
 			{@render children()}
 		</div>
 		<AlertBubbles />
+		{#if pib}<RecordBroken pib={pib.id} />{/if}
 		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
+		{#if tour.open && run}<Tour side={run.side} game={run.game} rookie={me.mode === 'rookie'} />{/if}
 	</div>
 {/if}
 
@@ -512,6 +525,63 @@
 		font-size: 10px;
 		line-height: 16px;
 		text-align: center;
+	}
+
+	.bell {
+		display: grid;
+		transform-origin: 50% 10%;
+	}
+	.bell.swing {
+		animation: swing 2.6s ease-out both;
+	}
+	.badge.pop {
+		animation: pop 150ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+	}
+	@keyframes swing {
+		0%,
+		32%,
+		100% {
+			transform: rotate(0);
+		}
+		4% {
+			transform: rotate(16deg);
+		}
+		9% {
+			transform: rotate(-14deg);
+		}
+		14% {
+			transform: rotate(10deg);
+		}
+		19% {
+			transform: rotate(-6deg);
+		}
+		24% {
+			transform: rotate(3deg);
+		}
+	}
+	@keyframes pop {
+		0% {
+			transform: scale(0);
+		}
+		60% {
+			transform: scale(1.35);
+		}
+		100% {
+			transform: scale(1);
+		}
+	}
+	@keyframes fade-in {
+		from {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.bell.swing {
+			animation: none;
+		}
+		.badge.pop {
+			animation: fade-in 150ms ease-out both;
+		}
 	}
 
 	/* Subtle Hoenn War status strip above content */

@@ -15,6 +15,7 @@
 	import WhatsNew from '#lib/WhatsNew.svelte';
 	import { applyLook } from '#lib/look.ts';
 	import { me } from '#lib/mode.svelte.ts';
+	import { startTour } from '#lib/tour.svelte.ts';
 	import { championLine } from '#lib/nuzlocke.ts';
 	import { modes, rank, rates } from '#lib/modes.ts';
 	import {
@@ -274,6 +275,7 @@
 					</button>
 				</div>
 			</details>
+			{#if run}<button type="button" class="tour-again" onclick={startTour}>Show the tour again</button>{/if}
 
 			<section class="panel news"><WhatsNew {version} /></section>
 		</div>
@@ -297,6 +299,9 @@
 		flex-direction: column;
 		gap: 1.5rem;
 		min-width: 0;
+	}
+	.tour-again {
+		align-self: flex-start;
 	}
 	.panel {
 		background: var(--panel);
@@ -522,6 +527,7 @@
 		.pad {
 			order: 6;
 		}
+		.tour-again,
 		.news {
 			order: 7;
 		}

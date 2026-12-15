@@ -107,7 +107,7 @@ func share(m, a float64) float64 {
 func view(z gen3.Zone, t *tally) ZoneView {
 	v := ZoneView{ID: z.ID, Name: z.Name, Sea: z.Sea, Magma: round1(t.magma), Aqua: round1(t.aqua),
 		Share: share(t.magma, t.aqua), Holder: sideOrNil(t.holder), Weight: weight(z.ID)}
-	v.Contested = t.magma > 0 && t.aqua > 0 && v.Share >= 0.45 && v.Share <= 0.55
+	v.Contested = t.magma > 0 && t.aqua > 0 && v.Share >= contestedLo && v.Share <= contestedHi
 	return v
 }
 

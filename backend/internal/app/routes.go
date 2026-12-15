@@ -109,6 +109,7 @@ func routes(h handlers) *http.ServeMux {
 	// Turf war
 	signedIn("GET /api/v1/turf", h.turf.Map)
 	signedIn("GET /api/v1/turf/today", h.turf.Today) // {"used": 41.0, "cap": 60}
+	signedIn("GET /api/v1/turf/rules", h.turf.Rules) // the rules' numbers and a worked example for you
 	signedIn("GET /api/v1/turf/zones/{id}", h.turf.Zone)
 	signedIn("GET /api/v1/turf/region.png", h.turf.RegionPNG)       // the region map, from a cartridge
 	signedIn("GET /api/v1/turf/zones/{id}/today", h.turf.ZoneToday) // {"you", "side"}: since the tick; {"weekYou", "weekSide"}
@@ -223,6 +224,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("PUT /api/v1/me/sprite", h.me.SetSprite)   // {"sprite": "steven"} ("" for default)
 	signedIn("PUT /api/v1/me/mode", h.me.SetMode)       // {"mode": "rookie"}, "experienced" or "nuzlocke"
 	signedIn("PUT /api/v1/me/advice", h.me.SetAdvice)   // {"on": false}: a Rookie's battle advice
+	signedIn("PUT /api/v1/me/tour", h.me.Tour)          // the first day tour seen or skipped
 
 	// Workers: in-cluster only (not proxied), behind PPPP_WORKER_SECRET
 	open("GET "+workerLink, h.play.Worker)

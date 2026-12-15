@@ -19,44 +19,46 @@ it needs to draw over the frame in step with the picture: every video frame carr
 (`gen3.Camera`: map, tile, the step still to scroll), and `/play`'s ground layers (prints, stains,
 note glows) sit on it through `camOn`/`camShift`. The borders are one more ground layer.
 
-- **What is walkable** (`gen3.ReadWalkable`, from the ROM, not RAM): the map layout behind
-  `gMapGroups[group][num]` (pret `struct MapLayout`: width, height, the u16 map grid; each tile's
-  collision bits `0x0C00`, its metatile `0x03FF`; the tilesets' metatiles at +0x0C and attributes at
-  +0x10 in all three games, behavior in the low byte, layer type in bits 12-13). A tile is walkable
-  when its collision is 0, its behavior is not surfable water (pond, deep, ocean, waterfall,
-  Sootopolis deep, no-surfacing, seaweed, currents: the walker's elevation mismatch is what stops
-  them there) and its top layer is not drawn over the player (layer type normal or split with a
-  non-empty top tile: a roof's back rows, a tree's canopy). Ledges (`MB_JUMP_*`, 0x38–0x3F) count
-  as walkable despite their collision bit: a walker hops them, and a line along each one cluttered
-  the routes. Doors stay blocked. So a building or a tree is outlined round all of what it looks
-  like, roof and door included, as the user asked after seeing the line cut in round a door and stop
-  below a roof.
-- **Map edges** (`Walkable.Open`): the map header's connections (+0x0C: `struct MapConnections`,
-  count + 12-byte entries: direction, offset, group, num; SOUTH 1, NORTH 2, WEST 3, EAST 4) mark
-  which stretch of each side carries on into a neighbour (offset, then the neighbour's width or
-  height). Past the edge, a connected stretch counts as walkable (no seam line) and the rest as
-  blocked (the border blocks, trees): Littleroot is lined along its west and south edges, not where
-  it opens onto Route 101.
-- **The outline** (`gen3.Edges`, pure): every line between a walkable tile of the map and a blocked
-  one, merged into straight runs, each with the side the walkable tile is on, and a bit per end that
-  turns an inner corner (both tiles past that end walkable): the line reaches 1 px further there, so
-  the run round the corner meets it with no gap.
-- **Sent** by `ground.Borders` as the live socket's `ground` part `borders: {look, edges}` (an edge
-  is `[x, y, n, side, ext]`, side `u|d|l|r`, ext the corner bits), from ground's `OnEnter` (a new map, a new socket) and again
-  to everyone on a map when the looks change (after a tick). `borders: null` where there is no look.
-  Edges are cut once per cartridge and map and kept in memory; a map with no look reads no ROM.
-- **Drawn** by `Borders.svelte`, the bottom ground layer: one SVG in map pixels shifted by the
-  frame's camera, so it moves with the scroll mid-step. One colour only: a 1 game pixel line on the
-  walkable side in the side's light tint (`--magma-tint` / `--aqua-tint`), 85% opaque, with a soft
-  glow of the same colour (a 1.5 px drop-shadow; picked over the crisp line without it after
-  screenshots of both). One path filled once, so corners where two runs meet are not drawn twice.
-  Static (reduced motion changes nothing). Hidden whenever `camOn` is null: battles, menus, dialogues, scripts,
-  warps and their fades (field controls are locked through them), and until "here" names the new map.
+- **What gets a line** (`gen3.ReadOutline`, from the ROM, not RAM): only trees and the map's closed
+  edges. Not buildings, signs, mailboxes, fences, rocks, water or tall grass: after tile-grid
+  rectangles round all of it, the user found it read as random boxes and asked for the trees only,
+  with the line right next to them. The map layout behind `gMapGroups[group][num]` (pret
+  `struct MapLayout`: the u16 map grid, collision `0x0C00`, metatile `0x03FF`) and its tilesets
+  (tiles, LZ77 when compressed; palettes; metatiles; attributes: behavior, layer type) are drawn in
+  memory, 16 px a tile.
+  - A tile is walkable when its collision is 0 and its behavior is not surfable water, or it is a
+    ledge (`MB_JUMP_*`, hopped: no line along it).
+  - The ground's colours are those of the commonest metatile walked on with nothing drawn over it.
+  - A tree is a tile nobody walks on, or one whose top layer is drawn over the player (layer type
+    normal or split: a canopy), whose art is mostly clearly green (G at least 24 over R and B, 8-bit)
+    apart from the ground. Its solid pixels: on a blocked tile, those not in the ground's colours; on
+    a canopy tile, the top layer's (the ground beneath may be tall grass). Grey, brown, red or blue
+    art (roofs, signs, fences, rocks) is not a tree. Ash-grey trees (Route 113) get no line.
+  - **Map edges**: the map header's connections (+0x0C: `struct MapConnections`, count + 12-byte
+    entries: direction, offset, group, num; SOUTH 1, NORTH 2, WEST 3, EAST 4) mark which stretch of
+    each side goes on into a neighbour; past the rest (the border blocks) counts as solid.
+  - **The line**: the walkable pixels within 2 px (`Thick`, square reach) of a solid pixel. So it
+    hugs a round canopy at its edge instead of following the tile grid.
+- **Neighbours**: the connected maps are drawn the same way, and the near band of each (`Reach`, 8
+  tiles from the seam: the game shows 7 past the camera's centre) is placed by the connection's side
+  and offset in the coordinates of the map the Pib stands on (`gen3.Link.At`, `Band`). Each takes its
+  own zone's look, so a line carries on across the seam and changes colour exactly at the border
+  between zones (Oldale held by Magma, Route 101 by Aqua).
+- **Sent** by `ground.Borders` as the live socket's `ground` part `borders: [{look, x, y, w, h,
+  png}]`: one part per map with a look (the Pib's own at 0, 0; neighbours' bands where they fall), the
+  picture a 1-bit PNG (white where the line is), from ground's `OnEnter` (a new map, a new socket) and
+  again to everyone on a map when the looks change (after a tick). `borders: null` when no map in view
+  has a look. Outlines are drawn once per cartridge and map and kept in memory with their PNG; each
+  band is cut once.
+- **Drawn** by `Borders.svelte`, the bottom ground layer: one canvas per part, the PNG painted in the
+  side's light tint (`--magma-tint` / `--aqua-tint`), scaled pixelated, 85% opaque with a soft glow of
+  the same colour (a 1.5 px drop-shadow); all shifted by the frame's camera, so they move with the
+  scroll mid-step. Static (reduced motion changes nothing). Hidden whenever `camOn` is null: battles,
+  menus, dialogues, scripts, warps and their fades, and until "here" names the new map.
 
 ## Decisions
 
-- Water is blocked; surfing shows the same land outline (the shore is on it either way; water's own
-  edges against rocks are not drawn). The browser does not know the gait, and it is not worth a field.
+- No line on the shore or round water: trees and closed edges only, whatever the gait.
 - Objects are not in the grid: Cut trees, Rock Smash rocks, Strength boulders and NPCs get no line.
 - The newest cartridge of the Pib's game is read (as the ghost sprite sheets do): revisions of one
   game share their layouts.
@@ -71,16 +73,15 @@ note glows) sit on it through `camOn`/`camShift`. The borders are one more groun
 
 ## Out
 
-A gait-aware outline for surfing; per-direction blocks (`MB_IMPASSABLE_*`) and elevation
-steps other than water.
+Lines round anything but trees (buildings, water, rocks); a neighbour of a neighbour (a corner where
+three maps meet shows two).
 
 ## Tests
 
-`TestEdges` (a small grid: runs, sides, a lined map edge and a connected one, corner bits),
-`TestReadWalkableROMs` (every ROM in `PPPP_TEST_ROMS`: Route 101's size, no line along its ledge;
-Petalburg's pond is blocked; Oldale's house blocked whole, a straight line over its roof;
-Littleroot lined west and south, not north toward Route 101), `TestWatchParts` (ground: spectators
+`TestLinkPlace` (a neighbour's place and band), `TestOutlinePNG`, `TestReadOutlineROMs` (every ROM
+in `PPPP_TEST_ROMS`: Littleroot lined along its west edge and over its south trees, not across the
+seam to Route 101 nor round the lab; no line in Route 101's tall grass or along its and Route 103's
+ledges; none round Oldale's house), `TestBordersEnter` (the map's part, a neighbour's band in its own
+colour, only the neighbour's when only it is held), `TestWatchParts` (ground: spectators
 get here first, the parts, ghost updates; a spy no team notes), `TestWatchGround` (fleet: parts as
-text frames beside the binary video),
-`TestBordersEnter` (ground: a held map gets edges, an unheld one `null`, a look change re-sends),
-`borders.test.ts` (the SVG path: on the walkable side, 1 px longer at an inner corner).
+text frames beside the binary video).

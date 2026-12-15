@@ -466,13 +466,11 @@ export type StainView = {
 export type Step = { x: number; y: number; side: Side; dir: 'up' | 'down' | 'left' | 'right'; gait: 'walk' | 'run' | 'bike' | 'mach' | 'jump'; pib: number; at: number };
 /** What lies on your map (/ws/live "ground"): each layer sends its own part under the same map; a
  * part missing from a message is unchanged. */
-/** A run of turf border, in map tiles: from (x, y), n long; side is where the walkable tile is
- * (u/d: a horizontal run on the line above row y; l/r: a vertical run left of column x); ext, the
- * ends that turn an inner corner (bit 0 the start, bit 1 the end: the line reaches 1 px further). */
-export type Edge = [x: number, y: number, n: number, side: 'u' | 'd' | 'l' | 'r', ext: number];
-/** A held zone's town or route: its walkable ground's outline, in the holder's colour. */
-export type Borders = { look: Side; edges: Edge[] };
-export type Ground = { map: string; notes?: NoteView[]; stains?: StainView[]; steps?: Step[]; borders?: Borders | null };
+/** One map's turf border: whose colour, where its top left tile falls in the map you stand on, its
+ * size in tiles, and a 1-bit PNG (base64; white where the line is, 16 px a tile). The map you stand
+ * on is at 0, 0; its connected maps' near bands come along in their own zone's colour. */
+export type BorderPart = { look: Side; x: number; y: number; w: number; h: number; png: string };
+export type Ground = { map: string; notes?: NoteView[]; stains?: StainView[]; steps?: Step[]; borders?: BorderPart[] | null };
 /** The composer's lists (the ROM's are empty until a cartridge is uploaded). */
 export type NoteWords = { phrases: string[]; conjunctions: string[]; words: Record<string, string[]> };
 /** A note to leave: indexes into phrases and conjunctions, words by name. */

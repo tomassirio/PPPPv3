@@ -1,46 +1,56 @@
 <script lang="ts">
-	// Turf borders (docs/superpowers/specs/2026-12-15-turf-borders-design.md): on a held zone's town or
-	// route, the walkable ground outlined in the holder's colour, 1 GBA pixel with a soft glow. The
-	// bottom ground layer: one SVG in map pixels, shifted by the frame's camera so it scrolls with the
-	// picture mid-step; hidden while the overworld is not free (battles, menus, dialogues, warps).
+	// Turf borders (docs/superpowers/specs/2026-12-15-turf-borders-design.md): round the trees and
+	// along the closed edges of a held zone's towns and routes, a 2 GBA px line in the holder's
+	// colour with a soft glow, hugging the tree art; the connected maps' lines carry on across the
+	// seam in their own zone's colour. The bottom ground layer: one canvas per map, in map pixels,
+	// shifted by the frame's camera so it scrolls with the picture mid-step; hidden while the
+	// overworld is not free (battles, menus, dialogues, warps).
 	import { live } from '#lib/live.svelte.ts';
 	import { type Scene, camOn, camShift } from '#lib/ground.ts';
 	import { ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from '#lib/ghosts.ts';
-	import { borderPath } from '#lib/borders.ts';
+	import type { BorderPart } from '#lib/api.ts';
 
 	/** Whose ground: /play's own by default, a watched Pib's on a watch screen. */
 	let { scene = live }: { scene?: Scene } = $props();
 
-	const borders = $derived(scene.ground.borders ?? null);
-	const path = $derived(borders ? borderPath(borders.edges) : '');
-	// The map's size in pixels, as far as its runs reach (+1 tile: a run's line may sit past it).
-	const size = $derived.by(() => {
-		let w = 1;
-		let h = 1;
-		for (const [x, y, n, side] of borders?.edges ?? []) {
-			w = Math.max(w, x + (side === 'u' || side === 'd' ? n : 1));
-			h = Math.max(h, y + (side === 'u' || side === 'd' ? 1 : n));
-		}
-		return { w: w * TILE, h: h * TILE };
-	});
+	const parts = $derived(scene.ground.borders ?? []);
 	const cam = $derived(camOn(scene.cam, scene.here));
 	const shift = $derived(cam ? camShift(cam) : null);
+
+	/** Paints the part's white PNG in the canvas's CSS colour (its side's). */
+	function tint(canvas: HTMLCanvasElement, part: BorderPart) {
+		const paint = (p: BorderPart) => {
+			const img = new Image();
+			img.onload = () => {
+				const g = canvas.getContext('2d');
+				if (!g) return;
+				canvas.width = img.width;
+				canvas.height = img.height;
+				g.drawImage(img, 0, 0);
+				g.globalCompositeOperation = 'source-in';
+				g.fillStyle = getComputedStyle(canvas).color;
+				g.fillRect(0, 0, img.width, img.height);
+			};
+			img.src = `data:image/png;base64,${p.png}`;
+		};
+		paint(part);
+		return { update: paint };
+	}
 </script>
 
-{#if borders && path && shift}
+{#if parts.length && shift}
 	<div class="layer" aria-hidden="true">
 		<div class="world" style:translate="{(-shift.x / SCREEN_W) * 100}% {(-shift.y / SCREEN_H) * 100}%">
-			<svg
-				data-side={borders.look}
-				viewBox="0 0 {size.w} {size.h}"
-				shape-rendering="crispEdges"
-				style:left="{(ME_X / SCREEN_W) * 100}%"
-				style:top="{(ME_Y / SCREEN_H) * 100}%"
-				style:width="{(size.w / SCREEN_W) * 100}%"
-				style:height="{(size.h / SCREEN_H) * 100}%"
-			>
-				<path d={path} />
-			</svg>
+			{#each parts as p (`${p.x},${p.y}`)}
+				<canvas
+					data-side={p.look}
+					use:tint={p}
+					style:left="{((ME_X + p.x * TILE) / SCREEN_W) * 100}%"
+					style:top="{((ME_Y + p.y * TILE) / SCREEN_H) * 100}%"
+					style:width="{((p.w * TILE) / SCREEN_W) * 100}%"
+					style:height="{((p.h * TILE) / SCREEN_H) * 100}%"
+				></canvas>
+			{/each}
 		</div>
 	</div>
 {/if}
@@ -57,20 +67,17 @@
 	.world {
 		position: absolute;
 		inset: 0;
-	}
-	svg {
-		position: absolute;
-		overflow: visible;
 		opacity: 0.85;
-		filter: drop-shadow(0 0 calc(1.5 * var(--px)) var(--c));
 	}
-	svg[data-side='magma'] {
-		--c: var(--magma-tint);
+	canvas {
+		position: absolute;
+		image-rendering: pixelated;
+		filter: drop-shadow(0 0 calc(1.5 * var(--px)) currentColor);
 	}
-	svg[data-side='aqua'] {
-		--c: var(--aqua-tint);
+	canvas[data-side='magma'] {
+		color: var(--magma-tint);
 	}
-	path {
-		fill: var(--c);
+	canvas[data-side='aqua'] {
+		color: var(--aqua-tint);
 	}
 </style>

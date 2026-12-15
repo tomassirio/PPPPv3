@@ -2,7 +2,6 @@ package ground
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -13,61 +12,76 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 )
 
-// Borders outlines the walkable ground of a held zone's towns and routes in the holder's colour
-// (docs/superpowers/specs/2026-12-15-turf-borders-design.md): the live socket's "ground" part
-// borders, sent as a Pib is shown a map (OnEnter) and again when the looks change. /play draws it on
-// the frame's camera.
+// Borders outlines the trees and closed edges of a held zone's towns and routes in the holder's
+// colour (docs/superpowers/specs/2026-12-15-turf-borders-design.md): the live socket's "ground"
+// part borders, sent as a Pib is shown a map (OnEnter) and again when the looks change. The maps
+// connected to theirs come along, each in its own zone's colour, so a line carries on across the
+// seam. /play and the watch screens draw it on the frame's camera.
 type Borders struct {
 	g *Service
-	// Edges cuts a map's outline; New makes it read the game's newest cartridge (tests set a fake).
-	Edges func(ctx context.Context, g gen3.Game, group, num int8) ([]gen3.Edge, error)
+	// Cut draws a map's outline; New makes it read the game's newest cartridge (tests set a fake).
+	Cut func(ctx context.Context, g gen3.Game, group, num int) (Cut, error)
 
 	mu    sync.Mutex
-	looks map[string]string      // zone → "magma"/"aqua" (SetLooks)
-	cut   map[string][]gen3.Edge // by cartridge sha1, group and num: a layout never changes
+	looks map[string]string // zone → "magma"/"aqua" (SetLooks)
+	cut   map[string]Cut    // by cartridge sha1, group and num: a layout never changes
 }
 
-// BordersHere is the "ground" part: Borders is null on a map with no look.
+// Cut is a map's outline as the browser takes it, and the maps it links to.
+type Cut struct {
+	PNG   []byte
+	W, H  int // tiles
+	Links []gen3.Link
+	band  map[int][]byte // the linked-from side's band of this map, by the link's side (cut on demand)
+	o     gen3.Outline
+}
+
+// BordersHere is the "ground" part: Borders is null when no map in view has a look.
 type BordersHere struct {
-	T       string   `json:"t"`
-	Map     string   `json:"map"`
-	Borders *Outline `json:"borders"`
+	T       string `json:"t"`
+	Map     string `json:"map"`
+	Borders []Part `json:"borders"`
 }
 
-// Outline is a map's border runs and whose colour they take.
-type Outline struct {
-	Look  string      `json:"look"`
-	Edges []gen3.Edge `json:"edges"`
+// Part is one map's outline: whose colour, where its top left tile falls in the map the Pib stands
+// on, its size in tiles, and the picture (a 1-bit PNG, base64 in JSON: white where the line is).
+type Part struct {
+	Look string `json:"look"`
+	X    int    `json:"x"`
+	Y    int    `json:"y"`
+	W    int    `json:"w"`
+	H    int    `json:"h"`
+	PNG  []byte `json:"png"`
 }
 
 // NewBorders sends through g (to the Pib's tabs and spectators) and cuts outlines from c's cartridges.
 func NewBorders(g *Service, c *carts.Service) *Borders {
-	b := &Borders{g: g, cut: map[string][]gen3.Edge{}}
-	b.Edges = func(ctx context.Context, game gen3.Game, group, num int8) ([]gen3.Edge, error) {
+	b := &Borders{g: g, cut: map[string]Cut{}}
+	b.Cut = func(ctx context.Context, game gen3.Game, group, num int) (Cut, error) {
 		cart, err := c.ForGame(ctx, carts.Game(game))
 		if err != nil {
-			return nil, err
+			return Cut{}, err
 		}
 		key := fmt.Sprintf("%s/%d/%d", cart.SHA1, group, num)
 		b.mu.Lock()
-		e, ok := b.cut[key]
+		k, ok := b.cut[key]
 		b.mu.Unlock()
 		if ok {
-			return e, nil
+			return k, nil
 		}
 		rom, err := c.Load(ctx, cart.ID)
 		if err != nil {
-			return nil, err
+			return Cut{}, err
 		}
-		m, ok := gen3.ReadWalkable(rom, int(group), int(num))
+		o, ok := gen3.ReadOutline(rom, group, num)
 		if !ok {
-			return nil, fmt.Errorf("cartridge %d: no layout for map %d.%d", cart.ID, group, num)
+			return Cut{}, fmt.Errorf("cartridge %d: no layout for map %d.%d", cart.ID, group, num)
 		}
-		e = gen3.Edges(m)
+		k = Cut{PNG: o.PNG(0, 0, o.W/16, o.H/16), W: o.W / 16, H: o.H / 16, Links: o.Links, band: map[int][]byte{}, o: o}
 		b.mu.Lock()
-		b.cut[key] = e
+		b.cut[key] = k
 		b.mu.Unlock()
-		return e, nil
+		return k, nil
 	}
 	return b
 }
@@ -82,40 +96,59 @@ func (b *Borders) SetLooks(looks map[string]string) {
 	}
 }
 
-// Enter sends pib the borders of map key, where they stand (ground's OnEnter): the outline on a
-// held zone's town or route, null anywhere else. A map with no look reads no cartridge.
+// Enter sends pib the borders around map key, where they stand (ground's OnEnter): the map's own
+// outline when its zone has a look, and the near band of each connected map whose zone has one; null
+// when none has.
 func (b *Borders) Enter(pib int64, key string) {
 	game, group, num, ok := b.g.mapOf(pib, key)
 	if !ok {
 		return
 	}
-	b.mu.Lock()
-	look := gen3.LookAt(game, group, num, b.looks)
-	b.mu.Unlock()
-	msg := BordersHere{T: "ground", Map: key}
-	if look != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		e, err := b.Edges(ctx, game, group, num)
-		if err != nil {
-			slog.Warn("borders not cut", "map", key, "err", err) // the next map entry tries again
-			return
-		}
-		msg.Borders = &Outline{Look: look, Edges: e}
+	look := func(group, num int) string {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return gen3.LookAt(game, int8(group), int8(num), b.looks)
 	}
-	b.g.send(pib, msg)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	here, err := b.Cut(ctx, game, int(group), int(num))
+	if err != nil {
+		slog.Warn("borders not cut", "map", key, "err", err) // the next map entry tries again
+		return
+	}
+	var parts []Part
+	if l := look(int(group), int(num)); l != "" {
+		parts = append(parts, Part{Look: l, W: here.W, H: here.H, PNG: here.PNG})
+	}
+	for _, k := range here.Links {
+		l := look(k.Group, k.Num)
+		if l == "" {
+			continue
+		}
+		next, err := b.Cut(ctx, game, k.Group, k.Num)
+		if err != nil {
+			slog.Warn("borders not cut", "map", key, "link", k, "err", err)
+			continue
+		}
+		x, y := k.At(here.W, here.H)
+		bx, by, bw, bh := k.Band()
+		parts = append(parts, Part{Look: l, X: x + bx, Y: y + by, W: bw, H: bh, PNG: b.band(next, k.Side, bx, by, bw, bh)})
+	}
+	b.g.send(pib, BordersHere{T: "ground", Map: key, Borders: parts})
 }
 
-// MarshalJSON writes each run as [x, y, n, "side", ext]: a long route has hundreds.
-func (o Outline) MarshalJSON() ([]byte, error) {
-	es := make([][]any, len(o.Edges))
-	for i, e := range o.Edges {
-		es[i] = []any{e.X, e.Y, e.N, string(e.Side), e.Ext}
+// band is the part of c a link from side shows, cut once.
+func (b *Borders) band(c Cut, side, x, y, w, h int) []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p, ok := c.band[side]; ok {
+		return p
 	}
-	return json.Marshal(struct {
-		Look  string  `json:"look"`
-		Edges [][]any `json:"edges"`
-	}{o.Look, es})
+	if c.band == nil { // a test's fake
+		return c.o.PNG(x, y, w, h)
+	}
+	c.band[side] = c.o.PNG(x, y, w, h)
+	return c.band[side]
 }
 
 // keys is the map key each Pib with a position stands on.

@@ -1,73 +1,56 @@
 package gen3
 
 import (
+	"bytes"
+	"image/png"
 	"os"
 	"path/filepath"
-	"reflect"
-	"slices"
-	"strings"
 	"testing"
 )
 
-// grid makes a Walkable from rows of '.' (walkable) and '#' (blocked).
-func grid(rows ...string) Walkable {
-	m := Walkable{W: len(rows[0]), H: len(rows)}
-	for _, r := range rows {
-		for _, c := range r {
-			m.Ok = append(m.Ok, c == '.')
-		}
+func TestLinkPlace(t *testing.T) {
+	// Oldale (20x20) north of Route 101 (20x20); Route 103 (80 wide) north of Oldale, 10 to the left.
+	n := Link{Side: North, W: 20, H: 20}
+	if x, y := n.At(20, 20); x != 0 || y != -20 {
+		t.Fatalf("north at %d,%d", x, y)
 	}
-	return m
-}
-
-func TestEdges(t *testing.T) {
-	m := grid(
-		"#..#",
-		"#..#",
-		"####",
-	)
-	want := []Edge{
-		{1, 0, 2, 'd', 0}, // the map's top edge meets its border blocks: a line
-		{1, 2, 2, 'u', 0}, // the floor under the walkable 2x2: walker above
-		{1, 0, 2, 'r', 0}, // left wall: walker right of the line at x=1
-		{3, 0, 2, 'l', 0}, // right wall
+	if x, y, w, h := n.Band(); x != 0 || y != 12 || w != 20 || h != 8 {
+		t.Fatalf("north band %d,%d %dx%d", x, y, w, h)
 	}
-	if got := Edges(m); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Edges = %v, want %v", got, want)
+	e := Link{Side: East, Offset: -10, W: 80, H: 22}
+	if x, y := e.At(20, 20); x != 20 || y != -10 {
+		t.Fatalf("east at %d,%d", x, y)
 	}
-	// A connection north over the walkable stretch: no line at the seam.
-	m.Open[north] = []bool{false, true, true, false}
-	if got := Edges(m); !reflect.DeepEqual(got, want[1:]) {
-		t.Fatalf("connected north: %v, want %v", got, want[1:])
+	if x, y, w, h := e.Band(); x != 0 || y != 0 || w != 8 || h != 22 {
+		t.Fatalf("east band %d,%d %dx%d", x, y, w, h)
 	}
-	// A blocked tile in an open field: four runs, each end turning an inner corner (the line reaches
-	// round it), and a run breaks where its side flips.
-	open := grid(
-		"...",
-		".#.",
-		"...",
-	)
-	for s := range open.Open {
-		open.Open[s] = []bool{true, true, true}
-	}
-	want = []Edge{{1, 1, 1, 'u', 3}, {1, 2, 1, 'd', 3}, {1, 1, 1, 'l', 3}, {2, 1, 1, 'r', 3}}
-	if got := Edges(open); !reflect.DeepEqual(got, want) {
-		t.Fatalf("Edges = %v, want %v", got, want)
-	}
-	for s := range open.Open {
-		open.Open[s] = []bool{true, true, true}
-	}
-	open.Ok = []bool{true, true, true, true, true, true, true, true, true}
-	if e := Edges(open); len(e) != 0 {
-		t.Fatalf("an open field has borders: %v", e)
+	if x, y, w, h := (Link{Side: West, W: 4, H: 3}).Band(); x != 0 || w != 4 || h != 3 || y != 0 {
+		t.Fatalf("a narrow west map's band %d,%d %dx%d", x, y, w, h)
 	}
 }
 
-// TestReadWalkableROMs reads Route 101 and Petalburg City from every ROM in $PPPP_TEST_ROMS: the
-// layout's size, its trees, the path, the ledge row (no line), Petalburg's pond, Oldale's house outlined whole
-// (roof and door), and
-// Littleroot's edges (lines where the border's trees are, none toward Route 101).
-func TestReadWalkableROMs(t *testing.T) {
+func TestOutlinePNG(t *testing.T) {
+	o := Outline{W: 32, H: 16, Px: make([]bool, 32*16)}
+	o.Px[3*32+20] = true // in the second tile
+	img, err := png.Decode(bytes.NewReader(o.PNG(1, 0, 1, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Bounds().Dx() != 16 || img.Bounds().Dy() != 16 {
+		t.Fatalf("size %v", img.Bounds())
+	}
+	if _, _, _, a := img.At(4, 3).RGBA(); a == 0 {
+		t.Fatal("the line pixel is transparent")
+	}
+	if _, _, _, a := img.At(5, 3).RGBA(); a != 0 {
+		t.Fatal("a plain pixel is drawn")
+	}
+}
+
+// TestReadOutlineROMs draws real maps from every ROM in $PPPP_TEST_ROMS (pret data/layouts, the same
+// in all three games): lines hug the trees and the closed edges; buildings, tall grass and ledges
+// get none; a connected edge none.
+func TestReadOutlineROMs(t *testing.T) {
 	paths, _ := filepath.Glob(filepath.Join(os.Getenv("PPPP_TEST_ROMS"), "*.gba"))
 	ran := 0
 	for _, p := range paths {
@@ -80,91 +63,58 @@ func TestReadWalkableROMs(t *testing.T) {
 		}
 		ran++
 		t.Run(filepath.Base(p), func(t *testing.T) {
-			m, ok := ReadWalkable(rom, 0, 16) // MAP_ROUTE101
-			if !ok || m.W != 20 || m.H != 20 {
-				t.Fatalf("Route 101: ok %v, %dx%d, want 20x20", ok, m.W, m.H)
+			read := func(num int) Outline {
+				o, ok := ReadOutline(rom, 0, num)
+				if !ok || o.H < 320 {
+					t.Fatalf("map %d: ok %v, %dx%d px", num, ok, o.W, o.H)
+				}
+				return o
 			}
-			row := func(y int) string {
-				var b strings.Builder
-				for x := range m.W {
-					if m.Ok[y*m.W+x] {
-						b.WriteByte('.')
-					} else {
-						b.WriteByte('#')
+			// any is whether a line pixel lies in pixels x0..x1, y0..y1.
+			any := func(o Outline, x0, y0, x1, y1 int) bool {
+				for y := y0; y < y1; y++ {
+					for x := x0; x < x1; x++ {
+						if x >= 0 && y >= 0 && x < o.W && y < o.H && o.Px[y*o.W+x] {
+							return true
+						}
 					}
 				}
-				return b.String()
+				return false
 			}
-			// Row 3: trees, the open field, trees; row 6: the ledge west of the path (7-10), hopped, so
-			// no border, then the canopy of the trees below (11-14), outlined with them (pret
-			// data/layouts/Route101/map.bin, the same in all three games).
-			if row(3) != "##..............####" || row(6) != "##....#....####....." {
-				t.Fatalf("Route 101 rows 3 and 6:\n%s\n%s", row(3), row(6))
+			lr := read(9) // MAP_LITTLEROOT_TOWN
+			if len(lr.Links) != 1 || lr.Links[0] != (Link{Side: North, Group: 0, Num: 16, W: 20, H: 20}) {
+				t.Fatalf("Littleroot's links: %+v", lr.Links)
 			}
-			for _, e := range Edges(m) {
-				if (e.Side == 'u' || e.Side == 'd') && (e.Y == 6 || e.Y == 7) && e.X < 11 && e.X+e.N > 7 {
-					t.Fatalf("a line along Route 101's ledge: %+v", e)
-				}
+			switch {
+			case !any(lr, 0, 160, 2, 176): // the west edge, row 10: the border's trees beyond
+				t.Fatal("no line along Littleroot's west edge")
+			case !any(lr, 128, 272, 144, 320): // over the south trees' canopy, column 8
+				t.Fatal("no line over Littleroot's south trees")
+			case any(lr, 166, 0, 186, 2): // the path north into Route 101, clear of its trees
+				t.Fatal("a line across the seam to Route 101")
+			case any(lr, 44, 188, 164, 272): // round the lab (tiles 3-9, 12-16)
+				t.Fatal("a line round the lab")
 			}
-			if !m.Ok[19*m.W+10] { // the path south to Oldale's... north edge of Littleroot
-				t.Fatal("Route 101's south exit is blocked")
+			r101 := read(16) // MAP_ROUTE101
+			switch {
+			case any(r101, 48, 48, 80, 96): // the middle of the tall grass west of the path (3-4, 3-5)
+				t.Fatal("a line in Route 101's tall grass")
+			case any(r101, 112, 96, 168, 112): // the ledge (7-10, 6), clear of the tree east of it
+				t.Fatal("a line along Route 101's ledge")
 			}
-			pc, ok := ReadWalkable(rom, 0, 0) // MAP_PETALBURG_CITY
-			if !ok || pc.Ok[14*pc.W+3] || !pc.Ok[12*pc.W+3] {
-				t.Fatalf("Petalburg City: ok %v; the pond (3, 14) must be blocked, the street above it (3, 12) walkable", ok)
+			if r103 := read(18); r103.W != 1280 || any(r103, 80, 196, 224, 204) { // its long ledge (5-13, 12; 4 is by a tree)
+				t.Fatalf("Route 103 (%d px wide): a line along its ledge", r103.W)
 			}
-			// Oldale's west house (4-7, 4-7): its roof's back row is walkable but drawn over the player,
-			// and its door is walked into; both count as blocked, so one line runs round all of it.
-			od, ok := ReadWalkable(rom, 0, 10) // MAP_OLDALE_TOWN
-			if !ok {
-				t.Fatal("Oldale does not read")
-			}
-			for y := 4; y <= 7; y++ {
-				for x := 4; x <= 7; x++ {
-					if od.Ok[y*od.W+x] {
-						t.Fatalf("Oldale's house has a walkable tile at %d,%d", x, y)
-					}
-				}
-			}
-			if !slices.ContainsFunc(Edges(od), func(e Edge) bool { return e.X == 4 && e.Y == 4 && e.N == 4 && e.Side == 'u' }) {
-				t.Fatalf("no straight line over Oldale's house roof: %v", Edges(od))
-			}
-			// Route 103's long ledge (4-13, 12; pret data/layouts/Route103): walkable, no line along it.
-			r3, ok := ReadWalkable(rom, 0, 18) // MAP_ROUTE103
-			if !ok {
-				t.Fatal("Route 103 does not read")
-			}
-			for x := 4; x <= 13; x++ {
-				if !r3.Ok[12*r3.W+x] {
-					t.Fatalf("Route 103's ledge is blocked at %d,12", x)
-				}
-			}
-			for _, e := range Edges(r3) {
-				if (e.Side == 'u' || e.Side == 'd') && (e.Y == 12 || e.Y == 13) && e.X <= 13 && e.X+e.N > 4 {
-					t.Fatalf("a line along Route 103's ledge: %+v", e)
-				}
-			}
-			// Littleroot: the walkable ground on its west and south edges meets the border's trees (a
-			// line), its north edge goes on into Route 101 (none).
-			lr, ok := ReadWalkable(rom, 0, 9) // MAP_LITTLEROOT_TOWN
-			if !ok || lr.W != 20 || lr.H != 20 {
-				t.Fatalf("Littleroot: ok %v, %dx%d", ok, lr.W, lr.H)
-			}
-			var west, south, north bool
-			for _, e := range Edges(lr) {
-				west = west || e.X == 0 && e.Side == 'r'
-				south = south || e.Y >= lr.H-1 && e.Side == 'u' // the trees' canopy fills the last row
-				north = north || e.Y == 0 && e.Side == 'd'
-			}
-			if !west || !south || north {
-				t.Fatalf("Littleroot's edges: west %v, south %v (want lines), north %v (want none)", west, south, north)
+			old := read(10) // MAP_OLDALE_TOWN: its west house, tiles 4-7, 4-7
+			if any(old, 60, 60, 132, 132) {
+				t.Fatal("a line round Oldale's house")
 			}
 		})
 	}
 	if ran == 0 {
 		t.Skip("PPPP_TEST_ROMS has no Gen 3 .gba files")
 	}
-	if _, ok := ReadWalkable(make([]byte, 0x100), 0, 16); ok {
+	if _, ok := ReadOutline(make([]byte, 0x100), 0, 16); ok {
 		t.Fatal("an unknown ROM read")
 	}
 }

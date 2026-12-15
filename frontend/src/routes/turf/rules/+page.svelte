@@ -8,6 +8,8 @@
 	import { centreOf } from '#lib/marks.ts';
 	import { gyms } from '#lib/turf.ts';
 	import { me } from '#lib/mode.svelte.ts';
+	import { modes } from '#lib/modes.ts';
+	import RulesStory from '#lib/RulesStory.svelte';
 	import { actions, decayed, earn, fair, hold, pct, round1, season, x, type Action } from '#lib/rules.ts';
 
 	let r = $state<brain.Rules | null>(null);
@@ -26,6 +28,8 @@
 		(e) => (error = e.message)
 	);
 	brain.today().then((t) => (today = t), () => {});
+	let game = $state<brain.Game>('emerald');
+	brain.run().then((v) => v && (game = v.game), () => {});
 	const sideName = (s: Side | null) => (s === 'magma' ? 'Magma' : s === 'aqua' ? 'Aqua' : 'Nobody');
 
 	// 1. What a move is worth.
@@ -42,7 +46,9 @@
 		if (choices.length && !choices.some((z) => z.id === zoneId)) zoneId = choices[0].id;
 	});
 	const zone = $derived(byId.get(zoneId));
-	const paid = $derived(r ? earn(r, { action, sea: zone?.sea ?? false, side, mode, cleared, level }) : null);
+	const modeName = (m: Mode) => modes.find((o) => o.id === m)?.name ?? m;
+	const paid = $derived(r ? earn(r, { action, sea: zone?.sea ?? false, side, mode, cleared, level }, zone?.name, modeName(mode)) : null);
+	let explain = $state(-1); // the chip whose meaning shows under the sum
 	const sumKey = $derived(`${action}|${side}|${zone?.sea}|${mode}|${cleared}`);
 
 	// 2. Holding a zone.
@@ -105,8 +111,10 @@
 	</header>
 
 	{#if r && paid && count && odds && close}
-		<section class="win calc" aria-labelledby="h-earn">
-			<h2 id="h-earn">What a move is worth</h2>
+		<RulesStory {r} {zones} {game} />
+
+		<section class="win calc" id="calc" aria-labelledby="h-earn">
+			<h2 id="h-earn">Try it: what a move is worth</h2>
 			<div class="seg wrap" role="group" aria-label="Action">
 				{#each actions as a (a.id)}
 					<button type="button" aria-pressed={action === a.id} onclick={() => (action = a.id)}>{a.name}</button>
@@ -137,9 +145,7 @@
 				<label class="field">
 					<span class="label">Mode</span>
 					<select bind:value={mode}>
-						<option value="rookie">Rookie</option>
-						<option value="experienced">Experienced</option>
-						<option value="nuzlocke">Never Taxi</option>
+						{#each modes as m (m.id)}<option value={m.id}>{m.name}</option>{/each}
 					</select>
 				</label>
 				<label class="check"><input type="checkbox" bind:checked={cleared} /> Beat the Champion</label>
@@ -150,21 +156,40 @@
 					</label>
 				{/if}
 			</div>
-			<p class="sum" aria-live="polite">
+			<div class="sum">
 				{#key sumKey}
-					<span class="box" style:--i={0}>{paid.base}</span>
-					{#each paid.chips as c, i (i)}
-						<span class="op" style:--i={i + 1}>×</span><span class="box" class:off={!c.on} style:--i={i + 1}>{c.label}</span>
+					{#each paid.parts as c, i (i)}
+						{#if i}<span class="op" style:--i={i}>×</span>{/if}
+						<span class="part" style:--i={i}>
+							<button
+								type="button"
+								class="box"
+								class:off={!c.on}
+								aria-expanded={explain === i}
+								aria-controls="why"
+								onclick={() => (explain = explain === i ? -1 : i)}
+								onpointerenter={(e) => e.pointerType === 'mouse' && (explain = i)}>{c.label}</button
+							>
+							<small>{c.caption}</small>
+						</span>
 					{/each}
 				{/key}
 				<span class="op">=</span>
-				<span class="box total" data-side={side}>+<Odometer value={paid.total} fixed={1} gain={false} /> {sideName(side)}</span>
+				<span class="part">
+					<span class="box total" data-side={side}><span>+<Odometer value={paid.total} fixed={1} gain={false} /></span><span>{sideName(side)}</span></span>
+					<small>tonight in {zone?.name}</small>
+				</span>
+			</div>
+			{#if explain >= 0}<p class="why" id="why" role="note">{paid.parts[explain].why}</p>{/if}
+			<p class="reading" aria-live="polite">{paid.reading}</p>
+			<p class="goes">
+				These points go to {sideName(side)} in {zone?.name}, toward tonight's {r.tick} count. <a href="#hold">How a zone is held ↓</a>
 			</p>
 			<p class="note">At most {x(r.cap)} a day, {x(r.presenceCap)} of it from playing; invasions come on top.</p>
 		</section>
 
 		<div class="toys">
-			<section class="win" aria-labelledby="h-hold">
+			<section class="win" id="hold" aria-labelledby="h-hold">
 				<h2 id="h-hold">More points holds the zone</h2>
 				<div class="rope" style:--m={count.share * 100} class:none={magmaPts + aquaPts === 0} aria-hidden="true">
 					<i class="band" style:left={pct(r.contested[0])} style:width={pct(r.contested[1] - r.contested[0])}></i>
@@ -377,14 +402,54 @@
 		min-height: 32px;
 	}
 
-	/* The sum: chips land one after another. */
+	/* The sum: chips land one after another, each with what it is under it. */
 	.sum {
-		margin: 0;
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-start;
 		gap: 0.5rem;
 		min-height: 2.75rem;
+	}
+	.part {
+		display: grid;
+		justify-items: center;
+		gap: 0.25rem;
+		animation: land 320ms var(--in) both;
+		animation-delay: calc(var(--i, 0) * 110ms);
+	}
+	.part small {
+		font-family: var(--font-label);
+		font-size: 0.68rem;
+		color: var(--muted);
+	}
+	.op {
+		align-self: flex-start;
+		line-height: 2.4rem;
+	}
+	.why,
+	.reading,
+	.goes {
+		margin: 0;
+		max-width: 70ch;
+	}
+	.why {
+		padding: 0.5rem 0.75rem;
+		border-left: 3px solid var(--accent);
+		background: var(--sunk);
+		border-radius: 0 8px 8px 0;
+		font-size: 0.9rem;
+	}
+	.reading {
+		font-size: 1rem;
+		line-height: 1.5;
+	}
+	.goes {
+		font-size: 0.9rem;
+		color: var(--text-2);
+	}
+	.goes a {
+		color: var(--accent-tint);
+		white-space: nowrap;
 	}
 	.box {
 		padding: 0.45rem 0.75rem;
@@ -394,8 +459,8 @@
 		font-weight: 700;
 		font-size: 0.95rem;
 		white-space: nowrap;
-		animation: land 320ms var(--in) both;
-		animation-delay: calc(var(--i, 0) * 110ms);
+		min-height: 2.4rem;
+		color: var(--text);
 	}
 	.box.off {
 		color: var(--muted);
@@ -409,11 +474,13 @@
 		animation-delay: calc(var(--i, 0) * 110ms - 50ms);
 	}
 	.total {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3em;
 		background: var(--accent);
 		border-color: transparent;
 		color: var(--accent-ink);
 		font-size: 1.15rem;
-		animation: none;
 	}
 	@keyframes land {
 		from {
@@ -667,7 +734,7 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.box,
+		.part,
 		.op {
 			animation: none;
 		}

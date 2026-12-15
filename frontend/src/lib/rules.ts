@@ -22,29 +22,80 @@ export const actions: { id: Action; name: string }[] = [
 	{ id: 'presence', name: 'Playing' }
 ];
 
-export type Chip = { label: string; on: boolean };
+/** One factor of a sum: the chip's text, the word under it, what it means when tapped, and its part
+ * of the read-out sentence ('' when it changes nothing). */
+export type Part = { label: string; caption: string; why: string; say: string; on: boolean };
+
+const did: Record<Action, string> = {
+	catch: 'You catch a Pokémon',
+	trainer: 'You beat a trainer',
+	badge: "You win the gym's badge",
+	invasion: 'You win an invasion',
+	ghost: "You beat a Pib's ghost",
+	presence: ''
+};
+const points = (n: number) => `${x(n)} point${n === 1 ? '' : 's'}`;
+const sideWord = (s: Side) => (s === 'magma' ? 'Magma' : 'Aqua');
 
 /** What one action pays: base × home ground × handicap × mode, to one decimal. Playing pays
- * presenceBase × top level ÷ presenceLevel for every presenceEvery minutes. A chip that changes
- * nothing (×1) comes back with on false, so the page can dim it. */
+ * presenceBase × top level ÷ presenceLevel for every presenceEvery minutes. modeName: the mode's
+ * label (modes.ts). The parts read out as plain sentences; reading is the whole of it. */
 export function earn(
 	r: Rules,
-	a: { action: Action; sea: boolean; side: Side; mode: Mode; cleared: boolean; level: number }
-): { base: string; chips: Chip[]; total: number } {
+	a: { action: Action; sea: boolean; side: Side; mode: Mode; cleared: boolean; level: number },
+	zone = 'this zone',
+	modeName = a.mode as string
+): { parts: Part[]; total: number; reading: string } {
 	const base = a.action === 'presence' ? (r.presenceBase * a.level) / r.presenceLevel : r.points[a.action];
 	const name = actions.find((b) => b.id === a.action)!.name;
 	const home = a.side === 'magma' ? (a.sea ? 1 : r.home.magma) : a.sea ? r.home.aqua : 1;
 	const hc = r.handicap[a.side];
 	const rate = r.modes[a.cleared ? `cleared:${a.mode}` : a.mode] ?? 1;
-	return {
-		base: a.action === 'presence' ? `${r.presenceEvery} min, Lv ${a.level} +${x(base)}` : `${name} +${x(base)}`,
-		chips: [
-			{ label: home !== 1 ? `home ground ×${x(home)}` : 'away ×1', on: home !== 1 },
-			{ label: `handicap ×${x(hc)}`, on: hc !== 1 },
-			{ label: `mode ×${x(rate)}`, on: rate !== 1 }
-		],
-		total: round1(base * home * hc * rate)
-	};
+	const ground = a.side === 'magma' ? `Magma does better on land, ×${x(r.home.magma)}` : `Aqua does better at sea, ×${x(r.home.aqua)}`;
+	const total = round1(base * home * hc * rate);
+	const parts: Part[] = [
+		{
+			label: a.action === 'presence' ? `${r.presenceEvery} min, Lv ${a.level} +${x(base)}` : `${name} +${x(base)}`,
+			caption: 'what',
+			why:
+				a.action === 'presence'
+					? `Playing pays ${x(r.presenceBase)} × your top level ÷ ${r.presenceLevel} for every ${r.presenceEvery} minutes in a zone.`
+					: `What you did, before anything else: ${name.toLowerCase()} is worth ${points(base)}.`,
+			say:
+				a.action === 'presence'
+					? `You play ${r.presenceEvery} minutes in ${zone} with a Lv ${a.level} Pokémon at the top of your party: +${points(base)}.`
+					: `${did[a.action]} in ${zone}: +${points(base)}.`,
+			on: true
+		},
+		{
+			label: home !== 1 ? `home ×${x(home)}` : 'away ×1',
+			caption: 'home ground',
+			why: `${ground}. Elsewhere no bonus.`,
+			say: home !== 1 ? `It's your home ground (${ground.replace(/, ×.*/, '')}): ×${x(home)}.` : `It's not your home ground (${ground.replace(/, ×.*/, '')}), so no bonus.`,
+			on: home !== 1
+		},
+		{
+			label: `fair ×${x(hc)}`,
+			caption: 'fairness',
+			why: `The smaller side's points count more and the bigger side's less, ${x(r.handicapMin)} to ${x(r.handicapMax)}, set every night.`,
+			say:
+				hc < 1
+					? `Your side is stronger right now, so it counts a bit less: ×${x(hc)}.`
+					: hc > 1
+						? `Your side is smaller right now, so it counts a bit more: ×${x(hc)}.`
+						: 'The sides are even right now: no change.',
+			on: hc !== 1
+		},
+		{
+			label: `mode ×${x(rate)}`,
+			caption: 'mode',
+			why: `Your play mode weighs your turf points${a.cleared ? ', and it changes after the Champion' : ''}: ${modeName} ×${x(rate)}.`,
+			say: rate > 1 ? `${modeName} counts more: ×${x(rate)}.` : rate < 1 ? `${modeName} counts a bit less: ×${x(rate)}.` : '',
+			on: rate !== 1
+		}
+	];
+	const reading = [...parts.map((p) => p.say).filter(Boolean), `Total: +${points(total)} for ${sideWord(a.side)} in ${zone}.`].join(' ');
+	return { parts, total, reading };
 }
 
 /** A zone at the count: Magma's share (0 with no points), contested inside the band with both

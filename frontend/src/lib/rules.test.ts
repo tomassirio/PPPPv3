@@ -27,22 +27,39 @@ test('numbers as the rules page writes them', () => {
 
 test('earn: base × home × handicap × mode, to one decimal (the old worked example)', () => {
 	const e = earn(r, me);
-	assert.equal(e.base, 'Trainer +2');
-	assert.deepEqual(e.chips, [
-		{ label: 'home ground ×1.15', on: true },
-		{ label: 'handicap ×1.09', on: true },
-		{ label: 'mode ×1', on: false }
-	]);
+	assert.deepEqual(
+		e.parts.map((p) => [p.label, p.caption, p.on]),
+		[
+			['Trainer +2', 'what', true],
+			['home ×1.15', 'home ground', true],
+			['fair ×1.09', 'fairness', true],
+			['mode ×1', 'mode', false]
+		]
+	);
 	assert.equal(e.total, 2.5); // 2 × 1.15 × 1.09 = 2.507
 	assert.equal(earn(r, { ...me, side: 'aqua', sea: true, mode: 'rookie' }).total, 2); // 2 × 1.3 × 1 × 0.75 = 1.95
-	assert.equal(earn(r, { ...me, sea: true }).chips[0].label, 'away ×1');
+	assert.equal(earn(r, { ...me, sea: true }).parts[1].label, 'away ×1');
 	assert.equal(earn(r, { ...me, mode: 'nuzlocke', cleared: true, action: 'badge', sea: true }).total, 17.4); // 10 × 1.09 × 1.6
 	assert.equal(earn(r, { ...me, mode: 'experienced', cleared: true, action: 'ghost', side: 'aqua' }).total, 6); // 5 × 1.2
 });
 
+test('earn reads the sum out in plain words', () => {
+	const strong = { ...r, handicap: { magma: 0.8, aqua: 1.25 } } as Rules;
+	assert.equal(
+		earn(strong, { ...me, action: 'catch', mode: 'nuzlocke' }, 'Petalburg City', 'USOABDNTT').reading,
+		"You catch a Pokémon in Petalburg City: +1 point. It's your home ground (Magma does better on land): ×1.15. " +
+			'Your side is stronger right now, so it counts a bit less: ×0.8. USOABDNTT counts more: ×1.6. Total: +1.5 points for Magma in Petalburg City.'
+	);
+	assert.equal(
+		earn(r, { ...me, side: 'aqua', sea: false }, 'Route 110').reading,
+		"You beat a trainer in Route 110: +2 points. It's not your home ground (Aqua does better at sea), so no bonus. " +
+			'The sides are even right now: no change. Total: +2 points for Aqua in Route 110.'
+	);
+});
+
 test('earn: playing pays half a point × top level ÷ 25 every 5 minutes', () => {
 	const e = earn(r, { ...me, action: 'presence', side: 'aqua', level: 50 });
-	assert.equal(e.base, '5 min, Lv 50 +1');
+	assert.equal(e.parts[0].label, '5 min, Lv 50 +1');
 	assert.equal(e.total, 1);
 	assert.equal(earn(r, { ...me, action: 'presence', side: 'aqua', level: 12 }).total, 0.2);
 });

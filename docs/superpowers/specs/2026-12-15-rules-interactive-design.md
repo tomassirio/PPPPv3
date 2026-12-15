@@ -30,3 +30,17 @@ Date: 2026-12-15. The user: "The turf rules are just too much text. Make them mo
 
 - Region picture behind the mini map (the turf page has it; plain cells are enough here).
 - Real side strengths as the slider start (Team serves them; the toy starts even).
+
+## Round 2 (the user: "I still don't understand this calculator")
+
+- A six-step walk-through on top (`lib/RulesStory.svelte`, Back/Next and dots, one picture and
+  one sentence each), ending in "Try it" down to the calculator. Pictures: the region map
+  (`/api/v1/turf/region.png`) with zones tinted by holder; Brendan vs a Youngster
+  (`/api/v1/sprites/{game}/…`), the Stone Badge (`/api/v1/badge/1.png`), Zigzagoon
+  (`/api/v1/dex/sprite/263.png`, hidden until some Pib has seen one), Groudon vs Kyogre
+  (`/api/v1/report/sprite/383|382.png`): all cut from a cartridge at runtime; the side emblem
+  from `static/ui`; Poké Ball, sun and rain are pixel SVGs drawn in the component. No new endpoint.
+- The calculator reads its sum out as sentences (`earn(...).reading`), each chip has a caption
+  (what / home ground / fairness / mode) and a tap (hover with a mouse) explanation, and says
+  where the points go, linking to the holding panel. Mode names come from `modes.ts`.
+- Odometer: tabular digits, so "+1.5" no longer shows a gap round the 1.

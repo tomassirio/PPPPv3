@@ -19,6 +19,8 @@
 	import { me } from '#lib/mode.svelte.ts';
 	import { belongs } from '#lib/modes.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
+	import Look from '#lib/Look.svelte';
+	import Konami from '#lib/Konami.svelte';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -178,6 +180,7 @@
 {/snippet}
 
 <Confirm />
+<Look />
 
 {#if gate === undefined || (gate.closed && pib === undefined)}
 	<!-- asking the brain: nothing yet -->
@@ -311,6 +314,7 @@
 			{@render children()}
 		</div>
 		<AlertBubbles />
+		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
 	</div>
 {/if}

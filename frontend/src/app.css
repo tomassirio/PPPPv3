@@ -48,6 +48,29 @@
 	--in: 140ms cubic-bezier(0.22, 1, 0.36, 1);
 	color-scheme: dark;
 }
+/* Light theme (Settings, 8e): the same tokens on paper. app.html and applyLook set data-theme. */
+:root[data-theme='light'] {
+	--bg: #f3f0e7;
+	--rail: #e8e3d5;
+	--surface: #fffdf7;
+	--panel: #fffdf7;
+	--raised: #ebe6d8;
+	--sunk: #e5dfcf;
+	--text: #1c2125;
+	--text-2: #39424a;
+	--muted: #66706b;
+	--border: #d5cebd;
+	--border-strong: #bcb29d;
+	--rule: #e1dbcb;
+	--scrim: rgba(40, 36, 28, 0.42);
+	--magma-deep: #fbe4dc;
+	--aqua-deep: #dcf0fc;
+	--contested-deep: #f7ecca;
+	--nobody: #cfd3d6;
+	--empty: #e9e5da;
+	--accent-deep: #f5ebcf;
+	color-scheme: light;
+}
 [data-side='magma'] {
 	--accent: var(--magma);
 	--accent-tint: var(--magma-tint);
@@ -392,6 +415,38 @@ button:disabled {
 	.win {
 		padding: 1rem;
 	}
+}
+/* A window frame picked in Settings (8e): Emerald's 3x3 tiles from a cartridge, at 3x (2x on
+   phones), paper inside, so dark ink. Without the picture (no cartridge yet) a plain thick border. */
+:root[data-frame] .win {
+	--bg: #fffdf7;
+	--text: #22262b;
+	--text-2: #3a4047;
+	--muted: #5e656d;
+	--border: #cdc8bb;
+	--border-strong: #b5ae9d;
+	--rule: #dcd7cb;
+	--panel: #f8f8f4;
+	--raised: #ebe9e2;
+	--sunk: #e4e1d8;
+	border: 24px solid var(--border-strong);
+	border-image: var(--frame) 8 fill / 24px round;
+	border-radius: 0;
+	background: #f8f8f4;
+	padding: 0.5rem 0.75rem;
+	image-rendering: pixelated;
+}
+@media (max-width: 767px) {
+	:root[data-frame] .win {
+		border-width: 16px;
+		border-image-width: 16px;
+		padding: 0.35rem 0.5rem;
+	}
+}
+.traitor {
+	color: var(--alert);
+	font-family: var(--font-label);
+	font-weight: 400;
 }
 
 /* Pixel art: whole pixels only (sizes in multiples of the source). */

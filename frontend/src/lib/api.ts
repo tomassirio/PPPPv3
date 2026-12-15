@@ -24,6 +24,10 @@ export type Pib = {
 	mode: Mode | '';
 	/** Battle advice for a Rookie; on by default. */
 	advice: boolean;
+	/** '' (picture: Google's, else initials) or 'spinda' (picture: their Spinda, spots their own). */
+	avatar: '' | 'spinda';
+	/** Alert kinds turned off in Settings: never stored nor pushed. */
+	alertsOff: string[];
 };
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; picture?: string; createdAt: string };
@@ -185,6 +189,8 @@ export type ScoreRow = {
 	side: Side;
 	/** Played PPPPv1 or PPPPv2: the tag. */
 	veteran?: VetTag;
+	/** Switched sides (the Defector tag): the Traitor title. */
+	traitor?: boolean;
 	title: string;
 	grade: string;
 	score: number;
@@ -583,6 +589,13 @@ export const alerts = (before?: number) => api<Alerts>('GET', `/api/v1/alerts${b
 export const readAlerts = (upTo: number) => api<void>('POST', '/api/v1/alerts/read', { upTo });
 /** Turns the email digest of unread alerts on or off. */
 export const setEmailAlerts = (on: boolean) => api<void>('PUT', '/api/v1/me/email-alerts', { on });
+/** The alert kinds to turn off; the rest on. */
+export const setAlertsOff = (off: string[]) => api<Pib>('PUT', '/api/v1/me/alerts', { off });
+export const setAvatar = (avatar: Pib['avatar']) => api<Pib>('PUT', '/api/v1/me/avatar', { avatar });
+/** Window frame n (1–20), cut from a cartridge: a 24x24 PNG for a border-image. */
+export const frameURL = (n: number) => `/api/v1/frames/${n}`;
+/** The Konami code's gift into the PC: once ever (409 after, 404 without a run). */
+export const konami = () => api<{ item: number; name: string; qty: number }>('POST', '/api/v1/konami');
 
 /** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
 export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);

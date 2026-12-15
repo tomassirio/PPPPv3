@@ -292,6 +292,7 @@ type effects struct {
 	toast func(pib int64, text string)
 	send  func(pib int64, v any)
 	tick  func(ctx context.Context, flips []turf.Flip)           // turf applied a tick: bells, looks, the clock
+	inked func(side runs.Side)                                   // a side earned turf points ("" a tick): the war bar's push
 	spy   func(ctx context.Context, targets map[runs.Side]int64) // the day's spy targets: team chat, spies' streams end
 }
 
@@ -395,6 +396,9 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 			for _, x := range earned {
 				turfLater.add(func() { fx.toast(x.Pib, fmt.Sprintf("+%.1f %s", x.Points, x.ZoneName)) })
 			}
+			if len(earned) > 0 && fx.inked != nil {
+				turfLater.add(func() { fx.inked(who.Run.Side) })
+			}
 		}
 		return err
 	})
@@ -418,6 +422,9 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		won, err := t.ApplyInvasion(ctx, tx, e.At, d.Who.Run, d.Who.Mode, d.Game, d.Group, d.Num, d.Mode)
 		if live && err == nil && won.Points > 0 {
 			turfLater.add(func() { fx.toast(won.Pib, fmt.Sprintf("+%.1f %s · Invasion victory!", won.Points, won.ZoneName)) })
+			if fx.inked != nil {
+				turfLater.add(func() { fx.inked(d.Who.Run.Side) })
+			}
 		}
 		return err
 	})
@@ -425,6 +432,9 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		tr.After = func(ctx context.Context, topic string, e events.Event) {
 			if topic == evWorld && e.Kind == "tick" {
 				fx.tick(ctx, flips)
+			}
+			if topic == evWorld && (e.Kind == "tick" || e.Kind == "season_reset") && fx.inked != nil {
+				fx.inked("") // holders moved or the map emptied
 			}
 		}
 	}

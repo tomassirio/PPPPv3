@@ -893,22 +893,22 @@
 			aria-label="Mobile handheld buttons"
 		>
 			<div class="shoulders">
-				<button class:down={held.l} {@attach hold('l')}>L</button>
-				<button class:down={held.r} {@attach hold('r')}>R</button>
+				<button class:held={held.l} {@attach hold('l')}>L</button>
+				<button class:held={held.r} {@attach hold('r')}>R</button>
 			</div>
 			<div class="dpad" {@attach dpadTouch}>
-				<button class="up" class:down={held.up} aria-label="Up">▲</button>
-				<button class="left" class:down={held.left} aria-label="Left">◀</button>
-				<button class="right" class:down={held.right} aria-label="Right">▶</button>
-				<button class="down" class:down={held.down} aria-label="Down">▼</button>
+				<button class="up" class:held={held.up} aria-label="Up">▲</button>
+				<button class="left" class:held={held.left} aria-label="Left">◀</button>
+				<button class="right" class:held={held.right} aria-label="Right">▶</button>
+				<button class="down" class:held={held.down} aria-label="Down">▼</button>
 			</div>
 			<div class="ab">
-				<button class="b" class:down={held.b} {@attach hold('b')}>B</button>
-				<button class="a" class:down={held.a} {@attach hold('a')}>A</button>
+				<button class="b" class:held={held.b} {@attach hold('b')}>B</button>
+				<button class="a" class:held={held.a} {@attach hold('a')}>A</button>
 			</div>
 			<div class="menu">
-				<button class:down={held.select} {@attach hold('select')}>SELECT</button>
-				<button class:down={held.start} {@attach hold('start')}>START</button>
+				<button class:held={held.select} {@attach hold('select')}>SELECT</button>
+				<button class:held={held.start} {@attach hold('start')}>START</button>
 			</div>
 		</div>
 		<!-- Phones: beside the pad, outside it (keys typed on these stay theirs). Landscape adds the menu. -->
@@ -1921,7 +1921,7 @@
 		border: 0;
 		transition: transform 60ms ease, filter 60ms ease, background 60ms ease, box-shadow 60ms ease;
 	}
-	.pad button.down {
+	.pad button.held {
 		transform: scale(0.94);
 		filter: brightness(1.22);
 		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.45), 0 0 0 2px color-mix(in srgb, var(--accent-tint) 65%, transparent);
@@ -1960,7 +1960,7 @@
 		color: var(--text-2);
 		font-size: 0.78rem;
 	}
-	.dpad button.down {
+	.dpad button.held {
 		color: var(--accent-tint);
 		background: color-mix(in srgb, var(--accent) 26%, var(--raised));
 	}

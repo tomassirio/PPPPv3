@@ -144,6 +144,8 @@ export type Turf = {
 	held: Record<Side, number>;
 	/** Map share: the zone weight each side holds ÷ 82 (0–1); the rest is nobody's. */
 	share: Record<Side, number>;
+	/** The map share if the tick ran now (the war bar's): today's points counted, holders by the tick's rule. */
+	live: Record<Side, number>;
 	/** Weeks won; with seasons on, seasons won. */
 	weeks: { magma: number; aqua: number; draw: number };
 	nextTick: string;

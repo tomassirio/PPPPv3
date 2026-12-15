@@ -405,7 +405,7 @@ func TestHandlers(t *testing.T) {
 		want []string
 	}{
 		{"map", h.Map, "", 200, []string{
-			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false,"weight":1,"weather":"sun"}`,
+			`{"id":"route-101","name":"Route 101","sea":false,"magma":12,"aqua":0,"share":1,"holder":"magma","contested":false,"weight":1,"weather":"sun","count":{"magma":10.5,"aqua":0,"holder":"magma"},"nights":1}`,
 			`"held":{"aqua":0,"magma":1}`, `"weeks":{"magma":0,"aqua":0,"draw":0}`, `"nextTick":"2026-12-09T00:00:00Z"`}},
 		{"zone", h.Zone, "route-101", 200, []string{
 			fmt.Sprintf(`"top":[{"pib":%d,"name":"cami","side":"magma","points":12}]`, pib),

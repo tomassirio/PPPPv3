@@ -104,4 +104,19 @@
 		background: var(--text);
 		color: var(--bg);
 	}
+	@media (pointer: coarse) {
+		.frames {
+			grid-template-columns: repeat(auto-fill, 44px);
+			gap: 8px;
+		}
+		.frames button {
+			width: 44px;
+			height: 44px;
+			min-height: 44px;
+		}
+		.seg button {
+			min-height: 44px;
+			padding: 0 0.95rem;
+		}
+	}
 </style>

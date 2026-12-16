@@ -33,7 +33,7 @@
 	}
 	li {
 		display: grid;
-		grid-template-columns: 40px minmax(0, 1fr) auto;
+		grid-template-columns: 40px minmax(0, 1fr) minmax(0, 44%);
 		align-items: center;
 		gap: 0.65rem;
 		padding: 0.4rem 0.6rem;

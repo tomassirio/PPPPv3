@@ -108,13 +108,29 @@
 	}
 	.faces {
 		display: inline-flex;
+		flex-wrap: wrap;
 		gap: 0;
 	}
 	.faces .face {
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
 		gap: 2px;
 		padding: 0 3px;
+	}
+	@media (pointer: coarse) {
+		.faces {
+			gap: 4px;
+		}
+		.faces .face {
+			min-width: 36px;
+			min-height: 36px;
+			padding: 0 6px;
+		}
+		.face img {
+			width: 18px;
+			height: 18px;
+		}
 	}
 	.face img {
 		width: 14px;

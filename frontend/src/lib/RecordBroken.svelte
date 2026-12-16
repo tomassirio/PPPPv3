@@ -93,18 +93,20 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 2px;
+		max-width: calc(100vw - 24px);
+		box-sizing: border-box;
 		padding: 6px 14px;
 		border-radius: 8px;
 		background: var(--gold);
 		color: #2b2410;
-		white-space: nowrap;
+		text-align: center;
 		box-shadow: 0 6px 24px rgb(0 0 0 / 0.45);
 		animation: stamp 3.4s ease-out both;
 	}
 	.stamp b {
 		font-family: var(--font-pixel);
 		font-weight: 400;
-		font-size: 18px;
+		font-size: clamp(14px, 4.5vw, 18px);
 	}
 	.stamp small {
 		font-size: 12px;

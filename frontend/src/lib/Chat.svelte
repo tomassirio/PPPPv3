@@ -296,6 +296,13 @@
 		color: var(--muted);
 		font-size: 0.75rem;
 	}
+	@media (pointer: coarse) {
+		.tabs button {
+			min-height: 40px;
+			padding: 0 12px;
+			font-size: 0.82rem;
+		}
+	}
 	.tabs button[aria-selected='true'] {
 		background: var(--panel);
 		color: var(--text);
@@ -304,7 +311,7 @@
 	/* Newest first in the DOM, shown bottom up: the scroll starts at the newest line. */
 	.lines {
 		flex: 1;
-		min-height: 10rem;
+		min-height: 4rem;
 		overflow-y: auto;
 		display: flex;
 		flex-direction: column-reverse;
@@ -361,6 +368,20 @@
 	.more:focus-visible,
 	.more[aria-expanded='true'] {
 		opacity: 1;
+	}
+	@media (pointer: coarse) {
+		.line {
+			padding-right: 38px;
+			-webkit-touch-callout: none;
+		}
+		.line.me {
+			padding-right: 38px;
+		}
+		.more {
+			opacity: 0.75;
+			width: 36px;
+			min-height: 36px;
+		}
 	}
 	/* In the flow under the line's words, so the list's edge never clips it. */
 	.menu {
@@ -439,7 +460,7 @@
 		background: var(--bg);
 		color: var(--text);
 		font: inherit;
-		font-size: 15px;
+		font-size: 16px;
 	}
 	input:focus {
 		outline: none;

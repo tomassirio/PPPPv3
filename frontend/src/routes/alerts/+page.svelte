@@ -336,6 +336,12 @@
 		border-color: var(--accent);
 		color: var(--accent-ink);
 	}
+	@media (pointer: coarse) {
+		.chips button {
+			min-height: 44px;
+			padding: 0 0.9rem;
+		}
+	}
 	.loading {
 		text-align: center;
 		padding: 2.5rem 1.5rem;
@@ -367,6 +373,11 @@
 	}
 	.group + .group h2 {
 		border-top: 1px solid var(--border);
+	}
+	@media (max-width: 767px) {
+		.group h2 {
+			top: calc(54px + env(safe-area-inset-top));
+		}
 	}
 	ul {
 		margin: 0;

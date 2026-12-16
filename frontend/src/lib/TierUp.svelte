@@ -484,7 +484,7 @@
 		right: 0;
 		top: calc(var(--gy) + 100px);
 		font:
-			800 clamp(26px, 6.5vw, 52px) / 1.1 Inter,
+			800 clamp(18px, 5.4vw, 52px) / 1.1 Inter,
 			sans-serif;
 		letter-spacing: 0.08em;
 		white-space: nowrap;

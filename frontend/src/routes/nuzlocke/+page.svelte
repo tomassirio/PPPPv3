@@ -1360,6 +1360,15 @@
 		border-color: color-mix(in srgb, var(--accent, var(--gold)) 55%, var(--border));
 		color: var(--text);
 	}
+	@media (pointer: coarse) {
+		.search {
+			min-height: 44px;
+			font-size: 16px;
+		}
+		.mini-filters button {
+			min-height: 40px;
+		}
+	}
 	.focus-note {
 		display: flex;
 		align-items: center;

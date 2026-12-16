@@ -613,8 +613,10 @@
 			font-size: 0.72rem;
 			line-height: 1.25;
 		}
-		.cart.picked .art {
-			transform: translateY(-8px) rotate(-4deg) scale(1.06);
+		.cart-badge {
+			padding: 0.25rem 0.5rem;
+			font-size: 0.7rem;
+			gap: 0.25rem;
 		}
 		.pair {
 			grid-template-columns: minmax(0, 1fr);
@@ -628,6 +630,10 @@
 		}
 		.go button {
 			width: 100%;
+			min-width: 0;
+			height: auto;
+			min-height: 54px;
+			padding: 0.65rem 1.1rem;
 		}
 	}
 </style>

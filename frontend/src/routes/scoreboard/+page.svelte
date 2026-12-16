@@ -1238,6 +1238,7 @@
 		position: sticky;
 		bottom: 0;
 		min-height: 64px;
+		padding-bottom: env(safe-area-inset-bottom);
 		border-top: 2px solid var(--accent);
 		background: color-mix(in srgb, var(--accent) 16%, var(--panel));
 		box-shadow: 0 -8px 24px rgb(0 0 0 / 0.55);
@@ -1271,6 +1272,15 @@
 		background: var(--panel);
 		color: var(--text);
 		border: 1px solid var(--border);
+	}
+	@media (pointer: coarse) {
+		.rec-pick {
+			min-height: 44px;
+			font-size: 16px;
+		}
+		.chips button {
+			min-height: 40px;
+		}
 	}
 	.recs-scroll {
 		flex: 1;
@@ -1310,6 +1320,7 @@
 	.recs.pin {
 		position: sticky;
 		bottom: 0;
+		padding-bottom: env(safe-area-inset-bottom);
 		border: 2px solid var(--accent);
 		background: color-mix(in srgb, var(--accent) 14%, var(--panel));
 	}

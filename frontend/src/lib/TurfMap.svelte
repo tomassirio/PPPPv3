@@ -129,6 +129,7 @@
 	const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 </script>
 
+<div class="map-scroll">
 <div class="map" class:pic>
 	<img class="region" src={regionMap} alt="" onload={() => (pic = true)} onerror={() => (pic = false)} />
 	<svg viewBox="0 0 {W} {H}" role="group" aria-label="Map of Hoenn. Each zone is a button: open it to see what the count will do there.">
@@ -292,6 +293,7 @@
 		{/each}
 	{/key}
 </div>
+</div>
 {#if news}
 	{#key flipN}
 		<p class="news" role="status" style:--d="{Math.max(0, ...flips.map((f) => f.end)) + 600}ms">
@@ -302,6 +304,9 @@
 {/if}
 
 <style>
+	.map-scroll {
+		width: 100%;
+	}
 	.map {
 		position: relative;
 		aspect-ratio: 28 / 15;
@@ -786,16 +791,13 @@
 		}
 	}
 	@media (max-width: 767px) {
-		.town {
-			display: none;
+		.map-scroll {
+			overflow-x: auto;
+			-webkit-overflow-scrolling: touch;
+			border-radius: 8px;
 		}
-		.pin {
-			width: 16px;
-			height: 16px;
-			font-size: 6px;
-		}
-		.pin .more {
-			display: none;
+		.map {
+			min-width: 580px;
 		}
 	}
 	/* Reduced motion: nothing moves. The flip fades instead. */

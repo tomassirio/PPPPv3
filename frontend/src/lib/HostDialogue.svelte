@@ -141,6 +141,7 @@
 	</div>
 {/snippet}
 
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
 	class="report"
 	class:finale-mode={variant !== ''}
@@ -148,6 +149,7 @@
 	bind:this={dialog}
 	aria-label={label}
 	{onclose}
+	onclick={(e) => e.target === dialog && dialog.close()}
 	onpointerdown={unlock}
 	onkeydown={unlock}
 >
@@ -269,7 +271,7 @@
 			{#if line.hint && !typing}
 				<span class="say-hint">“{line.hint}”</span>
 			{/if}
-			{#if !last || typing}<small class="hint" aria-hidden="true">{typing ? 'Tap to finish' : 'Tap or Space ▼'}</small>{/if}
+			{#if !last || typing}<small class="hint" aria-hidden="true">{typing ? 'Tap to finish' : 'Tap'}<span class="kb">{typing ? '' : ' or Space'}</span>{typing ? '' : ' ▼'}</small>{/if}
 		</button>
 
 		{@render below?.()}
@@ -291,7 +293,7 @@
 <style>
 	.report {
 		margin: 0;
-		padding: 12px;
+		padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 		box-sizing: border-box;
 		width: 100vw;
 		max-width: none;
@@ -538,12 +540,28 @@
 		flex: 1;
 		height: 5px;
 		min-height: 0;
-		padding: 0;
+		padding: 14px 0;
+		margin: -14px 0;
+		box-sizing: content-box;
+		background-clip: content-box;
 		border: 0;
 		border-radius: 999px;
-		background: var(--border);
+		background-color: var(--border);
 		cursor: pointer;
-		transition: background 180ms ease, transform 180ms ease;
+		transition: background-color 180ms ease, transform 180ms ease;
+	}
+	@media (pointer: coarse) {
+		.icon-btn {
+			min-width: 44px;
+			min-height: 44px;
+		}
+		.skip {
+			min-height: 44px;
+			padding: 0 15px;
+		}
+		.kb {
+			display: none;
+		}
 	}
 	.pip:hover {
 		transform: scaleY(1.35);

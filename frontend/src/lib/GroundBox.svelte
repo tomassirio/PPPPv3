@@ -192,6 +192,10 @@
 		.hint {
 			display: none;
 		}
+		.box :global(button) {
+			min-height: 36px;
+			padding: 4px 8px;
+		}
 	}
 	.box.focused .hint {
 		color: var(--gold);

@@ -26,7 +26,7 @@
 	<p class="muted">How others @mention you and the tag over your ghost. 2 to 16 letters, digits or _.</p>
 	<div class="row">
 		<span class="at">@</span>
-		<input id="handle" bind:value={handle} required minlength="2" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" spellcheck="false" />
+		<input id="handle" bind:value={handle} required minlength="2" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" autocorrect="off" autocapitalize="characters" enterkeyhint="done" spellcheck="false" />
 		<button class="primary" disabled={handle === saved}>Save</button>
 	</div>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
@@ -52,7 +52,9 @@
 		color: var(--muted);
 	}
 	input {
-		width: 12rem;
+		flex: 1;
+		min-width: 0;
+		max-width: 12rem;
 		height: 44px;
 		box-sizing: border-box;
 		padding: 0 12px;
@@ -61,6 +63,7 @@
 		background: var(--bg);
 		color: var(--text);
 		font: inherit;
+		font-size: 16px;
 		text-transform: uppercase;
 	}
 </style>

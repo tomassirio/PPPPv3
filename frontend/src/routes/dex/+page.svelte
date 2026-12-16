@@ -522,6 +522,7 @@
 	}
 
 	.race {
+		box-sizing: border-box;
 		display: flex;
 		align-items: center;
 		gap: 0.9rem;
@@ -1305,6 +1306,19 @@
 		background: var(--g-accent, var(--text));
 		box-shadow: 0 0 8px color-mix(in srgb, var(--g-accent, var(--text)) 55%, transparent);
 	}
+	@media (pointer: coarse) {
+		.nav-arrow {
+			width: 40px;
+			height: 40px;
+			min-height: 40px;
+		}
+		.dot {
+			padding: 12px 4px;
+			margin: -12px -4px;
+			box-sizing: content-box;
+			background-clip: content-box;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.game {
 			animation: none;
@@ -1478,15 +1492,15 @@
 		}
 		.sheet .card-scroll {
 			overflow-y: visible;
-			padding-bottom: 1.5rem;
+			padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
 		}
 		.x {
 			position: absolute;
 			top: 0.2rem;
 			right: 0.4rem;
 			z-index: 2;
-			width: 40px;
-			min-height: 40px;
+			width: 44px;
+			min-height: 44px;
 			padding: 0;
 			border: 0;
 			background: none;

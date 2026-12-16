@@ -151,6 +151,13 @@
 		pointer-events: auto;
 		cursor: pointer;
 	}
+	@media (pointer: coarse) {
+		.tag.clickable::after {
+			content: '';
+			position: absolute;
+			inset: -14px -10px;
+		}
+	}
 	/* Off screen within 20 tiles: the tag at the edge, an arrow pointing at them. */
 	.pin {
 		position: absolute;

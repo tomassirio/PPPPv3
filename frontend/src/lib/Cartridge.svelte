@@ -21,7 +21,7 @@
 	let gy = $state(35);
 
 	function onMove(e: PointerEvent) {
-		if (disabled) return;
+		if (disabled || e.pointerType !== 'mouse') return;
 		const el = e.currentTarget as HTMLElement;
 		const rect = el.getBoundingClientRect();
 		const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));

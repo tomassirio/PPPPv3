@@ -1106,4 +1106,10 @@
 			gap: 0.45rem;
 		}
 	}
+	@media (max-width: 520px) {
+		.rec-grid,
+		.ach-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
 </style>

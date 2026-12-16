@@ -65,10 +65,21 @@ class Live {
 	#on = false;
 	#wait = 1000;
 	#timer: ReturnType<typeof setTimeout> | undefined;
+	#wake = () => {
+		if (!this.#on || (typeof document !== 'undefined' && document.hidden)) return;
+		if (!this.#ws || this.#ws.readyState === WebSocket.CLOSED || this.#ws.readyState === WebSocket.CLOSING) {
+			clearTimeout(this.#timer);
+			this.#timer = undefined;
+			this.#wait = 1000;
+			this.#open();
+		}
+	};
 
 	start() {
 		if (this.#on) return;
 		this.#on = true;
+		if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.#wake);
+		if (typeof window !== 'undefined') window.addEventListener('online', this.#wake);
 		this.#open();
 	}
 
@@ -80,6 +91,8 @@ class Live {
 
 	stop() {
 		this.#on = false;
+		if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.#wake);
+		if (typeof window !== 'undefined') window.removeEventListener('online', this.#wake);
 		this.#wait = 1000;
 		clearTimeout(this.#timer);
 		this.#ws?.close();

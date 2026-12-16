@@ -707,6 +707,11 @@
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 6px;
 	}
+	@media (max-width: 480px) {
+		.acts {
+			grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+		}
+	}
 	.act {
 		display: flex;
 		flex-direction: column;

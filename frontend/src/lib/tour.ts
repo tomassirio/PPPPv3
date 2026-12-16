@@ -142,7 +142,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, Ma
  * else left, below, above, else the bottom right corner; on a phone (full width) below it when it is
  * in the top half, else above; without a spotlight at the bottom. */
 export function place(spot: Box | null, card: { w: number; h: number }, view: { w: number; h: number }, phone: boolean): Placed {
-	const bottom = view.h - card.h - M;
+	const bottom = Math.max(M, view.h - card.h - M);
 	const point = (arrow: Placed['arrow'], x: number, y: number): Placed => {
 		if (!spot || !arrow) return { x, y, arrow: null, at: 0 };
 		const along = arrow === 'left' || arrow === 'right' ? spot.y + spot.h / 2 - y : spot.x + spot.w / 2 - x;

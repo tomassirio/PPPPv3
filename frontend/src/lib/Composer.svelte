@@ -739,13 +739,15 @@
 		text-align: center;
 	}
 
-	/* Phones: a bottom sheet over the lower part of the screen, the game still visible above. */
-	@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+	/* Phones & touch tablets: a bottom sheet over the lower part of the screen, the game still visible above. */
+	@media (pointer: coarse) and (max-width: 1024px), (pointer: coarse) and (max-height: 500px) {
 		.composer {
 			position: fixed;
 			inset: auto 0 0;
 			z-index: 50;
-			height: max(58dvh, min(24rem, 100dvh));
+			height: max(58dvh, min(24rem, 85dvh));
+			padding-left: max(12px, env(safe-area-inset-left));
+			padding-right: max(12px, env(safe-area-inset-right));
 			padding-bottom: max(10px, env(safe-area-inset-bottom));
 			border-width: 1px 0 0;
 			border-radius: 10px 10px 0 0;
@@ -753,11 +755,17 @@
 		.message {
 			font-size: 17px;
 		}
+		.close {
+			width: 44px;
+			height: 44px;
+			min-height: 44px;
+		}
 		.grid button,
 		.row,
 		.tabs button,
-		.steps button {
-			min-height: 40px;
+		.steps button,
+		.scope button {
+			min-height: 44px;
 		}
 		.grid.mon,
 		.grid.item {
@@ -765,7 +773,7 @@
 		}
 		.find {
 			flex-basis: 100%;
-			min-height: 36px;
+			min-height: 44px;
 			margin-bottom: 4px;
 			font-size: 16px; /* under 16px iOS zooms into the field */
 		}
@@ -778,6 +786,11 @@
 		}
 		.steps button:not([aria-current='step']) .l {
 			display: none;
+		}
+	}
+	@media (pointer: coarse) and (max-height: 500px) {
+		.composer {
+			height: min(72dvh, 22rem);
 		}
 	}
 </style>

@@ -37,13 +37,31 @@ export function listenKeyboard(press: Press, map: Record<string, Button> = keybo
 // Standard Gamepad mapping: face buttons (bottom = A, right = B), shoulders, select/start, d-pad.
 const standard: Partial<Record<Button, number>> = { a: 0, b: 1, l: 4, r: 5, select: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
 
-/** Polls every gamepad once an animation frame (the left stick counts as the d-pad); map: Settings'
- * gamepad button for each GBA button. */
+/** Polls every connected gamepad once an animation frame (the left stick counts as the d-pad); map:
+ * Settings' gamepad button for each GBA button. Stays idle when no gamepad is connected so phones
+ * don't spin a 60–120Hz RAF loop for nothing. */
 export function listenGamepads(press: Press, map: Partial<Record<Button, number>> = standard): () => void {
 	const pad = Object.entries(map).map(([b, i]) => [i, b] as [number, Button]);
 	const held = new Set<Button>();
 	let raf = 0;
+	const hasGamepad = () => typeof navigator !== 'undefined' && !!navigator.getGamepads?.().some(Boolean);
+	const releaseAll = () => {
+		for (const b of held) press(b, false);
+		held.clear();
+	};
+	const stop = () => {
+		if (raf) {
+			cancelAnimationFrame(raf);
+			raf = 0;
+		}
+		releaseAll();
+	};
 	const poll = () => {
+		if (!hasGamepad()) {
+			raf = 0;
+			releaseAll();
+			return;
+		}
 		const now = new Set<Button>();
 		for (const g of navigator.getGamepads()) {
 			if (!g || g.mapping !== 'standard') continue;
@@ -60,6 +78,18 @@ export function listenGamepads(press: Press, map: Partial<Record<Button, number>
 		for (const b of now) held.add(b);
 		raf = requestAnimationFrame(poll);
 	};
-	raf = requestAnimationFrame(poll);
-	return () => cancelAnimationFrame(raf);
+	const start = () => {
+		if (!raf && hasGamepad()) raf = requestAnimationFrame(poll);
+	};
+	const onDisconnect = () => {
+		if (!hasGamepad()) stop();
+	};
+	addEventListener('gamepadconnected', start);
+	addEventListener('gamepaddisconnected', onDisconnect);
+	start();
+	return () => {
+		removeEventListener('gamepadconnected', start);
+		removeEventListener('gamepaddisconnected', onDisconnect);
+		stop();
+	};
 }

@@ -384,6 +384,12 @@
 		font-size: 0.8rem;
 		color: var(--text-2);
 	}
+	@media (pointer: coarse) {
+		.reset {
+			min-height: 44px;
+			padding: 0 0.9rem;
+		}
+	}
 	.hint {
 		margin: 0;
 		font-size: 0.85rem;
@@ -502,6 +508,7 @@
 		min-height: 40px;
 	}
 	.toggle {
+		position: relative;
 		width: 52px;
 		min-height: 30px;
 		height: 30px;
@@ -509,6 +516,13 @@
 		border-radius: 999px;
 		background: var(--raised);
 		justify-content: flex-start;
+	}
+	@media (pointer: coarse) {
+		.toggle::after {
+			content: '';
+			position: absolute;
+			inset: -7px -4px;
+		}
 	}
 	.toggle.on {
 		background: var(--accent);

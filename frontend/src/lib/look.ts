@@ -6,6 +6,7 @@ import type { Prefs } from './prefs.ts';
 export function applyLook(p: Pick<Prefs, 'theme' | 'frame'>, root: HTMLElement = document.documentElement): void {
 	const light = p.theme === 'light' || (p.theme === 'auto' && matchMedia('(prefers-color-scheme: light)').matches);
 	root.dataset.theme = light ? 'light' : 'dark';
+	root.ownerDocument?.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f3f0e7' : '#11161a');
 	if (p.frame) {
 		root.dataset.frame = String(p.frame);
 		root.style.setProperty('--frame', `url('${frameURL(p.frame)}')`);

@@ -350,8 +350,24 @@
 						<button
 							onclick={() => {
 								menu?.close();
-								p.fullscreen();
-							}}>{@render icon(icons.fullscreen)}Fullscreen</button
+								p.openLink();
+							}}>{@render icon(icons.link)}Cable Club</button
+						>
+						{#if p.canFullscreen}
+							<button
+								onclick={() => {
+									menu?.close();
+									p.fullscreen();
+								}}>{@render icon(icons.fullscreen)}Fullscreen</button
+							>
+						{/if}
+						<button
+							class="danger"
+							disabled={!p.canReset()}
+							onclick={() => {
+								menu?.close();
+								p.reset();
+							}}>{@render icon(icons.restart)}Restart Game Boy</button
 						>
 					</div>
 				{/if}
@@ -437,7 +453,7 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: 12px 20px;
+		padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left));
 		border-bottom: 1px solid var(--rule);
 		font-size: 1.05rem;
 	}
@@ -452,6 +468,13 @@
 	}
 	.fixed .content {
 		min-height: 0;
+	}
+	/* Fixed-height desktop pages (/turf/[zone], /nuzlocke, /team/watch) stack and scroll naturally on tablets & phones. */
+	@media (max-width: 1150px) {
+		.shell.fixed {
+			height: auto;
+			overflow: visible;
+		}
 	}
 
 	/* Sleek 72px left icon rail: its column painted the page's full height, the rail sticky in it */
@@ -809,9 +832,9 @@
 			position: sticky;
 			top: 0;
 			z-index: 20;
-			height: 54px;
+			min-height: 54px;
 			box-sizing: border-box;
-			padding: 0 10px 0 4px;
+			padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
 			display: flex;
 			align-items: center;
 			gap: 6px;
@@ -835,14 +858,15 @@
 		}
 	}
 
-	/* /play on a phone (UX pass chunk 2; HANDHELD in handheld.svelte.ts): one screen. Portrait: the war
-	   in the slim top bar, no strip, no bell. Landscape: no rail, no top bar; the pad has the menu. */
-	@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+	/* /play on a phone or touch tablet (UX pass chunk 2; HANDHELD in handheld.svelte.ts): one screen.
+	   Portrait: the war in the slim top bar, no strip, no bell. Landscape: no rail, no top bar; the pad has the menu. */
+	@media (pointer: coarse) and (max-width: 1024px), (pointer: coarse) and (max-height: 500px) {
 		.shell.playing {
 			height: 100svh;
 			height: 100dvh;
 			grid-template-rows: auto minmax(0, 1fr);
 			overflow: hidden;
+			overscroll-behavior: none;
 		}
 		.playing .war-strip,
 		.playing .mob-bell {
@@ -914,7 +938,7 @@
 	.drawer-in {
 		box-sizing: border-box;
 		min-height: 100%;
-		padding: 16px 14px;
+		padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
@@ -959,7 +983,7 @@
 	.rows a,
 	.rows button {
 		position: relative;
-		height: 42px;
+		min-height: 44px;
 		padding: 0 12px;
 		border-radius: 9px;
 		display: flex;
@@ -972,10 +996,12 @@
 	}
 	.rows button {
 		width: 100%;
-		min-height: 0;
 		justify-content: flex-start;
 		border: 0;
 		background: transparent;
+	}
+	.rows button.danger {
+		color: var(--alert);
 	}
 	.rows a.on {
 		background: color-mix(in srgb, var(--accent) 16%, transparent);

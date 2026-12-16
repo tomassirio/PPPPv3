@@ -15,7 +15,7 @@
 	{#if o.dev}
 		<!-- Dev login (local only): a plain GET form, so the browser follows the redirect and keeps the cookie. -->
 		<form method="GET" action={brain.devSignIn}>
-			<label>Email <input name="email" type="email" required autocomplete="email" /></label>
+			<label>Email <input name="email" type="email" inputmode="email" enterkeyhint="go" autocapitalize="none" required autocomplete="email" /></label>
 			<label class="check"><input name="admin" type="checkbox" value="true" /> Admin</label>
 			<button class="light pill">Sign in (dev)</button>
 		</form>
@@ -59,6 +59,8 @@
 		border: 1px solid var(--border);
 		border-radius: 12px;
 		font: inherit;
+		font-size: 16px;
+		box-sizing: border-box;
 	}
 	@media (max-width: 900px) {
 		.google {
@@ -67,6 +69,11 @@
 		}
 		form {
 			justify-content: center;
+			width: 100%;
+		}
+		label:has(input[type='email']),
+		input[type='email'] {
+			width: 100%;
 		}
 	}
 </style>

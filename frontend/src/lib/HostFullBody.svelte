@@ -1092,14 +1092,7 @@
 			transform: translateY(-4px) scale(1.06);
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.character,
-		.head,
-		.accent-sway,
-		.eyes,
-		.m-open,
-		.m-mid,
-		.full-host.speaking .mic-led {
+	.full-host.speaking .mic-led {
 		animation: led-blink 420ms ease-in-out infinite alternate;
 	}
 	@keyframes led-blink {
@@ -1124,7 +1117,17 @@
 			transform: rotate(4deg);
 		}
 	}
-	.vfx {
+	@media (prefers-reduced-motion: reduce) {
+		.character,
+		.head,
+		.accent-sway,
+		.eyes,
+		.m-open,
+		.m-mid,
+		.full-host.speaking .mic-led,
+		.full-host.hyped .arm-left,
+		.full-host.hyped .arm-right,
+		.vfx {
 			animation: none;
 		}
 	}

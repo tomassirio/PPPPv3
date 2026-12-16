@@ -111,11 +111,12 @@ main {
 }
 @media (max-width: 767px) {
 	main {
-		padding: 1rem 1rem 2rem;
+		padding: 1rem max(1rem, env(safe-area-inset-right)) max(2rem, calc(1rem + env(safe-area-inset-bottom))) max(1rem, env(safe-area-inset-left));
 	}
 }
 a {
 	color: var(--text);
+	-webkit-tap-highlight-color: transparent;
 }
 h1,
 h2 {
@@ -154,6 +155,7 @@ button,
 	font-weight: 600;
 	text-decoration: none;
 	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
 	transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform var(--in);
 }
 @media (pointer: fine) {
@@ -209,10 +211,20 @@ button:disabled {
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow-x: auto;
+	scrollbar-width: none;
 	padding: 3px;
 	background: var(--sunk);
 	border: 1px solid var(--border);
 	border-radius: 10px;
+}
+.seg::-webkit-scrollbar {
+	display: none;
+}
+.seg > * {
+	flex-shrink: 0;
 }
 .seg button {
 	min-height: 30px;
@@ -224,8 +236,9 @@ button:disabled {
 	font-size: 0.8rem;
 }
 @media (pointer: coarse) {
-	.seg button {
-		min-height: 40px;
+	.seg button,
+	.seg a {
+		min-height: 44px;
 		padding: 0 0.85rem;
 	}
 }
@@ -715,6 +728,12 @@ button:disabled {
 	color: var(--text-2);
 	font-size: 1rem;
 	line-height: 1;
+}
+@media (pointer: coarse) {
+	.hp-x {
+		width: 44px;
+		min-height: 44px;
+	}
 }
 /* A well inside a host panel (the report's bubble ground). */
 .hp-well {

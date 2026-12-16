@@ -41,18 +41,18 @@
 	/* A phone: under the top bar, which on /play is the top of the game. */
 	@media (max-width: 767px) {
 		.bubbles {
-			top: 62px;
-			right: 12px;
+			top: calc(62px + env(safe-area-inset-top));
+			right: max(12px, env(safe-area-inset-right));
 		}
 	}
 	/* A landscape phone: over the top of the game in the middle, never over the pad's columns. */
 	@media (pointer: coarse) and (max-height: 500px) {
 		.bubbles {
-			top: 8px;
+			top: max(6px, env(safe-area-inset-top));
 			left: 50%;
 			right: auto;
 			translate: -50% 0;
-			width: min(400px, 50vw);
+			width: min(320px, 46vw);
 		}
 	}
 </style>

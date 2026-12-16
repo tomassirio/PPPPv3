@@ -562,14 +562,14 @@
 	.chat input {
 		flex: 1;
 		min-width: 0;
-		min-height: 40px;
+		min-height: 44px;
 		padding: 0 0.8rem;
 		border-radius: 9px;
 		border: 1px solid var(--border);
 		background: var(--sunk);
 		color: var(--text);
 		font: inherit;
-		font-size: 0.92rem;
+		font-size: 16px;
 	}
 	.feed {
 		flex: 1;

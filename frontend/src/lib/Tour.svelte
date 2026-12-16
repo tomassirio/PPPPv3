@@ -690,6 +690,23 @@
 		font-size: 0.78rem;
 		cursor: pointer;
 	}
+	@media (pointer: coarse) {
+		.icon-btn {
+			width: 44px;
+			height: 44px;
+		}
+		.skip {
+			min-height: 44px;
+			padding: 0 14px;
+		}
+	}
+	@media (max-width: 767px), (max-height: 500px) {
+		.card {
+			max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+			overflow-y: auto;
+			padding-bottom: max(15px, env(safe-area-inset-bottom));
+		}
+	}
 	.progress {
 		display: flex;
 		gap: 5px;

@@ -37,6 +37,8 @@
 	/* The host panel's frame (hp-dialog in app.css), in the viewer's side colour (it sits outside the shell). */
 	.confirm {
 		width: min(440px, 100vw - 32px);
+		max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+		overflow-y: auto;
 		margin: auto;
 		padding: 20px 22px;
 	}

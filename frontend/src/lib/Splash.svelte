@@ -124,9 +124,10 @@
 	}
 	.ticker {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: center;
-		gap: 0.75rem;
+		gap: 0.4rem 0.75rem;
 		font-family: var(--font-label);
 		font-size: 11px;
 		color: var(--text-2);
@@ -150,7 +151,7 @@
 	@media (max-width: 960px) {
 		.splash {
 			grid-template-columns: minmax(0, 1fr);
-			padding: 2rem 1.25rem;
+			padding: max(2rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
 			gap: 2rem;
 		}
 		.arena {

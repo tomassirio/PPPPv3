@@ -243,7 +243,7 @@
 	/* The invasion prompt: the host's compact panel (HostCard), top centre over everything. */
 	.inv-banner {
 		position: fixed;
-		top: 12px;
+		top: max(12px, env(safe-area-inset-top));
 		left: 50%;
 		translate: -50% 0;
 		z-index: 60;
@@ -310,12 +310,19 @@
 		align-items: center;
 	}
 	select {
-		min-height: 36px;
+		min-height: 44px;
 		padding: 6px 10px;
 		border-radius: 9px;
 		border: 1px solid var(--border-strong);
 		background: var(--panel);
 		color: inherit;
+		font-size: 16px;
+	}
+	@media (pointer: fine) {
+		select {
+			min-height: 36px;
+			font-size: inherit;
+		}
 	}
 	.slots,
 	.room-list {

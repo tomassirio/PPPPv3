@@ -1205,7 +1205,7 @@
 	/* Phones: the strip, one screen, then the chat or the intel; all inside the viewport. */
 	@media (max-width: 767px) {
 		.watch {
-			padding: 0.6rem 0.75rem 0.75rem;
+			padding: 0.6rem max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 			gap: 0.5rem;
 		}
 		.head h1 {
@@ -1232,7 +1232,7 @@
 			display: inline-flex;
 			align-items: center;
 			gap: 6px;
-			height: 32px;
+			min-height: 40px;
 			padding: 0 12px;
 			border-radius: 999px;
 			border: 1px solid var(--border);
@@ -1262,6 +1262,10 @@
 		}
 		.pane {
 			flex: 1;
+			min-height: 280px;
+		}
+		.pane .where-today {
+			grid-template-columns: minmax(0, 1fr);
 		}
 		.pane .intel {
 			padding: 10px;

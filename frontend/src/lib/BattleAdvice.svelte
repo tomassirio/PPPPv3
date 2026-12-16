@@ -96,6 +96,12 @@
 		font-size: 0.75rem;
 		color: var(--text-2);
 	}
+	@media (pointer: coarse) {
+		.off {
+			min-height: 44px;
+			padding: 0 0.95rem;
+		}
+	}
 	.vs {
 		display: flex;
 		flex-wrap: wrap;

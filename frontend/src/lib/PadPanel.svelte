@@ -114,4 +114,10 @@
 		margin: 0;
 		font-size: 0.85rem;
 	}
+	@media (pointer: coarse) {
+		.reset,
+		.row {
+			min-height: 44px;
+		}
+	}
 </style>

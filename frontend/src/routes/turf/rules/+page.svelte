@@ -448,6 +448,16 @@
 		accent-color: var(--accent);
 		min-height: 32px;
 	}
+	@media (pointer: coarse) {
+		.field select {
+			min-height: 44px;
+			font-size: 16px;
+		}
+		.check,
+		input[type='range'] {
+			min-height: 44px;
+		}
+	}
 
 	/* The sum: chips land one after another, each with what it is under it. */
 	.sum {

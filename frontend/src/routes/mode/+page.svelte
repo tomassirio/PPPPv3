@@ -56,7 +56,11 @@
 		role="radiogroup"
 		aria-label="Play mode"
 		bind:this={track}
-		onscroll={() => track && (at = Math.round(track.scrollLeft / track.clientWidth))}
+		onscroll={() => {
+			if (!track) return;
+			const step = (track.firstElementChild as HTMLElement | null)?.offsetWidth || track.clientWidth;
+			at = Math.round(track.scrollLeft / step);
+		}}
 	>
 		{#each modes as m (m.id)}
 			{@const active = picked === m.id}
@@ -440,15 +444,18 @@
 		width: 8px;
 		height: 8px;
 		min-height: 0;
-		padding: 0;
+		padding: 14px 6px;
+		margin: -14px -6px;
+		box-sizing: content-box;
+		background-clip: content-box;
 		border-radius: 999px;
 		border: 0;
-		background: var(--border-strong);
+		background-color: var(--border-strong);
 		transition: width 160ms ease, background-color 160ms ease;
 	}
 	.dots button[aria-current='true'] {
 		width: 22px;
-		background: var(--accent);
+		background-color: var(--accent);
 	}
 
 	/* Beveled Launch CTA */

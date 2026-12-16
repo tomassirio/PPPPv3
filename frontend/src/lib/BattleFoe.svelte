@@ -233,6 +233,15 @@
 		border-radius: 8px;
 		font-size: 0.78rem;
 	}
+	@media (pointer: coarse) {
+		.min {
+			min-height: 44px;
+			padding: 0 14px;
+		}
+		.pick button {
+			min-height: 44px;
+		}
+	}
 	.pick button[aria-pressed='true'] {
 		border-color: var(--accent);
 		background: var(--accent-soft);
@@ -407,5 +416,14 @@
 		gap: 10px;
 		padding: 12px 14px;
 		font-size: 0.8rem;
+	}
+	.window header {
+		position: sticky;
+		top: -12px;
+		z-index: 2;
+		margin: -12px -14px 0;
+		padding: 12px 14px 8px;
+		background: var(--panel);
+		border-bottom: 1px solid var(--rule);
 	}
 </style>

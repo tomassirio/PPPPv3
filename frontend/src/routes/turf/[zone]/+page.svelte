@@ -670,6 +670,14 @@
 		fill: var(--muted);
 		font: 11px var(--font-body);
 	}
+	@media (max-width: 767px) {
+		.chart-wrap svg text {
+			font-size: 20px;
+		}
+		.chart-wrap svg .chart-dot {
+			r: 7;
+		}
+	}
 	.area-m {
 		fill: url(#zone-area-m);
 	}

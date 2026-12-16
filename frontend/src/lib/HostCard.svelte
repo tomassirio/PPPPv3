@@ -233,9 +233,16 @@
 		background: transparent;
 		color: var(--muted);
 	}
-	.x:hover:not(:disabled) {
-		color: var(--text);
-		background: var(--sunk);
+	@media (pointer: coarse) {
+		.x {
+			top: 2px;
+			right: 2px;
+			width: 44px;
+			min-height: 44px;
+		}
+		.hc:has(.x) .say {
+			margin-right: 36px;
+		}
 	}
 	.acts {
 		display: flex;
@@ -257,6 +264,7 @@
 		animation: fuse 8s linear both;
 	}
 	.hc:hover .fuse,
+	.hc:active .fuse,
 	.hc:focus-within .fuse {
 		animation-play-state: paused;
 	}

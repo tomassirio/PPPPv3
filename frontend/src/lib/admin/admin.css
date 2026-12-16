@@ -282,6 +282,17 @@
 	font-weight: 600;
 	cursor: pointer;
 }
+@media (pointer: coarse) {
+	.admin .search,
+	.admin input:not([type='checkbox']):not([type='radio']),
+	.admin select {
+		min-height: 44px;
+		font-size: 16px;
+	}
+	.admin .tag-btn {
+		min-height: 40px;
+	}
+}
 .admin .tag-btn.on {
 	color: var(--text);
 	border-color: color-mix(in srgb, var(--gold) 65%, var(--border-strong));

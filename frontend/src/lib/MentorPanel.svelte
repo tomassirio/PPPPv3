@@ -436,6 +436,15 @@
 		font: inherit;
 		padding: 0 0.4rem;
 	}
+	@media (pointer: coarse) {
+		.gift button,
+		.gift select {
+			min-height: 44px;
+		}
+		.gift select {
+			font-size: 16px;
+		}
+	}
 	.confirm {
 		display: flex;
 		flex-direction: column;

@@ -73,6 +73,7 @@
 	function toggleMute() {
 		prefs = { ...prefs, muted: !prefs.muted };
 		savePrefs(prefs);
+		if (!prefs.muted) speaker.start();
 		speaker.setMuted(prefs.muted);
 	}
 
@@ -400,7 +401,8 @@
 	const holdA = new HoldA(
 		() => !!(live.here?.you.ow && live.here.you.free) && !adjacentEnemy && !invadePrompt,
 		() => {
-			send('a', false); // the game sees A let go and gets no keys until the composer closes
+			releaseAll(); // release all held buttons so nothing stays stuck behind the composer
+			if (typeof navigator !== 'undefined') navigator.vibrate?.(18);
 			composing = true;
 		}
 	);
@@ -545,9 +547,34 @@
 			quiet = now - lastData;
 		}, 1000);
 		const poll = setInterval(() => {
+			if (document.hidden) return;
 			loadProgress();
 			loadWorld();
 		}, 30_000);
+		// Keep the phone awake while playing, release stuck buttons on background/blur, and
+		// auto-reconnect when returning from sleep or regaining network.
+		let wakeLock: WakeLockSentinel | null = null;
+		const requestWake = () => {
+			if (document.hidden) return;
+			navigator.wakeLock?.request('screen').then((s) => (wakeLock = s), () => {});
+		};
+		requestWake();
+		const onVisible = () => {
+			if (document.hidden) {
+				releaseAll();
+				wakeLock?.release().catch(() => {});
+				wakeLock = null;
+				return;
+			}
+			requestWake();
+			if (status === 'closed' && run) connect();
+		};
+		const onOnline = () => {
+			if (!document.hidden && status === 'closed' && run) connect();
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		addEventListener('blur', releaseAll);
+		addEventListener('online', onOnline);
 		const offKeys = listenKeyboard((b, down) => (composing && down) || press(b, down), codeToButton(prefs.keymap)); // the composer reads the keyboard itself
 		const space = (e: KeyboardEvent) => {
 			if (e.code !== 'Space' || composing || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest?.('a, input, dialog, button:not(.pad button)')) return;
@@ -560,6 +587,11 @@
 			gone = true;
 			clearInterval(poll);
 			clearInterval(stale);
+			document.removeEventListener('visibilitychange', onVisible);
+			removeEventListener('blur', releaseAll);
+			removeEventListener('online', onOnline);
+			wakeLock?.release().catch(() => {});
+			releaseAll();
 			offChat();
 			offKeys();
 			removeEventListener('keydown', space);
@@ -571,17 +603,34 @@
 
 	// On-screen pad: tracks held buttons for tactile feedback; each action button follows its own
 	// pointer so several can be held at once, while the D-pad supports sliding your thumb across
-	// directions without lifting.
+	// directions without lifting (with subtle angular hysteresis so 45° slides don't chatter).
 	let held = $state<Partial<Record<Button, boolean>>>({});
+	function vibrate(ms: number) {
+		if (typeof navigator !== 'undefined') navigator.vibrate?.(ms);
+	}
+	function releaseAll() {
+		for (const b of Object.keys(held) as Button[]) {
+			if (held[b]) {
+				held[b] = false;
+				press(b, false);
+			}
+		}
+	}
 	function hold(b: Button) {
 		return (el: HTMLElement) => {
+			let pid: number | null = null;
 			const down = (e: PointerEvent) => {
 				e.preventDefault();
+				if (pid !== null) return;
+				pid = e.pointerId;
 				el.setPointerCapture(e.pointerId);
 				held[b] = true;
+				vibrate(8);
 				press(b, true);
 			};
-			const up = () => {
+			const up = (e: PointerEvent) => {
+				if (e.pointerId !== pid) return;
+				pid = null;
 				if (!held[b]) return;
 				held[b] = false;
 				press(b, false);
@@ -589,10 +638,16 @@
 			el.addEventListener('pointerdown', down);
 			el.addEventListener('pointerup', up);
 			el.addEventListener('pointercancel', up);
+			el.addEventListener('lostpointercapture', up);
 			return () => {
+				if (pid !== null && held[b]) {
+					held[b] = false;
+					press(b, false);
+				}
 				el.removeEventListener('pointerdown', down);
 				el.removeEventListener('pointerup', up);
 				el.removeEventListener('pointercancel', up);
+				el.removeEventListener('lostpointercapture', up);
 			};
 		};
 	}
@@ -608,6 +663,7 @@
 			active = next;
 			if (active) {
 				held[active] = true;
+				vibrate(6);
 				press(active, true);
 			}
 		};
@@ -616,10 +672,22 @@
 			const dx = e.clientX - (r.left + r.width / 2);
 			const dy = e.clientY - (r.top + r.height / 2);
 			if (Math.hypot(dx, dy) < r.width * 0.12) return null;
-			return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+			const ax = Math.abs(dx),
+				ay = Math.abs(dy);
+			// Hysteresis near 45°: require the new axis to exceed the current one by 18% before switching.
+			if (active === 'left' || active === 'right') {
+				if (ay > ax * 1.18) return dy < 0 ? 'up' : 'down';
+				return dx < 0 ? 'left' : 'right';
+			}
+			if (active === 'up' || active === 'down') {
+				if (ax > ay * 1.18) return dx < 0 ? 'left' : 'right';
+				return dy < 0 ? 'up' : 'down';
+			}
+			return ax > ay ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
 		};
 		const down = (e: PointerEvent) => {
 			e.preventDefault();
+			if (pid !== null) return;
 			pid = e.pointerId;
 			el.setPointerCapture(e.pointerId);
 			setDir(dirAt(e));
@@ -637,12 +705,14 @@
 		el.addEventListener('pointermove', move);
 		el.addEventListener('pointerup', up);
 		el.addEventListener('pointercancel', up);
+		el.addEventListener('lostpointercapture', up);
 		return () => {
 			setDir(null);
 			el.removeEventListener('pointerdown', down);
 			el.removeEventListener('pointermove', move);
 			el.removeEventListener('pointerup', up);
 			el.removeEventListener('pointercancel', up);
+			el.removeEventListener('lostpointercapture', up);
 		};
 	}
 	let screenEl: HTMLDivElement | undefined = $state();
@@ -668,9 +738,18 @@
 		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 		else screenEl.requestFullscreen?.().catch(() => {});
 	}
-	// On a phone, Sound and Fullscreen live in the layout's menu.
+	// On a phone, Sound, Cable Club, Restart, and Fullscreen (when supported) live in the layout's menu.
+	const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled;
 	$effect(() => {
-		handheld.play = { muted: prefs.muted, toggleMute, fullscreen: toggleFullscreen };
+		handheld.play = {
+			muted: prefs.muted,
+			toggleMute,
+			fullscreen: toggleFullscreen,
+			canFullscreen,
+			openLink: () => (linkOpen = true),
+			reset: resetGameboy,
+			canReset: () => !resetting && status === 'playing'
+		};
 		return () => (handheld.play = null);
 	});
 
@@ -1190,6 +1269,7 @@
 		width: min(calc(100cqi - var(--w)), calc((100dvh - var(--h)) * 1.5));
 		max-width: 100%;
 		min-width: 240px;
+		touch-action: none;
 	}
 	.monitor-bar {
 		width: 100%;
@@ -1977,6 +2057,7 @@
 		touch-action: none;
 		user-select: none;
 		-webkit-user-select: none;
+		-webkit-touch-callout: none;
 	}
 	.pad.clear {
 		background: color-mix(in srgb, var(--shell-body, var(--accent)) 74%, transparent);
@@ -2136,7 +2217,7 @@
 	.chat-sheet {
 		display: none;
 	}
-	@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+	@media (pointer: coarse) and (max-width: 1024px), (pointer: coarse) and (max-height: 500px) {
 		.keybar {
 			display: none;
 		}
@@ -2149,7 +2230,8 @@
 			min-height: 0;
 			height: auto;
 			display: flex;
-			padding: 8px 8px max(8px, env(safe-area-inset-bottom));
+			padding: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+			overscroll-behavior: none;
 		}
 		.mid-col,
 		.dock-col,
@@ -2361,6 +2443,8 @@
 			touch-action: none;
 			user-select: none;
 			-webkit-user-select: none;
+			-webkit-touch-callout: none;
+			-webkit-tap-highlight-color: transparent;
 		}
 		.extras {
 			width: 100%;
@@ -2467,7 +2551,7 @@
 		}
 		.stage-col {
 			display: grid;
-			grid-template: 'tl game tr' auto 'l game r' auto 'dpad game ab' minmax(0, 1fr) 'sel game st' auto / 8.5rem minmax(0, 1fr) 8.5rem;
+			grid-template: 'tl game tr' auto 'l game r' auto 'dpad game ab' minmax(0, 1fr) 'sel game st' auto / 9rem minmax(0, 1fr) 9rem;
 			gap: 8px 10px;
 			align-items: center;
 		}
@@ -2505,24 +2589,25 @@
 		.dpad {
 			grid-area: dpad;
 			justify-self: center;
-			grid-template-columns: 42px 42px 42px;
-			grid-auto-rows: 42px;
+			grid-template-columns: 44px 44px 44px;
+			grid-auto-rows: 44px;
 		}
 		.pad .dpad button {
-			min-width: 42px;
-			min-height: 42px;
+			min-width: 44px;
+			min-height: 44px;
 		}
 		.ab {
 			grid-area: ab;
 			justify-self: center;
 			gap: 0.75rem;
+			transform: rotate(-14deg);
 		}
 		.ab button {
 			width: 54px;
 			height: 54px;
 		}
 		.ab .b {
-			margin-top: 1.75rem;
+			margin-top: 1.25rem;
 		}
 		.menu button:first-child {
 			grid-area: sel;

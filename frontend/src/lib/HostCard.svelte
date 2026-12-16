@@ -50,10 +50,11 @@
 			<span class="pointer" aria-hidden="true"></span>
 			<span class="head">
 				<b class="who">{hostName[line.host]}</b>
+				{#if t.typing}<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>{/if}
 				<span class="hp-chip">{line.chip}</span>
 			</span>
 			<span class="sr-only">{hostName[line.host]}: {line.text}</span>
-			<span class="text" aria-hidden="true"><KineticText {tokens} shown={t.shown} mood={line.mood} /><span class="rest">{line.text.slice(t.shown)}</span></span>
+			<span class="text" aria-hidden="true"><KineticText {tokens} shown={t.shown} mood={line.mood} typing={t.typing} /><span class="rest">{line.text.slice(t.shown)}</span></span>
 			{#if small}<span class="small">{small}</span>{/if}
 		</p>
 		{#if ondismiss}
@@ -165,10 +166,44 @@
 	.who {
 		font-family: var(--font-label);
 		font-size: 0.72rem;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
 		color: var(--host-tint);
 	}
+	.eq {
+		display: inline-flex;
+		align-items: flex-end;
+		gap: 2px;
+		height: 10px;
+	}
+	.eq i {
+		display: block;
+		width: 2px;
+		border-radius: 2px;
+		background: var(--host-c);
+		animation: eq-bounce 400ms ease-in-out infinite alternate;
+	}
+	.eq i:nth-child(1) {
+		height: 4px;
+	}
+	.eq i:nth-child(2) {
+		height: 10px;
+		animation-delay: -140ms;
+	}
+	.eq i:nth-child(3) {
+		height: 6px;
+		animation-delay: -260ms;
+	}
+	@keyframes eq-bounce {
+		from {
+			transform: scaleY(0.35);
+		}
+		to {
+			transform: scaleY(1);
+		}
+	}
 	.text {
-		color: var(--text-2);
+		color: var(--text);
 	}
 	.rest {
 		visibility: hidden;

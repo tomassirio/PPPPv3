@@ -138,7 +138,10 @@
 	.badges {
 		list-style: none;
 		margin: -2px 0 0;
-		padding: 0;
+		padding: 5px 6px;
+		border-radius: 10px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
 		display: grid;
 		grid-template-columns: repeat(8, 1fr);
 		justify-items: center;
@@ -149,11 +152,13 @@
 	}
 	.tip {
 		margin: 4px 0 0;
-		padding-top: 10px;
-		border-top: 1px solid var(--rule);
-		font-size: 0.83rem;
+		padding: 8px 10px;
+		border-radius: 9px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		font-size: 0.81rem;
 		line-height: 1.4;
-		color: var(--text);
+		color: var(--text-2);
 	}
 	.tip .k {
 		margin-right: 4px;

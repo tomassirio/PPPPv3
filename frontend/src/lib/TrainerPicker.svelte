@@ -5,10 +5,12 @@
 	let {
 		game,
 		current = '',
+		inline = false,
 		onchange
 	}: {
 		game: Game;
 		current?: string;
+		inline?: boolean;
 		onchange?: (sprite: string) => void;
 	} = $props();
 
@@ -19,6 +21,7 @@
 	let note = $state('');
 	let category = $state('All');
 	let open = $state(false);
+	const expanded = $derived(inline || open);
 
 	$effect(() => {
 		loading = true;
@@ -62,7 +65,7 @@
 	}
 </script>
 
-<section class="win picker">
+<section class:win={!inline} class="picker">
 	<div class="head">
 		<div class="preview-wrap">
 			<span
@@ -85,16 +88,18 @@
 			{#if current}
 				<button type="button" class="reset" disabled={!!saving} onclick={() => pick('')}>Reset</button>
 			{/if}
-			<button type="button" class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
-				{open ? 'Hide sprites' : 'Change sprite'}
-			</button>
+			{#if !inline}
+				<button type="button" class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
+					{open ? 'Hide sprites' : 'Change sprite'}
+				</button>
+			{/if}
 		</div>
 	</div>
 
 	{#if note}<p class="note" role="status">{note}</p>{/if}
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 
-	{#if open}
+	{#if expanded}
 		{#if loading}
 			<p class="muted">Loading sprites…</p>
 		{:else}

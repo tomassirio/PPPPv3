@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { claimError, formatLine, gauge, hash, lines, list, loser, moodOf, prizeText, rewardText, type Said } from './report.ts';
-import { voiceBlip } from './voice.ts';
+import { catchphraseBlip, voiceBlip } from './voice.ts';
 import type { Report, Season } from './api.ts';
 
 const report = (over: Partial<Report> = {}): Report => ({
@@ -241,6 +241,17 @@ test('voiceBlip gives Cinder and Reef distinct pitches and skips punctuation', (
 	assert.ok(c.freq > r.freq, 'Cinder speaks higher than Reef');
 	assert.ok(voiceBlip('cinder', 'hyped', 'A')!.freq > c.freq, 'hyped lifts pitch');
 	assert.ok(voiceBlip('reef', 'salty', 'A')!.freq < r.freq, 'salty drops pitch');
+});
+
+test('catchphraseBlip lifts pitch enthusiastically with progress and adds harmonic formant', () => {
+	assert.equal(catchphraseBlip('cinder', ' ', 0.5), null);
+	const start = catchphraseBlip('cinder', 'D', 0)!;
+	const end = catchphraseBlip('cinder', 'D', 1)!;
+	const bang = catchphraseBlip('reef', '!', 1)!;
+	assert.ok(end.freq > start.freq, 'pitch rises across the catchphrase');
+	assert.ok(start.endFreq > start.freq, 'excited upward scoop');
+	assert.ok(start.harmonicFreq > start.freq, 'includes harmonic overtone');
+	assert.ok(bang.duration > 0.1, 'exclamation mark gets a punchy sustained cheer');
 });
 
 test("the turf war gauge: the shares before and after the tick, the zones, who grew; none without shares", () => {

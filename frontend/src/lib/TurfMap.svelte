@@ -19,6 +19,7 @@
 		onpick,
 		band = [0.45, 0.55],
 		mates = [],
+		enemies = [],
 		me = null,
 		labels = true
 	}: {
@@ -28,6 +29,8 @@
 		band?: [number, number];
 		/** You and your teammates, where.zone a zone's name. */
 		mates?: ScoreRow[];
+		/** Visible enemy players (in your held zones or contested zones). */
+		enemies?: ScoreRow[];
 		me?: number | null;
 		labels?: boolean;
 	} = $props();
@@ -85,16 +88,43 @@
 
 	const byId = $derived(new Map(zones.map((z) => [z.id, z])));
 	const byName = $derived(new Map(zones.map((z) => [z.name, z])));
-	// You and teammates grouped by zone; your own pin drawn last, on top.
+	// You, teammates, and visible enemies grouped by zone & side; when both sides occupy the same
+	// zone, offset them slightly side-by-side so both pins remain clearly readable.
 	const pins = $derived.by(() => {
-		const g = new Map<string, ScoreRow[]>();
-		for (const r of mates) {
-			const z = r.where.zone ? byName.get(r.where.zone) : undefined;
-			if (z && centreOf(z.id)) g.set(z.id, [...(g.get(z.id) ?? []), r]);
+		const group = (rows: ScoreRow[]) => {
+			const g = new Map<string, ScoreRow[]>();
+			for (const r of rows) {
+				const z = r.where.zone ? byName.get(r.where.zone) : undefined;
+				if (z && centreOf(z.id)) g.set(z.id, [...(g.get(z.id) ?? []), r]);
+			}
+			return g;
+		};
+		const mg = group(mates);
+		const eg = group(enemies);
+		const out: { key: string; id: string; c: { x: number; y: number }; people: ScoreRow[]; enemy: boolean; shift: -1 | 0 | 1 }[] = [];
+		for (const [id, people] of mg) {
+			const both = eg.has(id);
+			out.push({
+				key: `m-${id}`,
+				id,
+				c: centreOf(id)!,
+				people: people.toSorted((a, b) => +(b.pib === me) - +(a.pib === me) || +b.where.online - +a.where.online),
+				enemy: false,
+				shift: both ? -1 : 0
+			});
 		}
-		return [...g.entries()]
-			.map(([id, people]) => ({ id, c: centreOf(id)!, people: people.toSorted((a, b) => +(b.pib === me) - +(a.pib === me) || +b.where.online - +a.where.online) }))
-			.toSorted((a, b) => +(a.people[0].pib === me) - +(b.people[0].pib === me));
+		for (const [id, people] of eg) {
+			const both = mg.has(id);
+			out.push({
+				key: `e-${id}`,
+				id,
+				c: centreOf(id)!,
+				people: people.toSorted((a, b) => +b.where.online - +a.where.online),
+				enemy: true,
+				shift: both ? 1 : 0
+			});
+		}
+		return out.toSorted((a, b) => +(a.people[0].pib === me) - +(b.people[0].pib === me));
 	});
 	const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 </script>
@@ -103,20 +133,34 @@
 	<img class="region" src={regionMap} alt="" onload={() => (pic = true)} onerror={() => (pic = false)} />
 	<svg viewBox="0 0 {W} {H}" role="group" aria-label="Map of Hoenn. Each zone is a button: open it to see what the count will do there.">
 		<defs>
-			<pattern id="ink-magma" width="0.3" height="0.3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-				<rect width="0.3" height="0.3" fill="var(--magma)" />
-				<rect width="0.1" height="0.3" fill="var(--magma-shade)" />
-			</pattern>
-			<pattern id="ink-aqua" width="0.3" height="0.3" patternUnits="userSpaceOnUse">
-				<rect width="0.3" height="0.3" fill="var(--aqua)" />
-				<rect width="0.3" height="0.09" fill="var(--aqua-shade)" />
-			</pattern>
+			<linearGradient id="fill-magma" x1="0" y1="0" x2="1" y2="1">
+				<stop offset="0%" stop-color="#ff7448" />
+				<stop offset="100%" stop-color="#d43222" />
+			</linearGradient>
+			<linearGradient id="fill-aqua" x1="0" y1="0" x2="1" y2="1">
+				<stop offset="0%" stop-color="#4fd8ff" />
+				<stop offset="100%" stop-color="#1174c4" />
+			</linearGradient>
+			<linearGradient id="fill-contested" x1="0" y1="0" x2="1" y2="1">
+				<stop offset="0%" stop-color="#ffd152" />
+				<stop offset="100%" stop-color="#d98a16" />
+			</linearGradient>
+			<linearGradient id="ink-sheen-m" x1="0" y1="0" x2="1" y2="0.4">
+				<stop offset="0%" stop-color="#fff0d4" stop-opacity="0" />
+				<stop offset="50%" stop-color="#ffd699" stop-opacity="0.32" />
+				<stop offset="100%" stop-color="#fff0d4" stop-opacity="0" />
+			</linearGradient>
+			<linearGradient id="ink-sheen-a" x1="0" y1="0" x2="1" y2="0.4">
+				<stop offset="0%" stop-color="#d4f6ff" stop-opacity="0" />
+				<stop offset="50%" stop-color="#a8eeff" stop-opacity="0.34" />
+				<stop offset="100%" stop-color="#d4f6ff" stop-opacity="0" />
+			</linearGradient>
 			<pattern id="ink-none" width="0.34" height="0.34" patternUnits="userSpaceOnUse">
-				<circle cx="0.17" cy="0.17" r="0.045" fill="var(--text)" opacity="0.32" />
+				<circle cx="0.17" cy="0.17" r="0.045" fill="var(--text)" opacity="0.28" />
 			</pattern>
 			<linearGradient id="shine" x1="0" x2="1">
 				<stop offset="0" stop-color="var(--contested)" stop-opacity="0" />
-				<stop offset="0.5" stop-color="var(--contested)" stop-opacity="0.6" />
+				<stop offset="0.5" stop-color="#fff4c2" stop-opacity="0.65" />
 				<stop offset="1" stop-color="var(--contested)" stop-opacity="0" />
 			</linearGradient>
 			{#each ordered as z (z.id)}
@@ -128,13 +172,13 @@
 		{#each ordered as z (z.id)}
 			{@const s = shapes[z.id]}
 			{@const i = ink(z, band)}
-			{@const split = s.x0 + (i.share ?? 0) * (s.x1 - s.x0)}
+			{@const leadSide = i.share === null ? null : i.contested ? 'contested' : i.magma > i.aqua ? 'magma' : i.aqua > i.magma ? 'aqua' : (z.holder ?? 'contested')}
 			<g
 				class="zone"
 				class:sel={selected === z.id}
 				class:contested={i.contested}
 				class:flips={i.flips}
-				data-holder={z.holder ?? 'none'}
+				data-lead={leadSide ?? 'none'}
 				role="button"
 				tabindex="0"
 				aria-label={label(z)}
@@ -143,11 +187,22 @@
 				onkeydown={(e) => key(e, z.id)}
 			>
 				<g clip-path="url(#clip-{z.id})">
-					{#if i.share === null}
+					{#if leadSide === null}
 						<rect class="none" x={s.x0} y="0" width={s.x1 - s.x0} height={H} fill="url(#ink-none)" />
+					{:else if leadSide === 'contested'}
+						<rect class="ink contested-fill" x={s.x0} y="0" width={s.x1 - s.x0} height={H} fill="url(#fill-contested)" />
 					{:else}
-						<rect class="ink" x={s.x0} y="0" width={split - s.x0} height={H} fill="url(#ink-magma)" />
-						<rect class="ink" x={split} y="0" width={s.x1 - split} height={H} fill="url(#ink-aqua)" />
+						<rect class="ink" x={s.x0} y="0" width={s.x1 - s.x0} height={H} fill="url(#fill-{leadSide})" />
+						<rect
+							class="ink-sheen {leadSide}"
+							x={s.x0 - 3}
+							y="0"
+							width="3"
+							height={H}
+							fill="url(#ink-sheen-{leadSide === 'magma' ? 'm' : 'a'})"
+							style:--w="{s.x1 - s.x0 + 4}px"
+							style:--delay="{((s.x0 * 37 + z.weight * 19) % 14) * -0.45}s"
+						/>
 					{/if}
 					{#if i.contested}<rect class="shine" x={s.x0 - 2} y="0" width="2" height={H} fill="url(#shine)" style:--w="{s.x1 - s.x0 + 2}px" />{/if}
 					{#each flips.filter((f) => f.z.id === z.id) as f (flipN)}
@@ -165,27 +220,42 @@
 		{#each townCells as t (t.id)}
 			{@const z = byId.get(t.id)}
 			{@const flip = t.side === 'left'}
+			{@const nearBottom = t.y >= H - 2}
 			<span
 				class="town"
 				class:flip
 				class:below={t.side === 'below'}
+				class:above={nearBottom}
 				aria-hidden="true"
 				style:left={flip ? null : pct(t.x + 0.5, W)}
 				style:right={flip ? pct(W - t.x - 0.5, W) : null}
 				style:top={pct(t.y + 0.5, H)}
-				><i></i><span class="tag"
-					>{(z?.name ?? t.id).replace(/ (City|Town)$/, '').toUpperCase()}{#if z && weightMark(z)}<b class="weight" class:jackpot={z.jackpot} data-side={z.jackpot ? undefined : (z.holder ?? undefined)}>{weightMark(z)}</b>{/if}</span
-				></span
 			>
+				<i></i>
+				<span class="tag">
+					<span class="tname">{(z?.name ?? t.id).replace(/ (City|Town)$/, '').toUpperCase()}</span>
+					{#if z && weightMark(z)}
+						<b
+							class="weight"
+							class:jackpot={z.jackpot}
+							class:w2={z.weight === 2}
+							class:w3={z.weight === 3}
+							class:w5={z.weight >= 5 && !z.jackpot}
+						>{z.jackpot ? `★ ${weightMark(z)}` : weightMark(z)}</b>
+					{/if}
+				</span>
+			</span>
 		{/each}
 	{/if}
-	{#each pins as p (p.id)}
+	{#each pins as p (p.key)}
 		{@const lead = p.people[0]}
 		<span
 			class="pin"
 			class:you={lead.pib === me}
+			class:enemy={p.enemy}
 			class:online={p.people.some((r) => r.where.online)}
 			data-side={lead.side}
+			data-shift={p.shift}
 			aria-hidden="true"
 			style:left={pct(p.c.x + 0.5, W)}
 			style:top={pct(p.c.y + 0.5, H)}
@@ -270,38 +340,84 @@
 		outline: none;
 	}
 	.ink {
-		opacity: 0.58;
-		transition: opacity var(--in);
+		opacity: 0.56;
+		transition: opacity var(--in), filter var(--in);
+	}
+	.ink.contested-fill {
+		opacity: 0.44;
+		animation: contested-breathe 2.2s ease-in-out infinite alternate;
+	}
+	@keyframes contested-breathe {
+		from {
+			opacity: 0.32;
+		}
+		to {
+			opacity: 0.56;
+		}
+	}
+	/* Living territory sheen drifting gently across Magma & Aqua zones */
+	.ink-sheen {
+		pointer-events: none;
+		animation: territory-sheen 5.5s ease-in-out var(--delay, 0s) infinite;
+	}
+	.ink-sheen.aqua {
+		animation-duration: 6.2s;
+	}
+	@keyframes territory-sheen {
+		0%,
+		20% {
+			transform: translateX(0);
+			opacity: 0;
+		}
+		35% {
+			opacity: 0.9;
+		}
+		75% {
+			transform: translateX(var(--w));
+			opacity: 0.9;
+		}
+		90%,
+		100% {
+			transform: translateX(var(--w));
+			opacity: 0;
+		}
 	}
 	.none {
-		opacity: 0.9;
+		opacity: 0.85;
 	}
 	.zone:hover .ink,
 	.sel .ink {
 		opacity: 0.8;
+		filter: brightness(1.1);
 	}
-	/* The outline: who held it at the last count; nobody's a faint line. */
+	/* Clean single-team territory outline matching the zone's lead color (marching gold when contested). */
 	.edge {
 		fill: none;
 		stroke: rgb(255 255 255 / 0.22);
 		stroke-width: 0.06;
 		stroke-linecap: square;
 	}
-	[data-holder='magma'] .edge {
-		stroke: var(--magma-tint);
-		stroke-width: 0.13;
+	[data-lead='magma'] .edge {
+		stroke: color-mix(in srgb, var(--magma-tint) 85%, #fff);
+		stroke-width: 0.11;
 	}
-	[data-holder='aqua'] .edge {
-		stroke: var(--aqua-tint);
-		stroke-width: 0.13;
+	[data-lead='aqua'] .edge {
+		stroke: color-mix(in srgb, var(--aqua-tint) 85%, #fff);
+		stroke-width: 0.11;
 	}
 	.contested .edge {
 		stroke: var(--contested);
-		stroke-width: 0.13;
-		stroke-dasharray: 0.28 0.18;
+		stroke-width: 0.15;
+		stroke-dasharray: 0.3 0.2;
 		stroke-linecap: butt;
+		animation: march 1.4s linear infinite;
 	}
-	/* Selected or focused: a white ring over the outline. */
+	@keyframes march {
+		to {
+			stroke-dashoffset: -1;
+		}
+	}
+	/* Selected or focused: a crisp glowing white ring over the outline. */
 	.ring {
 		fill: none;
 		stroke: var(--text);
@@ -312,6 +428,15 @@
 	.sel .ring,
 	.zone:focus-visible .ring {
 		opacity: 1;
+		animation: sel-pulse 1.8s ease-in-out infinite alternate;
+	}
+	@keyframes sel-pulse {
+		from {
+			stroke-opacity: 0.72;
+		}
+		to {
+			stroke-opacity: 1;
+		}
 	}
 	.zone:focus-visible .ring {
 		stroke-dasharray: none;
@@ -433,12 +558,12 @@
 	}
 	.town {
 		position: absolute;
-		display: flex;
+		display: inline-flex;
 		align-items: center;
-		gap: 3px;
+		gap: 4px;
 		translate: -2px -50%;
 		pointer-events: none;
-		z-index: 2;
+		z-index: 4;
 	}
 	.town i {
 		width: 5px;
@@ -450,24 +575,79 @@
 	}
 	.town .tag {
 		display: inline-flex;
-		align-items: center;
-		gap: 3px;
-		font-family: var(--font-label);
-		font-size: 9px;
-		line-height: 1;
-		white-space: nowrap;
-		color: #f3f1ea;
-		text-shadow:
-			0 0 3px rgb(0 0 0),
-			0 1px 2px rgb(0 0 0),
-			0 0 6px rgb(0 0 0 / 0.85);
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
 	}
+	.town.flip .tag {
+		align-items: flex-end;
+	}
+	.town.below .tag {
+		align-items: center;
+	}
+	.town.above .tag {
+		flex-direction: column-reverse;
+	}
+	.tname {
+		padding: 1.5px 4.5px;
+		border-radius: 4px;
+		background: rgb(8 13 22 / 0.84);
+		border: 1px solid rgb(255 255 255 / 0.14);
+		box-shadow: 0 2px 6px rgb(0 0 0 / 0.65);
+		font-family: var(--font-label);
+		font-size: 8.5px;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		line-height: 1.1;
+		white-space: nowrap;
+		color: #f6f4ee;
+	}
+	/* High-contrast tiered multiplier badges stacked cleanly above/below the town placard */
 	.town .weight {
-		font-size: 8px;
-		line-height: 1.2;
-		padding: 0 3px;
-		border-radius: 3px;
+		font-family: var(--font-label);
+		font-size: 7.5px;
+		font-weight: 800;
+		line-height: 1.15;
+		padding: 1px 4.5px;
+		border-radius: 999px;
+		background: rgb(9 14 22 / 0.94);
+		border: 1px solid rgb(255 255 255 / 0.35);
+		color: #e6edf7;
+		box-shadow: 0 1px 4px rgb(0 0 0 / 0.8);
 		text-shadow: none;
+	}
+	.town .weight.w2 {
+		border-color: rgb(203 213 225 / 0.55);
+		color: #f1f5f9;
+	}
+	.town .weight.w3 {
+		background: rgb(32 22 6 / 0.94);
+		border-color: rgb(251 191 36 / 0.75);
+		color: #fde68a;
+		box-shadow: 0 0 8px -1px rgb(251 191 36 / 0.45), 0 1px 4px rgb(0 0 0 / 0.8);
+	}
+	.town .weight.w5 {
+		background: linear-gradient(135deg, #fff1a8 0%, #f5b942 100%);
+		border-color: #fff8d6;
+		color: #1b1404;
+		box-shadow: 0 0 10px rgb(245 185 66 / 0.65), 0 1px 4px rgb(0 0 0 / 0.8);
+	}
+	.town .weight.jackpot {
+		background: linear-gradient(135deg, #ffffff 0%, #fde047 50%, #f59e0b 100%);
+		border-color: #ffffff;
+		color: #1b1404;
+		box-shadow: 0 0 14px rgb(253 224 71 / 0.85), 0 1px 4px rgb(0 0 0 / 0.85);
+		animation: jack-glow 1.4s ease-in-out infinite alternate;
+	}
+	@keyframes jack-glow {
+		from {
+			transform: scale(0.98);
+			box-shadow: 0 0 8px rgb(253 224 71 / 0.6);
+		}
+		to {
+			transform: scale(1.08);
+			box-shadow: 0 0 16px rgb(253 224 71 / 0.95);
+		}
 	}
 	.town.flip {
 		flex-direction: row-reverse;
@@ -495,8 +675,45 @@
 			0 2px 6px rgb(0 0 0 / 0.75);
 		opacity: 0.8;
 	}
+	.pin[data-shift='-1'] {
+		translate: calc(-50% - 7px) -50%;
+	}
+	.pin[data-shift='1'] {
+		translate: calc(-50% + 7px) -50%;
+	}
+	.pin.enemy {
+		z-index: 4;
+		box-shadow:
+			0 0 0 2px var(--accent),
+			0 0 10px 1px color-mix(in srgb, var(--accent) 65%, transparent),
+			0 2px 6px rgb(0 0 0 / 0.8);
+	}
 	.pin.online {
 		opacity: 1;
+	}
+	.pin.online::after {
+		content: '';
+		position: absolute;
+		inset: -3px;
+		border-radius: 50%;
+		border: 1.5px solid var(--accent);
+		opacity: 0;
+		animation: pin-ping 2.2s ease-out infinite;
+		pointer-events: none;
+	}
+	.pin.you::after {
+		border-color: var(--gold);
+		animation-duration: 1.8s;
+	}
+	@keyframes pin-ping {
+		0% {
+			transform: scale(0.95);
+			opacity: 0.8;
+		}
+		100% {
+			transform: scale(1.75);
+			opacity: 0;
+		}
 	}
 	.pin.you {
 		z-index: 4;
@@ -584,6 +801,12 @@
 	/* Reduced motion: nothing moves. The flip fades instead. */
 	@media (prefers-reduced-motion: reduce) {
 		.shine,
+		.ink-sheen,
+		.ink.contested-fill,
+		.contested .edge,
+		.sel .ring,
+		.town .weight.jackpot,
+		.pin.online::after,
 		.bang .pulse,
 		.typed span,
 		.cur {

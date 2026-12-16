@@ -63,6 +63,11 @@
 	--border-strong: #bcb29d;
 	--rule: #e1dbcb;
 	--scrim: rgba(40, 36, 28, 0.42);
+	--magma-tint: #b83a1d;
+	--aqua-tint: #0f6ea3;
+	--accent-tint: #8c6200;
+	--contested: #9a6f00;
+	--gold: #9a6f00;
 	--magma-deep: #fbe4dc;
 	--aqua-deep: #dcf0fc;
 	--contested-deep: #f7ecca;
@@ -187,12 +192,12 @@ button:disabled {
 }
 .light {
 	background: var(--text);
-	color: #14191d;
+	color: var(--bg);
 	border-color: transparent;
 	font-weight: 700;
 }
 .light:hover:not(:disabled) {
-	background: #ffffff;
+	background: color-mix(in srgb, var(--text) 88%, #ffffff);
 	border-color: transparent;
 }
 .pill {
@@ -463,27 +468,22 @@ button:disabled {
 .pi {
 	image-rendering: pixelated;
 }
-/* Animated team emblem: an 8-frame sheet; --s is the frame size (32, 64, 96 or 128px). */
+/* Animated team emblem: self-contained animated SVG crest; --s is the size (32, 58, 64, 96 or 128px). */
 .emb {
 	--s: 64px;
 	display: inline-block;
 	flex-shrink: 0;
 	width: var(--s);
 	height: var(--s);
-	background-size: calc(var(--s) * 8) var(--s);
-	image-rendering: pixelated;
-	animation: emb 1.2s steps(8) infinite;
+	background-size: contain;
+	background-repeat: no-repeat;
+	background-position: center;
 }
 .emb[data-side='magma'] {
-	background-image: url('/ui/magma-sheet.png');
+	background-image: url('/ui/magma-emblem.svg');
 }
 .emb[data-side='aqua'] {
-	background-image: url('/ui/aqua-sheet.png');
-}
-@keyframes emb {
-	to {
-		background-position: calc(var(--s) * -8) 0;
-	}
+	background-image: url('/ui/aqua-emblem.svg');
 }
 
 /* Reduced motion: nothing moves; components swap their entrances for plain fades. */

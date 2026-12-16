@@ -98,7 +98,9 @@
 		aspect-ratio: 3 / 2;
 		border-radius: 8px;
 		overflow: hidden;
-		background: #0b0d12;
+		background:
+			radial-gradient(ellipse 85% 75% at 50% 42%, #151e2e 0%, #0b0f18 75%),
+			#0b0d12;
 	}
 	canvas,
 	img {
@@ -115,19 +117,29 @@
 		inset: 0;
 		display: grid;
 		place-items: center;
+		background:
+			repeating-linear-gradient(
+				0deg,
+				rgb(255 255 255 / 0.025) 0 1px,
+				transparent 1px 4px
+			);
 	}
 	.still img {
 		position: absolute;
 		inset: 0;
-		filter: grayscale(1) brightness(0.55);
+		filter: grayscale(0.85) brightness(0.48) contrast(1.06);
 	}
 	.seen {
 		position: relative;
-		padding: 4px 10px;
+		z-index: 1;
+		padding: 4px 11px;
 		border-radius: 999px;
-		background: rgb(0 0 0 / 0.6);
-		color: #e8e8e8;
-		font-size: 0.75rem;
-		font-weight: 600;
+		background: rgb(8 12 20 / 0.78);
+		border: 1px solid rgb(255 255 255 / 0.12);
+		color: #d8e1ee;
+		font-size: 0.72rem;
+		font-weight: 650;
+		letter-spacing: 0.02em;
+		backdrop-filter: blur(4px);
 	}
 </style>

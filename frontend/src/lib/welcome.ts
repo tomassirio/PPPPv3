@@ -35,17 +35,22 @@ function gameLines(side: Side, game: Game): [string, string] {
 	const g = gameName[game];
 	if (c.villain === 'both') {
 		return [
-			`Your ${g} has ${c.mascot} on the box and ${c.extra}. In its story both teams are the villains; here you picked ${word[side]}.`,
-			side === 'magma' ? 'Picked the side that sweats a lot. Bold.' : 'Picked the side that smells of seaweed. Bold.'
+			`Your ${g} has ${c.mascot} on the box and ${c.extra}. In its story both teams are the villains; here you picked ${word[side]} — respect!`,
+			side === 'magma'
+				? 'Picked the side that sweats through every hoodie. Bold move, honestly.'
+				: 'Picked the side that smells like sea salt and victory. Bold move, honestly.'
 		];
 	}
 	if (c.villain === side) {
 		return [
-			`Your ${g} has ${c.mascot} on the box, and its story calls Team ${word[side]} the villains. Out here, we're the heroes.`,
-			'The game had it right, if you ask me.'
+			`Your ${g} has ${c.mascot} on the box, and its story calls Team ${word[side]} the villains. Out here, we're the heroes!`,
+			'Pretty sure the cartridge nailed it on the first try, if you ask me.'
 		];
 	}
-	return [`Your ${g} has ${c.mascot} on the box, and its story calls Team ${word[other(side)]} the villains.`, 'Rude. Accurate, but rude.'];
+	return [
+		`Your ${g} has ${c.mascot} on the box, and its story calls Team ${word[other(side)]} the villains. Funny how that works!`,
+		'Rude. Historically accurate, sure, but still rude.'
+	];
 }
 
 /** The mode line and the other host's comeback, from modes.ts and the Nuzlocke rules the game enforces. */
@@ -53,23 +58,23 @@ function modeLines(mode: Mode | ''): [Mood, string, Mood, string] | null {
 	if (mode === 'rookie')
 		return [
 			'happy',
-			'Rookie mode: What now? opens by itself when you are stuck, battle advice shows beside the screen, and Help me asks your side for a hand.',
+			'Rookie mode — love to see it! What now? opens by itself when you are stuck, battle advice shows beside the screen, and Help me asks your side for a hand.',
 			'happy',
-			'And a teammate can pick you as their pupil and send you gifts. We were all rookies once.'
+			'Plus a teammate can pick you as their pupil and send you gifts. Every Champion started as a rookie!'
 		];
 	if (mode === 'experienced')
 		return [
 			'smug',
-			'Experienced: just the game. What now? and battle advice wait in the menu if you ever want them.',
+			'Experienced mode — no training wheels! Just you and the game. What now? and battle advice wait in the menu if you ever want them.',
 			'happy',
-			'And you can mentor a Rookie on your side. Beat the Champion and your turf counts ×1.2 from then on.'
+			'You can mentor a Rookie on your side too. Beat the Champion and your turf counts ×1.2 from then on!'
 		];
 	if (mode === 'nuzlocke')
 		return [
 			'shocked',
-			'USOABDNTT. Brave. Only the first wild Pokémon in each area can be caught, every one gets a nickname, and one that faints is gone for good.',
+			'USOABDNTT?! Now THAT is brave! Only the first wild Pokémon in each area can be caught, every one gets a nickname, and one that faints is gone for good.',
 			'smug',
-			'No Pokémon left anywhere and the run is over. Your turf and Points count ×1.6 for the pain.'
+			'No Pokémon left anywhere and the run is over. High stakes, big glory — your turf and Points count ×1.6 for the pain!'
 		];
 	return null;
 }
@@ -82,18 +87,38 @@ export function welcomeLines(side: Side, game: Game, mode: Mode | '', handle: st
 	const tease = hostOf[other(side)];
 	const say = (host: Host, mood: Mood, text: string, react: Mood = 'happy'): Line => ({ host, mood, react, text, panel: 'hello' });
 	const name = handle ? `, ${handle}` : '';
-	const ask = say(lead, 'happy', `Want a quick look around first? ${stops} stops, under a minute.`);
-	if (again) return [say(lead, 'happy', `Back for another look${name}? Sure thing.`), say(tease, 'smug', 'We never get tired of this part.'), ask];
+	const ask = say(lead, 'hyped', `Want a quick look around first? ${stops} stops, under a minute — we'll show you the whole setup!`, 'happy');
+	if (again)
+		return [
+			say(lead, 'hyped', `Back for another look${name}? You got it — mic's hot and we're rolling!`, 'happy'),
+			say(tease, 'smug', 'Honestly, we never get tired of showing off the studio.', 'happy'),
+			ask
+		];
+	const opener =
+		side === 'magma'
+			? `Welcome to PPPPv3${name}! Grab your bag — Hoenn's turf war just got a whole lot hotter!`
+			: `Welcome to PPPPv3${name}! Wax your board — Hoenn's turf war just caught a fresh wave!`;
 	const intro: Record<Side, [string, string]> = {
-		magma: ["I'm Cinder, and I call the war for Team Magma.", "And I'm Reef, Team Aqua. The calm one. The right one."],
-		aqua: ["I'm Reef, and I call the war for Team Aqua.", "And I'm Cinder, Team Magma. The loud one. The winning one."]
+		magma: [
+			"I'm Cinder, Team Magma's hype caster! When the map turns red, you'll hear me cheering from Mt. Chimney.",
+			"And I'm Reef, Team Aqua. The cool head on the desk — somebody has to keep the studio from catching fire."
+		],
+		aqua: [
+			"I'm Reef, Team Aqua's voice on the waves! Kick back — I'll keep you riding high across Hoenn.",
+			"And I'm Cinder, Team Magma! The loud one, the bold one, and the one calling the winning side."
+		]
 	};
 	const [g1, g2] = gameLines(side, game);
 	const out = [
-		say(lead, 'hyped', `Welcome to PPPPv3${name}!`, 'happy'),
+		say(lead, 'hyped', opener, 'hyped'),
 		say(lead, 'happy', intro[side][0], 'smug'),
 		say(tease, 'smug', intro[side][1], 'salty'),
-		say(lead, 'happy', `You're ${sideName[side]} now. It runs on a real Game Boy in our server, and everything you do from Littleroot on pushes ${word[side]} across Hoenn.`, 'smug'),
+		say(
+			lead,
+			'happy',
+			`You're ${sideName[side]} now! Your adventure runs live on a real Game Boy at our server in Gouda HQ, the cheese land — and every step from Littleroot on pushes ${word[side]} across Hoenn.`,
+			'smug'
+		),
 		say(lead, 'hyped', g1, 'smug'),
 		say(tease, 'smug', g2, 'salty')
 	];
@@ -169,8 +194,12 @@ export function seasonLines(f: SeasonFacts): Line[] {
 		say(lead, 'happy', `${roster} Pib${roster === 1 ? ' plays' : 's play'} for ${word[side]} so far.${bonus}`);
 	}
 
-	const menu = f.mode === 'rookie' ? 'under your screen' : 'in your menu';
-	say(lead, 'happy', f.whatNow ? `First up: ${f.whatNow}` : `First up: play! What now? ${menu} always knows your next story step.`);
+	if (f.mode === 'nuzlocke') {
+		say(lead, 'happy', 'First up: play! Guard your squad, plan every route, and make every encounter count.');
+	} else {
+		const menu = f.mode === 'rookie' ? 'under your screen' : 'in your menu';
+		say(lead, 'happy', f.whatNow ? `First up: ${f.whatNow}` : `First up: play! What now? ${menu} always knows your next story step.`);
+	}
 	if (f.rules) {
 		const p = f.rules.points;
 		const home = f.rules.home[side];
@@ -194,7 +223,7 @@ export const faceOf = (l: Line, h: Host): Mood => (l.both ? 'hyped' : h === l.ho
 
 // The welcome's chips on top of the report's: the cartridges and their legendaries in their colours,
 // modes and places in gold, rates and points as numbers.
-const WELCOME_RE = /(?<magma>\b(?:Ruby|Groudon)\b)|(?<aqua>\b(?:Sapphire|Kyogre)\b)|(?<gold>\b(?:Emerald|Rayquaza|Rookie|Experienced|USOABDNTT|Battle Frontier|Battle Tower|Littleroot|PPPPv3)\b)|(?<num>×\d+(?:\.\d+)?|\+\d+\b|\b\d+ (?:days|stops|Pibs?)\b)/g;
+const WELCOME_RE = /(?<magma>\b(?:Ruby|Groudon)\b)|(?<aqua>\b(?:Sapphire|Kyogre)\b)|(?<gold>\b(?:Emerald|Rayquaza|Rookie|Experienced|USOABDNTT|Nuzlocke|Battle Frontier|Battle Tower|Littleroot|Gouda HQ|PPPPv3)\b)|(?<num>×\d+(?:\.\d+)?|\+\d+\b|\b\d+ (?:days|stops|Pibs?)\b)/g;
 
 /** A welcome line as chips: the report's formatting, then the welcome's names and numbers in its plain parts. */
 export function formatWelcome(text: string): Token[] {

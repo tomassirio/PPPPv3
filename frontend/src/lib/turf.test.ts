@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Zone } from './api.ts';
-import { clock, countdown, sparkline, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
+import { canSeeEnemies, clock, countdown, sparkline, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
 import type { Rules, Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -248,4 +248,14 @@ test('verdict', () => {
 	assert.equal(verdict({ magma: 0.01, aqua: 0, holder: null }).rest, 'ahead by 0.1'); // never "0.0"
 	assert.deepEqual(verdict({ magma: 3, aqua: 3, holder: 'aqua' }), { side: 'aqua', short: 'Tied', rest: 'Aqua keeps it unless someone scores', count: false });
 	assert.equal(verdict({ magma: 3, aqua: 3, holder: null }).rest, 'the next point claims it');
+});
+
+test('canSeeEnemies: visible in own-held or contested zones only, never untaken or enemy-held', () => {
+	assert.equal(canSeeEnemies({ holder: 'aqua', magma: 10, aqua: 0 }, 'aqua'), true);
+	assert.equal(canSeeEnemies({ holder: 'magma', magma: 5, aqua: 5 }, 'aqua'), true);
+	assert.equal(canSeeEnemies({ holder: null, magma: 5, aqua: 5 }, 'aqua'), true);
+	assert.equal(canSeeEnemies({ holder: null, magma: 0, aqua: 0 }, 'aqua'), false);
+	assert.equal(canSeeEnemies({ holder: null, magma: 10, aqua: 0 }, 'aqua'), false);
+	assert.equal(canSeeEnemies({ holder: 'magma', magma: 10, aqua: 2 }, 'aqua'), false);
+	assert.equal(canSeeEnemies({ holder: 'aqua', magma: 5, aqua: 5 }, null), false);
 });

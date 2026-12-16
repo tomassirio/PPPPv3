@@ -3,7 +3,6 @@
 	// at most one an hour, to the sign-in address. 8e's sections are components (lib/LookPanel,
 	// PadPanel, AlertKinds, AvatarPick, WhatsNew): this page only places them.
 	import { onMount } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import * as brain from '#lib/api.ts';
 	import HandleForm from '#lib/HandleForm.svelte';
 	import GoDark from '#lib/GoDark.svelte';
@@ -32,6 +31,15 @@
 		type Prefs
 	} from '#lib/prefs.ts';
 
+	const tabs = [
+		{ id: 'account', label: 'Account & Mode' },
+		{ id: 'controls', label: 'Controls' },
+		{ id: 'look', label: 'Look & Audio' },
+		{ id: 'alerts', label: 'Alerts & About' }
+	] as const;
+	type Tab = (typeof tabs)[number]['id'];
+	let tab = $state<Tab>('account');
+
 	let pib = $state<brain.Pib | null>(null);
 	let run = $state<brain.Run | null>(null);
 	let error = $state('');
@@ -39,7 +47,6 @@
 	let listening = $state<BindableButton | null>(null);
 	let version = $state('');
 	brain.status().then((s) => (version = s.version), () => {});
-	const desktop = new MediaQuery('(min-width: 861px)'); // the shell picker starts collapsed there
 
 	brain.me().then((p) => (pib = p), (e) => (error = e.message));
 	brain.run().then((r) => (run = r), () => {});
@@ -113,172 +120,210 @@
 </script>
 
 <main class="settings">
-	<h1>Settings</h1>
+	<header class="page-head">
+		<h1>Settings</h1>
+		<div class="seg tabs" role="tablist" aria-label="Settings sections">
+			{#each tabs as t (t.id)}
+				<button
+					type="button"
+					role="tab"
+					aria-selected={tab === t.id}
+					onclick={() => {
+						tab = t.id;
+						listening = null;
+					}}
+				>
+					{t.label}
+				</button>
+			{/each}
+		</div>
+	</header>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 
-	<!-- Desktop: keyboard, controller, sound and look left; you, go dark, alerts, the shell (collapsed)
-	     and what's new right. Phones: shell, sound and look, you, alerts, controller, what's new; the
-	     keyboard only with a mouse or trackpad (pointer: fine). -->
-	<div class="grid">
-		<div class="col">
-			<section class="panel keyboard">
-				<div class="head">
-					<h2>Keyboard controls</h2>
-					<button type="button" class="reset" onclick={resetKeys}>Reset defaults</button>
-				</div>
-				<p class="muted hint">Click any button to rebind. Press Escape to cancel. Space toggles 4× fast mode.</p>
-				<div class="keys">
-					{#each BUTTON_ORDER as btn (btn)}
-						<button
-							type="button"
-							class="key-row"
-							class:listening={listening === btn}
-							onclick={() => (listening = listening === btn ? null : btn)}
-						>
-							<span>{BUTTON_LABELS[btn]}</span>
-							<kbd>{listening === btn ? 'Press key…' : formatKeyCode(prefs.keymap[btn])}</kbd>
-						</button>
-					{/each}
-				</div>
-			</section>
+	<div class="grid" role="tabpanel">
+		{#if tab === 'account'}
+			<div class="col">
+				<section class="win you">
+					<HandleForm />
+					{#if pib}<AvatarPick {pib} onchange={(p) => (pib = p)} onerror={(m) => (error = m)} />{/if}
+					{#if pib}<p class="muted hint">Signed in as {pib.email}</p>{/if}
+				</section>
 
-			<section class="panel pad"><PadPanel {prefs} onchange={update} /></section>
+				<section class="win dark"><GoDark /></section>
+			</div>
 
-			<section class="panel sound">
-				<h2>Sound</h2>
-				<div class="setting-row">
-					<span>Console audio</span>
-					<button
-						type="button"
-						role="switch"
-						aria-label="Console audio"
-						aria-checked={!prefs.muted}
-						class="toggle"
-						class:on={!prefs.muted}
-						onclick={() => update({ ...prefs, muted: !prefs.muted })}
-					>
-						<span class="knob"></span>
-					</button>
-				</div>
-				<div class="setting-row">
-					<label for="vol">Volume</label>
-					<div class="vol-wrap">
-						<input
-							id="vol"
-							type="range"
-							min="0"
-							max="100"
-							value={Math.round(prefs.volume * 100)}
-							disabled={prefs.muted}
-							oninput={(e) =>
-								update({
-									...prefs,
-									volume: Number((e.currentTarget as HTMLInputElement).value) / 100
-								})}
-						/>
-						<span class="num">{prefs.muted ? 'OFF' : `${Math.round(prefs.volume * 100)}%`}</span>
-					</div>
-				</div>
-			</section>
-
-			<section class="panel look"><LookPanel {prefs} onchange={update} /></section>
-		</div>
-
-		<div class="col">
-			<section class="win you">
-				<HandleForm />
-				{#if pib}<AvatarPick {pib} onchange={(p) => (pib = p)} onerror={(m) => (error = m)} />{/if}
-				{#if pib}<p class="muted hint">Signed in as {pib.email}</p>{/if}
-			</section>
-
-			<section class="panel dark"><GoDark /></section>
-
-			{#if pib}
-				<section class="panel mode">
-					<h2>Play mode</h2>
-					{#each modes as m (m.id)}
-						<label class="check">
-							<input type="radio" name="mode" checked={pib.mode === m.id} disabled={pib.mode !== '' && rank(m.id) > rank(pib.mode)} onchange={() => pickMode(m.id)} />
-							{m.name} <span class="muted">{rates(m)}</span>
-						</label>
-					{/each}
-					<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.tag ?? ''}</p>
-					{#if championLine(run)}<p class="hint">{championLine(run)}</p>{/if}
-					<p class="muted hint">Modes only go down: USOABDNTT to Experienced to Rookie, never back up.</p>
-					{#if pib.mode === 'rookie'}
-						<label class="check">
-							<input type="checkbox" checked={pib.advice} onchange={toggleAdvice} />
-							Battle advice
-						</label>
-						<p class="muted hint">In a battle, how well each of your moves works, and when a wild Pokémon is new for your Pokédex.</p>
+			<div class="col">
+				{#if pib}
+					<section class="win mode">
+						<h2>Play mode</h2>
+						{#each modes as m (m.id)}
+							<label class="check">
+								<input type="radio" name="mode" checked={pib.mode === m.id} disabled={pib.mode !== '' && rank(m.id) > rank(pib.mode)} onchange={() => pickMode(m.id)} />
+								{m.name} <span class="muted">{rates(m)}</span>
+							</label>
+						{/each}
+						<p class="muted hint">{modes.find((m) => m.id === pib?.mode)?.tag ?? ''}</p>
+						{#if championLine(run)}<p class="hint">{championLine(run)}</p>{/if}
+						<p class="muted hint">Modes only go down: Nuzlocke to Experienced to Rookie, never back up.</p>
+						{#if pib.mode === 'rookie'}
+							<label class="check">
+								<input type="checkbox" checked={pib.advice} onchange={toggleAdvice} />
+								Battle advice
+							</label>
+							<p class="muted hint">In a battle, how well each of your moves works, and when a wild Pokémon is new for your Pokédex.</p>
+						{/if}
+					</section>
+					{#if pib.mode === 'rookie' && mentors}
+						<YourMentors {mentors} side={run?.side} ondrop={(id) => (mentors = mentors?.filter((m) => m.pib !== id) ?? null)} />
 					{/if}
-				</section>
-				{#if pib.mode === 'rookie' && mentors}
-					<YourMentors {mentors} side={run?.side} ondrop={(id) => (mentors = mentors?.filter((m) => m.pib !== id) ?? null)} />
 				{/if}
-				<section class="panel alerts">
-					<h2>Alerts</h2>
-					<AlertKinds {pib} onerror={(m) => (error = m)} />
-					<label class="check">
-						<input type="checkbox" checked={pib.emailAlerts} onchange={toggleEmail} />
-						Email me my unread alerts
-					</label>
-					<p class="muted hint">At most once an hour. Alerts you read within 5 minutes are never mailed.</p>
-				</section>
-			{/if}
-
-			<details class="panel shell" open={!desktop.current}>
-				<summary><h2>Phone controller shell</h2></summary>
-				<p class="muted hint">Themes the handheld thumb controller on touch screens (desktop plays bezel-free).</p>
-				<div class="preview" style:--shell={shellPreview.body} style:--shade={shellPreview.shade}>
-					<div class="mini-gba" class:clear={shellPreview.clear}>
-						<span class="mini-dpad" aria-hidden="true"></span>
-						<span class="mini-screen" aria-hidden="true"></span>
-						<span class="mini-ab" aria-hidden="true"><span></span><span></span></span>
+			</div>
+		{:else if tab === 'controls'}
+			<div class="col">
+				<section class="win keyboard">
+					<div class="head">
+						<h2>Keyboard controls</h2>
+						<button type="button" class="reset" onclick={resetKeys}>Reset defaults</button>
 					</div>
-				</div>
+					<p class="muted hint">Click any button to rebind. Press Escape to cancel. Space toggles 4× fast mode.</p>
+					<div class="keys">
+						{#each BUTTON_ORDER as btn (btn)}
+							<button
+								type="button"
+								class="key-row"
+								class:listening={listening === btn}
+								onclick={() => (listening = listening === btn ? null : btn)}
+							>
+								<span>{BUTTON_LABELS[btn]}</span>
+								<kbd>{listening === btn ? 'Press key…' : formatKeyCode(prefs.keymap[btn])}</kbd>
+							</button>
+						{/each}
+					</div>
+				</section>
 
-				<div class="swatches" role="radiogroup" aria-label="Shell color">
-					{#each SHELLS as s (s.id)}
+				<section class="win pad"><PadPanel {prefs} onchange={update} /></section>
+			</div>
+
+			<div class="col">
+				<section class="win shell">
+					<h2>Phone controller shell</h2>
+					<p class="muted hint">Themes the handheld thumb controller on touch screens (desktop plays bezel-free).</p>
+					<div class="preview" style:--shell={shellPreview.body} style:--shade={shellPreview.shade}>
+						<div class="mini-gba" class:clear={shellPreview.clear}>
+							<span class="mini-dpad" aria-hidden="true"></span>
+							<span class="mini-screen" aria-hidden="true"></span>
+							<span class="mini-ab" aria-hidden="true"><span></span><span></span></span>
+						</div>
+					</div>
+
+					<div class="swatches" role="radiogroup" aria-label="Shell color">
+						{#each SHELLS as s (s.id)}
+							<button
+								type="button"
+								role="radio"
+								aria-checked={prefs.shell === s.id}
+								class="swatch"
+								class:on={prefs.shell === s.id}
+								onclick={() => update({ ...prefs, shell: s.id })}
+							>
+								<span class="chip" style:background={s.body}></span>
+								<span>{s.label}</span>
+							</button>
+						{/each}
+					</div>
+
+					<div class="plastic" role="radiogroup" aria-label="Plastic finish">
 						<button
 							type="button"
 							role="radio"
-							aria-checked={prefs.shell === s.id}
-							class="swatch"
-							class:on={prefs.shell === s.id}
-							onclick={() => update({ ...prefs, shell: s.id })}
+							aria-checked={prefs.plastic === 'solid'}
+							class:primary={prefs.plastic === 'solid'}
+							onclick={() => update({ ...prefs, plastic: 'solid' })}
 						>
-							<span class="chip" style:background={s.body}></span>
-							<span>{s.label}</span>
+							Solid
 						</button>
-					{/each}
-				</div>
+						<button
+							type="button"
+							role="radio"
+							aria-checked={prefs.plastic === 'clear'}
+							class:primary={prefs.plastic === 'clear'}
+							onclick={() => update({ ...prefs, plastic: 'clear' })}
+						>
+							Clear
+						</button>
+					</div>
+				</section>
+			</div>
+		{:else if tab === 'look'}
+			<div class="col">
+				<section class="win look"><LookPanel {prefs} onchange={update} /></section>
+			</div>
 
-				<div class="plastic" role="radiogroup" aria-label="Plastic finish">
-					<button
-						type="button"
-						role="radio"
-						aria-checked={prefs.plastic === 'solid'}
-						class:primary={prefs.plastic === 'solid'}
-						onclick={() => update({ ...prefs, plastic: 'solid' })}
-					>
-						Solid
-					</button>
-					<button
-						type="button"
-						role="radio"
-						aria-checked={prefs.plastic === 'clear'}
-						class:primary={prefs.plastic === 'clear'}
-						onclick={() => update({ ...prefs, plastic: 'clear' })}
-					>
-						Clear
-					</button>
-				</div>
-			</details>
-			{#if run}<button type="button" class="tour-again" onclick={() => startWelcome(true)}>Show the tour again</button>{/if}
+			<div class="col">
+				<section class="win sound">
+					<h2>Sound</h2>
+					<div class="setting-row">
+						<span>Console audio</span>
+						<button
+							type="button"
+							role="switch"
+							aria-label="Console audio"
+							aria-checked={!prefs.muted}
+							class="toggle"
+							class:on={!prefs.muted}
+							onclick={() => update({ ...prefs, muted: !prefs.muted })}
+						>
+							<span class="knob"></span>
+						</button>
+					</div>
+					<div class="setting-row">
+						<label for="vol">Volume</label>
+						<div class="vol-wrap">
+							<input
+								id="vol"
+								type="range"
+								min="0"
+								max="100"
+								value={Math.round(prefs.volume * 100)}
+								disabled={prefs.muted}
+								oninput={(e) =>
+									update({
+										...prefs,
+										volume: Number((e.currentTarget as HTMLInputElement).value) / 100
+									})}
+							/>
+							<span class="num">{prefs.muted ? 'OFF' : `${Math.round(prefs.volume * 100)}%`}</span>
+						</div>
+					</div>
+				</section>
+			</div>
+		{:else}
+			<div class="col">
+				{#if pib}
+					<section class="win alerts">
+						<h2>Alerts</h2>
+						<AlertKinds {pib} onerror={(m) => (error = m)} />
+						<label class="check">
+							<input type="checkbox" checked={pib.emailAlerts} onchange={toggleEmail} />
+							Email me my unread alerts
+						</label>
+						<p class="muted hint">At most once an hour. Alerts you read within 5 minutes are never mailed.</p>
+					</section>
+				{/if}
+			</div>
 
-			<section class="panel news"><WhatsNew {version} /></section>
-		</div>
+			<div class="col">
+				<section class="win news">
+					<WhatsNew {version} />
+					{#if run}
+						<div class="tour-row">
+							<span class="muted hint">Need a refresher on how the game works?</span>
+							<button type="button" class="tour-again" onclick={() => startWelcome(true)}>Show the tour again</button>
+						</div>
+					{/if}
+				</section>
+			</div>
+		{/if}
 	</div>
 </main>
 
@@ -287,6 +332,16 @@
 		display: flex;
 		flex-direction: column;
 		gap: 1.5rem;
+	}
+	.page-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem 1rem;
+	}
+	.tabs {
+		flex-wrap: wrap;
 	}
 	.grid {
 		display: grid;
@@ -300,17 +355,22 @@
 		gap: 1.5rem;
 		min-width: 0;
 	}
-	.tour-again {
-		align-self: flex-start;
-	}
-	.panel {
-		background: var(--panel);
-		border: 1px solid var(--border);
-		border-radius: 14px;
-		padding: 1.25rem 1.35rem;
+	.settings :global(.win) {
 		display: flex;
 		flex-direction: column;
 		gap: 0.85rem;
+	}
+	.tour-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-top: 0.85rem;
+		border-top: 1px solid var(--rule);
+	}
+	.tour-again {
+		flex-shrink: 0;
 	}
 	.head {
 		display: flex;
@@ -484,14 +544,6 @@
 		height: 20px;
 		accent-color: var(--accent);
 	}
-	summary {
-		cursor: pointer;
-		list-style-position: inside;
-	}
-	summary h2 {
-		display: inline;
-		margin: 0;
-	}
 	@media not (pointer: fine) {
 		.keyboard {
 			display: none !important;
@@ -499,37 +551,7 @@
 	}
 	@media (max-width: 860px) {
 		.grid {
-			display: flex;
-			flex-direction: column;
-			align-items: stretch;
-		}
-		.col {
-			display: contents;
-		}
-		.shell {
-			order: 1;
-		}
-		.sound,
-		.look {
-			order: 2;
-		}
-		.you {
-			order: 3;
-		}
-		.dark {
-			order: 4;
-		}
-		.mode,
-		.alerts {
-			order: 5;
-		}
-		.keyboard,
-		.pad {
-			order: 6;
-		}
-		.tour-again,
-		.news {
-			order: 7;
+			grid-template-columns: minmax(0, 1fr);
 		}
 		.keys {
 			grid-template-columns: minmax(0, 1fr);

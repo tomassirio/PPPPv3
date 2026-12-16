@@ -63,6 +63,8 @@
 
 	// Sign-in and the waiting page stand alone; every other page wears the shell.
 	const bare = $derived(pib === null || page.url.pathname === '/' || page.url.pathname === '/pending');
+	// Locked lifecycle routes: hide full nav rail so users aren't shown clickable links that bounce them back.
+	const locked = $derived(page.url.pathname === '/start' || page.url.pathname === '/mode' || page.url.pathname === '/gameover');
 	$effect(() => {
 		if (gate === undefined || gate.closed) return; // the Coming soon page stays on any route
 		if (pib === null && page.url.pathname !== '/' && page.url.pathname !== '/pending') goto('/', { replaceState: true });
@@ -154,7 +156,7 @@
 		if (!run || tour.phase !== 'season') return;
 		facts = { side: run.side, mode: me.mode ?? '', now: Date.now(), turf: ok(t), team: ok(team), rules: ok(rules), whatNow: live.whatNow?.text ?? null, skipped: tour.skipped && !tour.again };
 	}
-	const modeShort = { rookie: 'Rookie', experienced: 'Experienced', nuzlocke: 'USOABDNTT' };
+	const modeShort = { rookie: 'Rookie', experienced: 'Experienced', nuzlocke: 'Nuzlocke' };
 	// The welcome panel's chip: the season, the Pib's game and mode (one chip, so phones keep a short header).
 	const sceneChips = $derived(
 		run ? [[turf?.season ? `S${turf.season.n}` : '', gameName[run.game], me.mode ? modeShort[me.mode] : ''].filter(Boolean).join(' · ')] : []
@@ -192,14 +194,25 @@
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
-	// Team watch never scrolls: the shell is exactly the viewport, the page gets what is left.
-	const fixed = $derived(page.url.pathname === '/team/watch');
+	// Team watch, Nuzlocke, and individual Turf zone screens never scroll on desktop.
+	const fixed = $derived(
+		page.url.pathname === '/team/watch' ||
+			page.url.pathname === '/nuzlocke' ||
+			(page.url.pathname.startsWith('/turf/') && page.url.pathname !== '/turf/rules')
+	);
 
 	let meMenu: HTMLDetailsElement | undefined = $state();
 	let myCard = $state<brain.TrainerCard | null>(null);
 	const meToggled = () => {
 		if (meMenu?.open && pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 	};
+	function closeOutside(el: HTMLElement) {
+		const off = (e: PointerEvent) => {
+			if (!el.contains(e.target as Node)) el.removeAttribute('open');
+		};
+		window.addEventListener('pointerdown', off);
+		return () => window.removeEventListener('pointerdown', off);
+	}
 	afterNavigate(() => meMenu && (meMenu.open = false));
 
 	async function signOut() {
@@ -240,7 +253,8 @@
 {:else if bare}
 	{@render children()}
 {:else}
-	<div class="shell" class:playing class:fixed data-side={run?.side}>
+	<div class="shell" class:playing class:fixed class:locked data-side={run?.side}>
+		{#if !locked}
 		<!-- The rail's column runs the page's full height; the rail itself sticks to the viewport. -->
 		<div class="rail-col">
 			<nav class="rail" aria-label="Main">
@@ -252,7 +266,7 @@
 				{#if pib}
 					<!-- The avatar menu: who you are, your card, settings, sign out. Esc closes it. -->
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-					<details class="me-menu" bind:this={meMenu} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
+					<details class="me-menu" bind:this={meMenu} {@attach closeOutside} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
 						<summary class="avatar" aria-label="Your menu"><Avatar name={pib.name} picture={pib.picture} /></summary>
 						<div class="menu">
 							<div class="menu-head">
@@ -308,10 +322,10 @@
 					<button class="burger" aria-label="Close menu" onclick={() => menu?.close()}>{@render icon(icons.close)}</button>
 				</div>
 				{#if pib}
-					<div class="me">
+					<a class="me" href="/trainer/{pib.id}" onclick={() => menu?.close()}>
 						<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
 						<span><b>{pib.name}</b>{#if run}<small>{sideName[run.side]} · {gameName[run.game]}{me.mode === 'rookie' ? ' · Rookie' : ''}</small>{/if}</span>
-					</div>
+					</a>
 				{/if}
 				<nav class="rows" aria-label="Main">
 					{@render railLinks([...mainNav, ...utilNav])}
@@ -348,9 +362,16 @@
 				</footer>
 			</div>
 		</dialog>
+		{/if}
 
 		<div class="content">
-			{#if turf && ms}
+			{#if locked}
+				<header class="locked-bar">
+					{@render wordmark()}
+					<span class="grow"></span>
+					{#if pib}<button class="link" onclick={signOut}>Sign out</button>{/if}
+				</header>
+			{:else if turf && ms}
 				<div class="war-strip">
 					<a class="war-pill" href="/turf" title={warTitle} aria-label="Hoenn Turf War, map share if the tick ran now: {ms.text}">
 						<span class="war-label label" class:season={!!turf.season}>{turf.season ? seasonBanner(turf.season, now) : 'Hoenn War'}</span>
@@ -368,11 +389,23 @@
 		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
 		{#if run && tour.phase === 'welcome'}
-			<HostScene lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)} chips={sceneChips} ask onend={welcomed} />
+			<HostScene
+				lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)}
+				chips={sceneChips}
+				profile={{ side: run.side, game: run.game, mode: me.mode ?? '' }}
+				ask
+				onend={welcomed}
+			/>
 		{:else if run && tour.phase === 'tour'}
 			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={briefing} />
 		{:else if run && tour.phase === 'season' && facts}
-			<HostScene lines={seasonLines(facts)} chips={sceneChips} season={facts.turf?.season ? `Season ${facts.turf.season.n}` : ''} onend={() => (tour.phase = null)} />
+			<HostScene
+				lines={seasonLines(facts)}
+				chips={sceneChips}
+				season={facts.turf?.season ? `Season ${facts.turf.season.n}` : ''}
+				{facts}
+				onend={() => (tour.phase = null)}
+			/>
 		{/if}
 	</div>
 {/if}
@@ -396,6 +429,20 @@
 	}
 	.grow {
 		flex: 1;
+	}
+	.shell.locked {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.locked-bar {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 12px 20px;
+		border-bottom: 1px solid var(--rule);
+		font-size: 1.05rem;
+	}
+	.locked-bar .link {
+		font-size: 0.875rem;
 	}
 	.shell.fixed {
 		height: 100svh;
@@ -426,6 +473,11 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 2px;
+		overflow-y: auto;
+		scrollbar-width: none;
+	}
+	.rail::-webkit-scrollbar {
+		display: none;
 	}
 	.p3 {
 		width: 44px;
@@ -499,9 +551,9 @@
 		display: none;
 	}
 	.menu {
-		position: absolute;
-		left: calc(100% + 24px); /* past the rail's edge */
-		bottom: 0;
+		position: fixed;
+		left: 82px; /* past the 72px rail's edge */
+		bottom: 14px;
 		z-index: 40;
 		width: 220px;
 		padding: 6px;
@@ -645,7 +697,7 @@
 		display: flex;
 		justify-content: center;
 		padding: 8px 16px;
-		background: rgb(17 22 26 / 0.82);
+		background: color-mix(in srgb, var(--bg) 86%, transparent);
 		backdrop-filter: blur(8px);
 		border-bottom: 1px solid var(--rule);
 	}
@@ -747,6 +799,9 @@
 		.rail-col {
 			display: none;
 		}
+		.shell.locked {
+			grid-template-rows: minmax(0, 1fr);
+		}
 		.shell.fixed {
 			grid-template-rows: auto minmax(0, 1fr);
 		}
@@ -760,7 +815,7 @@
 			display: flex;
 			align-items: center;
 			gap: 6px;
-			background: rgb(17 22 26 / 0.9);
+			background: color-mix(in srgb, var(--bg) 86%, transparent);
 			backdrop-filter: blur(8px);
 			border-bottom: 1px solid var(--border);
 		}
@@ -878,6 +933,13 @@
 		gap: 12px;
 		background: var(--panel);
 		border: 1px solid var(--border);
+		color: inherit;
+		text-decoration: none;
+		transition: background 120ms ease, border-color 120ms ease;
+	}
+	.me:hover {
+		background: var(--raised);
+		border-color: var(--border-strong);
 	}
 	.me .avatar {
 		width: 40px;

@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <!-- Deep obsidian volcanic armor plate -->
+    <linearGradient id="m-armor" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#3a1216" />
+      <stop offset="50%" stop-color="#1f080b" />
+      <stop offset="100%" stop-color="#120406" />
+    </linearGradient>
+    <!-- Molten lava core gradient -->
+    <linearGradient id="m-core" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#fff099" />
+      <stop offset="22%" stop-color="#ff8c2b" />
+      <stop offset="60%" stop-color="#e63222" />
+      <stop offset="100%" stop-color="#7a0e14" />
+    </linearGradient>
+    <!-- Specular horn highlight -->
+    <linearGradient id="m-bevel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffd599" />
+      <stop offset="45%" stop-color="#f2522e" />
+      <stop offset="100%" stop-color="#5c0a0f" />
+    </linearGradient>
+    <!-- Inner volcanic core glow -->
+    <radialGradient id="m-glow" cx="0.5" cy="0.56" r="0.48">
+      <stop offset="0%" stop-color="#fff3b0" stop-opacity="0.95" />
+      <stop offset="42%" stop-color="#ff6b2b" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#c91818" stop-opacity="0" />
+    </radialGradient>
+    <!-- Ruby gem facet gradient -->
+    <linearGradient id="m-gem" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="28%" stop-color="#ffe57f" />
+      <stop offset="68%" stop-color="#ff5722" />
+      <stop offset="100%" stop-color="#9e0b14" />
+    </linearGradient>
+    <!-- Diagonal heat sheen -->
+    <linearGradient id="m-sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+      <stop offset="42%" stop-color="#fff4cc" stop-opacity="0.32" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.6" />
+      <stop offset="58%" stop-color="#ffd166" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <!-- Horned M crest clip -->
+    <clipPath id="m-clip">
+      <path d="M16 108 L26 33 L11 18 L43 35 L64 60 L85 35 L117 18 L102 33 L112 108 L85 108 L81 67 L64 90 L47 67 L43 108 Z" />
+    </clipPath>
+    <filter id="m-aura" x="-24%" y="-24%" width="148%" height="148%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#ff451f" flood-opacity="0.5" />
+    </filter>
+  </defs>
+
+  <style>
+    .crest {
+      transform-origin: 64px 66px;
+      animation: magma-breathe 3s ease-in-out infinite;
+    }
+    .halo {
+      transform-origin: 64px 66px;
+      animation: halo-pulse 2.6s ease-in-out infinite;
+    }
+    .vein {
+      animation: vein-glow 2.2s ease-in-out infinite;
+    }
+    .gem {
+      transform-origin: 64px 46px;
+      animation: gem-hover 2.6s ease-in-out infinite;
+    }
+    .sheen {
+      animation: magma-sheen 3.8s ease-in-out infinite;
+    }
+    .ember {
+      animation: ember-drift 2.4s ease-out infinite;
+    }
+    .e1 { animation-delay: 0s; }
+    .e2 { animation-delay: 0.55s; animation-duration: 2.7s; }
+    .e3 { animation-delay: 1.15s; animation-duration: 2.1s; }
+    .e4 { animation-delay: 1.75s; animation-duration: 2.5s; }
+    .e5 { animation-delay: 2.15s; animation-duration: 2.3s; }
+
+    @keyframes magma-breathe {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-2.5px) scale(1.022); }
+    }
+    @keyframes halo-pulse {
+      0%, 100% { opacity: 0.58; transform: scale(0.96); }
+      50% { opacity: 0.95; transform: scale(1.05); }
+    }
+    @keyframes vein-glow {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1; }
+    }
+    @keyframes gem-hover {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-2.5px) scale(1.08); }
+    }
+    @keyframes magma-sheen {
+      0% { transform: translate(-130px, -40px); opacity: 0; }
+      24% { opacity: 0.95; }
+      56% { transform: translate(130px, 40px); opacity: 0; }
+      100% { transform: translate(130px, 40px); opacity: 0; }
+    }
+    @keyframes ember-drift {
+      0% { transform: translate(0px, 16px) scale(0.45); opacity: 0; }
+      18% { opacity: 1; }
+      75% { opacity: 0.85; }
+      100% { transform: translate(6px, -28px) scale(0.15); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .crest, .halo, .vein, .gem, .sheen, .ember { animation: none; }
+    }
+  </style>
+
+  <!-- Breathing volcanic aura -->
+  <ellipse cx="64" cy="68" rx="50" ry="42" fill="url(#m-glow)" class="halo" />
+
+  <!-- Rising forged embers -->
+  <g>
+    <circle class="ember e1" cx="40" cy="36" r="3" fill="#fff099" />
+    <circle class="ember e2" cx="64" cy="40" r="2.4" fill="#ff9e2c" />
+    <circle class="ember e3" cx="86" cy="34" r="3.1" fill="#ffd166" />
+    <circle class="ember e4" cx="53" cy="28" r="2" fill="#ff6b2b" />
+    <circle class="ember e5" cx="76" cy="26" r="2.2" fill="#ffe885" />
+  </g>
+
+  <!-- Main Forged Horned M Crest -->
+  <g class="crest" filter="url(#m-aura)">
+    <!-- Dark obsidian backplate for crisp 3D depth -->
+    <path
+      d="M13 111 L24 34 L8 15 L44 33 L64 56 L84 33 L120 15 L104 34 L115 111 L82 111 L79 73 L64 94 L49 73 L46 111 Z"
+      fill="url(#m-armor)"
+    />
+
+    <!-- Primary Molten M Body -->
+    <path
+      d="M16 108 L26 33 L11 18 L43 35 L64 60 L85 35 L117 18 L102 33 L112 108 L85 108 L81 67 L64 90 L47 67 L43 108 Z"
+      fill="url(#m-core)"
+      stroke="url(#m-bevel)"
+      stroke-width="3"
+      stroke-linejoin="round"
+    />
+
+    <!-- Faceted inner magma veins, highlights & sweeping metallic sheen -->
+    <g clip-path="url(#m-clip)">
+      <!-- Glowing lower furnace core -->
+      <polygon points="64,62 42,108 86,108" fill="url(#m-glow)" class="vein" />
+      <!-- Crisp angular upper horn bevel highlight -->
+      <path d="M11 18 L43 35 L64 60 L85 35 L117 18 L108 29 L85 43 L64 69 L43 43 L20 29 Z" fill="#fff4c2" opacity="0.34" />
+      <!-- Molten fissure veins inside both pillars -->
+      <path class="vein" d="M29 52 L34 72 L27 94" fill="none" stroke="#ffe57f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      <path class="vein" d="M99 52 L94 72 L101 94" fill="none" stroke="#ffe57f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      <!-- Sweeping diagonal foil sheen -->
+      <rect class="sheen" x="-24" y="-10" width="54" height="150" transform="skewX(-24)" fill="url(#m-sheen)" />
+    </g>
+
+    <!-- Floating faceted Ruby Crystal in the center valley -->
+    <g class="gem">
+      <polygon
+        points="64,33 74,46 64,59 54,46"
+        fill="url(#m-gem)"
+        stroke="#6e0a12"
+        stroke-width="2"
+        stroke-linejoin="round"
+      />
+      <polygon points="64,35 70,46 64,46" fill="#ffffff" opacity="0.7" />
+    </g>
+  </g>
+</svg>

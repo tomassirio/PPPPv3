@@ -401,7 +401,16 @@
 						<strong>Advance +1 Tick</strong>
 						<p>Tallies zones and moves the live season forward by one daily tick immediately.</p>
 					</div>
-					<button type="button" class="btn-primary" disabled={busy} onclick={() => runAction('Advanced +1 tick', brain.advanceTick)}>
+					<button
+						type="button"
+						class="btn-primary"
+						disabled={busy}
+						onclick={async () => {
+							if (await ask({ title: 'Advance +1 tick?', body: 'Tallies zones and moves the live season forward by one daily tick immediately for all players.', ok: 'Advance tick', danger: true })) {
+								runAction('Advanced +1 tick', brain.advanceTick);
+							}
+						}}
+					>
 						Advance tick
 					</button>
 				</div>
@@ -429,7 +438,15 @@
 						<strong>Reset Invasion Cooldowns</strong>
 						<p>Clears the 1-hour live PvP invasion cooldown for all players immediately.</p>
 					</div>
-					<button type="button" disabled={busy} onclick={() => runAction('Invasion cooldowns reset', () => brain.resetInvasionCooldown())}>
+					<button
+						type="button"
+						disabled={busy}
+						onclick={async () => {
+							if (await ask({ title: 'Reset all invasion cooldowns?', body: 'Clears the 1-hour live PvP invasion cooldown for every player immediately.', ok: 'Reset cooldowns', danger: true })) {
+								runAction('Invasion cooldowns reset', () => brain.resetInvasionCooldown());
+							}
+						}}
+					>
 						Reset all cooldowns
 					</button>
 				</div>

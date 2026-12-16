@@ -15,23 +15,25 @@ test('the tour walks /play first, then the map and the team', () => {
 	assert.equal(s.filter((x) => x.whatNow).length, 1);
 });
 
-test('each mode hears its own tour, each cartridge its own legendary', () => {
+test('each mode hears its own tour, each cartridge its own screen', () => {
 	const text = (m: Mode) => steps('magma', 'ruby', m).map((x) => x.text).join(' ');
 	assert.match(text('rookie'), /Help me/);
 	assert.match(text('rookie'), /advice/);
 	assert.match(text('rookie'), /mentor you/);
-	for (const m of ['experienced', 'nuzlocke'] as Mode[]) {
-		assert.doesNotMatch(text(m), /Help me|Rookie mode|mentor you/);
-		assert.match(text(m), /Mentor a Rookie/);
-		assert.match(text(m), /waits in your menu/);
-	}
+	assert.match(text('experienced'), /Mentor a Rookie/);
+	assert.match(text('experienced'), /waits in your menu/);
+	assert.doesNotMatch(text('experienced'), /Help me|Rookie mode|mentor you/);
 	const nz = steps('aqua', 'sapphire', 'nuzlocke');
+	assert.equal(nz.length, 6);
+	assert.equal(nz.filter((x) => x.whatNow).length, 0);
+	assert.doesNotMatch(text('nuzlocke'), /What now\?|Help me|Rookie mode|mentor you/);
+	assert.match(text('nuzlocke'), /Mentor a Rookie/);
 	assert.equal(nz.at(-1)!.href, '/nuzlocke');
-	assert.match(nz.map((x) => x.text).join(' '), /second catch in an area/);
+	assert.match(nz.map((x) => x.text).join(' '), /second catches/);
 	assert.equal(steps('aqua', 'sapphire', 'rookie').length, 6);
-	assert.match(steps('aqua', 'emerald', 'rookie')[0].text, /Emerald.*Rayquaza/);
-	assert.match(steps('aqua', 'ruby', 'rookie')[0].text, /Ruby.*Groudon/);
-	assert.match(nz[0].text, /Sapphire.*Kyogre/);
+	assert.match(steps('aqua', 'emerald', 'rookie')[0].text, /Emerald/);
+	assert.match(steps('aqua', 'ruby', 'rookie')[0].text, /Ruby/);
+	assert.match(nz[0].text, /Sapphire/);
 });
 
 test('the card sits beside its spotlight, pointing at it', () => {

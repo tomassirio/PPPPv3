@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <!-- Abyssal forged navy armor plate -->
+    <linearGradient id="a-armor" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#0b2854" />
+      <stop offset="55%" stop-color="#061838" />
+      <stop offset="100%" stop-color="#030c1f" />
+    </linearGradient>
+    <!-- Deep ocean sapphire core -->
+    <linearGradient id="a-core" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#c2f2ff" />
+      <stop offset="28%" stop-color="#38b6ff" />
+      <stop offset="70%" stop-color="#135cd4" />
+      <stop offset="100%" stop-color="#062259" />
+    </linearGradient>
+    <!-- Crisp ice-cyan beveled rim -->
+    <linearGradient id="a-bevel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e8fbff" />
+      <stop offset="45%" stop-color="#38b6ff" />
+      <stop offset="100%" stop-color="#092966" />
+    </linearGradient>
+    <!-- Bioluminescent ocean halo -->
+    <radialGradient id="a-glow" cx="0.5" cy="0.58" r="0.48">
+      <stop offset="0%" stop-color="#8ce8ff" stop-opacity="0.9" />
+      <stop offset="46%" stop-color="#2296f3" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#0a3b94" stop-opacity="0" />
+    </radialGradient>
+    <!-- Sapphire teardrop gem -->
+    <linearGradient id="a-gem" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="32%" stop-color="#9beeff" />
+      <stop offset="72%" stop-color="#1e88e5" />
+      <stop offset="100%" stop-color="#092d73" />
+    </linearGradient>
+    <!-- Diagonal water sheen -->
+    <linearGradient id="a-sheen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0" />
+      <stop offset="42%" stop-color="#d6f6ff" stop-opacity="0.32" />
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.62" />
+      <stop offset="58%" stop-color="#7ce0ff" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <!-- Sleek finned Team Aqua A-crest clip -->
+    <clipPath id="a-clip">
+      <path d="M64 13 L103 86 L117 98 L94 107 L82 107 L74 85 L54 85 L46 107 L34 107 L11 98 L25 86 Z M64 46 L56 68 L72 68 Z" clip-rule="evenodd" />
+    </clipPath>
+    <filter id="a-aura" x="-24%" y="-24%" width="148%" height="148%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#38b6ff" flood-opacity="0.52" />
+    </filter>
+  </defs>
+
+  <style>
+    .crest {
+      transform-origin: 64px 66px;
+      animation: aqua-float 3.2s ease-in-out infinite;
+    }
+    .halo {
+      transform-origin: 64px 66px;
+      animation: halo-pulse 2.8s ease-in-out infinite;
+    }
+    .tide-1 {
+      animation: wave-slide 2.6s linear infinite;
+    }
+    .tide-2 {
+      animation: wave-slide-rev 3.6s linear infinite;
+    }
+    .foam {
+      animation: foam-pulse 2.4s ease-in-out infinite;
+    }
+    .sheen {
+      animation: aqua-sheen 4s ease-in-out infinite;
+    }
+    .drop {
+      animation: bubble-rise 2.6s ease-out infinite;
+    }
+    .d1 { animation-delay: 0s; }
+    .d2 { animation-delay: 0.65s; animation-duration: 2.9s; }
+    .d3 { animation-delay: 1.3s; animation-duration: 2.2s; }
+    .d4 { animation-delay: 1.9s; animation-duration: 2.7s; }
+    .glint {
+      transform-origin: center;
+      animation: glint-twinkle 2.4s ease-in-out infinite;
+    }
+    .g2 { animation-delay: 1.2s; }
+
+    @keyframes aqua-float {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-3px) rotate(1.1deg); }
+    }
+    @keyframes halo-pulse {
+      0%, 100% { opacity: 0.56; transform: scale(0.96); }
+      50% { opacity: 0.92; transform: scale(1.05); }
+    }
+    @keyframes wave-slide {
+      0% { transform: translateX(0px); }
+      100% { transform: translateX(-64px); }
+    }
+    @keyframes wave-slide-rev {
+      0% { transform: translateX(-64px); }
+      100% { transform: translateX(0px); }
+    }
+    @keyframes foam-pulse {
+      0%, 100% { opacity: 0.72; transform: translateY(0px); }
+      50% { opacity: 1; transform: translateY(-1.5px); }
+    }
+    @keyframes aqua-sheen {
+      0% { transform: translate(-130px, -40px); opacity: 0; }
+      26% { opacity: 0.95; }
+      58% { transform: translate(130px, 40px); opacity: 0; }
+      100% { transform: translate(130px, 40px); opacity: 0; }
+    }
+    @keyframes bubble-rise {
+      0% { transform: translate(0px, 16px) scale(0.45); opacity: 0; }
+      20% { opacity: 0.95; }
+      80% { opacity: 0.75; }
+      100% { transform: translate(-5px, -26px) scale(0.25); opacity: 0; }
+    }
+    @keyframes glint-twinkle {
+      0%, 100% { opacity: 0.25; transform: scale(0.75); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .crest, .halo, .tide-1, .tide-2, .foam, .sheen, .drop, .glint { animation: none; }
+    }
+  </style>
+
+  <!-- Breathing bioluminescent halo -->
+  <ellipse cx="64" cy="68" rx="50" ry="42" fill="url(#a-glow)" class="halo" />
+
+  <!-- Rising shimmering sea-spray droplets & water glints -->
+  <g>
+    <circle class="drop d1" cx="34" cy="46" r="2.9" fill="#b8f2ff" />
+    <circle class="drop d2" cx="94" cy="44" r="2.6" fill="#63d2ff" />
+    <circle class="drop d3" cx="64" cy="22" r="2.3" fill="#e8fbff" />
+    <circle class="drop d4" cx="48" cy="34" r="2" fill="#38b6ff" />
+    <path class="glint" d="M26 30 L28 35 L33 37 L28 39 L26 44 L24 39 L19 37 L24 35 Z" fill="#d6f6ff" />
+    <path class="glint g2" d="M100 28 L101.6 32 L105.6 33.6 L101.6 35.2 L100 39.2 L98.4 35.2 L94.4 33.6 L98.4 32 Z" fill="#8ce8ff" />
+  </g>
+
+  <!-- Main Finned Team Aqua A-Crest -->
+  <g class="crest" filter="url(#a-aura)">
+    <!-- Abyssal navy armor backplate for crisp 3D depth -->
+    <path
+      d="M64 9 L106 84 L122 99 L95 110 L80 110 L72 88 L56 88 L48 110 L33 110 L6 99 L22 84 Z M64 49 L58 66 L70 66 Z"
+      fill="url(#a-armor)"
+      fill-rule="evenodd"
+    />
+
+    <!-- Primary Ocean Sapphire A Body with swept wave-fins -->
+    <path
+      d="M64 13 L103 86 L117 98 L94 107 L82 107 L74 85 L54 85 L46 107 L34 107 L11 98 L25 86 Z M64 46 L56 68 L72 68 Z"
+      fill="url(#a-core)"
+      fill-rule="evenodd"
+      stroke="url(#a-bevel)"
+      stroke-width="3"
+      stroke-linejoin="round"
+    />
+
+    <!-- Undulating liquid tide layers, inner bevels & diagonal sheen -->
+    <g clip-path="url(#a-clip)">
+      <!-- Upper cyan-ice bevel highlight -->
+      <path d="M64 13 L103 86 L95 88 L64 28 L33 88 L25 86 Z" fill="#e8fbff" opacity="0.28" />
+      <!-- Animated flowing wave ribbons -->
+      <path
+        class="tide-1"
+        d="M0 73 Q16 62 32 73 T64 73 T96 73 T128 73 T160 73 T192 73 V120 H0 Z"
+        fill="#7ce0ff"
+        opacity="0.38"
+      />
+      <path
+        class="tide-2"
+        d="M0 84 Q16 74 32 84 T64 84 T96 84 T128 84 T160 84 T192 84 V120 H0 Z"
+        fill="#e0f9ff"
+        opacity="0.26"
+      />
+      <!-- Sweeping diagonal foil sheen -->
+      <rect class="sheen" x="-24" y="-10" width="54" height="150" transform="skewX(-24)" fill="url(#a-sheen)" />
+    </g>
+
+    <!-- Glowing whitecap wave crossbar -->
+    <path
+      class="foam"
+      d="M32 82 Q48 71 64 79 T96 77"
+      fill="none"
+      stroke="#e8fbff"
+      stroke-width="3.4"
+      stroke-linecap="round"
+    />
+
+    <!-- Faceted Sapphire Teardrop Jewel at the apex -->
+    <g>
+      <path
+        d="M64 23 C68 29 70.5 33 70.5 36.5 A6.5 6.5 0 0 1 57.5 36.5 C57.5 33 60 29 64 23 Z"
+        fill="url(#a-gem)"
+        stroke="#08327a"
+        stroke-width="1.8"
+      />
+      <ellipse cx="62" cy="34" rx="1.8" ry="3.2" transform="rotate(-14 62 34)" fill="#ffffff" opacity="0.8" />
+    </g>
+  </g>
+</svg>

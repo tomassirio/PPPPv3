@@ -8,6 +8,7 @@ import type { Mood } from './report.ts';
  * reacting with react). */
 export type Step = {
 	title: string;
+	screen: string;
 	text: string;
 	href: string;
 	spot: string[];
@@ -15,96 +16,118 @@ export type Step = {
 	aside: { text: string; mood: Mood; react: Mood };
 };
 
-/** What the other host says after each stop, by who is chipping in: Cinder loud, Reef dry. */
-const asides: Record<'cinder' | 'reef', string[]> = {
-	cinder: [
-		'Play loud, play fast. The map notices.',
-		'I never get lost. I take scenic routes.',
-		'Trash talk goes in Everyone. Please.',
-		'Bell rings, something of yours is on fire.',
-		'Red is the correct colour, by the way.',
-		'Bring friends. Loud ones.',
-		"Name them well. You'll miss them."
-	],
-	reef: [
-		'Play calm. The map notices that too.',
-		"Even I check it. Don't tell anyone.",
-		'Team chat is where the plans happen. Quietly.',
-		'Bell rings, zone gone. Usually yours.',
-		'Blue suits it better. Just saying.',
-		'A small side wins too. Ask the handicap.',
-		'Every grave has a story. Keep them short.'
-	]
+/** What the other host says after each stop, by stop key and who is chipping in: Cinder loud, Reef dry. */
+type StopKey = 'screen' | 'whatNow' | 'chat' | 'alerts' | 'turf' | 'team' | 'nuzlocke';
+const asides: Record<'cinder' | 'reef', Record<StopKey, string>> = {
+	cinder: {
+		screen: 'Play loud, play fast — fast-forward is your best friend!',
+		whatNow: 'I never get lost. I just take fiery scenic routes.',
+		chat: 'Drop your best trash talk in Everyone. I live for it!',
+		alerts: 'Hear that bell ring? Something of yours is probably on fire!',
+		turf: 'Crimson red looks way better on Hoenn, just saying.',
+		team: 'Bring friends! Preferably loud ones with big teams.',
+		nuzlocke: "Give them great nicknames — you'll remember every single one."
+	},
+	reef: {
+		screen: 'Play smooth, stay sharp — kick on the sound and vibe.',
+		whatNow: "Even I peek at it sometimes. Don't tell Cinder.",
+		chat: 'Team chat is where the real master plans happen. Nice and quiet.',
+		alerts: 'Bell rings, zone flips. Usually one of yours, too.',
+		turf: 'Ocean blue suits Hoenn way better. Just facts.',
+		team: 'A smaller crew still makes huge waves — thank the handicap!',
+		nuzlocke: 'Every grave tells a story. Keep that list short, friend.'
+	}
 };
 // The asides that poke the lead's side; the lead pouts at those and smiles at the rest.
-const digs = new Set([3, 4]);
+const digs = new Set<StopKey>(['alerts', 'turf']);
 
 const rail = (href: string) => `.rail > a:not(.p3)[href="${href}"]`;
 
 /** The tour for a Pib of side playing game in mode: /play's stops first, then the map and the team,
- * so it leaves /play only twice; a USOABDNTT Pib also gets the Nuzlocke page. A Rookie hears about
- * Help me, battle advice and mentors; the others where What now? waits and how to mentor one. */
+ * so it leaves /play only twice; a Nuzlocke Pib skips What now? (unavailable in Nuzlocke) and gets
+ * the Nuzlocke page instead. */
 export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 	const team = sideName[side];
 	const rookie = mode === 'rookie';
-	const box: Record<Game, string> = { ruby: 'Groudon', sapphire: 'Kyogre', emerald: 'Rayquaza' };
-	const screen: Record<string, string> = {
-		rookie: ' In a battle, advice on what to do shows beside it.',
-		nuzlocke: ' USOABDNTT rules run inside it: the game itself stops a second catch in an area.'
+	const nuzlocke = mode === 'nuzlocke';
+	const extra: Record<string, string> = {
+		rookie: ' In battles, live advice pops up right beside the screen.',
+		nuzlocke: ' The emulator enforces the first-encounter rule automatically, so no accidental second catches.'
 	};
-	const out: Omit<Step, 'aside'>[] = [
+	const out: (Omit<Step, 'aside'> & { key: StopKey })[] = [
 		{
+			key: 'screen',
 			title: 'Your Game Boy',
-			text: `Your own ${gameName[game]}, running live in our server, ${box[game]} waiting at the end. Catch, battle, explore: it all counts for ${team} in the zone you stand in.${screen[mode] ?? ''}`,
+			screen: 'Play',
+			text: `Here's your live ${gameName[game]} screen! Play with your keyboard or touch controls, and use the bar underneath for fast-forward, audio, or fullscreen — your save syncs automatically.${extra[mode] ?? ''}`,
 			href: '/play',
 			spot: ['.screen']
-		},
-		{
+		}
+	];
+	if (!nuzlocke) {
+		out.push({
+			key: 'whatNow',
 			title: 'What now?',
+			screen: 'Play',
 			text: rookie
 				? 'Your next story step, always here. Stuck a while and it opens by itself; Help me asks your side to point the way on your screen.'
 				: 'Lost the thread? What now? waits in your menu and tells you your next story step, any time.',
 			href: '/play',
 			spot: ['.whatnow'],
 			whatNow: true
-		},
+		});
+	}
+	out.push(
 		{
+			key: 'chat',
 			title: 'Chat',
+			screen: 'Play',
 			text: 'Team is your side only, Everyone is the whole server. Type @handle to ping someone.',
 			href: '/play',
 			spot: ['.dock-tabs', '.x-chat']
 		},
 		{
+			key: 'alerts',
 			title: 'Alerts',
+			screen: 'Alerts',
 			text: 'Zones your side lost, mentions, messages and achievements land on the bell.',
 			href: '/play',
 			spot: [rail('/alerts'), '.top .mob-bell']
 		},
 		{
+			key: 'turf',
 			title: 'The turf map',
+			screen: 'Turf Map',
 			text: 'Hoenn in zones. Every night the side with more points in a zone takes it. The full rules sit under the map.',
 			href: '/turf',
 			spot: ['.map']
 		},
 		{
+			key: 'team',
 			title: 'Your team',
+			screen: 'Team',
 			text: `Everyone playing for ${team}, and where we need you. ${
 				rookie ? 'Teammates can mentor you from here: gifts, and a hand when you are stuck.' : 'Mentor a Rookie from here and earn a share of their Points.'
 			} Scores, Hall and Dex are in the menu.`,
 			href: '/team',
-			spot: ['header.win', rail('/team')]
+			spot: ['header.win']
 		}
-	];
+	);
 	const tease = side === 'magma' ? 'reef' : 'cinder';
-	if (mode === 'nuzlocke') {
+	if (nuzlocke) {
 		out.push({
+			key: 'nuzlocke',
 			title: 'Your Nuzlocke',
+			screen: 'Nuzlocke',
 			text: "Your Graveyard and every area's first encounter. A Pokémon that faints is gone; none left anywhere ends the run. Beat the Champion and the rules end.",
 			href: '/nuzlocke',
-			spot: ['main > header', rail('/nuzlocke')]
+			spot: ['main > header']
 		});
 	}
-	return out.map((x, i) => ({ ...x, aside: { text: asides[tease][i], mood: i === 6 ? 'happy' : 'smug', react: digs.has(i) ? 'salty' : 'happy' } }));
+	return out.map(({ key, ...x }) => ({
+		...x,
+		aside: { text: asides[tease][key], mood: key === 'nuzlocke' ? 'happy' : 'smug', react: digs.has(key) ? 'salty' : 'happy' }
+	}));
 }
 
 export type Box = { x: number; y: number; w: number; h: number };

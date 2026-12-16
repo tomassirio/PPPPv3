@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
 	// The Pibs' Pokédex: one for the server. Tabs Hoenn (default) and National, chips and a search,
-	// jump links by fifty, a dense grid of sprite-only tiles (one label rule: caught, the sprite with the
-	// first catcher's side; seen, its silhouette; unknown, the number; the number on hover or focus,
-	// the name only in the card), the species card (a sticky panel on desktop, a bottom sheet on phones) and the
-	// top first catchers. ?n=359 opens a card. A server-first catch (live) reads it all again.
+	// jump links by fifty, a dense grid of sprite-only tiles, the Pokédex device panel on desktop
+	// (with Entry | Top Hunters tabs, auto-selecting the first species so it's never empty) and a
+	// bottom sheet on phones/tablets. ?n=359 opens a card. A server-first catch (live) reads it all again.
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
-	import type { DexCard, DexWho, Side } from '#lib/api.ts';
+	import type { DexCard, DexWho, Game, Side } from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { gameName } from '#lib/names.ts';
 	import { tierName } from '#lib/score.ts';
@@ -22,10 +21,45 @@
 	let filter = $state<DexFilter>('all');
 	let query = $state('');
 	let card = $state<DexCard | null>(null);
+	let myGame = $state<Game | null>(null);
+	let whereIdx = $state(0);
+	let whereDir = $state<1 | -1>(1);
+	let panelTab = $state<'entry' | 'hunters'>('entry');
 	let now = $state(Date.now());
 	let sheet: HTMLDialogElement | undefined = $state();
 	const picked = $derived(Number(page.url.searchParams.get('n')) || 0);
-	const phone = () => matchMedia('(max-width: 767px)').matches; // which card to open, not the page's height
+	const sheetMode = () => matchMedia('(max-width: 1023px)').matches;
+
+	brain.run().then((r) => (myGame = r?.game ?? null), () => {});
+
+	function orderWhere<T extends { game: Game }>(list: T[] | null | undefined, mine: Game | null): T[] {
+		if (!list?.length) return [];
+		if (!mine) return list;
+		const hit = list.find((w) => w.game === mine);
+		return hit ? [hit, ...list.filter((w) => w.game !== mine)] : list;
+	}
+
+	function stepWhere(delta: 1 | -1, len: number) {
+		if (len <= 1) return;
+		whereDir = delta;
+		whereIdx = (whereIdx + delta + len) % len;
+	}
+
+	function pickWhere(i: number) {
+		whereDir = i >= whereIdx ? 1 : -1;
+		whereIdx = i;
+	}
+
+	const list = $derived(data ? inTab(data.species, tab) : []);
+	const grid = $derived(list.filter((e) => shown(e, filter, query, tab)));
+	const sum = $derived(totals(list));
+	const sides = $derived(race(list));
+	const seenPct = $derived(sum.of ? (sum.seen / sum.of) * 100 : 0);
+	const caughtPct = $derived(sum.of ? (sum.caught / sum.of) * 100 : 0);
+
+	// Never show an empty Pokédex screen: default to the first caught/available species in view.
+	const defaultN = $derived(grid.find((e) => stateOf(e) === 'caught')?.n ?? grid[0]?.n ?? list[0]?.n ?? 0);
+	const inspected = $derived(picked || defaultN);
 
 	$effect(() => {
 		void live.dexFirsts; // a server-first catch: read again
@@ -36,25 +70,26 @@
 	});
 	$effect(() => {
 		void live.dexFirsts;
-		const n = picked;
+		const n = inspected;
+		const explicit = picked;
 		if (!n) {
 			card = null;
 			return;
 		}
 		brain.dexCard(n).then(
 			(c) => {
-				if (n !== picked) return;
+				if (n !== inspected) return;
 				card = c;
-				if (phone() && sheet && !sheet.open) sheet.showModal();
+				whereIdx = 0;
+				whereDir = 1;
+				if (explicit && sheetMode() && sheet && !sheet.open) sheet.showModal();
 			},
-			() => (card = null)
+			() => {
+				if (n === inspected) card = null;
+			}
 		);
 	});
 
-	const list = $derived(data ? inTab(data.species, tab) : []);
-	const grid = $derived(list.filter((e) => shown(e, filter, query, tab)));
-	const sum = $derived(totals(list));
-	const sides = $derived(race(list));
 	const tabs: { key: DexTab; label: string; count: number }[] = [
 		{ key: 'hoenn', label: 'Hoenn', count: 202 },
 		{ key: 'national', label: 'National', count: 386 }
@@ -64,8 +99,18 @@
 
 	// The card's frame: its tier's colours once seen; F and unseen ones keep the Pokédex red.
 	const frame = (c: DexCard) => (stateOf(c) !== 'missing' && c.tier && c.tier !== 'F' ? `t-${c.tier}` : '');
-	const open = (n: number) => goto(`/dex?n=${n}`, { replace: true, reset: false });
+	function open(n: number) {
+		panelTab = 'entry';
+		goto(`/dex?n=${n}`, { replace: true, reset: false });
+	}
 	const close = () => goto('/dex', { replace: true, reset: false });
+	function jumpTo(from: number) {
+		const el = document.getElementById(`dex-${from}`);
+		el?.scrollIntoView({
+			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+			block: 'start'
+		});
+	}
 	function arrows(e: KeyboardEvent) {
 		if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
 		tab = tab === 'hoenn' ? 'national' : 'hoenn';
@@ -76,162 +121,308 @@
 <svelte:head><title>Pibs' Pokédex · PPPPv3</title></svelte:head>
 
 {#snippet who(w: DexWho)}
-	<a class="who" href="/trainer/{w.pib}" data-side={w.side}><span style:color={inkOf(w)}>{w.name}</span> <span class="team">{sideWord[w.side]}</span></a>
+	<a class="who" href="/trainer/{w.pib}" data-side={w.side}>
+		<span style:color={inkOf(w)}>{w.name}</span>
+		<span class="team">{sideWord[w.side]}</span>
+	</a>
 	<small class="muted">{when(w.at, now)}</small>
 {/snippet}
 
 {#snippet cardBody(c: DexCard)}
 	{@const s = stateOf(c)}
 	{@const tier = s !== 'missing' ? c.tier : ''}
+	{@const totalOwners = c.owners.magma.length + c.owners.aqua.length}
+	{@const magmaShare = totalOwners ? (c.owners.magma.length / totalOwners) * 100 : 50}
 	<div class="band">
-		<span class="num band-no">{cardNumber(c)}</span>
+		<span class="band-no">{cardNumber(c)}</span>
 		<h2>{s === 'missing' ? '???' : c.name || `No. ${c.n}`}</h2>
 		{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier · {tierName[tier]}">{tier}</span>{/if}
 	</div>
-	<div class="card-head">
-		<div class="pic">
+	<div class="card-scroll">
+		<div class="stage" class:is-missing={s === 'missing'} class:is-seen={s === 'seen'}>
+			<div class="stage-glow" aria-hidden="true"></div>
 			{#if s === 'missing'}
 				<span class="ball big" aria-hidden="true"></span>
+				<span class="stage-q" aria-hidden="true">?</span>
 			{:else}
-				<img class="pi" class:sil={s === 'seen'} src={brain.dexSprite(c.n)} width="128" height="128"
-					alt={s === 'seen' ? `${c.name}, a silhouette: seen, not caught` : c.name} />
+				<img
+					class="pi stage-sprite"
+					class:sil={s === 'seen'}
+					src={brain.dexSprite(c.n)}
+					width="128"
+					height="128"
+					alt={s === 'seen' ? `${c.name}, a silhouette: seen, not caught` : c.name}
+				/>
+			{/if}
+			{#if tier}
+				<div class="stage-meta">
+					<span class="tier-pill t-{tier}">{tier} · {tierName[tier]}</span>
+					<span class="pts-pill"><b class="num">{c.points}</b> pts</span>
+				</div>
 			{/if}
 		</div>
-		{#if tier}
-			<dl class="facts">
-				<dt class="label">Tier</dt>
-				<dd><b class="tier-name t-{tier}">{tier} · {tierName[tier]}</b></dd>
-				<dt class="label">Worth</dt>
-				<dd><b class="num">{c.points}</b> <span class="muted">points</span></dd>
+
+		{#if s === 'missing'}
+			<p class="muted missing-note">No Pib has spotted this species yet. Be the first to log it in Hoenn.</p>
+		{:else}
+			<dl class="firsts">
+				<div class="first-row">
+					<dt class="label">First caught</dt>
+					<dd>
+						{#if c.firstCaught}{@render who(c.firstCaught)}{:else}<span class="muted">Seen, never caught · up for grabs</span>{/if}
+					</dd>
+				</div>
+				<div class="first-row">
+					<dt class="label">First seen</dt>
+					<dd>{#if c.firstSeen}{@render who(c.firstSeen)}{:else}<span class="muted">—</span>{/if}</dd>
+				</div>
 			</dl>
+
+			<section class="split-box" aria-label="Faction catch split">
+				<div class="split-head">
+					<h3 class="label">Faction Split</h3>
+					<span class="num split-counts">
+						<span class="m-ink">{c.owners.magma.length}</span>
+						<span class="muted">/</span>
+						<span class="a-ink">{c.owners.aqua.length}</span>
+					</span>
+				</div>
+				{#if totalOwners > 0}
+					<div class="split-bar" aria-hidden="true">
+						<span class="split-m" style:width="{magmaShare}%"></span>
+						<span class="split-a" style:width="{100 - magmaShare}%"></span>
+					</div>
+				{/if}
+				<div class="owners">
+					{#each bothSides as sd (sd)}
+						<div class="owner-col" data-side={sd}>
+							<b class="side-name">{sideWord[sd]} <span class="num">{c.owners[sd].length}</span></b>
+							<p>
+								{#each c.owners[sd] as o, i (o.pib)}<a href="/trainer/{o.pib}">{o.name}</a>{i < c.owners[sd].length - 1 ? ', ' : ''}{:else}<span class="muted">None</span>{/each}
+							</p>
+						</div>
+					{/each}
+				</div>
+			</section>
+
+			{@const whereList = orderWhere(c.where, myGame)}
+			{@const safeIdx = whereList.length ? Math.min(whereIdx, whereList.length - 1) : 0}
+			{@const current = whereList[safeIdx]}
+			<section class="where-box" aria-label="Where to find">
+				<h3 class="label">Where to find</h3>
+				{#if current}
+					<div class="where-viewport">
+						{#key `${c.n}-${current.game}`}
+							<div class="game" data-game={current.game} data-dir={whereDir} class:mine={current.game === myGame}>
+								<div class="game-head">
+									<img class="cart-sprite" src="/cartridges/{current.game}.png" alt="{gameName[current.game]} cartridge" width="28" height="28" />
+									<div class="game-title">
+										<b>{gameName[current.game]}</b>
+										{#if current.game === myGame}<span class="mine-tag">Your game</span>{/if}
+									</div>
+									{#if current.only}<span class="chip only">{gameName[current.game]} only</span>{/if}
+								</div>
+								{#if current.slots.length}
+									<ul class="slots">
+										{#each current.slots as sl, i (i)}<li>{slotLine(sl)}</li>{/each}
+									</ul>
+								{:else}
+									<p class="muted evolve-note">Evolve / trade / event</p>
+								{/if}
+							</div>
+						{/key}
+					</div>
+					{#if whereList.length > 1}
+						<div class="carousel-nav" aria-label="Switch game">
+							<button type="button" class="nav-arrow" aria-label="Previous game" onclick={() => stepWhere(-1, whereList.length)}>
+								<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+							</button>
+							<div class="carousel-dots" role="tablist" aria-label="Games">
+								{#each whereList as w, i (w.game)}
+									<button
+										type="button"
+										role="tab"
+										class="dot"
+										data-game={w.game}
+										aria-selected={i === safeIdx}
+										aria-label={gameName[w.game]}
+										title={gameName[w.game]}
+										onclick={() => pickWhere(i)}
+									></button>
+								{/each}
+							</div>
+							<button type="button" class="nav-arrow" aria-label="Next game" onclick={() => stepWhere(1, whereList.length)}>
+								<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+							</button>
+						</div>
+					{/if}
+				{:else}
+					<p class="muted">No cartridge read yet.</p>
+				{/if}
+			</section>
 		{/if}
 	</div>
-	{#if s === 'missing'}
-		<p class="muted">No Pib has seen it yet.</p>
-	{:else}
-		<dl class="firsts">
-			<dt class="label">First seen</dt>
-			<dd>{#if c.firstSeen}{@render who(c.firstSeen)}{/if}</dd>
-			<dt class="label">First caught</dt>
-			<dd>{#if c.firstCaught}{@render who(c.firstCaught)}{:else}<span class="muted">Seen, never caught. Up for grabs.</span>{/if}</dd>
-		</dl>
-		<h3 class="label">Owners</h3>
-		<div class="owners">
-			{#each bothSides as sd (sd)}
-				<div data-side={sd}>
-					<b class="side-name">{sideWord[sd]} <span class="num">{c.owners[sd].length}</span></b>
-					<p>
-						{#each c.owners[sd] as o, i (o.pib)}<a href="/trainer/{o.pib}">{o.name}</a>{i < c.owners[sd].length - 1 ? ', ' : ''}{:else}<span class="muted">Nobody yet</span>{/each}
-					</p>
-				</div>
-			{/each}
-		</div>
-		<h3 class="label">Where to find</h3>
-		{#each c.where ?? [] as w (w.game)}
-			<div class="game">
-				<b>{gameName[w.game]}</b>
-				{#if w.only}<span class="chip only">{gameName[w.game]} only</span>{/if}
-				{#if w.slots.length}
-					<ul class="slots">
-						{#each w.slots as sl, i (i)}<li>{slotLine(sl)}</li>{/each}
-					</ul>
-				{:else}
-					<p class="muted">Evolve / trade / event</p>
-				{/if}
-			</div>
+{/snippet}
+
+{#snippet huntersList()}
+	<ol class="hunters-list">
+		{#each data?.leaders ?? [] as l, i (l.pib)}
+			<li data-side={l.side}>
+				<span class="rank num" class:top1={i === 0} class:top2={i === 1} class:top3={i === 2}>{i + 1}</span>
+				<a href="/trainer/{l.pib}">
+					<span style:color={inkOf(l)}>{l.name}</span>
+					<span class="team">{sideWord[l.side]}</span>
+				</a>
+				<b class="num firsts-count">{l.firsts}</b>
+			</li>
 		{:else}
-			<p class="muted">No cartridge read yet.</p>
+			<li class="muted empty-row">No first catches yet.</li>
 		{/each}
-	{/if}
+	</ol>
 {/snippet}
 
 <main>
-	<header>
-		<div class="title">
-			<h1>Pibs' Pokédex</h1>
-			<p class="muted num">Seen {sum.seen} · Caught {sum.caught} / {sum.of}</p>
-		</div>
-		<div class="race" aria-label="Species caught, by side">
-			<span class="race-label muted">caught, by side</span>
-			{#each bothSides as sd (sd)}
-				<div data-side={sd}>
-					<span class="side-name">{sideWord[sd]}</span>
-					<span class="track"><span style:width="{sum.of ? (sides[sd] / sum.of) * 100 : 0}%"></span></span>
-					<b class="num">{sides[sd]}</b>
+	<header class="dex-top">
+		<div class="top-row">
+			<div class="title-block">
+				<h1>Pibs' Pokédex</h1>
+				<div class="progress-meter" aria-label="Pokédex progress: {sum.caught} caught, {sum.seen} seen of {sum.of}">
+					<div class="meter-track" aria-hidden="true">
+						<span class="meter-seen" style:width="{seenPct}%"></span>
+						<span class="meter-caught" style:width="{caughtPct}%"></span>
+					</div>
+					<span class="meter-text num">
+						<b class="caught-num">{sum.caught}</b><span class="muted">/{sum.of} caught</span>
+						<span class="sep">·</span>
+						<span class="muted">{sum.seen} seen</span>
+					</span>
 				</div>
-			{/each}
+			</div>
+
+			<div class="race" aria-label="Species caught, by side">
+				{#each bothSides as sd (sd)}
+					<div class="race-row" data-side={sd}>
+						<span class="side-name">{sideWord[sd]}</span>
+						<span class="track"><span style:width="{sum.of ? (sides[sd] / sum.of) * 100 : 0}%"></span></span>
+						<b class="num">{sides[sd]}</b>
+					</div>
+				{/each}
+			</div>
+		</div>
+
+		<div class="controls">
+			<div class="seg" role="tablist" aria-label="Pokédex">
+				{#each tabs as t (t.key)}
+					<button
+						id="dex-tab-{t.key}"
+						role="tab"
+						aria-selected={tab === t.key}
+						aria-controls="dex-panel"
+						tabindex={tab === t.key ? 0 : -1}
+						onclick={() => (tab = t.key)}
+						onkeydown={arrows}
+					>
+						{t.label} <span class="num muted">{t.count}</span>
+					</button>
+				{/each}
+			</div>
+			<div class="seg" role="group" aria-label="Show">
+				{#each filters as f (f.key)}
+					<button aria-pressed={filter === f.key} onclick={() => (filter = f.key)}>{f.label}</button>
+				{/each}
+			</div>
+			<input type="search" placeholder="Search name or #…" aria-label="Search by name or number" bind:value={query} />
 		</div>
 	</header>
 
-	<div class="controls">
-		<div class="seg" role="tablist" aria-label="Pokédex">
-			{#each tabs as t (t.key)}
-				<button id="dex-tab-{t.key}" role="tab" aria-selected={tab === t.key} aria-controls="dex-panel" tabindex={tab === t.key ? 0 : -1}
-					onclick={() => (tab = t.key)} onkeydown={arrows}>{t.label} <span class="num muted">{t.count}</span></button>
-			{/each}
-		</div>
-		<div class="seg" role="group" aria-label="Show">
-			{#each filters as f (f.key)}
-				<button aria-pressed={filter === f.key} onclick={() => (filter = f.key)}>{f.label}</button>
-			{/each}
-		</div>
-		<input type="search" placeholder="Name or number" aria-label="Search by name or number" bind:value={query} />
-	</div>
-
 	<div class="layout">
-		<div id="dex-panel" role="tabpanel" aria-labelledby="dex-tab-{tab}">
+		<div id="dex-panel" class="grid-pane" role="tabpanel" aria-labelledby="dex-tab-{tab}">
 			{#if error}
-				<p class="down" role="alert">{error}</p>
+				<p class="down pane-msg" role="alert">{error}</p>
 			{:else if !data}
-				<p class="muted">Loading the Pokédex…</p>
+				<p class="muted pane-msg">Loading the Pokédex…</p>
 			{:else}
-				<nav class="jumps" aria-label="Jump to numbers">
-					{#each ranges(list.length) as r (r.from)}<a href="#dex-{r.from}">{r.label}</a>{/each}
-				</nav>
-				<ul class="grid">
-					{#each grid as e (e.n)}
-						{@const s = stateOf(e)}
-						{@const no = numberOf(e, tab)}
-						<li id={Number(no) % 50 === 1 ? `dex-${Number(no)}` : undefined}>
-							<button class="tile {s} {s !== 'missing' && e.tier ? `tier-card tier-${e.tier}` : ''}" class:on={picked === e.n} class:mine={e.mine === 'caught'} data-n={no} aria-label={tileLabel(e, tab)} onclick={() => open(e.n)}>
-								{#if s !== 'missing' && (e.tier === 'S+' || e.tier === 'M')}<i class="tier-ring" aria-hidden="true"></i>{/if}
-								{#if e.firstCaught}<i class="flag" data-side={e.firstCaught.side} aria-hidden="true"></i>{/if}
-								{#if s === 'missing'}
-									<span class="no num" aria-hidden="true">{no}</span>
-								{:else}
-									<img class="pi" class:sil={s === 'seen'} src={brain.dexSprite(e.n)} alt="" width="64" height="64" loading="lazy" />
-								{/if}
-							</button>
-						</li>
-					{:else}
-						<li class="none">
-							<Empty icon={icons.dex} title="Nothing here" line="No Pokémon in this tab matches the filter or the search." label="Show all" onclick={() => ((filter = 'all'), (query = ''))} />
-						</li>
-					{/each}
-				</ul>
+				{#if filter === 'all' && !query.trim()}
+					<nav class="jumps" aria-label="Jump to numbers">
+						{#each ranges(list.length) as r (r.from)}
+							<button type="button" class="jump-btn num" onclick={() => jumpTo(r.from)}>{r.label}</button>
+						{/each}
+					</nav>
+				{/if}
+				<div class="grid-scroll">
+					<ul class="grid">
+						{#each grid as e (e.n)}
+							{@const s = stateOf(e)}
+							{@const no = numberOf(e, tab)}
+							{@const tip = s !== 'missing' ? `#${no}${e.name ? ` ${e.name}` : ''}` : `#${no}`}
+							<li id={Number(no) % 50 === 1 ? `dex-${Number(no)}` : undefined}>
+								<button
+									class="tile {s} {s !== 'missing' && e.tier ? `tier-card tier-${e.tier}` : ''}"
+									class:on={inspected === e.n}
+									class:mine={e.mine === 'caught'}
+									data-n={tip}
+									aria-label={tileLabel(e, tab)}
+									onclick={() => open(e.n)}
+								>
+									{#if s !== 'missing' && (e.tier === 'S+' || e.tier === 'M')}<i class="tier-ring" aria-hidden="true"></i>{/if}
+									{#if e.firstCaught}<i class="flag" data-side={e.firstCaught.side} aria-hidden="true"></i>{/if}
+									{#if s === 'missing'}
+										<span class="q-mark" aria-hidden="true">?</span>
+										<span class="no num" aria-hidden="true">{no}</span>
+									{:else}
+										<img class="pi" class:sil={s === 'seen'} src={brain.dexSprite(e.n)} alt="" width="64" height="64" loading="lazy" />
+									{/if}
+								</button>
+							</li>
+						{:else}
+							<li class="none">
+								<Empty
+									icon={icons.dex}
+									title="Nothing here"
+									line="No Pokémon in this tab matches the filter or the search."
+									label="Show all"
+									onclick={() => ((filter = 'all'), (query = ''))}
+								/>
+							</li>
+						{/each}
+					</ul>
+				</div>
 			{/if}
 		</div>
 
-		<aside>
-			{#if card}
-				<article class="panel dexcard {frame(card)}" aria-label="Species card">{@render cardBody(card)}</article>
+		<aside class="device-pane" aria-label="Pokédex inspector">
+			<div class="device-tabs seg" role="tablist" aria-label="Inspector view">
+				<button role="tab" aria-selected={panelTab === 'entry'} onclick={() => (panelTab = 'entry')}>Entry</button>
+				<button role="tab" aria-selected={panelTab === 'hunters'} onclick={() => (panelTab = 'hunters')}>Top Hunters</button>
+			</div>
+
+			{#if panelTab === 'entry'}
+				{#if card}
+					<article class="panel dexcard {frame(card)}" aria-label="Species card">{@render cardBody(card)}</article>
+				{:else}
+					<div class="win panel loading-card"><p class="muted">Scanning species…</p></div>
+				{/if}
 			{:else}
-				<div class="win panel"><p class="muted">Pick a Pokémon to see who found it first.</p></div>
+				<div class="win leaders-panel">
+					<div class="leaders-head">
+						<h2>Most first catches</h2>
+						<span class="label">SERVER FIRSTS</span>
+					</div>
+					<div class="leaders-scroll">
+						{@render huntersList()}
+					</div>
+				</div>
 			{/if}
-			<div class="win leaders">
+
+			<!-- Mobile/tablet fallback: Top Hunters shown below the grid when desktop device panel is hidden -->
+			<div class="win leaders-mobile">
 				<h2>Most first catches</h2>
-				<ol>
-					{#each data?.leaders ?? [] as l (l.pib)}
-						<li data-side={l.side}><a href="/trainer/{l.pib}"><span style:color={inkOf(l)}>{l.name}</span> <span class="team">{sideWord[l.side]}</span></a><b class="num">{l.firsts}</b></li>
-					{:else}
-						<li class="muted">No first catches yet.</li>
-					{/each}
-				</ol>
+				{@render huntersList()}
 			</div>
 		</aside>
 	</div>
 
-	<!-- Phones: the card as a bottom sheet. Esc and the backdrop close it; closing drops ?n. -->
+	<!-- Phones & tablets: the card as a bottom sheet. Esc and the backdrop close it; closing drops ?n. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<dialog class="sheet" bind:this={sheet} aria-label="Species card" onclose={close} onclick={(e) => e.target === sheet && sheet.close()}>
 		{#if card}
@@ -247,44 +438,113 @@
 	main {
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
+		gap: 0.75rem;
+		max-width: 1360px;
+	}
+	@media (min-width: 1024px) {
+		main {
+			height: calc(100dvh - 48px);
+			overflow: hidden;
+			padding: 1rem 1.5rem;
+			gap: 0.75rem;
+		}
 	}
 	p,
 	dl,
 	dd {
 		margin: 0;
 	}
-	header {
+
+	/* Compact top bar */
+	.dex-top {
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+	.top-row {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: flex-end;
+		align-items: center;
 		justify-content: space-between;
-		gap: 1rem;
+		gap: 0.75rem 1.25rem;
 	}
-	.title p {
-		margin-top: 0.3rem;
-		font-size: 0.9rem;
+	.title-block {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
 	}
-	.race {
-		display: grid;
-		gap: 6px;
-		min-width: min(320px, 100%);
+	.title-block h1 {
+		font-size: clamp(1.25rem, 2vw, 1.55rem);
+		line-height: 1.1;
 	}
-	.race div {
-		display: grid;
-		grid-template-columns: 4rem 1fr 2.5rem;
+	.progress-meter {
+		display: flex;
 		align-items: center;
 		gap: 0.6rem;
-		font-size: 0.85rem;
+		padding: 0.25rem 0.65rem;
+		border-radius: 999px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+	}
+	.meter-track {
+		position: relative;
+		width: 84px;
+		height: 7px;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--border) 60%, var(--bg));
+		overflow: hidden;
+	}
+	.meter-seen {
+		position: absolute;
+		inset: 0 auto 0 0;
+		background: color-mix(in srgb, var(--accent) 32%, var(--muted));
+		transition: width 300ms ease;
+	}
+	.meter-caught {
+		position: absolute;
+		inset: 0 auto 0 0;
+		background: var(--accent);
+		transition: width 300ms ease;
+	}
+	.meter-text {
+		font-size: 0.78rem;
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.caught-num {
+		color: var(--text);
+	}
+	.sep {
+		margin: 0 0.2rem;
+		color: var(--border-strong);
+	}
+
+	.race {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
+		padding: 0.28rem 0.75rem;
+		border-radius: 999px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+	}
+	.race-row {
+		display: grid;
+		grid-template-columns: auto 72px auto;
+		align-items: center;
+		gap: 0.45rem;
+		font-size: 0.78rem;
 	}
 	.side-name {
 		color: var(--accent-tint);
 		font-weight: 700;
 	}
 	.track {
-		height: 8px;
+		height: 6px;
 		border-radius: 999px;
-		background: var(--sunk);
+		background: color-mix(in srgb, var(--border) 60%, var(--bg));
 		overflow: hidden;
 	}
 	.track span {
@@ -294,106 +554,190 @@
 		transition: width 300ms ease;
 	}
 	.race b {
+		min-width: 1.6rem;
 		text-align: right;
 	}
-	.race-label {
-		font-size: 0.8rem;
-	}
-	.nowrap {
-		white-space: nowrap;
-	}
+
 	.controls {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.75rem;
+		gap: 0.55rem;
 		align-items: center;
 	}
 	input[type='search'] {
 		box-sizing: border-box;
 		min-height: 36px;
 		flex: 1;
-		min-width: 12rem;
-		max-width: 20rem;
+		min-width: 11rem;
+		max-width: 18rem;
+		margin-left: auto;
 		padding: 0 0.8rem;
 		border-radius: 9px;
 		border: 1px solid var(--border);
 		background: var(--sunk);
 		color: var(--text);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: 0.85rem;
 	}
 	@media (pointer: coarse), (max-width: 767px) {
 		input[type='search'] {
 			min-height: 44px;
+			max-width: none;
+			margin-left: 0;
 			font-size: 16px;
 		}
 	}
+
+	/* Main 2-column workspace */
 	.layout {
+		flex: 1;
+		min-height: 0;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 340px;
-		gap: 1.25rem;
-		align-items: start;
+		grid-template-columns: minmax(0, 1fr) 360px;
+		gap: 1rem;
+	}
+
+	/* Left: Sprite Grid container */
+	.grid-pane {
+		height: 100%;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		border-radius: 14px;
+		background: color-mix(in srgb, var(--sunk) 70%, var(--panel));
+		border: 1px solid var(--border);
+		overflow: hidden;
+	}
+	.pane-msg {
+		padding: 1.5rem;
 	}
 	.jumps {
+		flex: none;
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 0.75rem;
-		margin-bottom: 0.75rem;
-		font-size: 0.8rem;
+		gap: 0.3rem;
+		padding: 0.5rem 0.7rem;
+		background: var(--panel);
+		border-bottom: 1px solid var(--rule);
 	}
-	.jumps a {
+	.jump-btn {
+		min-height: 24px;
+		padding: 0 0.5rem;
+		border-radius: 6px;
+		border: 1px solid transparent;
+		background: var(--sunk);
 		color: var(--text-2);
+		font-size: 0.72rem;
+		font-weight: 600;
+	}
+	.jump-btn:hover {
+		color: var(--text);
+		border-color: var(--border-strong);
+		background: var(--raised);
+	}
+	.grid-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 0.65rem 0.7rem 0.85rem;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border-strong) transparent;
 	}
 	.grid {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(54px, 1fr));
-		gap: 6px;
+		grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+		gap: 7px;
 	}
 	.grid li {
-		scroll-margin-top: 4.5rem;
+		scroll-margin-top: 0.65rem;
 	}
+
+	/* Tactile, alive sprite tiles */
 	.tile {
+		--frame-bg: var(--panel);
 		position: relative;
 		width: 100%;
 		min-height: 0;
 		aspect-ratio: 1;
 		padding: 0;
-		border-radius: 10px;
-		background: var(--panel);
+		border-radius: 11px;
+		background: linear-gradient(160deg, color-mix(in srgb, var(--raised) 55%, var(--panel)), var(--sunk));
 		border: 1px solid var(--border);
 		display: grid;
 		place-items: center;
+		transition: transform 130ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 130ms ease, border-color 130ms ease, background 130ms ease;
 	}
-	.tile {
-		--frame-bg: var(--panel);
+	.tile:hover {
+		transform: translateY(-2px) scale(1.045);
+		z-index: 2;
+		border-color: var(--border-strong);
+		box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.65);
 	}
-	/* Picked: an outline outside the tier frame, so the frame keeps its colours and glow. */
-	.tile.on {
-		outline: 2px solid var(--accent);
-		outline-offset: 2px;
+	/* Caught: vibrant sprite + subtle recessed sheen */
+	.tile.caught {
+		--frame-bg: color-mix(in srgb, var(--panel) 85%, var(--raised));
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+	}
+	.tile.caught img {
+		filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45));
 	}
 	.tile.mine {
 		--frame-bg: var(--raised);
-		background: var(--raised);
+		background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 10%, var(--raised)), var(--panel));
 	}
-	/* Seen only: the frame faded with the silhouette; caught ones wear it in full. */
+	/* Seen only: clearly muted silhouette */
+	.tile.seen {
+		--frame-bg: var(--sunk);
+		background: var(--sunk);
+		border-style: dashed;
+		border-color: color-mix(in srgb, var(--border-strong) 70%, transparent);
+	}
 	.tile.seen.tier-card {
-		filter: saturate(0.35);
-		opacity: 0.8;
+		filter: saturate(0.25);
+		opacity: 0.72;
 		box-shadow: none;
 	}
-	/* The turning frames (S+, M) stand still in the grid and turn only under the pointer or focus (the
-	   picked one turns on its card): one tile repainting at a time, never the grid's. */
+	/* Missing: dark recessed slot with subtle ? watermark */
+	.tile.missing {
+		background: color-mix(in srgb, var(--bg) 55%, var(--sunk));
+		border-color: color-mix(in srgb, var(--border) 60%, transparent);
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.25);
+	}
+	.tile.missing:hover {
+		border-color: var(--border-strong);
+		background: var(--sunk);
+	}
+	.q-mark {
+		position: absolute;
+		font-family: var(--font-pixel);
+		font-size: 1.35rem;
+		color: color-mix(in srgb, var(--muted) 16%, transparent);
+		line-height: 1;
+		pointer-events: none;
+	}
+	.no {
+		position: relative;
+		font-size: 0.72rem;
+		color: color-mix(in srgb, var(--muted) 72%, transparent);
+	}
+
+	/* Selected tile: crisp glowing ring */
+	.tile.on {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+		box-shadow: 0 0 16px -4px color-mix(in srgb, var(--accent) 65%, transparent);
+		z-index: 2;
+	}
 	.grid .tier-ring::before {
 		animation-play-state: paused;
 	}
 	.grid .tier-card:is(:hover, :focus-visible) .tier-ring::before {
 		animation-play-state: running;
 	}
-	/* The first catcher's side: a dot in the top-left corner, inside the frame, ringed so it reads on any tier. */
+	/* First catcher faction indicator dot */
 	.flag {
 		position: absolute;
 		top: 4px;
@@ -402,104 +746,129 @@
 		height: 7px;
 		border-radius: 50%;
 		background: var(--accent);
-		box-shadow: 0 0 0 1.5px var(--frame-bg);
+		box-shadow:
+			0 0 0 1.5px var(--frame-bg),
+			0 0 6px color-mix(in srgb, var(--accent) 70%, transparent);
 	}
 	.tile img {
-		width: 100%;
-		max-width: 64px;
+		width: 88%;
+		max-width: 56px;
 		height: auto;
 	}
-	/* The number shows on hover or focus; the name only in the card. */
 	.tile:not(.missing):hover::after,
 	.tile:not(.missing):focus-visible::after {
 		content: attr(data-n);
 		position: absolute;
-		bottom: calc(100% + 4px);
+		bottom: calc(100% + 5px);
 		left: 50%;
 		translate: -50% 0;
-		z-index: 3;
-		padding: 2px 6px;
+		z-index: 5;
+		padding: 2px 7px;
 		border-radius: 6px;
 		background: var(--bg);
 		border: 1px solid var(--border-strong);
 		color: var(--text);
-		font: 700 0.75rem var(--font-num);
+		font: 700 0.72rem var(--font-num);
+		white-space: nowrap;
 		pointer-events: none;
+		box-shadow: 0 4px 12px rgb(0 0 0 / 0.5);
 	}
 	.sil {
 		filter: brightness(0);
-		opacity: 0.55;
+		opacity: 0.48;
 	}
 	.ball {
 		width: 40px;
 		height: 40px;
-		margin: 12px 0;
 		border-radius: 50%;
 		box-sizing: border-box;
 		border: 2px solid var(--border-strong);
 		background: linear-gradient(var(--raised) 0 46%, var(--border-strong) 46% 54%, var(--sunk) 54%);
 	}
 	.ball.big {
-		width: 96px;
-		height: 96px;
-		margin: 16px;
-	}
-	.no {
-		font-size: 0.8rem;
-		color: var(--muted);
+		width: 84px;
+		height: 84px;
+		opacity: 0.45;
 	}
 	.none {
 		grid-column: 1 / -1;
 	}
-	aside {
-		position: sticky;
-		top: 64px;
+
+	/* Right: Pokédex Device Panel */
+	.device-pane {
+		height: 100%;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
+		gap: 0.6rem;
 	}
-	/* The species card, after PPPPv2's DexCard: a Pokédex-red frame and band, in the tier's colours once
-	   seen (E green, D blue, C violet; B silver, A gold, S phoenix, S+ obsidian with a turning gold flare,
-	   M a turning rainbow). */
+	.device-tabs {
+		flex: none;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		width: 100%;
+		box-sizing: border-box;
+	}
+	.device-tabs button {
+		width: 100%;
+	}
+	.loading-card {
+		flex: 1;
+		display: grid;
+		place-items: center;
+	}
+	.leaders-mobile {
+		display: none;
+	}
+
+	/* Species card: modern Pokédex screen */
 	.dexcard {
 		--edge: #c8281e;
 		--head-ink: #fff;
+		--stage-tint: var(--accent);
 		position: relative;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
 		border: 3px solid transparent;
 		border-radius: 14px;
 		background:
 			linear-gradient(var(--panel), var(--panel)) padding-box,
 			var(--edge) border-box;
 		overflow: hidden;
-		padding: 0 1.1rem 1.1rem;
 	}
 	.dexcard.t-E {
 		--edge: #4caf50;
+		--stage-tint: #4caf50;
 	}
 	.dexcard.t-D {
 		--edge: #3d8bfd;
+		--stage-tint: #3d8bfd;
 	}
 	.dexcard.t-C {
 		--edge: #9b5de5;
+		--stage-tint: #9b5de5;
 	}
 	.dexcard.t-B {
 		--edge: linear-gradient(135deg, #8a959e, #eef2f5 45%, #a7b1b9 60%, #e3e8ec);
 		--head-ink: #1d1f1c;
+		--stage-tint: #c9d1d8;
 	}
 	.dexcard.t-A {
 		--edge: linear-gradient(135deg, #b8860b, #f7d774 45%, #d9a520 60%, #fff0b3);
 		--head-ink: #1d1f1c;
+		--stage-tint: #f7d774;
 	}
 	.dexcard.t-S {
 		--edge: linear-gradient(135deg, #9e1c12, #e0452a 30%, #f7a531 55%, #ffe08a 75%, #c8281e);
-		box-shadow: 0 0 22px -4px rgb(240 100 40 / 0.6);
+		--stage-tint: #f07a3c;
+		box-shadow: 0 0 22px -4px rgb(240 100 40 / 0.55);
 	}
-	/* S+ and M turn: a big conic square rotating behind the card (a transform: the compositor's work, not
-	   a repaint a frame), the card's inside painted over it 3px in. */
 	.dexcard:is(.t-S\+, .t-M) {
 		isolation: isolate;
 		border: 0;
-		padding: 3px calc(1.1rem + 3px) calc(1.1rem + 3px);
+		padding: 3px;
 		background: none;
 	}
 	.dexcard:is(.t-S\+, .t-M)::before,
@@ -512,7 +881,7 @@
 		z-index: -2;
 		left: 50%;
 		top: 50%;
-		width: 300%; /* covers the corners of a card up to ~2.8 times as tall as wide (the phone sheet) */
+		width: 300%;
 		aspect-ratio: 1;
 		translate: -50% -50%;
 		background: var(--turn);
@@ -524,20 +893,21 @@
 		background: var(--panel);
 	}
 	.dexcard:is(.t-S\+, .t-M) .band {
-		margin: 0 -1.1rem 1rem;
 		border-radius: 11px 11px 0 0;
 	}
 	.dexcard.t-S\+ {
 		--turn: conic-gradient(#3a0f5c, #9d4edd 14%, #ffd166 27%, #fff6d5 33%, #ffd166 39%, #9d4edd 52%, #3a0f5c 64%, #c77dff 82%, #3a0f5c);
 		--head-ink: #ffd166;
-		--band: linear-gradient(135deg, #1a0826, #4a1673); /* the flare turns round the frame, not under the name */
-		box-shadow: 0 0 22px -4px rgb(123 44 191 / 0.7);
+		--stage-tint: #c38bff;
+		--band: linear-gradient(135deg, #1a0826, #4a1673);
+		box-shadow: 0 0 22px -4px rgb(123 44 191 / 0.65);
 	}
 	.dexcard.t-M {
 		--turn: var(--turn-m);
 		--head-ink: #1d1f1c;
+		--stage-tint: #b58cff;
 		--band: linear-gradient(90deg, #ff9ccc, #ffe39c, #9cffc8, #9ce4ff, #cbb0ff);
-		box-shadow: 0 0 22px -4px rgb(181 140 255 / 0.6);
+		box-shadow: 0 0 22px -4px rgb(181 140 255 / 0.55);
 	}
 	@keyframes dex-spin {
 		to {
@@ -550,153 +920,508 @@
 		}
 	}
 	.band {
+		flex: none;
 		display: flex;
-		align-items: baseline;
-		gap: 0.6rem;
-		margin: 0 -1.1rem 1rem;
-		padding: 0.55rem 1.1rem;
+		align-items: center;
+		gap: 0.55rem;
+		padding: 0.55rem 0.95rem;
 		background: var(--band, var(--edge));
 		color: var(--head-ink);
 	}
 	.band h2 {
 		margin: 0;
-		font-size: 1.15rem;
+		font-size: 1.05rem;
 		color: inherit;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.band-no {
-		font-size: 0.8rem;
-		opacity: 0.85;
+		font-family: var(--font-pixel);
+		font-size: 0.72rem;
+		opacity: 0.88;
 		white-space: nowrap;
 	}
-	.card-head {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		margin-bottom: 1rem;
-	}
-	.pic {
-		position: relative;
-		flex: none;
-		width: 128px;
-		height: 128px;
-		display: grid;
-		place-items: center;
-		border-radius: 10px;
-		background: color-mix(in srgb, var(--text) 5%, transparent);
-	}
-	.pic img {
-		width: 128px;
-		height: 128px;
-	}
-	/* The tier letter is set in the band, after the name: on the frame, never over the picture. */
 	.band .tier-tag {
 		flex: none;
-		align-self: center;
 		margin-left: auto;
 	}
-	.facts {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 0.4rem 0.75rem;
-		align-items: baseline;
-		font-size: 0.9rem;
+
+	.card-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 0.85rem 0.95rem 1rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border-strong) transparent;
 	}
-	.tier-name.t-S {
+	.card-scroll > * {
+		flex-shrink: 0;
+	}
+
+	/* Habitat stage */
+	.stage {
+		flex: none;
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		padding: 0.85rem 0.75rem 0.7rem;
+		border-radius: 12px;
+		background:
+			radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--stage-tint) 22%, transparent), transparent 65%),
+			repeating-linear-gradient(0deg, transparent 0 11px, rgb(255 255 255 / 0.018) 11px 12px),
+			var(--sunk);
+		border: 1px solid color-mix(in srgb, var(--stage-tint) 22%, var(--border));
+		overflow: hidden;
+	}
+	.stage.is-missing {
+		background: var(--sunk);
+		border-color: var(--border);
+	}
+	.stage-glow {
+		position: absolute;
+		bottom: 34px;
+		width: 96px;
+		height: 18px;
+		border-radius: 50%;
+		background: radial-gradient(closest-side, rgb(0 0 0 / 0.42), transparent);
+		pointer-events: none;
+	}
+	.stage-sprite {
+		position: relative;
+		width: 112px;
+		height: 112px;
+		filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.45));
+	}
+	.stage-sprite.sil {
+		filter: brightness(0);
+		opacity: 0.45;
+	}
+	.stage-q {
+		position: absolute;
+		font-family: var(--font-pixel);
+		font-size: 2rem;
+		color: var(--muted);
+	}
+	.stage-meta {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		margin-top: 0.45rem;
+	}
+	.tier-pill,
+	.pts-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		padding: 0.16rem 0.55rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--panel) 85%, transparent);
+		border: 1px solid var(--border);
+		font-size: 0.74rem;
+		font-weight: 700;
+	}
+	.pts-pill {
+		color: var(--text-2);
+		font-weight: 600;
+	}
+	.pts-pill b {
+		color: var(--text);
+	}
+	.tier-pill.t-S {
 		color: #f07a3c;
 	}
-	.tier-name.t-S\+ {
+	.tier-pill.t-S\+ {
 		color: #c38bff;
 	}
-	.tier-name.t-A {
+	.tier-pill.t-A {
 		color: #e7b84a;
 	}
-	.tier-name.t-B {
+	.tier-pill.t-B {
 		color: #c9d1d8;
 	}
-	.tier-name.t-C {
+	.tier-pill.t-C {
 		color: #b78cf0;
 	}
-	.tier-name.t-D {
+	.tier-pill.t-D {
 		color: #7fb0ff;
 	}
-	.tier-name.t-E {
+	.tier-pill.t-E {
 		color: #78c97b;
 	}
-	.tier-name.t-M {
+	.tier-pill.t-M {
 		background: linear-gradient(90deg, #ff6fb5, #e0a923, #2fbf71, #3aa7e0, #9b6ad6);
 		-webkit-background-clip: text;
 		background-clip: text;
 		color: transparent;
 	}
+	.missing-note {
+		font-size: 0.85rem;
+		line-height: 1.45;
+		text-align: center;
+		padding: 0.5rem 0.25rem;
+	}
+
+	/* First finder credit */
 	.firsts {
 		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 0.5rem 0.75rem;
+		gap: 0.45rem;
+		padding: 0.6rem 0.75rem;
+		border-radius: 10px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+	}
+	.first-row {
+		display: flex;
 		align-items: baseline;
-		margin-bottom: 1rem;
+		justify-content: space-between;
+		gap: 0.5rem;
+		font-size: 0.82rem;
+	}
+	.first-row dt {
+		flex: none;
+		font-size: 0.66rem;
+	}
+	.first-row dd {
+		text-align: right;
 	}
 	.who {
 		color: var(--accent-tint);
 		font-weight: 700;
 		text-decoration: none;
 	}
-	h3 {
-		margin: 1rem 0 0.5rem;
+	.who:hover {
+		text-decoration: underline;
+	}
+
+	/* Faction catch split */
+	.split-box {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.split-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.split-head h3,
+	.where-box h3 {
+		margin: 0;
+		font-size: 0.68rem;
 		font-weight: 400;
+	}
+	.split-counts {
+		font-size: 0.78rem;
+	}
+	.m-ink {
+		color: var(--magma-tint);
+	}
+	.a-ink {
+		color: var(--aqua-tint);
+	}
+	.split-bar {
+		display: flex;
+		height: 6px;
+		border-radius: 999px;
+		overflow: hidden;
+		background: var(--sunk);
+	}
+	.split-m {
+		background: var(--magma);
+		transition: width 260ms ease;
+	}
+	.split-a {
+		background: var(--aqua);
+		transition: width 260ms ease;
 	}
 	.owners {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 0.75rem;
-		font-size: 0.85rem;
+		gap: 0.5rem;
+		font-size: 0.8rem;
 	}
-	.owners p {
-		margin-top: 0.25rem;
+	.owner-col {
+		padding: 0.45rem 0.6rem;
+		border-radius: 8px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+	}
+	.owner-col p {
+		margin-top: 0.2rem;
+		line-height: 1.35;
+	}
+	.owner-col a {
+		text-decoration: none;
+	}
+	.owner-col a:hover {
+		text-decoration: underline;
+	}
+
+	/* Encounters — cartridge carousel (arrows + pagination dots) */
+	.where-box {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.where-viewport {
+		overflow: hidden;
+		border-radius: 11px;
+	}
+	.game[data-game='ruby'],
+	.dot[data-game='ruby'] {
+		--g-accent: #e44b4b;
+	}
+	.game[data-game='sapphire'],
+	.dot[data-game='sapphire'] {
+		--g-accent: #3d93f5;
+	}
+	.game[data-game='emerald'],
+	.dot[data-game='emerald'] {
+		--g-accent: #34c77b;
 	}
 	.game {
-		margin-bottom: 0.75rem;
-		font-size: 0.85rem;
+		box-sizing: border-box;
+		padding: 0.6rem 0.75rem;
+		border-radius: 11px;
+		background:
+			radial-gradient(ellipse 80% 55% at 8% 0%, color-mix(in srgb, var(--g-accent, transparent) 14%, transparent), transparent 70%),
+			var(--sunk);
+		border: 1px solid color-mix(in srgb, var(--g-accent, var(--border)) 30%, var(--border));
+		border-top: 2px solid color-mix(in srgb, var(--g-accent, var(--border)) 75%, var(--border));
+		font-size: 0.8rem;
+		animation: card-slide-next 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	}
+	.game[data-dir='-1'] {
+		animation-name: card-slide-prev;
+	}
+	@keyframes card-slide-next {
+		from {
+			opacity: 0.35;
+			transform: translateX(14px);
+		}
+		to {
+			opacity: 1;
+			transform: translateX(0);
+		}
+	}
+	@keyframes card-slide-prev {
+		from {
+			opacity: 0.35;
+			transform: translateX(-14px);
+		}
+		to {
+			opacity: 1;
+			transform: translateX(0);
+		}
+	}
+	.game-head {
+		display: flex;
+		align-items: center;
+		gap: 0.52rem;
+	}
+	.cart-sprite {
+		width: 28px;
+		height: 28px;
+		object-fit: contain;
+		flex: none;
+		filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.45));
+	}
+	.game-title {
+		display: flex;
+		align-items: center;
+		gap: 0.42rem;
+		min-width: 0;
+		flex: 1;
+	}
+	.mine-tag {
+		font-family: var(--font-label);
+		font-size: 0.58rem;
+		font-weight: 800;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		padding: 1px 6px;
+		border-radius: 999px;
+		color: var(--g-accent);
+		background: color-mix(in srgb, var(--g-accent) 14%, var(--panel));
+		border: 1px solid color-mix(in srgb, var(--g-accent) 36%, transparent);
+	}
+	.carousel-nav {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.7rem;
+		padding-top: 0.1rem;
+	}
+	.nav-arrow {
+		width: 26px;
+		height: 26px;
+		min-height: 26px;
+		padding: 0;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--sunk);
+		color: var(--text-2);
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+		transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+	}
+	.nav-arrow:hover {
+		color: var(--text);
+		border-color: var(--border-strong);
+		background: color-mix(in srgb, var(--panel) 70%, var(--sunk));
+	}
+	.nav-arrow svg {
+		width: 14px;
+		height: 14px;
+	}
+	.carousel-dots {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.42rem;
+	}
+	.dot {
+		width: 7px;
+		height: 7px;
+		min-height: 7px;
+		padding: 0;
+		border: 0;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--text-2) 32%, transparent);
+		cursor: pointer;
+		transition: width 160ms ease, background 160ms ease, box-shadow 160ms ease;
+	}
+	.dot:hover {
+		background: color-mix(in srgb, var(--g-accent, var(--text)) 65%, transparent);
+	}
+	.dot[aria-selected='true'] {
+		width: 20px;
+		background: var(--g-accent, var(--text));
+		box-shadow: 0 0 8px color-mix(in srgb, var(--g-accent, var(--text)) 55%, transparent);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.game {
+			animation: none;
+		}
 	}
 	.only {
-		margin-left: 0.4rem;
+		padding: 0.1rem 0.45rem;
+		font-size: 0.7rem;
 		color: var(--gold);
 	}
 	.slots {
-		margin: 0.35rem 0 0;
+		margin: 0.4rem 0 0;
 		padding: 0;
 		list-style: none;
-		max-height: 10rem;
+		max-height: 8.5rem;
 		overflow-y: auto;
 		color: var(--text-2);
+		scrollbar-width: thin;
 	}
 	.slots li {
-		padding: 0.2rem 0;
+		padding: 0.24rem 0;
 		border-top: 1px solid var(--rule);
 	}
-	.leaders ol {
-		margin: 0.75rem 0 0;
+	.evolve-note {
+		margin-top: 0.3rem;
+	}
+
+	/* Top Hunters tab */
+	.leaders-panel {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		padding: 0.9rem 1rem;
+		overflow: hidden;
+	}
+	.leaders-head {
+		flex: none;
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		padding-bottom: 0.6rem;
+		border-bottom: 1px solid var(--rule);
+	}
+	.leaders-head .label {
+		font-size: 0.65rem;
+	}
+	.leaders-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	.hunters-list {
+		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
-	.leaders li {
-		display: flex;
-		justify-content: space-between;
-		padding: 0.4rem 0;
-		border-top: 1px solid var(--rule);
+	.hunters-list li {
+		display: grid;
+		grid-template-columns: 1.6rem 1fr auto;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.5rem 0;
+		border-bottom: 1px solid var(--rule);
+		font-size: 0.88rem;
 	}
-	.leaders a {
+	.hunters-list li:last-child {
+		border-bottom: 0;
+	}
+	.hunters-list .empty-row {
+		grid-template-columns: 1fr;
+	}
+	.rank {
+		display: inline-grid;
+		place-items: center;
+		width: 22px;
+		height: 22px;
+		border-radius: 6px;
+		background: var(--sunk);
+		font-size: 0.72rem;
+		color: var(--muted);
+	}
+	.rank.top1 {
+		background: color-mix(in srgb, #f7d774 22%, var(--sunk));
+		color: #f7d774;
+	}
+	.rank.top2 {
+		background: color-mix(in srgb, #d7dfe6 18%, var(--sunk));
+		color: #d7dfe6;
+	}
+	.rank.top3 {
+		background: color-mix(in srgb, #e3a26b 20%, var(--sunk));
+		color: #e3a26b;
+	}
+	.hunters-list a {
 		color: var(--accent-tint);
 		font-weight: 700;
 		text-decoration: none;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.hunters-list a:hover {
+		text-decoration: underline;
+	}
+	.firsts-count {
+		font-size: 0.9rem;
 	}
 	.team {
-		font-size: 0.8em;
+		font-size: 0.78em;
 		font-weight: 600;
 		opacity: 0.75;
+		margin-left: 0.25rem;
 	}
+
+	/* Mobile & tablet bottom sheet */
 	.sheet {
 		display: none;
 	}
@@ -704,23 +1429,32 @@
 		.layout {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		aside {
-			position: static;
+		.grid-pane {
+			height: auto;
+			overflow: visible;
 		}
-	}
-	@media (max-width: 767px) {
-		.grid {
-			grid-template-columns: repeat(6, minmax(0, 1fr));
-			gap: 4px;
+		.grid-scroll {
+			overflow-y: visible;
 		}
-		.panel {
+		.device-pane {
+			height: auto;
+		}
+		.device-tabs,
+		.panel,
+		.leaders-panel {
 			display: none;
+		}
+		.leaders-mobile {
+			display: block;
+		}
+		.leaders-mobile h2 {
+			margin-bottom: 0.5rem;
 		}
 		.sheet[open] {
 			display: block;
 			box-sizing: border-box;
-			margin: auto 0 0;
-			width: 100%;
+			margin: auto auto 0;
+			width: min(100%, 540px);
 			max-width: none;
 			max-height: 85svh;
 			max-height: 85dvh;
@@ -735,20 +1469,22 @@
 		.sheet::backdrop {
 			background: var(--scrim);
 		}
-		/* On a phone the card is the sheet: square at the bottom, the close button on its band. */
 		.sheet .band {
-			padding-right: 3rem; /* the tier letter clear of the × */
+			padding-right: 3rem;
 		}
 		.sheet .dexcard {
 			border-radius: 16px 16px 0 0;
 			border-bottom: 0;
+		}
+		.sheet .card-scroll {
+			overflow-y: visible;
 			padding-bottom: 1.5rem;
 		}
 		.x {
 			position: absolute;
 			top: 0.2rem;
 			right: 0.4rem;
-			z-index: 1;
+			z-index: 2;
 			width: 40px;
 			min-height: 40px;
 			padding: 0;
@@ -756,6 +1492,21 @@
 			background: none;
 			color: var(--head-ink);
 			font-size: 1.5rem;
+		}
+	}
+	@media (max-width: 767px) {
+		.race {
+			width: 100%;
+			justify-content: space-between;
+			border-radius: 12px;
+		}
+		.grid {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+			gap: 5px;
+		}
+		.sheet[open] {
+			width: 100%;
+			margin: auto 0 0;
 		}
 	}
 	@keyframes rise {

@@ -58,7 +58,7 @@ test('USOABDNTT tells the real rules and its rate', () => {
 	assert.match(t, /×1\.6/);
 	const s = seasonLines(facts({ mode: 'nuzlocke' })).map((l) => l.text).join(' ');
 	assert.match(s, /USOABDNTT turf counts ×1\.6/);
-	assert.match(s, /What now\? in your menu/);
+	assert.doesNotMatch(s, /What now\?/);
 	assert.match(seasonLines(facts({ mode: 'rookie' })).map((l) => l.text).join(' '), /turf counts ×0\.75 while you learn\. Stuck\? Help me/);
 });
 

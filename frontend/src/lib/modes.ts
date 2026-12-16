@@ -4,7 +4,7 @@ import type { Mode } from './api.ts';
 // (Nuzlocke to Experienced to Rookie), never up; a game over clears the mode. turf multiplies the
 // turf points a Pib earns (pibs.Rate on the server), points its Points (pibs.PointsRate); neither
 // touches the Trainer Score. After the game clear the rates change (nuzlocke.ts ratesOf).
-export const modes: { id: Mode; name: string; short: string; start: string; tag: string; perks: string[]; turf: number; points: number }[] = [
+export const modes: { id: Mode; name: string; short: string; start: string; subtitle?: string; tag: string; perks: string[]; rules?: string[]; turf: number; points: number }[] = [
 	{
 		id: 'rookie',
 		name: 'Rookie',
@@ -27,17 +27,20 @@ export const modes: { id: Mode; name: string; short: string; start: string; tag:
 	},
 	{
 		id: 'nuzlocke',
-		name: 'Ultra Super Omega Archi Big-D Never Taxi Trainer',
-		short: 'USOABDNTT',
-		start: 'Start as a USOABDNTT',
-		tag: 'A Nuzlocke. Pain, on purpose.',
+		name: 'Nuzlocke',
+		short: 'Nuzlocke',
+		start: 'Start a Nuzlocke',
+		subtitle: 'Ultra Super Omega Archi Big-D Never Taxi Trainer',
+		tag: 'Pain, on purpose.',
 		perks: [
+			'Shinies, gifts and legendaries are free; Fly is fine',
+			'Beat the Champion and the rules end (Points ×1 after)'
+		],
+		rules: [
 			'One catch per area: the first wild Pokémon you meet there',
 			'A Pokémon that faints is gone for good',
 			'Every Pokémon gets a nickname',
-			'Shinies, gifts and legendaries are free; Fly is fine',
-			'No Pokémon left: game over, start again in any mode',
-			'Beat the Champion and the rules end (Points ×1 after)'
+			'No Pokémon left: game over, start again in any mode'
 		],
 		turf: 1.6,
 		points: 1.6

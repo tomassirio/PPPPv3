@@ -34,14 +34,14 @@
 	border: 1px solid var(--border);
 }
 .admin .banner.err {
-	color: var(--down);
-	background: color-mix(in srgb, var(--down) 12%, var(--panel));
-	border-color: color-mix(in srgb, var(--down) 45%, var(--border));
+	color: var(--alert);
+	background: color-mix(in srgb, var(--alert) 12%, var(--panel));
+	border-color: color-mix(in srgb, var(--alert) 45%, var(--border));
 }
 .admin .banner.ok {
-	color: var(--gold);
-	background: color-mix(in srgb, var(--gold) 12%, var(--panel));
-	border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
+	color: var(--ok);
+	background: color-mix(in srgb, var(--ok) 12%, var(--panel));
+	border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
 }
 .admin .banner .x {
 	padding: 0 0.45rem;
@@ -248,7 +248,7 @@
 	align-self: flex-start;
 }
 .admin .danger-tile {
-	border-color: color-mix(in srgb, var(--down) 35%, var(--border));
+	border-color: color-mix(in srgb, var(--alert) 35%, var(--border));
 }
 
 .admin .toolbar {
@@ -424,8 +424,8 @@
 	border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
 }
 .admin .status-tag.danger {
-	color: var(--down);
-	border-color: color-mix(in srgb, var(--down) 45%, var(--border));
+	color: var(--alert);
+	border-color: color-mix(in srgb, var(--alert) 45%, var(--border));
 }
 
 .admin .snaps {
@@ -552,8 +552,8 @@
 	color: var(--ok);
 }
 .admin .btn-danger {
-	border-color: color-mix(in srgb, var(--down) 55%, var(--border-strong));
-	color: var(--down);
+	border-color: color-mix(in srgb, var(--alert) 55%, var(--border-strong));
+	color: var(--alert);
 }
 .admin .ghost-btn {
 	background: transparent;

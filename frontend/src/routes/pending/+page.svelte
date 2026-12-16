@@ -13,6 +13,6 @@
 		max-width: 32rem;
 		font-size: 1.35rem;
 		line-height: 1.45;
-		color: #e3e1ee;
+		color: var(--text-2);
 	}
 </style>

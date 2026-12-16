@@ -1,6 +1,6 @@
-// Undertale / Animal Crossing–style speech synthesizer for Cinder & Reef using pure Web Audio API.
-// Maps characters onto host-specific pentatonic speech pitches and mood inflections so each host
-// has a distinct, lovable vocal personality without any external audio assets.
+// Undertale / Animal Crossing / Splatoon–style speech synthesizer for Cinder & Reef using pure Web Audio API.
+// Maps characters onto host-specific pentatonic speech pitches and mood inflections, plus an excited
+// dual-formant vocal cheer engine for their signature duet catchphrase!
 import type { Host, Mood } from './report.ts';
 
 export type BlipSpec = {
@@ -12,8 +12,16 @@ export type BlipSpec = {
 	gain: number;
 };
 
+export type CatchphraseSpec = BlipSpec & {
+	harmonicFreq: number;
+	harmonicEndFreq: number;
+	formantHz: number;
+};
+
 // Pentatonic semitone steps keep speech melodies cute and musical instead of harsh random beeps.
 const PENTATONIC = [0, 2, 4, 7, 9, 12];
+// Bright major-hexatonic steps for excited catchphrase delivery.
+const HYPE_SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
 
 const MOOD_PITCH: Record<Mood, number> = {
 	happy: 1.0,
@@ -34,27 +42,70 @@ export function voiceBlip(host: Host, mood: Mood, ch: string): BlipSpec | null {
 	if (host === 'cinder') {
 		// Bright, fiery, energetic voice (higher pitch, crisp triangle/square feel).
 		const base = 415 * semi * moodMul;
-		const slide = mood === 'hyped' || mood === 'shocked' ? 1.12 : mood === 'salty' ? 0.9 : 1.04;
+		const slide = mood === 'hyped' || mood === 'shocked' ? 1.14 : mood === 'salty' ? 0.89 : 1.05;
 		return {
 			freq: Math.round(base),
 			endFreq: Math.round(base * slide),
 			wave: mood === 'salty' ? 'sawtooth' : 'triangle',
-			filterHz: mood === 'salty' ? 1700 : 2400,
-			duration: 0.044,
+			filterHz: mood === 'salty' ? 1700 : 2500,
+			duration: 0.046,
 			gain: mood === 'salty' ? 0.075 : 0.1
 		};
 	}
 
 	// Reef: warm, breezy, chill surfer-buddy voice (lower pitch, mellow sine/triangle bloop).
 	const base = 225 * semi * moodMul;
-	const slide = mood === 'smug' ? 1.08 : mood === 'salty' ? 0.92 : mood === 'shocked' ? 1.16 : 1.03;
+	const slide = mood === 'smug' ? 1.09 : mood === 'salty' ? 0.91 : mood === 'shocked' ? 1.18 : 1.04;
 	return {
 		freq: Math.round(base),
 		endFreq: Math.round(base * slide),
 		wave: mood === 'salty' ? 'triangle' : 'sine',
-		filterHz: 1400,
-		duration: 0.052,
+		filterHz: 1450,
+		duration: 0.054,
 		gain: mood === 'salty' ? 0.09 : 0.115
+	};
+}
+
+/** Computes an excited, rising vocal-formant syllable spec for the hosts' daily catchphrase callout.
+ * progress (0..1) lifts excitement toward the exclamation mark! */
+export function catchphraseBlip(host: Host, ch: string, progress = 0.5): CatchphraseSpec | null {
+	if (!/[a-zA-Z0-9!]/.test(ch)) return null;
+	const clamped = Math.min(1, Math.max(0, progress));
+	const lift = 1 + clamped * 0.22;
+	const code = ch.toUpperCase().charCodeAt(0);
+	const step = ch === '!' ? 16 : HYPE_SCALE[code % HYPE_SCALE.length];
+	const semi = Math.pow(2, step / 12);
+
+	if (host === 'cinder') {
+		// Exuberant fiery idol callout: soaring bright scoop + crisp upper formant shimmer!
+		const base = 490 * semi * lift;
+		const scoop = ch === '!' ? 1.32 : 1.22;
+		return {
+			freq: Math.round(base),
+			endFreq: Math.round(base * scoop),
+			harmonicFreq: Math.round(base * 1.5),
+			harmonicEndFreq: Math.round(base * 1.5 * scoop),
+			formantHz: 2950,
+			wave: 'triangle',
+			filterHz: 3400,
+			duration: ch === '!' ? 0.13 : 0.064,
+			gain: ch === '!' ? 0.125 : 0.11
+		};
+	}
+
+	// Reef: stoked surfer-hype whoop: rich buoyant scoop + warm resonant fifth!
+	const base = 275 * semi * lift;
+	const scoop = ch === '!' ? 1.28 : 1.19;
+	return {
+		freq: Math.round(base),
+		endFreq: Math.round(base * scoop),
+		harmonicFreq: Math.round(base * 1.498),
+		harmonicEndFreq: Math.round(base * 1.498 * scoop),
+		formantHz: 1750,
+		wave: 'triangle',
+		filterHz: 2100,
+		duration: ch === '!' ? 0.14 : 0.072,
+		gain: ch === '!' ? 0.135 : 0.12
 	};
 }
 
@@ -102,10 +153,85 @@ export class VoiceSynth {
 		if (!ctx || ctx.state !== 'running') return;
 
 		const now = ctx.currentTime;
-		if (now - this.lastAt < 0.042) return; // gentle throttle so fast typing stays smooth
+		if (now - this.lastAt < 0.04) return; // gentle throttle so fast typing stays smooth
 		this.lastAt = now;
 
 		this.playSpec(ctx, spec, now, 1);
+	}
+
+	/** Plays an excited, dual-formant vocal syllable for the day's catchphrase callout! */
+	speakCatchphrase(host: Host, ch: string, progress: number) {
+		if (this.muted || this.volume <= 0) return;
+		const spec = catchphraseBlip(host, ch, progress);
+		if (!spec) return;
+		const ctx = this.ensure();
+		if (!ctx || ctx.state !== 'running') return;
+
+		const now = ctx.currentTime;
+		if (now - this.lastAt < 0.044) return;
+		this.lastAt = now;
+
+		this.playCatchphraseSpec(ctx, spec, now, 1);
+	}
+
+	/** Exuberant Splatoon-style dual-host unison cheer + sparkle chime at the end of the catchphrase! */
+	catchphraseCheer() {
+		if (this.muted || this.volume <= 0) return;
+		const ctx = this.ensure();
+		if (!ctx || ctx.state !== 'running') return;
+
+		const t0 = ctx.currentTime + 0.015;
+		// Cinder & Reef harmonized rising whoop!
+		const voices: Array<{ startHz: number; peakHz: number; wave: OscillatorType; delay: number; gain: number }> = [
+			{ startHz: 587.33, peakHz: 880.0, wave: 'triangle', delay: 0, gain: 0.095 }, // Cinder D5 -> A5
+			{ startHz: 329.63, peakHz: 440.0, wave: 'triangle', delay: 0.018, gain: 0.105 }, // Reef E4 -> A4
+			{ startHz: 783.99, peakHz: 1174.66, wave: 'sine', delay: 0.04, gain: 0.065 } // Sparkle harmonic G5 -> D6
+		];
+
+		for (const v of voices) {
+			const at = t0 + v.delay;
+			const dur = 0.22;
+			const osc = ctx.createOscillator();
+			const bp = ctx.createBiquadFilter();
+			const amp = ctx.createGain();
+
+			osc.type = v.wave;
+			osc.frequency.setValueAtTime(v.startHz, at);
+			osc.frequency.exponentialRampToValueAtTime(v.peakHz, at + 0.11);
+			osc.frequency.exponentialRampToValueAtTime(v.peakHz * 1.03, at + dur);
+
+			bp.type = 'lowpass';
+			bp.frequency.setValueAtTime(3200, at);
+
+			const peak = v.gain * this.volume;
+			amp.gain.setValueAtTime(0.0001, at);
+			amp.gain.linearRampToValueAtTime(peak, at + 0.018);
+			amp.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+
+			osc.connect(bp);
+			bp.connect(amp);
+			amp.connect(ctx.destination);
+			osc.start(at);
+			osc.stop(at + dur + 0.02);
+		}
+
+		// Bright 2-note broadcast sparkle tail
+		[1046.5, 1318.5].forEach((hz, idx) => {
+			const at = t0 + 0.09 + idx * 0.065;
+			const dur = 0.18;
+			const osc = ctx.createOscillator();
+			const amp = ctx.createGain();
+			osc.type = 'sine';
+			osc.frequency.setValueAtTime(hz, at);
+			const peak = 0.055 * this.volume;
+			amp.gain.setValueAtTime(0.0001, at);
+			amp.gain.linearRampToValueAtTime(peak, at + 0.01);
+			amp.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+			osc.connect(amp);
+			amp.connect(ctx.destination);
+			osc.start(at);
+			osc.stop(at + dur + 0.02);
+		});
 	}
 
 	/** Plays Cinder & Reef in playful unison for their joint Splatoon-style catchphrase. */
@@ -148,6 +274,56 @@ export class VoiceSynth {
 
 		osc.start(at);
 		osc.stop(at + spec.duration + 0.01);
+	}
+
+	private playCatchphraseSpec(ctx: AudioContext, spec: CatchphraseSpec, at: number, scale: number) {
+		// Layer 1: expressive fundamental voice with enthusiastic upward pitch scoop
+		const osc = ctx.createOscillator();
+		const formant = ctx.createBiquadFilter();
+		const amp = ctx.createGain();
+
+		osc.type = spec.wave;
+		osc.frequency.setValueAtTime(spec.freq, at);
+		osc.frequency.exponentialRampToValueAtTime(Math.max(50, spec.endFreq), at + spec.duration);
+
+		formant.type = 'peaking';
+		formant.frequency.setValueAtTime(spec.formantHz, at);
+		formant.Q.setValueAtTime(2.6, at);
+		formant.gain.setValueAtTime(5.5, at);
+
+		const lp = ctx.createBiquadFilter();
+		lp.type = 'lowpass';
+		lp.frequency.setValueAtTime(spec.filterHz, at);
+
+		const peak = spec.gain * this.volume * scale;
+		amp.gain.setValueAtTime(0.0001, at);
+		amp.gain.linearRampToValueAtTime(peak, at + 0.007);
+		amp.gain.exponentialRampToValueAtTime(0.0001, at + spec.duration);
+
+		osc.connect(formant);
+		formant.connect(lp);
+		lp.connect(amp);
+		amp.connect(ctx.destination);
+
+		osc.start(at);
+		osc.stop(at + spec.duration + 0.015);
+
+		// Layer 2: bright harmonic overtone for excited broadcast sparkle
+		const harm = ctx.createOscillator();
+		const hAmp = ctx.createGain();
+		harm.type = 'sine';
+		harm.frequency.setValueAtTime(spec.harmonicFreq, at);
+		harm.frequency.exponentialRampToValueAtTime(Math.max(60, spec.harmonicEndFreq), at + spec.duration);
+
+		const hPeak = peak * 0.36;
+		hAmp.gain.setValueAtTime(0.0001, at);
+		hAmp.gain.linearRampToValueAtTime(hPeak, at + 0.008);
+		hAmp.gain.exponentialRampToValueAtTime(0.0001, at + spec.duration * 0.92);
+
+		harm.connect(hAmp);
+		hAmp.connect(ctx.destination);
+		harm.start(at);
+		harm.stop(at + spec.duration + 0.015);
 	}
 
 	/** Short 4-note celebratory chiptune fanfare for Season Finale broadcasts. Returns true if played. */

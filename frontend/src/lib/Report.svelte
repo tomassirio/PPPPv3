@@ -346,6 +346,7 @@
 
 <HostDialogue
 	lines={said}
+	side={report.side}
 	{moodOf}
 	{voice}
 	bind:muted

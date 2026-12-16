@@ -60,19 +60,21 @@
 			</p>
 		</div>
 
-		<dl class="you">
-			<dt>Playing here</dt>
-			<dd>
-				{#each earns.lines.filter((e) => e.pts) as e, i (e.label)}{#if i}<span class="dot">·</span>{/if}<span class="earn">{#if e.badge}<Badge n={e.badge} size={16} />{/if}{e.short} <b class="num">+{e.pts}</b></span>{/each}
-				{#if earns.bonus}<span class="bonus" data-side={run.side} title="{earns.bonus.label}: every point you earn here">{earns.bonus.mult} {zone.sea ? 'at sea' : 'on land'}</span>{/if}
-			</dd>
-			<dt>You today</dt>
-			<dd>
-				{#if !share}<span class="muted">…</span>
-				{:else if share.side === 0}<span class="muted">Nobody on {sideName(run.side)} has scored here today</span>
-				{:else}<b class="num"><Odometer value={share.you} gain={false} /></b> <span class="muted">of {sideName(run.side)}'s {fmt(share.side)} here</span>{/if}
-			</dd>
-		</dl>
+		<div class="hud-chips" aria-label="Points earned here">
+			{#each earns.lines.filter((e) => e.pts) as e (e.label)}
+				<span class="chip-pt">
+					{#if e.badge}<Badge n={e.badge} size={14} />{/if}{e.short} <b class="num">+{e.pts}</b>
+				</span>
+			{/each}
+			{#if earns.bonus}
+				<span class="bonus" data-side={run.side} title="{earns.bonus.label}: every point you earn here">{earns.bonus.mult} {zone.sea ? 'sea' : 'land'}</span>
+			{/if}
+			<span class="today-stat">
+				{#if !share}…
+				{:else if share.side === 0}0 today
+				{:else}<b class="num"><Odometer value={share.you} gain={false} /></b> / {fmt(share.side)} today{/if}
+			</span>
+		</div>
 	{:else if standing?.off === true || (turf && !standing)}
 		<p class="muted">{standing ? 'Not a turf zone' : 'Waiting for your game…'}</p>
 	{:else}
@@ -92,7 +94,7 @@
 		{:else if turf}
 			<span class="muted">Nothing at risk near you.</span>
 		{/if}
-		<a class="rules" href="/turf/rules">How turf works</a>
+		<a class="rules" href="/turf/rules" title="How turf works">Rules ?</a>
 	</div>
 </section>
 
@@ -202,46 +204,44 @@
 	.verdict b:not([data-side]) {
 		color: var(--text);
 	}
-	.you {
-		margin: 0;
-		padding-top: 12px;
-		border-top: 1px solid var(--rule);
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 8px 14px;
-		font-size: 0.85rem;
-		align-items: baseline;
-	}
-	.you dt {
-		color: var(--muted);
-	}
-	.you dd {
-		margin: 0;
+	.hud-chips {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 4px 6px;
-		color: var(--text-2);
+		gap: 6px;
+		padding-top: 10px;
+		border-top: 1px solid var(--rule);
+		font-size: 0.78rem;
 	}
-	.you b {
-		color: var(--text);
-	}
-	.earn {
+	.chip-pt {
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
+		padding: 2px 8px;
+		border-radius: 7px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		color: var(--text-2);
 	}
-	.dot {
-		color: var(--muted);
+	.chip-pt b {
+		color: var(--text);
 	}
 	.bonus {
-		padding: 0 7px;
+		padding: 2px 8px;
 		border-radius: 999px;
 		background: var(--accent-soft);
 		color: var(--accent-tint);
-		font-size: 0.75rem;
+		font-size: 0.74rem;
 		font-weight: 700;
 		cursor: help;
+	}
+	.today-stat {
+		margin-left: auto;
+		color: var(--muted);
+		font-size: 0.78rem;
+	}
+	.today-stat b {
+		color: var(--text);
 	}
 	.foot {
 		display: flex;
@@ -284,7 +284,7 @@
 		text-decoration: underline;
 	}
 	/* Off a turf zone: the last zone dimmed by colour, not opacity, so its text keeps AA contrast. */
-	.off :is(.name, .split span, .verdict b, .you dd, .you b) {
+	.off :is(.name, .split span, .verdict b, .chip-pt, .chip-pt b) {
 		color: var(--muted);
 	}
 	.off .bar {

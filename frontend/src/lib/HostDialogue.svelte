@@ -1,20 +1,20 @@
 <script lang="ts" generics="L extends Spoken">
-	// The hosts' broadcast panel (4c): a centered modal over a blurred backdrop, a header (label and
-	// chips, or a badge; the part's topic; sound and Skip), progress pips per line, Cinder and Reef as
-	// portrait cards (the speaker lit, the other reacting), a speech bubble typing the line with voice
-	// blips and kinetic, chip-highlighted text (a duet: the sign-off in both colours), then Back / Next
-	// and the caller's actions on the last line. The bubble is a button: a tap, a click, Space or Enter
-	// advances (a native dialog: the game's keys ignore it). The daily report and the welcome.
-	// Height from CSS dvh, never JS.
+	// The hosts' broadcast panel: a centered studio modal over a blurred backdrop, live ON-AIR
+	// header, progress pips, animated walk-in stage for Cinder and Reef with shifting studio
+	// spotlights and live audio equalizers, natural-rhythm typewriter with excited catchphrase
+	// voices, and crisp Back / Next navigation.
 	import type { Snippet } from 'svelte';
+	import type { Side } from './api.ts';
 	import type { Spoken } from './report.ts';
-	import { formatLine, hostName, moodCadence, type Host, type Mood, type Token } from './report.ts';
+	import { formatLine, hostName, type Host, type Mood, type Token } from './report.ts';
 	import type { VoiceSynth } from './voice.ts';
+	import { typewriter } from './typing.svelte.ts';
 	import HostPortrait from './HostPortrait.svelte';
 	import KineticText from './KineticText.svelte';
 
 	let {
 		lines,
+		side,
 		moodOf,
 		voice,
 		muted = $bindable(false),
@@ -39,6 +39,7 @@
 		onclose
 	}: {
 		lines: L[];
+		side?: Side;
 		moodOf: (line: L, host: Host) => Mood;
 		voice: VoiceSynth;
 		muted?: boolean;
@@ -63,12 +64,25 @@
 		onclose: () => void;
 	} = $props();
 
-	let shown = $state(0);
 	const line = $derived(lines[Math.min(i, lines.length - 1)]);
 	const speakerMood = $derived(moodOf(line, line.host));
 	const tokens = $derived(format(line.text));
 	const last = $derived(i >= lines.length - 1);
-	const typing = $derived(shown < line.text.length);
+	const isDuet = $derived(Boolean(line.duet));
+	const userSide: Side = $derived(side ?? (lines[0]?.host === 'reef' ? 'aqua' : 'magma'));
+
+	const t = typewriter(
+		() => voice,
+		() => ({
+			text: line.text,
+			host: line.host,
+			mood: speakerMood,
+			both: line.both,
+			duet: line.duet
+		})
+	);
+	const shown = $derived(t.shown);
+	const typing = $derived(t.typing);
 
 	$effect(() => {
 		dialog?.showModal();
@@ -87,40 +101,10 @@
 		if (!muted) voice.unlock();
 	}
 
-	// Typewriter reveal per line synced to Undertale/Animal Crossing voice blips; instant under reduced motion.
-	$effect(() => {
-		const text = line.text;
-		const host = line.host;
-		const duet = line.duet;
-		const both = Boolean(line.both);
-		const mood = moodOf(line, host);
-		const total = text.length;
-		if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-			shown = total;
-			return;
-		}
-		shown = 0;
-		let step = 0;
-		const id = window.setInterval(() => {
-			const cur = shown;
-			const nextShown = Math.min(total, cur + 2);
-			const ch = text[cur] ?? text[nextShown - 1] ?? '';
-			shown = nextShown;
-			step++;
-			if (step % 2 === 1 && ch) {
-				if (duet) voice.speakChar(cur <= duet[0].length ? 'cinder' : 'reef', mood, ch);
-				else if (both) voice.speakBoth(mood, ch);
-				else voice.speakChar(host, mood, ch);
-			}
-			if (shown >= total) window.clearInterval(id);
-		}, moodCadence[mood]);
-		return () => window.clearInterval(id);
-	});
-
 	function advance() {
 		unlock();
 		if (typing) {
-			shown = line.text.length;
+			t.finish();
 			return;
 		}
 		if (!last) i = Math.min(i + 1, lines.length - 1);
@@ -140,11 +124,20 @@
 {#snippet portrait(host: Host)}
 	{@const active = Boolean(line.both) || line.host === host}
 	{@const side = host === 'cinder' ? 'magma' : 'aqua'}
-	<div class="host" class:on={active} data-side={side}>
+	{@const isSpeaking = active && typing}
+	<div class="host" class:on={active} class:duet-on={isDuet} data-side={side}>
 		<div class="frame">
-			<HostPortrait {host} mood={moodOf(line, host)} {active} speaking={active && typing} />
+			<HostPortrait {host} mood={moodOf(line, host)} {active} speaking={isSpeaking} />
 		</div>
-		<span class="host-tag"><b>{hostName[host]}</b></span>
+		<div class="nameplate">
+			<span class="host-tag">
+				<b>{hostName[host]}</b>
+				{#if isSpeaking}
+					<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+				{/if}
+			</span>
+			<span class="host-role">{host === 'cinder' ? 'Team Magma' : 'Team Aqua'}</span>
+		</div>
 	</div>
 {/snippet}
 
@@ -158,7 +151,15 @@
 	onpointerdown={unlock}
 	onkeydown={unlock}
 >
-	<div class="card" class:finale={variant !== ''} class:grand={variant === 'grand'} data-host={line.both ? 'both' : line.host}>
+	<div
+		class="card"
+		class:finale={variant !== ''}
+		class:grand={variant === 'grand'}
+		class:duet-card={isDuet}
+		data-host={line.both ? 'both' : line.host}
+		data-side={userSide}
+	>
+		<span class="top-bar" aria-hidden="true"></span>
 		{@render decor?.()}
 
 		<header>
@@ -166,7 +167,12 @@
 				{#if badge}
 					{@render badge()}
 				{:else}
-					{#if eyebrow}<span class="label">{eyebrow}</span>{/if}
+					{#if eyebrow}
+						<span class="on-air">
+							<span class="air-dot" aria-hidden="true"></span>
+							<span class="label">{eyebrow}</span>
+						</span>
+					{/if}
 					{#each chips as chip (chip)}<span class="season-pill">{chip}</span>{/each}
 				{/if}
 				<span class="seg-pill" class:gold>{topic}</span>
@@ -180,7 +186,19 @@
 					title={muted ? 'Unmute voices' : 'Mute voices'}
 					onclick={toggleMute}
 				>
-					{muted ? '🔇' : '🔊'}
+					{#if muted}
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M11 5L6 9H2v6h4l5 4V5z" />
+							<line x1="23" y1="9" x2="17" y2="15" />
+							<line x1="17" y1="9" x2="23" y2="15" />
+						</svg>
+					{:else}
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M11 5L6 9H2v6h4l5 4V5z" />
+							<path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+							<path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+						</svg>
+					{/if}
 				</button>
 				<button type="button" class="skip" onclick={() => dialog?.close()}>Skip</button>
 			</div>
@@ -206,7 +224,8 @@
 		{#if stage}
 			{@render stage(line, typing)}
 		{:else}
-			<div class="hosts" class:with-center={Boolean(center)}>
+			<div class="hosts" class:with-center={Boolean(center)} class:duet-stage={isDuet} data-speaker={line.both ? 'both' : line.host}>
+				<div class="stage-beam" aria-hidden="true"></div>
 				{@render portrait('cinder')}
 				{@render center?.()}
 				{@render portrait('reef')}
@@ -219,6 +238,7 @@
 		<button
 			type="button"
 			class="say"
+			class:duet-say={isDuet}
 			data-host={line.both ? 'both' : line.host}
 			data-mood={speakerMood}
 			autofocus
@@ -229,6 +249,7 @@
 			<span class="say-head">
 				{#if line.both}
 					<b class="both-names"><span class="n-cinder">Cinder</span> &amp; <span class="n-reef">Reef</span></b>
+					{#if isDuet}<span class="catch-badge">★ Sign-Off</span>{/if}
 				{:else}
 					<b>{hostName[line.host]}</b>
 				{/if}
@@ -237,13 +258,13 @@
 				{@const cText = line.duet[0].slice(0, shown)}
 				{@const rText = shown > line.duet[0].length + 1 ? line.duet[1].slice(0, shown - line.duet[0].length - 1) : ''}
 				<span class="duet-signoff say-text">
-					<span class="duet-cinder"><KineticText tokens={[{ kind: 'plain', text: cText }]} shown={cText.length} mood={speakerMood} stride={2} /></span>
+					<span class="duet-cinder"><KineticText tokens={[{ kind: 'plain', text: cText }]} shown={cText.length} mood="hyped" stride={2} duet /></span>
 					{#if rText}
-						<span class="duet-reef"><KineticText tokens={[{ kind: 'plain', text: rText }]} shown={rText.length} mood={speakerMood} stride={2} offset={4} /></span>
+						<span class="duet-reef"><KineticText tokens={[{ kind: 'plain', text: rText }]} shown={rText.length} mood="hyped" stride={2} offset={4} duet /></span>
 					{/if}
 				</span>
 			{:else}
-				<span class="say-text"><KineticText {tokens} {shown} mood={speakerMood} /></span>
+				<span class="say-text"><KineticText {tokens} {shown} mood={speakerMood} {typing} /></span>
 			{/if}
 			{#if line.hint && !typing}
 				<span class="say-hint">“{line.hint}”</span>
@@ -256,11 +277,11 @@
 		<footer>
 			<span class="dots" aria-hidden="true">{i + 1} / {lines.length}</span>
 			{#if i > 0}
-				<button type="button" class="button nav-btn" aria-label="Previous line" onclick={prev}>‹ Back</button>
+				<button type="button" class="button nav-btn nav-back" aria-label="Previous line" onclick={prev}>‹ Back</button>
 			{/if}
 			{@render actions(last)}
 			{#if !last}
-				<button type="button" class="button nav-btn" onclick={next}>Next →</button>
+				<button type="button" class="button nav-btn nav-next" onclick={next}>Next →</button>
 			{/if}
 		</footer>
 		{@render after?.()}
@@ -286,34 +307,67 @@
 		place-items: center;
 	}
 	.report::backdrop {
-		background: rgb(6 10 14 / 0.62);
-		backdrop-filter: blur(12px) saturate(0.8);
-		-webkit-backdrop-filter: blur(12px) saturate(0.8);
+		background: rgb(5 9 14 / 0.68);
+		backdrop-filter: blur(14px) saturate(0.85);
+		-webkit-backdrop-filter: blur(14px) saturate(0.85);
+		animation: backdrop-in 260ms ease-out both;
+	}
+	@keyframes backdrop-in {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
 	}
 
 	.card {
 		position: relative;
 		box-sizing: border-box;
-		width: min(560px, 100%);
+		width: min(588px, 100%);
 		max-height: calc(100dvh - 24px);
 		overflow-y: auto;
-		padding: 18px 20px max(18px, env(safe-area-inset-bottom));
-		border-radius: 20px;
+		overflow-x: hidden;
+		padding: 18px 22px max(18px, env(safe-area-inset-bottom));
+		border-radius: 22px;
 		background:
-			radial-gradient(ellipse 90% 45% at 50% 0%, color-mix(in srgb, var(--host-c) 14%, transparent), transparent 70%),
-			var(--panel);
-		border: 1px solid color-mix(in srgb, var(--host-c) 45%, var(--border-strong));
+			radial-gradient(ellipse 95% 50% at 50% -4%, color-mix(in srgb, var(--host-c) 17%, transparent), transparent 70%),
+			linear-gradient(180deg, color-mix(in srgb, var(--panel) 96%, #162233) 0%, var(--panel) 100%);
+		border: 1px solid color-mix(in srgb, var(--host-c) 48%, var(--border-strong));
 		box-shadow:
-			0 28px 70px -18px rgb(0 0 0 / 0.85),
-			0 0 0 1px rgb(255 255 255 / 0.04) inset;
+			0 32px 78px -18px rgb(0 0 0 / 0.88),
+			0 0 0 1px rgb(255 255 255 / 0.05) inset;
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
-		animation: pop var(--in);
+		gap: 13px;
+		animation: card-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+		transition: border-color 260ms ease, box-shadow 260ms ease;
 		--host-c: var(--magma);
 	}
 	.card[data-host='reef'] {
 		--host-c: var(--aqua);
+	}
+	.card.duet-card {
+		border-color: color-mix(in srgb, var(--gold) 78%, var(--border-strong));
+		box-shadow:
+			0 32px 84px -16px rgb(0 0 0 / 0.9),
+			0 0 42px -12px rgb(242 184 75 / 0.45),
+			0 0 0 1px rgb(255 232 150 / 0.18) inset;
+	}
+	.top-bar {
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		height: 3px;
+		background: linear-gradient(90deg, transparent, var(--host-c) 25%, color-mix(in srgb, var(--host-c) 70%, #fff) 50%, var(--host-c) 75%, transparent);
+		opacity: 0.9;
+		pointer-events: none;
+		z-index: 2;
+	}
+	.card.duet-card .top-bar {
+		height: 4px;
+		background: linear-gradient(90deg, var(--magma), var(--gold) 50%, var(--aqua));
 	}
 	.card.finale {
 		width: min(760px, 100%);
@@ -354,14 +408,18 @@
 		backdrop-filter: blur(18px) saturate(1.3);
 		-webkit-backdrop-filter: blur(18px) saturate(1.3);
 	}
-	.card > :not(.confetti) {
+	.card > :not(.confetti):not(.top-bar) {
 		position: relative;
 		z-index: 1;
 	}
-	@keyframes pop {
+	@keyframes card-enter {
 		from {
 			opacity: 0;
-			transform: translateY(10px) scale(0.97);
+			transform: translateY(18px) scale(0.95);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0) scale(1);
 		}
 	}
 
@@ -381,10 +439,33 @@
 		gap: 8px;
 		flex-wrap: wrap;
 	}
-	/* Sound and Skip stay side by side, top right, when the chips wrap. */
 	.head-actions {
 		flex-wrap: nowrap;
 		align-self: flex-start;
+	}
+	.on-air {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.air-dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--host-c);
+		box-shadow: 0 0 8px var(--host-c);
+		animation: air-pulse 1.5s ease-in-out infinite;
+	}
+	@keyframes air-pulse {
+		0%,
+		100% {
+			opacity: 0.55;
+			transform: scale(0.85);
+		}
+		50% {
+			opacity: 1;
+			transform: scale(1.18);
+		}
 	}
 	.icon-btn {
 		min-width: 36px;
@@ -394,17 +475,21 @@
 		border: 1px solid var(--border-strong);
 		background: var(--sunk);
 		color: var(--text-2);
-		font-size: 0.92rem;
 		display: grid;
 		place-items: center;
 		cursor: pointer;
+		transition: color 150ms ease, border-color 150ms ease, background 150ms ease;
+	}
+	.icon-btn:hover {
+		color: var(--text);
+		border-color: color-mix(in srgb, var(--host-c) 55%, var(--border-strong));
 	}
 	.icon-btn[aria-pressed='true'] {
-		opacity: 0.65;
+		opacity: 0.62;
 	}
 
 	.season-pill {
-		padding: 2px 8px;
+		padding: 2px 9px;
 		border-radius: 999px;
 		font-family: var(--font-label);
 		font-size: 0.7rem;
@@ -414,12 +499,8 @@
 		border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
 		color: var(--gold);
 	}
-	.hosts.with-center {
-		grid-template-columns: minmax(0, 1fr) minmax(130px, 168px) minmax(0, 1fr);
-		align-items: center;
-	}
 	.seg-pill {
-		padding: 2px 9px;
+		padding: 2px 10px;
 		border-radius: 999px;
 		font-size: 0.72rem;
 		font-weight: 700;
@@ -441,6 +522,12 @@
 		background: var(--sunk);
 		color: var(--text-2);
 		font-size: 0.8rem;
+		cursor: pointer;
+		transition: color 150ms ease, border-color 150ms ease;
+	}
+	.skip:hover {
+		color: var(--text);
+		border-color: var(--border-strong);
 	}
 
 	.progress {
@@ -456,92 +543,213 @@
 		border-radius: 999px;
 		background: var(--border);
 		cursor: pointer;
-		transition: background 150ms ease;
+		transition: background 180ms ease, transform 180ms ease;
+	}
+	.pip:hover {
+		transform: scaleY(1.35);
 	}
 	.pip.done {
 		background: color-mix(in srgb, var(--host-c) 55%, var(--border));
 	}
 	.pip.now {
 		background: var(--host-c);
+		box-shadow: 0 0 10px -1px color-mix(in srgb, var(--host-c) 75%, transparent);
 	}
 
+	/* Studio stage with shifting speaker spotlight & staggered host walk-in */
 	.hosts {
+		position: relative;
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 12px;
-		padding: 4px 0 0;
+		gap: 14px;
+		padding: 12px 10px 8px;
+		border-radius: 18px;
+		background:
+			radial-gradient(ellipse 80% 70% at 50% 100%, rgb(255 255 255 / 0.03), transparent 72%),
+			color-mix(in srgb, var(--sunk) 78%, #070b12);
+		border: 1px solid rgb(255 255 255 / 0.05);
+		overflow: hidden;
 	}
+	.hosts.with-center {
+		grid-template-columns: minmax(0, 1fr) minmax(130px, 168px) minmax(0, 1fr);
+		align-items: center;
+	}
+	.stage-beam {
+		position: absolute;
+		inset: -20% 0 0;
+		pointer-events: none;
+		background: radial-gradient(ellipse 42% 85% at 25% 20%, rgb(255 90 54 / 0.22), transparent 72%);
+		transition: opacity 280ms ease, transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+	.hosts[data-speaker='reef'] .stage-beam {
+		background: radial-gradient(ellipse 42% 85% at 75% 20%, rgb(34 199 255 / 0.24), transparent 72%);
+	}
+	.hosts.duet-stage .stage-beam {
+		background:
+			radial-gradient(ellipse 48% 85% at 24% 25%, rgb(255 90 54 / 0.28), transparent 70%),
+			radial-gradient(ellipse 48% 85% at 76% 25%, rgb(34 199 255 / 0.28), transparent 70%),
+			radial-gradient(ellipse 50% 60% at 50% 50%, rgb(242 184 75 / 0.22), transparent 70%);
+	}
+
 	.host {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 6px;
-		opacity: 0.52;
+		gap: 7px;
+		opacity: 0.56;
 		transform: translateY(5px) scale(0.94);
-		transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+		transition: opacity 240ms ease, transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+	}
+	.host[data-side='magma'] {
+		animation: host-walk-left 440ms cubic-bezier(0.22, 1, 0.36, 1) 60ms both;
+	}
+	.host[data-side='aqua'] {
+		animation: host-walk-right 440ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+	}
+	@keyframes host-walk-left {
+		from {
+			opacity: 0;
+			transform: translateX(-22px) translateY(8px) scale(0.88);
+		}
+	}
+	@keyframes host-walk-right {
+		from {
+			opacity: 0;
+			transform: translateX(22px) translateY(8px) scale(0.88);
+		}
 	}
 	.host.on {
 		opacity: 1;
 		transform: translateY(0) scale(1.03);
 	}
+	.host.duet-on {
+		opacity: 1;
+		transform: translateY(-2px) scale(1.05);
+	}
 	.frame {
-		width: clamp(104px, 28vw, 146px);
+		width: clamp(106px, 28vw, 148px);
 		aspect-ratio: 1;
-		border-radius: 20px;
+		border-radius: 22px;
 		padding: 6px;
 		box-sizing: border-box;
 		background:
-			radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 72%),
+			radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 72%),
 			var(--sunk);
 		border: 1.5px solid var(--border);
 		display: grid;
 		place-items: center;
-		transition: border-color var(--in), box-shadow var(--in);
+		transition: border-color 220ms ease, box-shadow 220ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 	}
 	.host.on .frame {
-		border-color: color-mix(in srgb, var(--accent) 85%, #ffffff);
+		border-color: color-mix(in srgb, var(--accent) 88%, #ffffff);
 		box-shadow:
 			4px 5px 0 color-mix(in srgb, var(--accent) 45%, #0c0d12),
-			0 12px 28px -12px color-mix(in srgb, var(--accent) 65%, transparent);
-		transform: rotate(-1.5deg);
+			0 14px 32px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+		transform: rotate(-1.6deg);
 	}
 	.host[data-side='aqua'].on .frame {
-		transform: rotate(1.5deg);
+		transform: rotate(1.6deg);
+	}
+	.nameplate {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 2px;
 	}
 	.host-tag {
 		display: inline-flex;
-		align-items: baseline;
-		gap: 5px;
-		padding: 2px 9px;
+		align-items: center;
+		gap: 6px;
+		padding: 2px 10px;
 		border-radius: 999px;
 		background: var(--panel);
 		border: 1px solid var(--border-strong);
 		font-size: 0.8rem;
 		color: var(--muted);
+		transition: border-color 200ms ease, box-shadow 200ms ease;
+	}
+	.host.on .host-tag {
+		border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+		box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--accent) 60%, transparent);
 	}
 	.host.on .host-tag b {
 		color: var(--accent-tint);
+	}
+	.host-role {
+		font-size: 0.65rem;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+		opacity: 0.78;
+	}
+
+	/* Mini live audio waveform equalizer beside speaking host */
+	.eq {
+		display: inline-flex;
+		align-items: flex-end;
+		gap: 2px;
+		height: 11px;
+	}
+	.eq i {
+		display: block;
+		width: 2.5px;
+		border-radius: 2px;
+		background: var(--accent);
+		animation: eq-bounce 420ms ease-in-out infinite alternate;
+	}
+	.eq i:nth-child(1) {
+		height: 5px;
+		animation-delay: 0ms;
+	}
+	.eq i:nth-child(2) {
+		height: 11px;
+		animation-delay: -150ms;
+	}
+	.eq i:nth-child(3) {
+		height: 7px;
+		animation-delay: -290ms;
+	}
+	@keyframes eq-bounce {
+		from {
+			transform: scaleY(0.35);
+		}
+		to {
+			transform: scaleY(1);
+		}
 	}
 
 	.say {
 		position: relative;
 		width: 100%;
-		min-height: 112px;
-		margin-top: 4px;
-		padding: 14px 16px 26px;
-		border-radius: 14px;
+		min-height: 118px;
+		margin-top: 2px;
+		padding: 14px 18px 28px;
+		border-radius: 16px;
 		border: 1.5px solid color-mix(in srgb, var(--host-c) 75%, var(--border));
-		background: var(--sunk);
+		background:
+			radial-gradient(ellipse 80% 45% at 50% 0%, color-mix(in srgb, var(--host-c) 9%, transparent), transparent 72%),
+			var(--sunk);
 		color: var(--text);
 		text-align: left;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
 		justify-content: flex-start;
-		gap: 6px;
-		font-size: 1.02rem;
+		gap: 7px;
+		font-size: 1.03rem;
 		line-height: 1.55;
 		cursor: pointer;
+		transition: border-color 220ms ease, box-shadow 220ms ease;
+		animation: say-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+	}
+	@keyframes say-enter {
+		from {
+			opacity: 0;
+			transform: translateY(10px);
+		}
 	}
 	.pointer {
 		position: absolute;
@@ -553,22 +761,24 @@
 		border-top: 1.5px solid color-mix(in srgb, var(--host-c) 75%, var(--border));
 		border-left: 1.5px solid color-mix(in srgb, var(--host-c) 75%, var(--border));
 		transform: translateX(-50%) rotate(45deg);
-		transition: left 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color var(--in);
+		transition: left 260ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease;
 	}
 	.say[data-host='reef'] .pointer {
 		left: 75%;
 	}
 	.say[data-host='both'] {
-		border-color: color-mix(in srgb, var(--gold) 75%, var(--border));
+		border-color: color-mix(in srgb, var(--gold) 82%, #fff);
 		background:
-			linear-gradient(135deg, rgb(255 90 54 / 0.12), transparent 45%, rgb(34 199 255 / 0.12)),
+			linear-gradient(135deg, rgb(255 90 54 / 0.16), rgb(242 184 75 / 0.1) 50%, rgb(34 199 255 / 0.16)),
 			var(--sunk);
-		box-shadow: 0 0 24px -8px rgb(242 184 75 / 0.45);
+		box-shadow:
+			0 0 32px -8px rgb(242 184 75 / 0.55),
+			0 0 0 1px rgb(255 236 165 / 0.16) inset;
 	}
 	.say[data-host='both'] .pointer {
 		left: 50%;
-		border-top-color: color-mix(in srgb, var(--gold) 75%, var(--border));
-		border-left-color: color-mix(in srgb, var(--gold) 75%, var(--border));
+		border-top-color: color-mix(in srgb, var(--gold) 82%, #fff);
+		border-left-color: color-mix(in srgb, var(--gold) 82%, #fff);
 	}
 	.say:disabled {
 		cursor: default;
@@ -582,6 +792,8 @@
 	.say-head b {
 		font-family: var(--font-label);
 		font-size: 0.76rem;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
 		color: var(--magma-tint);
 	}
 	.say[data-host='reef'] .say-head b {
@@ -596,19 +808,30 @@
 	.say-head b.both-names .n-reef {
 		color: var(--aqua-tint);
 	}
+	.catch-badge {
+		padding: 1px 7px;
+		border-radius: 999px;
+		font-family: var(--font-label);
+		font-size: 0.64rem;
+		font-weight: 800;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: #211504;
+		background: linear-gradient(90deg, #f2b84b, #fff0b8);
+	}
 	.say-text {
-		color: var(--text-2);
+		color: var(--text);
 	}
 	.duet-signoff {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: center;
-		gap: 0.25rem 0.65rem;
+		gap: 0.3rem 0.7rem;
 		width: 100%;
-		padding: 6px 4px 2px;
+		padding: 8px 4px 4px;
 		font-family: var(--font-label);
-		font-size: clamp(1.18rem, 3vw, 1.48rem);
+		font-size: clamp(1.22rem, 3.2vw, 1.56rem);
 		font-weight: 900;
 		letter-spacing: 0.02em;
 		line-height: 1.3;
@@ -616,11 +839,11 @@
 	}
 	.duet-cinder {
 		color: var(--magma-tint);
-		text-shadow: 0 2px 14px rgb(255 90 54 / 0.45);
+		text-shadow: 0 2px 16px rgb(255 90 54 / 0.55);
 	}
 	.duet-reef {
 		color: var(--aqua-tint);
-		text-shadow: 0 2px 14px rgb(34 199 255 / 0.45);
+		text-shadow: 0 2px 16px rgb(34 199 255 / 0.55);
 	}
 	.say[data-host='both'] .say-head {
 		align-self: center;
@@ -671,24 +894,59 @@
 		color: var(--muted);
 	}
 	.nav-btn {
-		padding: 0 12px;
+		padding: 0 14px;
+		transition: background 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+	}
+	/* Player's side tints Next; the rival side tints Back (Aqua: Next blue / Back red; Magma: vice versa). */
+	.card[data-side='aqua'] .nav-next,
+	.card[data-side='magma'] .nav-back {
+		background: color-mix(in srgb, var(--aqua) 18%, var(--sunk));
+		border-color: color-mix(in srgb, var(--aqua) 58%, var(--border-strong));
+		color: var(--aqua-tint);
+	}
+	.card[data-side='aqua'] .nav-next:hover:not(:disabled),
+	.card[data-side='magma'] .nav-back:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--aqua) 28%, var(--sunk));
+		border-color: color-mix(in srgb, var(--aqua) 80%, #fff);
+		box-shadow: 0 0 14px -4px color-mix(in srgb, var(--aqua) 65%, transparent);
+	}
+	.card[data-side='magma'] .nav-next,
+	.card[data-side='aqua'] .nav-back {
+		background: color-mix(in srgb, var(--magma) 18%, var(--sunk));
+		border-color: color-mix(in srgb, var(--magma) 58%, var(--border-strong));
+		color: var(--magma-tint);
+	}
+	.card[data-side='magma'] .nav-next:hover:not(:disabled),
+	.card[data-side='aqua'] .nav-back:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--magma) 28%, var(--sunk));
+		border-color: color-mix(in srgb, var(--magma) 80%, #fff);
+		box-shadow: 0 0 14px -4px color-mix(in srgb, var(--magma) 65%, transparent);
 	}
 	@media (max-width: 767px) {
 		.card {
 			padding: 14px 14px max(14px, env(safe-area-inset-bottom));
-			border-radius: 16px;
-			gap: 12px;
+			border-radius: 18px;
+			gap: 11px;
+		}
+		.hosts {
+			padding: 8px 6px 6px;
 		}
 		.hosts.with-center {
 			grid-template-columns: 1fr 1fr;
 		}
 		.say {
-			min-height: 98px;
+			min-height: 102px;
 			font-size: 0.96rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
+		.report::backdrop,
 		.card,
+		.host[data-side='magma'],
+		.host[data-side='aqua'],
+		.say,
+		.air-dot,
+		.eq i,
 		.hint {
 			animation: none;
 		}

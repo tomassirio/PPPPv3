@@ -91,8 +91,34 @@
 	let scores = $state<brain.ScoreRow[]>([]);
 	let activity = $state<brain.Alert[]>([]);
 	let now = $state(Date.now());
-	let dockTab = $state<'scores' | 'activity' | 'chat'>('scores');
+	const DOCK_KEY = 'pppp:dockTab';
+	type DockTab = 'scores' | 'activity' | 'chat';
+	function loadDockTab(): DockTab {
+		const v = globalThis.localStorage?.getItem(DOCK_KEY);
+		return v === 'scores' || v === 'activity' || v === 'chat' ? v : 'chat';
+	}
+	let dockTab = $state<DockTab>(loadDockTab());
 	let chatUnread = $state(0);
+	function markActivityRead() {
+		if (live.unread > 0) {
+			live.unread = 0;
+			if (activity.length) {
+				brain.readAlerts(activity[0].id).catch(() => {});
+				activity = activity.map((a) => (a.read ? a : { ...a, read: true }));
+			} else {
+				brain.alerts().then((p) => {
+					activity = p.alerts.map((a) => ({ ...a, read: true }));
+					if (p.alerts.length) brain.readAlerts(p.alerts[0].id).catch(() => {});
+				}, () => {});
+			}
+		}
+	}
+	function setDockTab(next: DockTab) {
+		dockTab = next;
+		globalThis.localStorage?.setItem(DOCK_KEY, next);
+		if (next === 'chat') chatUnread = 0;
+		if (next === 'activity') markActivityRead();
+	}
 	// On a phone the cards leave /play and chat opens in a bottom sheet from the pad (UX pass chunk 2).
 	const phone = new MediaQuery(HANDHELD);
 	let chatSheet: HTMLDialogElement | undefined = $state();
@@ -802,7 +828,7 @@
 					disabled={inInvasionBattle}
 					aria-pressed={fast}
 					aria-label={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4×'}
-					title={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4× (Tab)'}
+					title={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4× (Space)'}
 					onclick={() => setFast(!fast)}
 				>{@render icon(icons.fast, 16)}</button>
 				<button type="button" class="m-btn ico" class:on={!prefs.muted} aria-pressed={!prefs.muted} aria-label="Sound" title={prefs.muted ? 'Sound off' : 'Sound on'} onclick={toggleMute}>
@@ -981,20 +1007,17 @@
 	<!-- Column 3: Tabbed Multiplayer Dock (Scoreboard | Activity | Chat) -->
 	<aside class="dock-col card" aria-label="Scoreboard, activity and chat">
 		<div class="dock-tabs" role="tablist">
-			<button type="button" role="tab" aria-selected={dockTab === 'scores'} onclick={() => (dockTab = 'scores')}>
+			<button type="button" role="tab" aria-selected={dockTab === 'scores'} onclick={() => setDockTab('scores')}>
 				Scoreboard
 			</button>
-			<button type="button" role="tab" aria-selected={dockTab === 'activity'} onclick={() => (dockTab = 'activity')}>
+			<button type="button" role="tab" aria-selected={dockTab === 'activity'} onclick={() => setDockTab('activity')}>
 				Activity{#if live.unread > 0}<span class="tab-badge">{live.unread > 99 ? '99+' : live.unread}</span>{/if}
 			</button>
 			<button
 				type="button"
 				role="tab"
 				aria-selected={dockTab === 'chat'}
-				onclick={() => {
-					dockTab = 'chat';
-					chatUnread = 0;
-				}}
+				onclick={() => setDockTab('chat')}
 			>
 				Chat{#if chatUnread > 0}<span class="tab-badge">{chatUnread > 99 ? '99+' : chatUnread}</span>{/if}
 			</button>
@@ -1098,6 +1121,13 @@
 		align-items: center;
 		justify-content: flex-start;
 		gap: 10px;
+		overflow-y: auto;
+	}
+	.loc-bar,
+	.monitor-card,
+	.keybar,
+	.party-card {
+		flex-shrink: 0;
 	}
 	.loc-bar {
 		width: 100%;
@@ -1869,7 +1899,7 @@
 		align-items: flex-end;
 		gap: 2px;
 		flex-shrink: 0;
-		min-width: 6.5rem; /* fixed so every row's tier gem lines up */
+		min-width: 4.75rem; /* fixed so every row's tier gem lines up */
 	}
 	.s-pts {
 		font-size: 0.86rem;
@@ -2097,19 +2127,6 @@
 			--h: 11rem;
 		}
 	}
-	/* Touch: the pad under the screen, which leaves it less height. */
-	@media (pointer: coarse) {
-		.keybar {
-			display: none;
-		}
-		.pad {
-			display: grid;
-		}
-		.stage-col {
-			--h: 26rem;
-		}
-	}
-
 	/* The phone handheld (UX pass chunk 2; HANDHELD in handheld.svelte.ts; canvas SlatePlayPhone): one
 	   screen, the layout gives /play the rest of 100dvh under its slim top bar. The monitor card is a
 	   size container: the game takes what the info row and the pad leave, nothing measured in JS. */
@@ -2120,6 +2137,12 @@
 		display: none;
 	}
 	@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+		.keybar {
+			display: none;
+		}
+		.pad {
+			display: grid;
+		}
 		.play {
 			--info: 40px;
 			flex: 1;

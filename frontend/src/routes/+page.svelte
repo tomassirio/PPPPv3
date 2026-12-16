@@ -15,7 +15,9 @@
 	});
 </script>
 
-{#await signedOut then out}
+{#await signedOut}
+	<Splash><p class="muted loading" role="status">Loading…</p></Splash>
+{:then out}
 	{#if out}
 		<Splash>
 			<p class="lead">Your own Game Boy Advance: Ruby, Sapphire or Emerald, for Team Magma or Team Aqua.</p>
@@ -35,7 +37,10 @@
 		max-width: 32rem;
 		font-size: 1.35rem;
 		line-height: 1.45;
-		color: #e3e1ee;
+		color: var(--text-2);
+	}
+	.loading {
+		font-size: 0.9rem;
 	}
 	.small {
 		font-size: 0.85rem;

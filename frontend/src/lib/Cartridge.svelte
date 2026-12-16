@@ -1,116 +1,219 @@
-<script lang="ts" module>
-	const outline =
-		'M4 25 Q4 15 14 15 H35 L43.5 6 Q45.5 4 48.5 4 H151.5 Q154.5 4 156.5 6 L165 15 H186 Q196 15 196 25 V36 ' +
-		'A5 5 0 0 0 196 46 V128 Q196 134 190 134 H10 Q4 134 4 128 V46 A5 5 0 0 0 4 36 Z';
-</script>
-
 <script lang="ts">
 	import type { Game } from './api.ts';
 	import { gameName } from './names.ts';
 
-	// A handheld cartridge drawn by us: translucent gem shell, our own pixel gem on the label.
-	// No logos, box art or game graphics. The picker styles it from outside (lift, glow via --glow).
-	let { game }: { game: Game } = $props();
-	// The gem, 7×6 pixels: h shine, l light, c gem colour, d deep.
-	const gem = ['.lllll.', 'lhlcccd', 'lccccdd', '.cccdd.', '..cdd..', '...d...'];
-	const px = gem.flatMap((row, y) => [...row].flatMap((k, x) => (k === '.' ? [] : [{ k, x, y }])));
-	const id = $props.id();
+	// Interactive 3D GBA cartridge: real translucent cartridge art with layered 3D plastic thickness,
+	// cursor-tracked perspective tilt, holographic foil glare, and floating animation on hover/pick.
+	let {
+		game,
+		picked = false,
+		disabled = false
+	}: {
+		game: Game;
+		picked?: boolean;
+		disabled?: boolean;
+	} = $props();
+
+	let hovering = $state(false);
+	let rx = $state(0);
+	let ry = $state(0);
+	let gx = $state(50);
+	let gy = $state(35);
+
+	function onMove(e: PointerEvent) {
+		if (disabled) return;
+		const el = e.currentTarget as HTMLElement;
+		const rect = el.getBoundingClientRect();
+		const px = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+		const py = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+		hovering = true;
+		ry = (px - 0.5) * 32; // -16deg .. +16deg
+		rx = (0.5 - py) * 24; // -12deg .. +12deg
+		gx = Math.round(px * 100);
+		gy = Math.round(py * 100);
+	}
+
+	function onLeave() {
+		hovering = false;
+		rx = 0;
+		ry = 0;
+		gx = 50;
+		gy = 35;
+	}
+
+	const src = $derived(`/cartridges/${game}.png`);
 </script>
 
-<svg class="gba {game}" viewBox="0 0 200 136" aria-hidden="true">
-	<defs>
-		<linearGradient id="{id}-shell" x1="0" y1="0" x2="0.35" y2="1">
-			<stop offset="0" style="stop-color: var(--hi)" />
-			<stop offset="0.35" style="stop-color: var(--c)" />
-			<stop offset="1" style="stop-color: var(--d)" />
-		</linearGradient>
-		<linearGradient id="{id}-label" x1="0" y1="0" x2="0" y2="1">
-			<stop offset="0" style="stop-color: var(--d)" />
-			<stop offset="1" stop-color="#0b0e12" />
-		</linearGradient>
-		<radialGradient id="{id}-halo" cx="0.5" cy="0.4" r="0.5">
-			<stop offset="0" style="stop-color: var(--c)" stop-opacity="0.75" />
-			<stop offset="1" style="stop-color: var(--c)" stop-opacity="0" />
-		</radialGradient>
-		<linearGradient id="{id}-shine" x1="0" y1="0" x2="1" y2="0">
-			<stop offset="0" stop-color="#fff" stop-opacity="0.38" />
-			<stop offset="1" stop-color="#fff" stop-opacity="0" />
-		</linearGradient>
-		<clipPath id="{id}-clip"><path d={outline} /></clipPath>
-	</defs>
-	<!-- shell: top ridge, grip notches on both sides -->
-	<path d={outline} fill="url(#{id}-shell)" fill-opacity="0.9" />
-	<g clip-path="url(#{id}-clip)">
-		<!-- the board and its contacts, seen through the shell -->
-		<rect x="16" y="104" width="168" height="40" rx="3" fill="#06241a" opacity="0.45" />
-		{#each { length: 20 } as _, i}
-			<rect x={27 + i * 7.5} y="121" width="4" height="12" rx="1" fill="#f2c14e" opacity="0.55" />
-		{/each}
-		<!-- grip ridges on the top -->
-		{#each [7, 10] as y}
-			<rect x="62" {y} width="76" height="1.2" rx="0.6" fill="#000" opacity="0.25" />
-		{/each}
-		<polygon points="-10,0 78,0 22,136 -10,136" fill="url(#{id}-shine)" opacity="0.55" />
-	</g>
-	<path d={outline} fill="none" style="stroke: var(--d)" stroke-width="2" />
-	<path d="M14 15 H35 L43.5 6 Q45.5 4 48.5 4 H151.5 Q154.5 4 156.5 6 L165 15 H186" fill="none" stroke="#fff" stroke-opacity="0.45" stroke-width="1.2" />
-	<!-- label, in its recess -->
-	<rect x="19" y="21" width="162" height="88" rx="5" style="fill: var(--d)" opacity="0.8" />
-	<rect x="22" y="24" width="156" height="82" rx="3" fill="url(#{id}-label)" />
-	<rect x="22" y="24" width="156" height="7" style="fill: var(--c)" opacity="0.9" />
-	{#each { length: 12 } as _, i}
-		<rect x={26 + i * 13} y="26.5" width="6" height="2" fill="#fff" opacity="0.35" />
-	{/each}
-	<ellipse cx="100" cy="56" rx="50" ry="28" fill="url(#{id}-halo)" />
-	<g transform="translate(75.5 35)">
-		{#each px as p (`${p.x},${p.y}`)}
-			<rect class={p.k} x={p.x * 7} y={p.y * 7} width="7.2" height="7.2" />
-		{/each}
-	</g>
-	<text x="100" y="98" text-anchor="middle">{gameName[game].toUpperCase()}</text>
-</svg>
+<span
+	class="cart3d {game}"
+	role="presentation"
+	class:hovering
+	class:picked
+	class:disabled
+	style:--rx="{rx}deg"
+	style:--ry="{ry}deg"
+	style:--gx="{gx}%"
+	style:--gy="{gy}%"
+	onpointermove={onMove}
+	onpointerleave={onLeave}
+>
+	<span class="body">
+		<!-- Extruded 3D translucent plastic thickness layers -->
+		<img class="layer back-3" {src} alt="" width="640" height="384" aria-hidden="true" draggable="false" />
+		<img class="layer back-2" {src} alt="" width="640" height="384" aria-hidden="true" draggable="false" />
+		<img class="layer back-1" {src} alt="" width="640" height="384" aria-hidden="true" draggable="false" />
+		<!-- Main front cartridge face -->
+		<img class="front" {src} alt="{gameName[game]} cartridge" width="640" height="384" draggable="false" />
+		<!-- Dynamic holographic foil glare clipped to the cartridge silhouette -->
+		<span class="glare" style:--mask="url({src})" aria-hidden="true"></span>
+	</span>
+</span>
 
 <style>
-	.gba {
+	.cart3d {
+		display: block;
+		width: 100%;
+		perspective: 920px;
+		transform-style: preserve-3d;
+	}
+	.ruby {
+		--glow: #ff3b52;
+		--edge: #700c1a;
+		--foil: #ff9aa6;
+	}
+	.sapphire {
+		--glow: #3b82f6;
+		--edge: #0c2666;
+		--foil: #93c5fd;
+	}
+	.emerald {
+		--glow: #22c55e;
+		--edge: #064d21;
+		--foil: #86efac;
+	}
+
+	.body {
+		position: relative;
+		display: block;
+		width: 100%;
+		transform-style: preserve-3d;
+		will-change: transform;
+		transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+		transition:
+			transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+			filter 240ms ease;
+	}
+	.cart3d.hovering:not(.disabled) .body {
+		transform: rotateX(var(--rx)) rotateY(var(--ry)) translateY(-10px) scale(1.06) translateZ(18px);
+		transition:
+			transform 75ms linear,
+			filter 200ms ease;
+	}
+	.cart3d.picked:not(.hovering):not(.disabled) .body {
+		animation: cart-float 3.4s ease-in-out infinite;
+	}
+	@keyframes cart-float {
+		0%,
+		100% {
+			transform: translateY(-12px) rotateX(6deg) rotateY(-8deg) scale(1.07);
+		}
+		50% {
+			transform: translateY(-20px) rotateX(-4deg) rotateY(8deg) scale(1.08);
+		}
+	}
+
+	.front,
+	.layer {
 		display: block;
 		width: 100%;
 		height: auto;
-		overflow: visible;
+		user-select: none;
+		pointer-events: none;
 	}
-	.ruby {
-		--c: #d92a3f;
-		--hi: #ff8f8f;
-		--d: #5e0b16;
-		--glow: #ff4a5e;
+	.layer {
+		position: absolute;
+		inset: 0;
+		filter: brightness(0.42) saturate(1.35);
 	}
-	.sapphire {
-		--c: #2b63e6;
-		--hi: #9cc4ff;
-		--d: #0c2462;
-		--glow: #4d8dff;
+	.back-1 {
+		transform: translateZ(-3px);
+		opacity: 0.92;
 	}
-	.emerald {
-		--c: #1ba34f;
-		--hi: #8ff0ae;
-		--d: #06491f;
-		--glow: #34d672;
+	.back-2 {
+		transform: translateZ(-6px);
+		opacity: 0.85;
 	}
-	.h {
-		fill: #fff;
+	.back-3 {
+		transform: translateZ(-10px);
+		opacity: 0.78;
+		filter: brightness(0.25) saturate(1.5) drop-shadow(0 16px 24px rgb(0 0 0 / 0.65));
 	}
-	.l {
-		fill: var(--hi);
+	.front {
+		position: relative;
+		transform: translateZ(1px);
+		filter: drop-shadow(0 8px 16px rgb(0 0 0 / 0.55));
+		transition: filter 220ms ease;
 	}
-	.c {
-		fill: var(--c);
+	.cart3d.hovering:not(.disabled) .front {
+		filter:
+			drop-shadow(0 0 18px color-mix(in srgb, var(--glow) 60%, transparent))
+			drop-shadow(0 16px 26px rgb(0 0 0 / 0.65));
 	}
-	.d {
-		fill: var(--d);
+	.cart3d.picked:not(.disabled) .front {
+		filter:
+			drop-shadow(0 0 26px color-mix(in srgb, var(--glow) 80%, transparent))
+			drop-shadow(0 18px 28px rgb(0 0 0 / 0.65));
 	}
-	text {
-		font-family: var(--font-pixel);
-		font-size: 16px;
-		letter-spacing: 1px;
-		fill: #fff;
+
+	/* Holographic foil sheen clipped precisely to the cartridge silhouette */
+	.glare {
+		position: absolute;
+		inset: 0;
+		transform: translateZ(2px);
+		pointer-events: none;
+		opacity: 0;
+		-webkit-mask-image: var(--mask);
+		-webkit-mask-size: 100% 100%;
+		-webkit-mask-repeat: no-repeat;
+		mask-image: var(--mask);
+		mask-size: 100% 100%;
+		mask-repeat: no-repeat;
+		background:
+			radial-gradient(circle 120px at var(--gx) var(--gy), rgb(255 255 255 / 0.52), transparent 65%),
+			linear-gradient(
+				120deg,
+				transparent 20%,
+				color-mix(in srgb, var(--foil) 35%, transparent) 42%,
+				rgb(255 255 255 / 0.45) 50%,
+				color-mix(in srgb, var(--foil) 30%, transparent) 58%,
+				transparent 80%
+			);
+		background-size: 100% 100%, 240% 240%;
+		background-position: center, var(--gx) var(--gy);
+		mix-blend-mode: screen;
+		transition: opacity 220ms ease;
+	}
+	.cart3d.hovering:not(.disabled) .glare {
+		opacity: 0.9;
+	}
+	.cart3d.picked:not(.hovering):not(.disabled) .glare {
+		opacity: 0.45;
+		animation: foil-sweep 4.2s ease-in-out infinite;
+	}
+	@keyframes foil-sweep {
+		0%,
+		100% {
+			background-position: center, 0% 0%;
+		}
+		50% {
+			background-position: center, 100% 100%;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.cart3d.picked:not(.hovering):not(.disabled) .body,
+		.cart3d.picked:not(.hovering):not(.disabled) .glare {
+			animation: none;
+		}
 	}
 </style>

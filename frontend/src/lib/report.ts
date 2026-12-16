@@ -27,7 +27,9 @@ export type Said = {
 export const SIGNOFFS: [string, string][] = [
 	["Don't get burned,", "don't get washed!"],
 	['Stay scorching,', 'stay surging!'],
-	["Don't get toasted,", "don't get soaked!"]
+	["Don't get toasted,", "don't get soaked!"],
+	['Keep the heat up,', 'ride the tide out!'],
+	['Spark it up,', 'make a splash!']
 ];
 
 export const hostOf: Record<Side, Host> = { magma: 'cinder', aqua: 'reef' };
@@ -203,9 +205,9 @@ export function lines(r: Report): Said[] {
 	// 1. The war: the leader's host reads the count, the other answers with the flips.
 	const week = r.war.weekLeader ? ` ${sideWord[r.war.weekLeader]} leads the week.` : '';
 	say(lead, 'war', pick([
-		`Last night's count: Magma ${magma}, Aqua ${aqua}.${week}`,
-		`The tick is in! Magma holds ${magma} zones, Aqua ${aqua}.${week}`,
-		`Hoenn tonight: ${magma} zones Magma, ${aqua} Aqua.${week}`
+		`Last night's count is in: Magma ${magma}, Aqua ${aqua}!${week}`,
+		`The tick just dropped! Magma holds ${magma} zones, Aqua ${aqua}!${week}`,
+		`Hoenn scoreboard tonight: ${magma} zones Magma, ${aqua} Aqua!${week}`
 	], 1));
 	const theirs = other(lead);
 	const lostZones = r.war.flips.filter((f) => f.from === theirs).map((f) => f.name);
@@ -213,8 +215,8 @@ export function lines(r: Report): Said[] {
 	const c = r.war.closest;
 	const closest = c ? ` Closest call: ${c.name}, ${pct(c.share, 'magma')}–${pct(c.share, 'aqua')}.` : '';
 	if (lost === theirs && lostZones.length)
-		say(theirs, 'war', pick([`Hmph. We lost ${list(lostZones)}. Enjoy it while it lasts.`, `${list(lostZones)}… gone. Don't get used to it.`], 2) + closest);
-	else if (gained.length) say(theirs, 'war', pick([`And we took ${list(gained)}!`, `${list(gained)} flies our colours now.`], 2) + closest);
+		say(theirs, 'war', pick([`Hmph! We lost ${list(lostZones)}. Enjoy it while it lasts!`, `${list(lostZones)}… gone?! Don't get comfortable over there.`], 2) + closest);
+	else if (gained.length) say(theirs, 'war', pick([`Boom — we snagged ${list(gained)}!`, `${list(gained)} flies our colours now!`], 2) + closest);
 	else if (r.war.flips.length) say(theirs, 'war', `${list(r.war.flips.map((f) => f.name))} changed hands.${closest}`);
 	else if (c) say(theirs, 'war', `No zone changed hands.${closest}`);
 

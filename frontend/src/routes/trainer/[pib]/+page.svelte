@@ -1,7 +1,7 @@
 <script lang="ts">
-	// A trainer card (canvas SlateTrainerDesk, SlateTrainerPhone): the Score big with this week's
-	// points beside it, four tiles, the parts with the next title and what to win next, then Party,
-	// Badges (tabs on phones) and Recent points by day with Load older.
+	// Trainer ID card: collectible faction-tinted hero card (with sprite, rank, badges & key stats),
+	// 2-column lower deck (2x3 party + score breakdown on the left, recent points timeline on the right),
+	// plus records & achievements below.
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
@@ -15,7 +15,22 @@
 	import YourTiers from '#lib/YourTiers.svelte';
 	import { ladder, rankOf } from '#lib/tiers.ts';
 	import { icons } from '#lib/icons.ts';
-	import { achievementColour, achievementGroups, advice, badgeList, badgeNames, bars, byDay, nextTitle, progressOf, rarest, recordValue, sourceLabel, tierName, whereLine } from '#lib/score.ts';
+	import {
+		achievementColour,
+		achievementGroups,
+		advice,
+		badgeList,
+		badgeNames,
+		bars,
+		byDay,
+		nextTitle,
+		progressOf,
+		rarest,
+		recordValue,
+		sourceLabel,
+		tierName,
+		whereLine
+	} from '#lib/score.ts';
 
 	let card = $state<brain.TrainerCard | null>(null);
 	let me = $state<brain.Pib | null>(null);
@@ -23,11 +38,12 @@
 	let recent = $state<brain.Award[]>([]);
 	let more = $state(false);
 	let loading = $state(false);
-	let tab = $state<'party' | 'badges' | 'graves'>('party');
-	let graves = $state<brain.Grave[]>([]); // a USOABDNTT run's fainted Pokémon
+	let graves = $state<brain.Grave[]>([]);
 	let achs = $state<brain.Achievement[]>([]);
-	let tiersOpen = $state(false); // your own card: the Your tiers dialog
-	let names = $state<string[]>([]); // species names, National order: the Pokédex's
+	let tab = $state<'overview' | 'records' | 'achievements' | 'graveyard'>('overview');
+	let tiersOpen = $state(false);
+	let spriteDialog = $state<HTMLDialogElement>();
+	let names = $state<string[]>([]);
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 	brain.me().then((p) => (me = p), () => {});
 	const now = Date.now();
@@ -36,10 +52,11 @@
 		const pib = Number(page.params.pib);
 		card = null;
 		error = null;
+		tab = 'overview';
 		achs = [];
 		graves = [];
 		brain.graveyard(pib).then((g) => (graves = g), () => {});
-		brain.achievements(pib).then((a) => (achs = a), () => {}); // the card stands without them
+		brain.achievements(pib).then((a) => (achs = a), () => {});
 		brain.trainer(pib).then(
 			(c) => {
 				card = c;
@@ -63,8 +80,10 @@
 			loading = false;
 		}
 	}
+
 	const day = (at: string) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' });
 	const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	const isMine = $derived(!!(me && card && me.id === card.pib));
 </script>
 
 <svelte:head><title>{card ? `${card.name} · ` : ''}Trainer card · PPPPv3</title></svelte:head>
@@ -79,136 +98,216 @@
 	{:else if card}
 		{@const c = card}
 		{@const next = nextTitle(c.score, c.title, c.hallOfFame)}
+		{@const tips = advice(c.parts, c.badges, c.hallOfFame)}
+		{@const activeSprite = c.sprite || (isMine ? me?.sprite : '') || 'brendan'}
+		{@const got = achs.filter((a) => a.at).length}
 		<div class="card" data-side={c.side}>
-			<header class="win">
-				<span class="avatar"><Avatar name={c.name} picture={c.picture} /></span>
-				<div class="name">
-					<h1>{c.name}<VetTag tag={c.veteran} /></h1>
-					<p>{sideName[c.side]} · {gameName[c.game]} · #{c.rank}</p>
-					<p>{#if c.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{c.title}</p>
-					<small class="muted">{whereLine(c.where, now)}</small>
-					{#if rarest(achs).length}
-						<ul class="pills" aria-label="Rarest achievements">
-							{#each rarest(achs) as a (a.id)}<li style:--tier={achievementColour[a.tier]} title={a.hint}>{a.name}</li>{/each}
-						</ul>
-					{/if}
+			<!-- Hero Collectible Trainer ID Card -->
+			<section class="win id-card" aria-label="Trainer ID Card">
+				<div class="id-ribbon">
+					<span class="label">HOENN TRAINER CARD</span>
+					<span class="ribbon-meta">
+						<b class="ink" data-side={c.side}>{sideName[c.side]}</b>
+						<span>· {gameName[c.game]}</span>
+						<span class="rank-pill num">#{c.rank}</span>
+					</span>
 				</div>
-				<div class="total">
-					<span class="tier"
-						><TierGem grade={c.grade} size={72} /><span class="score-col"
-							><span><b class="num">{c.score}</b><small class="muted"> / 1000</small></span><small class="num week">+{c.week} this week</small></span
-						></span
-					>
-					{#snippet steps()}
-						<ol class="ladder" aria-label="Grades: {c.grade} of {ladder.length}">
-							{#each ladder as t, i (t.grade)}<li class:off={i > rankOf(c.grade)} title="{t.name} · {t.grade}"><TierGem grade={t.grade} size={22} still /></li>{/each}
-						</ol>
-					{/snippet}
-					{#if me?.id === c.pib}
-						<button type="button" class="ladder-btn" aria-label="Your tiers: grade {c.grade}, dates and replays" onclick={() => (tiersOpen = true)}>{@render steps()}</button>
-						<YourTiers bind:open={tiersOpen} grade={c.grade} score={c.score} side={c.side} dates={c.tiers} />
-					{:else}
-						{@render steps()}
-					{/if}
-				</div>
-			</header>
 
-			<div class="tiles">
-				{#each [[`${c.badges}`, 'BADGES'], [`${c.dex}`, 'DEX'], [c.turf.toFixed(0), 'TURF'], [`+${c.week}`, 'WEEK']] as [v, label] (label)}
-					<div><b class="num" style:--n={v.length}>{v}</b><small class="label">{label}</small></div>
-				{/each}
-			</div>
-
-			{#if me && me.id === c.pib}
-				<TrainerPicker
-					game={c.game}
-					current={c.sprite ?? me.sprite ?? ''}
-					onchange={(sprite) => {
-						if (card) card = { ...card, sprite };
-						if (me) me = { ...me, sprite };
-					}}
-				/>
-			{/if}
-
-			<section class="win parts-card">
-				<div class="parts" role="img" aria-label="Score parts">
-					{#each bars(c.parts) as b (b.key)}<span class={b.key} style:width="{b.width}%" title="{b.label} {b.value} of {b.max}"></span>{/each}
-				</div>
-				<ul class="legend">
-					{#each bars(c.parts) as b (b.key)}<li><i class={b.key}></i>{b.label} <b class="num">{b.value}</b>/{b.max}</li>{/each}
-				</ul>
-				{#if next}<p class="next">Next: {next.line}</p>{/if}
-				<div class="advice">
-					{#each advice(c.parts, c.badges, c.hallOfFame) as a (a.key)}
-						<div>
-							<p><b>{a.label} {a.value}/{a.max}</b> <span class="muted">{a.left} left to win</span></p>
-							<p class="muted">{a.hint}</p>
+				<div class="id-main">
+					<div class="identity">
+						<div class="portrait-wrap">
+							<span class="avatar"><Avatar name={c.name} picture={c.picture} /></span>
+							<span
+								class="sprite-figure"
+								style:background-image="url({brain.spriteSheet(c.game, activeSprite)})"
+								title="In-game sprite"
+								aria-hidden="true"
+							></span>
 						</div>
-					{/each}
+
+						<div class="name">
+							<div class="name-row">
+								<h1>{c.name}<VetTag tag={c.veteran} /></h1>
+								{#if isMine}
+									<button type="button" class="edit-sprite" onclick={() => spriteDialog?.showModal()}>
+										Edit sprite
+									</button>
+								{/if}
+							</div>
+							<p class="title-line">
+								{#if c.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{c.title}
+							</p>
+							<small class="muted where">{whereLine(c.where, now)}</small>
+							{#if rarest(achs).length}
+								<ul class="pills" aria-label="Rarest achievements">
+									{#each rarest(achs) as a (a.id)}<li style:--tier={achievementColour[a.tier]} title={a.hint}>{a.name}</li>{/each}
+								</ul>
+							{/if}
+						</div>
+					</div>
+
+					<div class="total">
+						<div class="tier">
+							<TierGem grade={c.grade} size={74} />
+							<div class="score-col">
+								<span class="label score-lbl">SCORE</span>
+								<span class="score-val"><b class="num">{c.score}</b><small class="muted"> / 1000</small></span>
+								{#if next}<small class="next-mini muted">{next.line}</small>{/if}
+							</div>
+						</div>
+						{#snippet steps()}
+							<ol class="ladder" aria-label="Grades: {c.grade} of {ladder.length}">
+								{#each ladder as t, i (t.grade)}<li class:off={i > rankOf(c.grade)} title="{t.name} · {t.grade}"><TierGem grade={t.grade} size={22} still /></li>{/each}
+							</ol>
+						{/snippet}
+						{#if isMine}
+							<button type="button" class="ladder-btn" aria-label="Your tiers: grade {c.grade}, dates and replays" onclick={() => (tiersOpen = true)}>
+								{@render steps()}
+							</button>
+							<YourTiers bind:open={tiersOpen} grade={c.grade} score={c.score} side={c.side} dates={c.tiers} />
+						{:else}
+							{@render steps()}
+						{/if}
+					</div>
+				</div>
+
+				<!-- Integrated Badge Case + Compact Stat Strip -->
+				<div class="id-foot">
+					<div class="badge-case" aria-label="Badges: {c.badges} of 8 won">
+						<span class="label case-lbl">
+							BADGES <b class="num">{c.badges}/8</b>
+							{#if c.hallOfFame}<span class="hof-chip">★ HALL OF FAME</span>{/if}
+						</span>
+						<ul class="badge-tray">
+							{#each badgeList(c.badgeFlags) as got, i (i)}
+								<li class:got title="{badgeNames[i]} Badge{got ? ' (won)' : ' (not yet)'}">
+									<Badge n={i + 1} earned={got} size={28} />
+									<span class="sr">{badgeNames[i]}{got ? ', won' : ', not yet'}</span>
+								</li>
+							{/each}
+						</ul>
+					</div>
+
+					<dl class="id-stats">
+						<div><dt>DEX</dt><dd class="num">{c.dex}</dd></div>
+						<div><dt>TURF</dt><dd class="num">{c.turf.toFixed(0)}</dd></div>
+						<div><dt>THIS WEEK</dt><dd class="num week-val">+{c.week}</dd></div>
+					</dl>
 				</div>
 			</section>
 
-			<div class="seg tabs" role="tablist" aria-label="Party, badges{graves.length ? ' or graveyard' : ' or'}">
-				<button role="tab" aria-selected={tab === 'party'} onclick={() => (tab = 'party')}>Party</button>
-				<button role="tab" aria-selected={tab === 'badges'} onclick={() => (tab = 'badges')}>Badges</button>
-				{#if graves.length}<button role="tab" aria-selected={tab === 'graves'} onclick={() => (tab = 'graves')}>Graveyard</button>{/if}
-			</div>
-
-			<div class="cols" data-tab={tab}>
-				<section class="win party-col">
-					<h2>Party</h2>
-					<ul class="party">
-						{#each c.party as m, i (i)}
-							<li>
-								<a class="tier-card tier-{m.tier}" href="/dex?n={m.dex}">
-									{#if m.tier === 'S+' || m.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
-									<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="40" height="40" loading="lazy" />
-									<span><b>{names[m.dex - 1] || `No. ${m.dex}`}</b><small class="muted">Lv {m.level}</small></span>
-									<span class="tier-tag tier-{m.tier}" title="{m.tier} tier · {tierName[m.tier]}">{m.tier}</span>
-								</a>
-							</li>
-						{:else}
-							<li class="muted">No Pokémon yet.</li>
-						{/each}
-					</ul>
-				</section>
-
-				<section class="win badges-col">
-					<h2>Badges <small class="label">{c.badges} OF 8</small></h2>
-					<ul class="badges">
-						{#each badgeList(c.badgeFlags) as got, i (i)}
-							<li class:got><Badge n={i + 1} earned={got} size={32} />{badgeNames[i]}<span class="sr">{got ? ', won' : ', not yet'}</span></li>
-						{/each}
-					</ul>
-					{#if c.hallOfFame}<p>In the Hall of Fame.</p>{/if}
-				</section>
-
-				<section class="win recent-col">
-					<h2>Recent points</h2>
-					{#each byDay(recent, now) as d (d.label)}
-						<h3 class="label">{d.label.toUpperCase()} +{d.total}</h3>
-						<ul class="recent">
-							{#each d.items as p (p.id)}
-								<li><b class="num">+{p.points}</b><span>{#if (p.source === 'badge' || p.source === 'first_badge') && p.ref >= 1 && p.ref <= 8}<Badge n={p.ref} size={16} /> {/if}{p.name ? `${sourceLabel(p.source)}${p.source === 'mentor' ? ' · ' : ': '}${p.name}` : sourceLabel(p.source)}</span><small class="muted num">{time(p.at)}</small></li>
-							{/each}
-						</ul>
-					{:else}
-						<p class="muted">None yet.</p>
-					{/each}
-					{#if more}<button class="older" onclick={older} disabled={loading}>{loading ? 'Loading…' : 'Load older'}</button>{/if}
-					{#if error}<p class="down" role="alert">{error.message}</p>{/if}
-				</section>
-
+			<!-- Tab Bar -->
+			<div class="seg tab-bar" role="tablist" aria-label="Trainer sections">
+				<button type="button" role="tab" aria-selected={tab === 'overview'} onclick={() => (tab = 'overview')}>
+					Overview
+				</button>
+				{#if c.records?.length}
+					<button type="button" role="tab" aria-selected={tab === 'records'} onclick={() => (tab = 'records')}>
+						Records
+					</button>
+				{/if}
+				{#if achs.length}
+					<button type="button" role="tab" aria-selected={tab === 'achievements'} onclick={() => (tab = 'achievements')}>
+						Achievements <span class="tab-pill num">{got}/{achs.length}</span>
+					</button>
+				{/if}
 				{#if graves.length}
-					<section class="win graves-col" id="graveyard">
-						<h2>Graveyard <small class="label">{graves.length} FAINTED</small></h2>
-						<Graveyard {graves} />
-					</section>
+					<button type="button" role="tab" aria-selected={tab === 'graveyard'} onclick={() => (tab = 'graveyard')}>
+						Graveyard <span class="tab-pill num">{graves.length}</span>
+					</button>
 				{/if}
 			</div>
 
-			{#if c.records?.length}
-				<section class="win recs" id="records">
+			{#if tab === 'overview'}
+				<!-- Lower 2-Column Body -->
+				<div class="body">
+					<div class="left">
+						<section class="win party-section">
+							<div class="sec-head">
+								<h2>Active party</h2>
+								<span class="label muted">{c.party.length} / 6</span>
+							</div>
+							{#if c.party.length}
+								<ul class="party-grid">
+									{#each c.party as m, i (i)}
+										<li>
+											<a class="tier-card tier-{m.tier}" href="/dex?n={m.dex}">
+												{#if m.tier === 'S+' || m.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
+												<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="48" height="48" loading="lazy" />
+												<span class="mon-info">
+													<b>{names[m.dex - 1] || `No. ${m.dex}`}</b>
+													<small class="muted">Lv {m.level}</small>
+												</span>
+												<span class="tier-tag tier-{m.tier}" title="{m.tier} tier · {tierName[m.tier]}">{m.tier}</span>
+											</a>
+										</li>
+									{/each}
+								</ul>
+							{:else}
+								<p class="muted">No Pokémon yet.</p>
+							{/if}
+						</section>
+
+						<section class="win parts-card">
+							<div class="sec-head">
+								<h2>Score breakdown</h2>
+								<span class="num muted">{c.score} / 1000 pts</span>
+							</div>
+							<ul class="cat-grid">
+								{#each bars(c.parts) as b (b.key)}
+									{@const pct = b.max ? Math.min(100, (b.value / b.max) * 100) : 0}
+									<li>
+										<div class="cat-top">
+											<span class="cat-name"><i class={b.key}></i>{b.label}</span>
+											<span class="num cat-num"><b>{b.value}</b><span class="muted">/{b.max}</span></span>
+										</div>
+										<div class="cat-track" aria-hidden="true">
+											<span class={b.key} style:width="{pct}%"></span>
+										</div>
+									</li>
+								{/each}
+							</ul>
+							{#if tips.length}
+								<div class="advice">
+									{#each tips as a (a.key)}
+										<div>
+											<p><b>{a.label}</b> <span class="muted">· {a.left} pts left</span></p>
+											<p class="muted">{a.hint}</p>
+										</div>
+									{/each}
+								</div>
+							{/if}
+						</section>
+					</div>
+
+					<aside class="right">
+						<section class="win recent-col">
+							<h2>Recent points</h2>
+							<div class="recent-scroll">
+								{#each byDay(recent, now) as d (d.label)}
+									<h3 class="label">{d.label.toUpperCase()} <span class="day-tot">+{d.total}</span></h3>
+									<ul class="recent">
+										{#each d.items as p (p.id)}
+											<li>
+												<b class="num">+{p.points}</b>
+												<span>
+													{#if (p.source === 'badge' || p.source === 'first_badge') && p.ref >= 1 && p.ref <= 8}<Badge n={p.ref} size={16} /> {/if}{p.name ? `${sourceLabel(p.source)}${p.source === 'mentor' ? ' · ' : ': '}${p.name}` : sourceLabel(p.source)}
+												</span>
+												<small class="muted num">{time(p.at)}</small>
+											</li>
+										{/each}
+									</ul>
+								{:else}
+									<p class="muted">None yet.</p>
+								{/each}
+								{#if more}<button class="older" onclick={older} disabled={loading}>{loading ? 'Loading…' : 'Load older'}</button>{/if}
+								{#if error}<p class="down" role="alert">{error.message}</p>{/if}
+							</div>
+						</section>
+					</aside>
+				</div>
+			{:else if tab === 'records' && c.records?.length}
+				<section class="win recs tab-panel" id="records">
 					<h2>Records <a class="label" href="/scoreboard?view=records">BOARDS</a></h2>
 					<ul class="rec-grid">
 						{#each c.records as r (r.id)}
@@ -220,11 +319,8 @@
 						{/each}
 					</ul>
 				</section>
-			{/if}
-
-			{#if achs.length}
-				{@const got = achs.filter((a) => a.at).length}
-				<section class="win achs" id="achievements">
+			{:else if tab === 'achievements' && achs.length}
+				<section class="win achs tab-panel" id="achievements">
 					<h2>Achievements <small class="label">{got} OF {achs.length}</small></h2>
 					{#each achievementGroups(achs) as g (g.group)}
 						<h3 class="label">{g.group.toUpperCase()} <span class="muted">{g.got}/{g.items.length}</span></h3>
@@ -245,16 +341,50 @@
 						</ul>
 					{/each}
 				</section>
+			{:else if tab === 'graveyard' && graves.length}
+				<section class="win graves-col tab-panel" id="graveyard">
+					<h2>Graveyard <small class="label">{graves.length} FAINTED</small></h2>
+					<Graveyard {graves} />
+				</section>
+			{/if}
+
+			{#if isMine}
+				<dialog class="sprite-dialog" bind:this={spriteDialog} onclick={(e) => e.target === spriteDialog && spriteDialog.close()}>
+					<div class="dialog-inner">
+						<div class="dialog-bar">
+							<span class="label">CUSTOMIZE CHARACTER</span>
+							<button type="button" class="close-btn" onclick={() => spriteDialog?.close()}>Done</button>
+						</div>
+						<TrainerPicker
+							game={c.game}
+							current={c.sprite ?? me?.sprite ?? ''}
+							inline
+							onchange={(sprite) => {
+								if (card) card = { ...card, sprite };
+								if (me) me = { ...me, sprite };
+							}}
+						/>
+					</div>
+				</dialog>
 			{/if}
 		</div>
 	{/if}
 </main>
 
 <style>
-	.card {
+	main {
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
+		height: calc(100dvh - 48px);
+		overflow: hidden;
+		padding: 1rem 1.5rem;
+	}
+	.card {
+		height: 100%;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
 	}
 	p {
 		margin: 0;
@@ -263,11 +393,86 @@
 		margin: 0 0 0.75rem;
 		font-size: 1rem;
 	}
-	header {
+	.sec-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.75rem;
+		margin-bottom: 0.75rem;
+	}
+	.sec-head h2 {
+		margin: 0;
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	/* Collectible Hero Trainer ID Card */
+	.id-card {
+		flex: none;
+		position: relative;
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+		padding: 1rem 1.25rem;
+		border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+		background:
+			radial-gradient(ellipse 60% 110% at 6% 12%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 65%),
+			radial-gradient(ellipse 50% 90% at 96% 88%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
+			var(--panel);
+		box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-tint) 18%, transparent);
+	}
+	.id-ribbon {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 1.25rem;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+		padding-bottom: 0.55rem;
+		border-bottom: 1px solid color-mix(in srgb, var(--accent) 22%, var(--rule));
+		font-size: 0.82rem;
+	}
+	.id-ribbon .label {
+		color: var(--muted);
+		letter-spacing: 0.08em;
+	}
+	.ribbon-meta {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		color: var(--text-2);
+	}
+	.rank-pill {
+		padding: 0.1rem 0.5rem;
+		border-radius: 999px;
+		background: var(--accent-soft);
+		color: var(--accent-tint);
+		font-weight: 700;
+		font-size: 0.78rem;
+	}
+	.id-main {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1.25rem 1.75rem;
+	}
+	.identity {
+		display: flex;
+		align-items: center;
+		gap: 1.1rem;
+		flex: 1;
+		min-width: 17rem;
+	}
+	.portrait-wrap {
+		position: relative;
+		display: flex;
+		align-items: flex-end;
+		gap: 0.35rem;
+		flex-shrink: 0;
 	}
 	.avatar {
 		width: 68px;
@@ -279,24 +484,63 @@
 		color: var(--accent-ink);
 		font-weight: 700;
 		font-size: 1.4rem;
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+	}
+	.sprite-figure {
+		width: 32px;
+		height: 64px;
+		background-repeat: no-repeat;
+		background-size: 900% 100%;
+		background-position: 0 0;
+		image-rendering: pixelated;
+		filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
 	}
 	.name {
 		flex: 1;
-		min-width: 14rem;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 3px;
 	}
+	.name-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem;
+	}
 	.name h1 {
 		margin: 0;
+		line-height: 1.1;
 	}
-	.name p {
+	.edit-sprite {
+		font: inherit;
+		font-size: 0.74rem;
+		font-weight: 600;
+		padding: 0.2rem 0.6rem;
+		min-height: 26px;
+		border-radius: 999px;
+		border: 1px solid var(--border-strong);
+		background: color-mix(in srgb, var(--sunk) 85%, transparent);
+		color: var(--text-2);
+		cursor: pointer;
+	}
+	.edit-sprite:hover {
+		border-color: var(--accent);
+		color: var(--text);
+	}
+	.title-line {
 		color: var(--accent-tint);
+		font-weight: 600;
+		font-size: 0.94rem;
+	}
+	.where {
+		font-size: 0.82rem;
 	}
 	.total {
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
+		gap: 0.45rem;
 	}
 	.tier {
 		display: flex;
@@ -308,67 +552,287 @@
 		flex-direction: column;
 		align-items: flex-end;
 	}
+	.score-lbl {
+		font-size: 0.65rem;
+		color: var(--muted);
+	}
+	.score-val b {
+		font-size: 2.5rem;
+		line-height: 1;
+		color: var(--accent-tint);
+	}
+	.next-mini {
+		margin-top: 3px;
+		font-size: 0.76rem;
+	}
 	.ladder {
 		list-style: none;
-		margin: 10px 0 0;
+		margin: 2px 0 0;
 		padding: 0;
 		display: flex;
 		gap: 4px;
 	}
 	.ladder-btn {
-		padding: 0;
+		padding: 2px 4px;
 		border: 0;
 		background: none;
 		cursor: pointer;
 		border-radius: 8px;
 	}
 	.ladder-btn:hover .ladder {
-		filter: brightness(1.15);
+		filter: brightness(1.18);
 	}
 	.ladder li {
 		line-height: 0;
 	}
 	.ladder .off {
-		opacity: 0.25;
-		filter: grayscale(1);
+		opacity: 0.42;
+		filter: grayscale(0.85);
 	}
-	.total b {
-		font-size: 2.75rem;
-		color: var(--accent-tint);
+
+	/* Integrated Badge Case & Inline Stats */
+	.id-foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.85rem 1.5rem;
+		padding-top: 0.65rem;
+		border-top: 1px solid color-mix(in srgb, var(--accent) 20%, var(--rule));
 	}
-	.week {
+	.badge-case {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.case-lbl {
+		font-size: 0.68rem;
+		color: var(--muted);
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.case-lbl b {
+		color: var(--text);
+	}
+	.hof-chip {
+		padding: 0.08rem 0.45rem;
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--gold) 20%, transparent);
+		color: var(--gold);
+	}
+	.badge-tray {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+	.badge-tray li {
+		width: 40px;
+		height: 40px;
+		border-radius: 10px;
+		display: grid;
+		place-items: center;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+		transition: transform var(--in), border-color var(--in);
+	}
+	.badge-tray li.got {
+		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+		background: color-mix(in srgb, var(--accent) 10%, var(--sunk));
+	}
+	.badge-tray li:hover {
+		transform: translateY(-2px);
+	}
+	.id-stats {
+		display: flex;
+		align-items: center;
+		gap: 0;
+		margin: 0;
+	}
+	.id-stats div {
+		padding: 0 1.15rem;
+		border-left: 1px solid var(--border);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+	}
+	.id-stats div:first-child {
+		padding-left: 0;
+		border-left: 0;
+	}
+	.id-stats dt {
+		font-family: var(--font-label);
+		font-size: 0.64rem;
+		color: var(--muted);
+		letter-spacing: 0.06em;
+	}
+	.id-stats dd {
+		margin: 2px 0 0;
+		font-size: 1.35rem;
+		font-weight: 700;
+	}
+	.id-stats .week-val {
+		color: var(--ok);
+	}
+
+	/* Tab Bar & Scrollable Lower Deck */
+	.tab-bar {
+		flex: none;
+		align-self: flex-start;
+		margin: 0;
+	}
+	.tab-pill {
+		margin-left: 0.35rem;
+		padding: 0 0.42rem;
+		border-radius: 999px;
+		font-size: 0.72rem;
+		background: var(--sunk);
 		color: var(--text-2);
 	}
-	.tiles {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 0.75rem;
+	.tab-panel {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
 	}
-	.tiles div {
-		container-type: inline-size;
-		padding: 0.8rem 1rem;
-		border-radius: 12px;
-		background: var(--panel);
-		border: 1px solid var(--border);
+
+	/* Lower 2-Column Body */
+	.body {
+		flex: 1;
+		min-height: 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 360px;
+		gap: 1rem;
+		align-items: stretch;
+	}
+	.left,
+	.right {
+		height: 100%;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+		min-width: 0;
+	}
+	.left {
+		overflow-y: auto;
+		padding-right: 0.2rem;
+	}
+	.recent-col {
+		flex: 1;
+		height: 100%;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
 	}
-	/* A long number ("+2455" on a phone's quarter tile) shrinks to fit its tile: n is its length. */
-	.tiles b {
-		font-size: min(1.4rem, calc(150cqi / var(--n)));
-		white-space: nowrap;
+	.recent-col h2 {
+		flex: none;
 	}
+	.recent-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding-right: 0.2rem;
+	}
+
+	/* 2x3 Active Party Grid */
+	.party-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.65rem;
+	}
+	.party-grid a {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		padding: 0.55rem 0.65rem;
+		border-radius: 12px;
+		border: 1px solid var(--border);
+		background: var(--sunk);
+		color: var(--text);
+		text-decoration: none;
+		transition: transform var(--in), border-color var(--in);
+	}
+	.party-grid a:hover {
+		transform: translateY(-2px);
+		border-color: var(--border-strong);
+	}
+	.party-grid img {
+		width: 46px;
+		height: 46px;
+		flex-shrink: 0;
+		image-rendering: pixelated;
+	}
+	.mon-info {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.mon-info b {
+		font-size: 0.9rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.mon-info small {
+		font-size: 0.76rem;
+	}
+
+	/* Individual Score Breakdown Meters */
 	.parts-card {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: 0.9rem;
 	}
-	.parts {
+	.cat-grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.65rem;
+	}
+	.cat-grid li {
 		display: flex;
-		height: 14px;
+		flex-direction: column;
+		gap: 6px;
+		padding: 0.65rem 0.75rem;
+		border-radius: 10px;
+		background: var(--sunk);
+		border: 1px solid var(--border);
+	}
+	.cat-top {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.4rem;
+		font-size: 0.82rem;
+	}
+	.cat-name {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--text-2);
+	}
+	.cat-name i {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		flex-shrink: 0;
+	}
+	.cat-num {
+		font-size: 0.8rem;
+	}
+	.cat-track {
+		height: 5px;
 		border-radius: 999px;
-		overflow: hidden;
 		background: var(--surface);
+		overflow: hidden;
+	}
+	.cat-track span {
+		display: block;
+		height: 100%;
+		border-radius: 999px;
+		min-width: 0;
 	}
 	.story {
 		background: var(--accent);
@@ -388,101 +852,22 @@
 	.rarities {
 		background: #ff7ac6;
 	}
-	.legend {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem 1.25rem;
-		font-size: 0.85rem;
-	}
-	.legend i {
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		margin-right: 6px;
-		border-radius: 50%;
-	}
 	.advice {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.75rem;
+		gap: 0.65rem;
 	}
 	.advice div {
-		padding: 0.75rem 0.9rem;
+		padding: 0.65rem 0.85rem;
 		border-radius: 10px;
-		background: var(--sunk);
+		background: color-mix(in srgb, var(--accent) 6%, var(--sunk));
 		border: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		font-size: 0.88rem;
+		gap: 3px;
+		font-size: 0.84rem;
 	}
-	.tabs {
-		display: none;
-		align-self: flex-start;
-	}
-	.graves-col {
-		grid-column: 1 / -1;
-	}
-	.cols {
-		display: grid;
-		grid-template-columns: 300px 260px minmax(0, 1fr);
-		gap: 1rem;
-		align-items: start;
-	}
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	.party a {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.2rem 0.6rem 0.2rem 0.2rem;
-		border-radius: 9px;
-		border: 1px solid var(--border);
-		color: var(--text);
-		text-decoration: none;
-	}
-	ul.party {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.party .tier-tag {
-		position: static; /* a wide row: the letter at its end, not over the corner */
-	}
-	.party a > span:first-of-type {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-	}
-	.party img {
-		width: 40px;
-		height: 40px;
-	}
-	h2 small {
-		margin-left: 0.4rem;
-	}
-	.badges {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 0.5rem;
-		margin-bottom: 0.75rem;
-	}
-	.badges li {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.85rem;
-		color: var(--muted);
-	}
-	.badges li.got {
-		color: var(--text);
-	}
+
 	.sr {
 		position: absolute;
 		width: 1px;
@@ -491,21 +876,29 @@
 		clip-path: inset(50%);
 	}
 	h3 {
-		margin: 0.75rem 0 0.25rem;
+		margin: 0.85rem 0 0.3rem;
 		font-weight: 400;
+		font-size: 0.72rem;
+	}
+	h3 .day-tot {
+		color: var(--accent-tint);
+		margin-left: 0.35rem;
 	}
 	.recent li {
 		display: grid;
-		grid-template-columns: 3.25rem 1fr auto;
-		gap: 0.75rem;
+		grid-template-columns: 3rem 1fr auto;
+		align-items: baseline;
+		gap: 0.6rem;
 		padding: 0.45rem 0;
 		border-top: 1px solid var(--rule);
+		font-size: 0.86rem;
 	}
 	.recent b {
 		color: var(--accent-tint);
 	}
 	.older {
 		margin-top: 0.75rem;
+		width: 100%;
 	}
 	.pills {
 		display: flex;
@@ -518,9 +911,11 @@
 		border-radius: 999px;
 		border: 1px solid var(--tier);
 		color: var(--tier);
-		font-size: 0.78rem;
+		font-size: 0.76rem;
 		font-weight: 600;
 	}
+
+	/* Records & Achievements */
 	.recs h2 a {
 		margin-left: 0.5rem;
 		color: var(--accent-tint);
@@ -618,58 +1013,97 @@
 		height: 100%;
 		background: var(--text-2);
 	}
-	@media (max-width: 1100px) {
-		.cols {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
+
+	/* Sprite Picker Modal */
+	.sprite-dialog {
+		padding: 0;
+		border: 1px solid var(--border-strong);
+		border-radius: 16px;
+		background: var(--panel);
+		color: var(--text);
+		width: min(680px, calc(100vw - 2rem));
+		max-height: min(82vh, 720px);
+	}
+	.sprite-dialog::backdrop {
+		background: var(--scrim);
+		backdrop-filter: blur(3px);
+	}
+	.dialog-inner {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		padding: 1.15rem 1.25rem;
+	}
+	.dialog-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding-bottom: 0.65rem;
+		border-bottom: 1px solid var(--rule);
+	}
+	.close-btn {
+		min-height: 32px;
+		padding: 0 0.85rem;
+		font-size: 0.82rem;
+	}
+
+	@media (max-width: 1023px) {
+		main {
+			height: auto;
+			overflow: visible;
+			padding: 1.25rem 1.25rem 2rem;
 		}
-		.recent-col {
-			grid-column: 1 / -1;
+		.card,
+		.body,
+		.left,
+		.right,
+		.recent-col,
+		.tab-panel {
+			height: auto;
+			flex: none;
+		}
+		.body {
+			grid-template-columns: minmax(0, 1fr);
+			align-items: start;
+		}
+		.left,
+		.recent-scroll,
+		.tab-panel {
+			overflow-y: visible;
+			padding-right: 0;
 		}
 	}
 	@media (max-width: 767px) {
-		.advice,
-		.cols {
+		main {
+			padding: 1rem 1rem 2rem;
+		}
+		.party-grid,
+		.cat-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.advice {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.tabs {
-			display: inline-flex;
+		.total {
+			align-items: flex-start;
 		}
-		.cols:not([data-tab='badges']) .badges-col,
-		.cols:not([data-tab='party']) .party-col,
-		.cols:not([data-tab='graves']) .graves-col {
-			display: none;
+		.score-col {
+			align-items: flex-start;
 		}
-		.party-col h2,
-		.badges-col h2,
-		.graves-col h2 {
-			display: none; /* the tabs name them */
+		.id-stats {
+			width: 100%;
+			justify-content: space-between;
 		}
-		.total b {
-			font-size: 2.25rem;
+		.id-stats div {
+			align-items: flex-start;
+			padding: 0;
+			border-left: 0;
 		}
-		.tiles {
-			gap: 0.5rem;
-		}
-		.tiles div {
-			padding: 0.6rem;
-		}
-		.rec-grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 0.45rem;
-		}
+		.rec-grid,
 		.ach-grid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 0.45rem;
-		}
-		.ach-grid li {
-			flex-direction: column;
-			gap: 0.4rem;
-			padding: 0.55rem 0.6rem;
-		}
-		.ach-grid .medal {
-			width: 24px;
-			height: 24px;
-			font-size: 0.75rem;
 		}
 	}
 </style>

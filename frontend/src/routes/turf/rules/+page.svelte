@@ -71,7 +71,13 @@
 	const modeName = (m: Mode) => modes.find((o) => o.id === m)?.short ?? m;
 	const paid = $derived(r ? earn(r, { action, sea: zone?.sea ?? false, side, mode, cleared, level }, zone?.name, modeName(mode)) : null);
 	let explain = $state(-1); // the chip whose meaning shows under the sum
+	let pinned = $state(-1); // clicked chip stays open until clicked again
 	const sumKey = $derived(`${action}|${side}|${zone?.sea}|${mode}|${cleared}`);
+	$effect(() => {
+		void sumKey;
+		explain = -1;
+		pinned = -1;
+	});
 
 	// 2. Holding a zone.
 	let magmaPts = $state(52);
@@ -197,8 +203,10 @@
 								class:off={!c.on}
 								aria-expanded={explain === i}
 								aria-controls="why"
-								onclick={() => (explain = explain === i ? -1 : i)}
-								onpointerenter={(e) => e.pointerType === 'mouse' && (explain = i)}>{c.label}</button
+								onclick={() => ((pinned = pinned === i ? -1 : i), (explain = pinned))}
+								onpointerenter={(e) => e.pointerType === 'mouse' && pinned < 0 && (explain = i)}
+								onpointerleave={(e) => e.pointerType === 'mouse' && pinned < 0 && (explain = -1)}
+								onblur={() => pinned < 0 && (explain = -1)}>{c.label}</button
 							>
 							<small>{c.caption}</small>
 						</span>
@@ -210,7 +218,7 @@
 					<small>tonight in {zone?.name}</small>
 				</span>
 			</div>
-			{#if explain >= 0}<p class="why" id="why" role="note">{paid.parts[explain].why}</p>{/if}
+			{#if explain >= 0 && paid.parts[explain]}<p class="why" id="why" role="note">{paid.parts[explain].why}</p>{/if}
 			<p class="reading" aria-live="polite">{paid.reading}</p>
 			<p class="goes">
 				These points go to {sideName(side)} in {zone?.name}, toward tonight's {r.tick} count. <a href="?tab=details">How a zone is held →</a>
@@ -500,6 +508,17 @@
 		white-space: nowrap;
 		min-height: 2.4rem;
 		color: var(--text);
+	}
+	button.box {
+		cursor: pointer;
+		text-decoration: underline dotted var(--border-strong);
+		text-underline-offset: 3px;
+		transition: border-color 150ms ease, background 150ms ease;
+	}
+	button.box:hover,
+	button.box[aria-expanded='true'] {
+		border-color: var(--accent);
+		text-decoration-color: var(--accent-tint);
 	}
 	.box.off {
 		color: var(--muted);

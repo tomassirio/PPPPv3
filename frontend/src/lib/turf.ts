@@ -243,7 +243,7 @@ export type Ink = {
 };
 
 /** A zone as the living map draws it. band: the rules' contested band. */
-export function ink(z: Zone, band: [number, number] = [0.45, 0.55]): Ink {
+export function ink(z: Pick<Zone, 'magma' | 'aqua' | 'holder' | 'count'>, band: [number, number] = [0.45, 0.55]): Ink {
 	const magma = z.count?.magma ?? z.magma;
 	const aqua = z.count?.aqua ?? z.aqua;
 	const next = z.count ? z.count.holder : holderAt(magma, aqua, z.holder);
@@ -278,6 +278,13 @@ export function verdict(z: Pick<Zone, 'magma' | 'aqua' | 'holder'>): { side: Sid
 	const how = leader === z.holder ? 'keeps it' : z.holder ? 'takes it' : 'claims it';
 	return { side: leader, short: `${sideWord(leader)} ${how}`, rest: `ahead by ${gap(Math.abs(z.magma - z.aqua))}`, count: true };
 }
+/** Whether a player on `mine` can spot enemy players inside zone `z`:
+ * visible in zones held by `mine` or currently contested; hidden in untaken or enemy-held zones. */
+export function canSeeEnemies(z: Pick<Zone, 'holder' | 'magma' | 'aqua' | 'count'>, mine: Side | null, band?: [number, number]): boolean {
+	if (!mine) return false;
+	return z.holder === mine || ink(z, band).contested;
+}
+
 /** The map share if the count ran now (0–100 each): each side's zones at the count, by weight. */
 export function shareAtCount(zones: Zone[], mapWeight: number): Record<Side, number> {
 	const w = { magma: 0, aqua: 0 };

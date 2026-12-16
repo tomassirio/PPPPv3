@@ -150,6 +150,7 @@
 
 <HostDialogue
 	{lines}
+	{side}
 	moodOf={tierFace}
 	{voice}
 	bind:muted

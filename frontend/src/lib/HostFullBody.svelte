@@ -404,6 +404,7 @@
 					<path d="M167 121 L176 102" stroke={ink} stroke-width="2" stroke-linecap="round" opacity="0.35" />
 					<!-- Magma accent ring -->
 					<line x1="171" y1="110" x2="177" y2="112.5" stroke="#ff7a4d" stroke-width="3.2" stroke-linecap="round" />
+					<circle class="mic-led" cx="174" cy="111.2" r="2.6" fill={speaking ? '#ff3b30' : '#ffd152'} />
 					<!-- Chrome/gold mesh capsule -->
 					<circle cx="179" cy="96" r="9.5" fill="url(#fb-gold)" stroke={ink} stroke-width="3" />
 					<path d="M171 95 Q179 92 187 95" fill="none" stroke={ink} stroke-width="1.8" opacity="0.55" />
@@ -478,6 +479,9 @@
 				/>
 				<path d="M84 51 Q95 47 104 51" fill="none" stroke="#c46662" stroke-width="2.8" stroke-linecap="round" />
 				<path d="M114 50 Q121 48 126 52" fill="none" stroke="#c46662" stroke-width="2.2" stroke-linecap="round" />
+				<!-- Framing side hair locks -->
+				<path d="M70 68 C67 80 70 92 76 98 C75 88 75 79 77 71 Z" fill="url(#fb-cinder-hair)" stroke={ink} stroke-width="2.4" stroke-linejoin="round" />
+				<path d="M140 68 C143 80 140 92 134 98 C135 88 135 79 133 71 Z" fill="url(#fb-cinder-hair)" stroke={ink} stroke-width="2.4" stroke-linejoin="round" />
 			</g>
 		{:else}
 			<!-- ==================== REEF (TEAM AQUA) ==================== -->
@@ -715,6 +719,7 @@
 				<rect x="137" y="65" width="14" height="26" rx="7" fill="#52ceff" stroke={ink} stroke-width="3.2" />
 				<rect x="67" y="70" width="5" height="16" rx="2.5" fill="#ffd152" />
 				<rect x="138" y="70" width="5" height="16" rx="2.5" fill="#ffd152" />
+				<circle class="mic-led" cx="144" cy="83" r="2.6" fill={speaking ? '#38f2ff' : '#ffd152'} />
 
 				<!-- Sculpted face -->
 				<path
@@ -734,6 +739,9 @@
 					stroke-linejoin="round"
 				/>
 				<path d="M88 51 Q99 47 110 51" fill="none" stroke="#4396d6" stroke-width="2.8" stroke-linecap="round" />
+				<!-- Framing side tufts -->
+				<path d="M70 67 C68 77 70 86 75 92 C75 84 75 76 76 70 Z" fill="url(#fb-reef-hair)" stroke={ink} stroke-width="2.2" stroke-linejoin="round" />
+				<path d="M140 67 C142 77 140 86 135 92 C135 84 135 76 134 70 Z" fill="url(#fb-reef-hair)" stroke={ink} stroke-width="2.2" stroke-linejoin="round" />
 
 				<!-- Curling ocean-wave / shark-fin crest atop bandana -->
 				<g class="accent-sway">
@@ -798,8 +806,8 @@
 				{#if mood === 'hyped'}
 					<path d="M81 78 Q89 66 97 78" fill="none" stroke={ink} stroke-width="4" stroke-linecap="round" />
 					<path d="M113 78 Q121 66 129 78" fill="none" stroke={ink} stroke-width="4" stroke-linecap="round" />
-					<circle cx="89" cy="67" r="2.4" fill="#ffd152" />
-					<circle cx="121" cy="67" r="2.4" fill="#ffd152" />
+					<path d="M89 63 L90.4 66.2 L93.6 67.4 L90.4 68.6 L89 71.8 L87.6 68.6 L84.4 67.4 L87.6 66.2 Z" fill="#ffd152" />
+					<path d="M121 63 L122.4 66.2 L125.6 67.4 L122.4 68.6 L121 71.8 L119.6 68.6 L116.4 67.4 L119.6 66.2 Z" fill="#ffd152" />
 				{:else if mood === 'shocked'}
 					<circle cx="89" cy="76" r="8.2" fill="#ffffff" stroke={ink} stroke-width="3" />
 					<circle cx="121" cy="76" r="7.5" fill="#ffffff" stroke={ink} stroke-width="3" />
@@ -977,6 +985,31 @@
 	.m-mid {
 		animation: lip-b 160ms steps(2) infinite;
 	}
+	.full-host.speaking .mic-led {
+		animation: led-blink 420ms ease-in-out infinite alternate;
+	}
+	@keyframes led-blink {
+		from {
+			opacity: 0.45;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+	.full-host.hyped .arm-left,
+	.full-host.hyped .arm-right {
+		transform-box: fill-box;
+		transform-origin: center;
+		animation: arm-cheer 420ms ease-in-out infinite alternate;
+	}
+	@keyframes arm-cheer {
+		from {
+			transform: rotate(-3deg);
+		}
+		to {
+			transform: rotate(4deg);
+		}
+	}
 	.vfx {
 		transform-origin: 105px 44px;
 		animation: vfx-pop 900ms ease-in-out infinite alternate;
@@ -1066,7 +1099,32 @@
 		.eyes,
 		.m-open,
 		.m-mid,
-		.vfx {
+		.full-host.speaking .mic-led {
+		animation: led-blink 420ms ease-in-out infinite alternate;
+	}
+	@keyframes led-blink {
+		from {
+			opacity: 0.45;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+	.full-host.hyped .arm-left,
+	.full-host.hyped .arm-right {
+		transform-box: fill-box;
+		transform-origin: center;
+		animation: arm-cheer 420ms ease-in-out infinite alternate;
+	}
+	@keyframes arm-cheer {
+		from {
+			transform: rotate(-3deg);
+		}
+		to {
+			transform: rotate(4deg);
+		}
+	}
+	.vfx {
 			animation: none;
 		}
 	}

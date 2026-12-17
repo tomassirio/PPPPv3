@@ -790,14 +790,11 @@
 		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 		else screenEl.requestFullscreen?.().catch(() => {});
 	}
-	// On a phone, Sound, Cable Club, Restart, and Fullscreen (when supported) live in the layout's menu.
-	const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled;
+	// On a phone, Sound, Cable Club, and Restart live in the layout's menu.
 	$effect(() => {
 		handheld.play = {
 			muted: prefs.muted,
 			toggleMute,
-			fullscreen: toggleFullscreen,
-			canFullscreen,
 			openLink: () => (linkOpen = true),
 			reset: resetGameboy,
 			canReset: () => !resetting && status === 'playing'

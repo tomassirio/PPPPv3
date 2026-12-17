@@ -327,42 +327,41 @@
 						<span><b>{pib.name}</b>{#if run}<small>{sideName[run.side]} · {gameName[run.game]}{me.mode === 'rookie' ? ' · Rookie' : ''}</small>{/if}</span>
 					</a>
 				{/if}
-				<nav class="rows" aria-label="Main">
+				<nav class="rows nav-grid" aria-label="Main">
 					{@render railLinks([...mainNav, ...utilNav])}
 				</nav>
-				<div class="rows">
-					<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
-					{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
-				</div>
-				{#if handheld.play}
-					{@const p = handheld.play}
-					<div class="rows">
+				<div class="drawer-sep" aria-hidden="true"></div>
+				<div class="rows act-grid">
+					<button onclick={() => loadReport(false)}>{@render icon(icons.report)}<span>Report</span></button>
+					{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}<span>Reset report</span></button>{/if}
+					{#if handheld.play}
+						{@const p = handheld.play}
 						{#if me.mode !== 'rookie'}
 							<button
 								class="whatnow-item"
 								onclick={() => {
 									guide.open = true;
 									menu?.close();
-								}}>{@render icon(icons.help)}What now?</button
+								}}>{@render icon(icons.help)}<span>What now?</span></button
 							>
 						{/if}
-						<button aria-pressed={!p.muted} onclick={p.toggleMute}>{@render icon(p.muted ? icons.soundOff : icons.sound)}Sound: {p.muted ? 'off' : 'on'}</button>
+						<button aria-pressed={!p.muted} onclick={p.toggleMute}>{@render icon(p.muted ? icons.soundOff : icons.sound)}<span>Sound: {p.muted ? 'off' : 'on'}</span></button>
 						<button
 							onclick={() => {
 								menu?.close();
 								p.openLink();
-							}}>{@render icon(icons.link)}Cable Club</button
+							}}>{@render icon(icons.link)}<span>Cable Club</span></button
 						>
 						<button
-							class="danger"
+							class="danger full"
 							disabled={!p.canReset()}
 							onclick={() => {
 								menu?.close();
 								p.reset();
-							}}>{@render icon(icons.restart)}Restart Game Boy</button
+							}}>{@render icon(icons.restart)}<span>Restart Game Boy</span></button
 						>
-					</div>
-				{/if}
+					{/if}
+				</div>
 				<span class="grow"></span>
 				<footer>
 					<button class="link" onclick={signOut}>Sign out</button>
@@ -971,11 +970,21 @@
 		}
 	}
 
+	@media (display-mode: fullscreen) {
+		.top {
+			padding-top: 0;
+		}
+		.drawer-in {
+			padding-top: 12px;
+			padding-left: 14px;
+		}
+	}
+
 	/* Drawer */
 	.drawer {
 		margin: 0;
 		padding: 0;
-		width: min(312px, 85vw);
+		width: min(332px, 88vw);
 		max-width: none;
 		height: 100svh;
 		height: 100dvh;
@@ -1010,23 +1019,28 @@
 	.drawer-in {
 		box-sizing: border-box;
 		min-height: 100%;
-		padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+		padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 10px;
 	}
 	.drawer-head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		font-size: 18px;
+		font-size: 17px;
+	}
+	.drawer-sep {
+		height: 1px;
+		background: var(--rule);
+		flex-shrink: 0;
 	}
 	.me {
-		padding: 12px;
-		border-radius: 12px;
+		padding: 9px 11px;
+		border-radius: 11px;
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 10px;
 		background: var(--panel);
 		border: 1px solid var(--border);
 		color: inherit;
@@ -1038,45 +1052,65 @@
 		border-color: var(--border-strong);
 	}
 	.me .avatar {
-		width: 40px;
-		height: 40px;
-		font-size: 13px;
+		width: 36px;
+		height: 36px;
+		font-size: 12px;
 	}
 	.me small {
 		display: block;
-		font-size: 12px;
+		font-size: 11.5px;
 		color: var(--accent-tint);
 	}
 	.rows {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 6px;
 	}
 	.rows a,
 	.rows button {
 		position: relative;
-		min-height: 44px;
-		padding: 0 12px;
-		border-radius: 9px;
+		min-height: 40px;
+		padding: 0 10px;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+		background: var(--panel);
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 8px;
 		color: var(--text-2);
 		text-decoration: none;
-		font-size: 14px;
+		font-size: 13px;
 		font-weight: 600;
+		min-width: 0;
+	}
+	.rows a span,
+	.rows button span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.rows a :global(svg),
+	.rows button :global(svg) {
+		flex-shrink: 0;
+		width: 17px;
+		height: 17px;
 	}
 	.rows button {
 		width: 100%;
 		justify-content: flex-start;
-		border: 0;
-		background: transparent;
+	}
+	.rows button.full {
+		grid-column: 1 / -1;
+		justify-content: center;
 	}
 	.rows button.danger {
 		color: var(--alert);
+		border-color: color-mix(in srgb, var(--alert) 35%, var(--border));
+		background: color-mix(in srgb, var(--alert) 8%, var(--panel));
 	}
 	.rows a.on {
-		background: color-mix(in srgb, var(--accent) 16%, transparent);
+		background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 		color: var(--accent-tint);
 	}
 	.rows .badge {
@@ -1088,6 +1122,39 @@
 		justify-content: space-between;
 		align-items: center;
 		font-size: 13px;
+		padding-top: 2px;
+	}
+	@media (max-height: 500px) and (max-width: 960px) {
+		.drawer {
+			width: min(460px, 78vw);
+		}
+		.drawer-in {
+			padding: 10px 14px max(10px, env(safe-area-inset-bottom));
+			gap: 8px;
+		}
+		.drawer-head .burger {
+			width: 36px;
+			height: 36px;
+			min-height: 36px;
+		}
+		.me {
+			padding: 7px 10px;
+		}
+		.me .avatar {
+			width: 32px;
+			height: 32px;
+		}
+		.rows {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 5px;
+		}
+		.rows a,
+		.rows button {
+			min-height: 36px;
+			padding: 0 9px;
+			font-size: 12.5px;
+			gap: 6px;
+		}
 	}
 	.link {
 		padding: 0;

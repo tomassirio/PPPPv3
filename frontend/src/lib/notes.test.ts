@@ -30,6 +30,8 @@ test('render matches the brain', () => {
 	assert.equal(render(w, 2, 'Team Aqua', 1, 4, 'rain'), 'Beware of Team Aqua\nbut praise rain!');
 	assert.equal(render(w, 3, 'Surf', 0, 0, 'Kyogre'), 'Try Surf\nand then Kyogre ahead'); // starts with the word
 	assert.equal(render(w, 2, 'a trap', 2, 1, 'rain'), 'Beware of a trap,\nNo rain ahead'); // "," keeps the capital
+	const withBare: NoteWords = { ...w, phrases: [...w.phrases, '____'] };
+	assert.equal(render(withBare, 2, 'Team Aqua', 1, 5, 'Bulbasaur'), 'Beware of Team Aqua\nbut Bulbasaur');
 });
 
 test('the phrase first, then its word, then the review: one part and Leave', () => {

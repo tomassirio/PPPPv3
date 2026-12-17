@@ -261,6 +261,10 @@
 			pulseBrain();
 			if (names.length && p?.party.some((m) => !m.egg && !names[m.dex - 1])) loadNames();
 		}, () => {});
+	const party = $derived(live.party ?? progress?.party ?? []);
+	$effect(() => {
+		if (names.length && party.some((m) => !m.egg && !names[m.dex - 1])) untrack(loadNames);
+	});
 	$effect(() => {
 		if (live.partyTick) untrack(loadProgress); // the brain changed the party: now, not at the next poll
 	});
@@ -911,7 +915,7 @@
 			{/if}
 		</header>
 
-		<div class="monitor-card">
+		<div class="monitor-card" class:composing>
 			<!-- Stacking inside .screen bottom up: canvas, the ground (turf borders, prints, stains, note glows), ghosts, chat bubbles,
 			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
 			<div class="screen" class:dying bind:this={screenEl}>
@@ -1111,33 +1115,29 @@
 				{/if}
 			</div>
 
-			<!-- Phones in portrait: BattleFoe/Advice + 6-slot Party tray above the pad. -->
+			<!-- Phones in portrait: BattleFoe/Advice (in battle) or Nuzlocke/Turf zone status (overworld) above the pad. -->
 			<div class="strip">
 				<BattleFoe mode="chip" />
 				<BattleAdvice />
 				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 				{#if guide.open}<WhatNow />{/if}
-				{#if progress?.party.length}
-					<ul class="s-party" aria-label="Party">
-						{#each Array.from({ length: 6 }, (_, i) => progress?.party[i] ?? null) as mon, i (i)}
-							{#if mon}
-								{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
-								{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
-								<li class={tier ? `tier-card tier-${tier}` : ''}>
-									{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
-									{:else}
-										{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
-										{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
-										{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
-										<small class="num">Lv {mon.level}</small>
-										<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
-									{/if}
-								</li>
-							{:else}
-								<li class="s-empty" aria-hidden="true"><i></i></li>
-							{/if}
-						{/each}
-					</ul>
+				{#if !live.foe && (nuzText || hereZone)}
+					{#if nuzText}
+						<a class="s-row s-nuz" href="/nuzlocke">
+							<span class="nuz-badge">Nuzlocke</span>
+							<span class="s-text nuz-line" data-kind={nuz?.kind}>{nuzText}</span>
+						</a>
+					{:else if hereZone}
+						{@const chip = holderChip(hereZone)}
+						{@const pct = Math.round(hereZone.share * 100)}
+						{@const v = verdict(hereZone)}
+						<a class="s-row" href="/turf/{hereZone.id}">
+							{#if chip.side}<span class="emb row-emb" data-side={chip.side} role="img" aria-label={chip.text}></span>{:else}<span class="holder-mark" class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>{/if}
+							<b class="s-text">{v.short}</b>
+							{#if hereZone.weight > 1}<span class="weight" data-side={chip.side} title="Counts as {hereZone.weight} zones in the map share">×{hereZone.weight}</span>{/if}
+							{#if hereZone.magma + hereZone.aqua > 0}<span class="num s-pct"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
+						</a>
+					{/if}
 				{/if}
 			</div>
 		</div>
@@ -1158,7 +1158,7 @@
 				<h2 id="party-h" class="card-title">Party</h2>
 				{#if run}<span class="muted small">{gameName[run.game]} · live from your game</span>{/if}
 			</div>
-			<Party party={progress?.party ?? []} {species} empty={progress ? 'No Pokémon yet.' : 'Waiting for your game…'} />
+			<Party {party} {species} empty={progress || live.party ? 'No Pokémon yet.' : 'Waiting for your game…'} />
 		</section>
 
 		<div
@@ -1274,25 +1274,29 @@
 			</div>
 		</div>
 
-		<!-- Portrait: Turf / Nuzlocke status bar sits cleanly BELOW the gamepad so thumbs rest comfortably higher. -->
-		{#if !live.foe && (nuzText || hereZone)}
+		<!-- Portrait: 6-slot Pokémon party strip sits cleanly BELOW the gamepad so thumbs rest higher and battle bars never push the pad down. -->
+		{#if party.length}
 			<div class="below-pad">
-				{#if nuzText}
-					<a class="s-row s-nuz" href="/nuzlocke">
-						<span class="nuz-badge">Nuzlocke</span>
-						<span class="s-text nuz-line" data-kind={nuz?.kind}>{nuzText}</span>
-					</a>
-				{:else if hereZone}
-					{@const chip = holderChip(hereZone)}
-					{@const pct = Math.round(hereZone.share * 100)}
-					{@const v = verdict(hereZone)}
-					<a class="s-row" href="/turf/{hereZone.id}">
-						{#if chip.side}<span class="emb row-emb" data-side={chip.side} role="img" aria-label={chip.text}></span>{:else}<span class="holder-mark" class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>{/if}
-						<b class="s-text">{v.short}</b>
-						{#if hereZone.weight > 1}<span class="weight" data-side={chip.side} title="Counts as {hereZone.weight} zones in the map share">×{hereZone.weight}</span>{/if}
-						{#if hereZone.magma + hereZone.aqua > 0}<span class="num s-pct"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
-					</a>
-				{/if}
+				<ul class="s-party" aria-label="Party">
+					{#each Array.from({ length: 6 }, (_, i) => party[i] ?? null) as mon, i (i)}
+						{#if mon}
+							{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
+							{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
+							<li class={tier ? `tier-card tier-${tier}` : ''}>
+								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
+								{:else}
+									{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
+									{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
+									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
+									<small class="num">Lv {mon.level}</small>
+									<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
+								{/if}
+							</li>
+						{:else}
+							<li class="s-empty" aria-hidden="true"><i></i></li>
+						{/if}
+					{/each}
+				</ul>
 			</div>
 		{/if}
 		<!-- Phones: landscape-only recessed system micro-dock (bottom-left, balancing SELECT/START on bottom-right). -->
@@ -3126,7 +3130,7 @@
 		.stage-col {
 			flex: 1;
 			min-height: 0;
-			gap: 8px;
+			gap: 6px;
 			overflow: hidden;
 		}
 		.monitor-card {
@@ -3357,7 +3361,7 @@
 			display: block;
 			width: 100%;
 			box-sizing: border-box;
-			padding: 0 10px max(8px, env(safe-area-inset-bottom));
+			padding: 2px 10px max(8px, env(safe-area-inset-bottom));
 			flex-shrink: 0;
 		}
 		.s-party li.s-empty {
@@ -3595,7 +3599,7 @@
 				/ 10.5rem minmax(0, 1fr) 10.5rem;
 			gap: 4px 10px;
 			align-items: center;
-			padding: 0 max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+			padding: 0 10px max(8px, env(safe-area-inset-bottom)) 10px;
 			box-sizing: border-box;
 			border-radius: 22px;
 			background:
@@ -3666,7 +3670,7 @@
 		.gba-leds {
 			position: absolute;
 			top: 46px;
-			right: max(18px, env(safe-area-inset-right));
+			right: 18px;
 			z-index: 2;
 			display: inline-flex;
 			align-items: center;
@@ -3704,7 +3708,7 @@
 		/* AGB-001 signature 5 diagonal speaker slits on the lower-right wing */
 		.gba-speaker {
 			position: absolute;
-			right: max(22px, env(safe-area-inset-right));
+			right: 22px;
 			bottom: 58px;
 			z-index: 1;
 			display: flex;
@@ -3746,6 +3750,9 @@
 				inset 0 1px 0 rgb(255 255 255 / 0.14),
 				inset 0 2px 12px rgb(0 0 0 / 0.85),
 				0 1px 0 rgb(255 255 255 / 0.26);
+		}
+		.monitor-card.composing {
+			z-index: 40;
 		}
 		.gba-lens-logo {
 			display: flex;

@@ -223,58 +223,62 @@
 			{/each}
 		</div>
 
-		{#if stage}
-			{@render stage(line, typing)}
-		{:else}
-			<div class="hosts" class:with-center={Boolean(center)} class:duet-stage={isDuet} data-speaker={line.both ? 'both' : line.host}>
-				<div class="stage-beam" aria-hidden="true"></div>
-				{@render portrait('cinder')}
-				{@render center?.()}
-				{@render portrait('reef')}
-			</div>
-		{/if}
-
-		{@render between?.()}
-
-		<!-- svelte-ignore a11y_autofocus -->
-		<button
-			type="button"
-			class="say"
-			class:duet-say={isDuet}
-			data-host={line.both ? 'both' : line.host}
-			data-mood={speakerMood}
-			autofocus
-			disabled={last && !typing}
-			onclick={advance}
-		>
-			<span class="pointer" aria-hidden="true"></span>
-			<span class="say-head">
-				{#if line.both}
-					<b class="both-names"><span class="n-cinder">Cinder</span> &amp; <span class="n-reef">Reef</span></b>
-					{#if isDuet}<span class="catch-badge">★ Sign-Off</span>{/if}
-				{:else}
-					<b>{hostName[line.host]}</b>
-				{/if}
-			</span>
-			{#if line.duet}
-				{@const cText = line.duet[0].slice(0, shown)}
-				{@const rText = shown > line.duet[0].length + 1 ? line.duet[1].slice(0, shown - line.duet[0].length - 1) : ''}
-				<span class="duet-signoff say-text">
-					<span class="duet-cinder"><KineticText tokens={[{ kind: 'plain', text: cText }]} shown={cText.length} mood="hyped" stride={2} duet /></span>
-					{#if rText}
-						<span class="duet-reef"><KineticText tokens={[{ kind: 'plain', text: rText }]} shown={rText.length} mood="hyped" stride={2} offset={4} duet /></span>
-					{/if}
-				</span>
+		<div class="body">
+			{#if stage}
+				{@render stage(line, typing)}
 			{:else}
-				<span class="say-text"><KineticText {tokens} {shown} mood={speakerMood} {typing} /></span>
+				<div class="hosts" class:with-center={Boolean(center)} class:duet-stage={isDuet} data-speaker={line.both ? 'both' : line.host}>
+					<div class="stage-beam" aria-hidden="true"></div>
+					{@render portrait('cinder')}
+					{@render center?.()}
+					{@render portrait('reef')}
+				</div>
 			{/if}
-			{#if line.hint && !typing}
-				<span class="say-hint">“{line.hint}”</span>
-			{/if}
-			{#if !last || typing}<small class="hint" aria-hidden="true">{typing ? 'Tap to finish' : 'Tap'}<span class="kb">{typing ? '' : ' or Space'}</span>{typing ? '' : ' ▼'}</small>{/if}
-		</button>
 
-		{@render below?.()}
+			<div class="speech-col">
+				{@render between?.()}
+
+				<!-- svelte-ignore a11y_autofocus -->
+				<button
+					type="button"
+					class="say"
+					class:duet-say={isDuet}
+					data-host={line.both ? 'both' : line.host}
+					data-mood={speakerMood}
+					autofocus
+					disabled={last && !typing}
+					onclick={advance}
+				>
+					<span class="pointer" aria-hidden="true"></span>
+					<span class="say-head">
+						{#if line.both}
+							<b class="both-names"><span class="n-cinder">Cinder</span> &amp; <span class="n-reef">Reef</span></b>
+							{#if isDuet}<span class="catch-badge">★ Sign-Off</span>{/if}
+						{:else}
+							<b>{hostName[line.host]}</b>
+						{/if}
+					</span>
+					{#if line.duet}
+						{@const cText = line.duet[0].slice(0, shown)}
+						{@const rText = shown > line.duet[0].length + 1 ? line.duet[1].slice(0, shown - line.duet[0].length - 1) : ''}
+						<span class="duet-signoff say-text">
+							<span class="duet-cinder"><KineticText tokens={[{ kind: 'plain', text: cText }]} shown={cText.length} mood="hyped" stride={2} duet /></span>
+							{#if rText}
+								<span class="duet-reef"><KineticText tokens={[{ kind: 'plain', text: rText }]} shown={rText.length} mood="hyped" stride={2} offset={4} duet /></span>
+							{/if}
+						</span>
+					{:else}
+						<span class="say-text"><KineticText {tokens} {shown} mood={speakerMood} {typing} /></span>
+					{/if}
+					{#if line.hint && !typing}
+						<span class="say-hint">“{line.hint}”</span>
+					{/if}
+					{#if !last || typing}<small class="hint" aria-hidden="true">{typing ? 'Tap to finish' : 'Tap'}<span class="kb">{typing ? '' : ' or Space'}</span>{typing ? '' : ' ▼'}</small>{/if}
+				</button>
+
+				{@render below?.()}
+			</div>
+		</div>
 
 		<footer>
 			<span class="dots" aria-hidden="true">{i + 1} / {lines.length}</span>
@@ -410,9 +414,14 @@
 		backdrop-filter: blur(18px) saturate(1.3);
 		-webkit-backdrop-filter: blur(18px) saturate(1.3);
 	}
+	.body,
+	.speech-col {
+		display: contents;
+	}
 	.card > :not(.confetti):not(.top-bar) {
 		position: relative;
 		z-index: 1;
+		flex-shrink: 0;
 	}
 	@keyframes card-enter {
 		from {
@@ -958,6 +967,85 @@
 		.say {
 			min-height: 102px;
 			font-size: 0.96rem;
+		}
+	}
+	@media (max-height: 500px) {
+		.report {
+			padding: 6px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
+		}
+		.card {
+			width: min(740px, 100%);
+			max-height: calc(100dvh - 12px);
+			padding: 10px 14px;
+			border-radius: 16px;
+			gap: 7px;
+		}
+		.body {
+			display: grid;
+			grid-template-columns: 188px minmax(0, 1fr);
+			gap: 10px;
+			align-items: center;
+			min-height: 0;
+		}
+		.card.finale .body {
+			display: flex;
+			flex-direction: column;
+		}
+		.speech-col {
+			display: flex;
+			flex-direction: column;
+			gap: 7px;
+			min-width: 0;
+		}
+		.hosts {
+			flex-shrink: 0;
+			padding: 8px 6px 6px;
+			gap: 6px;
+			border-radius: 14px;
+		}
+		.hosts.with-center {
+			grid-template-columns: 1fr 1fr;
+		}
+		.frame {
+			width: 68px;
+			border-radius: 14px;
+			padding: 4px;
+		}
+		.host {
+			gap: 4px;
+		}
+		.host-tag {
+			padding: 1px 7px;
+			font-size: 0.72rem;
+		}
+		.host-role {
+			display: none;
+		}
+		.say {
+			min-height: 76px;
+			margin-top: 0;
+			padding: 10px 14px 22px;
+			font-size: 0.9rem;
+			line-height: 1.4;
+			border-radius: 13px;
+			gap: 4px;
+		}
+		.say .pointer {
+			display: none;
+		}
+		.icon-btn {
+			min-width: 34px;
+			min-height: 34px;
+		}
+		.skip {
+			min-height: 34px;
+			padding: 0 12px;
+		}
+		footer {
+			min-height: 34px;
+		}
+		footer :global(.button) {
+			min-height: 34px;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

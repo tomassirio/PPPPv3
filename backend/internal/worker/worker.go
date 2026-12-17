@@ -640,11 +640,13 @@ func (c *console) watchGame() {
 			go c.replay() // the ring holds the battle's last seconds: ask before it rolls on
 		}
 		prevBattle := last.Battle
+		prevParty := last.Party
+		hadPrev := have
 		last, have = s, true
 		if c.f.Weather {
 			mine = c.turfWeather(s, c.f.looksNow(), mine)
 		}
-		if now || len(ev) > 0 || !last.Battle.Equal(prevBattle) || time.Since(reported) >= progressEvery { // a battle change: advice at once
+		if now || !hadPrev || len(ev) > 0 || !last.Battle.Equal(prevBattle) || !slices.Equal(last.Party, prevParty) || time.Since(reported) >= progressEvery { // battle or party change: report at once
 			c.f.OnProgress(c.cart.RunID, s, ev, c.active())
 			reported = time.Now()
 		}

@@ -107,8 +107,8 @@
 				<div class="id-ribbon">
 					<span class="label">HOENN TRAINER CARD</span>
 					<span class="ribbon-meta">
-						<b class="ink" data-side={c.side}>{sideName[c.side]}</b>
-						<span>· {gameName[c.game]}</span>
+						<span class="emb side-ico" data-side={c.side} role="img" aria-label={sideName[c.side]}></span>
+						<span>{gameName[c.game]}</span>
 						<span class="rank-pill num">#{c.rank}</span>
 					</span>
 				</div>
@@ -1111,5 +1111,8 @@
 		.ach-grid {
 			grid-template-columns: minmax(0, 1fr);
 		}
+	}
+	.side-ico {
+		--s: 18px;
 	}
 </style>

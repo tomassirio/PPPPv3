@@ -38,21 +38,58 @@
 	.bubble {
 		pointer-events: auto;
 	}
-	/* A phone: under the top bar, which on /play is the top of the game. */
-	@media (max-width: 767px) {
+	/* A phone: slim, single-line pill anchored at the top bar so it never blocks the GBA screen. */
+	@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
 		.bubbles {
-			top: calc(62px + env(safe-area-inset-top));
-			right: max(12px, env(safe-area-inset-right));
-		}
-	}
-	/* A landscape phone: over the top of the game in the middle, never over the pad's columns. */
-	@media (pointer: coarse) and (max-height: 500px) {
-		.bubbles {
-			top: max(6px, env(safe-area-inset-top));
+			top: calc(48px + env(safe-area-inset-top));
 			left: 50%;
 			right: auto;
 			translate: -50% 0;
-			width: min(320px, 46vw);
+			width: min(380px, calc(100vw - 16px));
+			gap: 5px;
+		}
+		.bubbles :global(.hc) {
+			padding: 7px 10px 9px;
+			border-radius: 12px;
+			gap: 6px;
+		}
+		.bubbles :global(.hc .row) {
+			align-items: center;
+			gap: 8px;
+		}
+		.bubbles :global(.hc .frame) {
+			width: 32px;
+			height: 32px;
+			border-radius: 8px;
+		}
+		.bubbles :global(.hc .say) {
+			padding: 0;
+			border: 0;
+			background: none;
+			gap: 2px;
+		}
+		.bubbles :global(.hc .pointer),
+		.bubbles :global(.hc .head .who),
+		.bubbles :global(.hc .small) {
+			display: none;
+		}
+		.bubbles :global(.hc .text) {
+			font-size: 0.8rem;
+			line-height: 1.25;
+		}
+		.bubbles :global(.hc .acts) {
+			padding-left: 40px;
+		}
+		.bubbles :global(.hc .acts .button) {
+			min-height: 32px;
+			padding: 0 10px;
+			font-size: 0.76rem;
+		}
+	}
+	@media (pointer: coarse) and (max-height: 500px) {
+		.bubbles {
+			top: max(6px, env(safe-area-inset-top));
+			width: min(340px, 52vw);
 		}
 	}
 </style>

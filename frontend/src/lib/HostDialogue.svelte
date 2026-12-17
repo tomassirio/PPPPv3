@@ -537,18 +537,21 @@
 		gap: 5px;
 	}
 	.pip {
+		position: relative;
 		flex: 1;
 		height: 5px;
 		min-height: 0;
-		padding: 14px 0;
-		margin: -14px 0;
-		box-sizing: content-box;
-		background-clip: content-box;
+		padding: 0;
 		border: 0;
 		border-radius: 999px;
 		background-color: var(--border);
 		cursor: pointer;
 		transition: background-color 180ms ease, transform 180ms ease;
+	}
+	.pip::after {
+		content: '';
+		position: absolute;
+		inset: -14px 0;
 	}
 	@media (pointer: coarse) {
 		.icon-btn {
@@ -567,10 +570,10 @@
 		transform: scaleY(1.35);
 	}
 	.pip.done {
-		background: color-mix(in srgb, var(--host-c) 55%, var(--border));
+		background-color: color-mix(in srgb, var(--host-c) 55%, var(--border));
 	}
 	.pip.now {
-		background: var(--host-c);
+		background-color: var(--host-c);
 		box-shadow: 0 0 10px -1px color-mix(in srgb, var(--host-c) 75%, transparent);
 	}
 

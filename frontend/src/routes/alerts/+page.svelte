@@ -374,9 +374,12 @@
 	.group + .group h2 {
 		border-top: 1px solid var(--border);
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 899px) {
+		.feed-win {
+			overflow: visible;
+		}
 		.group h2 {
-			top: calc(54px + env(safe-area-inset-top));
+			position: static;
 		}
 	}
 	ul {

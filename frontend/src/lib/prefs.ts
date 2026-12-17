@@ -1,7 +1,60 @@
 import type { Button } from './input.ts';
 import type { Side } from './api.ts';
 
-export type ShellId = 'team' | 'purple' | 'indigo' | 'flame' | 'emerald' | 'onyx';
+export type ShellGroup = 'classic' | 'pokemon' | 'special';
+export type StickerId =
+	| 'groudon'
+	| 'kyogre'
+	| 'rayquaza'
+	| 'pikachu'
+	| 'torchic'
+	| 'venusaur'
+	| 'charizard'
+	| 'celebi'
+	| 'suicune'
+	| 'eon'
+	| 'nes'
+	| 'famicom'
+	| 'zelda'
+	| 'tribal'
+	| 'spongebob'
+	| 'kingdom'
+	| 'fzero';
+
+export type ShellId =
+	| 'team'
+	| 'indigo'
+	| 'glacier'
+	| 'arctic'
+	| 'spice'
+	| 'platinum'
+	| 'cobalt'
+	| 'flame'
+	| 'onyx'
+	| 'pearl-pink'
+	| 'pearl-blue'
+	| 'pearl-mint'
+	| 'purple'
+	| 'emerald'
+	| 'groudon'
+	| 'kyogre'
+	| 'rayquaza'
+	| 'pikachu'
+	| 'torchic'
+	| 'venusaur'
+	| 'charizard'
+	| 'celebi'
+	| 'suicune'
+	| 'latios-latias'
+	| 'nes'
+	| 'famicom'
+	| 'zelda'
+	| 'tribal'
+	| 'spongebob'
+	| 'spicelime'
+	| 'kingdom'
+	| 'fzero';
+
 export type Plastic = 'solid' | 'clear';
 export type BindableButton = Exclude<Button, 'fast'>;
 export type KeyMap = Record<BindableButton, string>;
@@ -27,17 +80,99 @@ export interface Prefs {
 export interface ShellSpec {
 	id: ShellId;
 	label: string;
+	short: string;
+	group: ShellGroup;
 	body: string;
 	shade: string;
+	/** Optional second colour for dual-tone shells (SpiceLime, Latios & Latias, Famicom). */
+	body2?: string;
+	/** Optional faceplate decal / sticker artwork. */
+	sticker?: StickerId;
+	/** Optional button colour override for special editions (NES, Famicom, Pikachu, SpongeBob). */
+	btnTop?: string;
+	btnFace?: string;
+	/** Optional A/B-only button colour override (NES crimson A/B, Famicom burgundy A/B). */
+	abTop?: string;
+	abFace?: string;
+	/** Light-coloured shell: keep engraved text dark for crisp legibility. */
+	light?: boolean;
 }
 
 export const SHELLS: ShellSpec[] = [
-	{ id: 'team', label: 'Team color', body: 'var(--accent)', shade: 'var(--accent-shade)' },
-	{ id: 'purple', label: 'Atomic Purple', body: '#7c5cbf', shade: '#4c3286' },
-	{ id: 'indigo', label: 'Indigo', body: '#4952b8', shade: '#2c3380' },
-	{ id: 'flame', label: 'Flame Red', body: '#e03e2d', shade: '#9b1f14' },
-	{ id: 'emerald', label: 'Emerald', body: '#27a86b', shade: '#156b42' },
-	{ id: 'onyx', label: 'Onyx', body: '#2c2f44', shade: '#171928' }
+	// Classic Original GBA & GBA SP colourways
+	{ id: 'team', label: 'Team color', short: 'Team', group: 'classic', body: 'var(--accent)', shade: 'var(--accent-shade)' },
+	{ id: 'indigo', label: 'Indigo', short: 'Indigo', group: 'classic', body: '#4952b8', shade: '#2c3380' },
+	{ id: 'purple', label: 'Atomic Purple', short: 'Purple', group: 'classic', body: '#7c5cbf', shade: '#4c3286' },
+	{ id: 'glacier', label: 'Glacier', short: 'Glacier', group: 'classic', body: '#a9c6e2', shade: '#6687ad', light: true },
+	{ id: 'arctic', label: 'Arctic White', short: 'Arctic', group: 'classic', body: '#e5e9ef', shade: '#adb5c2', btnTop: '#969ca8', btnFace: '#6e7582', light: true },
+	{ id: 'spice', label: 'Spice Orange', short: 'Spice', group: 'classic', body: '#ec6e22', shade: '#a64109' },
+	{ id: 'platinum', label: 'Platinum', short: 'Platinum', group: 'classic', body: '#c5cbd4', shade: '#858d9b', light: true },
+	{ id: 'cobalt', label: 'Cobalt Blue', short: 'Cobalt', group: 'classic', body: '#1f49b0', shade: '#10296e' },
+	{ id: 'flame', label: 'Flame Red', short: 'Flame', group: 'classic', body: '#e03e2d', shade: '#9b1f14' },
+	{ id: 'emerald', label: 'Emerald', short: 'Emerald', group: 'classic', body: '#27a86b', shade: '#156b42' },
+	{ id: 'onyx', label: 'Onyx', short: 'Onyx', group: 'classic', body: '#2c2f44', shade: '#171928' },
+	{ id: 'pearl-pink', label: 'Pearl Pink', short: 'P. Pink', group: 'classic', body: '#f0b6cc', shade: '#bc7593', light: true },
+	{ id: 'pearl-blue', label: 'Pearl Blue', short: 'P. Blue', group: 'classic', body: '#9bd2ea', shade: '#5c97b5', light: true },
+	{ id: 'pearl-mint', label: 'Pearl Mint', short: 'P. Mint', group: 'classic', body: '#a6d9c2', shade: '#659e85', light: true },
+
+	// Pokémon Center Limited Editions (with authentic faceplate decals)
+	{ id: 'groudon', label: 'Ruby Groudon', short: 'Groudon', group: 'pokemon', body: '#c61f26', shade: '#7c0d13', sticker: 'groudon' },
+	{ id: 'kyogre', label: 'Sapphire Kyogre', short: 'Kyogre', group: 'pokemon', body: '#1554ba', shade: '#0a2d6e', sticker: 'kyogre' },
+	{ id: 'rayquaza', label: 'Emerald Rayquaza', short: 'Rayquaza', group: 'pokemon', body: '#1f7c4a', shade: '#0e4727', sticker: 'rayquaza' },
+	{ id: 'pikachu', label: 'Pikachu', short: 'Pikachu', group: 'pokemon', body: '#f5cc26', shade: '#bf9408', sticker: 'pikachu', btnTop: '#6b492c', btnFace: '#452c18', light: true },
+	{ id: 'torchic', label: 'Torchic', short: 'Torchic', group: 'pokemon', body: '#f17924', shade: '#b0480b', sticker: 'torchic' },
+	{ id: 'charizard', label: 'Charizard', short: 'Charizard', group: 'pokemon', body: '#d8451b', shade: '#8d2107', sticker: 'charizard' },
+	{ id: 'venusaur', label: 'Venusaur', short: 'Venusaur', group: 'pokemon', body: '#3da055', shade: '#1f6430', sticker: 'venusaur' },
+	{ id: 'celebi', label: 'Celebi', short: 'Celebi', group: 'pokemon', body: '#98cf7d', shade: '#5c9145', sticker: 'celebi', light: true },
+	{ id: 'suicune', label: 'Suicune', short: 'Suicune', group: 'pokemon', body: '#8faad2', shade: '#526d99', sticker: 'suicune', light: true },
+	{ id: 'latios-latias', label: 'Latios & Latias', short: 'Eon Duo', group: 'pokemon', body: '#d4313c', body2: '#2364c8', shade: '#5a1b4a', sticker: 'eon' },
+
+	// Iconic Special & Collector Editions (with decals & authentic button sets)
+	{
+		id: 'nes',
+		label: 'Classic NES',
+		short: 'NES',
+		group: 'special',
+		body: '#d4d7dc',
+		shade: '#9298a3',
+		sticker: 'nes',
+		btnTop: '#32353d',
+		btnFace: '#1c1e24',
+		abTop: '#e0332b',
+		abFace: '#a11914',
+		light: true
+	},
+	{
+		id: 'famicom',
+		label: 'Famicom 20th',
+		short: 'Famicom',
+		group: 'special',
+		body: '#efe6d1',
+		body2: '#8c1d2d',
+		shade: '#6a1220',
+		sticker: 'famicom',
+		btnTop: '#9c2234',
+		btnFace: '#66121f',
+		light: true
+	},
+	{ id: 'zelda', label: 'Zelda Triforce', short: 'Zelda', group: 'special', body: '#d8b136', shade: '#927012', sticker: 'zelda', light: true },
+	{ id: 'tribal', label: 'Tribal', short: 'Tribal', group: 'special', body: '#c1c8d2', shade: '#7f8794', sticker: 'tribal', light: true },
+	{
+		id: 'spongebob',
+		label: 'SpongeBob',
+		short: 'SpongeBob',
+		group: 'special',
+		body: '#f6d82b',
+		body2: '#9a5b25',
+		shade: '#8f6b0c',
+		sticker: 'spongebob',
+		btnTop: '#8f5220',
+		btnFace: '#5d3210',
+		light: true
+	},
+	{ id: 'spicelime', label: 'Spice & Lime', short: 'SpiceLime', group: 'special', body: '#a4d628', body2: '#ec6e22', shade: '#5c820f', light: true },
+	{ id: 'kingdom', label: 'Kingdom Hearts', short: 'Kingdom', group: 'special', body: '#c8ced8', shade: '#87909e', sticker: 'kingdom', light: true },
+	{ id: 'fzero', label: 'F-Zero Violet', short: 'F-Zero', group: 'special', body: '#6c2c91', shade: '#3c1357', sticker: 'fzero', abTop: '#e5b832', abFace: '#9e750c' }
 ];
 
 export const DEFAULT_KEYMAP: KeyMap = {
@@ -173,18 +308,40 @@ export function formatKeyCode(code: string): string {
 	return pretty[code] ?? code;
 }
 
-export function resolveShell(
-	shell: ShellId,
-	plastic: Plastic,
-	side: Side | null = null
-): { body: string; shade: string; clear: boolean } {
+export interface ResolvedShell {
+	id: ShellId;
+	body: string;
+	body2?: string;
+	shade: string;
+	clear: boolean;
+	sticker?: StickerId;
+	btnTop?: string;
+	btnFace?: string;
+	abTop?: string;
+	abFace?: string;
+	light?: boolean;
+}
+
+export function resolveShell(shell: ShellId, plastic: Plastic, side: Side | null = null): ResolvedShell {
 	if (shell === 'team') {
 		const body = side === 'aqua' ? '#22c7ff' : side === 'magma' ? '#ff5a36' : '#3a3e5c';
 		const shade = side === 'aqua' ? '#1592bd' : side === 'magma' ? '#c8361a' : '#23263d';
-		return { body, shade, clear: plastic === 'clear' };
+		return { id: 'team', body, shade, clear: plastic === 'clear' };
 	}
 	const spec = SHELLS.find((s) => s.id === shell) ?? SHELLS[1];
-	return { body: spec.body, shade: spec.shade, clear: plastic === 'clear' };
+	return {
+		id: spec.id,
+		body: spec.body,
+		body2: spec.body2,
+		shade: spec.shade,
+		clear: plastic === 'clear',
+		sticker: spec.sticker,
+		btnTop: spec.btnTop,
+		btnFace: spec.btnFace,
+		abTop: spec.abTop,
+		abFace: spec.abFace,
+		light: spec.light
+	};
 }
 
 const SESSIONS_KEY = 'ppppv3:sessions';

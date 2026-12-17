@@ -301,7 +301,7 @@
 						<span>Spy cam: <b>{spyT.handle}</b></span>
 					</button>
 				{:else}
-					<span class="spy-hint">Spy cam · picks at 00:00 tick</span>
+					<span class="spy-hint">Spy cam · no active rival yet (00:00 tick)</span>
 				{/if}
 			</div>
 		{/if}

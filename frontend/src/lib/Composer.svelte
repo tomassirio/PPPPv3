@@ -740,7 +740,7 @@
 	}
 
 	/* Phones & touch tablets: a bottom sheet over the lower part of the screen, the game still visible above. */
-	@media (pointer: coarse) and (max-width: 1024px), (pointer: coarse) and (max-height: 500px) {
+	@media (max-width: 767px), (pointer: coarse) and (max-width: 1024px), (max-height: 500px) and (max-width: 960px) {
 		.composer {
 			position: fixed;
 			inset: auto 0 0;
@@ -788,7 +788,7 @@
 			display: none;
 		}
 	}
-	@media (pointer: coarse) and (max-height: 500px) {
+	@media (max-height: 500px) and (max-width: 960px) {
 		.composer {
 			height: min(72dvh, 22rem);
 		}

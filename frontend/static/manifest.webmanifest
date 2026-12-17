@@ -4,7 +4,8 @@
 	"description": "Magma vs Aqua: a private Game Boy Advance each, one turf war over Hoenn.",
 	"start_url": "/play",
 	"scope": "/",
-	"display": "standalone",
+	"display": "fullscreen",
+	"display_override": ["fullscreen", "standalone"],
 	"background_color": "#11161a",
 	"theme_color": "#11161a",
 	"icons": [

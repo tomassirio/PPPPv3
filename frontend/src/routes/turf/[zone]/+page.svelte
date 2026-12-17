@@ -17,6 +17,7 @@
 	let older = $state<brain.Earning[]>([]); // Live lines paged in with Load older
 	let more = $state(true);
 	let loading = $state(false);
+	let mobTab = $state<'overview' | 'activity' | 'leaders'>('overview');
 	brain.run().then((r) => (run = r), () => {});
 	brain.rules().then((r) => (rules = r), () => {});
 	const band = $derived<[number, number]>(rules?.contested ?? [0.45, 0.55]);
@@ -117,7 +118,13 @@
 			</div>
 		</header>
 
-		<div class="body">
+		<div class="seg mob-sub" role="tablist" aria-label="Zone sections">
+			<button type="button" role="tab" aria-selected={mobTab === 'overview'} onclick={() => (mobTab = 'overview')}>Overview</button>
+			<button type="button" role="tab" aria-selected={mobTab === 'activity'} onclick={() => (mobTab = 'activity')}>Activity</button>
+			<button type="button" role="tab" aria-selected={mobTab === 'leaders'} onclick={() => (mobTab = 'leaders')}>Stats</button>
+		</div>
+
+		<div class="body" data-mob={mobTab}>
 			<!-- Left Column: Live Count + History Chart on top, Scrollable Live Activity below -->
 			<div class="left-col">
 				<section class="panel share" data-state={state}>
@@ -125,9 +132,9 @@
 						<span class="label">Tonight's live count</span>
 						{#if hasPts}
 							<span class="pts-summary num">
-								<b class="m">Magma <Odometer value={z.magma} fixed={1} /></b>
+								<b class="m"><span class="emb side-ico" data-side="magma" aria-hidden="true"></span><Odometer value={z.magma} fixed={1} /></b>
 								<span class="muted">vs</span>
-								<b class="a">Aqua <Odometer value={z.aqua} fixed={1} /></b>
+								<b class="a"><Odometer value={z.aqua} fixed={1} /><span class="emb side-ico" data-side="aqua" aria-hidden="true"></span></b>
 							</span>
 						{:else}
 							<span class="muted small">No points scored tonight</span>
@@ -677,6 +684,36 @@
 		.chart-wrap svg .chart-dot {
 			r: 7;
 		}
+		.mob-sub {
+			display: inline-flex;
+			width: 100%;
+		}
+		.mob-sub button {
+			flex: 1;
+		}
+		.body[data-mob='overview'] .scroll-panel,
+		.body[data-mob='overview'] .right-col {
+			display: none;
+		}
+		.body[data-mob='activity'] .share,
+		.body[data-mob='activity'] .right-col {
+			display: none;
+		}
+		.body[data-mob='leaders'] .left-col {
+			display: none;
+		}
+	}
+	.side-ico {
+		--s: 15px;
+		vertical-align: -2px;
+	}
+	.pts-summary b {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.mob-sub {
+		display: none;
 	}
 	.area-m {
 		fill: url(#zone-area-m);

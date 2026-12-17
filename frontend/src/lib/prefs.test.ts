@@ -22,6 +22,14 @@ test('resolveShell follows side when set to team and supports clear plastic', ()
 	const purple = resolveShell('purple', 'clear', 'aqua');
 	assert.equal(purple.body, '#7c5cbf');
 	assert.equal(purple.clear, true);
+
+	const nes = resolveShell('nes', 'solid', 'magma');
+	assert.equal(nes.sticker, 'nes');
+	assert.equal(nes.abTop, '#e0332b');
+
+	const eon = resolveShell('latios-latias', 'solid', 'aqua');
+	assert.equal(eon.sticker, 'eon');
+	assert.ok(eon.body2);
 });
 
 test('keysOnStart: the key legend shows by itself for the first five sessions', () => {

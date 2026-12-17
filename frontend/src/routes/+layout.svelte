@@ -309,7 +309,7 @@
 			<a class="mob-bell" href="/alerts" aria-label="Alerts{live.unread ? `, ${live.unread} unread` : ''}">
 				{@render bell()}
 			</a>
-			{#if run}<span class="chip" data-side={run.side}>{run.side === 'magma' ? 'Magma' : 'Aqua'}</span>{/if}
+			{#if run}<span class="emb side-emb" data-side={run.side} role="img" aria-label={sideName[run.side]}></span>{/if}
 			{#if me.mode === 'rookie'}<span class="chip rookie">Rookie</span>{/if}
 		</header>
 
@@ -391,15 +391,35 @@
 				<div class="war-strip">
 					<a class="war-pill" href="/turf" title={warTitle} aria-label="Hoenn Turf War, map share if the tick ran now: {ms.text}">
 						<span class="war-label label" class:season={!!turf.season}>{turf.season ? seasonBanner(turf.season, now) : 'Hoenn War'}</span>
-						<span class="war-m num"><span>Magma</span><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
+						<span class="war-m num"><span class="emb war-emb" data-side="magma" aria-hidden="true"></span><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
 						<span class="war-track"><WarBar magma={ms.magma} aqua={ms.aqua} splash={live.ink} /></span>
-						<span class="war-a num"><span class="pct"><Odometer value={ms.aqua} gain={false} />%</span><span>Aqua</span></span>
+						<span class="war-a num"><span class="pct"><Odometer value={ms.aqua} gain={false} />%</span><span class="emb war-emb" data-side="aqua" aria-hidden="true"></span></span>
 						<span class="war-tick">{countdown(turf.nextTick, now)}</span>
 					</a>
 				</div>
 			{/if}
 			{@render children()}
 		</div>
+		{#if !locked && !playing}
+			<nav class="mob-tabs" aria-label="Primary mobile navigation">
+				<a href="/play" class:on={here('/play')} aria-current={here('/play') ? 'page' : undefined}>
+					{@render icon(icons.play)}<span>Play</span>
+				</a>
+				<a href="/turf" class:on={here('/turf')} aria-current={here('/turf') ? 'page' : undefined}>
+					{@render icon(icons.turf)}<span>Turf</span>
+				</a>
+				<a href="/team" class:on={here('/team')} aria-current={here('/team') ? 'page' : undefined}>
+					{@render icon(icons.team)}<span>Team</span>
+				</a>
+				<a href="/scoreboard" class:on={here('/scoreboard')} aria-current={here('/scoreboard') ? 'page' : undefined}>
+					{@render icon(icons.scores)}<span>Scores</span>
+				</a>
+				<button type="button" class="tab-more" aria-label="More pages{live.unread ? `, ${live.unread} unread` : ''}" onclick={() => menu?.showModal()}>
+					{@render icon(icons.menu)}<span>More</span>
+					{#if live.unread}<b class="tab-dot" aria-hidden="true"></b>{/if}
+				</button>
+			</nav>
+		{/if}
 		<AlertBubbles />
 		{#if pib}<RecordBroken pib={pib.id} />{/if}
 		<Konami />
@@ -751,6 +771,9 @@
 	.war-a {
 		color: var(--aqua-tint);
 	}
+	.war-emb {
+		--s: 16px;
+	}
 	.war-track {
 		display: block;
 		width: 132px;
@@ -814,7 +837,63 @@
 	.mob-bell {
 		flex-shrink: 0;
 	}
-	@media (max-width: 767px) {
+	.side-emb {
+		--s: 28px;
+	}
+	.mob-tabs {
+		display: none;
+	}
+	@media (max-width: 767px) and (min-height: 501px) {
+		.shell:not(.playing):not(.locked) .content {
+			padding-bottom: calc(60px + env(safe-area-inset-bottom));
+		}
+		.mob-tabs {
+			position: fixed;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			z-index: 25;
+			display: grid;
+			grid-template-columns: repeat(5, minmax(0, 1fr));
+			padding: 4px max(4px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+			background: color-mix(in srgb, var(--rail) 94%, transparent);
+			backdrop-filter: blur(12px);
+			-webkit-backdrop-filter: blur(12px);
+			border-top: 1px solid var(--border);
+		}
+		.mob-tabs a,
+		.mob-tabs button {
+			position: relative;
+			min-height: 48px;
+			padding: 4px 2px;
+			border: 0;
+			border-radius: 10px;
+			background: transparent;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			gap: 2px;
+			color: var(--muted);
+			font-size: 10px;
+			font-weight: 600;
+			text-decoration: none;
+		}
+		.mob-tabs a.on {
+			color: var(--accent-tint);
+		}
+		.mob-tabs .tab-dot {
+			position: absolute;
+			top: 7px;
+			right: calc(50% - 14px);
+			width: 8px;
+			height: 8px;
+			border-radius: 50%;
+			background: var(--alert);
+			box-shadow: 0 0 6px var(--alert);
+		}
+	}
+	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
 		.shell {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: auto 1fr;
@@ -832,7 +911,7 @@
 			position: sticky;
 			top: 0;
 			z-index: 20;
-			min-height: 54px;
+			min-height: 46px;
 			box-sizing: border-box;
 			padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
 			display: flex;
@@ -860,7 +939,7 @@
 
 	/* /play on a phone or touch tablet (UX pass chunk 2; HANDHELD in handheld.svelte.ts): one screen.
 	   Portrait: the war in the slim top bar, no strip, no bell. Landscape: no rail, no top bar; the pad has the menu. */
-	@media (pointer: coarse) and (max-width: 1024px), (pointer: coarse) and (max-height: 500px) {
+	@media (max-width: 767px), (pointer: coarse) and (max-width: 1024px), (max-height: 500px) and (max-width: 960px) {
 		.shell.playing {
 			height: 100svh;
 			height: 100dvh;
@@ -869,7 +948,8 @@
 			overscroll-behavior: none;
 		}
 		.playing .war-strip,
-		.playing .mob-bell {
+		.playing .mob-bell,
+		.playing .top .brand {
 			display: none;
 		}
 		.mini-war {
@@ -884,7 +964,7 @@
 			--war-h: 8px;
 		}
 	}
-	@media (pointer: coarse) and (max-height: 500px) {
+	@media (max-height: 500px) and (max-width: 960px) {
 		/* /play shows no What now? panel in landscape (no room beside the game): no way to open it. */
 		.whatnow-item {
 			display: none;

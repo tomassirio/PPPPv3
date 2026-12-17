@@ -39,6 +39,7 @@
 	}
 
 	let pulseTab = $state<'chat' | 'activity' | 'mentor'>('chat');
+	let mobTab = $state<'pulse' | 'roster' | 'front'>('pulse');
 	let lines = $state<brain.Line[]>([]);
 	let draft = $state('');
 	let chatError = $state('');
@@ -114,7 +115,13 @@
 
 			{#if t.closed[t.side]}<p class="muted closed-note">Your side is closed to newcomers: it is 15% or more stronger.</p>{/if}
 
-			<div class="body">
+			<div class="seg mob-sub" role="tablist" aria-label="Team sections">
+				<button type="button" role="tab" aria-selected={mobTab === 'pulse'} onclick={() => (mobTab = 'pulse')}>Chat &amp; Feed</button>
+				<button type="button" role="tab" aria-selected={mobTab === 'roster'} onclick={() => (mobTab = 'roster')}>Roster</button>
+				<button type="button" role="tab" aria-selected={mobTab === 'front'} onclick={() => (mobTab = 'front')}>Frontlines</button>
+			</div>
+
+			<div class="body" data-mob={mobTab}>
 				<div class="left">
 					<section class="front">
 						<div class="sec-head">
@@ -135,8 +142,8 @@
 									{#if n.zone.magma + n.zone.aqua > 0}
 										<span class="bar need-bar" style:--m={pct} aria-hidden="true"></span>
 										<span class="split small">
-											<span class="ink" data-side="magma">Magma {pct}%</span>
-											<span class="ink" data-side="aqua">{100 - pct}% Aqua</span>
+											<span class="ink side-val" data-side="magma"><span class="emb side-ico" data-side="magma" aria-hidden="true"></span>{pct}%</span>
+											<span class="ink side-val" data-side="aqua">{100 - pct}%<span class="emb side-ico" data-side="aqua" aria-hidden="true"></span></span>
 										</span>
 									{:else}
 										<span class="bar need-bar empty" aria-hidden="true"></span>
@@ -570,6 +577,37 @@
 		color: var(--text);
 		font: inherit;
 		font-size: 16px;
+	}
+	.side-ico {
+		--s: 14px;
+	}
+	.side-val {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.mob-sub {
+		display: none;
+	}
+	@media (max-width: 767px) {
+		.mob-sub {
+			display: inline-flex;
+			width: 100%;
+		}
+		.mob-sub button {
+			flex: 1;
+		}
+		.body[data-mob='pulse'] .front,
+		.body[data-mob='pulse'] .right {
+			display: none;
+		}
+		.body[data-mob='roster'] .left {
+			display: none;
+		}
+		.body[data-mob='front'] .pulse,
+		.body[data-mob='front'] .right {
+			display: none;
+		}
 	}
 	.feed {
 		flex: 1;

@@ -7,7 +7,7 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { live } from '#lib/live.svelte.ts';
 	import { spriteSheet, type Ghost } from '#lib/api.ts';
-	import { type Scene, camOn, camShift } from '#lib/ground.ts';
+	import { type Scene, camOn, camShift, popupClip } from '#lib/ground.ts';
 	import { facingOf, frameOf, ME_X, ME_Y, place, SCREEN_H, SCREEN_W, TILE, type Facing, type Spot } from '#lib/ghosts.ts';
 
 	// scene: whose ground (/play's own by default, a watched Pib's on a watch screen); oninvade only on /play.
@@ -63,7 +63,7 @@
 	const shift = $derived(cam ? camShift(cam) : { x: 0, y: 0 });
 </script>
 
-<div class="ghosts">
+<div class="ghosts" style:clip-path={popupClip(cam)}>
 	<div class="world" style:translate="{left(-shift.x)} {top(-shift.y)}">
 		{#each ghosts as s (s.g.pib)}
 			{#if s.spot.on}

@@ -3,7 +3,7 @@
 	// hour, in their side's colour, turned the way they went, fading from 0.6 to 0.1. Under the stains,
 	// no motion. Drawn as small CSS shapes in GBA pixels on the 240x160 screen; nothing is measured in JS.
 	import { live } from '#lib/live.svelte.ts';
-	import { type Scene, camOn, tileAt } from '#lib/ground.ts';
+	import { type Scene, camOn, popupClip, tileAt } from '#lib/ground.ts';
 
 	/** Whose ground: /play's own by default, a watched Pib's on a watch screen. */
 	let { scene = live }: { scene?: Scene } = $props();
@@ -15,8 +15,8 @@
 		const t = setInterval(() => (now = Date.now()), 30_000);
 		return () => clearInterval(t);
 	});
+	const cam = $derived(camOn(scene.cam, scene.here));
 	const prints = $derived.by(() => {
-		const cam = camOn(scene.cam, scene.here);
 		if (!cam) return [];
 		return (scene.ground.steps ?? []).flatMap((s) => {
 			const at = tileAt(s.x, s.y, cam);
@@ -28,7 +28,7 @@
 	const top = (y: number) => `${(y / SCREEN_H) * 100}%`;
 </script>
 
-<div class="prints" aria-hidden="true">
+<div class="prints" style:clip-path={popupClip(cam)} aria-hidden="true">
 	{#each prints as p (`${p.s.x},${p.s.y},${p.s.pib}`)}
 		<div class="print {p.s.gait}" data-side={p.s.side} style:left={left(p.at.x)} style:top={top(p.at.y)} style:opacity={p.o} style:rotate="{turn[p.s.dir]}deg">
 			<i></i><i></i>

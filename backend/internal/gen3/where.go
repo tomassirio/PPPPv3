@@ -145,6 +145,9 @@ type Camera struct {
 	// DX, DY: how far right and down of pos's tile the picture is, in pixels: the step still to
 	// scroll (-15..15), plus the pan of a screen shake.
 	DX, DY int16
+	// PopupW, PopupH: the map name popup's visible top-left rectangle in GBA pixels (0, 0 when none
+	// shows), so the browser's ground layers clip behind the sign as it slides in and out.
+	PopupW, PopupH uint8
 }
 
 // ReadCamera reads where the camera is now. The picture of the next frame shows this: the game
@@ -186,6 +189,7 @@ func ReadCamera(r ROM, read func(addr, n uint32) []byte) (Camera, bool) {
 	}
 	c.DX += int16(le.Uint16(b))
 	c.DY += int16(le.Uint16(b[2:])) - panY
+	c.PopupW, c.PopupH = popupRect(r, read)
 	return c, true
 }
 

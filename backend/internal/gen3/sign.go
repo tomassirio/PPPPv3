@@ -229,3 +229,40 @@ func buffers(r ROM) (unfaded, faded uint32) {
 	}
 	return rsUnfaded, rsFaded
 }
+
+// popupRect is the map name popup's visible top-left rectangle in GBA pixels (0, 0 when no popup is
+// shown). Both families keep the popup's state in data[0] (0..2 = slide in, wait, slide out) and
+// its BG0VOFS scroll in data[2]: Emerald 96×40 (POPUP_OFFSCREEN_Y 40), R/S 112×32 (offscreen 32).
+func popupRect(r ROM, read func(addr, n uint32) []byte) (uint8, uint8) {
+	fn := popupTask[r.overworld]
+	if fn == 0 {
+		return 0, 0
+	}
+	tasks, fullW, fullH := uint32(rsTasks), 112, 32
+	if r.Game == Emerald {
+		tasks, fullW, fullH = eTasks, 96, 40
+	}
+	all := read(tasks, numTasks*taskSize)
+	if len(all) != numTasks*taskSize {
+		return 0, 0
+	}
+	le := binary.LittleEndian
+	for i := range numTasks {
+		t := all[i*taskSize:]
+		if le.Uint32(t)&^1 == fn && t[4] == 1 {
+			st := int16(le.Uint16(t[8:]))
+			if st < 0 || st > 2 {
+				return 0, 0
+			}
+			vis := fullH - int(int16(le.Uint16(t[12:])))
+			if vis <= 0 {
+				return 0, 0
+			}
+			if vis > fullH {
+				vis = fullH
+			}
+			return uint8(fullW), uint8(vis)
+		}
+	}
+	return 0, 0
+}

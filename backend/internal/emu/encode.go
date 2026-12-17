@@ -31,8 +31,9 @@ func NewEncoder() *Encoder {
 }
 
 // CamLen is the camera's size in a Video payload: map group, map number (int8; group -1: no
-// camera, off the overworld), then x, y, dx, dy (int16 LE), a gen3.Camera.
-const CamLen = 10
+// camera, off the overworld), x, y, dx, dy (int16 LE), and popup width, height (uint8, GBA px; 0
+// when no map name popup shows), a gen3.Camera.
+const CamLen = 12
 
 // camBytes is cam as a Video payload carries it.
 func camBytes(cam gen3.Camera, ok bool) []byte {
@@ -43,7 +44,7 @@ func camBytes(cam gen3.Camera, ok bool) []byte {
 	for _, v := range []int16{cam.X, cam.Y, cam.DX, cam.DY} {
 		b = binary.LittleEndian.AppendUint16(b, uint16(v))
 	}
-	return b
+	return append(b, cam.PopupW, cam.PopupH)
 }
 
 // Encode takes mGBA's XBGR8888 pixels and the camera they show (camBytes). It returns nil when

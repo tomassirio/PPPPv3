@@ -7,7 +7,7 @@
 	// overworld is not free (battles, menus, dialogues, warps).
 	import { untrack } from 'svelte';
 	import { live } from '#lib/live.svelte.ts';
-	import { type HeldBorders, type Scene, bordersOn, camShift } from '#lib/ground.ts';
+	import { type HeldBorders, type Scene, bordersOn, camShift, popupClip } from '#lib/ground.ts';
 	import { ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from '#lib/ghosts.ts';
 	import type { BorderPart } from '#lib/api.ts';
 
@@ -72,7 +72,7 @@
 </script>
 
 {#if cam && shift && kept.length}
-	<div class="layer" aria-hidden="true">
+	<div class="layer" style:clip-path={popupClip(cam)} aria-hidden="true">
 		<div class="world" style:translate="{(-shift.x / SCREEN_W) * 100}% {(-shift.y / SCREEN_H) * 100}%">
 			{#each kept as k (k.id)}
 				{#each bordersOn(cam, k.held) ?? [] as p (keyOf(p))}

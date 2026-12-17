@@ -20,6 +20,15 @@ export const camOn = (cam: Cam | null, here: Here | null): Cam | null =>
  * pixels (tile x at ME_X + x * TILE) and shifted back by this sits on the picture. */
 export const camShift = (cam: Cam) => ({ x: cam.x * TILE + cam.dx, y: cam.y * TILE + cam.dy });
 
+/** CSS clip-path cutting out the GBA map name popup at top-left (cam.pw × cam.ph px) so ground
+ * overlays sit behind the sign as it slides in and out; undefined when no popup shows. */
+export function popupClip(cam: Cam | null): string | undefined {
+	if (!cam || cam.pw <= 0 || cam.ph <= 0) return undefined;
+	const x = `${(cam.pw / SCREEN_W) * 100}%`;
+	const y = `${(cam.ph / SCREEN_H) * 100}%`;
+	return `polygon(${x} 0, 100% 0, 100% 100%, 0 100%, 0 ${y}, ${x} ${y})`;
+}
+
 /** The top-left of map tile x, y on the picture under cam, in GBA pixels; null when off screen. */
 export function tileAt(x: number, y: number, cam: Cam): { x: number; y: number } | null {
 	const s = camShift(cam);

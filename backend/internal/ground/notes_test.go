@@ -100,7 +100,7 @@ func TestNotes(t *testing.T) {
 
 	for _, bad := range []Draft{
 		{Phrase: 0, Cat: CatPokemon, Word: "Bulbasaur", Scope: "public"}, // no cartridge: no Pokémon yet
-		{Phrase: 17, Cat: CatThings, Word: "rain", Scope: "public"},
+		{Phrase: len(Phrases), Cat: CatThings, Word: "rain", Scope: "public"},
 		{Phrase: 0, Cat: CatThings, Word: "rain", Scope: "everyone"},
 		{Phrase: 0, Cat: CatThings, Word: "rain", Scope: "public", Cat2: CatThings, Word2: "fog"}, // a second part without a conjunction
 		{Phrase: 0, Cat: CatThings, Word: "rain", Scope: "public", Conj: new(int)},                // a conjunction without a second part

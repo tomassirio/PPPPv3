@@ -353,14 +353,6 @@
 								p.openLink();
 							}}>{@render icon(icons.link)}Cable Club</button
 						>
-						{#if p.canFullscreen}
-							<button
-								onclick={() => {
-									menu?.close();
-									p.fullscreen();
-								}}>{@render icon(icons.fullscreen)}Fullscreen</button
-							>
-						{/if}
 						<button
 							class="danger"
 							disabled={!p.canReset()}

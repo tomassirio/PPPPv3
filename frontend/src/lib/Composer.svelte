@@ -230,7 +230,7 @@
 						{:else if kind === 'move' && typeOf(o)}
 							<span class="type" style:--type={typeColor(typeOf(o))}>{typeOf(o)}</span>
 						{/if}
-						<span class="name">{o === ',' ? ', (comma)' : blank(o)}</span>
+						<span class="name">{o === ',' ? ', (comma)' : o === '____' ? '___ (word only)' : blank(o)}</span>
 					</button>
 				{:else}
 					<p class="empty">{c.filter ? `Nothing matches “${c.filter}”` : 'No words here yet'}</p>
@@ -790,7 +790,30 @@
 	}
 	@media (max-height: 500px) and (max-width: 960px) {
 		.composer {
-			height: min(72dvh, 22rem);
+			height: min(84dvh, 22rem);
+			gap: 4px;
+			padding-top: 6px;
+		}
+		.message {
+			font-size: 15px;
+		}
+		.message.big {
+			font-size: 19px;
+		}
+		.close {
+			width: 36px;
+			height: 36px;
+			min-height: 36px;
+		}
+		.grid button,
+		.row,
+		.tabs button,
+		.steps button,
+		.scope button {
+			min-height: 36px;
+		}
+		.find {
+			min-height: 36px;
 		}
 	}
 </style>

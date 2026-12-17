@@ -1,7 +1,7 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, myHelp, type Advice, type FoeCard, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type Side, type WhatNow } from './api.ts';
+import { alerts, liveSocket, myHelp, type Advice, type FoeCard, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type Progress, type Side, type WhatNow } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { swings } from './motion.ts';
@@ -36,7 +36,9 @@ class Live {
 	brainTick = $state(0);
 	/** Incremented when Cable Club rooms or sessions change on the brain. */
 	linkTick = $state(0);
-	/** Incremented when the brain changed your party (the Nuzlocke rules took some out, refilled it): /play reloads it. */
+	/** Live party pushed from the brain on every change (HP, level, species, order); null until first push or after reset. */
+	party = $state<Progress['party'] | null>(null);
+	/** Incremented when the brain changed your party (the Nuzlocke rules took some out, refilled it, or reset): /play reloads it. */
 	partyTick = $state(0);
 	/** Incremented when your title (and so maybe your grade) changed: /play reads the board and plays the tier-up. */
 	titleTick = $state(0);
@@ -107,6 +109,7 @@ class Live {
 		this.battle = null;
 		this.foe = null;
 		this.nuzlocke = null;
+		this.party = null;
 		this.gameOver = false;
 		this.bubbles = [];
 		for (const t of this.#helpEnds.values()) clearTimeout(t);
@@ -210,7 +213,12 @@ class Live {
 			} else if (m?.t === 'veterans') {
 				this.veteransTick++;
 			} else if (m?.t === 'party') {
-				this.partyTick++;
+				if (Array.isArray(m.party)) {
+					this.party = m.party as Progress['party'];
+				} else {
+					this.party = null;
+					this.partyTick++;
+				}
 			} else if (m?.t === 'gameover') {
 				this.nuzlocke = null;
 				this.gameOver = true;

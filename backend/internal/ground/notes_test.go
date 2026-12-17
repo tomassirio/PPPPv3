@@ -28,6 +28,7 @@ func TestRender(t *testing.T) {
 		{3, "Surf", two(0), 0, "Kyogre", "Try Surf\nand then Kyogre ahead"},                // starts with the word: as written
 		{2, "a trap", two(8), 13, "the rival", "Beware of a trap,\nDon't trust the rival"}, // "," keeps the capital
 		{6, "Potion", two(3), 6, "Elixir", "If only I had Potion...\nor if only I had Elixir..."},
+		{5, "good luck", two(3), 17, "Bulbasaur", "Could this be good luck?\nor Bulbasaur"}, // word-only second part
 	} {
 		if got := Render(c.phrase, c.word, c.conj, c.phrase2, c.word2); got != c.want {
 			t.Errorf("got %q, want %q", got, c.want)
@@ -81,7 +82,7 @@ func TestNotes(t *testing.T) {
 	n := NewNotes(db, s, cs, 2, time.Hour)
 
 	w, err := n.Words(ctx)
-	if err != nil || len(w.Phrases) != 17 || len(w.Conjunctions) != 9 || len(w.Words[CatThings]) != 45 || len(w.Words[CatPokemon]) != 0 {
+	if err != nil || len(w.Phrases) != 18 || len(w.Conjunctions) != 9 || len(w.Words[CatThings]) != 45 || len(w.Words[CatPokemon]) != 0 {
 		t.Fatalf("words without a cartridge: %v %+v", err, w)
 	}
 

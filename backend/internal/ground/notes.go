@@ -29,7 +29,7 @@ var Phrases = []string{
 	"____ ahead", "No ____ ahead", "Beware of ____", "Try ____", "Need ____", "Could this be ____?",
 	"If only I had ____...", "Visions of ____...", "Praise ____!", "Time for ____", "Weakness: ____",
 	"Didn't expect ____...", "Trust ____", "Don't trust ____", "Hold out for ____", "For ____!",
-	"____ was here",
+	"____ was here", "____",
 }
 
 // Conjunctions join a note's two parts.

@@ -14,6 +14,7 @@ import (
 	"image/png"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -331,8 +332,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		t := scoreSvc.Tiers(ctx)
 		return t.Of(d).Letter
 	}, hub.Send)
+	pushParty, clearParty := partyLive(hub.Send)
 	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
-		battle, nuzHook, giveAll)
+		battle, pushParty, nuzHook, giveAll)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	go chatSvc.Loop(ctx)
@@ -410,6 +412,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			if err := glog.reset(ctx, time.Now(), c.PibID, c.RunID); err != nil {
 				slog.Error("reset: party not cleared", "run", c.RunID, "err", err)
 			}
+			clearParty(c.RunID)
 			hub.Send(c.PibID, map[string]any{"t": "party"})
 		}},
 		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf, Admin: func(ctx context.Context) bool { return meOf(ctx).Role == pibs.RoleAdmin }},
@@ -542,9 +545,35 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 // events are lost). Then the live side effects: rules has the game clear and the Nuzlocke rules,
 // marks the report (stains, footprints), What now? the step, battle advice the battle, and give, in
 // its own goroutine (it waits on the worker), delivers the run's Pib's claimed gifts.
+// partyLive pushes a run's live party over /ws/live whenever it changes (HP, level, species, order).
+func partyLive(send func(int64, any)) (push func(run, pib int64, party []gen3.Mon), clear func(run int64)) {
+	var mu sync.Mutex
+	last := map[int64][]gen3.Mon{}
+	push = func(run, pib int64, party []gen3.Mon) {
+		mu.Lock()
+		prev, seen := last[run]
+		same := seen && slices.Equal(prev, party)
+		if !same {
+			cp := make([]gen3.Mon, len(party))
+			copy(cp, party)
+			last[run] = cp
+		}
+		mu.Unlock()
+		if !same {
+			send(pib, map[string]any{"t": "party", "party": append([]gen3.Mon{}, party...)})
+		}
+	}
+	clear = func(run int64) {
+		mu.Lock()
+		delete(last, run)
+		mu.Unlock()
+	}
+	return push, clear
+}
+
 func recorder(ctx context.Context, log *gameLog, runOf func(context.Context, int64) (runs.Run, error),
 	marks func(context.Context, int64, gen3.Snapshot, []gen3.Event, bool), whatNow, advise func(context.Context, int64, gen3.Snapshot),
-	rules func(context.Context, int64, gen3.Snapshot, string), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
+	party func(int64, int64, []gen3.Mon), rules func(context.Context, int64, gen3.Snapshot, string), give func(run int64)) func(int64, gen3.Snapshot, []gen3.Event, bool) {
 	type update struct {
 		at     time.Time
 		run    int64
@@ -570,6 +599,7 @@ func recorder(ctx context.Context, log *gameLog, runOf func(context.Context, int
 					if id, err = log.add(wctx, u.at, r, u.snap, u.events, u.active); err != nil {
 						slog.Error("report not appended to ev:game", "run", u.run, "events", len(u.events), "err", err)
 					}
+					party(u.run, r.PibID, u.snap.Party)
 				}
 				rules(wctx, u.run, u.snap, id) // before marks: a blackout's stain reads the deaths it stored
 				marks(wctx, u.run, u.snap, u.events, u.active)

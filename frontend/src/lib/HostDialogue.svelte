@@ -567,10 +567,10 @@
 		transform: scaleY(1.35);
 	}
 	.pip.done {
-		background: color-mix(in srgb, var(--host-c) 55%, var(--border));
+		background-color: color-mix(in srgb, var(--host-c) 55%, var(--border));
 	}
 	.pip.now {
-		background: var(--host-c);
+		background-color: var(--host-c);
 		box-shadow: 0 0 10px -1px color-mix(in srgb, var(--host-c) 75%, transparent);
 	}
 

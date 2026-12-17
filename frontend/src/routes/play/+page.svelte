@@ -236,10 +236,17 @@
 		brain.alerts().then((a) => (activity = a.alerts), () => {});
 		if (standing) loadShare(standing.zone);
 	};
-	// Earnings ("+1.5 Route 104") go on screen as a bubble (AlertBubbles), one at a time.
+	// Earnings ("+1.5 Route 104"): on desktop a bubble (AlertBubbles); on phones an inline pulse next to
+	// "Turf today" so routine point gains never cover the GBA screen.
+	let turfPulse = $state<{ delta: string; key: number } | null>(null);
+	let pulseKey = 0;
 	function toast(text: string) {
 		const m = /^(\+\S+) (.*)$/.exec(text);
-		live.bubble({ kind: 'points', title: m ? `${m[1]} points` : text, line: m?.[2] ?? '', action: '', href: null, side: run?.side });
+		if (m && phone.current) {
+			turfPulse = { delta: m[1], key: ++pulseKey };
+		} else {
+			live.bubble({ kind: 'points', title: m ? `${m[1]} points` : text, line: m?.[2] ?? '', action: '', href: null, side: run?.side });
+		}
 		loadToday();
 		// points may have landed: the Here card reads its zone again
 		brain.turf().then((t) => (turf = t), () => {});
@@ -931,27 +938,58 @@
 
 			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} ontoast={toast} />
 
-			<!-- Phones: one row for where you are, who is near and today's turf (the cards are gone). -->
+			<!-- Phones (portrait): PPPPv2-style slim toolbar right under the GBA screen (no bulky bottom row). -->
+			<div class="mob-bar">
+				<span class="mob-live" class:live={status === 'playing'} role="status"><i></i>{badge ?? 'LIVE'}</span>
+				<button
+					type="button"
+					class="mb-pill"
+					class:on={fast || inInvasionBattle}
+					class:blurred={inInvasionBattle}
+					disabled={inInvasionBattle}
+					aria-pressed={fast}
+					aria-label={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4×'}
+					onclick={() => setFast(!fast)}
+				>{@render icon(icons.fast, 14)}<span>Fast</span></button>
+				<button
+					type="button"
+					class="mb-pill"
+					disabled={resetting || status !== 'playing'}
+					aria-label="Restart Game Boy"
+					onclick={resetGameboy}
+				>{@render icon(icons.restart, 14)}<span>Reset</span></button>
+				<span class="grow"></span>
+				<button type="button" class="mb-ico" aria-label="Cable Club" onclick={() => (linkOpen = true)}>
+					{@render icon(icons.link, 16)}
+				</button>
+				<button type="button" class="mb-ico" aria-label="Chat{chatUnread ? `, ${chatUnread} unread` : ''}" onclick={openChat}>
+					{@render icon(icons.chat, 16)}{#if chatUnread}<b class="mb-dot">{countBadge(chatUnread)}</b>{/if}
+				</button>
+				<button type="button" class="mb-ico" class:on={!prefs.muted} aria-pressed={!prefs.muted} aria-label="Sound" onclick={toggleMute}>
+					{@render icon(prefs.muted ? icons.soundOff : icons.sound, 16)}
+				</button>
+			</div>
+
+			<!-- Phones (portrait): one slim row for where you are, team crest, and today's turf + inline pulse. -->
 			<div class="info-row">
-				<span class="loc-pin">{@render icon(icons.pin, 16)}</span>
+				<span class="loc-pin">{@render icon(icons.pin, 15)}</span>
 				<b class="info-place" data-side={heldHere?.side ?? undefined}>{locationLabel}</b>
-				{#if heldHere}<span class="loc-held" data-side={heldHere.side ?? undefined}>{heldHere.text}</span>{/if}
-				{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
+				{#if heldHere?.side}<span class="emb held-emb" data-side={heldHere.side} role="img" aria-label={heldHere.text}></span>{:else if heldHere}<span class="loc-held">{heldHere.text}</span>{/if}
 				<span class="grow"></span>
 				{#if live.here && live.here.pibs.length > 0}
 					<span class="faces" aria-hidden="true">
 						{#each live.here.pibs.slice(0, 3) as g (g.pib)}<span class="face" data-side={g.side} style:color={inkOf(g)}>{initials(g.handle)}</span>{/each}
 					</span>
-					<span class="info-dim">{live.here.pibs.length} nearby</span>
 				{/if}
-				{#if today}<span class="info-dim">Turf today <b class="num">{Math.round(today.used)}/{today.cap}</b></span>{/if}
-				{#if turf}
-					{@const ms = mapShare(turf.share)}
-					<span class="war-mini bar share" style:--m={ms.magma} style:--a={ms.aqua} role="img" aria-label="Hoenn war, map share: {ms.text}"></span>
+				{#if today}
+					<span class="info-dim turf-today" class:pulsing={!!turfPulse}>
+						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>{turfPulse.delta}</span>{/key}{/if}
+						Turf <b class="num">{Math.round(today.used)}/{today.cap}</b>
+					</span>
 				{/if}
 			</div>
 
-			<!-- Phones in portrait: the band between the info row and the pad. Party, Here, the newest chat
+			<!-- Phones in portrait: the band between the info row and the pad. Party, Nuzlocke/Here, the newest chat
 			     line; a row that does not fit wraps out of sight, the last first (CSS, nothing measured). -->
 			<div class="strip">
 				<BattleFoe mode="chip" />
@@ -986,17 +1024,21 @@
 						{/each}
 					</ul>
 				{/if}
+				{#if nuzText && !live.foe}
+					<a class="s-row s-nuz" href="/nuzlocke">
+						<span class="nuz-badge">Nuzlocke</span>
+						<span class="s-text nuz-line" data-kind={nuz?.kind}>{nuzText}</span>
+					</a>
+				{/if}
 				{#if hereZone && !live.foe}
 					{@const chip = holderChip(hereZone)}
 					{@const pct = Math.round(hereZone.share * 100)}
 					{@const v = verdict(hereZone)}
 					<a class="s-row" href="/turf/{hereZone.id}">
-						<span class="holder-mark" data-side={chip.side} class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>
-						<b class="s-text">{chip.text}</b>
-						{#if nuzText}<span class="nuz-line" data-kind={nuz?.kind}>{nuzText}</span>{/if}
+						{#if chip.side}<span class="emb row-emb" data-side={chip.side} role="img" aria-label={chip.text}></span>{:else}<span class="holder-mark" class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>{/if}
+						<b class="s-text">{v.short}</b>
 						{#if hereZone.weight > 1}<span class="weight" data-side={chip.side} title="Counts as {hereZone.weight} zones in the map share">×{hereZone.weight}</span>{/if}
-						{#if hereZone.magma + hereZone.aqua > 0}<span class="num"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
-						<b class="ink s-verdict" data-side={v.side}>{v.short}</b>
+						{#if hereZone.magma + hereZone.aqua > 0}<span class="num s-pct"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
 					</a>
 				{/if}
 				{#if lastLine}
@@ -1036,13 +1078,22 @@
 		>
 			<div class="shoulders">
 				<button class:held={held.l} {@attach hold('l')}>L</button>
+				<span class="pad-brand" aria-hidden="true">Pibtendo</span>
 				<button class:held={held.r} {@attach hold('r')}>R</button>
 			</div>
 			<div class="dpad" {@attach dpadTouch}>
-				<button class="up" class:held={held.up} aria-label="Up">▲</button>
-				<button class="left" class:held={held.left} aria-label="Left">◀</button>
-				<button class="right" class:held={held.right} aria-label="Right">▶</button>
-				<button class="down" class:held={held.down} aria-label="Down">▼</button>
+				<button class="up" class:held={held.up} aria-label="Up">
+					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6" /></svg>
+				</button>
+				<button class="left" class:held={held.left} aria-label="Left">
+					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+				</button>
+				<button class="right" class:held={held.right} aria-label="Right">
+					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+				</button>
+				<button class="down" class:held={held.down} aria-label="Down">
+					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+				</button>
 			</div>
 			<div class="ab">
 				<button class="b" class:held={held.b} {@attach hold('b')}>B</button>
@@ -2042,18 +2093,23 @@
 		font-size: 0.82rem;
 	}
 
-	/* Mobile handheld controller deck, styled in the Pib's chosen shell colour & plastic. */
+	/* Mobile handheld controller deck, PPPPv2-inspired tactile shell in the Pib's chosen shell colour & plastic. */
 	.pad {
 		display: none;
-		width: 100%;
+		width: calc(100% - 16px);
 		max-width: 26rem;
 		box-sizing: border-box;
-		padding: 0 1rem 1.25rem;
-		gap: 1rem;
+		padding: 0 14px 14px;
+		gap: 10px 8px;
 		grid-template: 'sh sh' auto 'dpad ab' auto 'menu menu' auto / 1fr 1fr;
-		border-radius: 22px 22px 34px 34px;
-		background: var(--shell-body, var(--accent));
-		box-shadow: inset 0 -6px 0 var(--shell-shade, var(--accent-shade));
+		border-radius: 20px 20px 32px 32px;
+		background:
+			radial-gradient(ellipse 90% 45% at 50% 0%, rgb(255 255 255 / 0.14), transparent 70%),
+			var(--shell-body, var(--accent));
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.22),
+			inset 0 -6px 0 var(--shell-shade, var(--accent-shade)),
+			0 12px 28px -12px rgb(0 0 0 / 0.7);
 		touch-action: none;
 		user-select: none;
 		-webkit-user-select: none;
@@ -2070,100 +2126,150 @@
 		min-height: 44px;
 		padding: 0;
 		border: 0;
-		transition: transform 60ms ease, filter 60ms ease, background 60ms ease, box-shadow 60ms ease;
+		transition: transform 55ms ease, filter 55ms ease, background 55ms ease, box-shadow 55ms ease;
 	}
 	.pad button.held {
-		transform: scale(0.94);
-		filter: brightness(1.22);
-		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.45), 0 0 0 2px color-mix(in srgb, var(--accent-tint) 65%, transparent);
+		transform: translateY(2px) scale(0.95);
+		filter: brightness(1.16);
 	}
 	.shoulders {
 		grid-area: sh;
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
-		margin: 0 -1rem;
+		margin: 0 -14px;
+	}
+	.pad-brand {
+		padding: 2px 10px;
+		border-radius: 999px;
+		border: 1px solid rgb(0 0 0 / 0.22);
+		background: rgb(0 0 0 / 0.12);
+		color: rgb(255 255 255 / 0.62);
+		font-family: var(--font-display);
+		font-size: 10px;
+		font-weight: 800;
+		font-style: italic;
+		letter-spacing: 0.04em;
 	}
 	.shoulders button {
-		width: 110px;
-		background: var(--accent-shade);
-		color: var(--accent-ink);
+		width: 98px;
+		min-height: 40px;
+		background: rgb(0 0 0 / 0.28);
+		color: rgb(255 255 255 / 0.9);
 		font-family: var(--font-display);
-		border-radius: 22px 12px 12px 12px;
+		font-size: 13px;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		border-radius: 20px 0 14px 0;
+		box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.25);
 	}
 	.shoulders button:last-child {
-		border-radius: 12px 22px 12px 12px;
+		border-radius: 0 20px 0 14px;
+	}
+	.shoulders button.held {
+		background: rgb(0 0 0 / 0.45);
+		box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.4);
 	}
 	.dpad {
+		position: relative;
 		grid-area: dpad;
 		align-self: center;
+		justify-self: center;
 		display: grid;
-		grid-template: '. up .' 'left mid right' '. down .' / 44px 44px 44px;
-		grid-auto-rows: 44px;
+		grid-template: '. up .' 'left mid right' '. down .' / 48px 48px 48px;
+		grid-auto-rows: 48px;
 		touch-action: none;
+		padding: 6px;
+		border-radius: 50%;
+		background: rgb(0 0 0 / 0.12);
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.22);
 	}
 	.dpad::before {
 		content: '';
 		grid-area: mid;
-		background: var(--raised);
+		background: #2b1d19;
+		box-shadow: inset 0 0 10px rgb(0 0 0 / 0.45);
 	}
 	.dpad button {
-		background: var(--raised);
-		color: var(--text-2);
-		font-size: 0.78rem;
+		background: #2b1d19;
+		color: rgb(255 255 255 / 0.85);
+		display: grid;
+		place-items: center;
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.12),
+			0 3px 0 rgb(0 0 0 / 0.35);
 	}
 	.dpad button.held {
-		color: var(--accent-tint);
-		background: color-mix(in srgb, var(--accent) 26%, var(--raised));
+		color: #fff;
+		background: #1a110e;
+		box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.6);
 	}
 	.dpad .up {
 		grid-area: up;
-		border-radius: 6px 6px 0 0;
+		border-radius: 10px 10px 0 0;
 	}
 	.dpad .left {
 		grid-area: left;
-		border-radius: 6px 0 0 6px;
+		border-radius: 10px 0 0 10px;
 	}
 	.dpad .right {
 		grid-area: right;
-		border-radius: 0 6px 6px 0;
+		border-radius: 0 10px 10px 0;
 	}
 	.dpad .down {
 		grid-area: down;
-		border-radius: 0 0 6px 6px;
+		border-radius: 0 0 10px 10px;
 	}
 	.ab {
 		grid-area: ab;
 		display: flex;
-		gap: 1rem;
+		gap: 14px;
 		align-items: center;
-		justify-content: flex-end;
-		transform: rotate(-20deg);
+		justify-content: center;
+		transform: rotate(-18deg);
 	}
 	.ab button {
-		width: 62px;
-		height: 62px;
+		width: 64px;
+		height: 64px;
 		border-radius: 50%;
-		background: var(--raised);
-		color: var(--accent-tint);
-		font-family: var(--font-display);
+		background: linear-gradient(180deg, #ffe066 0%, #f0b829 100%);
+		color: #1c1506;
+		font-family: var(--font-pixel);
 		font-size: 18px;
+		font-weight: 700;
+		box-shadow:
+			0 0 0 4px rgb(0 0 0 / 0.16),
+			0 4px 0 rgb(0 0 0 / 0.35),
+			inset 0 2px 1px rgb(255 255 255 / 0.45);
+	}
+	.ab button.held {
+		box-shadow:
+			0 0 0 4px rgb(0 0 0 / 0.22),
+			0 1px 0 rgb(0 0 0 / 0.35),
+			inset 0 3px 6px rgb(0 0 0 / 0.35);
 	}
 	.ab .b {
-		margin-top: 2.5rem;
+		margin-top: 2.2rem;
 	}
 	.menu {
 		grid-area: menu;
 		display: flex;
 		justify-content: center;
-		gap: 22px;
+		gap: 18px;
 	}
 	.menu button {
-		padding: 0 14px;
+		min-height: 36px;
+		padding: 0 18px;
 		border-radius: 999px;
-		background: var(--accent-shade);
-		color: var(--accent-ink);
+		background: rgb(0 0 0 / 0.28);
+		color: rgb(255 255 255 / 0.88);
 		font-size: 11px;
 		font-weight: 700;
+		letter-spacing: 0.06em;
+		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
+	}
+	.menu button.held {
+		background: rgb(0 0 0 / 0.46);
 	}
 
 	/* Below 1280px: 2 columns; below 900px: single column with Game + Pad on top. */
@@ -2211,6 +2317,7 @@
 	/* The phone handheld (UX pass chunk 2; HANDHELD in handheld.svelte.ts; canvas SlatePlayPhone): one
 	   screen, the layout gives /play the rest of 100dvh under its slim top bar. The monitor card is a
 	   size container: the game takes what the info row and the pad leave, nothing measured in JS. */
+	.mob-bar,
 	.info-row,
 	.strip,
 	.extras,
@@ -2225,12 +2332,12 @@
 			display: grid;
 		}
 		.play {
-			--info: 40px;
+			--info: 74px;
 			flex: 1;
 			min-height: 0;
 			height: auto;
 			display: flex;
-			padding: 8px max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+			padding: 0 0 max(8px, env(safe-area-inset-bottom));
 			overscroll-behavior: none;
 		}
 		.mid-col,
@@ -2243,34 +2350,161 @@
 		.stage-col {
 			flex: 1;
 			min-height: 0;
-			gap: 10px;
+			gap: 8px;
 		}
 		.monitor-card {
 			flex: 1;
 			min-height: 0;
 			container-type: size;
 			padding: 0;
-			gap: 4px;
+			gap: 0;
 			background: none;
 			border: 0;
 			box-shadow: none;
 		}
 		.screen {
 			min-width: 0;
-			width: min(100cqw, (100cqh - var(--info) - 4px) * 1.5);
+			width: min(100cqw, (100cqh - var(--info)) * 1.5);
+		}
+		.screen canvas {
+			border-radius: 0;
+		}
+		.mob-bar {
+			width: 100%;
+			height: 40px;
+			flex-shrink: 0;
+			box-sizing: border-box;
+			padding: 0 10px;
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			background: var(--rail);
+			border-bottom: 1px solid var(--border);
+		}
+		.mob-live {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			font-size: 0.7rem;
+			font-weight: 700;
+			letter-spacing: 0.06em;
+			color: var(--muted);
+			margin-right: 2px;
+		}
+		.mob-live i {
+			width: 7px;
+			height: 7px;
+			border-radius: 50%;
+			background: #e5a93b;
+		}
+		.mob-live.live i {
+			background: var(--alert);
+			box-shadow: 0 0 6px var(--alert);
+		}
+		.mb-pill {
+			min-height: 30px;
+			padding: 0 9px;
+			border-radius: 7px;
+			background: var(--panel);
+			border: 1px solid var(--border);
+			color: var(--text-2);
+			font-size: 0.75rem;
+			font-weight: 700;
+			gap: 4px;
+		}
+		.mb-pill.on {
+			background: var(--text);
+			color: var(--bg);
+			border-color: transparent;
+		}
+		.mb-pill.blurred {
+			filter: blur(2px);
+			opacity: 0.45;
+			pointer-events: none;
+		}
+		.mb-ico {
+			position: relative;
+			width: 36px;
+			min-height: 34px;
+			padding: 0;
+			border: 0;
+			border-radius: 8px;
+			background: transparent;
+			color: var(--text-2);
+		}
+		.mb-ico.on {
+			color: var(--accent-tint);
+		}
+		.mb-dot {
+			position: absolute;
+			top: 2px;
+			right: 1px;
+			min-width: 16px;
+			height: 16px;
+			padding: 0 4px;
+			border-radius: 999px;
+			background: var(--accent);
+			color: var(--accent-ink);
+			font-size: 10px;
+			line-height: 16px;
+			text-align: center;
 		}
 		.info-row {
 			width: 100%;
-			height: var(--info);
+			height: 34px;
 			flex-shrink: 0;
 			box-sizing: border-box;
-			padding: 0 8px;
+			padding: 0 12px;
 			display: flex;
 			align-items: center;
-			gap: 8px;
-			font-size: 0.82rem;
+			gap: 6px;
+			font-size: 0.8rem;
 			border-bottom: 1px solid var(--rule);
 			white-space: nowrap;
+		}
+		.held-emb {
+			--s: 18px;
+		}
+		.row-emb {
+			--s: 18px;
+		}
+		.turf-today {
+			position: relative;
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			transition: color 180ms ease;
+		}
+		.turf-today.pulsing {
+			color: var(--accent-tint);
+		}
+		.turf-pulse {
+			display: inline-block;
+			padding: 1px 6px;
+			border-radius: 999px;
+			background: var(--accent);
+			color: var(--accent-ink);
+			font-size: 0.72rem;
+			font-weight: 800;
+			animation: turf-pop 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+		}
+		@keyframes turf-pop {
+			0% {
+				opacity: 0;
+				transform: translateY(6px) scale(0.8);
+			}
+			15% {
+				opacity: 1;
+				transform: translateY(0) scale(1.06);
+			}
+			80% {
+				opacity: 1;
+				transform: translateY(0) scale(1);
+			}
+			100% {
+				opacity: 0;
+				transform: translateY(-6px) scale(0.95);
+			}
 		}
 		.info-place {
 			min-width: 0;
@@ -2289,9 +2523,6 @@
 			height: 10px;
 			border-radius: 3px;
 			background: var(--nobody);
-		}
-		.holder-mark[data-side] {
-			background: var(--accent);
 		}
 		.holder-mark.contested {
 			background: var(--contested);
@@ -2325,6 +2556,8 @@
 			flex: 1;
 			min-height: 0;
 			width: 100%;
+			box-sizing: border-box;
+			padding: 4px 10px 0;
 			display: flex;
 			flex-flow: column wrap;
 			align-content: flex-start;
@@ -2407,9 +2640,9 @@
 			align-self: stretch;
 		}
 		.s-row {
-			min-height: 44px;
+			min-height: 38px;
 			box-sizing: border-box;
-			padding: 0 10px;
+			padding: 0 12px;
 			display: flex;
 			align-items: center;
 			gap: 8px;
@@ -2418,10 +2651,29 @@
 			border: 1px solid var(--border);
 			color: var(--text);
 			font: inherit;
-			font-size: 0.82rem;
+			font-size: 0.8rem;
 			text-align: left;
 			text-decoration: none;
 			white-space: nowrap;
+		}
+		.s-nuz {
+			min-height: 34px;
+			background: var(--sunk);
+		}
+		.nuz-badge {
+			flex: none;
+			padding: 1px 6px;
+			border-radius: 5px;
+			background: var(--panel);
+			border: 1px solid var(--border);
+			font-family: var(--font-label);
+			font-size: 0.65rem;
+			color: var(--muted);
+			text-transform: uppercase;
+		}
+		.s-pct {
+			flex: none;
+			font-size: 0.78rem;
 		}
 		.s-text {
 			flex: 1;
@@ -2435,8 +2687,8 @@
 			height: 6px;
 		}
 		.pad {
-			gap: 12px;
-			padding-bottom: 14px;
+			gap: 10px 8px;
+			padding-bottom: 12px;
 		}
 		/* The pad's own touch-action and user-select do not reach its buttons once it dissolves (landscape). */
 		.pad button {
@@ -2446,12 +2698,9 @@
 			-webkit-touch-callout: none;
 			-webkit-tap-highlight-color: transparent;
 		}
+		/* Portrait uses .mob-bar directly under the GBA screen; .extras is landscape-only. */
 		.extras {
-			width: 100%;
-			max-width: 26rem;
-			margin-top: 4px;
-			display: flex;
-			justify-content: space-between;
+			display: none;
 		}
 		.extras button {
 			position: relative;
@@ -2542,34 +2791,32 @@
 		}
 	}
 
-	/* Landscape (canvas SlatePlayLand): the d-pad column, the game, the A/B column; the pad and its
-	   rows dissolve into one grid; the columns clear the notch and the home bar. */
+	/* Landscape (canvas SlatePlayLand): the d-pad column, the game (100% height, no strip below!),
+	   the A/B column; the pad and its rows dissolve into one grid; columns clear notch & home bar. */
 	@media (pointer: coarse) and (max-height: 500px) {
 		.play {
-			--info: 26px;
-			padding: 6px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+			--info: 0px;
+			padding: 4px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
 		}
 		.stage-col {
 			display: grid;
-			grid-template: 'tl game tr' auto 'l game r' auto 'dpad game ab' minmax(0, 1fr) 'sel game st' auto / 9rem minmax(0, 1fr) 9rem;
-			gap: 8px 10px;
+			grid-template: 'tl game tr' auto 'l game r' auto 'dpad game ab' minmax(0, 1fr) 'sel game st' auto / 9.25rem minmax(0, 1fr) 9.25rem;
+			gap: 6px 10px;
 			align-items: center;
 		}
 		.monitor-card {
 			grid-area: game;
 			align-self: stretch;
-		}
-		.info-row {
 			justify-content: center;
-			border-bottom: 0;
 		}
-		.info-row .grow,
+		.screen {
+			width: min(100cqw, 100cqh * 1.5);
+		}
+		.mob-bar,
+		.info-row,
 		.strip,
-		.faces {
+		.pad-brand {
 			display: none;
-		}
-		.war-mini {
-			display: block;
 		}
 		.pad,
 		.shoulders,
@@ -2579,6 +2826,10 @@
 		}
 		.shoulders button {
 			width: auto;
+			border-radius: 12px;
+		}
+		.shoulders button:last-child {
+			border-radius: 12px;
 		}
 		.shoulders button:first-child {
 			grid-area: l;
@@ -2599,15 +2850,15 @@
 		.ab {
 			grid-area: ab;
 			justify-self: center;
-			gap: 0.75rem;
+			gap: 10px;
 			transform: rotate(-14deg);
 		}
 		.ab button {
-			width: 54px;
-			height: 54px;
+			width: 56px;
+			height: 56px;
 		}
 		.ab .b {
-			margin-top: 1.25rem;
+			margin-top: 1.35rem;
 		}
 		.menu button:first-child {
 			grid-area: sel;

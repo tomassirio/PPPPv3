@@ -60,6 +60,10 @@
 	</button>
 {:else if foe && (mode === 'card' || view.open)}
 	{@const hp = hpBar(foe)}
+	{#if mode === 'window'}
+		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+		<div class="foe-backdrop" onclick={() => (view.open = false)}></div>
+	{/if}
 	<section class="win foe" class:window={mode === 'window'} aria-label="The Pokémon you are fighting" aria-live="polite">
 		<header>
 			{@render sprite(foe, 64)}
@@ -71,7 +75,11 @@
 					{#if foe.tier}<span class="tier-tag tier-{foe.tier}" title="{foe.tier} tier · {tierName[foe.tier]}">{foe.tier}</span><span class="muted small">{tierName[foe.tier]}</span>{/if}
 				</span>
 			</div>
-			{#if mode === 'window'}<button type="button" class="min" onclick={() => (view.open = false)}>Minimize</button>{/if}
+			{#if mode === 'window'}
+				<button type="button" class="min" aria-label="Minimize" title="Minimize" onclick={() => (view.open = false)}>
+					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+				</button>
+			{/if}
 		</header>
 
 		{#if foes.length > 1}
@@ -218,10 +226,14 @@
 	}
 	.min {
 		align-self: flex-start;
+		width: 36px;
+		height: 36px;
 		min-height: 36px;
-		padding: 0 12px;
+		padding: 0;
 		border-radius: 999px;
-		font-size: 0.75rem;
+		display: grid;
+		place-items: center;
+		color: var(--text-2);
 	}
 	.pick {
 		display: flex;
@@ -235,8 +247,9 @@
 	}
 	@media (pointer: coarse) {
 		.min {
+			width: 44px;
+			height: 44px;
 			min-height: 44px;
-			padding: 0 14px;
 		}
 		.pick button {
 			min-height: 44px;
@@ -401,18 +414,25 @@
 		color: var(--hp-mid);
 		font-weight: 700;
 	}
-	/* Phones: a card over the pad, the game screen left in sight, no scrim (canvas PlayPhoneBattle);
-	   Minimize gives the pad back. /play mounts it outside the strip. */
+	/* Phones: centered modal card with backdrop scrim; tap outside or − to minimize. */
+	.foe-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 34;
+		background: rgb(6 10 14 / 0.56);
+		backdrop-filter: blur(4px);
+		-webkit-backdrop-filter: blur(4px);
+	}
 	.window {
 		position: fixed;
 		left: 50%;
-		bottom: max(12px, env(safe-area-inset-bottom));
-		translate: -50% 0;
-		width: min(420px, calc(100vw - 24px));
-		max-height: 62dvh;
+		top: 50%;
+		translate: -50% -50%;
+		width: min(400px, calc(100vw - 24px));
+		max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
 		overflow-y: auto;
 		z-index: 35;
-		box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
+		box-shadow: 0 24px 60px rgb(0 0 0 / 0.7);
 		gap: 10px;
 		padding: 12px 14px;
 		font-size: 0.8rem;

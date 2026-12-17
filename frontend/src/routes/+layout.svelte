@@ -309,7 +309,7 @@
 			<a class="mob-bell" href="/alerts" aria-label="Alerts{live.unread ? `, ${live.unread} unread` : ''}">
 				{@render bell()}
 			</a>
-			{#if run}<span class="chip" data-side={run.side}>{run.side === 'magma' ? 'Magma' : 'Aqua'}</span>{/if}
+			{#if run}<span class="emb side-emb" data-side={run.side} role="img" aria-label={sideName[run.side]}></span>{/if}
 			{#if me.mode === 'rookie'}<span class="chip rookie">Rookie</span>{/if}
 		</header>
 
@@ -814,7 +814,10 @@
 	.mob-bell {
 		flex-shrink: 0;
 	}
-	@media (max-width: 767px) {
+	.side-emb {
+		--s: 28px;
+	}
+	@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
 		.shell {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: auto 1fr;
@@ -832,7 +835,7 @@
 			position: sticky;
 			top: 0;
 			z-index: 20;
-			min-height: 54px;
+			min-height: 46px;
 			box-sizing: border-box;
 			padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
 			display: flex;

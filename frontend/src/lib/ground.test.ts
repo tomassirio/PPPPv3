@@ -1,12 +1,12 @@
 // node --test (npm test): tiles on the screen, your own tile, "ago", and the live ground state.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, bordersOn, camOn, camShift, mergeGround, onTile, tileAt, underYou } from './ground.ts';
+import { ago, bordersOn, camOn, camShift, mergeGround, onTile, popupClip, tileAt, underYou } from './ground.ts';
 import { ME_X, ME_Y } from './ghosts.ts';
 import type { Here, NoteView } from './api.ts';
 import type { Cam } from './screen.ts';
 
-const still: Cam = { group: 0, num: 9, x: 10, y: 20, dx: 0, dy: 0 };
+const still: Cam = { group: 0, num: 9, x: 10, y: 20, dx: 0, dy: 0, pw: 0, ph: 0 };
 
 test('tile placement', () => {
 	assert.deepEqual(tileAt(10, 20, still), { x: ME_X, y: ME_Y });
@@ -69,7 +69,7 @@ test('ground parts merge per map', () => {
 });
 
 test('borders stay put on the picture as the camera crosses into a linked map', () => {
-	const cam = (num: number) => ({ group: 0, num, x: 10, y: 19, dx: 0, dy: 0 });
+	const cam = (num: number) => ({ group: 0, num, x: 10, y: 19, dx: 0, dy: 0, pw: 0, ph: 0 });
 	const part = (num: number, mx: number, my: number, look: 'aqua' | 'magma' | '') =>
 		({ group: 0, num, mx, my, look, x: mx, y: my, w: 20, h: look ? 20 : 0, png: look ? 'p' : undefined });
 	// On Route 101 (16): its own outline and Oldale (10) north of it, unheld.
@@ -79,4 +79,11 @@ test('borders stay put on the picture as the camera crosses into a linked map', 
 	assert.deepEqual(bordersOn(cam(10), held), [{ ...part(16, 0, 0, 'aqua'), y: 20, my: 20 }]);
 	// A map that isn't linked (a warp): nothing.
 	assert.equal(bordersOn(cam(9), held), null);
+});
+
+test('popupClip masks the top-left zone sign rectangle', () => {
+	assert.equal(popupClip(null), undefined);
+	assert.equal(popupClip(still), undefined);
+	assert.equal(popupClip({ ...still, pw: 96, ph: 0 }), undefined);
+	assert.equal(popupClip({ ...still, pw: 96, ph: 40 }), 'polygon(40% 0, 100% 0, 100% 100%, 0 100%, 0 25%, 40% 25%)');
 });

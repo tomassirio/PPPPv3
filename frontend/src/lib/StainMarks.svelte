@@ -42,14 +42,14 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { live } from '#lib/live.svelte.ts';
 	import { dexSprite, replayGif, type Face, type Side } from '#lib/api.ts';
-	import { type Scene, camOn, onTile, tileAt } from '#lib/ground.ts';
+	import { type Scene, camOn, onTile, popupClip, tileAt } from '#lib/ground.ts';
 
 	/** Whose ground: /play's own by default, a watched Pib's on a watch screen. */
 	let { scene = live }: { scene?: Scene } = $props();
 	import { SCREEN_H, SCREEN_W } from '#lib/ghosts.ts';
 
+	const cam = $derived(camOn(scene.cam, scene.here));
 	const marks = $derived.by(() => {
-		const cam = camOn(scene.cam, scene.here);
 		if (!cam) return [];
 		return (scene.ground.stains ?? []).flatMap((s) => {
 			const at = tileAt(s.x, s.y, cam);
@@ -86,7 +86,7 @@
 	const top = (y: number) => `${(y / SCREEN_H) * 100}%`;
 </script>
 
-<div class="stains" aria-hidden="true">
+<div class="stains" style:clip-path={popupClip(cam)} aria-hidden="true">
 	{#each marks as m (m.s.id)}
 		<span class="mark" class:wipe={m.s.wipe} class:under={underYou(m.at)} style:left={left(m.at.x)} style:top={top(m.at.y)} style:--beat="{((m.s.x * 7 + m.s.y * 3) % 11) * 0.7}s">
 			{#if m.s.wipe}

@@ -34,16 +34,16 @@ func TestEncoder(t *testing.T) {
 	for i := range px {
 		px[i] = uint32(i) * 2654435761 // noise
 	}
-	cam := camBytes(gen3.Camera{Group: 0, Num: 9, X: 12, Y: -1, DX: -15, DY: 3}, true)
+	cam := camBytes(gen3.Camera{Group: 0, Num: 9, X: 12, Y: -1, DX: -15, DY: 3, PopupW: 96, PopupH: 40}, true)
 	d.apply(t, e.Encode(px, cam, true))
 	if msg := e.Encode(px, cam, false); msg != nil {
 		t.Fatalf("unchanged frame sent %d bytes", len(msg))
 	}
-	moved := camBytes(gen3.Camera{Group: 0, Num: 9, X: 12, Y: -1, DX: -14, DY: 3}, true)
+	moved := camBytes(gen3.Camera{Group: 0, Num: 9, X: 12, Y: -1, DX: -14, DY: 3, PopupW: 96, PopupH: 38}, true)
 	if msg := e.Encode(px, moved, false); msg == nil || !bytes.Equal(msg[1:1+CamLen], moved) {
 		t.Fatalf("a camera move over the same pixels sent %v", msg)
 	}
-	if want := []byte{0, 9, 12, 0, 0xFF, 0xFF, 0xF2, 0xFF, 3, 0}; !bytes.Equal(moved, want) {
+	if want := []byte{0, 9, 12, 0, 0xFF, 0xFF, 0xF2, 0xFF, 3, 0, 96, 38}; !bytes.Equal(moved, want) {
 		t.Fatalf("camera bytes % x, want % x", moved, want)
 	}
 	if none := camBytes(gen3.Camera{X: 5}, false); none[0] != 0xFF || len(none) != CamLen {

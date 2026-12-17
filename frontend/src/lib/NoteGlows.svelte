@@ -7,14 +7,14 @@
 	// public notes in --contested, team notes in their side's colour, pulsing. On the frame's camera,
 	// so a glow stays on its tile while you walk; hidden while the overworld is not running.
 	import { live } from '#lib/live.svelte.ts';
-	import { type Scene, camOn, tileAt } from '#lib/ground.ts';
+	import { type Scene, camOn, popupClip, tileAt } from '#lib/ground.ts';
 
 	/** Whose ground: /play's own by default, a watched Pib's on a watch screen. */
 	let { scene = live }: { scene?: Scene } = $props();
 	import { SCREEN_H, SCREEN_W } from '#lib/ghosts.ts';
 
+	const cam = $derived(camOn(scene.cam, scene.here));
 	const glows = $derived.by(() => {
-		const cam = camOn(scene.cam, scene.here);
 		if (!cam) return [];
 		return (scene.ground.notes ?? []).flatMap((n) => {
 			const t = tileAt(n.x, n.y, cam);
@@ -23,7 +23,7 @@
 	});
 </script>
 
-<div class="layer" aria-hidden="true">
+<div class="layer" style:clip-path={popupClip(cam)} aria-hidden="true">
 	{#each glows as g (g.id)}
 		<span class="glow" class:under={underYou(g)} data-side={g.side} style:left="{(g.x / SCREEN_W) * 100}%" style:top="{(g.y / SCREEN_H) * 100}%">
 			<svg viewBox="0 0 16 16" shape-rendering="crispEdges">

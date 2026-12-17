@@ -95,6 +95,9 @@ func TestZoneSign(t *testing.T) {
 				k.RunFrame()
 			}
 			r, _ := gen3.Identify(rom)
+			if cam, ok := gen3.ReadCamera(r, k.Peek); !ok || cam.PopupW == 0 || cam.PopupH == 0 {
+				t.Fatalf("camera while popup is on screen: %+v (ok=%v)", cam, ok)
+			}
 			s, ok := gen3.Read(g, k.Peek)
 			zone, _ := gen3.ZoneOf(g, s.MapGroup, s.MapNum)
 			if !ok || s.MapGroup != 0 || s.MapNum >= 50 || zone == "" {
@@ -192,6 +195,9 @@ func TestZoneSign(t *testing.T) {
 			}
 			if got := k.Peek(unfadedAt[g]+13*32, 3*32); string(got) != string(windows) {
 				t.Fatalf("the windows' palettes did not come back:\n% x\n% x", got, windows)
+			}
+			if cam, ok := gen3.ReadCamera(r, k.Peek); !ok || cam.PopupW != 0 || cam.PopupH != 0 {
+				t.Fatalf("camera after popup went away: %+v (ok=%v)", cam, ok)
 			}
 		})
 	}

@@ -134,13 +134,14 @@ func TestGait(t *testing.T) {
 
 func TestReadCamera(t *testing.T) {
 	for _, c := range []struct {
-		code                 string
-		g                    Game
-		main, lock, cam, pan uint32
-		overworld            uint32
+		code                        string
+		g                           Game
+		main, lock, cam, pan, tasks uint32
+		overworld                   uint32
+		popW, popH                  uint8
 	}{
-		{"AXVE", Ruby, rsMain, rsLock, rsCamera, rsPan, 0x080543A4},
-		{"BPEE", Emerald, eMain, eLock, eCamera, ePan, 0x08085E5C},
+		{"AXVE", Ruby, rsMain, rsLock, rsCamera, rsPan, rsTasks, 0x080543A4, 112, 32},
+		{"BPEE", Emerald, eMain, eLock, eCamera, ePan, eTasks, 0x08085E5C, 96, 40},
 	} {
 		r, _ := Identify(header(c.code, 0))
 		m, b1, _ := game(c.g) // map 0.9
@@ -158,6 +159,37 @@ func TestReadCamera(t *testing.T) {
 		if want := (Camera{Group: 0, Num: 9, X: 12, Y: 7, DX: -13 + 2, DY: 11 - 1}); !ok || got != want {
 			t.Fatalf("%s: %+v %v, want %+v", c.g, got, ok, want)
 		}
+		// Map name popup sliding in, waiting, and hidden in gTasks.
+		tasks := make([]byte, numTasks*taskSize)
+		m[c.tasks] = tasks
+		setPopup := func(active byte, st, yOff int16) {
+			tk := tasks[2*taskSize:]
+			binary.LittleEndian.PutUint32(tk, popupTask[c.overworld]|1)
+			tk[4] = active
+			binary.LittleEndian.PutUint16(tk[8:], uint16(st))
+			binary.LittleEndian.PutUint16(tk[12:], uint16(yOff))
+		}
+		setPopup(1, 0, 10) // sliding in: 10 px scrolled up off top
+		if got, ok := ReadCamera(r, m.read); !ok || got.PopupW != c.popW || got.PopupH != c.popH-10 {
+			t.Fatalf("%s slide-in: popup (%d, %d), want (%d, %d)", c.g, got.PopupW, got.PopupH, c.popW, c.popH-10)
+		}
+		setPopup(1, 1, 0) // fully on screen
+		if got, ok := ReadCamera(r, m.read); !ok || got.PopupW != c.popW || got.PopupH != c.popH {
+			t.Fatalf("%s wait: popup (%d, %d), want (%d, %d)", c.g, got.PopupW, got.PopupH, c.popW, c.popH)
+		}
+		setPopup(1, 2, int16(c.popH)) // slid completely offscreen
+		if got, ok := ReadCamera(r, m.read); !ok || got.PopupW != 0 || got.PopupH != 0 {
+			t.Fatalf("%s offscreen: popup (%d, %d), want (0, 0)", c.g, got.PopupW, got.PopupH)
+		}
+		setPopup(1, 6, 0) // STATE_PRINT: not printed yet
+		if got, ok := ReadCamera(r, m.read); !ok || got.PopupW != 0 || got.PopupH != 0 {
+			t.Fatalf("%s state 6: popup (%d, %d), want (0, 0)", c.g, got.PopupW, got.PopupH)
+		}
+		setPopup(0, 1, 0) // inactive task
+		if got, ok := ReadCamera(r, m.read); !ok || got.PopupW != 0 || got.PopupH != 0 {
+			t.Fatalf("%s inactive: popup (%d, %d), want (0, 0)", c.g, got.PopupW, got.PopupH)
+		}
+
 		lock[0] = 1 // start menu, save prompt, or dialogue box
 		if _, ok := ReadCamera(r, m.read); ok {
 			t.Fatalf("%s: a camera while field controls are locked", c.g)

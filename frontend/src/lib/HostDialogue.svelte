@@ -537,18 +537,21 @@
 		gap: 5px;
 	}
 	.pip {
+		position: relative;
 		flex: 1;
 		height: 5px;
 		min-height: 0;
-		padding: 14px 0;
-		margin: -14px 0;
-		box-sizing: content-box;
-		background-clip: content-box;
+		padding: 0;
 		border: 0;
 		border-radius: 999px;
 		background-color: var(--border);
 		cursor: pointer;
 		transition: background-color 180ms ease, transform 180ms ease;
+	}
+	.pip::after {
+		content: '';
+		position: absolute;
+		inset: -14px 0;
 	}
 	@media (pointer: coarse) {
 		.icon-btn {

@@ -32,6 +32,7 @@
 		{ key: 'unheld', label: 'Unheld' }
 	];
 	let days = $state<{ id: string; days: brain.ZoneDetail['days'] } | null>(null);
+	let mobTab = $state<'map' | 'zone' | 'all'>('map');
 
 	brain.me().then((p) => (mePib = p?.id ?? null), () => {});
 	brain.yourWeek().then((w) => (week = w), () => {});
@@ -138,7 +139,7 @@
 			</div>
 			<div class="season">
 				<div class="bar-group">
-					<div class="ends num"><span class="m">Magma {held.magma}%</span><span class="mid">{day1 ? 'No zones held yet' : 'Held'}</span><span class="a">Aqua {held.aqua}%</span></div>
+					<div class="ends num"><span class="m"><span class="emb side-ico" data-side="magma" aria-hidden="true"></span>{held.magma}%</span><span class="mid">{day1 ? 'No zones held yet' : 'Held'}</span><span class="a">{held.aqua}%<span class="emb side-ico" data-side="aqua" aria-hidden="true"></span></span></div>
 					<div class="track" role="img" aria-label="Map share held: Magma {held.magma}%, Aqua {held.aqua}%.">
 						<i class="fill m" style:width="{held.magma}%"></i><i class="fill a" style:width="{held.aqua}%"></i>
 						<i class="half"></i>
@@ -148,7 +149,7 @@
 					<div class="tonight-bar" role="img" aria-label="At tonight's count: Magma {counted.magma}%, Aqua {counted.aqua}%.">
 						<WarBar magma={counted.magma} aqua={counted.aqua} splash={{ sides: [], n: 0 }} />
 					</div>
-					<div class="ends small num"><span class="m">Magma {counted.magma}%</span><span class="mid">Tonight's count</span><span class="a">Aqua {counted.aqua}%</span></div>
+					<div class="ends small num"><span class="m"><span class="emb side-ico" data-side="magma" aria-hidden="true"></span>{counted.magma}%</span><span class="mid">Tonight's count</span><span class="a">{counted.aqua}%<span class="emb side-ico" data-side="aqua" aria-hidden="true"></span></span></div>
 				</div>
 			</div>
 			<div class="count">
@@ -158,7 +159,13 @@
 			</div>
 		</header>
 
-		<div class="body">
+		<div class="seg mob-sub" role="tablist" aria-label="Turf view">
+			<button type="button" role="tab" aria-selected={mobTab === 'map'} onclick={() => (mobTab = 'map')}>Map</button>
+			<button type="button" role="tab" aria-selected={mobTab === 'zone'} onclick={() => (mobTab = 'zone')}>{z ? z.name : 'Zone'}</button>
+			<button type="button" role="tab" aria-selected={mobTab === 'all'} onclick={() => (mobTab = 'all')}>All zones</button>
+		</div>
+
+		<div class="body" data-mob={mobTab}>
 			<div class="left">
 				<section class="panel map-panel">
 					<div class="map-top">
@@ -219,10 +226,10 @@
 								<span class="w" class:jackpot={z.jackpot}>×{z.weight}</span>
 							</div>
 							<span class="held-pill" data-side={z.holder ?? undefined}>
-								{z.sea ? 'Sea' : 'Land'} · {z.holder ? `${name(z.holder)} (${z.nights ?? 0}n)` : 'Unheld'}
+								{z.sea ? 'Sea' : 'Land'} · {#if z.holder}<span class="emb side-ico" data-side={z.holder} aria-label={name(z.holder)}></span> ({z.nights ?? 0}n){:else}Unheld{/if}
 							</span>
 						</div>
-						<div class="split num"><span class="m">Magma {pts(zi.magma)}</span><span class="a">Aqua {pts(zi.aqua)}</span></div>
+						<div class="split num"><span class="m"><span class="emb side-ico" data-side="magma" aria-hidden="true"></span>{pts(zi.magma)}</span><span class="a">{pts(zi.aqua)}<span class="emb side-ico" data-side="aqua" aria-hidden="true"></span></span></div>
 						<div class="zbar" role="img" aria-label="At the count Magma {pts(zi.magma)} points, Aqua {pts(zi.aqua)} points">
 							{#if zi.share !== null}<i class="fill m" style:width="{zi.share * 100}%"></i><i class="fill a" style:width="{(1 - zi.share) * 100}%"></i>{/if}
 							<i class="band" style:left="{band[0] * 100}%" style:width="{(band[1] - band[0]) * 100}%"></i>
@@ -710,6 +717,46 @@
 	@media (max-width: 480px) {
 		.acts {
 			grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+		}
+	}
+	.side-ico {
+		--s: 15px;
+		vertical-align: -2px;
+	}
+	.ends .m,
+	.ends .a,
+	.split .m,
+	.split .a,
+	.held-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.mob-sub {
+		display: none;
+	}
+	@media (max-width: 767px) {
+		.mob-sub {
+			display: inline-flex;
+			width: 100%;
+		}
+		.mob-sub button {
+			flex: 1;
+		}
+		.body[data-mob='map'] .right,
+		.body[data-mob='map'] .all {
+			display: none;
+		}
+		.body[data-mob='zone'] .map-panel,
+		.body[data-mob='zone'] .all {
+			display: none;
+		}
+		.body[data-mob='all'] .map-panel,
+		.body[data-mob='all'] .right {
+			display: none;
+		}
+		.body[data-mob='all'] .all {
+			display: block;
 		}
 	}
 	.act {

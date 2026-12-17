@@ -18,6 +18,7 @@
 	let pic = $state(false);
 	let sel = $state<number | null>(null);
 	let dockTab = $state<'areas' | 'squad' | 'graves'>('areas');
+	let mobTab = $state<'map' | 'dock'>('map');
 	let filter = $state<'used' | 'open' | 'lost' | 'all' | null>(null);
 	let mapFocus = $state<'caught' | 'dead' | 'away' | 'open' | null>(null);
 	let collapsed = $state<Record<string, boolean>>({});
@@ -237,7 +238,12 @@
 			</div>
 		</header>
 
-		<div class="body">
+		<div class="seg mob-sub" role="tablist" aria-label="Nuzlocke view">
+			<button type="button" role="tab" aria-selected={mobTab === 'map'} onclick={() => (mobTab = 'map')}>Map</button>
+			<button type="button" role="tab" aria-selected={mobTab === 'dock'} onclick={() => (mobTab = 'dock')}>Areas &amp; Squad</button>
+		</div>
+
+		<div class="body" data-mob={mobTab}>
 			<div class="left-col">
 				<section class="panel map-stage" aria-label="Your encounters on the map">
 					<div class="map-bar">
@@ -1367,6 +1373,25 @@
 		}
 		.mini-filters button {
 			min-height: 40px;
+		}
+	}
+	.mob-sub {
+		display: none;
+	}
+	@media (max-width: 767px) {
+		.mob-sub {
+			display: inline-flex;
+			width: 100%;
+			margin-bottom: 6px;
+		}
+		.mob-sub button {
+			flex: 1;
+		}
+		.body[data-mob='map'] .dock {
+			display: none;
+		}
+		.body[data-mob='dock'] .left-col {
+			display: none;
 		}
 	}
 	.focus-note {

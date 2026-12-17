@@ -28,7 +28,8 @@
 		resolveShell,
 		savePrefs,
 		type BindableButton,
-		type Prefs
+		type Prefs,
+		type ShellGroup
 	} from '#lib/prefs.ts';
 
 	const tabs = [
@@ -54,6 +55,8 @@
 	brain.mentor().then((v) => (mentors = v.mentors), () => {});
 
 	const shellPreview = $derived(resolveShell(prefs.shell, prefs.plastic, run?.side ?? null));
+	let shellGroup = $state<ShellGroup>(SHELLS.find((s) => s.id === prefs.shell)?.group ?? 'classic');
+	const groupShells = $derived(SHELLS.filter((s) => s.group === shellGroup));
 
 	function update(next: Prefs) {
 		prefs = next;
@@ -208,16 +211,31 @@
 				<section class="win shell">
 					<h2>Phone controller shell</h2>
 					<p class="muted hint">Themes the handheld thumb controller on touch screens (desktop plays bezel-free).</p>
-					<div class="preview" style:--shell={shellPreview.body} style:--shade={shellPreview.shade}>
-						<div class="mini-gba" class:clear={shellPreview.clear}>
+					<div class="preview" style:--shell={shellPreview.body} style:--shell2={shellPreview.body2} style:--shade={shellPreview.shade}>
+						<div class="mini-gba" class:clear={shellPreview.clear} class:dual={!!shellPreview.body2}>
 							<span class="mini-dpad" aria-hidden="true"></span>
 							<span class="mini-screen" aria-hidden="true"></span>
 							<span class="mini-ab" aria-hidden="true"><span></span><span></span></span>
 						</div>
 					</div>
 
-					<div class="swatches" role="radiogroup" aria-label="Shell color">
-						{#each SHELLS as s (s.id)}
+					<div class="plastic" role="tablist" aria-label="Shell edition categories">
+						{#each [['classic', 'Classic'], ['pokemon', 'Pokémon'], ['special', 'Special']] as [gid, glabel] (gid)}
+							<button
+								type="button"
+								role="tab"
+								aria-selected={shellGroup === gid}
+								class:primary={shellGroup === gid}
+								onclick={() => (shellGroup = gid as ShellGroup)}
+							>
+								{glabel}
+							</button>
+						{/each}
+					</div>
+
+					<div class="swatches" role="radiogroup" aria-label="Shell edition">
+						{#each groupShells as s (s.id)}
+							{@const bg = s.body2 ? `linear-gradient(135deg, ${s.body} 50%, ${s.body2} 50%)` : s.body}
 							<button
 								type="button"
 								role="radio"
@@ -226,7 +244,7 @@
 								class:on={prefs.shell === s.id}
 								onclick={() => update({ ...prefs, shell: s.id })}
 							>
-								<span class="chip" style:background={s.body}></span>
+								<span class="chip" style:background={bg}></span>
 								<span>{s.label}</span>
 							</button>
 						{/each}
@@ -440,6 +458,9 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
+	}
+	.mini-gba.dual {
+		background: linear-gradient(90deg, var(--shell) 0 48%, var(--shell2, var(--shell)) 52% 100%);
 	}
 	.mini-gba.clear {
 		background: color-mix(in srgb, var(--shell) 72%, transparent);

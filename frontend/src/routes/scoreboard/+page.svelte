@@ -167,7 +167,7 @@
 			<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 			<span class="who">
 				<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}</span>
-				<small>{sideName[r.side]} · set {day(r.at)}</small>
+				<small class="rec-sub"><span class="emb side-ico" data-side={r.side} role="img" aria-label={sideName[r.side]}></span>set {day(r.at)}</small>
 			</span>
 			<b class="num rec-v">{recordValue(record, r.value)}</b>
 		</li>
@@ -1323,6 +1323,14 @@
 		padding-bottom: env(safe-area-inset-bottom);
 		border: 2px solid var(--accent);
 		background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+	}
+	.side-ico {
+		--s: 14px;
+	}
+	.rec-sub {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
 	}
 
 	.narrow {

@@ -32,6 +32,8 @@ class Live {
 	/** The war bar's push: the live map share as the brain read it after points or a tick, the sides
 	 * that just earned (they splash), n counting pushes. live is null until the first one. */
 	ink = $state<{ live: Record<Side, number> | null; sides: Side[]; n: number }>({ live: null, sides: [], n: 0 });
+	/** Incremented on every message from the brain (/ws/live), used by the SP yellow activity LED. */
+	brainTick = $state(0);
 	/** Incremented when Cable Club rooms or sessions change on the brain. */
 	linkTick = $state(0);
 	/** Incremented when the brain changed your party (the Nuzlocke rules took some out, refilled it): /play reloads it. */
@@ -155,6 +157,7 @@ class Live {
 			} catch {
 				return; // not ours: ignore, never break the socket
 			}
+			this.brainTick++;
 			if (m?.t === 'hello') {
 				this.hello = m;
 				this.#wait = 1000; // the brain took us, not just the TCP handshake

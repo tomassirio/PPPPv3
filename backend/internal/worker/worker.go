@@ -57,6 +57,9 @@ type Fleet struct {
 	// OnWhere, if set, gets where a watched console's player stands: on every change, and every
 	// whereBeat otherwise (see watchWhere). It must not block for long.
 	OnWhere func(pib, run int64, w gen3.Where)
+	// OnLearn, if set, gets a watched console's live move-learning state on every change
+	// (including closing back to On: false). It must not block for long.
+	OnLearn func(pib, run int64, l gen3.MoveLearn)
 	// OnReplay, if set, gets a watched console's last 5 s as a GIF after a blackout (see replay).
 	OnReplay func(pib int64, gif []byte)
 	// OnStill, if set, gets a console's screen as a PNG once its last viewer has left: what watchers

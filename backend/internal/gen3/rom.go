@@ -56,6 +56,8 @@ type ROM struct {
 // Free ROM space: 0xFF in every supported cartridge (TestFreeSpaceROMs), unused by the game. Each
 // patch owns one region; take a new one below the last instead of growing into a neighbour.
 const (
+	freeQoL        = 0x08FF8000 // ..0x08FFBFFF: PatchQoL's hooks, scripts and strings (qol*.go)
+	freeQoLEnd     = 0x08FFC000
 	freeRibbons    = 0x08FFC000 // ..0x08FFEFFF: PatchRibbons' hook, text and icons (ribbon.go)
 	freeRibbonsEnd = 0x08FFF000
 	freeSprites    = 0x08FFF000 // ..0x08FFF7FF: PatchSprite's player copies (sprites.go)

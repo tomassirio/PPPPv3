@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chipLine, hpBar, hpLine, moveFacts, natureLine, stars } from './foe.ts';
+import { chipLine, dexBadgeMeta, hpBar, hpLine, moveFacts, natureLine, stars } from './foe.ts';
 import type { FoeMon } from './api.ts';
 
 const geodude = { name: 'Geodude', level: 12, hp: 15, maxHp: 33, status: 'PAR' } as FoeMon;
@@ -23,4 +23,12 @@ test('stars, natures and moves in words', () => {
 	assert.deepEqual(moveFacts({ name: 'Tackle', type: 'Normal', power: 35, accuracy: 95, pp: 30, maxPp: 35 }), { power: '35', accuracy: '95%', pp: '30/35' });
 	assert.deepEqual(moveFacts({ name: 'Howl', type: 'Normal', power: 0, accuracy: 0, pp: 40, maxPp: 40 }), { power: 'Status', accuracy: '—', pp: '40/40' });
 	assert.equal(moveFacts({ name: 'Seismic Toss', type: 'Fighting', power: 1, accuracy: 100, pp: 20, maxPp: 20 }).power, '?');
+});
+
+test('wild encounter dex badge metadata', () => {
+	assert.equal(dexBadgeMeta('dupe')?.label, 'Dupe');
+	assert.equal(dexBadgeMeta('team-new')?.label, 'New for Team!');
+	assert.equal(dexBadgeMeta('new')?.label, 'New');
+	assert.equal(dexBadgeMeta('caught')?.label, 'Caught');
+	assert.equal(dexBadgeMeta(undefined), null);
 });

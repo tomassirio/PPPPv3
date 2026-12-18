@@ -109,6 +109,10 @@ func TestReadOutlineROMs(t *testing.T) {
 			if any(old, 60, 60, 132, 132) {
 				t.Fatal("a line round Oldale's house")
 			}
+			r102 := read(17) // MAP_ROUTE102: trainers standing directly under trees (tiles (19,4) and (33,14))
+			if any(r102, 19*16, 4*16-8, 20*16, 5*16) || any(r102, 33*16, 14*16-8, 34*16, 15*16) {
+				t.Fatal("a line crosses over a Route 102 trainer sprite")
+			}
 		})
 	}
 	if ran == 0 {

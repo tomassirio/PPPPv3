@@ -199,15 +199,25 @@ func TestBattleROMs(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s (%s): no names", path, r.Game)
 		}
-		if n.Species[25] != "Pikachu" || n.Species[411] != "Chimecho" || n.Moves[33] != (Move{"Tackle", TypeNormal, 35, 95, 35}) ||
-			n.Moves[85] != (Move{"Thunderbolt", TypeElectric, 95, 100, 15}) || n.Moves[129].Accuracy != 0 {
+		if n.Species[25] != "Pikachu" || n.Species[411] != "Chimecho" ||
+			n.Moves[33].Name != "Tackle" || n.Moves[33].Type != TypeNormal || n.Moves[33].Power != 35 || n.Moves[33].Accuracy != 95 || n.Moves[33].PP != 35 || n.Moves[33].Description == "" ||
+			n.Moves[85].Name != "Thunderbolt" || n.Moves[85].Type != TypeElectric || n.Moves[85].Power != 95 || n.Moves[85].Accuracy != 100 || n.Moves[85].PP != 15 || n.Moves[85].Description == "" ||
+			n.Moves[129].Accuracy != 0 {
 			t.Errorf("%s: names %q %q %+v %+v %+v", path, n.Species[25], n.Species[411], n.Moves[33], n.Moves[85], n.Moves[129])
+		}
+		if MoveCategory(TypeNormal, 35) != "physical" || MoveCategory(TypeGhost, 80) != "physical" ||
+			MoveCategory(TypeDark, 80) != "special" || MoveCategory(TypeElectric, 95) != "special" ||
+			MoveCategory(TypeNormal, 0) != "status" || MoveCategory(TypeFighting, 1) != "physical" {
+			t.Errorf("MoveCategory mismatch")
 		}
 		if len(n.Abilities) != 78 || n.Abilities[1] != "Stench" || n.Abilities[50] != "Run Away" || n.Abilities[77] != "Air Lock" {
 			t.Errorf("%s: abilities %q", path, n.Abilities)
 		}
 		if n.Gender[25] != 127 || n.Gender[113] != 254 || n.Gender[81] != 255 || n.Items[13] != "Potion" {
 			t.Errorf("%s: gender %d %d %d, item 13 %q", path, n.Gender[25], n.Gender[113], n.Gender[81], n.Items[13])
+		}
+		if n.Types[25] != [2]uint8{TypeElectric, TypeElectric} || n.Types[285] != [2]uint8{TypeWater, TypeGround} {
+			t.Errorf("%s: types pikachu=%v swampert=%v", path, n.Types[25], n.Types[285])
 		}
 	}
 }

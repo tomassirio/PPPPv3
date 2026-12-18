@@ -15,7 +15,7 @@ import (
 // dark hour's end, null when not dark) and the chat's limits, then their map if they stand on one,
 // and what lies on it. Later plans add unread alerts.
 func hello(rs *runs.Service, g *ground.Service, m *ground.Marks, chatMaxLen int, last func(context.Context, int64) (guide.Now, int64, bool, error),
-	battle func(int64) []any) func(context.Context, int64) []any {
+	battle, learn func(int64) []any) func(context.Context, int64) []any {
 	return func(ctx context.Context, pib int64) []any {
 		p, _ := auth.Current(ctx)
 		me := map[string]any{"pib": pib, "handle": p.Handle, "side": nil, "game": nil, "mutedUntil": p.MutedUntil, "darkUntil": nil}
@@ -42,6 +42,7 @@ func hello(rs *runs.Service, g *ground.Service, m *ground.Marks, chatMaxLen int,
 		} else if ok && runKnown && run == r.ID { // a step tracked on another run is not this one's
 			out = append(out, w)
 		}
-		return append(out, battle(pib)...) // the foe card and advice up now: a tab opened mid-battle
+		out = append(out, battle(pib)...) // the foe card and advice up now: a tab opened mid-battle
+		return append(out, learn(pib)...) // the move-learning card up now: a tab opened mid-prompt
 	}
 }

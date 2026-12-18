@@ -7,7 +7,9 @@ export type Mode = 'rookie' | 'experienced' | 'nuzlocke';
 export type Hit = { move: string; foe: string; type: string; mult: number; label: string; best?: boolean };
 export type Foe = { name: string; types: string[] };
 /** The foe card (backend guide.FoeCard): the Pokémon a Pib is fighting, wild or a trainer's. */
-export type FoeMove = { name: string; type: string; power: number; accuracy: number; pp: number; maxPp: number };
+export type MoveCategory = 'physical' | 'special' | 'status';
+export type DexBadge = 'dupe' | 'team-new' | 'new' | 'caught';
+export type FoeMove = { name: string; type: string; category?: MoveCategory; power: number; accuracy: number; pp: number; maxPp: number };
 export type FoeMon = {
 	dex: number;
 	name: string;
@@ -29,8 +31,38 @@ export type FoeMon = {
 	ability: string;
 	hiddenPower: { type: string; power: number };
 	moves: FoeMove[];
+	dexBadge?: DexBadge;
 };
 export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; foes?: FoeMon[] };
+/** The move-learning companion card (backend guide.LearnCard): live while teaching a move. */
+export type LearnMove = {
+	id: number;
+	name: string;
+	type: string;
+	category: MoveCategory;
+	power: number;
+	accuracy: number;
+	pp: number;
+	maxPp: number;
+	stab?: boolean;
+	description?: string;
+};
+export type LearnMon = {
+	dex: number;
+	species: string;
+	nick?: string;
+	level: number;
+	types: string[];
+};
+export type LearnCard = {
+	t: 'learn';
+	on: boolean;
+	phase?: 'asking' | 'choosing';
+	cursor: number;
+	mon?: LearnMon;
+	newMove?: LearnMove;
+	moves?: LearnMove[];
+};
 export type Advice = { t: 'battle'; on: boolean; foes?: Foe[]; mons?: { name: string; moves: Hit[] }[]; double?: boolean; catch?: string };
 export type Pib = {
 	id: number;

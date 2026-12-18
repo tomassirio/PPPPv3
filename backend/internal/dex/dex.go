@@ -298,6 +298,22 @@ func (s *Service) Badge(ctx context.Context, n int) ([]byte, error) {
 
 func has(set [52]byte, dex uint16) bool { return set[(dex-1)/8]>>((dex-1)%8)&1 == 1 }
 
+// SideCaught reports whether any Pib on side has caught species (National Dex 1..386).
+func (s *Service) SideCaught(ctx context.Context, side runs.Side, dex uint16) (bool, error) {
+	if dex == 0 || dex > species {
+		return false, nil
+	}
+	ids, err := s.runs.OnSide(ctx, side)
+	if err != nil || len(ids) == 0 {
+		return false, err
+	}
+	var caught bool
+	err = s.db.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM dex_owners WHERE species = $1 AND kind = 'caught' AND pib_id = ANY($2)
+	)`, dex, ids).Scan(&caught)
+	return caught, err
+}
+
 type mark struct {
 	dex  uint16
 	kind string // seen, caught

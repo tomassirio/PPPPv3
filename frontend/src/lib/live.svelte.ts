@@ -1,7 +1,7 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, myHelp, type Advice, type FoeCard, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type Progress, type Side, type WhatNow } from './api.ts';
+import { alerts, liveSocket, myHelp, type Advice, type FoeCard, type LearnCard, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type Progress, type Side, type WhatNow } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { swings } from './motion.ts';
@@ -53,6 +53,8 @@ class Live {
 	battle = $state<Advice | null>(null);
 	/** The foe card: who you are fighting, while a wild or trainer battle is on (every mode). */
 	foe = $state<FoeCard | null>(null);
+	/** The move-learning companion card: active while teaching a Pokémon a new move. */
+	learn = $state<LearnCard | null>(null);
 	/** USOABDNTT: the area panel and the Pokémon still to name (null: not a USOABDNTT run, or cleared). */
 	nuzlocke = $state<NuzlockePanel | null>(null);
 	/** Veterans: a milestone reached or a reward landed; the page reads itself again when it moves. */
@@ -109,6 +111,7 @@ class Live {
 		this.whatNow = null;
 		this.battle = null;
 		this.foe = null;
+		this.learn = null;
 		this.nuzlocke = null;
 		this.party = null;
 		this.gameOver = false;
@@ -214,6 +217,9 @@ class Live {
 			} else if (m?.t === 'foe') {
 				const f: FoeCard = m;
 				this.foe = f.on && f.foes?.length ? f : null;
+			} else if (m?.t === 'learn') {
+				const l: LearnCard = m;
+				this.learn = l.on && l.mon && l.newMove ? l : null;
 			} else if (m?.t === 'nuzlocke') {
 				const n: NuzlockePanel = m;
 				this.nuzlocke = n.on ? n : null;

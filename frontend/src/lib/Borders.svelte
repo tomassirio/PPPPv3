@@ -99,6 +99,11 @@
 		overflow: hidden;
 		border-radius: 4px;
 		pointer-events: none;
+		/* Cut out the player sprite (16x24 px at 112,64) so border lines and glow go behind the player. */
+		mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 160'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M0 0h240v160H0zM112 64h16v24h-16z'/%3E%3C/svg%3E");
+		-webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 160'%3E%3Cpath fill='%23fff' fill-rule='evenodd' d='M0 0h240v160H0zM112 64h16v24h-16z'/%3E%3C/svg%3E");
+		mask-size: 100% 100%;
+		-webkit-mask-size: 100% 100%;
 	}
 	.world {
 		position: absolute;

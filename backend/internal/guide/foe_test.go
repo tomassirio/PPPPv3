@@ -31,7 +31,7 @@ func TestFoes(t *testing.T) {
 		f.Nature != (Nature{"Jolly", "Spe", "SpA"}) || f.Hidden != (Hidden{"Flying", 40}) {
 		t.Errorf("foe = %+v", f)
 	}
-	want := []FoeMove{{"Tackle", "Normal", 35, 95, 30, 35}, {"Howl", "Normal", 0, 0, 40, 48}}
+	want := []FoeMove{{"Tackle", "Normal", "physical", 35, 95, 30, 35}, {"Howl", "Normal", "status", 0, 0, 40, 48}}
 	if len(f.Moves) != 2 || f.Moves[0] != want[0] || f.Moves[1] != want[1] {
 		t.Errorf("moves = %+v", f.Moves)
 	}
@@ -44,5 +44,26 @@ func TestFoes(t *testing.T) {
 	}
 	if c := Foes(gen3.Battle{}, n); c.On || c.T != "foe" {
 		t.Errorf("off = %+v", c)
+	}
+}
+
+func TestFoeDexBadge(t *testing.T) {
+	var owned [52]byte
+	// Own Pikachu (25) — same family as Pichu (172) and Raichu (26).
+	owned[(25-1)/8] |= 1 << ((25 - 1) % 8)
+	if got := FoeDexBadge(26, owned, false, true); got != "dupe" {
+		t.Errorf("nuzlocke dupe = %q, want dupe", got)
+	}
+	if got := FoeDexBadge(26, owned, false, false); got != "team-new" {
+		t.Errorf("team-new = %q, want team-new", got)
+	}
+	if got := FoeDexBadge(26, owned, true, false); got != "new" {
+		t.Errorf("new = %q, want new", got)
+	}
+	if got := FoeDexBadge(25, owned, true, false); got != "caught" {
+		t.Errorf("caught = %q, want caught", got)
+	}
+	if got := FoeDexBadge(0, owned, false, false); got != "" {
+		t.Errorf("invalid = %q, want empty", got)
 	}
 }

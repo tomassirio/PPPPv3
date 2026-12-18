@@ -14,25 +14,26 @@ type FoeCard struct {
 
 // FoeInfo is one foe as the card shows it.
 type FoeInfo struct {
-	Dex     int       `json:"dex"` // national Pokédex number: the sprite and the tier
-	Name    string    `json:"name"`
-	Gender  string    `json:"gender,omitempty"` // "♂", "♀" or "" (genderless)
-	Level   int       `json:"level"`
-	Tier    string    `json:"tier,omitempty"` // the Power Rating letter (score's tiers); app fills it
-	Types   []string  `json:"types"`
-	Shiny   bool      `json:"shiny,omitempty"`
-	Item    string    `json:"item,omitempty"`
-	HP      int       `json:"hp"`
-	MaxHP   int       `json:"maxHp"`
-	Status  string    `json:"status,omitempty"` // SLP, PSN, BRN, FRZ, PAR
-	Stats   [6]int    `json:"stats"`            // HP, Attack, Defense, Speed, Sp. Atk, Sp. Def
-	IVs     [6]int    `json:"ivs"`              // the same order
-	IVTotal int       `json:"ivTotal"`          // of 186
-	Stars   int       `json:"stars"`            // 0-3: the IV total at 35, 55, 75 % (PPPPv2's cut)
-	Nature  Nature    `json:"nature"`
-	Ability string    `json:"ability"`
-	Hidden  Hidden    `json:"hiddenPower"`
-	Moves   []FoeMove `json:"moves"`
+	Dex      int       `json:"dex"` // national Pokédex number: the sprite and the tier
+	Name     string    `json:"name"`
+	Gender   string    `json:"gender,omitempty"` // "♂", "♀" or "" (genderless)
+	Level    int       `json:"level"`
+	Tier     string    `json:"tier,omitempty"` // the Power Rating letter (score's tiers); app fills it
+	Types    []string  `json:"types"`
+	Shiny    bool      `json:"shiny,omitempty"`
+	Item     string    `json:"item,omitempty"`
+	HP       int       `json:"hp"`
+	MaxHP    int       `json:"maxHp"`
+	Status   string    `json:"status,omitempty"` // SLP, PSN, BRN, FRZ, PAR
+	Stats    [6]int    `json:"stats"`            // HP, Attack, Defense, Speed, Sp. Atk, Sp. Def
+	IVs      [6]int    `json:"ivs"`              // the same order
+	IVTotal  int       `json:"ivTotal"`          // of 186
+	Stars    int       `json:"stars"`            // 0-3: the IV total at 35, 55, 75 % (PPPPv2's cut)
+	Nature   Nature    `json:"nature"`
+	Ability  string    `json:"ability"`
+	Hidden   Hidden    `json:"hiddenPower"`
+	Moves    []FoeMove `json:"moves"`
+	DexBadge string    `json:"dexBadge,omitempty"` // wild only: "dupe", "team-new", "new", "caught"
 }
 
 // Nature is the personality's nature and the stats it raises and lowers ("" for a neutral one).
@@ -53,10 +54,38 @@ type Hidden struct {
 type FoeMove struct {
 	Name     string `json:"name"`
 	Type     string `json:"type"`
+	Category string `json:"category,omitempty"` // "physical", "special", "status"
 	Power    int    `json:"power"`
 	Accuracy int    `json:"accuracy"`
 	PP       int    `json:"pp"`
 	MaxPP    int    `json:"maxPp"`
+}
+
+// FoeDexBadge returns the wild-encounter Pokédex / Nuzlocke badge for National Dex number dex:
+// "dupe" for an active Nuzlocke run that already owns any stage in dex's evolution family,
+// "team-new" when nobody on the Pib's side has caught dex yet, "new" when this Pib has not caught
+// dex yet, and "caught" otherwise. Returns "" for invalid dex numbers.
+func FoeDexBadge(dex uint16, owned [52]byte, sideCaught, nuzlocke bool) string {
+	if dex == 0 || dex > 386 {
+		return ""
+	}
+	own := func(d uint16) bool { return owned[(d-1)/8]>>((d-1)%8)&1 == 1 }
+	if nuzlocke {
+		if fam := gen3.Family(dex); fam != 0 {
+			for d := uint16(1); d <= 386; d++ {
+				if gen3.Family(d) == fam && own(d) {
+					return "dupe"
+				}
+			}
+		}
+	}
+	if !sideCaught {
+		return "team-new"
+	}
+	if !own(dex) {
+		return "new"
+	}
+	return "caught"
 }
 
 // natures by personality % 25 (gNatureNames); nature n raises stat n/5 and lowers n%5 of
@@ -138,7 +167,8 @@ func foeInfo(m gen3.BattleMon, n gen3.Names) FoeInfo {
 		}
 		mv := n.Moves[id]
 		ups := int(in.PPBonuses >> (2 * j) & 3)
-		f.Moves = append(f.Moves, FoeMove{Name: mv.Name, Type: typeName(mv.Type), Power: int(mv.Power), Accuracy: int(mv.Accuracy),
+		f.Moves = append(f.Moves, FoeMove{Name: mv.Name, Type: typeName(mv.Type), Category: gen3.MoveCategory(mv.Type, mv.Power),
+			Power: int(mv.Power), Accuracy: int(mv.Accuracy),
 			PP: int(in.PP[j]), MaxPP: int(mv.PP) + int(mv.PP)*20*ups/100}) // CalculatePPWithBonus
 	}
 	return f

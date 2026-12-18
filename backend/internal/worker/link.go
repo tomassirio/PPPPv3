@@ -30,6 +30,12 @@ type Where struct {
 	gen3.Where
 }
 
+// Learn is a Learn message's payload: the run's live move-learning screen (Fleet.OnLearn).
+type Learn struct {
+	Run int64
+	gen3.MoveLearn
+}
+
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
 	Op           string // list, info, restart, reset, snapshots, restore, end, close, save, sav, recart, gift, mon, vet, dex, party, invade, pvp, nuzlocke, block
@@ -144,6 +150,16 @@ func (f *Fleet) Link(ctx context.Context, url, secret string) {
 		wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.Where, pib, p))
+	}
+	f.OnLearn = func(pib, run int64, l gen3.MoveLearn) {
+		ws := cur.Load()
+		if ws == nil {
+			return
+		}
+		p, _ := json.Marshal(Learn{run, l})
+		wctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		_ = ws.Write(wctx, websocket.MessageBinary, wire.Pack(wire.Learn, pib, p))
 	}
 	f.OnStill = func(pib int64, png []byte) {
 		ws := cur.Load()

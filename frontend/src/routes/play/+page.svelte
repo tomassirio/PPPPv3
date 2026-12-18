@@ -916,6 +916,37 @@
 		</header>
 
 		<div class="monitor-card" class:composing>
+			<!-- Landscape-only slim HUD bar integrated into the top of the dark GBA lens bezel: dynamic encounter/nuzlocke left, live party right -->
+			<div class="land-hud">
+				<span class="lh-mid">
+					{#if live.foe}
+						<BattleFoe mode="chip" />
+					{:else if nuzText}
+						<a class="lh-nuz" href="/nuzlocke"><span class="nuz-badge">Nuzlocke</span><span class="s-text" data-kind={nuz?.kind}>{nuzText}</span></a>
+					{:else if hereZone}
+						{@const chip = holderChip(hereZone)}
+						{@const v = verdict(hereZone)}
+						<a class="lh-nuz" href="/turf/{hereZone.id}">
+							{#if chip.side}<span class="emb lh-emb" data-side={chip.side} role="img" aria-label={chip.text}></span>{/if}
+							<span class="s-text">{v.short}</span>
+						</a>
+					{/if}
+				</span>
+				{#if party.length}
+					<ul class="land-party" aria-label="Party">
+						{#each party as mon, i (i)}
+							{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
+							<li title="{mon.egg ? 'Egg' : `${names[mon.dex - 1] || `No. ${mon.dex}`} Lv ${mon.level} (${pct}% HP)`}">
+								{#if mon.egg}<span class="egg" aria-hidden="true"></span>
+								{:else}
+									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="20" height="20" />{/key}
+									<span class="lp-hp"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
 			<!-- Stacking inside .screen bottom up: canvas, the ground (turf borders, prints, stains, note glows), ghosts, chat bubbles,
 			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
 			<div class="screen" class:dying bind:this={screenEl}>
@@ -991,34 +1022,47 @@
 					</div>
 				{/if}
 			</div>
-			<span class="gba-lens-logo" aria-hidden="true">
-				<svg viewBox="0 0 218 18" height="13" fill="none" xmlns="http://www.w3.org/2000/svg">
-					<defs>
-						<linearGradient id="gba-foil" x1="0" y1="0" x2="0" y2="1">
-							<stop offset="0%" stop-color="#f3f6fb" />
-							<stop offset="48%" stop-color="#aeb7c4" />
-							<stop offset="100%" stop-color="#d8dfe9" />
-						</linearGradient>
-					</defs>
-					<text x="100" y="14.4" text-anchor="end" class="gba-word">PIBTENDO</text>
-					<g stroke="url(#gba-foil)" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round">
-						<!-- A -->
-						<path d="M107 14.3 L113.5 6.4 L120 14.3 M109.8 11.7 H117.2" />
-						<!-- D -->
-						<path d="M124 6.5 H131.2 C134.8 6.5 136 8 136 10.4 C136 12.8 134.8 14.3 131.2 14.3 H124 Z" />
-						<!-- V -->
-						<path d="M139.2 6.3 L145.4 14.2 L151.6 6.3" />
-						<!-- A -->
-						<path d="M153.8 14.3 L160.3 6.4 L166.8 14.3 M156.6 11.7 H164" />
-						<!-- N -->
-						<path d="M170.8 14.5 V6.6 L181.6 14.1 V6.2" />
-						<!-- C -->
-						<path d="M196.4 6.5 H189.6 C186.6 6.5 185.8 8 185.8 10.4 C185.8 12.8 186.6 14.3 189.6 14.3 H196.4" />
-						<!-- E -->
-						<path d="M210.4 6.5 H200.6 V14.3 H210.4 M200.6 10.4 H208.6" />
-					</g>
-				</svg>
-			</span>
+			<div class="land-foot">
+				<span class="lh-loc">
+					<span class="loc-pin">{@render icon(icons.pin, 12)}</span>
+					<b class="info-place" data-side={heldHere?.side ?? undefined}>{locationLabel}</b>
+					{#if heldHere?.side}<span class="emb lh-emb" data-side={heldHere.side} role="img" aria-label={heldHere.text}></span>{/if}
+				</span>
+				<span class="gba-lens-logo" aria-hidden="true">
+					<svg viewBox="0 0 218 18" height="13" fill="none" xmlns="http://www.w3.org/2000/svg">
+						<defs>
+							<linearGradient id="gba-foil" x1="0" y1="0" x2="0" y2="1">
+								<stop offset="0%" stop-color="#f3f6fb" />
+								<stop offset="48%" stop-color="#aeb7c4" />
+								<stop offset="100%" stop-color="#d8dfe9" />
+							</linearGradient>
+						</defs>
+						<text x="100" y="14.4" text-anchor="end" class="gba-word">PIBTENDO</text>
+						<g stroke="url(#gba-foil)" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round">
+							<!-- A -->
+							<path d="M107 14.3 L113.5 6.4 L120 14.3 M109.8 11.7 H117.2" />
+							<!-- D -->
+							<path d="M124 6.5 H131.2 C134.8 6.5 136 8 136 10.4 C136 12.8 134.8 14.3 131.2 14.3 H124 Z" />
+							<!-- V -->
+							<path d="M139.2 6.3 L145.4 14.2 L151.6 6.3" />
+							<!-- A -->
+							<path d="M153.8 14.3 L160.3 6.4 L166.8 14.3 M156.6 11.7 H164" />
+							<!-- N -->
+							<path d="M170.8 14.5 V6.6 L181.6 14.1 V6.2" />
+							<!-- C -->
+							<path d="M196.4 6.5 H189.6 C186.6 6.5 185.8 8 185.8 10.4 C185.8 12.8 186.6 14.3 189.6 14.3 H196.4" />
+							<!-- E -->
+							<path d="M210.4 6.5 H200.6 V14.3 H210.4 M200.6 10.4 H208.6" />
+						</g>
+					</svg>
+				</span>
+				{#if today}
+					<span class="lh-turf turf-today" class:pulsing={!!turfPulse}>
+						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>{turfPulse.delta}</span>{/key}{/if}
+						<b class="num">{Math.round(today.used)}/{today.cap}</b>
+					</span>
+				{/if}
+			</div>
 
 			<div class="monitor-bar">
 				{#if me.mode === 'rookie'}
@@ -1115,29 +1159,32 @@
 				{/if}
 			</div>
 
-			<!-- Phones in portrait: BattleFoe/Advice (in battle) or Nuzlocke/Turf zone status (overworld) above the pad. -->
+			<!-- Phones in portrait: 6-slot Party tray above the pad (plus Rookie advice / WhatNow when open). -->
 			<div class="strip">
-				<BattleFoe mode="chip" />
 				<BattleAdvice />
 				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 				{#if guide.open}<WhatNow />{/if}
-				{#if !live.foe && (nuzText || hereZone)}
-					{#if nuzText}
-						<a class="s-row s-nuz" href="/nuzlocke">
-							<span class="nuz-badge">Nuzlocke</span>
-							<span class="s-text nuz-line" data-kind={nuz?.kind}>{nuzText}</span>
-						</a>
-					{:else if hereZone}
-						{@const chip = holderChip(hereZone)}
-						{@const pct = Math.round(hereZone.share * 100)}
-						{@const v = verdict(hereZone)}
-						<a class="s-row" href="/turf/{hereZone.id}">
-							{#if chip.side}<span class="emb row-emb" data-side={chip.side} role="img" aria-label={chip.text}></span>{:else}<span class="holder-mark" class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>{/if}
-							<b class="s-text">{v.short}</b>
-							{#if hereZone.weight > 1}<span class="weight" data-side={chip.side} title="Counts as {hereZone.weight} zones in the map share">×{hereZone.weight}</span>{/if}
-							{#if hereZone.magma + hereZone.aqua > 0}<span class="num s-pct"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
-						</a>
-					{/if}
+				{#if party.length}
+					<ul class="s-party" aria-label="Party">
+						{#each Array.from({ length: 6 }, (_, i) => party[i] ?? null) as mon, i (i)}
+							{#if mon}
+								{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
+								{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
+								<li class={tier ? `tier-card tier-${tier}` : ''}>
+									{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
+									{:else}
+										{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
+										{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
+										{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
+										<small class="num">Lv {mon.level}</small>
+										<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
+									{/if}
+								</li>
+							{:else}
+								<li class="s-empty" aria-hidden="true"><i></i></li>
+							{/if}
+						{/each}
+					</ul>
 				{/if}
 			</div>
 		</div>
@@ -1274,29 +1321,27 @@
 			</div>
 		</div>
 
-		<!-- Portrait: 6-slot Pokémon party strip sits cleanly BELOW the gamepad so thumbs rest higher and battle bars never push the pad down. -->
-		{#if party.length}
+		<!-- Portrait: Enemy Pokémon encounter bar (in battle) replaces the Nuzlocke/Turf zone bar below the gamepad so the pad never shifts. -->
+		{#if live.foe || nuzText || hereZone}
 			<div class="below-pad">
-				<ul class="s-party" aria-label="Party">
-					{#each Array.from({ length: 6 }, (_, i) => party[i] ?? null) as mon, i (i)}
-						{#if mon}
-							{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
-							{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
-							<li class={tier ? `tier-card tier-${tier}` : ''}>
-								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
-								{:else}
-									{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
-									{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
-									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
-									<small class="num">Lv {mon.level}</small>
-									<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
-								{/if}
-							</li>
-						{:else}
-							<li class="s-empty" aria-hidden="true"><i></i></li>
-						{/if}
-					{/each}
-				</ul>
+				{#if live.foe}
+					<BattleFoe mode="chip" />
+				{:else if nuzText}
+					<a class="s-row s-nuz" href="/nuzlocke">
+						<span class="nuz-badge">Nuzlocke</span>
+						<span class="s-text nuz-line" data-kind={nuz?.kind}>{nuzText}</span>
+					</a>
+				{:else if hereZone}
+					{@const chip = holderChip(hereZone)}
+					{@const pct = Math.round(hereZone.share * 100)}
+					{@const v = verdict(hereZone)}
+					<a class="s-row" href="/turf/{hereZone.id}">
+						{#if chip.side}<span class="emb row-emb" data-side={chip.side} role="img" aria-label={chip.text}></span>{:else}<span class="holder-mark" class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>{/if}
+						<b class="s-text">{v.short}</b>
+						{#if hereZone.weight > 1}<span class="weight" data-side={chip.side} title="Counts as {hereZone.weight} zones in the map share">×{hereZone.weight}</span>{/if}
+						{#if hereZone.magma + hereZone.aqua > 0}<span class="num s-pct"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
+					</a>
+				{/if}
 			</div>
 		{/if}
 		<!-- Phones: landscape-only recessed system micro-dock (bottom-left, balancing SELECT/START on bottom-right). -->
@@ -2769,7 +2814,8 @@
 		grid-area: spk;
 		justify-self: center;
 		align-self: center;
-		margin-top: -12px;
+		margin-top: -18px;
+		transform: translateY(-16px);
 		display: grid;
 		grid-template-columns: repeat(4, 3.5px);
 		gap: 5.5px;
@@ -2807,14 +2853,16 @@
 		grid-area: menu;
 		display: flex;
 		justify-content: center;
-		gap: 26px;
+		gap: 24px;
 		margin-top: -2px;
+		margin-bottom: 14px;
+		transform: translateY(-14px);
 	}
 	.sp-sys {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 5px;
+		gap: 7px;
 	}
 	.sp-lbl {
 		font-family: var(--font-display);
@@ -3100,6 +3148,8 @@
 	.info-row,
 	.strip,
 	.below-pad,
+	.land-hud,
+	.land-foot,
 	.extras,
 	.chat-sheet {
 		display: none;
@@ -3709,7 +3759,7 @@
 		.gba-speaker {
 			position: absolute;
 			right: 22px;
-			bottom: 58px;
+			bottom: 82px;
 			z-index: 1;
 			display: flex;
 			gap: 5px;
@@ -3740,11 +3790,11 @@
 			align-self: stretch;
 			min-height: 0;
 			container-type: size;
-			justify-content: center;
+			justify-content: space-between;
 			margin: 5px 0 3px;
 			background: linear-gradient(180deg, #1b2028 0%, #0b0e13 24%, #090c10 100%);
 			border-radius: 14px 14px 18px 18px;
-			padding: 6px 8px 20px;
+			padding: 4px 8px 3px;
 			border: 1.5px solid rgb(0 0 0 / 0.62);
 			box-shadow:
 				inset 0 1px 0 rgb(255 255 255 / 0.14),
@@ -3754,22 +3804,137 @@
 		.monitor-card.composing {
 			z-index: 40;
 		}
+		.land-hud {
+			width: min(100cqw, (100cqh - 52px) * 1.5);
+			height: 22px;
+			flex-shrink: 0;
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			padding: 0 2px;
+			box-sizing: border-box;
+			font-size: 0.7rem;
+			color: var(--text-2);
+			white-space: nowrap;
+		}
+		.lh-loc {
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+			min-width: 0;
+			flex-shrink: 1;
+		}
+		.lh-emb {
+			--s: 14px;
+		}
+		.lh-mid {
+			flex: 1;
+			min-width: 0;
+			display: flex;
+			align-items: center;
+			justify-content: flex-start;
+		}
+		.lh-mid :global(.foe-chip) {
+			min-height: 20px;
+			max-width: 240px;
+			padding: 1px 8px 1px 2px;
+			gap: 5px;
+			font-size: 0.68rem;
+		}
+		.lh-mid :global(.foe-chip .sprite) {
+			--s: 18px !important;
+		}
+		.lh-nuz {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			min-width: 0;
+			max-width: 100%;
+			color: var(--text-2);
+			text-decoration: none;
+			font-size: 0.68rem;
+		}
+		.lh-nuz .nuz-badge {
+			font-size: 0.56rem;
+			padding: 0 4px;
+		}
+		.lh-turf {
+			justify-self: end;
+			flex-shrink: 0;
+			font-size: 0.7rem;
+			color: var(--text-2);
+		}
+		.lh-turf b {
+			color: var(--text);
+		}
+		.land-foot {
+			width: min(100cqw, (100cqh - 52px) * 1.5);
+			height: 22px;
+			flex-shrink: 0;
+			display: grid;
+			grid-template-columns: 1fr auto 1fr;
+			align-items: center;
+			gap: 8px;
+			padding: 0 2px;
+			box-sizing: border-box;
+			font-size: 0.7rem;
+			color: var(--text-2);
+			white-space: nowrap;
+		}
 		.gba-lens-logo {
+			justify-self: center;
 			display: flex;
 			align-items: center;
 			justify-content: center;
-			position: absolute;
-			bottom: 3px;
-			left: 50%;
-			translate: -50% 0;
 			opacity: 0.72;
 			pointer-events: none;
 			filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.85));
 		}
 		.gba-lens-logo svg {
 			display: block;
-			height: 12px;
+			height: 11px;
 			width: auto;
+		}
+		.land-party {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+			display: flex;
+			align-items: center;
+			gap: 4px;
+		}
+		.land-party li {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			width: 22px;
+		}
+		.land-party img {
+			width: 18px;
+			height: 18px;
+			image-rendering: pixelated;
+			display: block;
+		}
+		.land-party .lp-hp {
+			width: 100%;
+			height: 2.5px;
+			border-radius: 999px;
+			background: rgb(255 255 255 / 0.14);
+			overflow: hidden;
+		}
+		.land-party .lp-hp span {
+			display: block;
+			height: 100%;
+			border-radius: 999px;
+		}
+		.land-party .lp-hp .ok {
+			background: var(--hp-ok);
+		}
+		.land-party .lp-hp .mid {
+			background: var(--hp-mid);
+		}
+		.land-party .lp-hp .low {
+			background: var(--hp-low);
 		}
 		.gba-word {
 			fill: url(#gba-foil);
@@ -3780,7 +3945,7 @@
 			letter-spacing: 0.03em;
 		}
 		.screen {
-			width: min(100cqw, (100cqh - 14px) * 1.5);
+			width: min(100cqw, (100cqh - 52px) * 1.5);
 		}
 		/* Hide all portrait-only & SP-only elements with high specificity so nothing leaks into landscape */
 		.mob-bar,
@@ -3895,17 +4060,19 @@
 				0 1px 0 rgb(0 0 0 / 0.34),
 				inset 0 3px 6px rgb(0 0 0 / 0.45);
 		}
-		/* Bottom-right: authentic AGB-001 sculpted rubber pill capsules for SELECT & START */
+		/* Bottom-right: authentic AGB-001 sculpted rubber pill capsules for SELECT & START (centered inside the NES plate) */
 		.menu {
 			grid-area: br;
 			display: flex;
 			justify-content: center;
-			gap: 14px;
+			gap: 18px;
 			margin-top: 0;
+			margin-bottom: 0;
+			transform: translate(-5px, -21px);
 			z-index: 2;
 		}
 		.sp-sys {
-			gap: 4px;
+			gap: 7px;
 		}
 		.pad .menu button {
 			width: 44px;
@@ -3942,6 +4109,7 @@
 			gap: 5px;
 			padding: 4px 6px;
 			border-radius: 999px;
+			transform: translateY(-21px);
 			background: rgb(0 0 0 / 0.18);
 			border: 1px solid rgb(255 255 255 / 0.14);
 			box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.26);
@@ -3970,11 +4138,13 @@
 			box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
 		}
 		.x-fast[aria-pressed='true'] {
-			color: #facc15;
-			border-color: rgb(250 204 21 / 0.78);
+			transform: translateY(1.5px) scale(0.93);
+			background: linear-gradient(180deg, color-mix(in srgb, var(--btn-face) 78%, #000) 0%, var(--btn-face) 100%);
+			border-color: rgb(0 0 0 / 0.55);
+			color: #fff;
 			box-shadow:
-				0 0 8px rgb(250 204 21 / 0.45),
-				inset 0 1px 0 rgb(255 255 255 / 0.28);
+				inset 0 3px 6px rgb(0 0 0 / 0.65),
+				inset 0 -1px 0 rgb(255 255 255 / 0.14);
 		}
 		/* In landscape, center the shell picker dead-center with 5 columns so all editions fit cleanly without cut-off rows */
 		.shell-backdrop {

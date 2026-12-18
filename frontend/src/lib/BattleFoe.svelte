@@ -90,45 +90,51 @@
 			</div>
 		{/if}
 
-		<div class="hpbox">
-			<div class="row"><span class="muted">HP</span><span class="num">{hpLine(foe)}</span></div>
-			<span class="hp" role="img" aria-label="HP {hp.pct}%"><span class={hp.kind} style:width="{hp.pct}%"></span></span>
+		<div class="foe-cols">
+			<div class="foe-left">
+				<div class="hpbox">
+					<div class="row"><span class="muted">HP</span><span class="num">{hpLine(foe)}</span></div>
+					<span class="hp" role="img" aria-label="HP {hp.pct}%"><span class={hp.kind} style:width="{hp.pct}%"></span></span>
+				</div>
+
+				<dl class="facts">
+					<div><dt>Nature</dt><dd>{foe.nature.name}</dd>{#if natureLine(foe.nature)}<dd class="muted small">{natureLine(foe.nature)}</dd>{/if}</div>
+					<div><dt>Ability</dt><dd>{foe.ability || '—'}</dd></div>
+					<div><dt>Hidden Power</dt><dd>{foe.hiddenPower.type}</dd><dd class="muted small num">{foe.hiddenPower.power}</dd></div>
+				</dl>
+
+				{#if foe.moves.length}
+					<ul class="moves" aria-label="Moves">
+						{#each foe.moves as m, i (i)}
+							{@const x = moveFacts(m)}
+							<li>
+								<span class="mv"><b>{m.name}</b>{@render type(m.type)}</span>
+								<span class="muted small num">{x.power}{m.power > 1 ? ' pow' : ''} · {x.accuracy} · PP {x.pp}</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+
+			<div class="foe-right">
+				<div class="stats-head">
+					<span>Stats</span>
+					<span class="ivs">IVs <b class="num">{foe.ivTotal}/186</b> <span class="stars" role="img" aria-label="{foe.stars} of 3 stars">{stars(foe.stars)}</span></span>
+				</div>
+				<table class="stats" aria-label="Stats, and each one's IV of 31">
+					<tbody>
+						{#each statNames as s, i (s)}
+							{@const iv = foe.ivs[i]}
+							<tr>
+								<th scope="row">{s}</th>
+								<td class="num val">{foe.stats[i]}</td>
+								<td class="iv"><span class="ivbar" aria-hidden="true"><span class:max={iv === 31} style:width="{(iv * 100) / 31}%"></span></span><b class="num">{iv}</b></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
 		</div>
-
-		<dl class="facts">
-			<div><dt>Nature</dt><dd>{foe.nature.name}</dd>{#if natureLine(foe.nature)}<dd class="muted small">{natureLine(foe.nature)}</dd>{/if}</div>
-			<div><dt>Ability</dt><dd>{foe.ability || '—'}</dd></div>
-			<div><dt>Hidden Power</dt><dd>{foe.hiddenPower.type}</dd><dd class="muted small num">{foe.hiddenPower.power}</dd></div>
-		</dl>
-
-		<div class="stats-head">
-			<span>Stats</span>
-			<span class="ivs">IVs <b class="num">{foe.ivTotal}/186</b> <span class="stars" role="img" aria-label="{foe.stars} of 3 stars">{stars(foe.stars)}</span></span>
-		</div>
-		<table class="stats" aria-label="Stats, and each one's IV of 31">
-			<tbody>
-				{#each statNames as s, i (s)}
-					{@const iv = foe.ivs[i]}
-					<tr>
-						<th scope="row">{s}</th>
-						<td class="num val">{foe.stats[i]}</td>
-						<td class="iv"><span class="ivbar" aria-hidden="true"><span class:max={iv === 31} style:width="{(iv * 100) / 31}%"></span></span><b class="num">{iv}</b></td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-
-		{#if foe.moves.length}
-			<ul class="moves" aria-label="Moves">
-				{#each foe.moves as m, i (i)}
-					{@const x = moveFacts(m)}
-					<li>
-						<span class="mv"><b>{m.name}</b>{@render type(m.type)}</span>
-						<span class="muted small num">{x.power}{m.power > 1 ? ' pow' : ''} · {x.accuracy} · PP {x.pp}</span>
-					</li>
-				{/each}
-			</ul>
-		{/if}
 	</section>
 {/if}
 
@@ -383,6 +389,8 @@
 		gap: 4px 6px;
 	}
 	.foe-chip {
+		width: 100%;
+		box-sizing: border-box;
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -437,6 +445,11 @@
 		padding: 12px 14px;
 		font-size: 0.8rem;
 	}
+	.foe-cols,
+	.foe-left,
+	.foe-right {
+		display: contents;
+	}
 	.window header {
 		position: sticky;
 		top: -12px;
@@ -445,5 +458,42 @@
 		padding: 12px 14px 8px;
 		background: var(--panel);
 		border-bottom: 1px solid var(--rule);
+	}
+	@media (max-height: 500px) {
+		.window {
+			width: min(720px, calc(100vw - 24px));
+			padding: 10px 14px;
+			gap: 8px;
+		}
+		.window header {
+			top: -10px;
+			margin: -10px -14px 0;
+			padding: 8px 14px 6px;
+		}
+		.window header .sprite {
+			--s: 44px !important;
+		}
+		.window .foe-cols {
+			display: grid;
+			grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+			gap: 14px;
+			align-items: start;
+		}
+		.window .foe-left,
+		.window .foe-right {
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+			min-width: 0;
+		}
+		.window .facts {
+			padding: 6px 0;
+		}
+		.window .stats-head {
+			margin-bottom: -4px;
+		}
+		.window .moves li {
+			padding: 4px 0;
+		}
 	}
 </style>

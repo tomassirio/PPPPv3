@@ -26,6 +26,7 @@ var (
 // a Pib has up now, for the live hello: a tab opened mid-battle shows it at once.
 func battleLive(runOf func(context.Context, int64) (runs.Run, error), pibOf func(context.Context, int64) (pibs.Pib, error),
 	names func(context.Context, int64) (gen3.Names, bool), tier func(context.Context, uint16) string,
+	sideCaught func(context.Context, runs.Side, uint16) bool,
 	send func(int64, any)) (hook func(context.Context, int64, gen3.Snapshot), up func(int64) []any) {
 	type shown struct {
 		run    int64
@@ -84,15 +85,24 @@ func battleLive(runOf func(context.Context, int64) (runs.Run, error), pibOf func
 			down()
 			return
 		}
-		for i := range card.Foes {
-			card.Foes[i].Tier = tier(ctx, uint16(card.Foes[i].Dex))
-		}
-		send(r.PibID, card)
-		s := shown{run: run, b: b, sent: []any{card}}
 		p, err := pibOf(ctx, r.PibID)
 		if err != nil {
 			slog.Error("battle advice: pib", "pib", r.PibID, "err", err)
 		}
+		nuz := err == nil && p.Mode == "nuzlocke" && r.ClearedAt == nil
+		for i := range card.Foes {
+			dex := uint16(card.Foes[i].Dex)
+			card.Foes[i].Tier = tier(ctx, dex)
+			if card.Wild {
+				sc := true
+				if sideCaught != nil {
+					sc = sideCaught(ctx, r.Side, dex)
+				}
+				card.Foes[i].DexBadge = guide.FoeDexBadge(dex, snap.Owned, sc, nuz)
+			}
+		}
+		send(r.PibID, card)
+		s := shown{run: run, b: b, sent: []any{card}}
 		if err == nil && p.Mode == "rookie" && p.Advice {
 			a := guide.Advice(b, snap.Owned, n)
 			send(r.PibID, a) // off for a Safari battle with nothing to catch: the panel is down
@@ -109,14 +119,18 @@ func battleLive(runOf func(context.Context, int64) (runs.Run, error), pibOf func
 	return hook, up
 }
 
-// battleNames reads a cartridge's names for battle advice, once per cartridge. ponytail: never
-// evicted, a few kB per cartridge; only the recorder goroutine calls it, so no lock.
+// battleNames reads a cartridge's names for battle advice and the move-learning card, once per
+// cartridge. ponytail: never evicted, a few kB per cartridge.
 func battleNames(cs *carts.Service) func(context.Context, int64) (gen3.Names, bool) {
+	var mu sync.Mutex
 	cache := map[int64]gen3.Names{}
 	return func(ctx context.Context, cart int64) (gen3.Names, bool) {
+		mu.Lock()
 		if n, ok := cache[cart]; ok {
+			mu.Unlock()
 			return n, true
 		}
+		mu.Unlock()
 		rom, err := cs.Load(ctx, cart)
 		if err != nil {
 			slog.Error("battle advice: cartridge not loaded", "cartridge", cart, "err", err)
@@ -124,7 +138,9 @@ func battleNames(cs *carts.Service) func(context.Context, int64) (gen3.Names, bo
 		}
 		n, ok := gen3.ReadNames(rom)
 		if ok {
+			mu.Lock()
 			cache[cart] = n
+			mu.Unlock()
 		}
 		return n, ok
 	}

@@ -366,6 +366,34 @@ func ReadOutline(rom []byte, group, num int) (Outline, bool) {
 			}
 		}
 	}
+	// Clear border pixels over trainers and permanent NPCs so lines never cut across their heads.
+	// struct MapEvents (+0x00 objectEventCount, +0x04 objectEvents); ObjectEventTemplate is 24 B
+	// (+0x01 graphicsId, +0x04 x s16, +0x06 y s16, +0x0C trainerType u16, +0x14 flagId u16).
+	if ep := le.Uint32(hdr[4:]); ep != 0 {
+		if ev, ok := span(rom, ep, 8); ok {
+			if n := int(ev[0]); n > 0 && n <= 64 {
+				if objs, ok := span(rom, le.Uint32(ev[4:]), 24*n); ok {
+					for i := range n {
+						o := objs[24*i:]
+						gfx := o[1]
+						// Skip small/removable field objects (Item Ball, Berry Tree, Cut Tree, Smash Rock, Strength Boulder).
+						if gfx == 59 || gfx == 60 || gfx == 82 || gfx == 86 || gfx == 87 {
+							continue
+						}
+						if le.Uint16(o[12:]) == 0 && le.Uint16(o[20:]) != 0 {
+							continue // temporary story NPC: keep map border intact once gone
+						}
+						ox, oy := int(int16(le.Uint16(o[4:]))), int(int16(le.Uint16(o[6:])))
+						for py := max(0, oy*16-8); py < min(H, oy*16+16); py++ {
+							for px := max(0, ox*16); px < min(W, ox*16+16); px++ {
+								out.Px[py*W+px] = false
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 	return out, true
 }
 

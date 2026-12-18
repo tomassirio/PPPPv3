@@ -13,13 +13,15 @@ const (
 
 // whereState is what watchWhere keeps between reads.
 type whereState struct {
-	last gen3.Where
-	at   time.Time // when last was sent
-	seen bool      // the overworld ran since the console came up: before it, memory holds no player
+	last  gen3.Where
+	at    time.Time // when last was sent
+	seen  bool      // the overworld ran since the console came up: before it, memory holds no player
+	learn gen3.MoveLearn
 }
 
 // watchWhere reads where the player stands every whereEvery while someone watches, for the ghosts
-// on other Pibs' screens (Fleet.OnWhere). A revision gen3 does not know sends nothing.
+// on other Pibs' screens (Fleet.OnWhere), and live move-learning prompts (Fleet.OnLearn). A
+// revision gen3 does not know sends nothing.
 //
 // ponytail: four or five Peeks every 250 ms per watched console, sharing pmu with watchGame; measure
 // on a Pi (plan Task 15) before raising the rate.
@@ -37,18 +39,26 @@ func (c *console) watchWhere() {
 			return
 		case <-tick.C:
 		}
-		if c.f.OnWhere == nil {
+		if c.f.OnWhere == nil && c.f.OnLearn == nil {
 			continue
 		}
 		c.mu.Lock()
 		up, watched := c.conn != nil, len(c.viewers) > 0
 		c.mu.Unlock()
 		if !up {
+			if st.learn.On && c.f.OnLearn != nil {
+				c.f.OnLearn(c.cart.PibID, c.cart.RunID, gen3.MoveLearn{})
+			}
 			st = whereState{} // a restarted console boots again: wait for its overworld
 			continue
 		}
 		if watched {
-			c.reportWhere(r, &st)
+			if c.f.OnWhere != nil {
+				c.reportWhere(r, &st)
+			}
+			if c.f.OnLearn != nil {
+				c.reportLearn(r, &st)
+			}
 		}
 	}
 }
@@ -65,4 +75,14 @@ func (c *console) reportWhere(r gen3.ROM, st *whereState) {
 	}
 	c.f.OnWhere(c.cart.PibID, c.cart.RunID, w)
 	st.last, st.at = w, time.Now()
+}
+
+// reportLearn reads the live move-learning screen and reports changes (including On: false).
+func (c *console) reportLearn(r gen3.ROM, st *whereState) {
+	ml, ok := gen3.ReadMoveLearn(r.Game, c.peek)
+	if !ok || ml == st.learn {
+		return
+	}
+	st.learn = ml
+	c.f.OnLearn(c.cart.PibID, c.cart.RunID, ml)
 }

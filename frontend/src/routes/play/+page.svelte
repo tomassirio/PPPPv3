@@ -31,6 +31,7 @@
 	import HelpMarks from '#lib/HelpMarks.svelte';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import BattleFoe from '#lib/BattleFoe.svelte';
+	import MoveLearning from '#lib/MoveLearning.svelte';
 	import GameOver from '#lib/GameOver.svelte';
 	import { guide, toggleGuide } from '#lib/whatnow.svelte.ts';
 	import { opensItself } from '#lib/whatnow.ts';
@@ -919,7 +920,9 @@
 			<!-- Landscape-only slim HUD bar integrated into the top of the dark GBA lens bezel: dynamic encounter/nuzlocke left, live party right -->
 			<div class="land-hud">
 				<span class="lh-mid">
-					{#if live.foe}
+					{#if live.learn}
+						<MoveLearning mode="chip" />
+					{:else if live.foe}
 						<BattleFoe mode="chip" />
 					{:else if nuzText}
 						<a class="lh-nuz" href="/nuzlocke"><span class="nuz-badge">Nuzlocke</span><span class="s-text" data-kind={nuz?.kind}>{nuzText}</span></a>
@@ -1321,10 +1324,12 @@
 			</div>
 		</div>
 
-		<!-- Portrait: Enemy Pokémon encounter bar (in battle) replaces the Nuzlocke/Turf zone bar below the gamepad so the pad never shifts. -->
-		{#if live.foe || nuzText || hereZone}
+		<!-- Portrait: Move learning or Enemy Pokémon encounter bar replaces the Nuzlocke/Turf zone bar below the gamepad so the pad never shifts. -->
+		{#if live.learn || live.foe || nuzText || hereZone}
 			<div class="below-pad">
-				{#if live.foe}
+				{#if live.learn}
+					<MoveLearning mode="chip" />
+				{:else if live.foe}
 					<BattleFoe mode="chip" />
 				{:else if nuzText}
 					<a class="s-row s-nuz" href="/nuzlocke">
@@ -1378,11 +1383,15 @@
 
 	<!-- Column 2: Here + Your Run -->
 	<section class="mid-col" aria-label="Here and Your Run">
-		<!-- A battle: the foe card in the Here card's place, a Rookie's advice under it. -->
-		{#if live.foe}<BattleFoe mode="card" />{/if}
-		<BattleAdvice />
+		<!-- Move learning takes priority; otherwise a battle shows the foe card and a Rookie's advice. -->
+		{#if live.learn}
+			<MoveLearning mode="card" />
+		{:else}
+			{#if live.foe}<BattleFoe mode="card" />{/if}
+			<BattleAdvice />
+		{/if}
 		<WhatNow />
-		{#if !live.foe}<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />{/if}
+		{#if !live.learn && !live.foe}<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />{/if}
 		<RunCard {run} row={myRow} {card} {progress} />
 	</section>
 
@@ -1468,6 +1477,7 @@
 		{#if sheetOpen}<Chat at={chatLink} />{/if}
 	</dialog>
 	<BattleFoe mode="window" /><!-- phones: the chip's card, outside the strip (it clips) -->
+	<MoveLearning mode="window" />
 	<!-- 1-tap Shell Edition + Solid/Atomic modal (outside .pad so it stays dead-center and never clips) -->
 	{#if shellPicker}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

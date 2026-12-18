@@ -1,4 +1,20 @@
-import type { FoeMon, FoeMove } from './api.ts';
+import type { DexBadge, FoeMon, FoeMove } from './api.ts';
+
+/** Wild-encounter Pokédex / Nuzlocke badge copy and tooltip. */
+export function dexBadgeMeta(b: DexBadge | undefined): { label: string; title: string; kind: DexBadge } | null {
+	switch (b) {
+		case 'dupe':
+			return { label: 'Dupe', title: 'USOABDNTT dupe clause: you already own this evolution family', kind: 'dupe' };
+		case 'team-new':
+			return { label: 'New for Team!', title: 'Nobody on your side has caught this species yet', kind: 'team-new' };
+		case 'new':
+			return { label: 'New', title: 'Not yet caught in your Pokédex', kind: 'new' };
+		case 'caught':
+			return { label: 'Caught', title: 'Already caught in your Pokédex', kind: 'caught' };
+		default:
+			return null;
+	}
+}
 
 /** The six stats' names, in the order FoeMon.stats and .ivs keep them. */
 export const statNames = ['HP', 'Attack', 'Defense', 'Speed', 'Sp. Atk', 'Sp. Def'];

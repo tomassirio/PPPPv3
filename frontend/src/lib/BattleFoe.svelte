@@ -10,7 +10,8 @@
 	// the page with Minimize (canvas PlayPhoneBattle). A double shows one foe at a time, with a switcher.
 	import * as brain from '#lib/api.ts';
 	import { typeColor } from '#lib/advice.ts';
-	import { chipLine, hpBar, hpLine, moveFacts, natureLine, statNames, stars } from '#lib/foe.ts';
+	import { chipLine, dexBadgeMeta, hpBar, hpLine, moveFacts, natureLine, statNames, stars } from '#lib/foe.ts';
+	import MoveCat from '#lib/MoveCat.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { tierName } from '#lib/score.ts';
 
@@ -51,15 +52,17 @@
 
 {#if foe && mode === 'chip'}
 	{@const hp = hpBar(foe)}
+	{@const badge = card?.wild ? dexBadgeMeta(foe.dexBadge) : null}
 	<button type="button" class="foe-chip" aria-expanded={view.open} aria-label="{chipLine(foe)}: the Pokémon you are fighting" onclick={() => (view.open = !view.open)}>
 		{@render sprite(foe, 32)}
-		<span class="chip-name"><b>{foe.name}</b> <span class="muted">Lv {foe.level}</span></span>
+		<span class="chip-name"><b>{foe.name}</b> <span class="muted">Lv {foe.level}</span>{#if badge && badge.kind !== 'caught'}<span class="dex-pill chip-pill {badge.kind}">{badge.kind === 'team-new' ? 'Team!' : badge.label}</span>{/if}</span>
 		<span class="hp chip-hp" aria-hidden="true"><span class={hp.kind} style:width="{hp.pct}%"></span></span>
 		<span class="num chip-pct">{hp.pct}%{#if foe.status}<span class="status"> {foe.status}</span>{/if}</span>
 		{#if foes.length > 1}<span class="muted">+{foes.length - 1}</span>{/if}
 	</button>
 {:else if foe && (mode === 'card' || view.open)}
 	{@const hp = hpBar(foe)}
+	{@const badge = card?.wild ? dexBadgeMeta(foe.dexBadge) : null}
 	{#if mode === 'window'}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div class="foe-backdrop" onclick={() => (view.open = false)}></div>
@@ -68,7 +71,10 @@
 		<header>
 			{@render sprite(foe, 64)}
 			<div class="who">
-				<span class="muted small">{card?.wild ? 'Wild' : "Trainer's"}{#if foe.item}{' · holds '}<b class="item">{foe.item}</b>{/if}</span>
+				<span class="muted small who-top">
+					<span>{card?.wild ? 'Wild' : "Trainer's"}{#if foe.item}{' · holds '}<b class="item">{foe.item}</b>{/if}</span>
+					{#if badge}<span class="dex-pill {badge.kind}" title={badge.title}>{badge.label}</span>{/if}
+				</span>
 				<h2>{foe.name}{#if foe.gender}<span class="gender" data-g={foe.gender}>{foe.gender}</span>{/if} <span class="lv">Lv {foe.level}</span>{#if foe.shiny}<i class="shiny" title="Shiny">★</i>{/if}</h2>
 				<span class="types">
 					{#each foe.types as t (t)}{@render type(t)}{/each}
@@ -108,7 +114,7 @@
 						{#each foe.moves as m, i (i)}
 							{@const x = moveFacts(m)}
 							<li>
-								<span class="mv"><b>{m.name}</b>{@render type(m.type)}</span>
+								<span class="mv"><b>{m.name}</b><span class="mv-tags"><MoveCat category={m.category} />{@render type(m.type)}</span></span>
 								<span class="muted small num">{x.power}{m.power > 1 ? ' pow' : ''} · {x.accuracy} · PP {x.pp}</span>
 							</li>
 						{/each}
@@ -193,6 +199,52 @@
 	.item {
 		color: var(--text);
 		font-weight: 600;
+	}
+	.who-top {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.dex-pill {
+		display: inline-flex;
+		align-items: center;
+		padding: 1px 7px;
+		border-radius: 999px;
+		font-size: 0.68rem;
+		font-weight: 700;
+		line-height: 1.3;
+		letter-spacing: 0.01em;
+	}
+	.dex-pill.team-new {
+		background: var(--accent);
+		color: #fff;
+	}
+	.dex-pill.new {
+		background: color-mix(in srgb, var(--hp-ok) 22%, transparent);
+		color: var(--hp-ok);
+		border: 1px solid color-mix(in srgb, var(--hp-ok) 50%, transparent);
+	}
+	.dex-pill.dupe {
+		background: color-mix(in srgb, var(--hp-mid) 22%, transparent);
+		color: var(--hp-mid);
+		border: 1px solid color-mix(in srgb, var(--hp-mid) 55%, transparent);
+	}
+	.dex-pill.caught {
+		background: var(--sunk);
+		color: var(--muted);
+		border: 1px solid var(--border);
+	}
+	.chip-pill {
+		margin-left: 5px;
+		font-size: 0.64rem;
+		padding: 0 5px;
+	}
+	.mv-tags {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		flex-shrink: 0;
 	}
 	h2 {
 		font-size: 1.15rem;

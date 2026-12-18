@@ -27,14 +27,15 @@ func TestBattleAdvice(t *testing.T) {
 			t.Fatalf("names of cartridge %d", cart)
 		}
 		return n, true
-	}, func(_ context.Context, dex uint16) string { return map[uint16]string{74: "D"}[dex] }, func(pib int64, v any) {
-		switch v := v.(type) {
-		case guide.BattleAdvice:
-			sent[pib] = append(sent[pib], v)
-		case guide.FoeCard:
-			cards[pib] = append(cards[pib], v)
-		}
-	})
+	}, func(_ context.Context, dex uint16) string { return map[uint16]string{74: "D"}[dex] },
+		func(_ context.Context, _ runs.Side, _ uint16) bool { return false }, func(pib int64, v any) {
+			switch v := v.(type) {
+			case guide.BattleAdvice:
+				sent[pib] = append(sent[pib], v)
+			case guide.FoeCard:
+				cards[pib] = append(cards[pib], v)
+			}
+		})
 	ctx := context.Background()
 	on := gen3.Snapshot{Battle: gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{{Foe: true, Species: 74}}}}
 	for _, run := range []int64{1, 2, 3} {
@@ -52,7 +53,7 @@ func TestBattleAdvice(t *testing.T) {
 		}
 	}
 	for _, pib := range []int64{1, 2, 3} { // the foe card: every mode, on then off
-		if c := cards[pib]; len(c) != 2 || !c[0].On || c[1].On || c[0].Foes[0].Dex != 74 || c[0].Foes[0].Tier != "D" {
+		if c := cards[pib]; len(c) != 2 || !c[0].On || c[1].On || c[0].Foes[0].Dex != 74 || c[0].Foes[0].Tier != "D" || c[0].Foes[0].DexBadge != "team-new" {
 			t.Errorf("pib %d cards %+v", pib, c)
 		}
 	}
@@ -84,6 +85,7 @@ func TestBattleAdviceRunSwitch(t *testing.T) {
 	}, func(context.Context, int64) (pibs.Pib, error) {
 		return pibs.Pib{ID: 7, Mode: "rookie", Advice: adv}, nil
 	}, func(context.Context, int64) (gen3.Names, bool) { return n, true }, func(context.Context, uint16) string { return "" },
+		func(context.Context, runs.Side, uint16) bool { return true },
 		func(_ int64, v any) {
 			if a, ok := v.(guide.BattleAdvice); ok {
 				sent = append(sent, a)

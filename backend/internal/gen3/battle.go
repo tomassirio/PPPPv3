@@ -249,20 +249,35 @@ func Effect(attack uint8, defend [2]uint8) float64 {
 	return m
 }
 
-// Move is one move's name and what battle advice and the foe card need of it (struct BattleMove:
-// power +1, type +2, accuracy +3, pp +4).
+// MoveCategory is Gen 3's type-based damage split: "status" when power is 0, "physical" for
+// Normal..Steel (< TypeMystery), and "special" for Fire..Dark (> TypeMystery).
+func MoveCategory(moveType, power uint8) string {
+	if power == 0 {
+		return "status"
+	}
+	if moveType < TypeMystery {
+		return "physical"
+	}
+	return "special"
+}
+
+// Move is one move's name and what battle advice, the foe card and the move-learning card need of
+// it (struct BattleMove: power +1, type +2, accuracy +3, pp +4; Description from gMoveDescriptionPointers).
 type Move struct {
-	Name     string
-	Type     uint8
-	Power    uint8
-	Accuracy uint8 // percent; 0 never misses
-	PP       uint8 // before PP Ups
+	Name        string
+	Type        uint8
+	Power       uint8
+	Accuracy    uint8 // percent; 0 never misses
+	PP          uint8 // before PP Ups
+	Description string
 }
 
 // Names are a cartridge's species and move names (title-cased) and its moves' types and power, by
-// internal id, for battle advice; items, abilities and gender ratios for the foe card.
+// internal id, for battle advice; items, abilities, species types and gender ratios for the foe and
+// move-learning cards.
 type Names struct {
 	Species   []string
+	Types     [][2]uint8 // base stats +6, +7 by species: type1, type2 (equal when single-typed)
 	Moves     []Move
 	Gender    []uint8 // base stats +16 by species: 0 always male, 254 female, 255 genderless
 	Items     map[uint16]string
@@ -274,6 +289,14 @@ type Names struct {
 var abilityNames = map[string]uint32{"AXVE0": 0x081FA248, "AXVE1": 0x081FA260, "AXVE2": 0x081FA260,
 	"AXPE0": 0x081FA1D8, "AXPE1": 0x081FA1F0, "AXPE2": 0x081FA1F0, "BPEE0": 0x0831B6DB}
 
+// gMoveDescriptionPointers (354 pointers, indexed by moveId - 1). Verified on the Emerald, Ruby 1.2
+// and Sapphire 1.2 ROMs; rev 1 shares rev 2's layout.
+var moveDescPtrs = map[string]uint32{
+	"AXVE1": 0x083C09F4, "AXVE2": 0x083C09F4,
+	"AXPE1": 0x083C0A50, "AXPE2": 0x083C0A50,
+	"BPEE0": 0x0861C524,
+}
+
 const abilityCount, abilityLen = 78, 13
 
 // ReadNames reads Names out of rom; ok is false for a revision gen3 does not know or a short ROM.
@@ -282,8 +305,9 @@ func ReadNames(rom []byte) (Names, bool) {
 	if !ok {
 		return Names{}, false
 	}
+	code := fmt.Sprintf("%s%d", rom[0xAC:0xB0], rom[0xBC])
 	sp, mv, bm := int(r.speciesNames-romBase), int(r.moveNames-romBase), int(r.battleMoves-romBase)
-	base, ab := int(r.baseStats-romBase), int(abilityNames[fmt.Sprintf("%s%d", rom[0xAC:0xB0], rom[0xBC])]-romBase)
+	base, ab := int(r.baseStats-romBase), int(abilityNames[code]-romBase)
 	if sp+speciesCount*speciesLen > len(rom) || mv+moveCount*moveLen > len(rom) || bm+moveCount*12 > len(rom) ||
 		base+speciesCount*28 > len(rom) || ab < 0 || ab+abilityCount*abilityLen > len(rom) {
 		return Names{}, false
@@ -292,14 +316,27 @@ func ReadNames(rom []byte) (Names, bool) {
 	if !ok {
 		return Names{}, false
 	}
+	descTbl := 0
+	if p := moveDescPtrs[code]; p >= romBase && int(p-romBase)+(moveCount-1)*4 <= len(rom) {
+		descTbl = int(p - romBase)
+	}
 	n := Names{Items: items}
 	for i := range speciesCount {
 		n.Species = append(n.Species, title(name(rom[sp+i*speciesLen:][:speciesLen])))
+		n.Types = append(n.Types, [2]uint8{rom[base+i*28+6], rom[base+i*28+7]})
 		n.Gender = append(n.Gender, rom[base+i*28+16])
 	}
 	for i := range moveCount {
 		b := rom[bm+i*12:]
-		n.Moves = append(n.Moves, Move{title(name(rom[mv+i*moveLen:][:moveLen])), b[2], b[1], b[3], b[4]})
+		var desc string
+		if i > 0 && descTbl > 0 {
+			if ptr := binary.LittleEndian.Uint32(rom[descTbl+(i-1)*4:]); ptr >= romBase {
+				if off := int(ptr - romBase); off < len(rom) {
+					desc = name(rom[off:min(off+128, len(rom))])
+				}
+			}
+		}
+		n.Moves = append(n.Moves, Move{title(name(rom[mv+i*moveLen:][:moveLen])), b[2], b[1], b[3], b[4], desc})
 	}
 	for i := range abilityCount {
 		n.Abilities = append(n.Abilities, title(name(rom[ab+i*abilityLen:][:abilityLen])))

@@ -90,6 +90,7 @@ func ItemNames(rom []byte) (map[uint16]string, bool) {
 var nameChars = map[byte]string{
 	0x1B: "é", 0xAB: "!", 0xAC: "?", 0xAD: ".", 0xAE: "-", 0xB0: "…", 0xB1: `"`, 0xB2: `"`,
 	0xB3: "'", 0xB4: "'", 0xB5: "♂", 0xB6: "♀", 0xB8: ",", 0xBA: "/", 0xF0: ":",
+	0xFA: " ", 0xFB: " ", 0xFE: " ",
 }
 
 // name decodes a fixed-length name field up to its 0xFF end. A 0xFC control code and its argument

@@ -328,10 +328,17 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		}
 	}()
 	go clock.loop(ctx)
-	battle, battleUp := battleLive(runsSvc.ByID, pibsSvc.ByID, battleNames(cartsSvc), func(ctx context.Context, d uint16) string {
+	names := battleNames(cartsSvc)
+	battle, battleUp := battleLive(runsSvc.ByID, pibsSvc.ByID, names, func(ctx context.Context, d uint16) string {
 		t := scoreSvc.Tiers(ctx)
 		return t.Of(d).Letter
+	}, func(ctx context.Context, side runs.Side, d uint16) bool {
+		c, err := dexSvc.SideCaught(ctx, side, d)
+		return err != nil || c
 	}, hub.Send)
+	learnHook, learnUp := learnLive(runsSvc.ByID, names, hub.Send)
+	onLearn := learnQueue(ctx, learnHook)
+	consoles.OnLearn = onLearn
 	pushParty, clearParty := partyLive(hub.Send)
 	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
 		battle, pushParty, nuzHook, giveAll)
@@ -414,6 +421,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				slog.Error("reset: party not cleared", "run", c.RunID, "err", err)
 			}
 			clearParty(c.RunID)
+			onLearn(c.PibID, 0, gen3.MoveLearn{})
 			hub.Send(c.PibID, map[string]any{"t": "party"})
 		}},
 		watch:  watch.Handlers{S: watchSvc, PibOf: pibOf, Admin: func(ctx context.Context) bool { return meOf(ctx).Role == pibs.RoleAdmin }},
@@ -439,7 +447,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return int8(p.MapGroup), int8(p.MapNum), err == nil
 			}},
 		link: link.Handlers{S: linkSvc, PibOf: pibOf},
-		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last, battleUp)),
+		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last, battleUp, learnUp)),
 		chat: chat.Handlers{S: chatSvc, Me: meOf},
 		me: pibs.Handlers{
 			S:     pibsSvc,
@@ -736,6 +744,11 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 			slog.Warn("veterans' ribbon patch not applied: they show as the Earth and World Ribbons", "cartridge", run.CartridgeID, "err", err)
 		}
 	}
+	if err := gen3.PatchQoL(rom); err != nil {
+		if _, seen := noQoLPatch.LoadOrStore(run.CartridgeID, true); !seen {
+			slog.Warn("QoL patch not applied", "cartridge", run.CartridgeID, "err", err)
+		}
+	}
 	// ponytail: the patch is chosen when the console boots; a run cleared (or a mode changed) mid-session
 	// keeps it until the console restarts (park, crash, rollout). The rules themselves stop at once
 	// (the hook reads ClearedAt and the mode at each report); restart the console there if it matters.
@@ -759,8 +772,8 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }
 
-// noNickPatch, noCatchPatch and noRibbonPatch: cartridges whose nickname patch, catch block or ribbon patch failed, logged once each.
-var noNickPatch, noCatchPatch, noRibbonPatch sync.Map
+// noNickPatch, noCatchPatch, noRibbonPatch and noQoLPatch: cartridges whose patch failed, logged once each.
+var noNickPatch, noCatchPatch, noRibbonPatch, noQoLPatch sync.Map
 
 func isAdmin(ctx context.Context) bool {
 	p, _ := auth.Current(ctx)

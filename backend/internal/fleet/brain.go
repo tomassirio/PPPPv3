@@ -32,6 +32,9 @@ type Fleet struct {
 	// OnWhere, if set, gets where a watched Pib's player stands (worker.Fleet.OnWhere), for the
 	// console's current run only. It runs on the link's read loop: it must not block.
 	OnWhere func(pib int64, w gen3.Where)
+	// OnLearn, if set, gets a watched Pib's live move-learning screen (worker.Fleet.OnLearn), for
+	// the console's current run only. It runs on the link's read loop: it must not block.
+	OnLearn func(pib, run int64, l gen3.MoveLearn)
 	// OnReplay, if set, gets a Pib's replay GIF after a blackout (worker.Fleet.OnReplay), from the
 	// worker their console is placed on. It runs on the link's read loop: it must not block.
 	OnReplay func(pib int64, gif []byte)
@@ -292,6 +295,9 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 		f.mu.Unlock()
 		for _, pib := range dropped {
 			f.LinkStopPib(pib)
+			if f.OnLearn != nil {
+				f.OnLearn(pib, 0, gen3.MoveLearn{})
+			}
 		}
 	}()
 	go func() {
@@ -357,6 +363,19 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 			f.mu.Unlock()
 			if ours && f.OnWhere != nil {
 				f.OnWhere(pib, m.Where)
+			}
+		case wire.Learn:
+			var m worker.Learn
+			if err := json.Unmarshal(p, &m); err != nil {
+				slog.Error("learn unreadable", "err", err)
+				break
+			}
+			f.mu.Lock()
+			c := f.consoles[pib]
+			ours := c != nil && c.l == l && c.run == m.Run
+			f.mu.Unlock()
+			if ours && f.OnLearn != nil {
+				f.OnLearn(pib, m.Run, m.MoveLearn)
 			}
 		case wire.Still:
 			f.mu.Lock()

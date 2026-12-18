@@ -138,7 +138,7 @@ func (f *Fleet) Save(pib int64) error {
 	if !up {
 		return ErrNotRunning
 	}
-	c.snapshot()
+	c.snapshotReason(ReasonManual)
 	return nil
 }
 
@@ -167,32 +167,44 @@ type Sav struct {
 
 // Snapshot is one state file of a run.
 type Snapshot struct {
-	Stamp int64     `json:"stamp"` // unix ms, its name
-	Time  time.Time `json:"time"`
-	Size  int64     `json:"size"`
+	Stamp  int64     `json:"stamp"` // unix ms, its name
+	Time   time.Time `json:"time"`
+	Size   int64     `json:"size"`
+	Reason string    `json:"reason"` // auto, manual, park, close, pre-restore, pre-link, restored
+	Tier   string    `json:"tier"`   // recent, hourly, daily, pinned
 }
 
-// Snapshots lists a run's states, newest first (the newest is what boots).
+// Snapshots lists a run's states, newest first (the newest is what boots), tagged with reason & tier.
 func (f *Fleet) Snapshots(pib, run int64) []Snapshot {
-	c := &console{f: f, cart: Cart{PibID: pib, RunID: run}}
-	out := []Snapshot{}
-	for _, p := range c.stateFiles() {
-		fi, err := os.Stat(p)
-		stamp, perr := strconv.ParseInt(strings.TrimSuffix(filepath.Base(p), ".state"), 10, 64)
-		if err != nil || perr != nil {
+	dir := (&console{f: f, cart: Cart{PibID: pib, RunID: run}}).stateDir()
+	keep, _ := planRetention(listStateMeta(dir))
+	out := make([]Snapshot, 0, len(keep))
+	for _, m := range keep {
+		fi, err := os.Stat(m.path)
+		if err != nil {
 			continue
 		}
-		out = append(out, Snapshot{Stamp: stamp, Time: time.UnixMilli(stamp), Size: fi.Size()})
+		out = append(out, Snapshot{
+			Stamp:  m.stamp,
+			Time:   time.UnixMilli(m.stamp),
+			Size:   fi.Size(),
+			Reason: m.reason,
+			Tier:   m.tier,
+		})
 	}
 	return out
 }
 
 // Restore makes the state stamp the run's newest, so the next Watch boots from it. A running
-// console writes a state first and is ended (its viewers dropped): nothing is lost, the state it
-// was in stays listed as the undo.
+// console writes a pre-restore state first and is ended (its viewers dropped): nothing is lost,
+// the state it was in stays listed as the undo.
 func (f *Fleet) Restore(pib, run, stamp int64) error {
 	dir := (&console{f: f, cart: Cart{PibID: pib, RunID: run}}).stateDir()
-	b, err := os.ReadFile(filepath.Join(dir, strconv.FormatInt(stamp, 10)+".state"))
+	srcPath, ok := findStateFile(dir, stamp)
+	if !ok {
+		return ErrNoSnapshot
+	}
+	b, err := os.ReadFile(srcPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return ErrNoSnapshot
 	}
@@ -204,7 +216,7 @@ func (f *Fleet) Restore(pib, run, stamp int64) error {
 	c := f.consoles[pib]
 	f.mu.Unlock()
 	if c != nil {
-		c.quiesce()
+		c.quiesceReason(ReasonPreRestore)
 	}
 	// Under f.mu: a Watch now boots after the copy, so from it.
 	f.mu.Lock()
@@ -222,12 +234,12 @@ func (f *Fleet) Restore(pib, run, stamp int64) error {
 		return fmt.Errorf("restore: %w", err)
 	}
 	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(b) // sha1 header and all
+	_, err = tmp.Write(b) // sha1 header and payload (compressed or legacy raw)
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(tmp.Name(), filepath.Join(dir, strconv.FormatInt(next, 10)+".state"))
+		err = os.Rename(tmp.Name(), filepath.Join(dir, stateFileName(next, ReasonRestored)))
 	}
 	if err != nil {
 		return fmt.Errorf("restore: %w", err)
@@ -244,7 +256,7 @@ func (f *Fleet) End(pib int64, reason string) {
 	if c == nil {
 		return
 	}
-	c.quiesce()
+	c.quiesceReason(ReasonClose)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.detach(pib, c, reason)
@@ -282,7 +294,11 @@ func (f *Fleet) Recart(cart Cart) error {
 
 // quiesce writes a state and halts the console; a state being written finishes and no other starts.
 func (c *console) quiesce() {
-	c.snapshot()
+	c.quiesceReason(ReasonClose)
+}
+
+func (c *console) quiesceReason(reason string) {
+	c.snapshotReason(reason)
 	c.halt()
 	c.smu.Lock()
 	c.smu.Unlock()

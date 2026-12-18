@@ -5,7 +5,6 @@ package worker
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -18,7 +17,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -39,7 +37,6 @@ const (
 	readEvery     = time.Second
 	progressEvery = 30 * time.Second
 	activeFor     = 5 * time.Minute // a player is at the keys if one went down this recently
-	keepStates    = 36              // 3 hours
 	viewerBuffer  = 256
 )
 
@@ -206,7 +203,7 @@ func (f *Fleet) Stop(ctx context.Context) {
 	clear(f.consoles)
 	f.mu.Unlock()
 	for _, c := range cs {
-		c.snapshot()
+		c.snapshotReason(ReasonPark)
 		c.halt()
 	}
 	done := make(chan struct{})
@@ -223,20 +220,21 @@ type console struct {
 	stop     chan struct{}
 	stopOnce sync.Once
 
-	mu         sync.Mutex
-	viewers    map[*Viewer]bool
-	alone      time.Time // since when it has had no viewer
-	paused     bool
-	holding    bool // a hold paused it for a write (see hold, unhold)
-	keys       uint16
-	pressed    time.Time // the last key down, for active
-	conn       net.Conn  // nil while (re)starting
-	proc       *os.Process
-	up         time.Time   // when conn came up
-	crashes    []time.Time // the supervisor's, in the last minute when written
-	restarting bool        // an admin killed the process: not a crash
-	block      *gen3.Write // the Nuzlocke catch block, poked at every read (Fleet.CatchBlock)
-	reportNow  bool        // the next read reports progress (after a Nuzlocke write)
+	mu              sync.Mutex
+	viewers         map[*Viewer]bool
+	alone           time.Time // since when it has had no viewer
+	paused          bool
+	holding         bool // a hold paused it for a write (see hold, unhold)
+	keys            uint16
+	pressed         time.Time // the last key down, for active & active-only snapshots
+	lastSnapPressed time.Time // c.pressed when the last periodic snapshot succeeded
+	conn            net.Conn  // nil while (re)starting
+	proc            *os.Process
+	up              time.Time   // when conn came up
+	crashes         []time.Time // the supervisor's, in the last minute when written
+	restarting      bool        // an admin killed the process: not a crash
+	block           *gen3.Write // the Nuzlocke catch block, poked at every read (Fleet.CatchBlock)
+	reportNow       bool        // the next read reports progress (after a Nuzlocke write)
 
 	hmu    sync.Mutex // one hold at a time; taken before c.mu, never under it
 	wmu    sync.Mutex // one writer at a time on conn
@@ -340,7 +338,7 @@ func (c *console) supervise() {
 			case <-c.stop:
 				return
 			case <-tick.C:
-				c.snapshot()
+				c.snapshotIfActive()
 			}
 		}
 	}()
@@ -518,11 +516,15 @@ func (c *console) lifecycle() {
 }
 
 // SendLink forwards a LinkPlug, LinkUnplug, or LinkMsg to pib's running console process.
+// Plugging a cable triggers a pre-link safety snapshot asynchronously.
 func (f *Fleet) SendLink(pib int64, k wire.Kind, payload []byte) {
 	f.mu.Lock()
 	c := f.consoles[pib]
 	f.mu.Unlock()
 	if c != nil {
+		if k == wire.LinkPlug {
+			go c.snapshotReason(ReasonPreLink)
+		}
 		c.send(k, payload)
 	}
 }
@@ -548,7 +550,7 @@ func (f *Fleet) forget(c *console) {
 
 // park writes a state and ends the console; the next Watch boots a new one from that state.
 func (c *console) park() {
-	c.snapshot()
+	c.snapshotReason(ReasonPark)
 	f := c.f
 	f.mu.Lock()
 	c.mu.Lock()
@@ -653,8 +655,33 @@ func (c *console) watchGame() {
 	}
 }
 
-// snapshot asks the console for a state and writes it as <unix-ts>.state, sha1 first.
+// snapshotIfActive takes a periodic auto snapshot only if the player pressed keys since the
+// previous periodic snapshot and the console is not paused.
+func (c *console) snapshotIfActive() {
+	c.mu.Lock()
+	paused := c.paused
+	pressed := c.pressed
+	last := c.lastSnapPressed
+	c.mu.Unlock()
+	if paused || pressed.IsZero() || !pressed.After(last) {
+		return
+	}
+	if c.snapshotReason(ReasonAuto) {
+		c.mu.Lock()
+		if pressed.After(c.lastSnapPressed) {
+			c.lastSnapPressed = pressed
+		}
+		c.mu.Unlock()
+	}
+}
+
+// snapshot asks the console for a state and writes it as a ReasonAuto state.
 func (c *console) snapshot() {
+	c.snapshotReason(ReasonAuto)
+}
+
+// snapshotReason asks the console for a state and writes it compressed with reason in its filename.
+func (c *console) snapshotReason(reason string) bool {
 	select { // a late answer to an earlier ask is stale
 	case <-c.states:
 	default:
@@ -664,22 +691,32 @@ func (c *console) snapshot() {
 	select {
 	case st = <-c.states:
 	case <-time.After(5 * time.Second):
-		return // not up: nothing new to keep
+		return false // not up: nothing new to keep
 	}
 	c.smu.Lock()
 	defer c.smu.Unlock()
 	if c.stopping() { // halted meanwhile: a state now could land after a Restore
-		return
+		return false
 	}
-	if err := c.writeState(st); err != nil {
+	if err := c.writeStateReason(st, reason); err != nil {
 		writeFailures.Inc()
-		slog.Error("state write failed", "pib", c.cart.PibID, "err", err)
+		slog.Error("state write failed", "pib", c.cart.PibID, "reason", reason, "err", err)
+		return false
 	}
+	return true
 }
 
 func (c *console) writeState(st []byte) error {
+	return c.writeStateReason(st, ReasonAuto)
+}
+
+func (c *console) writeStateReason(st []byte, reason string) error {
 	dir := c.stateDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	payload, err := encodeStatePayload(c.cart.SHA1, st)
+	if err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(dir, ".state-*")
@@ -687,42 +724,39 @@ func (c *console) writeState(st []byte) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(append([]byte(c.cart.SHA1), st...))
+	_, err = tmp.Write(payload)
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		return err
 	}
-	name := filepath.Join(dir, strconv.FormatInt(time.Now().UnixMilli(), 10)+".state")
+	name := filepath.Join(dir, stateFileName(time.Now().UnixMilli(), reason))
 	if err := os.Rename(tmp.Name(), name); err != nil {
 		return err
 	}
-	old := c.stateFiles()
-	for _, p := range old[min(len(old), keepStates):] {
-		_ = os.Remove(p)
-	}
+	pruneStateDir(dir)
 	return nil
 }
 
 // stateFiles lists this run's state files, newest first.
 func (c *console) stateFiles() []string {
-	paths, _ := filepath.Glob(filepath.Join(c.stateDir(), "*.state"))
-	stamp := func(p string) int64 {
-		n, _ := strconv.ParseInt(strings.TrimSuffix(filepath.Base(p), ".state"), 10, 64)
-		return n
+	ms := listStateMeta(c.stateDir())
+	paths := make([]string, len(ms))
+	for i, m := range ms {
+		paths[i] = m.path
 	}
-	slices.SortFunc(paths, func(a, b string) int { return cmp.Compare(stamp(b), stamp(a)) })
 	return paths
 }
 
-// newestState is the newest state made from this cartridge, without its header; nil = start fresh.
+// newestState is the newest state made from this cartridge, without its header (and decompressed); nil = start fresh.
 func (c *console) newestState() []byte {
-	head := []byte(c.cart.SHA1)
 	for _, p := range c.stateFiles() {
 		b, err := os.ReadFile(p)
-		if err == nil && bytes.HasPrefix(b, head) && len(b) > len(head) {
-			return b[len(head):]
+		if err == nil {
+			if raw, ok := decodeStatePayload(c.cart.SHA1, b); ok {
+				return raw
+			}
 		}
 		slog.Warn("state skipped: unreadable or from another cartridge", "path", p, "err", err)
 	}

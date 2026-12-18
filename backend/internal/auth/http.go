@@ -82,6 +82,11 @@ func (rt Handlers) signInEmail(w http.ResponseWriter, r *http.Request, email, na
 			slog.Warn("profile picture not saved", "pib", p.ID, "err", err)
 		}
 	}
+	if err == nil && p.Origin == pibs.OriginDev {
+		if err := rt.Pibs.SetOrigin(r.Context(), p.ID, pibs.OriginGoogle); err != nil {
+			slog.Warn("origin upgrade not saved", "pib", p.ID, "err", err)
+		}
+	}
 	if err == nil && rt.gated(p.Role == pibs.RoleAdmin) {
 		http.Redirect(w, r, "/", http.StatusFound) // signed straight out: the Coming soon page
 		return

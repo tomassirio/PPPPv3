@@ -38,7 +38,12 @@
 	let now = $state(Date.now());
 	let version = $state('');
 	let menu: HTMLDialogElement | undefined = $state();
-	handheld.openMenu = () => menu?.showModal();
+	function openMenu() {
+		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
+		menu?.showModal();
+		menu?.focus({ preventScroll: true });
+	}
+	handheld.openMenu = openMenu;
 
 	brain.me().then(
 		(p) => {
@@ -295,7 +300,7 @@
 		</div>
 
 		<header class="top" class:rookie={me.mode === 'rookie'}>
-			<button class="burger" aria-label="Menu" onclick={() => menu?.showModal()}>{@render icon(icons.menu)}</button>
+			<button class="burger" aria-label="Menu" onclick={openMenu}>{@render icon(icons.menu)}</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
 			{#if turf && ms}
@@ -315,57 +320,63 @@
 
 		<!-- Esc and the backdrop close it (native dialog); a click on the backdrop lands on the dialog itself. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-		<dialog class="drawer" bind:this={menu} aria-label="Menu" onclick={(e) => e.target === menu && menu.close()}>
+		<dialog class="drawer" tabindex="-1" bind:this={menu} aria-label="Menu" onclick={(e) => e.target === menu && menu.close()}>
 			<div class="drawer-in">
 				<div class="drawer-head">
 					{@render wordmark()}
 					<button class="burger" aria-label="Close menu" onclick={() => menu?.close()}>{@render icon(icons.close)}</button>
 				</div>
 				{#if pib}
+					{@const g = run?.game ?? myCard?.game}
+					{@const s = run?.side ?? myCard?.side}
 					<a class="me" href="/trainer/{pib.id}" onclick={() => menu?.close()}>
 						<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
-						<span><b>{pib.name}</b>{#if run}<small>{sideName[run.side]} · {gameName[run.game]}{me.mode === 'rookie' ? ' · Rookie' : ''}</small>{/if}</span>
+						<span class="me-info">
+							<b class="me-name">{pib.name}</b>
+							{#if g || s || myCard}
+								<span class="me-sub">
+									{#if s}<span class="me-side ink" data-side={s}><span class="emb me-emb" data-side={s} aria-hidden="true"></span>{sideName[s]}</span>{/if}
+									{#if g}<span class="me-game" data-game={g}>{gameName[g]}</span>{/if}
+									{#if myCard?.rank}<span class="muted">#{myCard.rank}</span>{/if}
+									{#if me.mode === 'rookie'}<span class="muted">· Rookie</span>{/if}
+								</span>
+							{/if}
+							{#if myCard}
+								<span class="me-tier">
+									<b class="num">{myCard.score}</b>
+									<span class="muted me-title">{myCard.title}</span>
+									<TierGem grade={myCard.grade} size={16} />
+								</span>
+							{/if}
+						</span>
+						<svg class="me-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
 					</a>
 				{/if}
-				<nav class="rows nav-grid" aria-label="Main">
-					{@render railLinks([...mainNav, ...utilNav])}
+				<nav class="rows" aria-label="Main">
+					{@render railLinks(mainNav.slice(0, me.mode === 'nuzlocke' ? 5 : 4))}
 				</nav>
 				<div class="drawer-sep" aria-hidden="true"></div>
-				<div class="rows act-grid">
-					<button onclick={() => loadReport(false)}>{@render icon(icons.report)}<span>Report</span></button>
+				<nav class="rows" aria-label="More">
+					{@render railLinks([...mainNav.slice(me.mode === 'nuzlocke' ? 5 : 4), ...utilNav])}
+				</nav>
+				<div class="drawer-sep" aria-hidden="true"></div>
+				<div class="rows">
+					<button onclick={() => loadReport(false)}>{@render icon(icons.report)}<span>Today's report</span></button>
 					{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}<span>Reset report</span></button>{/if}
-					{#if handheld.play}
-						{@const p = handheld.play}
-						{#if me.mode !== 'rookie'}
-							<button
-								class="whatnow-item"
-								onclick={() => {
-									guide.open = true;
-									menu?.close();
-								}}>{@render icon(icons.help)}<span>What now?</span></button
-							>
-						{/if}
-						<button aria-pressed={!p.muted} onclick={p.toggleMute}>{@render icon(p.muted ? icons.soundOff : icons.sound)}<span>Sound: {p.muted ? 'off' : 'on'}</span></button>
+					{#if handheld.play && me.mode !== 'rookie'}
 						<button
+							class="whatnow-item"
 							onclick={() => {
+								guide.open = true;
 								menu?.close();
-								p.openLink();
-							}}>{@render icon(icons.link)}<span>Cable Club</span></button
-						>
-						<button
-							class="danger full"
-							disabled={!p.canReset()}
-							onclick={() => {
-								menu?.close();
-								p.reset();
-							}}>{@render icon(icons.restart)}<span>Restart Game Boy</span></button
+							}}>{@render icon(icons.help)}<span>What now?</span></button
 						>
 					{/if}
 				</div>
 				<span class="grow"></span>
-				<footer>
-					<button class="link" onclick={signOut}>Sign out</button>
-					<span class="muted">v{version}</span>
+				<footer class="drawer-foot">
+					<button class="signout-btn" onclick={signOut}>{@render icon(icons.signOut)}<span>Sign out</span></button>
+					<span class="muted ver">v{version}</span>
 				</footer>
 			</div>
 		</dialog>
@@ -405,7 +416,7 @@
 				<a href="/scoreboard" class:on={here('/scoreboard')} aria-current={here('/scoreboard') ? 'page' : undefined}>
 					{@render icon(icons.scores)}<span>Scores</span>
 				</a>
-				<button type="button" class="tab-more" aria-label="More pages{live.unread ? `, ${live.unread} unread` : ''}" onclick={() => menu?.showModal()}>
+				<button type="button" class="tab-more" aria-label="More pages{live.unread ? `, ${live.unread} unread` : ''}" onclick={openMenu}>
 					{@render icon(icons.menu)}<span>More</span>
 					{#if live.unread}<b class="tab-dot" aria-hidden="true"></b>{/if}
 				</button>
@@ -950,6 +961,11 @@
 			font-size: 12px;
 			text-decoration: none;
 		}
+		.playing .top:not(.rookie) .mini-war {
+			position: absolute;
+			left: 50%;
+			translate: -50% 0;
+		}
 		.mini-war .war-track {
 			width: 72px;
 			--war-h: 8px;
@@ -980,11 +996,11 @@
 		}
 	}
 
-	/* Drawer */
+	/* Drawer (PPPPv2-inspired sleek borderless list + rich Trainer profile card) */
 	.drawer {
 		margin: 0;
 		padding: 0;
-		width: min(332px, 88vw);
+		width: min(304px, 84vw);
 		max-width: none;
 		height: 100svh;
 		height: 100dvh;
@@ -993,6 +1009,7 @@
 		border-right: 1px solid var(--border);
 		background: var(--bg);
 		color: var(--text);
+		outline: none;
 		overflow-y: auto; /* a landscape phone is shorter than the menu */
 	}
 	.drawer[open] {
@@ -1028,16 +1045,18 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		font-size: 17px;
+		padding: 0 4px;
+		font-size: 18px;
 	}
 	.drawer-sep {
 		height: 1px;
+		margin: 2px 10px;
 		background: var(--rule);
 		flex-shrink: 0;
 	}
 	.me {
-		padding: 9px 11px;
-		border-radius: 11px;
+		padding: 11px 10px 11px 12px;
+		border-radius: 14px;
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -1052,36 +1071,100 @@
 		border-color: var(--border-strong);
 	}
 	.me .avatar {
-		width: 36px;
-		height: 36px;
-		font-size: 12px;
+		width: 42px;
+		height: 42px;
+		font-size: 14px;
 	}
-	.me small {
-		display: block;
-		font-size: 11.5px;
-		color: var(--accent-tint);
+	.me-info {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.me-name {
+		font-size: 15px;
+		line-height: 1.2;
+		color: var(--text);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.me-sub {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 6px;
+		font-size: 12px;
+		line-height: 1.25;
+	}
+	.me-side {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-weight: 600;
+	}
+	.me-emb {
+		--s: 14px;
+	}
+	.me-game {
+		font-weight: 700;
+	}
+	.me-game[data-game='ruby'] {
+		color: #f87171;
+	}
+	.me-game[data-game='sapphire'] {
+		color: #38bdf8;
+	}
+	.me-game[data-game='emerald'] {
+		color: #4ade80;
+	}
+	.me-tier {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 5px;
+		font-size: 12px;
+		line-height: 1.25;
+		margin-top: 1px;
+	}
+	.me-tier .num {
+		color: var(--text);
+	}
+	.me-title {
+		white-space: normal;
+	}
+	.me-chev {
+		flex-shrink: 0;
+		color: var(--muted);
 	}
 	.rows {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 6px;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 	}
 	.rows a,
 	.rows button {
 		position: relative;
 		min-height: 40px;
-		padding: 0 10px;
+		padding: 0 12px;
 		border-radius: 10px;
-		border: 1px solid var(--border);
-		background: var(--panel);
+		border: 0;
+		background: transparent;
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 12px;
 		color: var(--text-2);
 		text-decoration: none;
-		font-size: 13px;
+		font-size: 14px;
 		font-weight: 600;
 		min-width: 0;
+		transition: background 120ms ease, color 120ms ease;
+	}
+	.rows a:hover,
+	.rows button:hover:not(:disabled) {
+		background: rgb(255 255 255 / 0.04);
+		color: var(--text);
 	}
 	.rows a span,
 	.rows button span {
@@ -1092,37 +1175,52 @@
 	.rows a :global(svg),
 	.rows button :global(svg) {
 		flex-shrink: 0;
-		width: 17px;
-		height: 17px;
+		width: 18px;
+		height: 18px;
+		opacity: 0.85;
 	}
 	.rows button {
 		width: 100%;
 		justify-content: flex-start;
 	}
-	.rows button.full {
-		grid-column: 1 / -1;
-		justify-content: center;
-	}
-	.rows button.danger {
-		color: var(--alert);
-		border-color: color-mix(in srgb, var(--alert) 35%, var(--border));
-		background: color-mix(in srgb, var(--alert) 8%, var(--panel));
-	}
 	.rows a.on {
-		background: color-mix(in srgb, var(--accent) 18%, var(--panel));
-		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+		background: color-mix(in srgb, var(--accent) 16%, transparent);
 		color: var(--accent-tint);
+	}
+	.rows a.on :global(svg) {
+		opacity: 1;
 	}
 	.rows .badge {
 		position: static;
 		margin-left: auto;
 	}
-	footer {
+	.drawer-foot {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		font-size: 13px;
-		padding-top: 2px;
+		padding-top: 8px;
+		border-top: 1px solid var(--rule);
+	}
+	.signout-btn {
+		min-height: 40px;
+		padding: 0 12px;
+		border: 0;
+		border-radius: 10px;
+		background: transparent;
+		display: inline-flex;
+		align-items: center;
+		gap: 12px;
+		color: var(--text-2);
+		font-size: 14px;
+		font-weight: 600;
+	}
+	.signout-btn:hover {
+		background: rgb(255 255 255 / 0.04);
+		color: var(--text);
+	}
+	.ver {
+		font-size: 12px;
+		padding-right: 8px;
 	}
 	@media (max-height: 500px) and (max-width: 960px) {
 		.drawer {
@@ -1130,7 +1228,7 @@
 		}
 		.drawer-in {
 			padding: 10px 14px max(10px, env(safe-area-inset-bottom));
-			gap: 8px;
+			gap: 6px;
 		}
 		.drawer-head .burger {
 			width: 36px;
@@ -1138,22 +1236,33 @@
 			min-height: 36px;
 		}
 		.me {
-			padding: 7px 10px;
+			padding: 8px 10px;
 		}
 		.me .avatar {
-			width: 32px;
-			height: 32px;
+			width: 36px;
+			height: 36px;
 		}
 		.rows {
+			display: grid;
 			grid-template-columns: repeat(3, minmax(0, 1fr));
-			gap: 5px;
+			gap: 2px 4px;
 		}
 		.rows a,
 		.rows button {
-			min-height: 36px;
+			min-height: 34px;
 			padding: 0 9px;
-			font-size: 12.5px;
-			gap: 6px;
+			font-size: 13px;
+			gap: 8px;
+		}
+		.rows .whatnow-item {
+			display: none;
+		}
+		.drawer-foot {
+			padding-top: 4px;
+		}
+		.signout-btn {
+			min-height: 34px;
+			font-size: 13px;
 		}
 	}
 	.link {

@@ -41,7 +41,7 @@ func TestHandlers(t *testing.T) {
 	if w := do(h.Current, ""); w.Code != http.StatusNotFound {
 		t.Fatalf("no run yet = %d", w.Code)
 	}
-	if w := do(h.Start, `{"side":"magma","game":"ruby"}`); w.Code != http.StatusUnprocessableEntity {
+	if w := do(h.Start, `{"side":"aqua","game":"ruby"}`); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("no ruby = %d %s", w.Code, w.Body)
 	}
 	if w := do(h.Start, `{"side":"rocket","game":"emerald"}`); w.Code != http.StatusBadRequest {

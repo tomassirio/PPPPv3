@@ -19,7 +19,7 @@
 	let chosen = $state<Side>();
 	let error = $state('');
 	const side = $derived(game ? sideOf(game, chosen) : undefined);
-	const always: Record<Game, string> = { ruby: 'Fights for Magma', emerald: 'You pick the side', sapphire: 'Fights for Aqua' };
+	const always: Record<Game, string> = { ruby: 'Fights for Aqua', emerald: 'You pick the side', sapphire: 'Fights for Magma' };
 	const home: Record<Side, string> = { magma: '×1.15 on land', aqua: '×1.30 at sea' };
 	const short: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
 	const verdict = $derived(
@@ -59,7 +59,7 @@
 				{:else}
 					<h1>Choose your side</h1>
 					<p class="muted">
-						Your cartridge decides: Ruby fights for Magma, Sapphire for Aqua, Emerald lets you choose. It is for good: one game, one
+						Your cartridge decides: Ruby fights for Aqua, Sapphire for Magma, Emerald lets you choose. It is for good: one game, one
 						side.
 					</p>
 				{/if}

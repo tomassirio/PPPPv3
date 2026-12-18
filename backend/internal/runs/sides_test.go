@@ -21,7 +21,7 @@ func TestActiveSides(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.ActiveSides(ctx)
-	if err != nil || len(got) != 2 || got[a.ID] != runs.Magma || got[b.ID] != runs.Aqua || got[c.ID] != "" {
+	if err != nil || len(got) != 2 || got[a.ID] != runs.Aqua || got[b.ID] != runs.Magma || got[c.ID] != "" {
 		t.Fatalf("active sides = %v %v", got, err)
 	}
 }

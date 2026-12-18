@@ -29,7 +29,7 @@ export function tickText(tick: string, tz: string): string {
 }
 
 /** The game line and the other host's comeback: the box legendary and the story's villain, which is
- * the Pib's own side in Ruby (Magma) and Sapphire (Aqua), and both in Emerald. */
+ * the other side in Ruby (Magma) and Sapphire (Aqua), and both in Emerald. */
 function gameLines(side: Side, game: Game): [string, string] {
 	const c = cartridge[game];
 	const g = gameName[game];

@@ -76,7 +76,7 @@ func TestDevSeed(t *testing.T) {
 	if m, a := q("SELECT count(*) FROM runs WHERE active AND side = 'magma' AND pib_id"+seeded), q("SELECT count(*) FROM runs WHERE active AND side = 'aqua' AND pib_id"+seeded); m != 12 || a != 12 {
 		t.Errorf("sides %d/%d", m, a)
 	}
-	if n := q("SELECT count(*) FROM runs WHERE (game = 'ruby' AND side <> 'magma') OR (game = 'sapphire' AND side <> 'aqua')"); n != 0 {
+	if n := q("SELECT count(*) FROM runs WHERE (game = 'ruby' AND side <> 'aqua') OR (game = 'sapphire' AND side <> 'magma')"); n != 0 {
 		t.Errorf("%d runs on the wrong side for their cartridge", n)
 	}
 	if n := q("SELECT count(DISTINCT game) FROM runs WHERE pib_id" + seeded); n != 3 {

@@ -1,8 +1,8 @@
 import type { Game, Side, SideState } from './api.ts';
 
-/** Ruby always fights for Magma, Sapphire for Aqua; Emerald for the side its player picks. */
+/** Ruby always fights for Aqua, Sapphire for Magma; Emerald for the side its player picks. */
 export const sideOf = (game: Game, chosen?: Side): Side | undefined =>
-	game === 'ruby' ? 'magma' : game === 'sapphire' ? 'aqua' : chosen;
+	game === 'ruby' ? 'aqua' : game === 'sapphire' ? 'magma' : chosen;
 
 /** Whether game can be picked: its side is open (Emerald: either side is). */
 export const gameOpen = (game: Game, sides: Record<Side, SideState>): boolean => {
@@ -12,4 +12,4 @@ export const gameOpen = (game: Game, sides: Record<Side, SideState>): boolean =>
 
 /** What a closed side's game says instead (same text as the brain's 409). */
 export const fullText = (s: Side) =>
-	s === 'magma' ? 'Magma is full: play Sapphire, or Emerald as Aqua' : 'Aqua is full: play Ruby, or Emerald as Magma';
+	s === 'magma' ? 'Magma is full: play Ruby, or Emerald as Aqua' : 'Aqua is full: play Sapphire, or Emerald as Magma';

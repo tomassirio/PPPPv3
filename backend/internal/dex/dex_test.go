@@ -31,7 +31,7 @@ type world struct {
 	firsts []dex.First
 }
 
-// newWorld has Pibs a (Ruby, Magma), b (Sapphire, Aqua) and c (Emerald, Magma), one run each, on
+// newWorld has Pibs a (Sapphire, Magma), b (Ruby, Aqua) and c (Emerald, Magma), one run each, on
 // the given ROMs, or on cartridge rows without files when there are none.
 func newWorld(t *testing.T, roms ...[]byte) *world {
 	t.Helper()
@@ -64,7 +64,7 @@ func newWorld(t *testing.T, roms ...[]byte) *world {
 		name string
 		side runs.Side
 		game carts.Game
-	}{{"a", runs.Magma, carts.GameRuby}, {"b", runs.Aqua, carts.GameSapphire}, {"c", runs.Magma, carts.GameEmerald}} {
+	}{{"a", runs.Magma, carts.GameSapphire}, {"b", runs.Aqua, carts.GameRuby}, {"c", runs.Magma, carts.GameEmerald}} {
 		pib, err := ps.Ensure(ctx, p.name+"@x.io", p.name)
 		if err != nil {
 			t.Fatal(err)

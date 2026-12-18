@@ -4,13 +4,13 @@ import type { Game, Mode, Side } from './api.ts';
 import { cartridge, formatWelcome, seasonLines, tickText, welcomeLines, type SeasonFacts } from './welcome.ts';
 
 test("the side's host leads the welcome, the other teases, and it ends on the tour question", () => {
-	const m = welcomeLines('magma', 'ruby', 'experienced', 'tuvi', 6);
+	const m = welcomeLines('magma', 'sapphire', 'experienced', 'tuvi', 6);
 	assert.equal(m[0].host, 'cinder');
 	assert.match(m[0].text, /Welcome to PPPPv3, tuvi!/);
 	assert.ok(m.some((l) => l.host === 'reef'));
 	assert.match(m.at(-1)!.text, /look around first\? 6 stops/);
-	assert.match(m.map((l) => l.text).join(' '), /Ruby/);
-	const a = welcomeLines('aqua', 'sapphire', 'rookie', '', 7);
+	assert.match(m.map((l) => l.text).join(' '), /Sapphire/);
+	const a = welcomeLines('aqua', 'ruby', 'rookie', '', 7);
 	assert.equal(a[0].host, 'reef');
 	assert.match(a[0].text, /Welcome to PPPPv3!/);
 	assert.ok(welcomeLines('aqua', 'emerald', 'rookie', 'x', 6, true).length < a.length);
@@ -39,7 +39,7 @@ test('every mode x cartridge gets its own lines and nothing from another mode', 
 	}
 });
 
-test("the story's villain: your side in Ruby (Magma) and Sapphire (Aqua), both in Emerald", () => {
+test("the story's villain: the other side in Ruby (Magma) and Sapphire (Aqua), both in Emerald", () => {
 	const t = (side: Side, game: Game) => welcomeLines(side, game, 'rookie', '', 6).map((l) => l.text).join(' ');
 	assert.match(t('magma', 'ruby'), /calls Team Magma the villains\. Out here, we're the heroes/);
 	assert.match(t('aqua', 'ruby'), /calls Team Magma the villains\./);

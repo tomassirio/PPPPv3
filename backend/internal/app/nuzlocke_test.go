@@ -47,7 +47,7 @@ func newFakeRules(t *testing.T, mode string) (*fakeRules, rules) {
 	ps := pibs.New(db)
 	rs := runs.New(db, cs, ps)
 	p, _ := ps.Ensure(ctx, "a@x.io", "a")
-	run, err := rs.Start(ctx, p.ID, runs.Magma, carts.GameRuby)
+	run, err := rs.Start(ctx, p.ID, runs.Aqua, carts.GameRuby)
 	if err != nil {
 		t.Fatal(err)
 	}

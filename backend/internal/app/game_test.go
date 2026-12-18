@@ -157,7 +157,7 @@ func TestReplayIsDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, g := range []string{"ruby", "emerald"} {
+	for _, g := range []string{"sapphire", "emerald"} {
 		if _, err := db.Exec(ctx, "INSERT INTO cartridges (game, revision, sha1) VALUES ($1, '1.0', $1)", g); err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +181,7 @@ func TestReplayIsDeterministic(t *testing.T) {
 		}
 		return r
 	}
-	w.a, w.b = start("a@x.io", runs.Magma, carts.GameRuby), start("b@x.io", runs.Aqua, carts.GameEmerald)
+	w.a, w.b = start("a@x.io", runs.Magma, carts.GameSapphire), start("b@x.io", runs.Aqua, carts.GameEmerald)
 	// Before go-live: b had a Pokédex row (and so does the genesis copy the migration made).
 	for _, tb := range []string{"dex_owners", "genesis_dex_owners"} {
 		if _, err := db.Exec(ctx, "INSERT INTO "+tb+" (pib_id, species, kind, at) VALUES ($1, 1, 'caught', NULL)", w.b.PibID); err != nil {

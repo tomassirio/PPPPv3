@@ -1,6 +1,6 @@
 // Package runs owns each Pib's run: one per Pib, its game picked once when joining. The run is the
 // cartridge their console boots and the side they fight for; the cartridge decides the side (Ruby is
-// Magma, Sapphire is Aqua, Emerald chooses). Runs from before one run per Pib (migration 0010) are
+// Aqua, Sapphire is Magma, Emerald chooses). Runs from before one run per Pib (migration 0010) are
 // inactive rows: the archive.
 package runs
 
@@ -58,7 +58,7 @@ var (
 	ErrHasRun      = errors.New("you already have a run")
 	ErrSideClosed  = errors.New("side is full for now")
 	ErrNoCartridge = errors.New("no cartridge for that game yet")
-	ErrBadChoice   = errors.New("Ruby fights for Magma, Sapphire for Aqua; Emerald picks magma or aqua")
+	ErrBadChoice   = errors.New("Ruby fights for Aqua, Sapphire for Magma; Emerald picks magma or aqua")
 )
 
 // Closed says whether a side of strength mine, against theirs, takes no new Pibs: it is 15% or more
@@ -68,14 +68,14 @@ func Closed(mine, theirs float64) bool { return mine >= theirs*ClosedAt }
 // ClosedAt is how much stronger than the other a side is when it closes to new Pibs.
 const ClosedAt = 1.15
 
-// SideOf is the side a run of g fights for: Ruby is always Magma, Sapphire always Aqua, Emerald the
+// SideOf is the side a run of g fights for: Ruby is always Aqua, Sapphire always Magma, Emerald the
 // chosen one. "" when chosen does not fit g, or g is no game.
 func SideOf(g carts.Game, chosen Side) Side {
 	switch {
-	case g == carts.GameRuby && (chosen == "" || chosen == Magma):
-		return Magma
-	case g == carts.GameSapphire && (chosen == "" || chosen == Aqua):
+	case g == carts.GameRuby && (chosen == "" || chosen == Aqua):
 		return Aqua
+	case g == carts.GameSapphire && (chosen == "" || chosen == Magma):
+		return Magma
 	case g == carts.GameEmerald && (chosen == Magma || chosen == Aqua):
 		return chosen
 	}

@@ -266,14 +266,14 @@ func seed(ctx context.Context, db *pgxpool.Pool, n int, now time.Time, tiers sco
 	pick := func(side runs.Side) []gen3.Game {
 		var gs []gen3.Game
 		for _, g := range []gen3.Game{gen3.Ruby, gen3.Sapphire, gen3.Emerald} {
-			if cart[g] != 0 && (g == gen3.Emerald || (g == gen3.Ruby) == (side == runs.Magma)) {
+			if cart[g] != 0 && (g == gen3.Emerald || (g == gen3.Ruby) == (side == runs.Aqua)) {
 				gs = append(gs, g)
 			}
 		}
 		return gs
 	}
 	if len(pick(runs.Magma)) == 0 || len(pick(runs.Aqua)) == 0 {
-		return nil, errors.New("dev-seed: upload cartridges first (Ruby or Emerald for Magma, Sapphire or Emerald for Aqua)")
+		return nil, errors.New("dev-seed: upload cartridges first (Sapphire or Emerald for Magma, Ruby or Emerald for Aqua)")
 	}
 	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		dark = nil

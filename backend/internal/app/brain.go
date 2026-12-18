@@ -374,12 +374,13 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	}
 
 	mux := routes(handlers{
-		auth:    a,
-		signIn:  auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin, Closed: gateOf(cfg).isClosed},
-		pibs:    pibs.AdminHandlers{S: pibsSvc, PibOf: pibOf},
-		audit:   audited(rdb),
-		history: history{db: db, rdb: rdb, cfg: cfg},
-		carts:   carts.Handlers{S: cartsSvc},
+		auth:         a,
+		signIn:       auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin, Closed: gateOf(cfg).isClosed},
+		pibs:         pibs.AdminHandlers{S: pibsSvc, PibOf: pibOf},
+		adminPlayers: adminPlayers{db: db, online: hub.Online, devTools: cfg.DevTools},
+		audit:        audited(rdb),
+		history:      history{db: db, rdb: rdb, cfg: cfg},
+		carts:        carts.Handlers{S: cartsSvc},
 		runs: runs.Handlers{S: runsSvc, PibOf: pibOf, OnStart: func(t runs.Tone) {
 			hub.Broadcast(map[string]any{"t": "tone", "pib": t.Pib, "handle": t.Handle, "name": t.Name, "side": t.Side, "tone": t.Tone})
 		}},

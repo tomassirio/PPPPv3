@@ -395,7 +395,7 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 		at := func(f float64) time.Time { return p.start.Add(time.Duration(f * float64(p.last.Sub(p.start)))) }
 		p.hof = badges == 8 && r.Float64() < 0.8
 
-		if err := tx.QueryRow(ctx, "INSERT INTO pibs (email, name, created_at, last_seen_at) VALUES ($1, $2, $3, $4) RETURNING id, handle",
+		if err := tx.QueryRow(ctx, "INSERT INTO pibs (email, name, origin, created_at, last_seen_at) VALUES ($1, $2, 'seed', $3, $4) RETURNING id, handle",
 			fmt.Sprintf("seed-%d@seed.invalid", i+1), p.name, p.start.Add(-10*time.Minute), p.last).Scan(&p.id, &p.handle); err != nil {
 			return nil, err
 		}

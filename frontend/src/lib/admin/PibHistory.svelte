@@ -1,32 +1,70 @@
 <script lang="ts">
-	// Player History ("help one player"): a Pib's events across every topic and the archive, newest
-	// first, and their rows as of a time. The Control Center's History tab and a Pib's page (Recent,
-	// Link cable: topic fixed) share it. Rendered inside .admin (admin.css).
+	// Player Activity & Audit Timeline: readable, paginated events with 30s heartbeats hidden by
+	// default, category filter chips, and an Advanced collapsed drawer for event-sourced State Replay.
 	import { untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
-	import type { HistoryEvent } from '#lib/api.ts';
+	import type { HistoryEvent, HistoryFilter } from '#lib/api.ts';
+	import Pagination from '#lib/admin/Pagination.svelte';
 
-	let { pib, topic: fixed = '', onerror }: { pib: number | null; topic?: string; onerror: (e: unknown) => void } = $props();
+	let { pib, onerror }: { pib: number | null; onerror: (e: unknown) => void } = $props();
 
-	let topic = $state('');
-	let kind = $state('');
+	type Cat = '' | 'milestones' | 'admin' | 'delivery' | 'link' | 'social';
+	const categories: { id: Cat; label: string }[] = [
+		{ id: '', label: 'All' },
+		{ id: 'milestones', label: 'Milestones' },
+		{ id: 'admin', label: 'Admin & Mod' },
+		{ id: 'delivery', label: 'Gifts & Delivery' },
+		{ id: 'link', label: 'Link & PvP' },
+		{ id: 'social', label: 'Chat & Social' }
+	];
+
+	const catLabel: Record<string, string> = {
+		milestones: 'Milestone',
+		admin: 'Admin',
+		delivery: 'Delivery',
+		link: 'Link',
+		social: 'Social',
+		heartbeat: 'Heartbeat',
+		other: 'Other'
+	};
+
+	const pageSize = 25;
+	let category = $state<Cat>('');
+	let includeHeartbeats = $state(false);
 	let from = $state('');
 	let to = $state('');
-	let at = $state('');
-	let busy = $state(false);
-	let history = $state<HistoryEvent[] | null>(null);
-	let topics = $state<string[]>([]);
-	let stateAt = $state<{ at: string; tables: Record<string, Record<string, unknown>[]> } | null>(null);
-	const iso = (local: string) => (local ? new Date(local).toISOString() : undefined); // a datetime-local, in the admin's zone
-	const kinds = $derived([...new Set((history ?? []).map((e) => e.kind))].sort());
+	let page = $state(1);
 
-	async function load() {
+	let busy = $state(false);
+	let events = $state<HistoryEvent[] | null>(null);
+	let total = $state(0);
+	let totalPages = $state(1);
+
+	let at = $state('');
+	let stateOpen = $state(false);
+	let stateBusy = $state(false);
+	let stateAt = $state<{ at: string; tables: Record<string, Record<string, unknown>[]> } | null>(null);
+
+	const iso = (local: string) => (local ? new Date(local).toISOString() : undefined);
+
+	async function load(nextPage = page) {
 		if (pib == null) return;
+		page = nextPage;
 		busy = true;
 		try {
-			const r = await brain.pibEvents(pib, { topic: fixed || topic, kind, from: iso(from), to: iso(to) });
-			history = r.events.reverse(); // newest first
-			topics = r.topics;
+			const f: HistoryFilter = {
+				category,
+				heartbeats: includeHeartbeats,
+				from: iso(from),
+				to: iso(to),
+				page: nextPage,
+				pageSize
+			};
+			const r = await brain.pibEvents(pib, f);
+			events = r.events;
+			total = r.total;
+			page = r.page;
+			totalPages = r.totalPages;
 		} catch (e) {
 			onerror(e);
 		} finally {
@@ -36,22 +74,34 @@
 
 	async function loadState(e?: HistoryEvent) {
 		if (pib == null) return;
-		busy = true;
+		stateOpen = true;
+		stateBusy = true;
 		try {
 			stateAt = e ? await brain.pibState(pib, e.at, e.id) : await brain.pibState(pib, iso(at));
-		} catch (e) {
-			onerror(e);
+		} catch (err) {
+			onerror(err);
 		} finally {
-			busy = false;
+			stateBusy = false;
 		}
 	}
 
-	// A new Pib: their events at once, the old rows gone.
+	function setCategory(c: Cat) {
+		category = c;
+		load(1);
+	}
+
+	function toggleHeartbeats() {
+		includeHeartbeats = !includeHeartbeats;
+		load(1);
+	}
+
 	$effect(() => {
 		void pib;
 		untrack(() => {
-			history = stateAt = null;
-			load();
+			events = null;
+			stateAt = null;
+			page = 1;
+			load(1);
 		});
 	});
 </script>
@@ -59,57 +109,61 @@
 <section class="panel-card">
 	<div class="card-head">
 		<div>
-			<h2>{fixed === 'ev:link' ? 'Link cable' : 'Player History'}</h2>
-			<p class="hint">
-				{fixed === 'ev:link' ? 'Cable Club sessions, trades, battles and invasions, newest first.' : 'Everything one Pib did and had done to them, across every topic and the archive, newest first.'}
-			</p>
+			<h2>Activity &amp; Audit Timeline</h2>
+			<p class="hint">Milestones, moderation actions, Mystery Gift deliveries, Link battles/trades, and chat events. Movement &amp; 30-second heartbeats are hidden by default.</p>
 		</div>
-		{#if history}<span class="count-pill">{history.length} events</span>{/if}
+		{#if events !== null}<span class="count-pill">{total} event{total === 1 ? '' : 's'}</span>{/if}
 	</div>
-	<form class="history-filters" onsubmit={(e) => (e.preventDefault(), load())}>
-		{#if !fixed}
-			<label>
-				Topic
-				<select bind:value={topic}>
-					<option value="">All topics</option>
-					{#each topics.length ? topics : ['ev:game', 'ev:world', 'ev:player', 'ev:delivery', 'ev:link', 'ev:social', 'ev:admin'] as t (t)}
-						<option value={t}>{t}</option>
-					{/each}
-				</select>
-			</label>
-		{/if}
-		<label>
-			Kind
-			<input list="history-kinds" placeholder="any (comma for several)" bind:value={kind} />
-			<datalist id="history-kinds">
-				{#each kinds as k (k)}<option value={k}></option>{/each}
-			</datalist>
+
+	<div class="activity-controls">
+		<div class="tag-row" role="group" aria-label="Filter activity by category">
+			{#each categories as c (c.id)}
+				<button type="button" class="tag-btn" class:on={category === c.id} onclick={() => setCategory(c.id)}>{c.label}</button>
+			{/each}
+		</div>
+
+		<label class="toggle-check">
+			<input type="checkbox" checked={includeHeartbeats} onchange={toggleHeartbeats} />
+			<span>Include movement &amp; heartbeats</span>
 		</label>
+	</div>
+
+	<form class="history-filters" onsubmit={(e) => (e.preventDefault(), load(1))}>
 		<label>From <input type="datetime-local" bind:value={from} /></label>
 		<label>To <input type="datetime-local" bind:value={to} /></label>
-		<button type="submit" class="btn-ok" disabled={busy || pib == null}>Show events</button>
+		<button type="submit" disabled={busy || pib == null}>Apply range</button>
+		{#if from || to}
+			<button type="button" class="ghost-btn" onclick={() => ((from = ''), (to = ''), load(1))}>Clear</button>
+		{/if}
 	</form>
+
 	{#if pib == null}
-		<p class="empty">Pick a Pib to see their events.</p>
-	{:else if history === null}
-		<p class="empty">Loading…</p>
-	{:else if history.length === 0}
-		<p class="empty">No events match.</p>
+		<p class="empty">Pick a player to inspect their activity.</p>
+	{:else if events === null}
+		<p class="empty">Loading activity…</p>
+	{:else if events.length === 0}
+		<p class="empty">No matching activity events.{includeHeartbeats ? '' : ' Try enabling movement & heartbeats or clearing filters.'}</p>
 	{:else}
 		<ul class="list history">
-			{#each history as e (e.topic + e.id)}
+			{#each events as e (e.topic + e.id)}
 				<li class="row">
 					<div class="row-main">
-						<time class="muted" datetime={e.at}>{new Date(e.at).toLocaleString()}</time>
-						<span class="topic-tag" data-topic={e.topic}>{e.topic.replace('ev:', '')}</span>
-						<strong>{e.kind}</strong>
-						<span class="summary">{e.summary}</span>
+						<time class="muted mono" datetime={e.at}>{new Date(e.at).toLocaleString()}</time>
+						<span class="cat-tag" data-cat={e.category ?? 'other'}>{catLabel[e.category ?? 'other'] ?? e.topic.replace('ev:', '')}</span>
+						{#if e.kind === 'report' && e.summary}
+							<strong>{e.summary}</strong>
+						{:else}
+							<strong class="ev-kind">{e.kind.replaceAll('_', ' ')}</strong>
+							{#if e.summary}<span class="summary">{e.summary}</span>{/if}
+						{/if}
 					</div>
 					<div class="row-actions">
-						<button type="button" title="Their rows just after this event" onclick={() => loadState(e)}>State here</button>
+						{#if stateOpen}
+							<button type="button" class="ghost-btn" title="Replay database rows just after this event" onclick={() => loadState(e)}>Replay here</button>
+						{/if}
 						{#if e.data !== undefined}
-							<details>
-								<summary>Data</summary>
+							<details class="payload-box">
+								<summary>JSON</summary>
 								<pre>{JSON.stringify(e.data, null, 2)}</pre>
 							</details>
 						{/if}
@@ -117,23 +171,29 @@
 				</li>
 			{/each}
 		</ul>
+		<Pagination {page} {totalPages} {total} {pageSize} onchange={(p) => load(p)} />
 	{/if}
 </section>
 
-{#if !fixed}
-	<section class="panel-card">
-		<div class="card-head">
-			<div>
-				<h2>State at a Time</h2>
-				<p class="hint">Their rows in every table as a replay of the events up to then rebuilds them. Nothing live changes.</p>
-			</div>
-			<form class="history-filters" onsubmit={(ev) => (ev.preventDefault(), loadState())}>
-				<input type="datetime-local" step="1" aria-label="State at" bind:value={at} />
-				<button type="submit" class="btn-ok" disabled={busy || pib == null}>{at ? 'Rebuild' : 'Rebuild now'}</button>
-			</form>
+<details class="panel-card advanced-drawer" bind:open={stateOpen}>
+	<summary class="advanced-summary">
+		<div>
+			<strong>Advanced: Replay DB State at a Time</strong>
+			<span class="hint">Developer debugger — replays Redis event streams into temporary Postgres tables without changing live data.</span>
 		</div>
-		{#if stateAt}
-			<p class="hint">As of {new Date(stateAt.at).toLocaleString()}</p>
+	</summary>
+	<div class="advanced-body">
+		<form class="history-filters" onsubmit={(ev) => (ev.preventDefault(), loadState())}>
+			<label>
+				Timestamp (optional, defaults to now)
+				<input type="datetime-local" step="1" aria-label="State at" bind:value={at} />
+			</label>
+			<button type="submit" class="btn-ok" disabled={stateBusy || pib == null}>{stateBusy ? 'Replaying…' : at ? 'Rebuild at time' : 'Rebuild now'}</button>
+		</form>
+		{#if stateBusy}
+			<p class="empty">Replaying event stream into temporary tables…</p>
+		{:else if stateAt}
+			<p class="hint">Replayed state as of {new Date(stateAt.at).toLocaleString()}</p>
 			<ul class="list">
 				{#each Object.entries(stateAt.tables).sort((a, b) => Number(!b[1].length) - Number(!a[1].length) || a[0].localeCompare(b[0])) as [table, rows] (table)}
 					<li class="row state-row">
@@ -145,7 +205,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="empty">Pick a time, or "State here" on an event.</p>
+			<p class="empty compact">Pick a timestamp above, or click "Replay state" on any timeline event.</p>
 		{/if}
-	</section>
-{/if}
+	</div>
+</details>

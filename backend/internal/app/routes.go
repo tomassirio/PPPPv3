@@ -36,35 +36,36 @@ const workerLink = "/internal/worker"
 
 // handlers is everything the route table points at.
 type handlers struct {
-	auth     *auth.Auth
-	signIn   auth.Handlers
-	pibs     pibs.AdminHandlers
-	history  history
-	audit    func(kind string, f http.HandlerFunc, values ...string) http.HandlerFunc // ev:admin's record of f
-	carts    carts.Handlers
-	runs     runs.Handlers
-	play     fleet.Handlers
-	fleet    fleet.AdminHandlers
-	feed     feed.Handlers
-	turf     turf.Handlers
-	score    score.Handlers
-	dex      dex.Handlers
-	ground   ground.Handlers
-	live     http.HandlerFunc
-	chat     chat.Handlers
-	me       pibs.Handlers
-	alerts   alerts.Handlers
-	report   report.Handlers
-	watch    watch.Handlers
-	help     help.Handlers
-	mentor   mentor.Handlers
-	veterans veterans.Handlers
-	nuzlocke nuzlocke.Handlers
-	link     link.Handlers
-	system   system
-	frames   http.HandlerFunc // Settings' window frames, cut from a cartridge
-	gate     gate
-	balance  balance
+	auth         *auth.Auth
+	signIn       auth.Handlers
+	pibs         pibs.AdminHandlers
+	adminPlayers adminPlayers
+	history      history
+	audit        func(kind string, f http.HandlerFunc, values ...string) http.HandlerFunc // ev:admin's record of f
+	carts        carts.Handlers
+	runs         runs.Handlers
+	play         fleet.Handlers
+	fleet        fleet.AdminHandlers
+	feed         feed.Handlers
+	turf         turf.Handlers
+	score        score.Handlers
+	dex          dex.Handlers
+	ground       ground.Handlers
+	live         http.HandlerFunc
+	chat         chat.Handlers
+	me           pibs.Handlers
+	alerts       alerts.Handlers
+	report       report.Handlers
+	watch        watch.Handlers
+	help         help.Handlers
+	mentor       mentor.Handlers
+	veterans     veterans.Handlers
+	nuzlocke     nuzlocke.Handlers
+	link         link.Handlers
+	system       system
+	frames       http.HandlerFunc // Settings' window frames, cut from a cartridge
+	gate         gate
+	balance      balance
 
 	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
 }
@@ -255,6 +256,8 @@ func routes(h handlers) *http.ServeMux {
 	admin("GET /api/v1/admin/gifts", h.report.Items)                                               // what a Mystery Gift may be besides a Pokémon
 	admin("POST /api/v1/admin/gifts", h.report.Mystery)                                            // {"pib": n | "all": true, "item", "qty" | "species", "level"} → {sent}
 	admin("DELETE /api/v1/admin/chat/system", h.chat.ClearSystem)                                  // every system line → {cleared}
+	admin("GET /api/v1/admin/meta", h.adminPlayers.Meta)                                           // {devTools}
+	admin("GET /api/v1/admin/pibs", h.adminPlayers.List)                                           // enriched, sortable, filterable, paginated player directory
 	admin("GET /api/v1/admin/pibs/{pib}", h.pibs.Get)                                              // the Pib's row: mode, role, mute
 	admin("POST /api/v1/admin/pibs/{pib}/mode", h.pibs.SetMode)                                    // {"mode"}: 409 into USOABDNTT
 	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute)                                       // {"for": "10m" | "1h" | "24h" | "0"}

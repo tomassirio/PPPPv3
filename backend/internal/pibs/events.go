@@ -25,21 +25,22 @@ type access struct {
 }
 
 type joined struct {
-	ID    int64  `json:"id,omitempty"`   // the Pib's, reserved by the handler (older events: none)
-	UUID  string `json:"uuid,omitempty"` // the Pib's permanent id, made by the handler
-	Email string `json:"email"`
-	Name  string `json:"name"`
-	Admin bool   `json:"admin,omitempty"`
+	ID     int64  `json:"id,omitempty"`   // the Pib's, reserved by the handler (older events: none)
+	UUID   string `json:"uuid,omitempty"` // the Pib's permanent id, made by the handler
+	Email  string `json:"email"`
+	Name   string `json:"name"`
+	Admin  bool   `json:"admin,omitempty"`
+	Origin Origin `json:"origin,omitempty"`
 }
 
 // create makes the Pib with email, or finds it. A Pib a replay has not created yet holds a
 // placeholder handle (Reset): it gets its handle from its name now, as the insert's trigger gives it.
 // Its id and uuid: the event's; an older event's (none), the ones the Pib had when migration 0038 ran
 // (genesis_pib_ids); else new.
-const create = `INSERT INTO pibs (id, uuid, email, name, picture, role, created_at) OVERRIDING SYSTEM VALUE
+const create = `INSERT INTO pibs (id, uuid, email, name, picture, role, origin, created_at) OVERRIDING SYSTEM VALUE
 	VALUES (coalesce($6, (SELECT id FROM genesis_pib_ids WHERE email = $1), nextval(pg_get_serial_sequence('pibs', 'id'))),
 		coalesce($7::uuid, (SELECT uuid FROM genesis_pib_ids WHERE email = $1), gen_random_uuid()),
-		$1, $2, $3, CASE WHEN $4 THEN 'admin' ELSE 'pib' END, $5)
+		$1, $2, $3, CASE WHEN $4 THEN 'admin' ELSE 'pib' END, $8, $5)
 	ON CONFLICT (email) DO UPDATE SET
 		picture = CASE WHEN EXCLUDED.picture <> '' THEN EXCLUDED.picture ELSE pibs.picture END,
 		role = CASE WHEN $4 THEN 'admin' ELSE pibs.role END,
@@ -66,6 +67,7 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	var d struct {
 		access
 		Admin  bool       `json:"admin"`
+		Origin Origin     `json:"origin"`
 		Handle string     `json:"handle"`
 		Sprite string     `json:"sprite"`
 		Mode   string     `json:"mode"`
@@ -89,12 +91,16 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		case errors.Is(err, pgx.ErrNoRows): // no such request: nothing
 			err = nil
 		case err == nil:
-			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At, nullID(d.ID), nullUUID(d.UUID))
+			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At, nullID(d.ID), nullUUID(d.UUID), OriginGoogle)
 		}
 	case "access_denied":
 		_, err = tx.Exec(ctx, "UPDATE access_requests SET status = 'denied' WHERE email = $1", d.Email)
 	case "joined":
-		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At, nullID(d.ID), nullUUID(d.UUID))
+		origin := d.Origin
+		if origin == "" {
+			origin = OriginGoogle
+		}
+		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At, nullID(d.ID), nullUUID(d.UUID), origin)
 	case "handle": // taken meanwhile (two at once): the first keeps it
 		_, err = tx.Exec(ctx, `UPDATE pibs SET handle = $2 WHERE id = $1
 			AND NOT EXISTS (SELECT 1 FROM pibs WHERE lower(handle) = lower($2) AND id <> $1)`, e.Pib, d.Handle)

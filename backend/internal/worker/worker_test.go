@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"testing"
 	"time"
 
@@ -108,14 +107,14 @@ func TestPressAndPrune(t *testing.T) {
 	if c.active() {
 		t.Fatal("no key for 5 minutes: still active")
 	}
-	for range keepStates + 2 {
+	for range keepRecent + 3 {
 		if err := c.writeState([]byte("x")); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(2 * time.Millisecond) // distinct stamps
 	}
-	if n := len(c.stateFiles()); n != keepStates {
-		t.Fatalf("%d states kept, want %d", n, keepStates)
+	if n := len(c.stateFiles()); n != keepRecent {
+		t.Fatalf("%d states kept, want %d", n, keepRecent)
 	}
 	v.Close()
 	f.Stop(context.Background())
@@ -206,7 +205,8 @@ func TestAdmin(t *testing.T) {
 	if len(after) != 4 { // + the state it was in, + the copy
 		t.Fatalf("snapshots after = %+v", after)
 	}
-	want, _ := os.ReadFile(filepath.Join(c.stateDir(), strconv.FormatInt(snaps[1].Stamp, 10)+".state"))
+	src, _ := findStateFile(c.stateDir(), snaps[1].Stamp)
+	want, _ := os.ReadFile(src)
 	got, _ := os.ReadFile(c.stateFiles()[0])
 	if !bytes.Equal(got, want) {
 		t.Fatal("newest state is not the restored one")

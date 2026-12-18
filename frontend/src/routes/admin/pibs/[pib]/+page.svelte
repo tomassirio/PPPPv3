@@ -1,12 +1,11 @@
 <script lang="ts">
-	// One Pib in the Admin Control Center (canvas AdminPlayer): their screen live and read only, the
-	// console's actions, and tabs: Overview (the card's facts, mode override, mute), Party, Turf,
-	// Recent and Link cable (Player History) and Game Boy (the console, saves, snapshots).
+	// One Pib in the Admin Control Center: live read-only screen, header actions, and 5 focused tabs
+	// (Overview, Party, Turf, Activity, Game Boy — snapshots always available even when parked).
 	import '#lib/admin/admin.css';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
-	import type { Console, Intel, Mode, Person, Pib, TrainerCard } from '#lib/api.ts';
+	import type { Console, Intel, Mode, Person, Pib, Snapshot, TrainerCard } from '#lib/api.ts';
 	import { ask } from '#lib/confirm.ts';
 	import { gameName, initials, played } from '#lib/names.ts';
 	import { modes } from '#lib/modes.ts';
@@ -16,15 +15,15 @@
 	import WatchScreen from '#lib/WatchScreen.svelte';
 	import PibHistory from '#lib/admin/PibHistory.svelte';
 	import ConsoleCard from '#lib/admin/ConsoleCard.svelte';
+	import SnapshotsPanel from '#lib/admin/SnapshotsPanel.svelte';
 	import MysteryGift from '#lib/admin/MysteryGift.svelte';
 
-	type Tab = 'overview' | 'party' | 'turf' | 'recent' | 'link' | 'gameboy';
+	type Tab = 'overview' | 'party' | 'turf' | 'activity' | 'gameboy';
 	const tabs: { id: Tab; name: string }[] = [
 		{ id: 'overview', name: 'Overview' },
 		{ id: 'party', name: 'Party' },
 		{ id: 'turf', name: 'Turf' },
-		{ id: 'recent', name: 'Recent' },
-		{ id: 'link', name: 'Link cable' },
+		{ id: 'activity', name: 'Activity' },
 		{ id: 'gameboy', name: 'Game Boy' }
 	];
 
@@ -36,6 +35,8 @@
 	let card = $state<TrainerCard | null>(null);
 	let intel = $state<Intel | null>(null);
 	let c = $state<Console | null>(null);
+	let parkedSnaps = $state<Snapshot[] | null>(null);
+	let loadingSnaps = $state(false);
 	let species = $state<brain.DexEntry[]>([]);
 	const names = $derived(species.map((e) => e.name));
 	let now = $state(Date.now());
@@ -59,17 +60,34 @@
 	const lastSeen = $derived(card?.where.at ?? null);
 
 	const loadConsole = () => brain.consoles().then((cs) => (c = cs.find((x) => x.pibId === id) ?? null), fail);
-	const loadIntel = () => brain.watchIntel(id).then((i) => (intel = i), () => (intel = null)); // no run: nothing to show
+	const loadIntel = () => brain.watchIntel(id).then((i) => (intel = i), () => (intel = null));
 	const loadPib = () =>
 		brain.adminPib(id).then((p) => {
 			pib = p;
 			if (p.mode) mode = p.mode;
 		}, fail);
 
+	async function loadParkedSnaps() {
+		loadingSnaps = true;
+		try {
+			parkedSnaps = await brain.snapshots(id);
+		} catch {
+			parkedSnaps = [];
+		} finally {
+			loadingSnaps = false;
+		}
+	}
+
+	$effect(() => {
+		if (tab === 'gameboy' && !c && parkedSnaps === null && !loadingSnaps) {
+			loadParkedSnaps();
+		}
+	});
+
 	onMount(() => {
 		loadPib();
 		brain.people().then((ps) => ((people = ps), (person = ps.find((p) => p.pib === id) ?? null)), fail);
-		brain.trainer(id).then((t) => (card = t), () => (card = null)); // no Trainer Score yet
+		brain.trainer(id).then((t) => (card = t), () => (card = null));
 		brain.dex().then((d) => (species = d.species), () => {});
 		loadConsole();
 		loadIntel();
@@ -104,7 +122,8 @@
 		try {
 			await brain.closeConsole(id);
 			ok(`Closed @${handle}'s Game Boy.`);
-			loadConsole();
+			await loadConsole();
+			loadParkedSnaps();
 		} catch (e) {
 			fail(e);
 		}
@@ -115,11 +134,16 @@
 	<header class="head panel-card" data-side={side}>
 		<a href="/admin">Admin</a><span class="muted" aria-hidden="true">/</span>
 		<span class="avatar" aria-hidden="true">{initials(handle)}</span>
-		<h1>{handle}</h1>
+		<h1>@{handle}</h1>
+		{#if pib?.origin === 'seed'}<span class="origin-tag bot">BOT</span>{/if}
+		{#if pib?.origin === 'dev'}<span class="origin-tag dev">DEV</span>{/if}
+		{#if pib?.role === 'admin'}<span class="origin-tag admin-role">ADMIN</span>{/if}
 		{#if c}
-			<span class="status-tag" class:ok={c.state === 'running'}>{c.state}{c.worker ? ` · ${c.worker}` : ''}</span>
+			<span class="status-tag" class:ok={c.state === 'running'} class:warn={c.state === 'paused'}>
+				{c.state}{c.worker ? ` · ${c.worker}` : ''}
+			</span>
 		{:else}
-			<span class="status-tag">Game Boy closed</span>
+			<span class="status-tag">Game Boy parked</span>
 		{/if}
 		{#if side}<span class="side-tag" data-side={side}>{side === 'magma' ? 'Magma' : 'Aqua'}{card ? ` · ${gameName[card.game]}` : ''}</span>{/if}
 		{#if lastSeen && !playing}{@const seen = ago(lastSeen, now)}<span class="status-tag">seen {seen === 'now' ? 'just now' : `${seen} ago`}</span>{/if}
@@ -127,7 +151,7 @@
 		<div class="row-actions">
 			<a class="button" href="/trainer/{id}">Profile</a>
 			<button type="button" aria-pressed={gifting} onclick={() => (gifting = !gifting)}>Gift</button>
-			<a class="button" href={brain.savUrl(id)} download>Download save</a>
+			<a class="button" href={brain.savUrl(id)} download>Download .sav</a>
 			<button type="button" class="btn-danger" disabled={!c} onclick={closeGameBoy}>Close Game Boy</button>
 		</div>
 	</header>
@@ -147,7 +171,7 @@
 	{#if gifting}
 		<section class="panel-card">
 			<h2>Mystery Gift for @{handle}</h2>
-			<MysteryGift {people} pib={id} {names} onnote={ok} onerror={fail} />
+			<MysteryGift {people} pib={id} {names} onnote={(m) => (ok(m), (gifting = false))} onerror={fail} />
 		</section>
 	{/if}
 
@@ -217,16 +241,37 @@
 					<dd>{intel ? intel.today.catches.length : '—'}</dd>
 				</dl>
 				<a href="/turf">The turf map</a>
-			{:else if tab === 'recent'}
+			{:else if tab === 'activity'}
 				<PibHistory pib={id} onerror={fail} />
-			{:else if tab === 'link'}
-				<PibHistory pib={id} topic="ev:link" onerror={fail} />
 			{:else if c}
 				<ul class="list">
 					<ConsoleCard {c} open onchange={loadConsole} onnote={ok} onerror={fail} />
 				</ul>
 			{:else}
-				<p class="empty">The Game Boy is closed: it starts when @{handle} plays.</p>
+				<div class="parked-box">
+					<div class="card-head">
+						<div>
+							<h3>Game Boy is parked</h3>
+							<p class="hint">Starts automatically when @{handle} opens /play. You can still inspect and restore snapshots or download their battery save below.</p>
+						</div>
+						<div class="row-actions">
+							<a class="button" href={brain.savUrl(id)} download>Download .sav</a>
+							<button type="button" class="ghost-btn" onclick={loadParkedSnaps}>Refresh</button>
+						</div>
+					</div>
+					<SnapshotsPanel
+						pib={id}
+						who={`@${handle}`}
+						snaps={parkedSnaps}
+						loading={loadingSnaps}
+						onrestored={() => {
+							loadConsole();
+							loadParkedSnaps();
+						}}
+						onnote={ok}
+						onerror={fail}
+					/>
+				</div>
 			{/if}
 		</section>
 	</div>
@@ -271,7 +316,7 @@
 	}
 	.split {
 		display: grid;
-		grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.25fr);
 		gap: 1rem;
 		align-items: start;
 	}
@@ -320,5 +365,14 @@
 		padding: 0;
 		border: 0;
 		background: transparent;
+	}
+	.parked-box {
+		display: flex;
+		flex-direction: column;
+		gap: 0.8rem;
+	}
+	.parked-box h3 {
+		margin: 0;
+		font-size: 0.96rem;
 	}
 </style>

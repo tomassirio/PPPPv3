@@ -39,6 +39,7 @@ export type Pib = {
 	picture?: string;
 	sprite?: string;
 	role: 'pib' | 'admin';
+	origin?: 'google' | 'dev' | 'seed';
 	defectedAt?: string;
 	/** For @mentions and name tags: 2 to 16 letters, digits or _, unique ignoring case. */
 	handle: string;
@@ -132,7 +133,13 @@ export type Console = {
 	crashes: number; // in the last minute
 	worker: string; // the worker it runs on (its hostname)
 };
-export type Snapshot = { stamp: number; time: string; size: number };
+export type Snapshot = {
+	stamp: number;
+	time: string;
+	size: number;
+	reason?: string;
+	tier?: 'recent' | 'hourly' | 'daily' | 'pinned';
+};
 export type Cartridge = { id: number; game: Game; revision: string; sha1: string; uploadedAt: string };
 
 /** A zone on the turf map. share is always Magma's share (0–1). */
@@ -646,16 +653,53 @@ export const setAdvice = (on: boolean) => api<Pib>('PUT', '/api/v1/me/advice', {
 /** The first day tour seen or skipped. */
 export const toured = () => api<Pib>('PUT', '/api/v1/me/tour');
 export const mutePib = (pib: number, length: '10m' | '1h' | '24h' | '0') => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mute`, { for: length });
-/** One event in the admin's history of a Pib (every topic): data left out when large (a report's snapshot). */
-export type HistoryEvent = { id: string; topic: string; kind: string; at: string; pib?: number; run?: number; summary: string; data?: unknown };
-export type HistoryFilter = { topic?: string; kind?: string; from?: string; to?: string };
-const query = (q: Record<string, string | undefined>) => {
-	const p = new URLSearchParams(Object.entries(q).filter((e): e is [string, string] => Boolean(e[1])));
+/** One event in the admin's activity timeline for a Pib. */
+export type HistoryCategory = 'milestones' | 'admin' | 'delivery' | 'link' | 'social' | 'heartbeat' | 'other';
+export type HistoryEvent = {
+	id: string;
+	topic: string;
+	category?: HistoryCategory;
+	kind: string;
+	at: string;
+	pib?: number;
+	run?: number;
+	summary: string;
+	data?: unknown;
+};
+export type HistoryFilter = {
+	category?: '' | 'milestones' | 'admin' | 'delivery' | 'link' | 'social';
+	topic?: string;
+	kind?: string;
+	heartbeats?: boolean;
+	from?: string;
+	to?: string;
+	page?: number;
+	pageSize?: number;
+};
+export type HistoryPage = {
+	events: HistoryEvent[];
+	topics: string[];
+	total: number;
+	page: number;
+	pageSize: number;
+	totalPages: number;
+};
+const query = (q: Record<string, string | number | boolean | undefined>) => {
+	const entries: [string, string][] = [];
+	for (const [k, v] of Object.entries(q)) {
+		if (v === undefined || v === '') continue;
+		if (typeof v === 'boolean') {
+			entries.push([k, v ? '1' : '0']);
+		} else {
+			entries.push([k, String(v)]);
+		}
+	}
+	const p = new URLSearchParams(entries);
 	return p.size ? `?${p}` : '';
 };
-/** A Pib's events across topics, oldest first (the latest 1000); from/to are ISO times. */
+/** A Pib's events across topics, newest first, filtered & paginated. */
 export const pibEvents = (pib: number, f: HistoryFilter = {}) =>
-	api<{ events: HistoryEvent[]; topics: string[] }>('GET', `/api/v1/admin/pibs/${pib}/events${query(f)}`);
+	api<HistoryPage>('GET', `/api/v1/admin/pibs/${pib}/events${query(f)}`);
 /** A Pib's rows in every projection table as a replay up to at (ISO; now when missing), or up to event id, rebuilds them. */
 export const pibState = (pib: number, at?: string, id?: string) =>
 	api<{ at: string; tables: Record<string, Record<string, unknown>[]> }>('GET', `/api/v1/admin/pibs/${pib}/state${query({ at, id })}`);
@@ -692,6 +736,46 @@ export const giftItems = () => api<GiftItem[]>('GET', '/api/v1/admin/gifts');
 export type MysteryGift = ({ pib: number } | { all: true }) & ({ item: number; qty: number } | { species: number; level: number });
 export const sendMystery = (g: MysteryGift) => api<{ sent: number }>('POST', '/api/v1/admin/gifts', g);
 export const clearSystemLines = () => api<{ cleared: number }>('DELETE', '/api/v1/admin/chat/system');
+export type AdminOrigin = 'google' | 'dev' | 'seed';
+export type AdminPlayer = {
+	pib: number;
+	handle: string;
+	name: string;
+	email: string;
+	role: 'pib' | 'admin';
+	origin: AdminOrigin;
+	side?: Side;
+	game?: Game;
+	mode?: Mode;
+	online: boolean;
+	mutedUntil?: string;
+	lastSeenAt?: string;
+	score: number;
+	grade?: string;
+	points: number;
+	turf: number;
+	badges: number;
+};
+export type AdminPlayerCounts = { all: number; online: number; muted: number; real: number; bots: number; dev: number };
+export type AdminPlayersPage = {
+	items: AdminPlayer[];
+	total: number;
+	page: number;
+	pageSize: number;
+	totalPages: number;
+	counts: AdminPlayerCounts;
+};
+export type AdminPlayersQuery = {
+	q?: string;
+	origin?: '' | AdminOrigin;
+	filter?: '' | 'online' | 'magma' | 'aqua' | 'muted';
+	sort?: 'default' | 'score' | 'points' | 'turf' | 'handle' | 'lastSeen';
+	dir?: 'asc' | 'desc';
+	page?: number;
+	pageSize?: number;
+};
+export const adminMeta = () => api<{ devTools: boolean }>('GET', '/api/v1/admin/meta');
+export const adminPibs = (f: AdminPlayersQuery = {}) => api<AdminPlayersPage>('GET', `/api/v1/admin/pibs${query(f)}`);
 export const adminPib = (pib: number) => api<Pib>('GET', `/api/v1/admin/pibs/${pib}`);
 /** 409 into USOABDNTT: only a new run may be one. */
 export const setPibMode = (pib: number, mode: Mode) => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mode`, { mode });

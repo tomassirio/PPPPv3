@@ -32,18 +32,19 @@ type history struct {
 
 // historyEntry is one event in the admin's list.
 type historyEntry struct {
-	ID      string          `json:"id"`
-	Topic   string          `json:"topic"`
-	Kind    string          `json:"kind"`
-	At      time.Time       `json:"at"`
-	Pib     int64           `json:"pib,omitempty"`
-	Run     int64           `json:"run,omitempty"`
-	Summary string          `json:"summary"`
-	Data    json.RawMessage `json:"data,omitempty"` // left out past 4 kB (a report's snapshot)
+	ID       string          `json:"id"`
+	Topic    string          `json:"topic"`
+	Category string          `json:"category"`
+	Kind     string          `json:"kind"`
+	At       time.Time       `json:"at"`
+	Pib      int64           `json:"pib,omitempty"`
+	Run      int64           `json:"run,omitempty"`
+	Summary  string          `json:"summary"`
+	Data     json.RawMessage `json:"data,omitempty"` // left out past 4 kB (a report's snapshot)
 }
 
-// historyLimit is how many events the list shows at most: the latest.
-const historyLimit = 1000
+// historyMaxScan caps how many matched events we retain in memory while scanning streams.
+const historyMaxScan = 5000
 
 // pibParam is path value "pib".
 func pibParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -84,8 +85,49 @@ func about(e events.Event, pib int64, runs []int64) bool {
 	return slices.Contains(m.Pibs, pib) || m.To != nil && *m.To == pib || slices.Contains(m.Mentions, pib)
 }
 
-// Events is GET /api/v1/admin/pibs/{pib}/events?topic=&kind=&from=&to=&run=: the Pib's events (their
-// own, their runs', the ones naming them) in order, archived days too; the latest historyLimit.
+// isHeartbeat reports whether e is low-level ev:game telemetry (a 30s play-clock report,
+// a 5m full snapshot with no events, or a map-only walk transition).
+func isHeartbeat(topic string, e events.Event) bool {
+	if topic != evGame || e.Kind != "report" {
+		return false
+	}
+	var r gameReport
+	if json.Unmarshal(e.Data, &r) != nil {
+		return false
+	}
+	for _, ev := range r.Events {
+		if ev.Kind != "map" {
+			return false
+		}
+	}
+	return true
+}
+
+// categoryOf maps a topic+event to a human-facing activity category.
+func categoryOf(topic string, e events.Event) string {
+	switch topic {
+	case evAdmin:
+		return "admin"
+	case evDelivery:
+		return "delivery"
+	case evLink:
+		return "link"
+	case evSocial:
+		return "social"
+	case evGame:
+		if isHeartbeat(topic, e) {
+			return "heartbeat"
+		}
+		return "milestones"
+	case evPlayer:
+		return "milestones"
+	default:
+		return "other"
+	}
+}
+
+// Events is GET /api/v1/admin/pibs/{pib}/events?category=&topic=&kind=&heartbeats=&from=&to=&run=&page=&pageSize=:
+// the Pib's events (their own, their runs', the ones naming them), newest first, paginated.
 // ponytail: it reads every topic whole; an index by Pib when it gets slow.
 func (h history) Events(w http.ResponseWriter, r *http.Request) {
 	pib, ok := pibParam(w, r)
@@ -100,6 +142,9 @@ func (h history) Events(w http.ResponseWriter, r *http.Request) {
 		web.Error(w, http.StatusBadRequest, "from and to are RFC 3339 times, run a number")
 		return
 	}
+	category := q.Get("category") // "", "milestones", "admin", "delivery", "link", "social"
+	hideHeartbeats := q.Get("heartbeats") == "0" || q.Get("heartbeats") == "false"
+
 	ts := topics
 	if t := q.Get("topic"); t != "" {
 		if !slices.Contains(topics, t) {
@@ -107,6 +152,19 @@ func (h history) Events(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ts = []string{t}
+	} else {
+		switch category {
+		case "admin":
+			ts = []string{evAdmin}
+		case "delivery":
+			ts = []string{evDelivery}
+		case "link":
+			ts = []string{evLink}
+		case "social":
+			ts = []string{evSocial}
+		case "milestones":
+			ts = []string{evGame, evPlayer}
+		}
 	}
 	kinds := strings.FieldsFunc(q.Get("kind"), func(r rune) bool { return r == ',' })
 	rows, err := h.db.Query(r.Context(), "SELECT id FROM runs WHERE pib_id = $1", pib)
@@ -129,13 +187,20 @@ func (h history) Events(w http.ResponseWriter, r *http.Request) {
 			!from.IsZero() && e.At.Before(from) || !to.IsZero() && e.At.After(to) {
 			return nil
 		}
-		x := historyEntry{ID: e.ID, Topic: topic, Kind: e.Kind, At: e.At, Pib: e.Pib, Run: e.Run, Summary: summary(e)}
+		cat := categoryOf(topic, e)
+		if hideHeartbeats && cat == "heartbeat" {
+			return nil
+		}
+		if category != "" && cat != category {
+			return nil
+		}
+		x := historyEntry{ID: e.ID, Topic: topic, Category: cat, Kind: e.Kind, At: e.At, Pib: e.Pib, Run: e.Run, Summary: summary(e)}
 		if len(e.Data) <= 4<<10 {
 			x.Data = e.Data
 		}
 		out = append(out, x)
-		if len(out) > 2*historyLimit {
-			out = slices.Delete(out, 0, len(out)-historyLimit)
+		if len(out) > 2*historyMaxScan {
+			out = slices.Delete(out, 0, len(out)-historyMaxScan)
 		}
 		return nil
 	})
@@ -143,13 +208,46 @@ func (h history) Events(w http.ResponseWriter, r *http.Request) {
 		web.Error(w, http.StatusInternalServerError, "events: "+err.Error())
 		return
 	}
-	if len(out) > historyLimit {
-		out = out[len(out)-historyLimit:]
+	if len(out) > historyMaxScan {
+		out = out[len(out)-historyMaxScan:]
 	}
-	web.JSON(w, http.StatusOK, map[string]any{"events": out, "topics": topics})
+	// Newest first before paginating.
+	slices.Reverse(out)
+
+	pageSize, _ := strconv.Atoi(q.Get("pageSize"))
+	if pageSize <= 0 {
+		pageSize = 25
+	}
+	if pageSize > 200 {
+		pageSize = 200
+	}
+	page, _ := strconv.Atoi(q.Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	total := len(out)
+	totalPages := max(1, (total+pageSize-1)/pageSize)
+	if page > totalPages {
+		page = totalPages
+	}
+	start := (page - 1) * pageSize
+	end := min(total, start+pageSize)
+	pageItems := out[start:end]
+	if pageItems == nil {
+		pageItems = []historyEntry{}
+	}
+
+	web.JSON(w, http.StatusOK, map[string]any{
+		"events":     pageItems,
+		"topics":     topics,
+		"total":      total,
+		"page":       page,
+		"pageSize":   pageSize,
+		"totalPages": totalPages,
+	})
 }
 
-// summary is a line about e for a person: a report's game events, otherwise its small fields.
+// summary is a readable line about e for an admin.
 func summary(e events.Event) string {
 	var d map[string]any
 	if json.Unmarshal(e.Data, &d) != nil {
@@ -160,20 +258,101 @@ func summary(e events.Event) string {
 		_ = json.Unmarshal(e.Data, &r)
 		var parts []string
 		for _, x := range r.Events {
-			s := x.Kind
-			if n, ok := x.Data["dex"].(float64); ok {
-				s += " #" + strconv.Itoa(int(n))
+			switch x.Kind {
+			case "badge":
+				if b, ok := x.Data["badge"].(float64); ok {
+					parts = append(parts, fmt.Sprintf("Earned Badge #%d", int(b)))
+				}
+			case "catch":
+				if n, ok := x.Data["dex"].(float64); ok {
+					parts = append(parts, fmt.Sprintf("Caught Pokémon #%d", int(n)))
+				}
+			case "seen":
+				if n, ok := x.Data["dex"].(float64); ok {
+					parts = append(parts, fmt.Sprintf("Saw Pokémon #%d", int(n)))
+				}
+			case "evolve":
+				if n, ok := x.Data["dex"].(float64); ok {
+					parts = append(parts, fmt.Sprintf("Evolved into #%d", int(n)))
+				}
+			case "hatch":
+				if n, ok := x.Data["dex"].(float64); ok {
+					parts = append(parts, fmt.Sprintf("Hatched #%d", int(n)))
+				}
+			case "level":
+				if lv, ok := x.Data["level"].(float64); ok {
+					parts = append(parts, fmt.Sprintf("Leveled up to Lv.%d", int(lv)))
+				}
+			case "shiny":
+				parts = append(parts, "Found a Shiny Pokémon")
+			case "e4":
+				if m, ok := x.Data["member"].(float64); ok {
+					parts = append(parts, fmt.Sprintf("Defeated Elite Four #%d", int(m)))
+				}
+			case "champion":
+				parts = append(parts, "Entered the Hall of Fame")
+			case "blackout":
+				parts = append(parts, "Blacked out")
+			case "faint":
+				parts = append(parts, "Party Pokémon fainted")
+			case "trainer":
+				if id, ok := x.Data["trainer"].(float64); ok {
+					parts = append(parts, fmt.Sprintf("Defeated Trainer #%d", int(id)))
+				}
+			case "catch_any":
+				if n, ok := x.Data["n"].(float64); ok {
+					parts = append(parts, fmt.Sprintf("Caught %d Pokémon", int(n)))
+				}
+			case "berry":
+				parts = append(parts, fmt.Sprintf("Berry %v", x.Data["action"]))
+			case "base":
+				parts = append(parts, "Created Secret Base")
+			case "map":
+				if g, ok := x.Data["group"].(float64); ok {
+					if m, ok2 := x.Data["num"].(float64); ok2 {
+						parts = append(parts, fmt.Sprintf("Moved to map %d:%d", int(g), int(m)))
+					}
+				}
+			default:
+				parts = append(parts, x.Kind)
 			}
-			parts = append(parts, s)
 		}
-		head := "progress"
+		if len(parts) > 0 {
+			return strings.Join(parts, " · ")
+		}
 		if r.Full {
-			head = "full snapshot"
+			return "Full game snapshot (no events)"
 		}
-		if len(parts) == 0 {
-			return head
+		return "Play-clock heartbeat"
+	}
+	switch e.Kind {
+	case "muted":
+		if d["until"] == nil {
+			return "Unmuted"
 		}
-		return head + ": " + strings.Join(parts, ", ")
+		if u, ok := d["until"].(string); ok {
+			return "Muted until " + u
+		}
+	case "mode":
+		if m, ok := d["mode"].(string); ok {
+			return "Mode set to " + m
+		}
+	case "run_started":
+		return fmt.Sprintf("Started %v run (%v)", d["game"], d["side"])
+	case "mystery_gift":
+		if gs, ok := d["gifts"].([]any); ok {
+			return fmt.Sprintf("Sent %d Mystery Gift item(s)", len(gs))
+		}
+	case "snapshot_restored":
+		if st, ok := d["stamp"].(string); ok {
+			return "Restored snapshot " + st
+		}
+	case "console_saved":
+		return "Manual snapshot saved"
+	case "console_restarted":
+		return "Console restarted by admin"
+	case "console_closed":
+		return "Console closed by admin"
 	}
 	keys := make([]string, 0, len(d))
 	for k := range d {

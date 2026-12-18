@@ -27,6 +27,14 @@ const (
 	RoleAdmin Role = "admin"
 )
 
+type Origin string
+
+const (
+	OriginGoogle Origin = "google"
+	OriginDev    Origin = "dev"
+	OriginSeed   Origin = "seed"
+)
+
 type Pib struct {
 	ID          int64      `json:"id"`
 	Email       string     `json:"email"`
@@ -34,6 +42,7 @@ type Pib struct {
 	Picture     string     `json:"picture,omitempty"` // Google profile picture URL
 	Sprite      string     `json:"sprite,omitempty"`  // custom character sprite id ("" = default Brendan/May)
 	Role        Role       `json:"role"`
+	Origin      Origin     `json:"origin"`
 	DefectedAt  *time.Time `json:"defectedAt,omitempty"` // last side switch: the Defector tag
 	Handle      string     `json:"handle"`               // for @mentions and name tags; unique, case-blind
 	MutedUntil  *time.Time `json:"mutedUntil,omitempty"` // an admin's mute: no chat lines, no notes
@@ -81,11 +90,11 @@ func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)
 
 // cols: a Spinda avatar is the Pib's picture everywhere (SpindaPath); its spots from the Pib's uuid.
 const cols = `id, email, name, CASE avatar WHEN 'spinda' THEN '/api/v1/spinda/' || substr(md5(uuid::text), 1, 8) || '.svg' ELSE picture END,
-	sprite, role, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, toured_at IS NOT NULL, avatar, alerts_off`
+	sprite, role, origin, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, toured_at IS NOT NULL, avatar, alerts_off`
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.Toured, &p.Avatar, &p.AlertsOff)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Sprite, &p.Role, &p.Origin, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.Toured, &p.Avatar, &p.AlertsOff)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -171,7 +180,7 @@ func (s *Service) Ensure(ctx context.Context, email, name string) (Pib, error) {
 	if err != nil {
 		return Pib{}, err
 	}
-	if err := s.do(ctx, events.Event{Kind: "joined", Pib: id, UUID: uuid, Data: events.Data(joined{ID: id, UUID: uuid, Email: norm(email), Name: name})}); err != nil {
+	if err := s.do(ctx, events.Event{Kind: "joined", Pib: id, UUID: uuid, Data: events.Data(joined{ID: id, UUID: uuid, Email: norm(email), Name: name, Origin: OriginDev})}); err != nil {
 		return Pib{}, err
 	}
 	return s.ByEmail(ctx, email)
@@ -257,6 +266,15 @@ func (s *Service) Approve(ctx context.Context, email string) (Pib, error) {
 // SetPicture updates a Pib's Google profile picture URL.
 func (s *Service) SetPicture(ctx context.Context, id int64, picture string) error {
 	tag, err := s.db.Exec(ctx, "UPDATE pibs SET picture = $2 WHERE id = $1", id, picture)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// SetOrigin records how a Pib signed in (e.g. upgrading a dev-created account to google on real OAuth).
+func (s *Service) SetOrigin(ctx context.Context, id int64, origin Origin) error {
+	tag, err := s.db.Exec(ctx, "UPDATE pibs SET origin = $2 WHERE id = $1", id, origin)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}

@@ -28,7 +28,8 @@ const chip: Record<Kind, string> = {
 	gift: 'Gift',
 	champion: 'Champion',
 	tier: 'Tier up',
-	record: 'Record'
+	record: 'Record',
+	story: 'Team ops'
 };
 const mood: Record<Kind, Mood> = {
 	flip: 'salty',
@@ -45,7 +46,8 @@ const mood: Record<Kind, Mood> = {
 	gift: 'hyped',
 	champion: 'hyped',
 	tier: 'hyped',
-	record: 'hyped'
+	record: 'hyped',
+	story: 'hyped'
 };
 // One tag per kind per host, after the news.
 const tag: Record<Host, Record<Kind, string>> = {
@@ -64,7 +66,8 @@ const tag: Record<Host, Record<Kind, string>> = {
 		gift: 'Special delivery!',
 		champion: 'Champion! Hoenn bows!',
 		tier: 'New stone, new shine!',
-		record: 'Nobody touches that!'
+		record: 'Nobody touches that!',
+		story: 'Team Magma on top!'
 	},
 	reef: {
 		flip: "Not cool. Let's surf it back.",
@@ -81,7 +84,8 @@ const tag: Record<Host, Record<Kind, string>> = {
 		gift: 'Fresh catch for you.',
 		champion: 'Champion. Totally tubular.',
 		tier: 'Leveled up. Gnarly.',
-		record: 'Top of the wave.'
+		record: 'Top of the wave.',
+		story: 'Team Aqua riding high.'
 	}
 };
 
@@ -91,8 +95,14 @@ const stop = (s: string) => (/[.!?…”"]$/.test(s.trim()) ? s.trim() : `${s.tr
 /** A toast's line: its news, then the host's tag; small: the card's line under the bubble. Two
  * kinds read better reworded: earnings ("+1.5 points", "Route 104") say where, and a chat line
  * ("CAMI · Team", its text) says who pinged you, its text quoted under it. mine: the viewer's side. */
-export function toastLine(b: Pick<Bubble, 'kind' | 'title' | 'line' | 'side'>, mine: Side | null | undefined): HostLine & { small: string } {
+export function toastLine(
+	b: Pick<Bubble, 'kind' | 'title' | 'line' | 'side' | 'chip' | 'mood'>,
+	mine: Side | null | undefined
+): HostLine & { small: string } {
 	const host = speaker(mine, b.side);
+	if (b.kind === 'story' && b.chip) {
+		return { host, mood: b.mood ?? mood.story, chip: b.chip, text: b.title, small: b.line };
+	}
 	let news = b.title;
 	let small = b.line;
 	const pts = b.kind === 'points' && b.line ? /^\+(\S+) points$/.exec(b.title) : null;
@@ -100,7 +110,7 @@ export function toastLine(b: Pick<Bubble, 'kind' | 'title' | 'line' | 'side'>, m
 	const ping = b.kind === 'line' ? /^(.+) · (DM|Team|Everyone|nearby)$/.exec(b.title) : null;
 	if (ping) news = ping[2] === 'DM' ? `${ping[1]} sent you a DM` : `${ping[1]} pinged you ${ping[2] === 'nearby' ? 'nearby' : `in ${ping[2]}`}`;
 	if (b.kind === 'line' && small && !/^“/.test(small)) small = `“${small}”`;
-	return { host, mood: mood[b.kind], chip: chip[b.kind], text: `${stop(news)} ${tag[host][b.kind]}`, small };
+	return { host, mood: b.mood ?? mood[b.kind], chip: b.chip ?? chip[b.kind], text: `${stop(news)} ${tag[host][b.kind]}`, small };
 }
 
 /** A map constant as words: ROUTE_104 → Route 104. */

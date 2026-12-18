@@ -26,7 +26,7 @@ func TestService(t *testing.T) {
 	ps := pibs.New(db)
 	rs := runs.New(db, cs, ps)
 	p, _ := ps.Ensure(ctx, "a@x.io", "a")
-	run, err := rs.Start(ctx, p.ID, runs.Magma, carts.GameRuby)
+	run, err := rs.Start(ctx, p.ID, runs.Aqua, carts.GameRuby)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestService(t *testing.T) {
 	// A failed write (a nickname Postgres refuses) keeps the memory of the reports: the next report
 	// still knows the foe and judges the Pokémon caught meanwhile (not taken as a new baseline).
 	p2, _ := ps.Ensure(ctx, "b@x.io", "b")
-	run2, err := rs.Start(ctx, p2.ID, runs.Magma, carts.GameRuby)
+	run2, err := rs.Start(ctx, p2.ID, runs.Aqua, carts.GameRuby)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestNewGame(t *testing.T) {
 	ps := pibs.New(db)
 	rs := runs.New(db, cs, ps)
 	p, _ := ps.Ensure(ctx, "a@x.io", "a")
-	run, err := rs.Start(ctx, p.ID, runs.Magma, carts.GameRuby)
+	run, err := rs.Start(ctx, p.ID, runs.Aqua, carts.GameRuby)
 	if err != nil {
 		t.Fatal(err)
 	}

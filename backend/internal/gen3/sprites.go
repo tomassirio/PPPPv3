@@ -151,15 +151,21 @@ func objPalette(rom []byte, r ROM, tag uint16) (int, bool) {
 	if r.objPals == 0 {
 		return 0, false
 	}
-	off := int(r.objPals - romBase)
-	for i := 0; i < 64 && off+i*8+8 <= len(rom); i++ {
-		e := off + i*8
-		t := binary.LittleEndian.Uint16(rom[e+4:])
-		if t == 0xFFFF {
-			break
+	for _, base := range []uint32{r.objPals, outfitObjPals} {
+		off := int(base - romBase)
+		if off < 0 || off+8 > len(rom) {
+			continue
 		}
-		if t == tag {
-			return romPtr(rom, e)
+		for i := 0; i < 64 && off+i*8+8 <= len(rom); i++ {
+			e := off + i*8
+			p := binary.LittleEndian.Uint32(rom[e:])
+			t := binary.LittleEndian.Uint16(rom[e+4:])
+			if p == 0 || p == 0xFFFFFFFF || t == 0xFFFF {
+				break
+			}
+			if t == tag {
+				return romPtr(rom, e)
+			}
 		}
 	}
 	return 0, false

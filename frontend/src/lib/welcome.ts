@@ -29,16 +29,17 @@ export function tickText(tick: string, tz: string): string {
 }
 
 /** The game line and the other host's comeback: the box legendary and the story's villain, which is
- * the Pib's own side in Ruby (Magma) and Sapphire (Aqua), and both in Emerald. */
+ * the other side in Ruby (Magma) and Sapphire (Aqua), and both in Emerald. */
 function gameLines(side: Side, game: Game): [string, string] {
 	const c = cartridge[game];
 	const g = gameName[game];
+	const boss: Record<Side, string> = { magma: 'Maxie', aqua: 'Archie' };
 	if (c.villain === 'both') {
 		return [
-			`Your ${g} has ${c.mascot} on the box and ${c.extra}. In its story both teams are the villains; here you picked ${word[side]} — respect!`,
+			`Your ${g} has ${c.mascot} on the box and ${c.extra}. In its story both teams are the villains — so you're our wildcard: keep ${boss[side]} and ${boss[other(side)]} in check while claiming Hoenn's turf for ${word[side]}!`,
 			side === 'magma'
-				? 'Picked the side that sweats through every hoodie. Bold move, honestly.'
-				: 'Picked the side that smells like sea salt and victory. Bold move, honestly.'
+				? 'A rogue operative who still picked the side that sweats through every hoodie. Bold move, honestly.'
+				: 'A rogue operative who still picked the side that smells like sea salt and victory. Bold move, honestly.'
 		];
 	}
 	if (c.villain === side) {
@@ -48,7 +49,7 @@ function gameLines(side: Side, game: Game): [string, string] {
 		];
 	}
 	return [
-		`Your ${g} has ${c.mascot} on the box, and its story calls Team ${word[other(side)]} the villains. Funny how that works!`,
+		`Your ${g} has ${c.mascot} on the box, and its story calls Team ${word[other(side)]} the villains — right where they belong! You're fighting alongside ${boss[side]} and Team ${word[side]}!`,
 		'Rude. Historically accurate, sure, but still rude.'
 	];
 }

@@ -728,6 +728,7 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	}
 	sum := sha1.Sum(rom)
 	gen3.PatchSprite(rom, sprite)
+	gen3.PatchTeamOutfit(rom, sprite, string(run.Side))
 	// Every console: a veteran Pokémon traded anywhere shows its PPPPv1 or PPPPv2 Ribbon.
 	if err := gen3.PatchRibbons(rom); err != nil {
 		if _, seen := noRibbonPatch.LoadOrStore(run.CartridgeID, true); !seen {

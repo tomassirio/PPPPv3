@@ -18,6 +18,13 @@ test('resolveShell follows side when set to team and supports clear plastic', ()
 	const magma = resolveShell('team', 'solid', 'magma');
 	assert.equal(magma.body, '#ff5a36');
 	assert.equal(magma.clear, false);
+	assert.equal(magma.sticker, 'magma');
+
+	const aqua = resolveShell('team', 'solid', 'aqua');
+	assert.equal(aqua.sticker, 'aqua');
+
+	assert.equal(resolveShell('magma', 'solid', 'aqua').sticker, 'magma');
+	assert.equal(resolveShell('aqua', 'solid', 'magma').sticker, 'aqua');
 
 	const purple = resolveShell('purple', 'clear', 'aqua');
 	assert.equal(purple.body, '#7c5cbf');

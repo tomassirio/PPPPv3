@@ -131,7 +131,7 @@ func fail(w http.ResponseWriter, err error) {
 // fullText tells a Pib whose side is closed what they can play instead.
 func fullText(s Side) string {
 	if s == Magma {
-		return "Magma is full: play Sapphire, or Emerald as Aqua"
+		return "Magma is full: play Ruby, or Emerald as Aqua"
 	}
-	return "Aqua is full: play Ruby, or Emerald as Magma"
+	return "Aqua is full: play Sapphire, or Emerald as Magma"
 }

@@ -73,7 +73,7 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, g := range []string{"ruby", "emerald"} {
+	for _, g := range []string{"sapphire", "emerald"} {
 		if _, err := db.Exec(ctx, "INSERT INTO cartridges (game, revision, sha1) VALUES ($1, '1.0', $1)", g); err != nil {
 			t.Fatal(err)
 		}
@@ -84,7 +84,7 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side, tone, tier_seen)
-		SELECT $1, id, 'ruby', 'magma', 0, 'C' FROM cartridges WHERE game = 'ruby' RETURNING id`, gus).Scan(&gusRun); err != nil {
+		SELECT $1, id, 'sapphire', 'magma', 0, 'C' FROM cartridges WHERE game = 'sapphire' RETURNING id`, gus).Scan(&gusRun); err != nil {
 		t.Fatal(err)
 	}
 	// Gus was a Gym Leader when tier-ups shipped (migration 0055): seen already.
@@ -171,9 +171,9 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 	must(err)
 	_, err = ps.Toured(ctx, rae.ID) // the first day tour
 	must(err)
-	raeRun, err := rs.Start(ctx, rae.ID, runs.Magma, carts.GameRuby)
+	raeRun, err := rs.Start(ctx, rae.ID, runs.Magma, carts.GameSapphire)
 	must(err)
-	if _, err := rs.Start(ctx, rae.ID, runs.Magma, carts.GameRuby); err != runs.ErrHasRun {
+	if _, err := rs.Start(ctx, rae.ID, runs.Magma, carts.GameSapphire); err != runs.ErrHasRun {
 		t.Fatalf("a second start: %v", err)
 	}
 	// Nia plays USOABDNTT on Aqua.

@@ -26,7 +26,7 @@ type world struct {
 	runs map[string]runs.Run // by name
 }
 
-// newWorld has Pibs a (Ruby, Magma), b (Sapphire, Aqua) and c (Emerald, Magma), one run each.
+// newWorld has Pibs a (Sapphire, Magma), b (Ruby, Aqua) and c (Emerald, Magma), one run each.
 func newWorld(t *testing.T) world {
 	t.Helper()
 	ctx := context.Background()
@@ -50,7 +50,7 @@ func newWorld(t *testing.T) world {
 		name string
 		side runs.Side
 		game carts.Game
-	}{{"a", runs.Magma, carts.GameRuby}, {"b", runs.Aqua, carts.GameSapphire}, {"c", runs.Magma, carts.GameEmerald}} {
+	}{{"a", runs.Magma, carts.GameSapphire}, {"b", runs.Aqua, carts.GameRuby}, {"c", runs.Magma, carts.GameEmerald}} {
 		pib, err := ps.Ensure(ctx, p.name+"@x.io", p.name)
 		if err != nil {
 			t.Fatal(err)
@@ -254,7 +254,7 @@ func TestBoard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if card.Rank != 1 || card.Points != 2+5 || card.Game != "sapphire" || card.BadgeFlags != 3 || card.Parts.Story != 30 ||
+	if card.Rank != 1 || card.Points != 2+5 || card.Game != "ruby" || card.BadgeFlags != 3 || card.Parts.Story != 30 ||
 		len(card.Party) != 1 || card.Party[0].Tier == "" || len(card.Recent) != 2 || card.Recent[1].Source != "trainer" {
 		t.Errorf("card = %+v", card)
 	}

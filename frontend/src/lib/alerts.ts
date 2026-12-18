@@ -1,6 +1,7 @@
 // The bell's pure logic: the badge, the two-bubble stack, where bubbles show, how long ago, an
 // alert's words (title, line, action) and its group on /alerts.
 import type { Alert, Side } from './api.ts';
+import type { Mood } from './report.ts';
 
 /** The bell's badge: nothing at 0, the count up to 9, then 9+. */
 export const badge = (n: number) => (n <= 0 ? '' : n > 9 ? '9+' : String(n));
@@ -13,7 +14,13 @@ export type Card = { title: string; line: string; action: string; href: string |
  * server-first catch (to the Pokédex), an earnings toast (points, over the game), a chat line
  * that pinged you (line, over the game) or a daily reward on its way to or in your PC (gift). key:
  * unique in the tab; lineId: a chat line's, so a delete drops it. */
-export type Bubble = Card & { key: number; kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift' | 'record'; lineId?: number };
+export type Bubble = Card & {
+	key: number;
+	kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift' | 'record' | 'story';
+	lineId?: number;
+	chip?: string;
+	mood?: Mood;
+};
 
 /** A gift's bubble: claimed (on its way), landed in the PC, or waiting for room there; from: a mentor's. */
 export function giftCard(g: { item: string; qty: number; level?: number; full?: boolean; from?: string }, landed: boolean): Card {

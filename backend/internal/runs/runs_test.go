@@ -62,8 +62,8 @@ func TestSideOf(t *testing.T) {
 		chosen runs.Side
 		want   runs.Side
 	}{
-		{carts.GameRuby, "", runs.Magma}, {carts.GameRuby, runs.Magma, runs.Magma}, {carts.GameRuby, runs.Aqua, ""},
-		{carts.GameSapphire, "", runs.Aqua}, {carts.GameSapphire, runs.Magma, ""},
+		{carts.GameRuby, "", runs.Aqua}, {carts.GameRuby, runs.Aqua, runs.Aqua}, {carts.GameRuby, runs.Magma, ""},
+		{carts.GameSapphire, "", runs.Magma}, {carts.GameSapphire, runs.Aqua, ""},
 		{carts.GameEmerald, runs.Aqua, runs.Aqua}, {carts.GameEmerald, "", ""}, {carts.GameEmerald, "rocket", ""},
 		{"crystal", runs.Magma, ""},
 	} {
@@ -79,17 +79,17 @@ func TestStart(t *testing.T) {
 	strength := fixed(s, 100, 100)
 	a, _ := ps.Ensure(ctx, "a@x.io", "a")
 	b, _ := ps.Ensure(ctx, "b@x.io", "b")
-	if _, err := s.Start(ctx, a.ID, runs.Magma, carts.GameRuby); !errors.Is(err, runs.ErrNoCartridge) {
+	if _, err := s.Start(ctx, a.ID, runs.Aqua, carts.GameRuby); !errors.Is(err, runs.ErrNoCartridge) {
 		t.Fatalf("no ruby cartridge: %v", err)
 	}
-	if _, err := s.Start(ctx, a.ID, runs.Magma, carts.GameSapphire); !errors.Is(err, runs.ErrBadChoice) {
-		t.Fatalf("sapphire as magma: %v", err)
+	if _, err := s.Start(ctx, a.ID, runs.Aqua, carts.GameSapphire); !errors.Is(err, runs.ErrBadChoice) {
+		t.Fatalf("sapphire as aqua: %v", err)
 	}
 	if _, err := s.Start(ctx, a.ID, "rocket", carts.GameEmerald); !errors.Is(err, runs.ErrBadChoice) {
 		t.Fatalf("bad side: %v", err)
 	}
 	r, err := s.Start(ctx, a.ID, "", carts.GameSapphire) // the cartridge picks the side
-	if err != nil || r.Side != runs.Aqua || r.Game != carts.GameSapphire || !r.Active {
+	if err != nil || r.Side != runs.Magma || r.Game != carts.GameSapphire || !r.Active {
 		t.Fatalf("start: %+v %v", r, err)
 	}
 	if _, err := s.Start(ctx, a.ID, runs.Magma, carts.GameEmerald); !errors.Is(err, runs.ErrHasRun) {
@@ -139,21 +139,21 @@ func TestOnSide(t *testing.T) {
 		pib  int64
 		side runs.Side
 		game carts.Game
-	}{{a.ID, "", carts.GameRuby}, {b.ID, "", carts.GameSapphire}, {c.ID, runs.Magma, carts.GameEmerald}} {
+	}{{a.ID, "", carts.GameRuby}, {b.ID, "", carts.GameSapphire}, {c.ID, runs.Aqua, carts.GameEmerald}} {
 		if _, err := s.Start(ctx, st.pib, st.side, st.game); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, err := s.OnSide(ctx, runs.Magma); err != nil || len(got) != 2 || got[0] != a.ID || got[1] != c.ID {
-		t.Fatalf("magma = %v %v", got, err)
+	if got, err := s.OnSide(ctx, runs.Aqua); err != nil || len(got) != 2 || got[0] != a.ID || got[1] != c.ID {
+		t.Fatalf("aqua = %v %v", got, err)
 	}
-	// Only the active run counts: an archived Sapphire run of a's is not Aqua's.
+	// Only the active run counts: an archived Sapphire run of a's is not Magma's.
 	if _, err := db.Exec(ctx, `INSERT INTO runs (pib_id, cartridge_id, game, side, active)
-		SELECT $1, id, 'sapphire', 'aqua', false FROM cartridges WHERE game = 'sapphire'`, a.ID); err != nil {
+		SELECT $1, id, 'sapphire', 'magma', false FROM cartridges WHERE game = 'sapphire'`, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.OnSide(ctx, runs.Aqua); len(got) != 1 || got[0] != b.ID {
-		t.Fatalf("aqua = %v", got)
+	if got, _ := s.OnSide(ctx, runs.Magma); len(got) != 1 || got[0] != b.ID {
+		t.Fatalf("magma = %v", got)
 	}
 	if old, err := s.Archived(ctx); err != nil || len(old) != 1 || old[0].PibID != a.ID || old[0].Active {
 		t.Fatalf("archived = %+v %v", old, err)
@@ -163,7 +163,7 @@ func TestOnSide(t *testing.T) {
 		t.Fatal(err)
 	}
 	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	if got, err := s.Joined(ctx, from, from.Add(24*time.Hour)); err != nil || len(got) != 1 || got[0].PibID != c.ID || got[0].Side != runs.Magma {
+	if got, err := s.Joined(ctx, from, from.Add(24*time.Hour)); err != nil || len(got) != 1 || got[0].PibID != c.ID || got[0].Side != runs.Aqua {
 		t.Fatalf("joined = %+v %v", got, err)
 	}
 }
@@ -270,15 +270,15 @@ func TestTones(t *testing.T) {
 		}
 		return r
 	}
-	m0, m1, m2 := start("a@x.io", carts.GameRuby), start("b@x.io", carts.GameRuby), start("c@x.io", carts.GameRuby)
-	a0, a1 := start("d@x.io", carts.GameSapphire), start("e@x.io", carts.GameSapphire)
+	m0, m1, m2 := start("a@x.io", carts.GameSapphire), start("b@x.io", carts.GameSapphire), start("c@x.io", carts.GameSapphire)
+	a0, a1 := start("d@x.io", carts.GameRuby), start("e@x.io", carts.GameRuby)
 	if m0.Tone != 0 || m1.Tone != 1 || m2.Tone != 2 || a0.Tone != 0 || a1.Tone != 1 {
 		t.Fatalf("tones = %d %d %d | %d %d", m0.Tone, m1.Tone, m2.Tone, a0.Tone, a1.Tone)
 	}
 	if _, err := db.Exec(ctx, "UPDATE runs SET active = false WHERE id = $1", m1.ID); err != nil {
 		t.Fatal(err)
 	}
-	if r := start("f@x.io", carts.GameRuby); r.Tone != 1 {
+	if r := start("f@x.io", carts.GameSapphire); r.Tone != 1 {
 		t.Fatalf("freed tone not reused: %d", r.Tone)
 	}
 	if _, err := db.Exec(ctx, "UPDATE runs SET tone = 0 WHERE id = $1", m2.ID); err == nil {

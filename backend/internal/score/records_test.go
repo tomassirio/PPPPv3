@@ -105,7 +105,7 @@ func TestRecordBoardPinsMe(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r, err := w.rs.Start(ctx, p.ID, runs.Magma, "ruby")
+		r, err := w.rs.Start(ctx, p.ID, runs.Aqua, "ruby")
 		if err != nil {
 			t.Fatal(err)
 		}

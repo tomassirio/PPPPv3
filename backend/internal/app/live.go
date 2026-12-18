@@ -18,7 +18,7 @@ func hello(rs *runs.Service, g *ground.Service, m *ground.Marks, chatMaxLen int,
 	battle func(int64) []any) func(context.Context, int64) []any {
 	return func(ctx context.Context, pib int64) []any {
 		p, _ := auth.Current(ctx)
-		me := map[string]any{"pib": pib, "handle": p.Handle, "side": nil, "mutedUntil": p.MutedUntil, "darkUntil": nil}
+		me := map[string]any{"pib": pib, "handle": p.Handle, "side": nil, "game": nil, "mutedUntil": p.MutedUntil, "darkUntil": nil}
 		if until, err := m.DarkUntil(ctx, pib); err != nil {
 			slog.Warn("live hello: dark", "pib", pib, "err", err)
 		} else if until != nil {
@@ -28,6 +28,7 @@ func hello(rs *runs.Service, g *ground.Service, m *ground.Marks, chatMaxLen int,
 		runKnown := err == nil
 		if err == nil {
 			me["side"] = r.Side
+			me["game"] = r.Game
 		} else if !errors.Is(err, runs.ErrNoRun) {
 			slog.Warn("live hello: run", "pib", pib, "err", err)
 		}

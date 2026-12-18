@@ -368,7 +368,7 @@ export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: bo
 /** The live socket's first message. Later plans add unread alerts. */
 export type Hello = {
 	t: 'hello';
-	me: { pib: number; handle: string; side: Side | null; mutedUntil: string | null; darkUntil: string | null };
+	me: { pib: number; handle: string; side: Side | null; game?: Game | null; mutedUntil: string | null; darkUntil: string | null };
 	limits: { chatMaxLen: number };
 };
 export type Channel = 'team' | 'all' | 'dm' | 'say';

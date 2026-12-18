@@ -3,6 +3,8 @@ import type { Side } from './api.ts';
 
 export type ShellGroup = 'classic' | 'pokemon' | 'special';
 export type StickerId =
+	| 'magma'
+	| 'aqua'
 	| 'groudon'
 	| 'kyogre'
 	| 'rayquaza'
@@ -36,6 +38,8 @@ export type ShellId =
 	| 'pearl-mint'
 	| 'purple'
 	| 'emerald'
+	| 'magma'
+	| 'aqua'
 	| 'groudon'
 	| 'kyogre'
 	| 'rayquaza'
@@ -116,6 +120,8 @@ export const SHELLS: ShellSpec[] = [
 	{ id: 'pearl-mint', label: 'Pearl Mint', short: 'P. Mint', group: 'classic', body: '#a6d9c2', shade: '#659e85', light: true },
 
 	// Pokémon Center Limited Editions (with authentic faceplate decals)
+	{ id: 'magma', label: 'Team Magma', short: 'Magma', group: 'pokemon', body: '#c8361a', shade: '#6e1608', sticker: 'magma', btnTop: '#241418', btnFace: '#12080a' },
+	{ id: 'aqua', label: 'Team Aqua', short: 'Aqua', group: 'pokemon', body: '#1278bf', shade: '#073663', sticker: 'aqua', btnTop: '#0d223b', btnFace: '#061121' },
 	{ id: 'groudon', label: 'Ruby Groudon', short: 'Groudon', group: 'pokemon', body: '#c61f26', shade: '#7c0d13', sticker: 'groudon' },
 	{ id: 'kyogre', label: 'Sapphire Kyogre', short: 'Kyogre', group: 'pokemon', body: '#1554ba', shade: '#0a2d6e', sticker: 'kyogre' },
 	{ id: 'rayquaza', label: 'Emerald Rayquaza', short: 'Rayquaza', group: 'pokemon', body: '#1f7c4a', shade: '#0e4727', sticker: 'rayquaza' },
@@ -326,7 +332,8 @@ export function resolveShell(shell: ShellId, plastic: Plastic, side: Side | null
 	if (shell === 'team') {
 		const body = side === 'aqua' ? '#22c7ff' : side === 'magma' ? '#ff5a36' : '#3a3e5c';
 		const shade = side === 'aqua' ? '#1592bd' : side === 'magma' ? '#c8361a' : '#23263d';
-		return { id: 'team', body, shade, clear: plastic === 'clear' };
+		const sticker: StickerId | undefined = side === 'aqua' ? 'aqua' : side === 'magma' ? 'magma' : undefined;
+		return { id: 'team', body, shade, clear: plastic === 'clear', sticker };
 	}
 	const spec = SHELLS.find((s) => s.id === shell) ?? SHELLS[1];
 	return {

@@ -73,6 +73,31 @@
 				<path d="M360,192 C338,202 324,216 306,224 C324,228 336,238 346,254 C324,244 302,244 278,256 C304,262 326,268 360,268 Z" />
 				<path d="M272,266 C260,250 248,244 232,242 C244,252 250,260 254,272 Z" />
 			</g>
+		{:else if sticker === 'magma'}
+			<!-- Team Magma SP: obsidian volcanic chevrons + horned M crest -->
+			<g opacity="0.62">
+				<path d="M0,52 L42,68 L22,82 L50,96 L0,112 Z" fill="#1b0608" />
+				<path d="M360,52 L318,68 L338,82 L310,96 L360,112 Z" fill="#1b0608" />
+				<path d="M0,226 L86,214 L74,226 L0,238 Z" fill="#1b0608" opacity="0.72" />
+				<path d="M0,242 L68,232 L58,242 L0,252 Z" fill="#ffd166" opacity="0.55" />
+				<g transform="translate(268, 206) scale(0.44)">
+					<path d="M16 108 L26 33 L11 18 L43 35 L64 60 L85 35 L117 18 L102 33 L112 108 L85 108 L81 67 L64 90 L47 67 L43 108 Z" fill="#1b0608" stroke="#ffd166" stroke-width="5" stroke-linejoin="round" />
+				</g>
+			</g>
+		{:else if sticker === 'aqua'}
+			<!-- Team Aqua SP: pirate bandana stripes + finned A crest -->
+			<g opacity="0.64">
+				<g fill="none" stroke="#061838" stroke-width="4" stroke-linecap="round" opacity="0.72">
+					<path d="M0,62 C24,52 44,72 68,60" />
+					<path d="M0,76 C24,66 44,86 68,74" />
+					<path d="M360,62 C336,52 316,72 292,60" />
+					<path d="M360,76 C336,66 316,86 292,74" />
+				</g>
+				<path d="M0,230 C32,216 62,232 94,220 L88,232 C58,244 28,228 0,242 Z" fill="#e8fbff" opacity="0.55" />
+				<g transform="translate(268, 206) scale(0.44)">
+					<path d="M64 13 L103 86 L117 98 L94 107 L82 107 L74 85 L54 85 L46 107 L34 107 L11 98 L25 86 Z M64 46 L56 68 L72 68 Z" fill-rule="evenodd" fill="#061838" stroke="#c2f2ff" stroke-width="5" stroke-linejoin="round" />
+				</g>
+			</g>
 		{:else if sticker === 'groudon'}
 			<!-- Pokémon Ruby Groudon SP: black tribal magma plates + Omega (Ω) crest -->
 			<g fill="#1b0608" stroke="#1b0608" opacity="0.62">
@@ -306,6 +331,30 @@
 				<path d="M0,254 C30,268 54,288 80,298 C54,302 36,314 20,334 C50,322 80,322 114,338 C76,346 42,352 0,352 Z" />
 				<path d="M840,56 C802,58 776,74 754,94 C780,84 800,86 816,100 C794,96 778,108 772,124 C798,116 820,128 840,152 Z" />
 				<path d="M840,254 C810,268 786,288 760,298 C786,302 804,314 820,334 C790,322 760,322 726,338 C764,346 798,352 840,352 Z" />
+			</g>
+		{:else if sticker === 'magma'}
+			<g opacity="0.64">
+				<path d="M0,58 L58,82 L30,98 L68,118 L0,140 Z" fill="#1b0608" />
+				<path d="M840,58 L782,82 L810,98 L772,118 L840,140 Z" fill="#1b0608" />
+				<g transform="translate(64, 260) scale(0.48)">
+					<path d="M16 108 L26 33 L11 18 L43 35 L64 60 L85 35 L117 18 L102 33 L112 108 L85 108 L81 67 L64 90 L47 67 L43 108 Z" fill="#1b0608" stroke="#ffd166" stroke-width="5" stroke-linejoin="round" />
+				</g>
+				<g transform="translate(716, 260) scale(0.48)">
+					<path d="M16 108 L26 33 L11 18 L43 35 L64 60 L85 35 L117 18 L102 33 L112 108 L85 108 L81 67 L64 90 L47 67 L43 108 Z" fill="#1b0608" stroke="#ffd166" stroke-width="5" stroke-linejoin="round" />
+				</g>
+			</g>
+		{:else if sticker === 'aqua'}
+			<g opacity="0.66">
+				<g fill="none" stroke="#061838" stroke-width="4.5" stroke-linecap="round" opacity="0.72">
+					<path d="M16,78 C50,64 84,92 122,74 M22,96 C56,82 90,110 128,92" />
+					<path d="M824,78 C790,64 756,92 718,74 M818,96 C784,82 750,110 712,92" />
+				</g>
+				<g transform="translate(64, 260) scale(0.48)">
+					<path d="M64 13 L103 86 L117 98 L94 107 L82 107 L74 85 L54 85 L46 107 L34 107 L11 98 L25 86 Z M64 46 L56 68 L72 68 Z" fill-rule="evenodd" fill="#061838" stroke="#c2f2ff" stroke-width="5" stroke-linejoin="round" />
+				</g>
+				<g transform="translate(716, 260) scale(0.48)">
+					<path d="M64 13 L103 86 L117 98 L94 107 L82 107 L74 85 L54 85 L46 107 L34 107 L11 98 L25 86 Z M64 46 L56 68 L72 68 Z" fill-rule="evenodd" fill="#061838" stroke="#c2f2ff" stroke-width="5" stroke-linejoin="round" />
+				</g>
 			</g>
 		{:else if sticker === 'groudon'}
 			<g fill="#1b0608" stroke="#1b0608" opacity="0.62">

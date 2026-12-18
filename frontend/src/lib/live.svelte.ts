@@ -7,6 +7,7 @@ import { firstLine } from './dex.ts';
 import { swings } from './motion.ts';
 import { takePart } from './ground.ts';
 import { toneBook } from './tones.svelte.ts';
+import { storyBeat } from './story.ts';
 import type { Cam } from './screen.ts';
 
 class Live {
@@ -201,7 +202,13 @@ class Live {
 				const w: GiftsWaiting = m;
 				this.giftsWaiting = w.n;
 			} else if (m?.t === 'whatnow') {
-				this.whatNow = m as WhatNow;
+				const prev = this.whatNow?.step;
+				const next = m as WhatNow;
+				this.whatNow = next;
+				if (prev && prev !== next.step && this.hello?.me.game && this.hello?.me.side) {
+					const beat = storyBeat(prev, this.hello.me.game, this.hello.me.side);
+					if (beat) this.bubble({ kind: 'story', title: beat.title, line: beat.line, chip: beat.chip, mood: beat.mood, action: '', href: null });
+				}
 			} else if (m?.t === 'battle') {
 				this.battle = m.on ? (m as Advice) : null;
 			} else if (m?.t === 'foe') {

@@ -38,7 +38,7 @@ test('earnings say where; a chat line says who, its text quoted under it', () =>
 });
 
 test('every kind has a chip, a mood and a tag for both hosts', () => {
-	const kinds = ['flip', 'points', 'dm', 'mention', 'line', 'stain', 'title', 'achievement', 'help', 'mentor', 'dex', 'gift', 'champion', 'record'] as const;
+	const kinds = ['flip', 'points', 'dm', 'mention', 'line', 'stain', 'title', 'achievement', 'help', 'mentor', 'dex', 'gift', 'champion', 'record', 'story'] as const;
 	for (const kind of kinds)
 		for (const side of ['magma', 'aqua'] as const) {
 			const l = toastLine({ kind, title: 'News', line: '' }, side);

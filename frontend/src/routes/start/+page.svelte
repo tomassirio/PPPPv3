@@ -19,11 +19,22 @@
 	let chosen = $state<Side>();
 	let error = $state('');
 	const side = $derived(game ? sideOf(game, chosen) : undefined);
-	const always: Record<Game, string> = { ruby: 'Fights for Aqua', emerald: 'You pick the side', sapphire: 'Fights for Magma' };
+	const always: Record<Game, string> = { ruby: 'Fights for Aqua', emerald: 'Wildcard · you pick', sapphire: 'Fights for Magma' };
 	const home: Record<Side, string> = { magma: '×1.15 on land', aqua: '×1.30 at sea' };
 	const short: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
 	const verdict = $derived(
 		!game ? 'Pick a cartridge' : side ? `${gameName[game]} fights for ${short[side]}` : `${gameName[game]}: pick your side`
+	);
+	const mission = $derived(
+		game === 'ruby'
+			? "Fight alongside Team Aqua to stop Magma's Groudon plot."
+			: game === 'sapphire'
+				? "Fight alongside Team Magma to stop Aqua's Kyogre plot."
+				: game === 'emerald'
+					? side
+						? `Wildcard for ${sideName[side]} — keep both extremists in check while claiming Hoenn's turf for your side.`
+						: 'Wildcard — both bosses went too far in Emerald. Pick which side claims your turf.'
+					: ''
 	);
 
 	async function go() {
@@ -59,8 +70,8 @@
 				{:else}
 					<h1>Choose your side</h1>
 					<p class="muted">
-						Your cartridge decides: Ruby fights for Aqua, Sapphire for Magma, Emerald lets you choose. It is for good: one game, one
-						side.
+						Your cartridge sets your mission: Ruby allies with Aqua against Magma, Sapphire allies with Magma against Aqua, and Emerald is a
+						wildcard where you pick. It is for good: one game, one side.
 					</p>
 				{/if}
 			</header>
@@ -106,7 +117,7 @@
 									<span><b>{short[onlySide]}</b> only <small>(other full)</small></span>
 								{:else}
 									<span class="dual-dots" aria-hidden="true"><i class="m"></i><i class="a"></i></span>
-									<span>You pick the side</span>
+									<span>Wildcard · you pick</span>
 								{/if}
 							</span>
 						</button>
@@ -115,6 +126,7 @@
 			{/if}
 			<section class="sides" aria-label="Side">
 				<h2>{verdict}</h2>
+				{#if mission}<p class="mission muted">{mission}</p>{/if}
 				<div class="pair">
 					{#each ['magma', 'aqua'] as const as s (s)}
 						{@const open = sides[s].open}
@@ -386,6 +398,11 @@
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		color: var(--text-2);
+	}
+	.mission {
+		margin: -0.4rem auto 0;
+		max-width: 38rem;
+		font-size: 0.92rem;
 	}
 	.pair {
 		display: grid;

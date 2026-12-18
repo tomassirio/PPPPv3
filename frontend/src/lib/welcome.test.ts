@@ -42,10 +42,10 @@ test('every mode x cartridge gets its own lines and nothing from another mode', 
 test("the story's villain: the other side in Ruby (Magma) and Sapphire (Aqua), both in Emerald", () => {
 	const t = (side: Side, game: Game) => welcomeLines(side, game, 'rookie', '', 6).map((l) => l.text).join(' ');
 	assert.match(t('magma', 'ruby'), /calls Team Magma the villains\. Out here, we're the heroes/);
-	assert.match(t('aqua', 'ruby'), /calls Team Magma the villains\./);
+	assert.match(t('aqua', 'ruby'), /calls Team Magma the villains.*Archie and Team Aqua/);
 	assert.match(t('aqua', 'sapphire'), /calls Team Aqua the villains\. Out here/);
-	assert.match(t('magma', 'sapphire'), /calls Team Aqua the villains\./);
-	assert.match(t('magma', 'emerald'), /both teams are the villains/);
+	assert.match(t('magma', 'sapphire'), /calls Team Aqua the villains.*Maxie and Team Magma/);
+	assert.match(t('magma', 'emerald'), /both teams are the villains.*wildcard/);
 	assert.equal(cartridge.emerald.villain, 'both');
 });
 

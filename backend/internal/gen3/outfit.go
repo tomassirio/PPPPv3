@@ -11,7 +11,7 @@ import "encoding/binary"
 // tags (0x11F0/0x11F1) on the player's own avatar graphics infos so the rival and all NPCs keep
 // their vanilla colors.
 const (
-	outfitBrendanOW    = ownEnd              // 32 B: recolored Brendan overworld palette
+	outfitBrendanOW    = ownEnd               // 32 B: recolored Brendan overworld palette
 	outfitMayOW        = outfitBrendanOW + 32 // 32 B: recolored May overworld palette
 	outfitBrendanFront = outfitMayOW + 32     // 40 B: LZ77 recolored Brendan Trainer Card palette
 	outfitMayFront     = outfitBrendanFront + 40

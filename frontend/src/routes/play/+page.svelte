@@ -53,6 +53,7 @@
 	import HereCard from '#lib/HereCard.svelte';
 	import RunCard from '#lib/RunCard.svelte';
 	import LinkPanel from '#lib/LinkPanel.svelte';
+	import LinkCard from '#lib/LinkCard.svelte';
 	import InvasionIntro, { type Fighter } from '#lib/InvasionIntro.svelte';
 
 	let canvas: HTMLCanvasElement;
@@ -175,20 +176,22 @@
 	});
 	// The key legend shows by itself for the first five sessions, then behind "Keys and controls".
 	let keysOpen = $state(false);
-	// The ⋯ menu under the screen: a <details>, closed on a pick or a click anywhere else.
-	let moreEl = $state<HTMLDetailsElement>();
-	const closeMore = () => moreEl?.removeAttribute('open');
-	function closeOutside(el: HTMLElement) {
-		const off = (e: PointerEvent) => {
-			if (!el.contains(e.target as Node)) el.removeAttribute('open');
-		};
-		window.addEventListener('pointerdown', off);
-		return () => window.removeEventListener('pointerdown', off);
-	}
 	let linkOpen = $state(false);
 	// The lobby as LinkPanel last read it: the Cable Club button shows rooms waiting, your room, or the live link.
 	let link = $state<brain.LinkState>({ rooms: [] });
 	let linkPanel: LinkPanel | undefined = $state();
+	const linkedWith = $derived(
+		link.session?.members.filter((m) => m.pib !== mePib).map((m) => m.handle || `Pib #${m.pib}`).join(', ') ?? ''
+	);
+	async function unplug() {
+		try {
+			await brain.unplugLink();
+			toast('Cable unplugged');
+		} catch (e) {
+			toast(e instanceof Error ? e.message : 'Could not unplug');
+		}
+		await linkPanel?.refresh();
+	}
 	// /play?link=<pib>&name=<name> (a trainer card's "Invite to the Cable Club"): the Cable Club opens on them.
 	$effect(() => {
 		const pib = Number(page.url.searchParams.get('link'));
@@ -934,6 +937,8 @@
 						<MoveLearning mode="chip" />
 					{:else if live.foe}
 						<BattleFoe mode="chip" />
+					{:else if link.session}
+						<button type="button" class="lh-nuz link-chip" onclick={() => (linkOpen = true)}><span class="nuz-badge">Linked</span><span class="s-text">{linkedWith}</span></button>
 					{:else if nuzText}
 						<a class="lh-nuz" href="/nuzlocke"><span class="nuz-badge">Nuzlocke</span><span class="s-text" data-kind={nuz?.kind}>{nuzText}</span></a>
 					{:else if hereZone}
@@ -1087,16 +1092,16 @@
 				<span class="grow"></span>
 				<button
 					type="button"
-					class="m-btn cable"
-					class:on={!!link.session}
+					class="m-btn ico cable"
+					class:linked={!!link.session}
 					class:waiting={!link.session && !!link.room}
 					aria-label={link.session ? 'Cable Club, linked' : link.room ? 'Cable Club, waiting in your room' : `Cable Club${roomsOpen ? `, ${roomsOpen} open` : ''}`}
+					title={link.session ? 'Cable Club · linked' : link.room ? 'Cable Club · waiting' : 'Cable Club'}
 					onclick={() => (linkOpen = true)}
 				>
-					{@render icon(icons.link, 15)}
-					{#if link.session}<i class="led"></i>Linked
-					{:else if link.room}<i class="led"></i>Waiting <span class="cable-n">{link.room.members.length}/{link.room.maxPlayers}</span>
-					{:else}Cable Club{#if roomsOpen}<b class="cable-n count">{roomsOpen}</b>{/if}{/if}
+					{@render icon(icons.link, 16)}
+					{#if link.session || link.room}<i class="led"></i>
+					{:else if roomsOpen}<b class="cable-n">{roomsOpen}</b>{/if}
 				</button>
 				<button
 					type="button"
@@ -1113,17 +1118,14 @@
 					{@render icon(prefs.muted ? icons.soundOff : icons.sound, 16)}
 				</button>
 				<button type="button" class="m-btn ico" aria-label="Fullscreen" title="Fullscreen" onclick={toggleFullscreen}>{@render icon(icons.fullscreen, 16)}</button>
-				<details class="more" bind:this={moreEl} {@attach closeOutside}>
-					<summary class="m-btn ico" aria-label="More" title="More">⋯</summary>
-					<div class="more-menu" role="menu">
-						<button type="button" role="menuitem" aria-expanded={keysOpen} aria-controls="play-keys" onclick={() => { keysOpen = !keysOpen; closeMore(); }}>
-							{keysOpen ? 'Hide keys and controls' : 'Keys and controls'}
-						</button>
-						<button type="button" role="menuitem" class="danger" disabled={resetting || status !== 'playing'} onclick={() => { closeMore(); resetGameboy(); }}>
-							{resetting ? 'Restarting…' : 'Restart Game Boy'}
-						</button>
-					</div>
-				</details>
+				<button
+					type="button"
+					class="m-btn ico restart"
+					aria-label="Restart Game Boy"
+					title={resetting ? 'Restarting…' : 'Restart Game Boy'}
+					disabled={resetting || status !== 'playing'}
+					onclick={resetGameboy}
+				>{@render icon(icons.restart, 16)}</button>
 				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 			</div>
 
@@ -1353,12 +1355,17 @@
 		</div>
 
 		<!-- Portrait: Move learning or Enemy Pokémon encounter bar replaces the Nuzlocke/Turf zone bar below the gamepad so the pad never shifts. -->
-		{#if live.learn || live.foe || nuzText || hereZone}
+		{#if live.learn || live.foe || link.session || nuzText || hereZone}
 			<div class="below-pad">
 				{#if live.learn}
 					<MoveLearning mode="chip" />
 				{:else if live.foe}
 					<BattleFoe mode="chip" />
+				{:else if link.session}
+					<button type="button" class="s-row s-nuz link-chip" onclick={() => (linkOpen = true)}>
+						<span class="nuz-badge">Linked</span>
+						<span class="s-text">{linkedWith}</span>
+					</button>
 				{:else if nuzText}
 					<a class="s-row s-nuz" href="/nuzlocke">
 						<span class="nuz-badge">Nuzlocke</span>
@@ -1419,7 +1426,14 @@
 			<BattleAdvice />
 		{/if}
 		<WhatNow />
-		{#if !live.learn && !live.foe}<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />{/if}
+		<!-- The dynamic panel: move learning, then a battle's foe, then a link session, else where you are. -->
+		{#if !live.learn && !live.foe}
+			{#if link.session}
+				<LinkCard session={link.session} me={mePib} {now} onopen={() => (linkOpen = true)} onunplug={unplug} />
+			{:else}
+				<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />
+			{/if}
+		{/if}
 		<RunCard {run} row={myRow} {card} {progress} />
 	</section>
 
@@ -1705,40 +1719,56 @@
 		width: 30px;
 		padding: 0;
 	}
-	/* Cable Club: named, since linking is what the game is for; it shows rooms waiting, your room, the live link. */
+	/* Cable Club: a blue cable button (blue so it reads as the cable, not a side); a count of rooms
+	   waiting, or a dot: pulsing while you wait in a room, lit while linked. Restart: red, it reboots. */
 	.m-btn.cable {
-		gap: 6px;
-		padding: 0 10px 0 8px;
+		--cable: #4f8df5;
+		position: relative;
+		color: var(--cable);
+		border-color: color-mix(in srgb, var(--cable) 50%, var(--border));
+		background: color-mix(in srgb, var(--cable) 14%, var(--panel));
+	}
+	.m-btn.cable:hover {
+		color: #fff;
+		border-color: var(--cable);
+		background: color-mix(in srgb, var(--cable) 30%, var(--panel));
+	}
+	.m-btn.cable.linked {
+		color: #fff;
+		border-color: transparent;
+		background: var(--cable);
+	}
+	.cable-n,
+	.m-btn.cable .led {
+		position: absolute;
+		top: -6px;
+		right: -6px;
 	}
 	.cable-n {
-		font-family: var(--font-pixel);
-		font-size: 0.68rem;
-		font-weight: 400;
-	}
-	.cable-n.count {
 		min-width: 16px;
 		height: 16px;
 		padding: 0 4px;
 		border-radius: 999px;
-		display: inline-grid;
+		display: grid;
 		place-items: center;
-		background: var(--accent);
+		font-family: var(--font-pixel);
+		font-size: 0.62rem;
+		font-weight: 400;
 		color: #fff;
+		background: var(--cable);
+		box-shadow: 0 0 0 2px var(--bg, #111);
 	}
 	.m-btn.cable .led {
-		width: 7px;
-		height: 7px;
+		top: -3px;
+		right: -3px;
+		width: 9px;
+		height: 9px;
 		border-radius: 50%;
-		background: var(--accent);
-	}
-	.m-btn.cable.on .led {
-		box-shadow: 0 0 6px var(--accent);
-	}
-	.m-btn.cable.waiting {
-		color: var(--text);
-		border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+		background: #7fe07f;
+		box-shadow: 0 0 0 2px var(--bg, #111);
 	}
 	.m-btn.cable.waiting .led {
+		background: var(--cable);
 		animation: help-pulse 1.6s ease-in-out infinite;
 	}
 	@media (prefers-reduced-motion: reduce) {
@@ -1746,56 +1776,32 @@
 			animation: none;
 		}
 	}
-	.more {
-		position: relative;
-	}
-	.more summary {
-		list-style: none;
-		font-size: 1rem;
-		line-height: 1;
-	}
-	.more summary::-webkit-details-marker {
-		display: none;
-	}
-	.more[open] summary {
-		color: var(--text);
-		border-color: var(--border-strong);
-	}
-	.more-menu {
-		position: absolute;
-		right: 0;
-		bottom: calc(100% + 6px);
-		z-index: 20;
-		display: grid;
-		min-width: 190px;
-		padding: 4px;
-		border-radius: 9px;
-		background: var(--panel);
-		border: 1px solid var(--border-strong);
-		box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
-	}
-	.more-menu button {
-		padding: 8px 10px;
+	/* The link session in the phone and landscape strips: the Nuzlocke row's look, in the cable's blue. */
+	.link-chip {
 		border: 0;
-		border-radius: 6px;
 		background: none;
-		color: var(--text-2);
 		font: inherit;
-		font-size: 0.8rem;
+		color: inherit;
 		text-align: left;
-		justify-content: flex-start;
 		cursor: pointer;
 	}
-	.more-menu button:hover:not(:disabled) {
-		color: var(--text);
-		background: color-mix(in srgb, var(--text) 8%, transparent);
+	.link-chip .nuz-badge {
+		color: #fff;
+		background: #4f8df5;
+		border-color: transparent;
 	}
-	.more-menu button:disabled {
+	.m-btn.restart {
+		color: #fff;
+		border-color: transparent;
+		background: #c8414b;
+	}
+	.m-btn.restart:hover:not(:disabled) {
+		color: #fff;
+		background: #dc4f59;
+	}
+	.m-btn.restart:disabled {
 		opacity: 0.5;
-		cursor: default;
-	}
-	.more-menu .danger {
-		color: var(--danger, #e06c6c);
+		cursor: not-allowed;
 	}
 	.m-btn:hover {
 		color: var(--text);

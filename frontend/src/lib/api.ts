@@ -429,7 +429,7 @@ export type Line = {
 /** /ws/live "del": a line was deleted. */
 export type Del = { t: 'del'; id: number };
 /** A Pib as chat lists them: the @ list, DMs, the admin's mute list. */
-export type Person = { pib: number; handle: string; name: string; side?: Side; online: boolean; mutedUntil?: string };
+export type Person = { pib: number; handle: string; name: string; picture?: string; side?: Side; online: boolean; mutedUntil?: string };
 export type Conversation = { with: Person; last: Line };
 /** A refusal that ends: muted (403) or too fast (429). */
 export class WaitError extends Error {

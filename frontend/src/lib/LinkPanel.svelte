@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
-	import { initials } from '#lib/names.ts';
+	import Avatar from '#lib/Avatar.svelte';
 	import { onMount, untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
 	import type { Invasion, LinkInvite, LinkKind, LinkState, Person } from '#lib/api.ts';
@@ -249,7 +249,7 @@
 							{@const why = data.unready?.[p.pib]}
 							{@const ink = inkOf({ pib: p.pib, side: p.side })}
 							<li class:off={why}>
-								<span class="av" style:--ink={ink} aria-hidden="true">{initials(p.handle)}<i></i></span>
+								<span class="av" style:--ink={ink} aria-hidden="true"><Avatar name={p.handle} picture={p.picture} /><i></i></span>
 								<span class="person">
 									<b style:color={ink}>{p.handle}</b>
 									<small>{why ? why[0].toUpperCase() + why.slice(1) : p.side ? `Team ${p.side === 'magma' ? 'Magma' : 'Aqua'}` : 'Online'}</small>

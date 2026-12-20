@@ -188,6 +188,14 @@
 	let linkOpen = $state(false);
 	// The lobby as LinkPanel last read it: the Cable Club button shows rooms waiting, your room, or the live link.
 	let link = $state<brain.LinkState>({ rooms: [] });
+	let linkPanel: LinkPanel | undefined = $state();
+	// /play?link=<pib>&name=<name> (a trainer card's "Invite to the Cable Club"): the Cable Club opens on them.
+	$effect(() => {
+		const pib = Number(page.url.searchParams.get('link'));
+		if (!linkPanel || !pib) return;
+		untrack(() => linkPanel?.offer({ pib, handle: page.url.searchParams.get('name') || 'them' }));
+		goto('/play', { replace: true });
+	});
 	const roomsOpen = $derived(link.rooms.filter((r) => r.members.length < r.maxPlayers).length);
 	let species = $state<brain.DexEntry[]>([]); // the Pokédex list, National order: names and tiers (the party)
 	const names = $derived(species.map((e) => e.name));
@@ -428,7 +436,8 @@
 		}
 	});
 	function promptInvadeGhost(g: Ghost) {
-		if (run && g.side === run.side) return toast('You can only invade players from the opposing team');
+		// A teammate's tag opens the Cable Club on them: you invade rivals, you link with friends.
+		if (run && g.side === run.side) return linkPanel?.offer({ pib: g.pib, handle: g.handle });
 		if (!you?.ow || !you.free) return toast('Finish your dialogue or menu first');
 		if (Math.abs(g.x - you.x) + Math.abs(g.y - you.y) > 1) return toast(`Move next to ${g.handle} (distance 1) and press A to invade`);
 		invadePrompt = g;
@@ -1118,7 +1127,7 @@
 				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 			</div>
 
-			<LinkPanel bind:open={linkOpen} bind:state={link} ontoast={toast} />
+			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} bind:state={link} ontoast={toast} />
 
 			<!-- Phones (portrait): slim toolbar right under the GBA screen (LIVE & brain ping live on the SP LEDs). -->
 			<div class="mob-bar">

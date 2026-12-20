@@ -2,6 +2,7 @@ package link
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -209,5 +210,71 @@ func TestObserveWhereAwardsInvasionWinner(t *testing.T) {
 	s.now = func() time.Time { return now.Add(battleCap + time.Minute) }
 	if s.Battling(1) {
 		t.Fatal("battling forever")
+	}
+}
+
+func TestInvites(t *testing.T) {
+	sent := map[int64][]map[string]any{}
+	online := map[int64]bool{1: true, 2: true, 3: true}
+	now := time.Unix(1_800_000_000, 0)
+	s := New(Deps{
+		Handle: func(p int64) string { return "pib" + strconv.FormatInt(p, 10) },
+		Side:   func(p int64) string { return "aqua" },
+		Online: func(p int64) bool { return online[p] },
+		Send:   func(p int64, v any) { sent[p] = append(sent[p], v.(map[string]any)) },
+	})
+	s.now = func() time.Time { return now }
+
+	if _, err := s.Invite(1, 2); !errors.Is(err, ErrNotInRoom) {
+		t.Fatalf("invite without a room: %v", err)
+	}
+	room, _ := s.CreateRoom(1, "multi", 4)
+	if _, err := s.Invite(1, 4); !errors.Is(err, ErrOffline) {
+		t.Fatalf("offline: %v", err)
+	}
+	if _, err := s.Invite(1, 1); !errors.Is(err, ErrSelfTarget) {
+		t.Fatalf("self: %v", err)
+	}
+	inv, err := s.Invite(1, 2)
+	if err != nil || inv.Kind != "multi" || inv.FromHandle != "pib1" || inv.ToHandle != "pib2" || len(sent[2]) != 1 {
+		t.Fatalf("invite = %+v, %v, sent %v", inv, err, sent[2])
+	}
+	if st := s.State(2); len(st.Invites) != 1 || st.Invites[0].ID != inv.ID {
+		t.Fatalf("state invites = %+v", st.Invites)
+	}
+	if _, err := s.RespondInvite(3, inv.ID, true); !errors.Is(err, ErrInviteGone) {
+		t.Fatalf("someone else's invite: %v", err)
+	}
+	r, err := s.RespondInvite(2, inv.ID, true)
+	if err != nil || r == nil || len(r.Members) != 2 || r.ID != room.ID {
+		t.Fatalf("accept = %+v, %v", r, err)
+	}
+	if last := sent[1][len(sent[1])-1]; last["t"] != "link_invite_reply" || last["accepted"] != true {
+		t.Fatalf("reply to host = %v", last)
+	}
+	if _, err := s.Invite(1, 2); !errors.Is(err, ErrBusy) {
+		t.Fatalf("invite a member: %v", err)
+	}
+
+	// A second member can invite too; an unanswered invite lapses after a minute.
+	inv3, err := s.Invite(2, 3)
+	if err != nil {
+		t.Fatalf("member invites: %v", err)
+	}
+	now = now.Add(inviteTTL)
+	if _, err := s.RespondInvite(3, inv3.ID, true); !errors.Is(err, ErrInviteGone) {
+		t.Fatalf("expired: %v", err)
+	}
+	if st := s.State(3); len(st.Invites) != 0 {
+		t.Fatalf("expired invite still listed: %+v", st.Invites)
+	}
+
+	// Declining tells the sender and joins nothing.
+	inv3, _ = s.Invite(1, 3)
+	if r, err := s.RespondInvite(3, inv3.ID, false); err != nil || r != nil {
+		t.Fatalf("decline = %+v, %v", r, err)
+	}
+	if st := s.State(3); st.Room != nil {
+		t.Fatalf("declined but in room %+v", st.Room)
 	}
 }

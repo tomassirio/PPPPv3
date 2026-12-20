@@ -992,7 +992,21 @@ export type Invasion = {
 	sessionId?: number;
 	expiresAt: string;
 };
-export type LinkState = { rooms: LinkRoom[]; room?: LinkRoom; session?: LinkSession; invasion?: Invasion };
+/** An invite into someone's waiting room; it lapses after a minute. */
+export type LinkInvite = {
+	id: string;
+	room: string;
+	kind: LinkKind;
+	seats: number;
+	maxPlayers: number;
+	from: number;
+	fromHandle: string;
+	fromSide: Side | '';
+	to: number;
+	toHandle: string;
+	expiresAt: string;
+};
+export type LinkState = { rooms: LinkRoom[]; room?: LinkRoom; session?: LinkSession; invasion?: Invasion; invites?: LinkInvite[] };
 
 export const linkState = () => api<LinkState>('GET', '/api/v1/link');
 export const createLinkRoom = (kind: LinkKind, maxPlayers: number) => api<LinkRoom>('POST', '/api/v1/link/rooms', { kind, maxPlayers });
@@ -1000,6 +1014,9 @@ export const joinLinkRoom = (id: string) => api<LinkRoom>('POST', `/api/v1/link/
 export const leaveLinkRoom = () => api<void>('POST', '/api/v1/link/leave');
 export const startLinkRoom = () => api<LinkSession>('POST', '/api/v1/link/start');
 export const unplugLink = () => api<void>('POST', '/api/v1/link/unplug');
+export const inviteToRoom = (to: number) => api<LinkInvite>('POST', '/api/v1/link/invites', { to });
+export const respondInvite = (id: string, accept: boolean) =>
+	api<LinkRoom | undefined>('POST', `/api/v1/link/invites/${encodeURIComponent(id)}`, { accept });
 export const invadePib = (target: number, mode: 'live' | 'ghost' = 'live') => api<Invasion>('POST', '/api/v1/link/invade', { target, mode });
 export const respondInvasion = (id: string, accept: boolean) =>
 	api<Invasion>('POST', `/api/v1/link/invasions/${encodeURIComponent(id)}`, { accept });

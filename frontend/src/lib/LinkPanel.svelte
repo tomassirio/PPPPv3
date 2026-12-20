@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
-	import type { Invasion, LinkKind, LinkState } from '#lib/api.ts';
+	import type { Invasion, LinkInvite, LinkKind, LinkState, Person } from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import { invasionLine } from '#lib/hostline.ts';
+	import { invasionLine, inviteLine } from '#lib/hostline.ts';
 	import HostCard from '#lib/HostCard.svelte';
 
 	// state: the lobby as last read, bound by /play for the Cable Club button's badge.
@@ -31,6 +31,71 @@
 		{ kind: 'mix', name: 'Record Corner', min: 2, max: 4, line: 'Mix records: news, TV, secret bases.' }
 	];
 	const nameOf = (k: string) => KINDS.find((x) => x.kind === k)?.name ?? k;
+
+	// Playing with someone picked from their name (a teammate's tag, their trainer card): the dialog
+	// opens on the rooms to invite them to, or on inviting them into the room you are in.
+	let target = $state<{ pib: number; handle: string } | null>(null);
+	export function offer(p: { pib: number; handle: string }) {
+		target = p.pib === me ? null : p;
+		open = true;
+	}
+	$effect(() => {
+		if (!open) target = null;
+	});
+
+	// Inviting into your room: the online Pibs not in it, and who you already asked (per room).
+	let picking = $state(false);
+	let everyone = $state<Person[]>([]);
+	let asked = $state<{ room: string; pibs: number[] }>({ room: '', pibs: [] });
+	const askedNow = $derived(asked.room === data.room?.id ? asked.pibs : []);
+	const candidates = $derived(
+		everyone.filter((p) => p.online && p.pib !== me && !data.room?.members.some((m) => m.pib === p.pib))
+	);
+	async function pick() {
+		picking = !picking;
+		if (picking) everyone = await brain.people().catch(() => []);
+	}
+	async function invite(p: { pib: number; handle: string }) {
+		await runAction(() => brain.inviteToRoom(p.pib), `Invited ${p.handle}`);
+		if (!err && data.room) asked = { room: data.room.id, pibs: [...askedNow, p.pib] };
+	}
+	// A room for the picked Pib, and the invite into it; a refused invite takes the room back.
+	async function openWith(kind: LinkKind, max: number) {
+		const t = target;
+		if (!t) return;
+		await runAction(async () => {
+			await brain.createLinkRoom(kind, max);
+			try {
+				await brain.inviteToRoom(t.pib);
+			} catch (e) {
+				await brain.leaveLinkRoom().catch(() => {});
+				throw e;
+			}
+		}, `Invited ${t.handle} to a ${nameOf(kind)}`);
+		if (!err) target = null;
+	}
+
+	// Invites to you: a card each (the oldest first), until answered or a minute passes.
+	const invites = $derived<LinkInvite[]>(data.invites ?? []);
+	$effect(() => {
+		if (!invites.length) return;
+		const next = Math.min(...invites.map((i) => Date.parse(i.expiresAt))) - Date.now();
+		const t = setTimeout(refresh, Math.max(0, next) + 250);
+		return () => clearTimeout(t);
+	});
+	async function answer(i: LinkInvite, accept: boolean) {
+		await runAction(() => brain.respondInvite(i.id, accept), accept ? `Joined ${i.fromHandle}'s ${nameOf(i.kind)}` : undefined);
+		if (accept && !err) open = true;
+	}
+	// Answers to the invites you sent (only those arriving while this page is open).
+	let seenReply = untrack(() => live.inviteReply?.n ?? 0);
+	$effect(() => {
+		const r = live.inviteReply;
+		if (!r || r.n <= seenReply) return;
+		seenReply = r.n;
+		const who = r.invite.toHandle || 'They';
+		ontoast?.(r.accepted ? `${who} joined your ${nameOf(r.invite.kind)}` : `${who} said no to your ${nameOf(r.invite.kind)}`);
+	});
 
 	export async function refresh() {
 		try {
@@ -76,9 +141,20 @@
 	}
 </script>
 
+<div class="banners">
+{#each invites.slice(0, 1) as i (i.id)}
+	<div role="alert">
+		<HostCard line={inviteLine({ from: i.fromHandle, room: nameOf(i.kind), seats: i.seats, max: i.maxPlayers }, live.hello?.me.side)}>
+			{#snippet actions()}
+				<button type="button" class="pill primary" disabled={busy} onclick={() => answer(i, true)}>Join</button>
+				<button type="button" class="pill" disabled={busy} onclick={() => answer(i, false)}>Decline</button>
+			{/snippet}
+		</HostCard>
+	</div>
+{/each}
 {#if pendingInvasion && me !== null}
 	{@const invaded = pendingInvasion.target === me}
-	<div class="inv-banner" role="alert">
+	<div role="alert">
 		<HostCard
 			line={invasionLine(
 				{ invaded, who: invaded ? pendingInvasion.invaderHandle : pendingInvasion.targetHandle, map: pendingInvasion.map },
@@ -98,6 +174,7 @@
 		</HostCard>
 	</div>
 {/if}
+</div>
 
 <!-- Seats as little pixel people: solid ones filled (or needed), faded ones open (or optional). -->
 {#snippet people(solid: number, total: number, label: string)}
@@ -190,9 +267,54 @@
 						Plug cable
 					</button>
 				{/if}
+				{#if r.members.length < r.maxPlayers}
+					{#if target && !r.members.some((m) => m.pib === target?.pib)}
+						{@const t = target}
+						<button type="button" class="pill primary" disabled={busy || askedNow.includes(t.pib)} onclick={() => invite(t)}>
+							{askedNow.includes(t.pib) ? `Invited ${t.handle}` : `Invite ${t.handle}`}
+						</button>
+					{/if}
+					<button type="button" class="pill" aria-expanded={picking} onclick={pick}>Invite…</button>
+				{/if}
 				<button type="button" class="pill" disabled={busy} onclick={() => runAction(() => brain.leaveLinkRoom())}>Leave</button>
 			</div>
+			{#if picking && r.members.length < r.maxPlayers}
+				<h3>Online now</h3>
+				{#if candidates.length === 0}
+					<p class="hint">Nobody else is online right now.</p>
+				{:else}
+					<ul class="pick">
+						{#each candidates as p (p.pib)}
+							{@const sent = askedNow.includes(p.pib)}
+							<li>
+								<b style:color={inkOf({ pib: p.pib, side: p.side })}>{p.handle}</b>
+								<button type="button" class="pill" disabled={busy || sent} onclick={() => invite({ pib: p.pib, handle: p.handle })}>
+									{sent ? 'Invited' : 'Invite'}
+								</button>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			{/if}
 		</section>
+	{:else if target}
+		{@const t = target}
+		<h3>Invite {t.handle} to</h3>
+		<ul class="menu">
+			{#each KINDS as k (k.kind)}
+				<li>
+					<button type="button" disabled={busy} onclick={() => openWith(k.kind, k.max)}>
+						{@render kindIcon(k.kind)}
+						<span class="text">
+							<span class="name">{k.name}</span>
+							<span class="who">{k.line}</span>
+						</span>
+						{@render people(k.min, k.max, k.min === k.max ? `${k.max} players` : `${k.min} to ${k.max} players`)}
+					</button>
+				</li>
+			{/each}
+		</ul>
+		<p class="hint">They get a minute to answer. <button type="button" class="link" onclick={() => (target = null)}>Show every room</button></p>
 	{:else}
 		{#if data.rooms.length}
 			<h3>Waiting for you</h3>
@@ -232,14 +354,47 @@
 </dialog>
 
 <style>
-	/* The invasion prompt: the host's compact panel (HostCard), top centre over everything. */
-	.inv-banner {
+	/* Invites and the invasion prompt: the host's compact panel (HostCard), top centre over everything. */
+	.banners {
 		position: fixed;
 		top: max(12px, env(safe-area-inset-top));
 		left: 50%;
 		translate: -50% 0;
 		z-index: 60;
 		width: min(440px, calc(100vw - 24px));
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		pointer-events: none;
+	}
+	.banners > * {
+		pointer-events: auto;
+	}
+	.pick {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		max-height: 220px;
+		overflow-y: auto;
+	}
+	.pick li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 7px 4px;
+	}
+	.pick li + li {
+		border-top: 1px solid var(--border);
+	}
+	.link {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--accent-tint);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 	.link-dialog {
 		width: min(480px, calc(100vw - 24px));

@@ -61,6 +61,7 @@ type Deps struct {
 	Standing         func(pib int64) (Spot, bool)
 	Locate           func(pib int64) (Spot, bool, bool) // optional: returns target spot even if busy for AI fallback
 	Send             func(pib int64, v any)
+	Online           func(pib int64) bool // optional: has a tab open (invites go only to Pibs who can answer)
 	Broadcast        func(v any)
 	Handle           func(pib int64) string
 	Side             func(pib int64) string
@@ -128,6 +129,7 @@ type StateView struct {
 	Room     *Room     `json:"room,omitempty"`
 	Session  *Session  `json:"session,omitempty"`
 	Invasion *Invasion `json:"invasion,omitempty"`
+	Invites  []Invite  `json:"invites,omitempty"` // to pib, still open
 }
 
 type Service struct {
@@ -145,6 +147,8 @@ type Service struct {
 	invadedAt     map[int64]time.Time // pib -> last live PvP invasion time
 	invasionByPib map[int64]*Invasion
 	activeBattles map[int64]*activeInvasion
+	nextInvite    int64
+	invites       map[string]*Invite
 }
 
 type activeInvasion struct {
@@ -168,6 +172,7 @@ func New(deps Deps) *Service {
 		invadedAt:     map[int64]time.Time{},
 		invasionByPib: map[int64]*Invasion{},
 		activeBattles: map[int64]*activeInvasion{},
+		invites:       map[string]*Invite{},
 	}
 }
 
@@ -341,6 +346,11 @@ func (s *Service) memberOf(pib int64, slot int) Member {
 
 func (s *Service) sweepLocked() {
 	now := s.now()
+	for id, inv := range s.invites {
+		if !now.Before(inv.ExpiresAt) {
+			delete(s.invites, id)
+		}
+	}
 	for id, inv := range s.invasions {
 		if inv.Status == "pending" && !now.Before(inv.ExpiresAt) {
 			inv.Status = "expired"
@@ -404,6 +414,12 @@ func (s *Service) State(pib int64) StateView {
 		cp := *inv
 		v.Invasion = &cp
 	}
+	for _, inv := range s.invites {
+		if inv.To == pib {
+			v.Invites = append(v.Invites, *inv)
+		}
+	}
+	slices.SortFunc(v.Invites, func(a, b Invite) int { return a.ExpiresAt.Compare(b.ExpiresAt) })
 	return v
 }
 

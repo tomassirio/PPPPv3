@@ -229,6 +229,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			return link.Spot{Map: sp.Map, Group: sp.Group, Num: sp.Num, X: sp.X, Y: sp.Y, Handle: sp.Who.Handle, Side: sp.Who.Side, Game: sp.Who.Game}, free, true
 		},
 		Send:      hub.Send,
+		Online:    hub.Online,
 		Broadcast: hub.Broadcast,
 		Handle: func(pib int64) string {
 			p, err := pibsSvc.ByID(ctx, pib)

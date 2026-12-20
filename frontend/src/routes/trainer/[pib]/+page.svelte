@@ -132,6 +132,8 @@
 									<button type="button" class="edit-sprite" onclick={() => spriteDialog?.showModal()}>
 										Edit sprite
 									</button>
+								{:else if me}
+									<a class="edit-sprite" href="/play?link={c.pib}&name={encodeURIComponent(c.name)}">Invite to the Cable Club</a>
 								{/if}
 							</div>
 							<p class="title-line">
@@ -523,6 +525,11 @@
 		background: color-mix(in srgb, var(--sunk) 85%, transparent);
 		color: var(--text-2);
 		cursor: pointer;
+	}
+	a.edit-sprite {
+		display: inline-flex;
+		align-items: center;
+		text-decoration: none;
 	}
 	.edit-sprite:hover {
 		border-color: var(--accent);

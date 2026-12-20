@@ -151,6 +151,8 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/link/leave", h.link.LeaveRoom)
 	signedIn("POST /api/v1/link/start", h.link.StartRoom)
 	signedIn("POST /api/v1/link/unplug", h.link.Unplug)
+	signedIn("POST /api/v1/link/invites", h.link.Invite)                 // {"to": pib}: into the caller's room
+	signedIn("POST /api/v1/link/invites/{id}", h.link.RespondInvite)     // {"accept": true|false}
 	signedIn("POST /api/v1/link/invade", h.link.Invade)                  // {"target": pib, "mode": "live"|"ghost"}
 	signedIn("POST /api/v1/link/invasions/{id}", h.link.RespondInvasion) // {"accept": true|false}
 

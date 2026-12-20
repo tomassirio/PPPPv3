@@ -1,7 +1,7 @@
 // The site-wide live socket (/ws/live): one per tab while signed in. It reconnects with backoff
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
-import { alerts, liveSocket, myHelp, type Advice, type FoeCard, type LearnCard, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type NuzlockePanel, type Progress, type Side, type WhatNow } from './api.ts';
+import { alerts, liveSocket, myHelp, type Advice, type FoeCard, type LearnCard, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type LinkInvite, type NuzlockePanel, type Progress, type Side, type WhatNow } from './api.ts';
 import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
 import { firstLine } from './dex.ts';
 import { swings } from './motion.ts';
@@ -45,6 +45,8 @@ class Live {
 	titleTick = $state(0);
 	/** Latest overworld invasion update involving this Pib. */
 	invasion = $state<Invasion | null>(null);
+	/** The newest answer to an invite you sent: who, and whether they joined (the Cable Club toasts it). */
+	inviteReply = $state<{ invite: LinkInvite; accepted: boolean; n: number } | null>(null);
 	/** Gifts waiting for you to be free on the overworld (/play's notice); each one landing takes one off. */
 	giftsWaiting = $state(0);
 	/** The brain's next story step for this save (What now?), pushed on change and on connect. */
@@ -242,8 +244,10 @@ class Live {
 				this.marks = [...this.marks.filter(this.fresh), { kind: m.kind, points: m.points, from: m.from, key: ++this.#key, at: Date.now() }].slice(-60);
 			} else if (m?.t === 'turf' && m.live) {
 				this.ink = { live: m.live, sides: m.sides ?? [], n: this.ink.n + 1 };
-			} else if (m?.t === 'link') {
+			} else if (m?.t === 'link' || m?.t === 'link_invite') {
 				this.linkTick++;
+			} else if (m?.t === 'link_invite_reply' && m.invite) {
+				this.inviteReply = { invite: m.invite as LinkInvite, accepted: !!m.accepted, n: (this.inviteReply?.n ?? 0) + 1 };
 			} else if (m?.t === 'invasion' && m.invasion) {
 				this.invasion = m.invasion as Invasion;
 				this.linkTick++;

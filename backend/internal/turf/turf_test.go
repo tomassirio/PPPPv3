@@ -96,17 +96,17 @@ func TestEarn(t *testing.T) {
 		t.Fatalf("badge = %+v %v", got, err)
 	}
 
-	// The day's cap: 60 base points, 13 already used, so 50 catches (five reports of 10) pay 47.
+	// No daily cap: 13 base points used, 50 catches (five reports of 10) and a trainer all pay.
 	for range 5 {
 		if _, err := s.Earn(ctx, run, snap, []gen3.Event{{Kind: "catch_any", Data: map[string]any{"n": 10}}}, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if used, err := s.Today(ctx, pib); err != nil || used != 60 {
-		t.Fatalf("today = %v %v", used, err)
+	if got, err := s.Earn(ctx, run, snap, tr(8), false); err != nil || len(got) != 1 {
+		t.Fatalf("past 60 = %+v %v", got, err)
 	}
-	if got, err := s.Earn(ctx, run, snap, tr(8), false); err != nil || len(got) != 0 {
-		t.Fatalf("past the cap = %+v %v", got, err)
+	if used, err := s.Today(ctx, pib); err != nil || used != 65 {
+		t.Fatalf("today = %v %v", used, err)
 	}
 
 	// 21:00 starts a new day.
@@ -156,7 +156,7 @@ func TestPresence(t *testing.T) {
 		}
 	}
 
-	// Presence stops at 30 base points a day: 15 payments of 2.
+	// Presence stops at 30 base points a day in one zone: 15 payments of 2.
 	for paid := 1; paid < 15; {
 		paid += len(report(true))
 	}
@@ -167,6 +167,15 @@ func TestPresence(t *testing.T) {
 	}
 	if used, err := s.Today(ctx, pib); err != nil || used != 30 {
 		t.Fatalf("today = %v %v", used, err)
+	}
+
+	// Another zone has a cap of its own.
+	s.ZoneOf = func(gen3.Game, int8, int8) (string, bool) { return "route-102", true }
+	for paid := 0; paid < 1; {
+		paid += len(report(true))
+	}
+	if used, err := s.Today(ctx, pib); err != nil || used != 32 {
+		t.Fatalf("today in another zone = %v %v", used, err)
 	}
 }
 
@@ -414,7 +423,7 @@ func TestHandlers(t *testing.T) {
 		{"team", h.Team, "", 200, []string{`"side":"magma"`,
 			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","game":"emerald","strength":0,"active":false,"defector":false}]`, pib),
 			`"closed":{"aqua":false,"magma":false}`}},
-		{"today", h.Today, "", 200, []string{`{"cap":60,"used":2}`}},
+		{"today", h.Today, "", 200, []string{`{"used":2}`}},
 	} {
 		code, body := get(c.f, c.id)
 		if code != c.code {
@@ -928,7 +937,7 @@ func TestRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Cap != turf.Cap || r.Points["trainer"] != 2 || r.Home[runs.Aqua] != 1.3 || r.ClosedAt != runs.ClosedAt || r.Modes["nuzlocke"] != 1.6 || r.Modes["cleared:experienced"] != 1.2 {
+	if r.PresenceCap != 30 || r.Points["trainer"] != 2 || r.Home[runs.Aqua] != 1.3 || r.ClosedAt != runs.ClosedAt || r.Modes["nuzlocke"] != 1.6 || r.Modes["cleared:experienced"] != 1.2 {
 		t.Fatalf("rules %+v", r)
 	}
 	if len(r.Weights) == 0 || r.Weights[0].Weight != 5 || r.MapWeight != 82 {

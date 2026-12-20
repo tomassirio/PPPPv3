@@ -134,7 +134,7 @@
 		<p class="crumb"><a href="/turf">Turf</a> › Rules</p>
 		<div class="title">
 			<h1>How the turf war works</h1>
-			{#if today}<span class="today label">Today: {x(today.used)} of {x(today.cap)} used</span>{/if}
+			{#if today}<span class="today label">Today: {x(today.used)} earned</span>{/if}
 		</div>
 	</header>
 
@@ -223,7 +223,7 @@
 			<p class="goes">
 				These points go to {sideName(side)} in {zone?.name}, toward tonight's {r.tick} count. <a href="?tab=details">How a zone is held →</a>
 			</p>
-			<p class="note">At most {x(r.cap)} a day, {x(r.presenceCap)} of it from playing; invasions come on top.</p>
+			<p class="note">No daily limit, but just playing pays at most {x(r.presenceCap)} a day in each zone.</p>
 		</section>
 
 		{:else}

@@ -89,14 +89,14 @@ func (h Handlers) Team(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, t)
 }
 
-// Today is the requesting Pib's base points so far today, against the cap.
+// Today is the requesting Pib's base points so far today.
 func (h Handlers) Today(w http.ResponseWriter, r *http.Request) {
 	used, err := h.S.Today(r.Context(), h.PibOf(r.Context()))
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	web.JSON(w, http.StatusOK, map[string]float64{"used": used, "cap": Cap})
+	web.JSON(w, http.StatusOK, map[string]float64{"used": used})
 }
 
 // Rules is the turf war's rules, the worked example for the requesting Pib's side and mode (Magma's

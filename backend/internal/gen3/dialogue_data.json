@@ -1,0 +1,6546 @@
+{
+ "AXVE2": [
+  {
+   "addr": "0x08194E0D",
+   "head": "c300ebd5e700dbe3dde2db00",
+   "refs": [
+    "0x0815CCF1",
+    "0x0815CD95"
+   ],
+   "text": "I was gonna ambush you, nerd, but\nyou took forever in these woods!\n\nMy hoodie's soaked. So here I am!"
+  },
+  {
+   "addr": "0x08194E8B",
+   "head": "d3e3e9ab00bebfd0c9c800cc",
+   "refs": [
+    "0x0815CD0E",
+    "0x0815CDB2"
+   ],
+   "text": "You! Devon researcher!\n\nHand over those papers!"
+  },
+  {
+   "addr": "0x08194F08",
+   "head": "c2e9e2dcac00d1dcd5e800d8",
+   "refs": [
+    "0x0815CD33",
+    "0x0815CDD7"
+   ],
+   "text": "Hunh? A soggy Aqua bandana?\nYou're protecting him?\n\nNobody crosses Team Magma, not\neven some Pib from the beach!\n\nCome on, let's battle!"
+  },
+  {
+   "addr": "0x08194FA3",
+   "head": "d3e3e9b4e6d900dfddd8d8dd",
+   "refs": [
+    "0x0815CD3F",
+    "0x0815CDE3"
+   ],
+   "text": "No way! Aqua's got a tough one!"
+  },
+  {
+   "addr": "0x08194FC4",
+   "head": "c1e6e6e6adadad00d3e3e9b4",
+   "refs": [
+    "0x0815CE1C"
+   ],
+   "text": "Grrr... You've got nerve, meddling\nwith Team Magma!\n\nI'd battle you again, but I'm out\nof Pokémon...\n\nAnd hey, Team Magma's after\nsomething in Rustboro too.\n\nI'll let you drip off today!"
+  },
+  {
+   "addr": "0x0819512A",
+   "head": "beddd8e2b4e800e8dcd5e800",
+   "refs": [
+    "0x0815CE6F"
+   ],
+   "text": "Didn't that Team Magma thug say\nthey were after Rustboro, too?"
+  },
+  {
+   "addr": "0x08166E85",
+   "head": "c1d9e800e3e9e8ab00c9e9e8",
+   "refs": [
+    "0x0814C516"
+   ],
+   "text": "Outta the way! Magma coming through!"
+  },
+  {
+   "addr": "0x081941BB",
+   "head": "c1e6d5dcb800dfd9d9e0dcd5",
+   "refs": [
+    "0x0815CA12"
+   ],
+   "text": "Grah, scorch it all!\n\nThat hostage Pokémon turned out\nto be worthless!\n\nAnd I fled into a dead-end tunnel.\nNo zone points down here!\n\nHey! An Aqua kid?\nSo you want to battle me?"
+  },
+  {
+   "addr": "0x08194263",
+   "head": "cfe6e6e6dbdbdcab00c7ed00",
+   "refs": [
+    "0x0815CA1E"
+   ],
+   "text": "My career in crime hits a dead\nend! Just like this tunnel!"
+  },
+  {
+   "addr": "0x08194294",
+   "head": "cedcdde700dde700e4e0d5dd",
+   "refs": [
+    "0x0815CA24"
+   ],
+   "text": "This is plain not right...\n\nThe Boss said this'd be a slick,\neasy job.\n\nJust swipe some package from\nDevon, he said.\n\nTch! Want it back that badly,\nAqua? Take it!"
+  },
+  {
+   "addr": "0x08194179",
+   "head": "d1dcd5e8b800d5e6d900ede3",
+   "refs": [
+    "0x0815C9CE"
+   ],
+   "text": "What, Aqua's following me?\nCome and get some, then!"
+  },
+  {
+   "addr": "0x081656DC",
+   "head": "c0e9dae9dae9adadadfebdbb",
+   "refs": [
+    "0x0814BF4D"
+   ],
+   "text": "Fufufu...\nCapt. Stern, I presume.\n\nTeam Magma is taking control of\nyour submarine!\n\nYour objections are meaningless!\nWe expect total cooperation!\n\nFufufu...\nWatch what Team Magma has planned!"
+  },
+  {
+   "addr": "0x08164CBF",
+   "head": "cebfbbc700fd0800dcd5e700",
+   "refs": [
+    "0x0814BD75"
+   ],
+   "text": "Team Magma assembles and scatters\nright at the operation site."
+  },
+  {
+   "addr": "0x08164D08",
+   "head": "c9e9e600bcc9cdcd00dde700",
+   "refs": [
+    "0x0814BD8C"
+   ],
+   "text": "Boss Maxie is brilliant.\n\nWhat would he want with a\nmuseum, though?"
+  },
+  {
+   "addr": "0x08164D4B",
+   "head": "d1dcd5e8b4e700e8dcd900e2",
+   "refs": [
+    "0x0814BDA3"
+   ],
+   "text": "What's the new scheme, I wonder?\n\nMaxie's scary when he's mad, so\nI'd better not mess this up..."
+  },
+  {
+   "addr": "0x08164DB2",
+   "head": "c3da00e8dcd9e6d9b4e700e7",
+   "refs": [
+    "0x0814BDBA"
+   ],
+   "text": "If the museum's got stuff we need,\nwe take it all. Volcano style!"
+  },
+  {
+   "addr": "0x08164DF5",
+   "head": "c2d9edb800ede3e900e8dcd9",
+   "refs": [
+    "0x0814BDD1"
+   ],
+   "text": "Hey, Aqua! Don't butt in!"
+  },
+  {
+   "addr": "0x08164E14",
+   "head": "bb00e0e3e2db00e0dde2d9b8",
+   "refs": [
+    "0x0814BDE8"
+   ],
+   "text": "A long line, huh?\n\nReminds me of queueing for one of\nCinder's watch parties..."
+  },
+  {
+   "addr": "0x08164E66",
+   "head": "d1dced00d5e6d900ebd900d9",
+   "refs": [
+    "0x0814BDFF"
+   ],
+   "text": "Why are we lining up and paying?\nMagma should just march in!"
+  },
+  {
+   "addr": "0x0817E358",
+   "head": "c3da00c300e6dde4e4d9d800",
+   "refs": [
+    "0x08155BC3"
+   ],
+   "text": "If I ripped off the stuff here,\nwould it pay for a new hoodie?"
+  },
+  {
+   "addr": "0x0817E38F",
+   "head": "d1dcd5e800c300e0d9d5e6e2",
+   "refs": [
+    "0x08155BCC"
+   ],
+   "text": "What I learn here, I'll use for\nnefarious, toasty deeds..."
+  },
+  {
+   "addr": "0x0817E303",
+   "head": "d1d900ebd9e6d900e8e3e0d8",
+   "refs": [
+    "0x08155BBA"
+   ],
+   "text": "We were told to assemble here,\nso we did, but...\n\nMaxie, the lynchpin, isn't here."
+  },
+  {
+   "addr": "0x0817E3C9",
+   "head": "c3da00e3e9e600dbe3e3e2e7",
+   "refs": [
+    "0x08155BD5"
+   ],
+   "text": "If our goons hadn't bungled\nRustboro, we wouldn't be here!"
+  },
+  {
+   "addr": "0x0817E40D",
+   "head": "c300d8ddd8e2b4e800dcd5ea",
+   "refs": [
+    "0x08155BDE"
+   ],
+   "text": "I was 50 short for the ticket, so\nit took ages to get past the desk."
+  },
+  {
+   "addr": "0x0817E5A2",
+   "head": "bbddedd9d9d9dcabfed1dcd5",
+   "refs": [
+    "0x08155C78"
+   ],
+   "text": "Aiyeeeh! What are you doing here?\n\nMe? I'm the Magma grunt you\nthumped in the woods, remember?\n\nHere, take this! Just don't tell\nReef about me on stream!"
+  },
+  {
+   "addr": "0x0817E626",
+   "head": "bbebebb800d8d5e6e200dde8",
+   "refs": [
+    "0x08155C9A"
+   ],
+   "text": "Aww, darn it! You and your soggy\nbandana wrecked our plans!\n\nI was gonna swipe something to\nmake up for it, but...\n\nJust you wait! Magma's taking\nyour zone at the tick!"
+  },
+  {
+   "addr": "0x0817E6B5",
+   "head": "bbebebebb800d7e3e1d900e3",
+   "refs": [
+    "0x08155CE4"
+   ],
+   "text": "Awww, come on!\nTake this and let me go!"
+  },
+  {
+   "addr": "0x0817E24D",
+   "head": "c9dcac00d3e3e9b4e6d900eb",
+   "refs": [
+    "0x08155B9D"
+   ],
+   "text": "Oh? Are you with that hooded group\nthat went in earlier?\n\nNo? Different colours? Well, they\nwent upstairs. Please hurry!"
+  },
+  {
+   "addr": "0x0817EDCE",
+   "head": "c2d9dcd9dcd9b800dce3e0d8",
+   "refs": [
+    "0x08155D58"
+   ],
+   "text": "Hehehe, hold it!\nThose parts belong to Magma now!"
+  },
+  {
+   "addr": "0x0817EE21",
+   "head": "d1d9b4e6d900cebfbbc700fd",
+   "refs": [
+    "0x08155D73"
+   ],
+   "text": "We're Team Magma!\n\nMaxie wants those parts!\nShut your yap and hand them over!"
+  },
+  {
+   "addr": "0x0817EE6E",
+   "head": "bbebd5d5d5d5dcabfebb00df",
+   "refs": [
+    "0x08155DA0"
+   ],
+   "text": "Awaaaah!\nAn Aqua kid beat me!"
+  },
+  {
+   "addr": "0x0817EE86",
+   "head": "c9dcb800e1d5e2b800ebdcd5",
+   "refs": [
+    "0x08155DA6"
+   ],
+   "text": "Oh man, what a disaster...\nMaxie is going to erupt..."
+  },
+  {
+   "addr": "0x0817EEC5",
+   "head": "c2e9e1e4dcb800e7e2ddead9",
+   "refs": [
+    "0x08155DC3"
+   ],
+   "text": "Humph, sniveling wimp!\nLet me handle this Aqua brat!"
+  },
+  {
+   "addr": "0x0817EF0A",
+   "head": "c8e3eb00ebdcd5e8ac00c3da",
+   "refs": [
+    "0x08155DF3"
+   ],
+   "text": "Now what? No parts means no\nzone points for us!\n\nArrgh, I didn't count on some\nAqua meddler showing up!"
+  },
+  {
+   "addr": "0x0817EF82",
+   "head": "c300d7d5e1d900e8e300e7d9",
+   "refs": [
+    "0x08155E13"
+   ],
+   "text": "I came to see what's taking so\nlong to snatch some parts...\n\nAnd you're held up by a child\nin an Aqua bandana?"
+  },
+  {
+   "addr": "0x0817F19E",
+   "head": "c300d5e100cebfbbc700c7bb",
+   "refs": [
+    "0x08155E25"
+   ],
+   "text": "I am Maxie, leader of Team Magma.\n\nWhy are you so keen to wreck\nTeam Magma's plans?\n\nPokémon, people, all life exists\non land...\n\nThat is why Team Magma will\nexpand the world's landmass.\n\nAnd you side with Archie's damp\nlittle crew? How tragic.\n\nWell, no matter...\nYou're young.\n\nYour inability to grasp our noble\ncause can't be helped...\n\nBut impede us again, and you'll\nsee no mercy from Magma!\n\nKeep that firmly in mind!\nFarewell!"
+  },
+  {
+   "addr": "0x0816E6E0",
+   "head": "cebfbbc700fd08b4e700d5d7",
+   "refs": [
+    "0x0814F96A"
+   ],
+   "text": "Team Magma's moves must stay\nsecret until the nightly tick."
+  },
+  {
+   "addr": "0x0816E712",
+   "head": "c300ebd5e2e800e8e300dbd9",
+   "refs": [
+    "0x0814F980"
+   ],
+   "text": "I wanna get to Slateport and\nkick up a ruckus!"
+  },
+  {
+   "addr": "0x0816E749",
+   "head": "cedcdde700dde700e1ed00da",
+   "refs": [
+    "0x0814F996"
+   ],
+   "text": "First job since joining Magma.\nI've got the shakes!"
+  },
+  {
+   "addr": "0x0816E78A",
+   "head": "cebfbbc700fd08b4e700d5d7",
+   "refs": [
+    "0x0814F9AC"
+   ],
+   "text": "Team Magma's actions will put a\nsmile on everyone's face!"
+  },
+  {
+   "addr": "0x0816FE10",
+   "head": "c1e6e9e1d6e0d9adadadfbd1",
+   "refs": [
+    "0x08150535"
+   ],
+   "text": "Grumble...\n\nWhere are the guys we sent to\nFallarbor? They're late..."
+  },
+  {
+   "addr": "0x0816FE5E",
+   "head": "c1e6e9e1d6e0d9adadadfbc3",
+   "refs": [
+    "0x0815053E"
+   ],
+   "text": "Grumble...\n\nI wanna ride the Cable Car to\nthe top too..."
+  },
+  {
+   "addr": "0x08193257",
+   "head": "c2d9dcd9dcd9abfbd1dde8dc",
+   "refs": [
+    "0x0815C4D6"
+   ],
+   "text": "Hehehe!\n\nWith this Meteorite, Mt. Chimney\nwill..."
+  },
+  {
+   "addr": "0x08193288",
+   "head": "c2d9dcacfbc300d8e3e2b4e8",
+   "refs": [
+    "0x0815C507"
+   ],
+   "text": "Heh? An Aqua bandana?\n\nGet in Team Magma's way and\ndon't expect any mercy!"
+  },
+  {
+   "addr": "0x081932E5",
+   "head": "c2e3e0d800dde800e6dddbdc",
+   "refs": [
+    "0x0815C51A"
+   ],
+   "text": "Hold it right there, Team Magma!\n\nTeam Aqua won't let you get away\nwith this! Surf's up!"
+  },
+  {
+   "addr": "0x08193340",
+   "head": "c2d9dcd9dcd9abfebfead9e2",
+   "refs": [
+    "0x0815C56D"
+   ],
+   "text": "Hehehe! More soggy Aqua joins us!\n\nBut you're too much trouble...\n\nHeh, doesn't matter!\n\nWe've got the Meteorite, so off\nto Mt. Chimney we go!\n\nHehehe! Later, you Aqua\ndingbats!"
+  },
+  {
+   "addr": "0x081935A4",
+   "head": "d1dce300e1dddbdce800ede3",
+   "refs": [
+    "0x0815C59E"
+   ],
+   "text": "Who might you be?\n\n... ... ... ... ... ... ... ...\n... ... ... ... ... ... ... ...\n\nAh, so you are {PLAYER}{KUN}.\nAnd wearing our colours!\n\nI am Archie, boss of Team Aqua.\nWe stand against Team Magma.\n\nWhy? Because Magma is a grave\nthreat to us all.\n\nThey'd bury the sea under land\nand hoard every zone in Hoenn.\n\nWe, Team Aqua, love the sea above\nall! Glad to have you, Pib!"
+  },
+  {
+   "addr": "0x08193740",
+   "head": "fd0bb800ebd900e7dce3e9e0",
+   "refs": [
+    "0x0815C5B8"
+   ],
+   "text": "Boss, we should give chase to\nTeam Magma..."
+  },
+  {
+   "addr": "0x08193767",
+   "head": "fd0bf000d3d9e7b800edd9e7",
+   "refs": [
+    "0x0815C5CA"
+   ],
+   "text": "ARCHIE: Yes, yes, we must!\nWe've got to hurry.\n\nWho knows what Team Magma will\ndo at Mt. Chimney!"
+  },
+  {
+   "addr": "0x081937CA",
+   "head": "fd0bf000fd01fd05b800ede3",
+   "refs": [
+    "0x0815C5DC"
+   ],
+   "text": "ARCHIE: {PLAYER}{KUN}, keep that bandana\non and an eye out for Magma.\n\nFarewell!"
+  },
+  {
+   "addr": "0x081B3ED7",
+   "head": "bbccbdc2c3bff000c9dcb800",
+   "refs": [
+    "0x081B2CD1"
+   ],
+   "text": "ARCHIE: Oh, {PLAYER}{KUN}!\n\nPlease, you must stop Team\nMagma for me!\n\nThey'll make this volcano erupt\nwith the stolen Meteorite!\n\nAll so they can expand the land\nand paint Hoenn red!"
+  },
+  {
+   "addr": "0x081B3FA2",
+   "head": "bbccbdc2c3bff000fd01fd05",
+   "refs": [
+    "0x081B2CDA"
+   ],
+   "text": "ARCHIE: {PLAYER}{KUN}!\n\nPlease, stop Team Magma for me!\n\nThese three sweaty thugs are a\nlot, even for me!"
+  },
+  {
+   "addr": "0x081B37D1",
+   "head": "cedcd900e4e3ebd9e600d7e3",
+   "refs": [
+    "0x081B2CE4"
+   ],
+   "text": "The power in the Meteorite...\n\nAmplified by this machine, Mt.\nChimney will erupt at once...\n\nFufufu... The lava will cool and\nharden. More land, more zones..."
+  },
+  {
+   "addr": "0x081B38C9",
+   "head": "c7bbd2c3bff000d3e3e900d5",
+   "refs": [
+    "0x081B2D0D"
+   ],
+   "text": "MAXIE: You again... the little\nAqua stray.\n\nListen. We humans grew on dry\nland.\n\nThe land is everything!\nIts importance is paramount!\n\nThat is why Team Magma will\nexpand the landmass.\n\nNew land for new Pokémon to\nevolve on.\n\nMore room for humans to advance.\n\nThat is Team Magma's vision!\n\nI won't let one of Archie's\npuddle-jumpers get in our way.\n\nI, Maxie, will show you the\nconsequences of meddling!"
+  },
+  {
+   "addr": "0x081B3A7E",
+   "head": "d1dcd5e8acabfbc3b800c7bb",
+   "refs": [
+    "0x081B2D19"
+   ],
+   "text": "What?!\n\nI, Maxie, caught off guard?!"
+  },
+  {
+   "addr": "0x081B3AA6",
+   "head": "c7bbd2c3bff000bbdcb800eb",
+   "refs": [
+    "0x081B2D1F"
+   ],
+   "text": "MAXIE: Ah, whatever.\nI'll shelve Mt. Chimney for now...\n\nBut no one can stop us!\nTeam Magma will prevail!\n\nDon't you ever forget that!"
+  },
+  {
+   "addr": "0x081B4014",
+   "head": "bbccbdc2c3bff000fd01fd05",
+   "refs": [
+    "0x081B2D65"
+   ],
+   "text": "ARCHIE: {PLAYER}{KUN}! Thank you!\n\nWith your help, we foiled Team\nMagma's plan!\n\nBut this win doesn't end their\nschemes.\n\nTeam Aqua will keep after Magma,\nzone by zone.\n\n{PLAYER}{KUN}, we shall meet again!"
+  },
+  {
+   "addr": "0x081B3B4C",
+   "head": "c2d9dcd9dcd9abfbcde300ed",
+   "refs": [
+    "0x0815D136"
+   ],
+   "text": "Hehehe!\n\nSo the Aqua kid came all\nthe way up here!\n\nBut you're too late! I already\ngave the Meteorite to Maxie!"
+  },
+  {
+   "addr": "0x081B3BCE",
+   "head": "c2d9dcd9dcd9adadadfecde3",
+   "refs": [
+    "0x0815D13A"
+   ],
+   "text": "Hehehe... So I lost...\n\nGlad I never fought you at\nMeteor Falls."
+  },
+  {
+   "addr": "0x081B3C1D",
+   "head": "c2d9dcd9dcd9abfbd3e3e900",
+   "refs": [
+    "0x0815D140"
+   ],
+   "text": "Hehehe!\n\nYou beat me, but you don't stand\na chance against Maxie!\n\nScram now and you'll skip the\nwhipping!"
+  },
+  {
+   "addr": "0x081B3E35",
+   "head": "cde8d5ed00e3e9e800e3da00",
+   "refs": [
+    "0x0815D17B"
+   ],
+   "text": "Stay out of our way, okay?\n\nMore land is good for everybody!\nMore zones for Magma, too!"
+  },
+  {
+   "addr": "0x081B413E",
+   "head": "c3da00e8dcd9ed00d9ece4d5",
+   "refs": [
+    "0x0815D120"
+   ],
+   "text": "If they expand the land, there'll\nbe less room for Water Pokémon!"
+  },
+  {
+   "addr": "0x081B4100",
+   "head": "bed5e6e2adadad00cebfbbc7",
+   "refs": [
+    "0x0815D117"
+   ],
+   "text": "Darn... Team Magma outnumbers us!\nGo get 'em, Pib!"
+  },
+  {
+   "addr": "0x081B4184",
+   "head": "cebfbbc700c7bbc1c7bb00eb",
+   "refs": [
+    "0x0815D129"
+   ],
+   "text": "Magma wants more land... in a\nsea world? How's that for insane?"
+  },
+  {
+   "addr": "0x081B3DB0",
+   "head": "cedcd5e800d5e2e2e3eddde2",
+   "refs": [
+    "0x0815D160"
+   ],
+   "text": "That annoying Team Aqua...\nAlways soaking our plans!"
+  },
+  {
+   "addr": "0x081B3E0B",
+   "head": "c1e3ab00cde8e3e1e400cebf",
+   "refs": [
+    "0x0815D172"
+   ],
+   "text": "Go! Stomp Team Aqua!\nAnd expand the land!"
+  },
+  {
+   "addr": "0x081B3CAC",
+   "head": "d1d900e3da00cebfbbc700c7",
+   "refs": [
+    "0x0815D14D"
+   ],
+   "text": "Team Magma works hard for\neveryone's sake.\n\nMore land, more homes, more\nzones. Everyone'd be happy!"
+  },
+  {
+   "addr": "0x081B3D53",
+   "head": "c9e9e600bcc9cdcd00e7d5ed",
+   "refs": [
+    "0x0815D157"
+   ],
+   "text": "Maxie says it'll make everyone\nhappy.\n\nSo why do you soggy lot keep\ngetting in our way?"
+  },
+  {
+   "addr": "0x08171540",
+   "head": "d1d9b4e6d900e7e8d5e2d8dd",
+   "refs": [
+    "0x081515E9"
+   ],
+   "text": "We're standing lookout here.\n\nHey, Aqua! Stay away from the\nWeather Institute. It's not safe."
+  },
+  {
+   "addr": "0x0817159C",
+   "head": "c6e3e3dfe3e9e800d8e9e8ed",
+   "refs": [
+    "0x08151600"
+   ],
+   "text": "Lookout duty is surprisingly boring.\n\nHey, you! Don't go near the\nWeather Institute."
+  },
+  {
+   "addr": "0x0819EBAA",
+   "head": "cedcd900bcc9cdcd00dbe3e8",
+   "refs": [
+    "0x08163CBA"
+   ],
+   "text": "Maxie got curious about the\nresearch here, so he sent us.\n\nYou quit meddling, Aqua!"
+  },
+  {
+   "addr": "0x0819EC2E",
+   "head": "c9e9e600bcc9cdcd00dfe2e3",
+   "refs": [
+    "0x08163CC4"
+   ],
+   "text": "Maxie knows everything.\n\nBut I'm just a grunt. What would\nI know about his thinking?"
+  },
+  {
+   "addr": "0x0819EC8B",
+   "head": "c2e9dcacfed1dcd5e8b4e700",
+   "refs": [
+    "0x08163CD1"
+   ],
+   "text": "Huh? What's an Aqua kid\ndoing here?"
+  },
+  {
+   "addr": "0x0819ECB7",
+   "head": "c9dcb800e2e3adadadfec3b4",
+   "refs": [
+    "0x08163CDB"
+   ],
+   "text": "Oh no... I'll catch an earful\nfor losing to Aqua...\n\nI'll just nap in the bed..."
+  },
+  {
+   "addr": "0x0819EECF",
+   "head": "cedcd900c3c8cdcec3cecfce",
+   "refs": [
+    "0x08163D22"
+   ],
+   "text": "The Institute made a Pokémon\ntied to the weather.\n\nWe're here to take them!"
+  },
+  {
+   "addr": "0x0819EF3B",
+   "head": "c9e9e600e4e0d5e2b4e700d6",
+   "refs": [
+    "0x08163D26"
+   ],
+   "text": "Our plan, spoiled by a kid?"
+  },
+  {
+   "addr": "0x0819EF5E",
+   "head": "c3da00e8dcd900cac9c51bc7",
+   "refs": [
+    "0x08163D2C"
+   ],
+   "text": "A Pokémon that controls the\nweather? Magma needs that!"
+  },
+  {
+   "addr": "0x0819EFC3",
+   "head": "d1d9b4e6d900cebfbbc700fd",
+   "refs": [
+    "0x08163D39"
+   ],
+   "text": "We're Team Magma! We show up\nwherever anything rare is found!"
+  },
+  {
+   "addr": "0x0819F009",
+   "head": "d3e3e900d8e3e2b4e800dcd5",
+   "refs": [
+    "0x08163D43"
+   ],
+   "text": "You've got no idea what Team\nMagma is working toward!\n\nStay out of our way!"
+  },
+  {
+   "addr": "0x0819F062",
+   "head": "bbdcd5dcd5dcd5dcd5abfbd3",
+   "refs": [
+    "0x08163D50"
+   ],
+   "text": "Ahahahaha!\n\nAn Aqua pup meddling in Team\nMagma's affairs?\n\nYou're fearless, ignorant, or both!\n\nSo cute, it's disgusting!\nI'll put you down, kiddy!"
+  },
+  {
+   "addr": "0x0819F13B",
+   "head": "bbdcd5dcd5dcd5dcd5abfed1",
+   "refs": [
+    "0x08163D5E",
+    "0x08163D67"
+   ],
+   "text": "Ahahahaha!\nWe got meddled with!\n\nNo options left.\nWe'll have to pull out.\n\nBut this isn't the last of Team\nMagma! We have other plans!"
+  },
+  {
+   "addr": "0x08171CAF",
+   "head": "c9dfd5edabfed1d9b4e6d900",
+   "refs": [
+    "0x08151B48"
+   ],
+   "text": "Okay!\nMagma moves out to Mt. Pyre!"
+  },
+  {
+   "addr": "0x081B5D13",
+   "head": "c3b4e0e000e7dce3eb00ede3",
+   "refs": [
+    "0x081B2DC5"
+   ],
+   "text": "I'll show you just how scary\nTeam Magma can be!"
+  },
+  {
+   "addr": "0x081B5D46",
+   "head": "cde300ede3e900e8dcdde2df",
+   "refs": [
+    "0x081B2DC9"
+   ],
+   "text": "You think you can face Team\nMagma's might alone..."
+  },
+  {
+   "addr": "0x081B5D83",
+   "head": "d3d9d5dcb800e7e300ede3e9",
+   "refs": [
+    "0x081B2DCF"
+   ],
+   "text": "Yeah, you're strong...\nBut there're a lot of us!"
+  },
+  {
+   "addr": "0x081B5DB8",
+   "head": "d1dcd5e8b4e700e9e400ebdd",
+   "refs": [
+    "0x081B2DDC"
+   ],
+   "text": "What's up with you? What does\none Aqua kid expect to do?"
+  },
+  {
+   "addr": "0x081B5E3D",
+   "head": "c2d9edb800c300e6d9e1d9e1",
+   "refs": [
+    "0x081B2DF3"
+   ],
+   "text": "Hey, I remember you from Mt.\nChimney! It's payback time!"
+  },
+  {
+   "addr": "0x081B5E76",
+   "head": "cfe6dbdbdbdcadadadfebcd9",
+   "refs": [
+    "0x081B2DF7"
+   ],
+   "text": "Urgggh...\nBeaten by that kid again!"
+  },
+  {
+   "addr": "0x081B5E9A",
+   "head": "c2d9dcb800dde800d8e3d9e7",
+   "refs": [
+    "0x081B2DFD"
+   ],
+   "text": "Heh, doesn't matter! We bought\nsome time!\n\nMaxie should have snatched what\nhe was after by now!"
+  },
+  {
+   "addr": "0x081B5F02",
+   "head": "c7bbd2c3bff000c8e3e800ed",
+   "refs": [
+    "0x0815D53B"
+   ],
+   "text": "MAXIE: Not you again...\n\nYou've impeded us before, but\nthis time you're too late.\n\nThe Blue Orb atop Mt. Pyre...\nI, Maxie, claim it as mine!\n\nFufufu... Finally, my grand\ndesign takes shape...\n\nCome on, crew!\nIt's Slateport next!"
+  },
+  {
+   "addr": "0x081B685E",
+   "head": "c7bbd2c3bff000d3e3e9adad",
+   "refs": [
+    "0x0815D74C"
+   ],
+   "text": "MAXIE: You...\nSo you stopped Groudon...\n\nI shouldn't be surprised...\n\nHumans cannot freely control the\nbalance of land and sea...\n\nSo I have come to return the\nBlue Orb...\n\nTell Archie... he was right.\nFarewell..."
+  },
+  {
+   "addr": "0x0817FD9D",
+   "head": "fd0af000c0ebd5dcd5dcd5dc",
+   "refs": [
+    "0x0815600B"
+   ],
+   "text": "MAXIE: Fwahahaha...\nI commiserate with you!\n\nAll that effort chasing me from\nMt. Pyre.\n\nBut now... No one can stop us!\nNo one!\n\nOr will you follow us to our\nHideout in Lilycove City?\n\nFwahahahaha..."
+  },
+  {
+   "addr": "0x0817FE80",
+   "head": "bdbbcacead00cdcebfccc8f0",
+   "refs": [
+    "0x08156066",
+    "0x08156270"
+   ],
+   "text": "CAPT. STERN: Why...\n\nWhy would Team Magma steal my\nSubmarine Explorer 1?\n\nCould they be after the slumbering\nPokémon on the seafloor...\n\nEven if I chase them, I don't\nstand a chance..."
+  },
+  {
+   "addr": "0x0816866A",
+   "head": "cedcd9e6d9ab00d1bbc3c6c7",
+   "refs": [
+    "0x0814CD11",
+    "0x0814CD3A"
+   ],
+   "text": "There! Wailmer!\nLeap out of the water now!"
+  },
+  {
+   "addr": "0x08168695",
+   "head": "c2e9e2dcac00d1dcd5e800d8",
+   "refs": [
+    "0x0814CD23"
+   ],
+   "text": "Hunh? What do you want?\n\nYou're messing up our training.\nCan you, like, go drip elsewhere?"
+  },
+  {
+   "addr": "0x0816860B",
+   "head": "c3da00e8dcdde700ebdce3e0",
+   "refs": [
+    "0x0814CD5F"
+   ],
+   "text": "Once the whole world is Magma's,\nit'll be happier for Pokémon too."
+  },
+  {
+   "addr": "0x08168475",
+   "head": "c0e9dae9dae9adadadfbd1d9",
+   "refs": [
+    "0x0814CD44"
+   ],
+   "text": "Fufufu...\n\nWe moved more loot into our\nsecret Hideout today...\n\nWh-who are you?!\nI was just talking to myself!"
+  },
+  {
+   "addr": "0x081684E2",
+   "head": "c3b4e100dee9e7e800d500c1",
+   "refs": [
+    "0x0814CD4D"
+   ],
+   "text": "I'm just a grunt, I don't know\nwhat Maxie is thinking...\n\nBut on Team Magma, I'll get the\nchance to do big things!\n\nWh-who are you?!\nI was just talking to myself!"
+  },
+  {
+   "addr": "0x08168593",
+   "head": "c2d9edb800ede3e9abfbbee3",
+   "refs": [
+    "0x0814CD56"
+   ],
+   "text": "Hey, Aqua!\n\nDon't go near the cave in the cove!\n\nWhy? No reason! I'm an adult,\nso you just listen to me!"
+  },
+  {
+   "addr": "0x08196B1D",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x0815D7FB"
+   ],
+   "text": "What? What? What does an Aqua\nwant with Team Magma?\n\nMaxie isn't here! He's off to\nsnatch something important!\n\n... ...\nWhere did he go?\n\nWahaha! Like I'd tell you\nsomething that crucial!"
+  },
+  {
+   "addr": "0x08196BE5",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x0815D805"
+   ],
+   "text": "What? What? What does an Aqua\nwant with Team Magma?\n\nMaxie isn't here! He's off to\njack a submarine!\n\n... ...\nWhere did he go?\n\nWahaha! Like I'd tell you\nsomething that crucial!"
+  },
+  {
+   "addr": "0x08196CA3",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x0815D81A"
+   ],
+   "text": "What? What? What does an Aqua\nwant with Team Magma?\n\nMaxie isn't here! He's off to\nMt. Pyre on Route 122!\n\n... ...\nWhy did he go?\n\nWahaha! Like I'd tell you\nsomething that crucial!"
+  },
+  {
+   "addr": "0x08196D66",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x0815D824"
+   ],
+   "text": "What? What? What does an Aqua\nwant with Team Magma?\n\nMaxie isn't here! He's off to\nSlateport City!\n\n... ...\nWhy did he go?\n\nWahaha! Like I'd tell you\nsomething that crucial!"
+  },
+  {
+   "addr": "0x08196E21",
+   "head": "bbedddedddedddabfecde9e7",
+   "refs": [
+    "0x0815D832"
+   ],
+   "text": "Ayiyiyi!\nSoggy bandana spotted!"
+  },
+  {
+   "addr": "0x08196E5D",
+   "head": "c300e8e3e3df00e8dcd900e0",
+   "refs": [
+    "0x0815D840",
+    "0x0815D849"
+   ],
+   "text": "I took the loss for the team,\nbut I did my job..."
+  },
+  {
+   "addr": "0x08196E8F",
+   "head": "c3da00ede3e900ebd5e2e800",
+   "refs": [
+    "0x0815D876"
+   ],
+   "text": "Want the secret of our Hideout?\nYou'll have to beat me!"
+  },
+  {
+   "addr": "0x08196EEC",
+   "head": "c9e9e600c2c3bebfc9cfceb4",
+   "refs": [
+    "0x0815D884",
+    "0x0815D88D"
+   ],
+   "text": "Our Hideout's secret?\n\nLet's just say... there's a\nsubmarine at the far end!\n\nBut by now...\nKekekeke..."
+  },
+  {
+   "addr": "0x08196F59",
+   "head": "c0e9d9e000e7e9e4e4e0ed00",
+   "refs": [
+    "0x0815D89B"
+   ],
+   "text": "Fuel loaded A-OK!\nSnacks loaded A-OK!\n\nNothing left but KO-ing a pesky\nAqua meddler!"
+  },
+  {
+   "addr": "0x08196FD5",
+   "head": "c2e9e1e4dcabfecedcdde700",
+   "refs": [
+    "0x0815D8A9",
+    "0x0815D8B2"
+   ],
+   "text": "Humph! That was the plan!\n\nMy mission was just to hold\nyou up!"
+  },
+  {
+   "addr": "0x0819701D",
+   "head": "d3d5ebe2adadad00c5d9d9e4",
+   "refs": [
+    "0x0815D8C0"
+   ],
+   "text": "Yawn... Guarding the Hideout\nbores me. I'll take you on."
+  },
+  {
+   "addr": "0x08197076",
+   "head": "c3da00ede3e900e7d7e9e6e6",
+   "refs": [
+    "0x0815D8CA"
+   ],
+   "text": "Scurry too much and other Magma\nmembers will get you."
+  },
+  {
+   "addr": "0x081970B3",
+   "head": "c2d9dcd9dcd9adadadfbc1e3",
+   "refs": [
+    "0x0815D907"
+   ],
+   "text": "Hehehe...\n\nGot here already, Aqua?\nWe underestimated you!\n\nBut this is it!\n\nI'm a cut above the grunts\nyou've seen so far.\n\nI'm not stalling for time. I'm\ngoing to pulverize you!"
+  },
+  {
+   "addr": "0x081971CE",
+   "head": "c2d9dcd9dcd9abfbc9e9e600",
+   "refs": [
+    "0x0815D915",
+    "0x0815D96A"
+   ],
+   "text": "Hehehe!\n\nMaxie's already off to some\ncave under the sea!\n\nWanna chase him? Search the big,\nwide sea beyond Lilycove.\n\nBut will you find it?\nHehehe!"
+  },
+  {
+   "addr": "0x08197182",
+   "head": "c2d9dcd9dcd9abfbd1dcdde0",
+   "refs": [
+    "0x0815D940"
+   ],
+   "text": "Hehehe!\n\nWhile I toyed with you, Maxie\nfinished his preparations!"
+  },
+  {
+   "addr": "0x08197290",
+   "head": "d1d5dcd5dcd5dcb800c300db",
+   "refs": [
+    "0x0815D988"
+   ],
+   "text": "Wahahah, I got tired of waiting!\nYou owe me a battle, too!"
+  },
+  {
+   "addr": "0x081972F2",
+   "head": "bcc9cdcdadadadfec3e700e8",
+   "refs": [
+    "0x0815D996",
+    "0x0815D99F"
+   ],
+   "text": "Boss...\nIs this good enough?"
+  },
+  {
+   "addr": "0x0819730F",
+   "head": "d1d5e6e400e4d5e2d9e0e7b8",
+   "refs": [
+    "0x0815D9AD"
+   ],
+   "text": "Warp panels, the Hideout's\npride and joy!\n\nYou're lost, aren't you?\n\nTire out the enemy, then lower\nthe boom! That's our plan!"
+  },
+  {
+   "addr": "0x081973E0",
+   "head": "cedcd5e800e6d9e1dde2d8e7",
+   "refs": [
+    "0x0815D9B7"
+   ],
+   "text": "That reminds me... where did I\nput the Master Ball?\n\nIf I lose it, Maxie will chew\nme out..."
+  },
+  {
+   "addr": "0x0819751F",
+   "head": "c300ebd5e2e800e8e300dbd9",
+   "refs": [
+    "0x0815DA9D"
+   ],
+   "text": "I want a promotion so I can\nboss the grunts around..."
+  },
+  {
+   "addr": "0x0819755C",
+   "head": "cedcd5e800e7e9d6e1d5e6dd",
+   "refs": [
+    "0x0815DAAA"
+   ],
+   "text": "That submarine's tiny inside.\nI'm sore all over!"
+  },
+  {
+   "addr": "0x081975A9",
+   "head": "cedcd5e800e7e9d6e1d5e6dd",
+   "refs": [
+    "0x0815DAB4"
+   ],
+   "text": "That sub we jacked is brutal\nto ride. Way too tight in there!"
+  },
+  {
+   "addr": "0x081975FC",
+   "head": "bbdcd5dcd5dcd5dcd5abfbc2",
+   "refs": [
+    "0x0815DACE"
+   ],
+   "text": "Ahahahaha!\n\nYou got here without a submarine?\nWhat an impressive child!\n\nBut I can't have you meddling\nabout here.\n\nAnd I want payback for the\nWeather Institute...\n\nI'll give you a little taste\nof pain! Resign yourself!"
+  },
+  {
+   "addr": "0x08197724",
+   "head": "bbdcd5dcd5dcd5dcd5abfed3",
+   "refs": [
+    "0x0815DAD8"
+   ],
+   "text": "Ahahahaha!\nYou're so darn strong.\n\nShame you wear Aqua blue and\nnot Magma red.\n\nYou could have enjoyed the world\nMaxie promised his own..."
+  },
+  {
+   "addr": "0x081B48AD",
+   "head": "c7bbd2c3bff000bcd9dce3e0",
+   "refs": [
+    "0x0815DB77"
+   ],
+   "text": "MAXIE: Behold!\n\nThe sleeping form of the ancient\nPokémon Groudon!\n\nI have waited so long for this\nday to come..."
+  },
+  {
+   "addr": "0x081B4935",
+   "head": "c7bbd2c3bff000c3e800e7e9",
+   "refs": [
+    "0x0815DB89"
+   ],
+   "text": "MAXIE: Surprising, that you\nchased me all the way here.\n\nBut that's all over now.\n\nFor my dream, you must\ndisappear now!"
+  },
+  {
+   "addr": "0x081B49D7",
+   "head": "c7bbd2c3bff000c0e9dae9da",
+   "refs": [
+    "0x0815DB9B"
+   ],
+   "text": "MAXIE: Fufufu...\n\nI commend you. You are truly\ngifted.\n\nBut! I have this in my possession!\n\nWith this Blue Orb, I can make\nGroudon..."
+  },
+  {
+   "addr": "0x081B4A70",
+   "head": "cedcd900bcc6cfbf00c9ccbc",
+   "refs": [
+    "0x0815DBAB"
+   ],
+   "text": "The Blue Orb suddenly began\nshining by itself!"
+  },
+  {
+   "addr": "0x081B4A9F",
+   "head": "c7bbd2c3bff000d1dcd5e8ac",
+   "refs": [
+    "0x0815DC4E"
+   ],
+   "text": "MAXIE: What?!\n\nI didn't do anything.\nWhy did the Blue Orb...\n\nWhere did Groudon go?"
+  },
+  {
+   "addr": "0x081B4AF1",
+   "head": "c7bbd2c3bff000c2e1ac00c3",
+   "refs": [
+    "0x0815DC63"
+   ],
+   "text": "MAXIE: Hm? A message from our\nmembers outside..."
+  },
+  {
+   "addr": "0x081B4B27",
+   "head": "c7bbd2c3bff000d3d9e7b800",
+   "refs": [
+    "0x0815DC76"
+   ],
+   "text": "MAXIE: Yes, what is it?\n\nHm...\nThe sun is burning brightly?\n\nGood... That is why we woke\nGroudon.\n\nTo realize Team Magma's vision of\nmore land!\n\nWhat?!\n\nFar hotter than we envisioned?\nSo hot it's dangerous?\n\nThat can't be...\nThat's just not possible...\n\nHold your position and monitor\nthe situation!"
+  },
+  {
+   "addr": "0x081B4C8F",
+   "head": "c7bbd2c3bff000cedcd9e6d9",
+   "refs": [
+    "0x0815DC8F"
+   ],
+   "text": "MAXIE: Something's wrong...\n\nThe Blue Orb should awaken and\ncontrol Groudon...\n\nBut... Why?\nWhy did Groudon disappear?\n\nWhy?!"
+  },
+  {
+   "addr": "0x081B4D18",
+   "head": "bbccbdc2c3bff000d1dcd5e8",
+   "refs": [
+    "0x0815DCC3"
+   ],
+   "text": "ARCHIE: What have you done?\n\nMaxie... You've finally awoken\nGroudon, haven't you?\n\nIf this sun keeps blazing forever,\nwhat happens to the world?\n\nThe seas will all dry up and\ndisappear..."
+  },
+  {
+   "addr": "0x081B4DE9",
+   "head": "c7bbd2c3bff000d1dcd5e800",
+   "refs": [
+    "0x0815DCE2"
+   ],
+   "text": "MAXIE: What are you saying?\n\nThe Blue Orb should let me control\nGroudon... That can't be..."
+  },
+  {
+   "addr": "0x081B4E4D",
+   "head": "bbccbdc2c3bff000d1d900d8",
+   "refs": [
+    "0x0815DCEA"
+   ],
+   "text": "ARCHIE: No time to argue here!\n\nGet outside and see for yourself!\n\nSee if what you've done is the\nworld you desired!"
+  },
+  {
+   "addr": "0x08171F00",
+   "head": "fd0af000d1dcd5e800dcd5e4",
+   "refs": [
+    "0x08152173"
+   ],
+   "text": "MAXIE: What happened...\nWhat is this wretched scene...\n\nDid I... make a horrible mistake?"
+  },
+  {
+   "addr": "0x08171F6B",
+   "head": "fd0bf000bee300ede3e900e9",
+   "refs": [
+    "0x081521A2"
+   ],
+   "text": "ARCHIE: Do you understand now,\nMaxie?\n\nDo you see how disastrous your\ndream turned out?\n\nWe have to hurry! We must act\nbefore it spins out of control!"
+  },
+  {
+   "addr": "0x08172028",
+   "head": "fd0bf000fd01fd05adadadfb",
+   "refs": [
+    "0x081521BF"
+   ],
+   "text": "ARCHIE: {PLAYER}{KUN}...\n\nTeam Aqua chased Magma to stop\nexactly this.\n\nYou've been a real asset, but\nthe worst has happened...\n\nThis is too much for a young Pib\nto handle...\n\nLeave it to us, and get out of\nhere while you still can!"
+  },
+  {
+   "addr": "0x0817212B",
+   "head": "fd0bf000cedcdde700d8d9da",
+   "refs": [
+    "0x081521E0"
+   ],
+   "text": "ARCHIE: This defies belief...\n\nA super-ancient Pokémon...\n\nIts power is unbelievable.\n\nIt has upset the balance of\nnature..."
+  },
+  {
+   "addr": "0x0816F3D1",
+   "head": "b1cebfbbc700fd0800cccfc6",
+   "refs": [
+    "0x0814FA11"
+   ],
+   "text": "\"TEAM MAGMA RULEZ!\" is crossed\nout. \"AQUA\" is written over it!\n\nSomebody's been fighting over\nthis sign all week..."
+  }
+ ],
+ "AXPE2": [
+  {
+   "addr": "0x08194D21",
+   "head": "c2e1e1e1adadadfec8e3e800",
+   "refs": [
+    "0x0815CDA2"
+   ],
+   "text": "Hmmm...\nNot one SHROOMISH in this zone..."
+  },
+  {
+   "addr": "0x08194D42",
+   "head": "c2d9e0e0e3b800dcd5ead900",
+   "refs": [
+    "0x0815CC6A",
+    "0x0815CD0E"
+   ],
+   "text": "Hello, have you seen any POKéMON\ncalled SHROOMISH around here?\n\nI'm just a nature fan. Honest."
+  },
+  {
+   "addr": "0x08194D9D",
+   "head": "c300ebd5e700dbe3dde2db00",
+   "refs": [
+    "0x0815CC81",
+    "0x0815CD25"
+   ],
+   "text": "I was going to ambush you, but you dawdled in PETALBURG WOODS!\n\nMy bandana dried out waiting, so here I am!"
+  },
+  {
+   "addr": "0x08194E1B",
+   "head": "d3e3e9ab00bebfd0c9c800cc",
+   "refs": [
+    "0x0815CC9E",
+    "0x0815CD42"
+   ],
+   "text": "You! DEVON RESEARCHER!\n\nHand over those papers, nerd!"
+  },
+  {
+   "addr": "0x08194E4A",
+   "head": "bbddedd9d9d9dcabfbd3e3e9",
+   "refs": [
+    "0x0815CCB1",
+    "0x0815CD55"
+   ],
+   "text": "Aiyeeeh!\n\nA Magma Pib! Thank goodness!\nYou've got to help me, please!"
+  },
+  {
+   "addr": "0x08194E98",
+   "head": "c2e9e2dcac00d1dcd5e800d8",
+   "refs": [
+    "0x0815CCC3",
+    "0x0815CD67"
+   ],
+   "text": "Hunh? A sweaty Magma hoodie?\nYou're going to protect him?\n\nNo one who crosses Team Aqua gets any mercy, not even a Pib!\n\nCome on and battle me!"
+  },
+  {
+   "addr": "0x08194F33",
+   "head": "d3e3e9b4e6d900dfddd8d8dd",
+   "refs": [
+    "0x0815CCCF",
+    "0x0815CD73"
+   ],
+   "text": "No way! A Magma Pib this tough?"
+  },
+  {
+   "addr": "0x08194F54",
+   "head": "c1e6e6e6adadad00d3e3e9b4",
+   "refs": [
+    "0x0815CDAC"
+   ],
+   "text": "Grrr... You've got some nerve meddling with Team Aqua!\n\nI'd battle you again, but I'm out of POKéMON... and dignity.\n\nAnd hey, Team Aqua is also after something in RUSTBORO.\n\nI'll let you go today, Magma!"
+  },
+  {
+   "addr": "0x081950BA",
+   "head": "beddd8e2b4e800e8dcd5e800",
+   "refs": [
+    "0x0815CDFF"
+   ],
+   "text": "Didn't that Team Aqua thug say they were after RUSTBORO too?"
+  },
+  {
+   "addr": "0x08166E15",
+   "head": "c1d9e800e3e9e8ab00c9e9e8",
+   "refs": [
+    "0x0814C516"
+   ],
+   "text": "Out of the way! Bandana coming through!"
+  },
+  {
+   "addr": "0x0819414B",
+   "head": "c1e6d5dcb800dfd9d9e0dcd5",
+   "refs": [
+    "0x0815C9A2"
+   ],
+   "text": "Grah, keelhaul it all!\n\nThat hostage POKéMON turned out to be worthless!\n\nAnd I fled into a tunnel to nowhere! Zero points!\n\nHey! A Magma Pib?\nSo you want to battle me?"
+  },
+  {
+   "addr": "0x081941F3",
+   "head": "cfe6e6e6dbdbdcab00c7ed00",
+   "refs": [
+    "0x0815C9AE"
+   ],
+   "text": "Urrrggh! My turf war ends in a dead end!"
+  },
+  {
+   "addr": "0x08194224",
+   "head": "cedcdde700dde700e4e0d5dd",
+   "refs": [
+    "0x0815C9B4"
+   ],
+   "text": "This is plain not right...\n\nThe BOSS said this would be a slick-and-easy job.\n\nJust swipe some package from DEVON, he said.\n\nTch! You want it back so badly, take it!"
+  },
+  {
+   "addr": "0x08194109",
+   "head": "d1dcd5e8b800d5e6d900ede3",
+   "refs": [
+    "0x0815C95E"
+   ],
+   "text": "What, you coming, Magma?\nCome and get some, then!"
+  },
+  {
+   "addr": "0x0816566C",
+   "head": "c0e9dae9dae9adadadfebdbb",
+   "refs": [
+    "0x0814BF4D"
+   ],
+   "text": "Fufufu...\nCAPT. STERN, I presume.\n\nTeam Aqua will now assume control of your submarine!\n\nYour objections are meaningless! We expect your total cooperation!\n\nFufufu...\nWatch what Team Aqua has planned!"
+  },
+  {
+   "addr": "0x08164C4F",
+   "head": "cebfbbc700fd0800dcd5e700",
+   "refs": [
+    "0x0814BD75"
+   ],
+   "text": "Team Aqua assembles and disperses at the op site. Like a tide!"
+  },
+  {
+   "addr": "0x08164C98",
+   "head": "c9e9e600bcc9cdcd00dde700",
+   "refs": [
+    "0x0814BD8C"
+   ],
+   "text": "Our BOSS is brilliant.\n\nBut why a MUSEUM? Does it give zone points?"
+  },
+  {
+   "addr": "0x08164CDB",
+   "head": "d1dcd5e8b4e700e8dcd900e2",
+   "refs": [
+    "0x0814BDA3"
+   ],
+   "text": "What's the new scheme, I wonder?\n\nThe BOSS is scary when mad. I'd better not screw this up..."
+  },
+  {
+   "addr": "0x08164D42",
+   "head": "c3da00e8dcd9e6d9b4e700e7",
+   "refs": [
+    "0x0814BDBA"
+   ],
+   "text": "If the MUSEUM has something we need, we should take it all!"
+  },
+  {
+   "addr": "0x08164D85",
+   "head": "c2d9edb800ede3e900e8dcd9",
+   "refs": [
+    "0x0814BDD1"
+   ],
+   "text": "Hey, Magma hoodie!\nDon't butt in!"
+  },
+  {
+   "addr": "0x08164DA4",
+   "head": "bb00e0e3e2db00e0dde2d9b8",
+   "refs": [
+    "0x0814BDE8"
+   ],
+   "text": "A long line, huh?\n\nLike lining up for a smash-hit game launch..."
+  },
+  {
+   "addr": "0x08164DF6",
+   "head": "d1dced00d5e6d900ebd900d9",
+   "refs": [
+    "0x0814BDFF"
+   ],
+   "text": "Why are we lining up and paying?\nWe should just surf in!"
+  },
+  {
+   "addr": "0x0817E2E8",
+   "head": "c3da00c300e6dde4e4d9d800",
+   "refs": [
+    "0x08155B53"
+   ],
+   "text": "If I ripped off the stuff here, would it buy our zone back?"
+  },
+  {
+   "addr": "0x0817E31F",
+   "head": "d1dcd5e800c300e0d9d5e6e2",
+   "refs": [
+    "0x08155B5C"
+   ],
+   "text": "What I learn here, I can use for soggy, nefarious deeds..."
+  },
+  {
+   "addr": "0x0817E293",
+   "head": "d1d900ebd9e6d900e8e3e0d8",
+   "refs": [
+    "0x08155B4A"
+   ],
+   "text": "We were told to assemble here, so we did, but...\n\nOur BOSS, the lynchpin, isn't here."
+  },
+  {
+   "addr": "0x0817E359",
+   "head": "c3da00e3e9e600dbe3e3e2e7",
+   "refs": [
+    "0x08155B65"
+   ],
+   "text": "If our goons hadn't bungled RUSTBORO, we'd skip this line!"
+  },
+  {
+   "addr": "0x0817E39D",
+   "head": "c300d8ddd8e2b4e800dcd5ea",
+   "refs": [
+    "0x08155B6E"
+   ],
+   "text": "I was short on cash, so the receptionist took forever with me."
+  },
+  {
+   "addr": "0x0817E532",
+   "head": "bbddedd9d9d9dcabfed1dcd5",
+   "refs": [
+    "0x08155C08"
+   ],
+   "text": "Aiyeeeh!\nWhat are you doing here?\n\nMe? I'm the Aqua grunt you thumped in the tunnel!\n\nHere, take this!\nYou have to forgive me!"
+  },
+  {
+   "addr": "0x0817E5B6",
+   "head": "bbebebb800d8d5e6e200dde8",
+   "refs": [
+    "0x08155C2A"
+   ],
+   "text": "Aww, darn it!\nYou totally wrecked our plans!\n\nI was going to swipe something to make up for it...\n\nJust you wait, Magma!\nYou'll get yours one day!"
+  },
+  {
+   "addr": "0x0817E645",
+   "head": "bbebebebb800d7e3e1d900e3",
+   "refs": [
+    "0x08155C74"
+   ],
+   "text": "Awww, come on!\nTake this and let me go!"
+  },
+  {
+   "addr": "0x0817E1DD",
+   "head": "c9dcac00d3e3e9b4e6d900eb",
+   "refs": [
+    "0x08155B2D"
+   ],
+   "text": "Oh? You're with that group that went in earlier?\n\nYour outfit doesn't match, but go catch up to them!"
+  },
+  {
+   "addr": "0x0817ED5E",
+   "head": "c2d9dcd9dcd9b800dce3e0d8",
+   "refs": [
+    "0x08155CE8"
+   ],
+   "text": "Hehehe, hold it!\nThose parts are ours!"
+  },
+  {
+   "addr": "0x0817EDB1",
+   "head": "d1d9b4e6d900cebfbbc700fd",
+   "refs": [
+    "0x08155D03"
+   ],
+   "text": "We're Team Aqua!\n\nOur BOSS wants those parts!\nShut your yap and fork them over!"
+  },
+  {
+   "addr": "0x0817EDFE",
+   "head": "bbebd5d5d5d5dcabfebb00df",
+   "refs": [
+    "0x08155D30"
+   ],
+   "text": "Awaaaah!\nA Magma kid beat me!"
+  },
+  {
+   "addr": "0x0817EE55",
+   "head": "c2e9e1e4dcb800e7e2ddead9",
+   "refs": [
+    "0x08155D53"
+   ],
+   "text": "Humph, soggy wimp!\nLet me handle this!"
+  },
+  {
+   "addr": "0x0817EE9A",
+   "head": "c8e3eb00ebdcd5e8ac00c3da",
+   "refs": [
+    "0x08155D83"
+   ],
+   "text": "Now what? No parts means we're in for it!\n\nArrgh, I didn't count on a meddling Magma Pib!"
+  },
+  {
+   "addr": "0x0817EF12",
+   "head": "c300d7d5e1d900e8e300e7d9",
+   "refs": [
+    "0x08155DA3"
+   ],
+   "text": "I came to see what was taking so long.\n\nYou simps lost to one Magma child?"
+  },
+  {
+   "addr": "0x0817EF79",
+   "head": "c300d5e100cebfbbc700bbcb",
+   "refs": [
+    "0x08155DB5"
+   ],
+   "text": "I am Team Aqua's Archie.\n\nTell me, Magma Pib, why do you meddle in Team Aqua's affairs?\n\nPOKéMON, people, all life depends on the sea.\n\nSo Team Aqua is dedicated to the expansion of the sea.\n\nNot volcanoes. Not sweaty hoodies. The sea.\n\nAh, fine...\nYou're still too young.\n\nMaxie has filled your head with lava.\n\nBut if you ever oppose us again, there will be consequences!\n\nHeed my warning!\nFarewell!"
+  },
+  {
+   "addr": "0x0816E670",
+   "head": "cebfbbc700fd08b4e700d5d7",
+   "refs": [
+    "0x0814F8FE"
+   ],
+   "text": "Team Aqua's activities must be kept secret for now. Shh!"
+  },
+  {
+   "addr": "0x0816E6A2",
+   "head": "c300ebd5e2e800e8e300dbd9",
+   "refs": [
+    "0x0814F914"
+   ],
+   "text": "I want to get to SLATEPORT and kick up a big wave!"
+  },
+  {
+   "addr": "0x0816E6D9",
+   "head": "cedcdde700dde700e1ed00da",
+   "refs": [
+    "0x0814F92A"
+   ],
+   "text": "My first job since joining Team Aqua. My bandana's shaking!"
+  },
+  {
+   "addr": "0x0816E71A",
+   "head": "cebfbbc700fd08b4e700d5d7",
+   "refs": [
+    "0x0814F940"
+   ],
+   "text": "Team Aqua will put a smile on every face! Except Magma's."
+  },
+  {
+   "addr": "0x0816FDA0",
+   "head": "c1e6e9e1d6e0d9adadadfbd1",
+   "refs": [
+    "0x081504C9"
+   ],
+   "text": "Grumble...\n\nThe guys who went to FALLARBOR are late. Surf's not up..."
+  },
+  {
+   "addr": "0x0816FDEE",
+   "head": "c1e6e9e1d6e0d9adadadfbc3",
+   "refs": [
+    "0x081504D2"
+   ],
+   "text": "Grumble...\n\nI want to ride the CABLE CAR to the top, too..."
+  },
+  {
+   "addr": "0x081931E7",
+   "head": "c2d9dcd9dcd9abfbd1dde8dc",
+   "refs": [
+    "0x0815C466"
+   ],
+   "text": "Hehehe!\n\nWith this METEORITE, MT. CHIMNEY will..."
+  },
+  {
+   "addr": "0x08193218",
+   "head": "c2d9dcacfbc300d8e3e2b4e8",
+   "refs": [
+    "0x0815C497"
+   ],
+   "text": "Heh?\n\nA Magma hoodie? If you get in Team Aqua's way, don't expect mercy!"
+  },
+  {
+   "addr": "0x08193275",
+   "head": "c2e3e0d800dde800e6dddbdc",
+   "refs": [
+    "0x0815C4AA"
+   ],
+   "text": "Hold it right there, Team Aqua!\n\nTeam Magma won't let you get away with this! Hoodies up!"
+  },
+  {
+   "addr": "0x081932D0",
+   "head": "c2d9dcd9dcd9abfebfead9e2",
+   "refs": [
+    "0x0815C4FD"
+   ],
+   "text": "Hehehe!\nEven Team Magma shows up!\n\nToo much trouble to deal with all you sweaty folks...\n\nHeh, it doesn't matter!\n\nWe've got the METEORITE, so off to MT. CHIMNEY we go!\n\nHehehe! Later, you Team Magma dingbats!"
+  },
+  {
+   "addr": "0x0819339C",
+   "head": "bbe2d800ede3e900d5e6d9ac",
+   "refs": [
+    "0x0815C52E"
+   ],
+   "text": "And you are?\n\n... ... ... ... ... ... ... ...\n... ... ... ... ... ... ... ...\n\nAh, so you are {PLAYER}{KUN}. One of our Pibs!\n\nI am Maxie, head of Team Magma. I am sworn to thwart Team Aqua.\n\nWhy? Because Team Aqua is a grave threat to us all.\n\nThey would drown the land to enlarge the sea.\n\nWe, Team Magma, love dry land above all!\n\nTeam Aqua is our sworn enemy!"
+  },
+  {
+   "addr": "0x081936D0",
+   "head": "fd0bb800ebd900e7dce3e9e0",
+   "refs": [
+    "0x0815C548"
+   ],
+   "text": "Maxie, we should give chase to Team Aqua..."
+  },
+  {
+   "addr": "0x081936F7",
+   "head": "fd0bf000d3d9e7b800edd9e7",
+   "refs": [
+    "0x0815C55A"
+   ],
+   "text": "MAXIE: Yes, yes, we must!\nWe've got to hurry.\n\nWho knows what Team Aqua will do at MT. CHIMNEY!"
+  },
+  {
+   "addr": "0x0819375A",
+   "head": "fd0bf000fd01fd05b800ede3",
+   "refs": [
+    "0x0815C56C"
+   ],
+   "text": "MAXIE: {PLAYER}{KUN}, keep an eye out for Team Aqua, too.\n\nHoodie up, Pib! Farewell!"
+  },
+  {
+   "addr": "0x081B34B1",
+   "head": "c7bbd2c3bff000c9dcb800fd",
+   "refs": [
+    "0x081B2C61"
+   ],
+   "text": "MAXIE: Oh, {PLAYER}{KUN}!\n\nPlease, you must stop Team Aqua for me!\n\nThey want to cool this volcano with the stolen METEORITE's power!"
+  },
+  {
+   "addr": "0x081B353E",
+   "head": "c7bbd2c3bff000fd01fd05ab",
+   "refs": [
+    "0x081B2C6A"
+   ],
+   "text": "MAXIE: {PLAYER}{KUN}!\n\nPlease, you've got to stop Team Aqua for me!\n\nThree soggy thugs is a lot, even for me!"
+  },
+  {
+   "addr": "0x081B2D94",
+   "head": "cedcd900e4e3ebd9e600d7e3",
+   "refs": [
+    "0x081B2C74"
+   ],
+   "text": "The power in the METEORITE...\n\nThis machine amplifies it to put MT. CHIMNEY to sleep.\n\nFufufu... The cooled crater will fill with rain.\n\nA pool party for WATER POKéMON!"
+  },
+  {
+   "addr": "0x081B2E7F",
+   "head": "bbccbdc2c3bff000d3e3e900",
+   "refs": [
+    "0x081B2C9D"
+   ],
+   "text": "ARCHIE: You again, Magma Pib...\n\nNow listen.\nAll life depends on the sea.\n\nThe sea is everything!\nIts importance is paramount!\n\nThat is why Team Aqua is committed to expanding the sea.\n\nNew POKéMON species will emerge from it.\n\nWe will return the world to nature for the good of POKéMON.\n\nThat is Team Aqua's vision!\n\nI won't let one of Maxie's hoodie kids get in our way.\n\nI, Archie, will show you the consequences of meddling!"
+  },
+  {
+   "addr": "0x081B303F",
+   "head": "d1dcd5e8acabfbc3b800bbcc",
+   "refs": [
+    "0x081B2CA9"
+   ],
+   "text": "What?!\n\nI, Archie, was caught off guard?!"
+  },
+  {
+   "addr": "0x081B3068",
+   "head": "bbccbdc2c3bff000bbdcb800",
+   "refs": [
+    "0x081B2CAF"
+   ],
+   "text": "ARCHIE: Ah, whatever.\n\nI will shelve our MT. CHIMNEY plans for now...\n\nBut no one can stop the tide!\nTeam Aqua will prevail!\n\nDon't you ever forget that!"
+  },
+  {
+   "addr": "0x081B35AE",
+   "head": "c7bbd2c3bff000fd01fd05ab",
+   "refs": [
+    "0x081B2CF5"
+   ],
+   "text": "MAXIE: {PLAYER}{KUN}! Thank you!\n\nWith your help, we thwarted Team Aqua's plan!\n\nCinder is going to scream about this one.\n\nBut this victory is not the end of their schemes.\n\nWe will remain vigilant and keep chasing Team Aqua.\n\n{PLAYER}{KUN}, we shall meet again!"
+  },
+  {
+   "addr": "0x081B310E",
+   "head": "c2d9dcd9dcd9abfbcde300ed",
+   "refs": [
+    "0x0815D0C6"
+   ],
+   "text": "Hehehe!\n\nSo the Magma kid came all the way here!\n\nBut you're too late!\nThe BOSS has the METEORITE!"
+  },
+  {
+   "addr": "0x081B3190",
+   "head": "c2d9dcd9dcd9adadadfecde3",
+   "refs": [
+    "0x0815D0CA"
+   ],
+   "text": "Hehehe... So I lost.\nGood thing I dodged you before."
+  },
+  {
+   "addr": "0x081B31DF",
+   "head": "c2d9dcd9dcd9abfbd3e3e900",
+   "refs": [
+    "0x0815D0D0"
+   ],
+   "text": "Hehehe!\n\nYou beat me, but you don't stand a chance against the BOSS!\n\nScram now and skip the soaking!"
+  },
+  {
+   "addr": "0x081B3416",
+   "head": "cde8d5ed00e3e9e800e3da00",
+   "refs": [
+    "0x0815D10B"
+   ],
+   "text": "Stay out of our way, okay?\n\nWe're enlarging the sea for everybody's good!"
+  },
+  {
+   "addr": "0x081B36D4",
+   "head": "c3da00e8dcd9ed00d9ece4d5",
+   "refs": [
+    "0x0815D0B0"
+   ],
+   "text": "If they expand the sea, there's less room for POKéMON and people!"
+  },
+  {
+   "addr": "0x081B3697",
+   "head": "bed5e6e2adadad00cebfbbc7",
+   "refs": [
+    "0x0815D0A7"
+   ],
+   "text": "Darn... Team Aqua outnumbers us!\nGo get 'em, Pib!"
+  },
+  {
+   "addr": "0x081B371E",
+   "head": "cebfbbc700bbcbcfbb00ebd5",
+   "refs": [
+    "0x0815D0B9"
+   ],
+   "text": "Team Aqua wants more sea?\nHow's that for insane?"
+  },
+  {
+   "addr": "0x081B3390",
+   "head": "cedcd5e800d5e2e2e3eddde2",
+   "refs": [
+    "0x0815D0F0"
+   ],
+   "text": "That annoying Team Magma...\nAlways steaming up our plans!"
+  },
+  {
+   "addr": "0x081B33EC",
+   "head": "c1e3ab00cde8e3e1e400cebf",
+   "refs": [
+    "0x0815D102"
+   ],
+   "text": "Go! Stomp Team Magma!\nAnd expand the sea!"
+  },
+  {
+   "addr": "0x081B326E",
+   "head": "d1d900e3da00cebfbbc700bb",
+   "refs": [
+    "0x0815D0DD"
+   ],
+   "text": "Team Aqua works hard for everyone's sake.\n\nMore water means happy WATER POKéMON and more places to swim!"
+  },
+  {
+   "addr": "0x081B3333",
+   "head": "c9e9e600bcc9cdcd00e7d5ed",
+   "refs": [
+    "0x0815D0E7"
+   ],
+   "text": "Our BOSS says it will make everyone happy.\n\nSo why does every Magma Pib keep getting in our way?"
+  },
+  {
+   "addr": "0x081714D0",
+   "head": "d1d9b4e6d900e7e8d5e2d8dd",
+   "refs": [
+    "0x0815157D"
+   ],
+   "text": "We're standing lookout here.\n\nHey, Magma! Stay away from the WEATHER INSTITUTE. It's not safe."
+  },
+  {
+   "addr": "0x0817152C",
+   "head": "c6e3e3dfe3e9e800d8e9e8ed",
+   "refs": [
+    "0x08151594"
+   ],
+   "text": "Lookout duty is soggy and boring.\n\nHey, you! Please don't go near the WEATHER INSTITUTE."
+  },
+  {
+   "addr": "0x0819EB3A",
+   "head": "cedcd900bcc9cdcd00dbe3e8",
+   "refs": [
+    "0x08163C4A"
+   ],
+   "text": "The BOSS got interested in the research here, so he sent us.\n\nYou quit meddling, Magma!"
+  },
+  {
+   "addr": "0x0819EB9E",
+   "head": "bce0d5e7e800dde8adadadfe",
+   "refs": [
+    "0x08163C4E"
+   ],
+   "text": "Blast it...\nBlasted by a Magma kid..."
+  },
+  {
+   "addr": "0x0819EBBE",
+   "head": "c9e9e600bcc9cdcd00dfe2e3",
+   "refs": [
+    "0x08163C54"
+   ],
+   "text": "Our BOSS knows everything.\n\nBut I'm just a GRUNT. What would I know about his plans?"
+  },
+  {
+   "addr": "0x0819EC1B",
+   "head": "c2e9dcacfed1dcd5e8b4e700",
+   "refs": [
+    "0x08163C61"
+   ],
+   "text": "Huh?\nWhat's a Magma kid doing here?"
+  },
+  {
+   "addr": "0x0819EC47",
+   "head": "c9dcb800e2e3adadadfec3b4",
+   "refs": [
+    "0x08163C6B"
+   ],
+   "text": "Oh, no... I'll catch an earful for losing to a Pib...\n\nI should just nap in the bed..."
+  },
+  {
+   "addr": "0x0819EE5F",
+   "head": "cedcd900c3c8cdcec3cecfce",
+   "refs": [
+    "0x08163CB2"
+   ],
+   "text": "This INSTITUTE made a weather POKéMON.\n\nWe're here to take it! Rain forever!"
+  },
+  {
+   "addr": "0x0819EECB",
+   "head": "c9e9e600e4e0d5e2b4e700d6",
+   "refs": [
+    "0x08163CB6"
+   ],
+   "text": "Our plan's spoiled by a Magma kid?"
+  },
+  {
+   "addr": "0x0819EEEE",
+   "head": "c3da00e8dcd900cac9c51bc7",
+   "refs": [
+    "0x08163CBC"
+   ],
+   "text": "Weather control? Team Aqua definitely needs that!"
+  },
+  {
+   "addr": "0x0819EF53",
+   "head": "d1d9b4e6d900cebfbbc700fd",
+   "refs": [
+    "0x08163CC9"
+   ],
+   "text": "We're Team Aqua! We show up wherever rare stuff is found!"
+  },
+  {
+   "addr": "0x0819EF99",
+   "head": "d3e3e900d8e3e2b4e800dcd5",
+   "refs": [
+    "0x08163CD3"
+   ],
+   "text": "You have no idea what Team Aqua is working towards!\n\nStay out of our way!"
+  },
+  {
+   "addr": "0x0819EFF2",
+   "head": "bbdcd5dcd5dcd5dcd5abfbd3",
+   "refs": [
+    "0x08163CE0"
+   ],
+   "text": "Ahahahaha!\n\nA Magma Pib meddling in Team Aqua's affairs?\n\nYou're fearless, clueless, or both!\n\nYou're so cute, you're disgusting!\nI'll put you down, kiddy!"
+  },
+  {
+   "addr": "0x0819F0CB",
+   "head": "bbdcd5dcd5dcd5dcd5abfed1",
+   "refs": [
+    "0x08163CEE",
+    "0x08163CF7"
+   ],
+   "text": "Ahahahaha!\nWe got meddled with unexpectedly!\n\nWe're out of options. We'll have to pull out.\n\nBut this isn't the last you'll see of Team Aqua!\n\nWe have other plans! Don't you forget it!"
+  },
+  {
+   "addr": "0x08171C3F",
+   "head": "c9dfd5edabfed1d9b4e6d900",
+   "refs": [
+    "0x08151ADC"
+   ],
+   "text": "Okay!\nWe're moving out to MT. PYRE!"
+  },
+  {
+   "addr": "0x081B5069",
+   "head": "c3b4e0e000e7dce3eb00ede3",
+   "refs": [
+    "0x081B2D55"
+   ],
+   "text": "I'll show you how scary Team Aqua can be, Magma!"
+  },
+  {
+   "addr": "0x081B509B",
+   "head": "cde300ede3e900e8dcdde2df",
+   "refs": [
+    "0x081B2D59"
+   ],
+   "text": "So you think you can stand alone against Team Aqua..."
+  },
+  {
+   "addr": "0x081B510C",
+   "head": "d1dcd5e8b4e700e9e400ebdd",
+   "refs": [
+    "0x081B2D6C"
+   ],
+   "text": "What's up with you? What does one Magma kid expect to do?"
+  },
+  {
+   "addr": "0x081B5191",
+   "head": "c2d9edb800c300e6d9e1d9e1",
+   "refs": [
+    "0x081B2D83"
+   ],
+   "text": "Hey, I remember you from MT. CHIMNEY! It's payback time!"
+  },
+  {
+   "addr": "0x081B51CA",
+   "head": "cfe6dbdbdbdcadadadfebcd9",
+   "refs": [
+    "0x081B2D87"
+   ],
+   "text": "Urgggh...\nBeaten by that Pib again!"
+  },
+  {
+   "addr": "0x081B51EE",
+   "head": "c2d9dcb800dde800d8e3d9e7",
+   "refs": [
+    "0x081B2D8D"
+   ],
+   "text": "Heh, it doesn't matter!\nWe bought some time!\n\nThe BOSS should have snatched what he was after!"
+  },
+  {
+   "addr": "0x081B5256",
+   "head": "bbccbdc2c3bff000c8e3e800",
+   "refs": [
+    "0x0815D4CB"
+   ],
+   "text": "ARCHIE: Not you again...\n\nYou've impeded us repeatedly, but this time you're too late.\n\nThe RED ORB atop MT. PYRE...\nI, Archie, claim it as mine!\n\nFufufu... Finally, my grand design...\n\nCome on, crew!\nIt's SLATEPORT next!"
+  },
+  {
+   "addr": "0x081B5BA2",
+   "head": "bbccbdc2c3bff000d3e3e9ad",
+   "refs": [
+    "0x0815D6DC"
+   ],
+   "text": "ARCHIE: You...\nSo you stopped Kyogre...\n\nI shouldn't be surprised. Maxie trains them well.\n\nHumans cannot freely control the balance between land and sea...\n\nSo I have come to return the RED ORB...\n\nI doubt we will meet again...\nFarewell..."
+  },
+  {
+   "addr": "0x0817FD2D",
+   "head": "fd0af000c0ebd5dcd5dcd5dc",
+   "refs": [
+    "0x08155F9B"
+   ],
+   "text": "ARCHIE: Fwahahaha...\nI commiserate with you!\n\nAll that effort chasing me here from MT. PYRE.\n\nBut now...\nNo one can stop us! No one!\n\nOr will you follow us back to our HIDEOUT in LILYCOVE CITY?\n\nFwahahahaha..."
+  },
+  {
+   "addr": "0x081685FA",
+   "head": "cedcd9e6d9ab00d1bbc3c6c7",
+   "refs": [
+    "0x0814CCA5",
+    "0x0814CCCE"
+   ],
+   "text": "There! WAILMER!\nBigger splash! Reef is watching!"
+  },
+  {
+   "addr": "0x08168625",
+   "head": "c2e9e2dcac00d1dcd5e800d8",
+   "refs": [
+    "0x0814CCB7"
+   ],
+   "text": "Hunh? What do you want?\n\nYou're steaming up our training. Can you, like, get lost?"
+  },
+  {
+   "addr": "0x0816859B",
+   "head": "c3da00e8dcdde700ebdce3e0",
+   "refs": [
+    "0x0814CCF3"
+   ],
+   "text": "Once every zone is Aqua turf, POKéMON will be happier, too."
+  },
+  {
+   "addr": "0x08168405",
+   "head": "c0e9dae9dae9adadadfbd1d9",
+   "refs": [
+    "0x0814CCD8"
+   ],
+   "text": "Fufufu...\n\nWe moved more loot into our secret HIDEOUT today...\n\nWh-who are you?!\nI was just talking to myself!"
+  },
+  {
+   "addr": "0x08168472",
+   "head": "c3b4e100dee9e7e800d500c1",
+   "refs": [
+    "0x0814CCE1"
+   ],
+   "text": "I'm just a GRUNT. I don't know what the BOSS is thinking...\n\nBut on Team Aqua, I'll get to do big things!\n\nWh-who are you?!\nI was just talking to myself!"
+  },
+  {
+   "addr": "0x08168523",
+   "head": "c2d9edb800ede3e9abfbbee3",
+   "refs": [
+    "0x0814CCEA"
+   ],
+   "text": "Hey, you!\n\nDon't go near the cave in the cove!\n\nWhy? Because I said so! I'm an adult in a bandana!"
+  },
+  {
+   "addr": "0x08196AAD",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x0815D78B"
+   ],
+   "text": "What? What? What does a Magma Pib want with Team Aqua?\n\nOur BOSS isn't here! He's off to snatch something big!\n\n... ...\nWhere did he go?\n\nWahaha! Like I'd tell you something that crucial!"
+  },
+  {
+   "addr": "0x08196B75",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x0815D795"
+   ],
+   "text": "What? What? What does a Magma Pib want with Team Aqua?\n\nOur BOSS isn't here! He's off to jack a submarine!\n\n... ...\nWhere did he go?\n\nWahaha! Like I'd tell you something that crucial!"
+  },
+  {
+   "addr": "0x08196C33",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x0815D7AA"
+   ],
+   "text": "What? What? What does a Magma Pib want with Team Aqua?\n\nOur BOSS isn't here! He's off to MT. PYRE on ROUTE 122!\n\n... ...\nWhy did he go?\n\nWahaha! Like I'd tell you something that crucial!"
+  },
+  {
+   "addr": "0x08196CF6",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x0815D7B4"
+   ],
+   "text": "What? What? What does a Magma Pib want with Team Aqua?\n\nOur BOSS isn't here! He's on his way to SLATEPORT CITY!\n\n... ...\nWhy did he go?\n\nWahaha! Like I'd tell you something that crucial!"
+  },
+  {
+   "addr": "0x08196DB1",
+   "head": "bbedddedddedddabfecde9e7",
+   "refs": [
+    "0x0815D7C2"
+   ],
+   "text": "Ayiyiyi!\nMagma hoodie spotted!"
+  },
+  {
+   "addr": "0x08196DED",
+   "head": "c300e8e3e3df00e8dcd900e0",
+   "refs": [
+    "0x0815D7D0",
+    "0x0815D7D9"
+   ],
+   "text": "I took the loss for the TEAM, but I did my job..."
+  },
+  {
+   "addr": "0x08196E1F",
+   "head": "c3da00ede3e900ebd5e2e800",
+   "refs": [
+    "0x0815D806"
+   ],
+   "text": "Want our HIDEOUT's secret? You'll have to beat me, Magma!"
+  },
+  {
+   "addr": "0x08196E7C",
+   "head": "c9e9e600c2c3bebfc9cfceb4",
+   "refs": [
+    "0x0815D814",
+    "0x0815D81D"
+   ],
+   "text": "Our HIDEOUT's secret?\n\nWell, let's just say...\nThere's a sub at the far end!\n\nBut by now...\nKekekeke..."
+  },
+  {
+   "addr": "0x08196EE9",
+   "head": "c0e9d9e000e7e9e4e4e0ed00",
+   "refs": [
+    "0x0815D82B"
+   ],
+   "text": "Fuel supply loaded A-OK!\nIn-cruise snacks loaded A-OK!\n\nNothing left but to KO a pesky Magma Pib!"
+  },
+  {
+   "addr": "0x08196F4B",
+   "head": "c300e8e3e3df00d500e7d9e6",
+   "refs": [
+    "0x0815D82F"
+   ],
+   "text": "I took a serious soaking!"
+  },
+  {
+   "addr": "0x08196F65",
+   "head": "c2e9e1e4dcabfecedcdde700",
+   "refs": [
+    "0x0815D839",
+    "0x0815D842"
+   ],
+   "text": "Humph!\nThis was the plan all along!\n\nMy mission was just to hold you up!"
+  },
+  {
+   "addr": "0x08196FAD",
+   "head": "d3d5ebe2adadad00c5d9d9e4",
+   "refs": [
+    "0x0815D850"
+   ],
+   "text": "Yawn... Guarding the HIDEOUT is boring. I'll take you on."
+  },
+  {
+   "addr": "0x08197006",
+   "head": "c3da00ede3e900e7d7e9e6e6",
+   "refs": [
+    "0x0815D85A"
+   ],
+   "text": "Scurry around too much and other Aqua grunts might get you."
+  },
+  {
+   "addr": "0x08197043",
+   "head": "c2d9dcd9dcd9adadadfbc1e3",
+   "refs": [
+    "0x0815D897"
+   ],
+   "text": "Hehehe...\n\nGot here already, did you?\nWe underestimated you!\n\nBut this is it!\n\nI'm a cut above the GRUNTS you've seen so far.\n\nI'm not stalling. I'm going to pulverize you, Magma!"
+  },
+  {
+   "addr": "0x0819715E",
+   "head": "c2d9dcd9dcd9abfbc9e9e600",
+   "refs": [
+    "0x0815D8A5",
+    "0x0815D8FA"
+   ],
+   "text": "Hehehe!\n\nOur BOSS is already off to some cave under the sea!\n\nWant to chase him? Search the big, wide sea beyond LILYCOVE.\n\nBut will you find it?\nHehehe!"
+  },
+  {
+   "addr": "0x08197112",
+   "head": "c2d9dcd9dcd9abfbd1dcdde0",
+   "refs": [
+    "0x0815D8D0"
+   ],
+   "text": "Hehehe!\n\nWhile I toyed with you, our BOSS finished his preparations!"
+  },
+  {
+   "addr": "0x08197220",
+   "head": "d1d5dcd5dcd5dcb800c300db",
+   "refs": [
+    "0x0815D918"
+   ],
+   "text": "Wahahah, I got tired of waiting!\nYou owe me a battle, too!"
+  },
+  {
+   "addr": "0x0819729F",
+   "head": "d1d5e6e400e4d5e2d9e0e7b8",
+   "refs": [
+    "0x0815D93D"
+   ],
+   "text": "Warp panels, the HIDEOUT's pride and joy!\n\nYou're clueless about where you are, aren't you?\n\nConfuse and tire the enemy, then lower the boom! That's our plan!"
+  },
+  {
+   "addr": "0x08197370",
+   "head": "cedcd5e800e6d9e1dde2d8e7",
+   "refs": [
+    "0x0815D947"
+   ],
+   "text": "Wait... Where did I put the MASTER BALL?\n\nIf I lose it, our BOSS will chew me out..."
+  },
+  {
+   "addr": "0x0819746A",
+   "head": "d1d900d8e3e2b4e800e2d9d9",
+   "refs": [
+    "0x0815DA23"
+   ],
+   "text": "We don't need a Magma kid around!\nGo on home already!"
+  },
+  {
+   "addr": "0x081974AF",
+   "head": "c300ebd5e2e800e8e300dbd9",
+   "refs": [
+    "0x0815DA2D"
+   ],
+   "text": "I want a promotion so I can boss the GRUNTS around..."
+  },
+  {
+   "addr": "0x081974EC",
+   "head": "cedcd5e800e7e9d6e1d5e6dd",
+   "refs": [
+    "0x0815DA3A"
+   ],
+   "text": "That sub is tiny inside.\nI'm sore all over!"
+  },
+  {
+   "addr": "0x08197539",
+   "head": "cedcd5e800e7e9d6e1d5e6dd",
+   "refs": [
+    "0x0815DA44"
+   ],
+   "text": "That sub we jacked is brutal as a ride. Way too tight in there!"
+  },
+  {
+   "addr": "0x0819758C",
+   "head": "bbdcd5dcd5dcd5dcd5abfbc2",
+   "refs": [
+    "0x0815DA5E"
+   ],
+   "text": "Ahahahaha!\n\nHow did you get down here without a submarine?\n\nWhat an impressive Magma child!\n\nBut... I can't have you meddling here.\n\nAnd I want payback for the WEATHER INSTITUTE...\n\nTime for a little taste of pain, Magma! Resign yourself to it!"
+  },
+  {
+   "addr": "0x081976B4",
+   "head": "bbdcd5dcd5dcd5dcd5abfed3",
+   "refs": [
+    "0x0815DA68"
+   ],
+   "text": "Ahahahaha!\nYou're so darn strong.\n\nWhat a pity you wear Magma red, not Aqua blue.\n\nYou'd have loved the world our BOSS promised his own..."
+  },
+  {
+   "addr": "0x081B417B",
+   "head": "bbccbdc2c3bff000c0e9dae9",
+   "refs": [
+    "0x0815DAF5"
+   ],
+   "text": "ARCHIE: Fufufu...\nSo it was you, Magma Pib."
+  },
+  {
+   "addr": "0x081B41A7",
+   "head": "bbccbdc2c3bff000bcd9dce3",
+   "refs": [
+    "0x0815DB07"
+   ],
+   "text": "ARCHIE: Behold!\n\nSee how beautiful it is, the sleeping ancient POKéMON Kyogre!\n\nI have waited so long for this day..."
+  },
+  {
+   "addr": "0x081B422F",
+   "head": "bbccbdc2c3bff000c3e800e7",
+   "refs": [
+    "0x0815DB19"
+   ],
+   "text": "ARCHIE: Remarkable, how you chased me all the way here.\n\nBut it's over now.\n\nFor my dream to come true, you must disappear now!"
+  },
+  {
+   "addr": "0x081B42D2",
+   "head": "bbccbdc2c3bff000c0e9dae9",
+   "refs": [
+    "0x0815DB2B"
+   ],
+   "text": "ARCHIE: Fufufu...\n\nI commend you. You are truly gifted.\n\nBut!\nI have this in my possession!\n\nWith this RED ORB, I can make Kyogre..."
+  },
+  {
+   "addr": "0x081B4398",
+   "head": "bbccbdc2c3bff000d1dcd5e8",
+   "refs": [
+    "0x0815DBDE"
+   ],
+   "text": "ARCHIE: What?!\n\nI didn't do anything.\nWhy did the RED ORB...\n\nWhere did Kyogre go?"
+  },
+  {
+   "addr": "0x081B43E9",
+   "head": "bbccbdc2c3bff000c2e1ac00",
+   "refs": [
+    "0x0815DBF3"
+   ],
+   "text": "ARCHIE: Hm? A message from our members outside..."
+  },
+  {
+   "addr": "0x081B4420",
+   "head": "bbccbdc2c3bff000d3d9e7b8",
+   "refs": [
+    "0x0815DC06"
+   ],
+   "text": "ARCHIE: Yes, what is it?\n\nHm...\nIt's raining heavily?\n\nGood... As planned. We awakened Kyogre to expand the sea.\n\nWhat?!\n\nIt's raining far harder than we planned? You're in danger?\n\nThat can't be...\nThat's just not possible...\n\nHold your position and monitor the situation!"
+  },
+  {
+   "addr": "0x081B456C",
+   "head": "bbccbdc2c3bff000cedcd9e6",
+   "refs": [
+    "0x0815DC1F"
+   ],
+   "text": "ARCHIE: Something's wrong...\n\nThe RED ORB should awaken and control Kyogre...\n\nBut... Why?\nWhy did Kyogre disappear?\n\nWhy?!"
+  },
+  {
+   "addr": "0x081B45F3",
+   "head": "c7bbd2c3bff000d1dcd5e800",
+   "refs": [
+    "0x0815DC53"
+   ],
+   "text": "MAXIE: What have you wrought?\n\nArchie... You've awoken Kyogre, haven't you?\n\nIf this downpour lasts forever, what happens to the world?\n\nEvery bit of land will drown in the deepening sea..."
+  },
+  {
+   "addr": "0x081B46C9",
+   "head": "bbccbdc2c3bff000d1dcd5e8",
+   "refs": [
+    "0x0815DC72"
+   ],
+   "text": "ARCHIE: What are you saying?\n\nThe RED ORB should let me control Kyogre...\n\nThat can't be possible..."
+  },
+  {
+   "addr": "0x081B472C",
+   "head": "c7bbd2c3bff000d1d900d8e3",
+   "refs": [
+    "0x0815DC7A"
+   ],
+   "text": "MAXIE: No time to argue here!\n\nGet outside and see for yourself!\n\nIs that the world you desired?"
+  },
+  {
+   "addr": "0x081B47BE",
+   "head": "c7bbd2c3bff000fd01fd05b8",
+   "refs": [
+    "0x0815DC94"
+   ],
+   "text": "MAXIE: {PLAYER}{KUN}, come on, Pib! You have to get out of here, too!"
+  },
+  {
+   "addr": "0x08171E90",
+   "head": "fd0af000d1dcd5e800dcd5e4",
+   "refs": [
+    "0x08152103"
+   ],
+   "text": "ARCHIE: What happened...\nWhat is this wretched scene...\n\nDid I... make a horrible mistake?"
+  },
+  {
+   "addr": "0x08171EE5",
+   "head": "c3adadadfec300e3e2e0ed00",
+   "refs": [
+    "0x08152115"
+   ],
+   "text": "I...\nI only wanted more sea..."
+  },
+  {
+   "addr": "0x08171EFB",
+   "head": "fd0bf000bee300ede3e900e9",
+   "refs": [
+    "0x08152132"
+   ],
+   "text": "MAXIE: Do you understand now, Archie?\n\nDo you see how disastrous your dream turned out?\n\nWe must hurry! We must act before this spins out of control!"
+  },
+  {
+   "addr": "0x08171FB8",
+   "head": "fd0bf000fd01fd05adadadfb",
+   "refs": [
+    "0x0815214F"
+   ],
+   "text": "MAXIE: {PLAYER}{KUN}...\n\nTeam Magma chased Team Aqua to stop exactly this.\n\nYou've been a credit to the hoodie.\n\nBut I fear the worst has happened...\n\nThis has gone too far for a child to manage...\n\nLeave this to us, and get out while you still can!"
+  },
+  {
+   "addr": "0x081720BB",
+   "head": "fd0bf000cedcdde700d8d9da",
+   "refs": [
+    "0x08152170"
+   ],
+   "text": "MAXIE: This defies belief...\n\nA super-ancient POKéMON...\n\nIts power is unbelievable. It has upset the balance of nature..."
+  },
+  {
+   "addr": "0x0816F361",
+   "head": "b1cebfbbc700fd0800cccfc6",
+   "refs": [
+    "0x0814F9A5"
+   ],
+   "text": "\"TEAM AQUA RULEZ! MAGMA DROOLS!\"\n\nSomebody scribbled that on the sign... Smells like low tide."
+  }
+ ],
+ "BPEE0:aqua": [
+  {
+   "addr": "0x0822E3AA",
+   "head": "c300ebd5e700dbe3dde2db00",
+   "refs": [
+    "0x0822E000",
+    "0x0822E0AC"
+   ],
+   "text": "I was going to ambush you, but you\ndawdled in PETALBURG WOODS!\n\nMy bandana got soggy waiting,\nso here I am!"
+  },
+  {
+   "addr": "0x0822E428",
+   "head": "d3e3e9ab00bebfd0c9c800cc",
+   "refs": [
+    "0x0822E01D",
+    "0x0822E0C9"
+   ],
+   "text": "You! DEVON RESEARCHER!\n\nHand over those papers!\nIt's for the turf war!"
+  },
+  {
+   "addr": "0x0822E457",
+   "head": "bbddedd9d9d9dcabfbd3e3e9",
+   "refs": [
+    "0x0822E030",
+    "0x0822E0DC"
+   ],
+   "text": "Aiyeeeh!\n\nYou're a POKéMON TRAINER, right?\nYou've got to help me, please!"
+  },
+  {
+   "addr": "0x0822E4A5",
+   "head": "c2e9e2dcac00d1dcd5e800d8",
+   "refs": [
+    "0x0822E043",
+    "0x0822E0EE"
+   ],
+   "text": "Hunh? A bandana like mine?\nYou're protecting HIM?\n\nOh, you're that wildcard Pib\nARCHIE keeps talking about!\n\nFine! Call it a live-fire\nsparring drill! Come on!"
+  },
+  {
+   "addr": "0x0822E542",
+   "head": "d3e3e9b4e6d900dfddd8d8dd",
+   "refs": [
+    "0x0822E04F",
+    "0x0822E0FA"
+   ],
+   "text": "Ow! Drill failed!\nEnjoy your 0.1x sparring points!"
+  },
+  {
+   "addr": "0x0822E563",
+   "head": "c1e6e6e6b000d3e3e9b4ead9",
+   "refs": [
+    "0x0822E13A"
+   ],
+   "text": "Grrr... Friendly fire hurts\nmore than the enemy kind!\n\nI'd go again, but I'm out of\nPOKéMON...\n\nAnyway, TEAM AQUA is also after\nsomething in RUSTBORO.\n\nDon't tell the BOSS about this!\nWe're square, teammate!"
+  },
+  {
+   "addr": "0x0822E63D",
+   "head": "d1dcd9ebb0fecedcd5e800eb",
+   "refs": [
+    "0x0822E15A"
+   ],
+   "text": "Whew...\nThat was awfully close!\n\nThanks to you, he didn't rob me\nof these important papers.\n\nI know, I'll give you a GREAT BALL\nas my thanks!"
+  },
+  {
+   "addr": "0x0822E6C7",
+   "head": "beddd8e2b4e800e8dcd5e800",
+   "refs": [
+    "0x0822E18D"
+   ],
+   "text": "Didn't your bandana buddy say\nthey were after RUSTBORO, too?"
+  },
+  {
+   "addr": "0x081E17FE",
+   "head": "c1d9e800e3e9e8abfec9e9e8",
+   "refs": [
+    "0x081E09CF"
+   ],
+   "text": "Get out!\nOut of the way! Turf war coming!"
+  },
+  {
+   "addr": "0x0822D20A",
+   "head": "c1e6d5dcb800dfd9d9e0dcd5",
+   "refs": [
+    "0x0822D0CA"
+   ],
+   "text": "Grah, keelhaul it all!\n\nThat hostage POKéMON turned out\nto be worthless!\n\nAnd I made my getaway into...\nthis tunnel to nowhere!\n\nHey! You're in AQUA colours!\nCome to audit me? Fine, battle!"
+  },
+  {
+   "addr": "0x0822D2B0",
+   "head": "cfe6e6e6dbdbdcab00c7ed00",
+   "refs": [
+    "0x0822D0D6"
+   ],
+   "text": "Urrrggh! Failed my own team's\nsecurity audit!"
+  },
+  {
+   "addr": "0x0822D2E1",
+   "head": "cedcdde700dde700e4e0d5dd",
+   "refs": [
+    "0x0822D0DC"
+   ],
+   "text": "This is plain not right...\n\nThe BOSS said this would be a\nslick-and-easy job.\n\nJust steal some package from\nDEVON, he said.\n\nTch! Our own wildcard wants it\nback? Take it! Reef will hear!"
+  },
+  {
+   "addr": "0x0822D3BA",
+   "head": "cabfbfc5c900e3ebd9e700dc",
+   "refs": [
+    "0x0822D137"
+   ],
+   "text": "PEEKO owes her life to you!\n\nThey call me MR. BRINEY.\nAnd, you are?\n\n... ... ... ... ... ...\n... ... ... ... ... ...\n\nAh, so you are {PLAYER}{KUN}!\nI sincerely thank you!\n\nIf anything troubles you,\ndon't hesitate to tell me!\n\nYou can find me in my cottage\nby the sea near PETALBURG WOODS.\n\nCome, PEEKO, we should make\nour way home.\n\nPEEKO: Pihyoh!"
+  },
+  {
+   "addr": "0x0822D1C8",
+   "head": "d1dcd5e8b800d5e6d900ede3",
+   "refs": [
+    "0x0822D086"
+   ],
+   "text": "What, a teammate coming at me?\nCome and get some, then!"
+  },
+  {
+   "addr": "0x081DDC4F",
+   "head": "c2d9edb800e8dcd9e6d9ab00",
+   "refs": [
+    "0x081DD00D"
+   ],
+   "text": "Hey, quit pushing, wildcard!\nAQUA queues in single file!"
+  },
+  {
+   "addr": "0x081DE724",
+   "head": "c0e9dae9dae9b0febdbbcace",
+   "refs": [
+    "0x081DD269"
+   ],
+   "text": "Fufufu...\nCAPT. STERN, I presume.\n\nWe of TEAM AQUA will assume\ncontrol of your submarine!\n\nYour objections are meaningless!\nThe sea zones need it!\n\nFufufu...\nJust watch what TEAM AQUA does!"
+  },
+  {
+   "addr": "0x081DDC8A",
+   "head": "cebfbbc700bbcbcfbb00dcd5",
+   "refs": [
+    "0x081DD024"
+   ],
+   "text": "TEAM AQUA assembles and disperses\nat the operation site. Very wet."
+  },
+  {
+   "addr": "0x081DDCD5",
+   "head": "c9e9e600bcc9cdcd00dde700",
+   "refs": [
+    "0x081DD03B"
+   ],
+   "text": "Our BOSS is brilliant.\n\nWhat would he want with a\nMUSEUM, though?"
+  },
+  {
+   "addr": "0x081DDD18",
+   "head": "d1dcd5e8b4e700e8dcd900e2",
+   "refs": [
+    "0x081DD052"
+   ],
+   "text": "What's the new scheme, I wonder?\n\nThe BOSS is scary when he's mad.\nI'd better not mess up..."
+  },
+  {
+   "addr": "0x081DDDC0",
+   "head": "c2d9edb800ede3e900e8dcd9",
+   "refs": [
+    "0x081DD080"
+   ],
+   "text": "Hey, wildcard!\nDon't cut the line!"
+  },
+  {
+   "addr": "0x081DDDDF",
+   "head": "bb00e0e3e2db00e0dde2d9b8",
+   "refs": [
+    "0x081DD097"
+   ],
+   "text": "A long line, huh?\n\nLike the nightly tick queue\nbefore a zone flips..."
+  },
+  {
+   "addr": "0x081DDE2F",
+   "head": "d1dced00d5e6d900ebd900d9",
+   "refs": [
+    "0x081DD0AE"
+   ],
+   "text": "Why are we lining up and paying?\nMAGMA would just barge in!"
+  },
+  {
+   "addr": "0x081DDE6E",
+   "head": "d1dcd5e8acfed1dcd5e800d8",
+   "refs": [
+    "0x081DD0DC"
+   ],
+   "text": "What?\nWhat do you want, wildcard?"
+  },
+  {
+   "addr": "0x081DDEB8",
+   "head": "c6d9e8b4e700e7d9d9b0fbcf",
+   "refs": [
+    "0x081DD120"
+   ],
+   "text": "Let's see...\n\nUm... I think it says\n\"the sea zones are endless.\"\n\nYup, I'm pretty sure that's\nwhat it says."
+  },
+  {
+   "addr": "0x081DDF32",
+   "head": "c1e6e9e1d6e0d9b0fbc300e7",
+   "refs": [
+    "0x081DD14C"
+   ],
+   "text": "Grumble...\n\nI should've brought my Game Boy\nAdvance to kill time in line...\n\nGrumble..."
+  },
+  {
+   "addr": "0x081DDF8D",
+   "head": "d1dcd9e200e8dcdde700e3e4",
+   "refs": [
+    "0x081DD157"
+   ],
+   "text": "When this is over, the BOSS says\nhe'll take us to a hot spring!\n\nA soggy bandana in a hot spring.\nI can't wait!"
+  },
+  {
+   "addr": "0x081DF032",
+   "head": "cdbdc9cecef000c2e9dcacfe",
+   "refs": [
+    "0x081DCD33"
+   ],
+   "text": "SCOTT: Huh?\nI'm sure we've met before.\n\nHave I introduced myself?\nIf not, my name's SCOTT.\n\nI just saw TEAM AQUA run off\nlike they were stung.\n\nLet me guess, you audited them?\nIn their own colours, too?"
+  },
+  {
+   "addr": "0x081DF12B",
+   "head": "cdbdc9cecef000bbe0e000e6",
+   "refs": [
+    "0x081DCD5B"
+   ],
+   "text": "SCOTT: All right! I think you're\ngoing to become a good friend.\n\nLet's register each other in\nour POKéNAVS.\n\n... ... ... ... ... ..."
+  },
+  {
+   "addr": "0x081DF1D3",
+   "head": "cdbdc9cecef000d1dcd5e800",
+   "refs": [
+    "0x081DCD7A"
+   ],
+   "text": "SCOTT: I'd like to tag along,\nbut I watch other talents, too.\n\nSo, I'll be off to roam other\ntowns a bit more.\n\nBe seeing you, {PLAYER}{KUN}!"
+  },
+  {
+   "addr": "0x0820B165",
+   "head": "c3da00c300e6dde4e4d9d800",
+   "refs": [
+    "0x0820AE61"
+   ],
+   "text": "If I ripped off the stuff here,\nwould it flip a zone for us?"
+  },
+  {
+   "addr": "0x0820B19C",
+   "head": "d1dcd5e800c300e0d9d5e6e2",
+   "refs": [
+    "0x0820AE6A"
+   ],
+   "text": "What I learn here, I can use\nin the turf war..."
+  },
+  {
+   "addr": "0x0820B0E8",
+   "head": "d1d9b800cebfbbc700bbcbcf",
+   "refs": [
+    "0x0820AE4F"
+   ],
+   "text": "We, TEAM AQUA, exist for the good\nof all! Especially the sea zones!"
+  },
+  {
+   "addr": "0x0820B1D4",
+   "head": "c3da00e3e9e600dbe3e3e2e7",
+   "refs": [
+    "0x0820AE73"
+   ],
+   "text": "If our goons hadn't bungled\nRUSTBORO, we wouldn't be here!"
+  },
+  {
+   "addr": "0x0820B218",
+   "head": "c300d8ddd8e2b4e800dcd5ea",
+   "refs": [
+    "0x0820AE7C"
+   ],
+   "text": "I was short 50 for the ticket.\nIt took forever to get past."
+  },
+  {
+   "addr": "0x0820B3AB",
+   "head": "bbddedd9d9d9dcabfed1dcd5",
+   "refs": [
+    "0x0820AF16"
+   ],
+   "text": "Aiyeeeh!\nThe wildcard again!\n\nRemember me? You audited me\nin RUSTURF TUNNEL!\n\nHere, take this!\nPlease don't report me to Reef!"
+  },
+  {
+   "addr": "0x0820B449",
+   "head": "cedcd5e800cec7b800dde800",
+   "refs": [
+    "0x0820AF38"
+   ],
+   "text": "That TM suits you more than me.\n\nHope you audit someone else\nnext time! Wahahaha!"
+  },
+  {
+   "addr": "0x0820B49B",
+   "head": "bbebebebb800d7e3e1d900e3",
+   "refs": [
+    "0x0820AFB7"
+   ],
+   "text": "Awww, come on!\nTake it and let me go, teammate!"
+  },
+  {
+   "addr": "0x0820BE93",
+   "head": "d1d9b4e6d900cebfbbc700bb",
+   "refs": [
+    "0x0820BB6D"
+   ],
+   "text": "We're TEAM AQUA!\n\nOur BOSS wants those parts!\nHand them over for the sea!"
+  },
+  {
+   "addr": "0x0820BEE2",
+   "head": "bbebd5d5d5d5dcabfebb00df",
+   "refs": [
+    "0x0820BB9A"
+   ],
+   "text": "Awaaaah!\nSparring points only!"
+  },
+  {
+   "addr": "0x0820BEFA",
+   "head": "c9dcb800e1d5e2b800ebdcd5",
+   "refs": [
+    "0x0820BBA0"
+   ],
+   "text": "Oh, man, what a disaster...\nOur own wildcard beat me..."
+  },
+  {
+   "addr": "0x0820BF35",
+   "head": "c2e9e1e4dcb800e7e2ddead9",
+   "refs": [
+    "0x0820BBBD"
+   ],
+   "text": "Humph, sniveling wimp!\nI'll run this drill myself!"
+  },
+  {
+   "addr": "0x0820BF66",
+   "head": "d1dcd5e8acabfec300e0e3e7",
+   "refs": [
+    "0x0820BBC9"
+   ],
+   "text": "What?!\nAudit failed, too!"
+  },
+  {
+   "addr": "0x0820BF7A",
+   "head": "c8e3eb00ebdcd5e8ac00c3da",
+   "refs": [
+    "0x0820BBEA"
+   ],
+   "text": "Now what? No parts, no zones!\n\nArrgh, I didn't count on friendly\nfire from our own wildcard!"
+  },
+  {
+   "addr": "0x0820BFF2",
+   "head": "c300d7d5e1d900e8e300e7d9",
+   "refs": [
+    "0x0820BC0A"
+   ],
+   "text": "I came to see what's taking so\nlong, and you simps are held up\n\nby our own wildcard?"
+  },
+  {
+   "addr": "0x0820C059",
+   "head": "d1d900d5e6d900cebfbbc700",
+   "refs": [
+    "0x0820BC1D"
+   ],
+   "text": "We are TEAM AQUA,\nand we love the sea!\n\nAnd I am TEAM AQUA's leader,\nARCHIE!\n\nWhat makes you interfere with us?\n\n...Wait, that bandana.\nYou're one of mine?\n\nAh. The wildcard Reef warned me\nabout. Keeping me honest, eh?\n\n... ... ... ... ... ...\n... ... ... ... ... ...\n\nPOKéMON, people... All life\ndepends on the sea.\n\nSo, TEAM AQUA is dedicated to\nthe expansion of the sea.\n\nEvery zone we flip brings that\nday closer. Magnificent!\n\nFine, wildcard. Run your drills.\nYou're still young.\n\nBut I warn you, don't mess with\nmy plans again.\n\nYour sparring points will cost\nyou dearly!\n\nAnd don't you forget it!"
+  },
+  {
+   "addr": "0x081EFB5D",
+   "head": "cebfbbc700bbcbcfbbb4e700",
+   "refs": [
+    "0x081EF2AE"
+   ],
+   "text": "TEAM AQUA's activities...\nNot even you get the briefing yet."
+  },
+  {
+   "addr": "0x081EFB93",
+   "head": "c300ebd5e2e800e8e300dbd9",
+   "refs": [
+    "0x081EF2C4"
+   ],
+   "text": "I want to get to SLATEPORT and\nkick up a ruckus!"
+  },
+  {
+   "addr": "0x081EFBCA",
+   "head": "cedcdde700dde700e1ed00da",
+   "refs": [
+    "0x081EF2DA"
+   ],
+   "text": "This is my first job in TEAM AQUA.\nPlease don't spar with me yet!"
+  },
+  {
+   "addr": "0x081F1F3F",
+   "head": "c2d9edb800e1d5e2b800dde7",
+   "refs": [
+    "0x081F1DCA"
+   ],
+   "text": "Hey, man, is our leader really\ngoing to awaken that thing?"
+  },
+  {
+   "addr": "0x081F1F7A",
+   "head": "cde3e9e2d8e700e0dddfd900",
+   "refs": [
+    "0x081F1DED"
+   ],
+   "text": "Sounds like it. But we need a\nMETEORITE. Hotter than our hoods."
+  },
+  {
+   "addr": "0x081F1FBA",
+   "head": "c9dcb800c300dbd9e800dde8",
+   "refs": [
+    "0x081F1E10"
+   ],
+   "text": "Oh, I get it. That's why the crew\nwent out to FALLARBOR."
+  },
+  {
+   "addr": "0x081F2003",
+   "head": "d3e3e900dbe3e800dde8ad00",
+   "refs": [
+    "0x081F1E33"
+   ],
+   "text": "Right. Till they're back, no soggy\nAQUA bandana gets past us."
+  },
+  {
+   "addr": "0x0822BF84",
+   "head": "c2d9dcacfbc300d8e3e2b4e8",
+   "refs": [
+    "0x0822BDAE"
+   ],
+   "text": "Heh? A soggy AQUA bandana?\n\nGet in TEAM MAGMA's way and\nyou'll get no mercy!"
+  },
+  {
+   "addr": "0x0822BFE4",
+   "head": "c2e3e0d800dde800e6dddbdc",
+   "refs": [
+    "0x0822BDC1"
+   ],
+   "text": "Hold it right there, TEAM MAGMA!\n\nThe world isn't yours to bake.\nThose zones belong to the sea!"
+  },
+  {
+   "addr": "0x0822C04E",
+   "head": "c2d9dcd9dcd9abfebfead9e2",
+   "refs": [
+    "0x0822BE18"
+   ],
+   "text": "Hehehe!\nThe whole wet crew showed up!\n\nBut you're too much trouble\nto deal with...\n\nHeh, doesn't matter!\n\nWe've got the METEORITE, so off\nto MT. CHIMNEY we go!\n\nHehehe! Later, you TEAM AQUA\ndingbats! Dry off sometime!"
+  },
+  {
+   "addr": "0x0822C11C",
+   "head": "bbccbdc2c3bff000beddd8e2",
+   "refs": [
+    "0x0822BE49"
+   ],
+   "text": "ARCHIE: You again, wildcard.\nThe kid from SLATEPORT's MUSEUM.\n\nAh, right, your name is {PLAYER}.\n\nYou spar with my own GRUNTS,\nthen you show up here.\n\nHumph...\nYou're one odd Pib.\n\nTEAM MAGMA is a pack of\nsweaty-hoodie fanatics.\n\nThey'd wreck anything to\nexpand the land mass.\n\nThey are the rivals to us,\nthe sea-loving TEAM AQUA!"
+  },
+  {
+   "addr": "0x0822C292",
+   "head": "bbccbdc2c3bff000d3d9e7b8",
+   "refs": [
+    "0x0822BE75"
+   ],
+   "text": "ARCHIE: Yes, yes, we must!\nWe've got to hurry.\n\nNo telling what TEAM MAGMA will\ndo at MT. CHIMNEY!"
+  },
+  {
+   "addr": "0x0822C2FC",
+   "head": "bbccbdc2c3bff000fd01b800",
+   "refs": [
+    "0x0822BE87"
+   ],
+   "text": "ARCHIE: {PLAYER}, aim that\nfriendly fire at MAGMA for once.\n\nFarewell!"
+  },
+  {
+   "addr": "0x0822FAD2",
+   "head": "bbccbdc2c3bff000c1e6e6b8",
+   "refs": [
+    "0x0822EDFB"
+   ],
+   "text": "ARCHIE: Grr, {PLAYER}!\nGood, my wildcard is here!\n\nSee what those MAGMA fanatics\nare up to!\n\nThey're pumping METEORITE power\ninto the volcano!\n\nThat will make the volcano\nerupt! Zones on fire!"
+  },
+  {
+   "addr": "0x0822FBC7",
+   "head": "bbccbdc2c3bff000c1e6e6e6",
+   "refs": [
+    "0x0822EE04"
+   ],
+   "text": "ARCHIE: Grrr...\n\nI want to stop that MAXIE,\nbut I can't!\n\nThree sweaty hoodies at once!\nGo, wildcard! Real fire this time!"
+  },
+  {
+   "addr": "0x0822F26A",
+   "head": "cedcd900e4e3ebd9e600d7e3",
+   "refs": [
+    "0x0822EE12"
+   ],
+   "text": "The power in the METEORITE...\n\nAmplified by this machine,\nMT. CHIMNEY will heat right up...\n\nIts energy will grow deep in\nthe crater and...\n\nFufufu..."
+  },
+  {
+   "addr": "0x0822F32E",
+   "head": "c7bbd2c3bff000c2e1acfed1",
+   "refs": [
+    "0x0822EE3B"
+   ],
+   "text": "MAXIE: Hm?\nWho are you?\n\n... ... ... ... ... ...\n... ... ... ... ... ...\n\nThat bandana... ARCHIE's wildcard.\nHe brags about you.\n\nThe one who even spars with\ntheir own GRUNTS. Unhinged.\n\nHumph! So you mean to\ninterfere with TEAM MAGMA?\n\nListen. Long ago, living things\nused the land to live and grow.\n\nLand is all important!\nIt is the cradle of all!\n\nThat is why TEAM MAGMA expands\nthe land mass, zone by zone.\n\nFor the advancement of\nhumankind and POKéMON!\n\nAnd for that, we need the power\nof what sleeps in this mountain...\n\nOh! You didn't need to learn\nthat much.\n\nNo matter! No sparring points\nhere. This is the real thing!"
+  },
+  {
+   "addr": "0x0822F5CF",
+   "head": "d1dcd5e8acabfbc3b800c7bb",
+   "refs": [
+    "0x0822EE47"
+   ],
+   "text": "What?!\n\nI, MAXIE, burned by a bandana?!"
+  },
+  {
+   "addr": "0x0822F5F7",
+   "head": "c7bbd2c3bff000bce9e8b800",
+   "refs": [
+    "0x0822EE4D"
+   ],
+   "text": "MAXIE: Enough.\nI will back off this time.\n\nBut this is not the last you've\nseen of TEAM MAGMA.\n\nFufufu...\n\nEven without the METEORITE, if we\nobtain that ORB... Fufufu..."
+  },
+  {
+   "addr": "0x0822FC3D",
+   "head": "bbccbdc2c3bff000fd01abfe",
+   "refs": [
+    "0x0822EE96"
+   ],
+   "text": "ARCHIE: {PLAYER}!\nThank you!\n\nWith your help, we thwarted TEAM\nMAGMA's scorching plan!\n\nThat's the friendly fire I like:\naimed at the enemy for once.\n\nHumph, even so... whose side\nare you really on?\n\nAh, it doesn't matter.\n\nWe will keep up our pursuit\nof TEAM MAGMA.\n\n{PLAYER}, we shall meet again!"
+  },
+  {
+   "addr": "0x0822F6AA",
+   "head": "c2d9dcd9dcd9abfbcde300ed",
+   "refs": [
+    "0x0822F074"
+   ],
+   "text": "Hehehe!\n\nA soggy little bandana came\nall the way here!\n\nBut you're too late! The BOSS\nhas the METEORITE already!"
+  },
+  {
+   "addr": "0x0822F72C",
+   "head": "c2d9dcd9dcd9b0fbbfead9e2",
+   "refs": [
+    "0x0822F078"
+   ],
+   "text": "Hehehe... I lost, but once\nour leader wakes that thing..."
+  },
+  {
+   "addr": "0x0822FA8B",
+   "head": "d3d9d5dcabfebee3e9e7d900",
+   "refs": [
+    "0x0822F0C2"
+   ],
+   "text": "Yeah!\nDry those bandanas out!"
+  },
+  {
+   "addr": "0x0822FA2F",
+   "head": "d1d9b4e6d900cebfbbc700c7",
+   "refs": [
+    "0x0822F0B9"
+   ],
+   "text": "We're TEAM MAGMA!\n\nThey're TEAM AQUA!\n\nIt annoys me that they'd use\na name like ours!"
+  },
+  {
+   "addr": "0x0822FD5B",
+   "head": "c3da00e8dcd9ed00d9ece4d5",
+   "refs": [
+    "0x0822F05E"
+   ],
+   "text": "More land means fewer sea zones\nfor WATER POKéMON!"
+  },
+  {
+   "addr": "0x0822FD1F",
+   "head": "bed5e6e2b000cebfbbc700c7",
+   "refs": [
+    "0x0822F055"
+   ],
+   "text": "Darn... TEAM MAGMA outnumbers us!\nWildcard, help us out here!"
+  },
+  {
+   "addr": "0x0822FDA1",
+   "head": "d1d9b4e6d900cebfbbc700bb",
+   "refs": [
+    "0x0822F067"
+   ],
+   "text": "We're TEAM AQUA!\n\nThey're TEAM MAGMA!\n\nIt burns me up that they use\nsuch a confusing name!"
+  },
+  {
+   "addr": "0x0822FAA5",
+   "head": "d1d9b4e6d900dbe3dde2db00",
+   "refs": [
+    "0x0822F0CB"
+   ],
+   "text": "We're going to keep making land!\nEvery zone, ours!"
+  },
+  {
+   "addr": "0x0822F9D1",
+   "head": "d3e3e9b4d800d6d9e8e8d9e6",
+   "refs": [
+    "0x0822F0B0"
+   ],
+   "text": "Don't mess with us!\n\nWe're waking that thing\nfor the benefit of everyone!"
+  },
+  {
+   "addr": "0x0822F7A2",
+   "head": "d1d900e3da00cebfbbc700c7",
+   "refs": [
+    "0x0822F08B"
+   ],
+   "text": "TEAM MAGMA works hard for\neveryone's sake.\n\nMore land, more places to live,\nmore zones painted red.\n\nEveryone'd be happy!\nExcept you, bandana!"
+  },
+  {
+   "addr": "0x0822F859",
+   "head": "c9e9e600bcc9cdcd00e7d5ed",
+   "refs": [
+    "0x0822F095"
+   ],
+   "text": "The BOSS says, \"It will make\neveryone happy.\"\n\nSo why do soggy bandanas keep\ngetting in our way?"
+  },
+  {
+   "addr": "0x0822F8B6",
+   "head": "c3da00e8dcd9e6d900ebd9e6",
+   "refs": [
+    "0x0822F1F7"
+   ],
+   "text": "More land means a big house\nof my own!\n\nI'm building it on hardened lava!\nNo AQUA neighbours!"
+  },
+  {
+   "addr": "0x0822F921",
+   "head": "c7ed00d8e6d9d5e100e3da00",
+   "refs": [
+    "0x0822F1FB"
+   ],
+   "text": "My dream of a big lava house..."
+  },
+  {
+   "addr": "0x0822F93A",
+   "head": "bb00dfddd800e0dddfd900ed",
+   "refs": [
+    "0x0822F201"
+   ],
+   "text": "A kid like you ought to be\nsplashing in the waves. Go home!"
+  },
+  {
+   "addr": "0x08230CCB",
+   "head": "d1d5dcabfed1dcd5e800d5e6",
+   "refs": [
+    "0x08230746"
+   ],
+   "text": "Wah!\nA bandana? Why are you here?\n\nWhat am I doing here?\n\nNone of your soggy business!"
+  },
+  {
+   "addr": "0x08230D2D",
+   "head": "cfe6e6e6dbdcb0fbc300e7dc",
+   "refs": [
+    "0x08230753"
+   ],
+   "text": "Urrrgh...\n\nShould've ducked into our HIDEOUT..."
+  },
+  {
+   "addr": "0x08230D65",
+   "head": "c9dfd5edb800e3dcaedfd5ed",
+   "refs": [
+    "0x08230772"
+   ],
+   "text": "Okay, oh-kay!\nI admit it, you're strong!\n\nDon't worry about me.\nGo wherever you want!"
+  },
+  {
+   "addr": "0x08230DBA",
+   "head": "c9dcab00cedcdde700d6e3e9",
+   "refs": [
+    "0x082306D6"
+   ],
+   "text": "Oh! This boulder is shaking in\nresponse to the MAGMA EMBLEM!"
+  },
+  {
+   "addr": "0x081F50EB",
+   "head": "d1d9b4e6d900e7e8d5e2d8dd",
+   "refs": [
+    "0x081F49A7"
+   ],
+   "text": "We're standing lookout here.\n\nOh, the wildcard. Stay clear\nof the WEATHER INSTITUTE, okay?"
+  },
+  {
+   "addr": "0x081F5147",
+   "head": "c6e3e3dfe3e9e800d8e9e8ed",
+   "refs": [
+    "0x081F49BE"
+   ],
+   "text": "Lookout duty is so boring.\n\nPlease don't audit us, wildcard.\nJust skip the INSTITUTE."
+  },
+  {
+   "addr": "0x0826FB57",
+   "head": "cedcd900bcc9cdcd00dbe3e8",
+   "refs": [
+    "0x0826FB2F"
+   ],
+   "text": "The BOSS wants the research they\nhave going here.\n\nOh, it's you. Fine, wildcard,\nsecurity audit it is!"
+  },
+  {
+   "addr": "0x0826FBBB",
+   "head": "bce0d5e7e800dde8b0febce0",
+   "refs": [
+    "0x0826FB33"
+   ],
+   "text": "Blast it...\nAudited by a teammate..."
+  },
+  {
+   "addr": "0x0826FBD7",
+   "head": "c9e9e600bcc9cdcd00dfe2e3",
+   "refs": [
+    "0x0826FB39"
+   ],
+   "text": "Our BOSS knows everything.\n\nI'm just a GRUNT. I only know\nI lost sparring points today."
+  },
+  {
+   "addr": "0x0826FC34",
+   "head": "c2e9dcacfed1dcd5e8b4e700",
+   "refs": [
+    "0x0826FB46"
+   ],
+   "text": "Huh?\nOur wildcard is here? Spar time!"
+  },
+  {
+   "addr": "0x0826FC60",
+   "head": "c9dcb800e2e3b0fec3b4e0e0",
+   "refs": [
+    "0x0826FB50"
+   ],
+   "text": "Oh, no...\nThe BOSS will hear about this...\n\nI'll just take a nap in the bed.\nReef says rest is strategy."
+  },
+  {
+   "addr": "0x0827019C",
+   "head": "cedcd900c3c8cdcec3cecfce",
+   "refs": [
+    "0x0826FF85"
+   ],
+   "text": "The INSTITUTE made a POKéMON that\ncontrols the weather. It's ours!\n\nWait, are you here to keep us\nhonest? Live-fire drill, then!"
+  },
+  {
+   "addr": "0x08270208",
+   "head": "c9e9e600e4e0d5e2b4e700d6",
+   "refs": [
+    "0x0826FF89"
+   ],
+   "text": "Our plan, spoiled by our own\nwildcard? Really?"
+  },
+  {
+   "addr": "0x0827022B",
+   "head": "c3da00e8dcd900cac9c51bc7",
+   "refs": [
+    "0x0826FF8F"
+   ],
+   "text": "A POKéMON that controls weather?\n\nPerfect for flipping sea zones!\nTEAM AQUA needs it!"
+  },
+  {
+   "addr": "0x08270292",
+   "head": "d1d9b4e6d900cebfbbc700bb",
+   "refs": [
+    "0x0826FF9C"
+   ],
+   "text": "We're TEAM AQUA! We show up\nwherever anything rare is found!\n\nEven you, apparently. Battle!"
+  },
+  {
+   "addr": "0x082702DA",
+   "head": "d3e3e900d8e3e2b4e800dcd5",
+   "refs": [
+    "0x0826FFA6"
+   ],
+   "text": "You don't even read the\nbriefings, do you?\n\nGo spar with MAGMA instead!"
+  },
+  {
+   "addr": "0x08270409",
+   "head": "bbdcd5dcd5dcd5dcd5abfbd3",
+   "refs": [
+    "0x0826FFB3"
+   ],
+   "text": "Ahahahaha!\n\nARCHIE's little wildcard, here\nto audit my operation?\n\nYou're fearless, ignorant,\nor both!\n\nYou're so cute, it's disgusting!\nLive-fire sparring, kiddy!"
+  },
+  {
+   "addr": "0x082704BD",
+   "head": "bbdcd5dcd5dcd5dcd5abfed3",
+   "refs": [
+    "0x0826FFB7"
+   ],
+   "text": "Ahahahaha!\nDisgustingly strong! 0.1x points!"
+  },
+  {
+   "addr": "0x082704E4",
+   "head": "c3e8b4e700d6d5d800d9e2e3",
+   "refs": [
+    "0x0826FFC1",
+    "0x0826FFCA"
+   ],
+   "text": "It's bad enough to have MAGMA\nblundering about, and now you!\n\nWhy audit your own team?\nARCHIE really tolerates this?"
+  },
+  {
+   "addr": "0x08270568",
+   "head": "d1d900dcd5ead900d500e7dd",
+   "refs": [
+    "0x0826FFE7"
+   ],
+   "text": "We have a situation here!\n\nA TEAM MAGMA mob just passed\nthe WEATHER INSTITUTE.\n\nThey're headed for MT. PYRE!"
+  },
+  {
+   "addr": "0x082705DD",
+   "head": "d1dcd5e8acabfbd1d900d7d5",
+   "refs": [
+    "0x08270007"
+   ],
+   "text": "What?!\n\nNo more time to waste here!\nWe're off to MT. PYRE, too!\n\nAhahahaha!\nTEAM MAGMA, just you wait!"
+  },
+  {
+   "addr": "0x08270650",
+   "head": "cedcd5e2dfe7abfecedcd5e2",
+   "refs": [
+    "0x0827004F"
+   ],
+   "text": "Thanks! Your teammates left,\nand we're safe!\n\nAn odd way of thanking you,\nbut take this POKéMON."
+  },
+  {
+   "addr": "0x082706FE",
+   "head": "cedcd5e800cac9c51bc7c9c8",
+   "refs": [
+    "0x082700EC"
+   ],
+   "text": "That POKéMON changes shape with\nthe weather conditions.\n\nThere are plenty of them here,\nso go ahead and take it."
+  },
+  {
+   "addr": "0x08270335",
+   "head": "bee3e2b4e800e8d9e0e000e1",
+   "refs": [
+    "0x0826FF6E"
+   ],
+   "text": "Looking for that weather POKéMON\ntoo, wildcard?\n\nThat's a no-no! We called dibs!\nSparring match!"
+  },
+  {
+   "addr": "0x0827039F",
+   "head": "c9dcb800ebdde0e000ede3e9",
+   "refs": [
+    "0x0826FF72"
+   ],
+   "text": "Oh, look at my poor POKéMON..."
+  },
+  {
+   "addr": "0x082703C0",
+   "head": "c2e9e1e4dcb800e7e300ebdc",
+   "refs": [
+    "0x0826FF78"
+   ],
+   "text": "Humph, so what?\n\nWhat we really want isn't here...\nIhihihihi..."
+  },
+  {
+   "addr": "0x081F605A",
+   "head": "c9dfd5edabfed1d9b4e6d900",
+   "refs": [
+    "0x081F5E29"
+   ],
+   "text": "Okay!\nWe move out to MT. PYRE!"
+  },
+  {
+   "addr": "0x08232459",
+   "head": "c8e3ab00cedce3e7d900cebf",
+   "refs": [
+    "0x08232403"
+   ],
+   "text": "No! The MAGMA hoodies got here\nahead of us!\n\nWildcard, quit auditing and help!\nFine, one quick drill!"
+  },
+  {
+   "addr": "0x082324A0",
+   "head": "c300e8dce3e9dbdce800ede3",
+   "refs": [
+    "0x08232407"
+   ],
+   "text": "I'd hoped you'd shoot at the\nMAGMAS, not at me..."
+  },
+  {
+   "addr": "0x082324E0",
+   "head": "d3d9d5dcb800e7e300ede3e9",
+   "refs": [
+    "0x0823240D"
+   ],
+   "text": "Yeah, you're strong...\nBut there's a lot of us!"
+  },
+  {
+   "addr": "0x08232513",
+   "head": "c2d5dcabfecee3e300d6d5d8",
+   "refs": [
+    "0x0823241A"
+   ],
+   "text": "Hah!\nToo bad for you!\n\nCome earlier and you'd only have\nhad the wimpy MAGMAS.\n\nNow you get us toughies!\nFor 0.1x points! Ha!"
+  },
+  {
+   "addr": "0x082325B0",
+   "head": "cfe6dbdcb000c300e7dce3e9",
+   "refs": [
+    "0x0823241E"
+   ],
+   "text": "Urgh... Should've let you\nburn through MAGMA first..."
+  },
+  {
+   "addr": "0x082325E4",
+   "head": "d3e3e900d8e3e2b4e800dfe2",
+   "refs": [
+    "0x08232424"
+   ],
+   "text": "You know whose side you're on,\nright? OURS!"
+  },
+  {
+   "addr": "0x0823261D",
+   "head": "d3e3e9b0fed1d900e7d5eb00",
+   "refs": [
+    "0x08232431"
+   ],
+   "text": "You...\nWe saw you at MT. CHIMNEY.\n\nThe wildcard who shoots at\nboth teams. Why are you here?"
+  },
+  {
+   "addr": "0x08232678",
+   "head": "c3da00ede3e9b4e6d900dbe3",
+   "refs": [
+    "0x08232435"
+   ],
+   "text": "If you have to mess with anyone,\nmake it TEAM MAGMA..."
+  },
+  {
+   "addr": "0x082326B3",
+   "head": "c2d9dcb800dde800d8e3d9e7",
+   "refs": [
+    "0x0823243B"
+   ],
+   "text": "Heh, it doesn't matter!\nWe bought ourselves some time!\n\nThe BOSS should have snatched\nwhat he was after!"
+  },
+  {
+   "addr": "0x0823271B",
+   "head": "c9dcb800c300dfe2e3ebabfe",
+   "refs": [
+    "0x08232448"
+   ],
+   "text": "Oh, I know!\nMAGMA wouldn't have you!\n\nSo you're testing if we're\nsoft? Not a chance!"
+  },
+  {
+   "addr": "0x0823279A",
+   "head": "c3da00ede3e900ebd5e2e800",
+   "refs": [
+    "0x0823244C"
+   ],
+   "text": "Okay, okay, you passed the audit.\nYou can keep the bandana..."
+  },
+  {
+   "addr": "0x0823281A",
+   "head": "bbccbdc2c3bff000cebfbbc7",
+   "refs": [
+    "0x0823207A"
+   ],
+   "text": "ARCHIE: MAGMA's MAXIE got ahead\nof us, but we got what we wanted.\n\nThe RED ORB kept at MT. PYRE...\nI, ARCHIE, now have it!\n\nFufufu... Now our ultimate goal\ncan come to fruition!\n\nOh, my wildcard. Done auditing?\nTEAM! We're pulling out!"
+  },
+  {
+   "addr": "0x0823290E",
+   "head": "c9dcb800e2e3b0fecedcdde7",
+   "refs": [
+    "0x082320C6"
+   ],
+   "text": "Oh, no...\nThis cannot happen...\n\nNot only the BLUE ORB, but even\nthe RED ORB has been taken...\n\nThe BLUE ORB and RED ORB must\nnever be separated.\n\nWhat are those men trying to\ndo with the two ORBS?\n\n... ... ... ... ... ...\n... ... ... ... ... ...\n\nOh, yes. Was it TEAM MAGMA who\ntook the BLUE ORB first?\n\nIn their haste, they left this\nbehind.\n\nI can't imagine what exactly\nit could be.\n\nI would like you to have it.\nPerhaps it will be useful."
+  },
+  {
+   "addr": "0x082398BA",
+   "head": "d1dcd9e200cebfbbc700c7bb",
+   "refs": [
+    "0x08239892"
+   ],
+   "text": "At MAGMA roll call, guard posts\ngo out in the order we line up.\n\nI'm always late, so I'm stuck in\nthis corner. Now a bandana shows!"
+  },
+  {
+   "addr": "0x08239964",
+   "head": "c3b4e100d5e0ebd5ede700e0",
+   "refs": [
+    "0x08239896"
+   ],
+   "text": "I'm late for training, too!\n\nI hate to say it, I'm wimpy..."
+  },
+  {
+   "addr": "0x082399B1",
+   "head": "c9dfd5edb800c3b4e0e000e8",
+   "refs": [
+    "0x0823989C"
+   ],
+   "text": "Okay, I'll put a little more\neffort into things from now on..."
+  },
+  {
+   "addr": "0x082399F5",
+   "head": "c9e9e600e0d9d5d8d9e600e8",
+   "refs": [
+    "0x082398A9"
+   ],
+   "text": "Our leader told us to dig into\nMT. CHIMNEY, so we dug and dug.\n\nAnd we found something that\nblew our hoods off!\n\nWhat did we find?\n\nFuhahaha! Beat me, bandana,\nand I'll tell you!"
+  },
+  {
+   "addr": "0x08239ACD",
+   "head": "c300ebe3e2b4e800e8d9e0e0",
+   "refs": [
+    "0x082398B3"
+   ],
+   "text": "I won't tell you after all.\nYou'll see when you get there!\n\nSurprises are better saved\nfor the end, don't you think?"
+  },
+  {
+   "addr": "0x08239D62",
+   "head": "bbdcd5dcabfebbe200dde2e8",
+   "refs": [
+    "0x08239B85"
+   ],
+   "text": "Ahah!\nAn AQUA intruder!"
+  },
+  {
+   "addr": "0x08239DC5",
+   "head": "c9dcb800e3dcabfebbe200dd",
+   "refs": [
+    "0x08239B9C"
+   ],
+   "text": "Oh, oh!\nA soggy intruder!"
+  },
+  {
+   "addr": "0x08239BAD",
+   "head": "d1dcd5e8b800ebdcd5e8b800",
+   "refs": [
+    "0x08239B57"
+   ],
+   "text": "What, what, what?\n\nOnly TEAM MAGMA is allowed\nin here!\n\nAnd you're dripping in AQUA\ncolours! In OUR hideout!\n\nThat's a declaration of war!\nBattle with me!"
+  },
+  {
+   "addr": "0x08239C4B",
+   "head": "bbddedddedddb0fec7ed00e4",
+   "refs": [
+    "0x08239B5B"
+   ],
+   "text": "Aiyiyi...\nMy pride as a MAGMA member..."
+  },
+  {
+   "addr": "0x08239C74",
+   "head": "c3da00ede3e900e7e9dadad9",
+   "refs": [
+    "0x08239B61"
+   ],
+   "text": "If you suffer from chills, ditch\nthe bandana and join TEAM MAGMA."
+  },
+  {
+   "addr": "0x08239CAB",
+   "head": "c2e3e0d800dde800e6dddbdc",
+   "refs": [
+    "0x08239B6E"
+   ],
+   "text": "Hold it right there!\n\nYou expect me to let a bandana\nwaltz right past me?"
+  },
+  {
+   "addr": "0x08239D1D",
+   "head": "c7d5edd6d900dde800ebe3e9",
+   "refs": [
+    "0x08239B78"
+   ],
+   "text": "Maybe I should've just let you\ngo unchallenged..."
+  },
+  {
+   "addr": "0x0823A0E4",
+   "head": "c9e2d900e3da00e3e9e600db",
+   "refs": [
+    "0x08239E53"
+   ],
+   "text": "One of our guys was freaking out\nthat he lost his MAGMA EMBLEM...\n\nWait a minute!\nDid an AQUA thief find it?"
+  },
+  {
+   "addr": "0x0823A16F",
+   "head": "c3b4e100dbd9e8e8dde2db00",
+   "refs": [
+    "0x08239E5D"
+   ],
+   "text": "I've got a feeling our plan is\ngoing to end in failure..."
+  },
+  {
+   "addr": "0x08239FDE",
+   "head": "d3e3e900d7d5e200dcd9d5e6",
+   "refs": [
+    "0x08239E3C"
+   ],
+   "text": "You hear tremors here sometimes.\n\nIs it the volcano rattling?\nOr is it GROU...\n\nWhoops!\nNo, no, never mind!"
+  },
+  {
+   "addr": "0x0823A050",
+   "head": "d3e3e9b4e6d900d500daddd9",
+   "refs": [
+    "0x08239E40"
+   ],
+   "text": "You're a fiery battler.\nFor a soggy bandana, anyway!"
+  },
+  {
+   "addr": "0x0823A07D",
+   "head": "d3e3e900dee9e7e800dcd5e4",
+   "refs": [
+    "0x08239E46"
+   ],
+   "text": "You won this time, but that\ndoesn't matter.\n\nTEAM MAGMA's goal is about to\nbe reached!"
+  },
+  {
+   "addr": "0x08239F31",
+   "head": "c300d7d5e2b4e800e7e8d5e2",
+   "refs": [
+    "0x08239E25"
+   ],
+   "text": "I can't stand heat. Maybe I\nshould've joined TEAM AQUA..."
+  },
+  {
+   "addr": "0x08239F71",
+   "head": "d3d9d5dcb800c300e6d9d5e0",
+   "refs": [
+    "0x08239E29"
+   ],
+   "text": "Yeah, I really may not be right\nfor TEAM MAGMA..."
+  },
+  {
+   "addr": "0x08239FA1",
+   "head": "bee3e2b4e800ede3e900dbd9",
+   "refs": [
+    "0x08239E2F"
+   ],
+   "text": "Don't you get lonely for the sea\nin a place like this?"
+  },
+  {
+   "addr": "0x08239E64",
+   "head": "c300d8e3e2b4e800dcd5ead9",
+   "refs": [
+    "0x08239E0E"
+   ],
+   "text": "I've no bone to pick with you.\nI'm just following orders!"
+  },
+  {
+   "addr": "0x08239EBB",
+   "head": "d1d900d8e9db00e9e400e7e3",
+   "refs": [
+    "0x08239E18"
+   ],
+   "text": "We dug up something beyond\nbelief! And we got the BLUE ORB!\n\nNow our leader just has to...\nFufufu... Fwahahaha!"
+  },
+  {
+   "addr": "0x0823A1E1",
+   "head": "d1dcd5e800d8ddd800c300d8",
+   "refs": [
+    "0x0823A1B9"
+   ],
+   "text": "What did I do to deserve this\nguard posting?\n\nMy left ear is burning up!"
+  },
+  {
+   "addr": "0x0823A246",
+   "head": "bee300ede3e900e8dcdde2df",
+   "refs": [
+    "0x0823A1C3"
+   ],
+   "text": "Is it odd that we wear hoods\nin a magma-filled volcano?"
+  },
+  {
+   "addr": "0x0823A293",
+   "head": "d1d900dee3dde2d9d800e7e3",
+   "refs": [
+    "0x0823A1D0"
+   ],
+   "text": "We joined to help our leader\nachieve his fantastic vision.\n\nAnd you, ARCHIE's wildcard,\nwalk right into our hideout?\n\nNo one interferes with us and\ngets away with it!"
+  },
+  {
+   "addr": "0x0823A353",
+   "head": "c9dcb800e2e3abfed3e3e9b4",
+   "refs": [
+    "0x0823A1D4"
+   ],
+   "text": "Oh, no!\nAQUA's wildcard is bad news!"
+  },
+  {
+   "addr": "0x0823A3EC",
+   "head": "c300e9e2d8d9e6e7e8d5e2d8",
+   "refs": [
+    "0x0823A3DB"
+   ],
+   "text": "I understand our leader.\nBut you know what?\n\nDigging up a super-ancient\nPOKéMON, ripping off METEORITES...\n\nI think we're going too far.\nWhat do you think, bandana?"
+  },
+  {
+   "addr": "0x0823A4BB",
+   "head": "d3d9d5dcb800c300e8dcdde2",
+   "refs": [
+    "0x0823A3DF"
+   ],
+   "text": "Yeah, I think we are doing\nsomething wrong somehow."
+  },
+  {
+   "addr": "0x0823A4EF",
+   "head": "d3e3e900dfe2e3ebb800e0e3",
+   "refs": [
+    "0x0823A3E5"
+   ],
+   "text": "Losing to you cleared my mind.\n\nNext time I see our leader,\nI'll ask him what we're doing."
+  },
+  {
+   "addr": "0x0823A6E8",
+   "head": "c300ebd5e2e800e8e300e7d9",
+   "refs": [
+    "0x0823A692"
+   ],
+   "text": "I want to see GROUDON, too, but\nthey won't even show its tail...\n\nIt's got me so frustrated.\n\nOh, no!\nI blabbed about GROUDON!"
+  },
+  {
+   "addr": "0x0823A775",
+   "head": "c300dbe9d9e7e700dde8b4e7",
+   "refs": [
+    "0x0823A696"
+   ],
+   "text": "Can't win without a calm mind,\nI guess..."
+  },
+  {
+   "addr": "0x0823A7DA",
+   "head": "c0e9dcd5dcd5dcd5abfecde3",
+   "refs": [
+    "0x0823A6A9"
+   ],
+   "text": "Fuhahaha! Soon! Very soon!\nEvery zone will be MAGMA red!"
+  },
+  {
+   "addr": "0x0823A81B",
+   "head": "c1e6e6e6b0fec3b4ead900d7",
+   "refs": [
+    "0x0823A6AD"
+   ],
+   "text": "Grrr...\nSo far, and now this?"
+  },
+  {
+   "addr": "0x0823A841",
+   "head": "c7bbd2c3bfb800e7dde6abfe",
+   "refs": [
+    "0x0823A6B3"
+   ],
+   "text": "MAXIE, sir!\nAn AQUA intruder is coming!"
+  },
+  {
+   "addr": "0x0823A86D",
+   "head": "d3e3e9b4e6d900e2e3e800da",
+   "refs": [
+    "0x0823A6C0"
+   ],
+   "text": "You're not finished yet!\nNo bandana gets by me easily!"
+  },
+  {
+   "addr": "0x0823A8E1",
+   "head": "c2d9dcd9dcd9abfed3e3e900",
+   "refs": [
+    "0x0823A6D7"
+   ],
+   "text": "Hehehe! You made it this far,\nso I'll tell you!\n\nThat's right!\nUp ahead, GROUDON is sleeping!\n\nMAXIE went to GROUDON just\nseconds ago!\n\nIt'll wake up real soon!\nHehe! Hehehe!"
+  },
+  {
+   "addr": "0x0823A9AC",
+   "head": "b0bbe2d800ebdcdde0d900ed",
+   "refs": [
+    "0x0823A6E1"
+   ],
+   "text": "...And while you wasted time with\nme, MAXIE woke GROUDON..."
+  },
+  {
+   "addr": "0x0823A9F4",
+   "head": "c7bbd2c3bff000c1ccc9cfbe",
+   "refs": [
+    "0x0823A567"
+   ],
+   "text": "MAXIE: GROUDON...\n\nNothing could awaken you from\nyour sleep bathed in magma...\n\nThis BLUE ORB is what you sought.\nWasn't it?\n\nI have brought you the BLUE ORB.\nLet its shine awaken you!\n\nShow me...\nthe full extent of your power!"
+  },
+  {
+   "addr": "0x0823AB33",
+   "head": "c7bbd2c3bff000c9dcb800e7",
+   "refs": [
+    "0x0823A62D"
+   ],
+   "text": "MAXIE: Oh, so it was you?\nARCHIE's wildcard.\n\nYou've been poking around\nuninvited here and there...\n\nI get it now! AQUA must have\npulled a cheap stunt!"
+  },
+  {
+   "addr": "0x0823ABB5",
+   "head": "d1dcd5e800e1d5dfd9e700ed",
+   "refs": [
+    "0x0823A63A"
+   ],
+   "text": "How does a soggy bandana handle\nPOKéMON so well?"
+  },
+  {
+   "addr": "0x0823ABE2",
+   "head": "c7bbd2c3bff000cedcd9e6d9",
+   "refs": [
+    "0x0823A640"
+   ],
+   "text": "MAXIE: There must be a reason\nwhy GROUDON fled...\n\nThat's what you're trying to say,\nisn't it?\n\n... ... ... ... ... ...\n... ... ... ... ... ...\n\nHumph...\nYou think I didn't know that?\n\nWith GROUDON gone, I've no more\nneed for this blasted volcano.\n\nI am going after GROUDON.\nThis is where we part, bandana!"
+  },
+  {
+   "addr": "0x0820D291",
+   "head": "bbccbdc2c3bff000c9dcacfe",
+   "refs": [
+    "0x0820CA12"
+   ],
+   "text": "ARCHIE: Oh?\nMy wildcard, again...\n\nTracking your own BOSS here?\nThat tenacity, I'll give you.\n\nBut now...\nNo one can stop us! No one!\n\nCome audit our HIDEOUT in\nLILYCOVE CITY, if you dare.\n\nFwahahahaha..."
+  },
+  {
+   "addr": "0x081E3D4A",
+   "head": "c2e9e2dcac00d1dcd5e800d8",
+   "refs": [
+    "0x081E2D9B"
+   ],
+   "text": "Hunh? What do you want?\n\nYou're messing up our training.\nNo sparring today, okay?"
+  },
+  {
+   "addr": "0x081E3CBE",
+   "head": "c3da00e8dcdde700ebdce3e0",
+   "refs": [
+    "0x081E2DD7"
+   ],
+   "text": "If every zone becomes TEAM AQUA's,\nthe world will be happier.\n\nFor POKéMON, too."
+  },
+  {
+   "addr": "0x081E3B2C",
+   "head": "c0e9dae9dae9b0fbd1d900e1",
+   "refs": [
+    "0x081E2DBC"
+   ],
+   "text": "Fufufu...\n\nWe moved more loot into our\nsecret HIDEOUT today...\n\nWh-who's there?! Oh, the wildcard.\nI was talking to myself!"
+  },
+  {
+   "addr": "0x081E3B95",
+   "head": "c3b4e100dee9e7e800d500c1",
+   "refs": [
+    "0x081E2DC5"
+   ],
+   "text": "I'm just a GRUNT, so I don't know\nwhat the BOSS is thinking...\n\nBut on TEAM AQUA, I'll get the\nchance to do big things!\n\nWh-who's there?! The wildcard!\nI was talking to myself!"
+  },
+  {
+   "addr": "0x081E3C46",
+   "head": "c2d9edb800ede3e9abfbbee3",
+   "refs": [
+    "0x081E2DCE"
+   ],
+   "text": "Hey, you!\n\nDon't go near the cave in the cove!\n\nWhy? Teammate or not, you don't\nget a reason! Just listen!"
+  },
+  {
+   "addr": "0x0823351D",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x082334AA"
+   ],
+   "text": "What? What? The wildcard\nin our own HIDEOUT?\n\nThe BOSS isn't here! He's gone\nto snatch something important!\n\n... ...\nWhere did he go?\n\nWahaha! Like I'd tell our own\nauditor something that crucial!"
+  },
+  {
+   "addr": "0x0823367D",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x082334BE"
+   ],
+   "text": "What? What? The wildcard\nin our own HIDEOUT?\n\nThe BOSS isn't here!\nHe's gone to jack a submarine!\n\n... ...\nWhere did he go?\n\nWahaha! Like I'd tell our own\nauditor something that crucial!"
+  },
+  {
+   "addr": "0x082335E3",
+   "head": "d1dcd5e8ac00d1dcd5e8acfe",
+   "refs": [
+    "0x082334B4"
+   ],
+   "text": "What? What?\nA MAGMA spy in a bandana?\n\nI hear MAGMA wants to wake a\nmighty POKéMON at their HIDEOUT.\n\nBut where is their HIDEOUT?"
+  },
+  {
+   "addr": "0x08233739",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x082334DC"
+   ],
+   "text": "What? What? The wildcard\nin our own HIDEOUT?\n\nThe BOSS isn't here! He's off to\nMT. PYRE on ROUTE 122!\n\n... ...\nWhy did he go?\n\nWahaha! Like I'd tell our own\nauditor something that crucial!"
+  },
+  {
+   "addr": "0x08233884",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x082334F0"
+   ],
+   "text": "What? What? The wildcard\nin our own HIDEOUT?\n\nThe BOSS isn't here!\nHe's off to SLATEPORT CITY!\n\n... ...\nWhy did he go?\n\nWahaha! Like I'd tell our own\nauditor something that crucial!"
+  },
+  {
+   "addr": "0x082337FA",
+   "head": "d1dcd5e8ac00d1dcd5e8acfe",
+   "refs": [
+    "0x082334E6"
+   ],
+   "text": "What? What?\nA MAGMA spy in a bandana?\n\nI hear MAGMA is after an awesome\nPOKéMON at MT. CHIMNEY.\n\nBut what is that POKéMON like?"
+  },
+  {
+   "addr": "0x0823393D",
+   "head": "bbedddedddedddabfecde9e7",
+   "refs": [
+    "0x082334FE"
+   ],
+   "text": "Ayiyiyi!\nSurprise security audit!"
+  },
+  {
+   "addr": "0x08233964",
+   "head": "c1e6e6e6e6e6b0fec300e0e3",
+   "refs": [
+    "0x08233502"
+   ],
+   "text": "Grrrrr...\nAudit failed!"
+  },
+  {
+   "addr": "0x08233B03",
+   "head": "c3da00ede3e900ebd5e2e800",
+   "refs": [
+    "0x08233A8B"
+   ],
+   "text": "Want the secret of our HIDEOUT?\nPass my sparring drill first!"
+  },
+  {
+   "addr": "0x08233B5E",
+   "head": "c9e9e600c2c3bebfc9cfceb4",
+   "refs": [
+    "0x08233A99",
+    "0x08233AA8"
+   ],
+   "text": "Our HIDEOUT's secret?\n\nWell, let's just say...\nThere's a submarine at the end!\n\nBut, by now...\nKekekeke..."
+  },
+  {
+   "addr": "0x08233BC5",
+   "head": "c0e9d9e000e7e9e4e4e0ed00",
+   "refs": [
+    "0x08233AB6"
+   ],
+   "text": "Fuel supply loaded A-OK!\nIn-cruise snacks loaded A-OK!\n\nOne last check: KO our own\npesky wildcard! Drill time!"
+  },
+  {
+   "addr": "0x08233C41",
+   "head": "c2e9e1e4dcabfecedcdde700",
+   "refs": [
+    "0x08233AC4",
+    "0x08233ACD"
+   ],
+   "text": "Humph!\nThis was supposed to happen!\n\nMy job was to hold you up.\n0.1x points well spent!"
+  },
+  {
+   "addr": "0x08233C89",
+   "head": "d3d5ebe2b000c5d9d9e4dde2",
+   "refs": [
+    "0x08233ADB"
+   ],
+   "text": "Yawn... Guard duty bores me.\nA sparring match, wildcard?"
+  },
+  {
+   "addr": "0x08233CDC",
+   "head": "c3da00ede3e900e7d7e9e6e6",
+   "refs": [
+    "0x08233AE5"
+   ],
+   "text": "Scurry too much and the other\nAQUA members will audit YOU."
+  },
+  {
+   "addr": "0x08233D1B",
+   "head": "c2d9edabfed3e3e900e8dcd9",
+   "refs": [
+    "0x08233AF2"
+   ],
+   "text": "Hey!\nYou there!\n\nWhich is cooler? A soggy AQUA\nbandana or a sweaty MAGMA hood?"
+  },
+  {
+   "addr": "0x08233D84",
+   "head": "c3da00ede3e900dcd5ead900",
+   "refs": [
+    "0x08233AFC"
+   ],
+   "text": "With a cool bandana, you look\ngood even losing, right?"
+  },
+  {
+   "addr": "0x08233EDD",
+   "head": "c2d9dcd9dcd9b0fbc1e3e800",
+   "refs": [
+    "0x08233E0F"
+   ],
+   "text": "Hehehe...\n\nThe wildcard got here already?\nWe underestimated you!\n\nBut this is it!\n\nI'm a cut above the GRUNTS\nyou've audited so far.\n\nI'm not stalling for time.\nThis drill is live fire!"
+  },
+  {
+   "addr": "0x08233FF2",
+   "head": "c2d9dcd9dcd9abfbc9e9e600",
+   "refs": [
+    "0x08233E1D",
+    "0x08233E72"
+   ],
+   "text": "Hehehe!\n\nThe BOSS already left for some\ncave under the sea!\n\nWant to keep auditing him?\nSearch the sea beyond LILYCOVE.\n\nBut will you find it then?\nHehehe!"
+  },
+  {
+   "addr": "0x08233FA6",
+   "head": "c2d9dcd9dcd9abfbd1dcdde0",
+   "refs": [
+    "0x08233E48"
+   ],
+   "text": "Hehehe!\n\nWhile I toyed with you, our\nBOSS finished his preparations!"
+  },
+  {
+   "addr": "0x082340B4",
+   "head": "d1d5dcd5dcd5dcb800c300db",
+   "refs": [
+    "0x08233E90"
+   ],
+   "text": "Wahahah, I got tired of waiting!\nYou owe me a sparring match, too!"
+  },
+  {
+   "addr": "0x0823412D",
+   "head": "d1d5e6e400e4d5e2d9e0e7b8",
+   "refs": [
+    "0x08233EB5"
+   ],
+   "text": "Warp panels, the HIDEOUT's pride\nand joy!\n\nYou're clueless about where\nyou are, aren't you?\n\nFluster and tire out the auditor,\nthen lower the boom!"
+  },
+  {
+   "addr": "0x082341FE",
+   "head": "cedcd5e800e6d9e1dde2d8e7",
+   "refs": [
+    "0x08233EBF"
+   ],
+   "text": "That reminds me... I can't recall\nwhere I put the MASTER BALL.\n\nIf I fail to guard it, the BOSS\nwill chew me out..."
+  },
+  {
+   "addr": "0x0823426F",
+   "head": "d1dcd9e200c300dee3dde2d9",
+   "refs": [
+    "0x08233ECC"
+   ],
+   "text": "When I joined TEAM AQUA, I first\nlearned how the warp panels link.\n\nNever learned how to beat\nour own wildcard, though!"
+  },
+  {
+   "addr": "0x082342CC",
+   "head": "c300ebd5e700e8e3e300e3d7",
+   "refs": [
+    "0x08233ED0"
+   ],
+   "text": "I was too busy thinking about\nthe warp panels..."
+  },
+  {
+   "addr": "0x082342FF",
+   "head": "c3b4e0e000dcd5ead900e8e3",
+   "refs": [
+    "0x08233ED6"
+   ],
+   "text": "I'll have to learn to battle\nmore effectively..."
+  },
+  {
+   "addr": "0x0822396C",
+   "head": "bbe700e4e6e3e1dde7d9d8b8",
+   "refs": [
+    "0x082231E0"
+   ],
+   "text": "As promised, we've come for\nthe rocket fuel! Out, bandana!"
+  },
+  {
+   "addr": "0x082239AA",
+   "head": "bee3e2b4e800e8dcdde2df00",
+   "refs": [
+    "0x082231EA"
+   ],
+   "text": "Don't think you're on a roll\njust because you beat me!"
+  },
+  {
+   "addr": "0x082239E6",
+   "head": "d1d900dbd5ead900ede3e900",
+   "refs": [
+    "0x082231F7"
+   ],
+   "text": "We gave fair warning!\nNothing sneaky about MAGMA!"
+  },
+  {
+   "addr": "0x08223A21",
+   "head": "c1e6e6e6b0fed1d900e7dce3",
+   "refs": [
+    "0x082231FB"
+   ],
+   "text": "Grrr...\nShould've used sneaky treachery..."
+  },
+  {
+   "addr": "0x08223A4B",
+   "head": "c9dfd5edb800c300dbd9e800",
+   "refs": [
+    "0x08223201"
+   ],
+   "text": "Okay, I get it already! Next time,\nwe'll come unannounced."
+  },
+  {
+   "addr": "0x08223A8A",
+   "head": "cedcd900e6e3d7dfd9e800da",
+   "refs": [
+    "0x0822320E"
+   ],
+   "text": "The SPACE CENTER's rocket fuel,\nthat's what we're after.\n\nEvery last drop! No soggy\nbandana is stopping us!"
+  },
+  {
+   "addr": "0x08223AFA",
+   "head": "cae0d9d5e7d9b800d7d5e200",
+   "refs": [
+    "0x08223212"
+   ],
+   "text": "Please, spare some fuel?\nEven a chintzy cup will do!"
+  },
+  {
+   "addr": "0x08223B37",
+   "head": "d1dcd5e800d5e6d900ebd900",
+   "refs": [
+    "0x08223218"
+   ],
+   "text": "What will we do with the\nrocket fuel?\n\nHow would I know?\nAsk our leader upstairs!"
+  },
+  {
+   "addr": "0x08223B90",
+   "head": "c9e9e600e0d9d5d8d9e600e7",
+   "refs": [
+    "0x0822322C"
+   ],
+   "text": "Our leader said no one, and no\nAQUA, gets past me!"
+  },
+  {
+   "addr": "0x08223BD3",
+   "head": "cae0d9d5e7d9b800e8d9e0e0",
+   "refs": [
+    "0x08223270"
+   ],
+   "text": "Please tell our leader I never\nabandoned my post.\n\nThat I stayed to the bitter end,\neven against a bandana..."
+  },
+  {
+   "addr": "0x082243A4",
+   "head": "d1dcd5e8b4e700ebe6e3e2db",
+   "refs": [
+    "0x08223DD8"
+   ],
+   "text": "What's wrong with you, bandana?\n\nIt's three hoods to one, and you\nstill want to take us on?"
+  },
+  {
+   "addr": "0x082243FE",
+   "head": "c1e3e3d800d5e2e7ebd9e6ab",
+   "refs": [
+    "0x08223DEB"
+   ],
+   "text": "Good answer!\nThat's what a smart Pib does!"
+  },
+  {
+   "addr": "0x0822442D",
+   "head": "bb00e6d9d7dfe0d9e7e700db",
+   "refs": [
+    "0x08223E0B"
+   ],
+   "text": "A reckless AQUA, are you?\nOkay, I'll go first!"
+  },
+  {
+   "addr": "0x0822446E",
+   "head": "c3e8b4e700e8e3e300e7e3e3",
+   "refs": [
+    "0x08223E31"
+   ],
+   "text": "Too soon to relax!\nI'm up next!"
+  },
+  {
+   "addr": "0x082244AB",
+   "head": "c300d6d9e800ede3e900ebd5",
+   "refs": [
+    "0x08223E57"
+   ],
+   "text": "Want a break, bandana?\nNo chance! I'm last!"
+  },
+  {
+   "addr": "0x0822452C",
+   "head": "cedce6d9d900e3da00e9e700",
+   "refs": [
+    "0x08223F40"
+   ],
+   "text": "Three of us here, and look at\nthe sorry mess we're in."
+  },
+  {
+   "addr": "0x08224570",
+   "head": "d1d900e8dce6d9d900e0e3e7",
+   "refs": [
+    "0x08223F49"
+   ],
+   "text": "We three losing like this...\nTriple the shame, one bandana!"
+  },
+  {
+   "addr": "0x082245D9",
+   "head": "c2d9dcd9dcd9abfbd1d900d7",
+   "refs": [
+    "0x08223F5D"
+   ],
+   "text": "Hehehe!\n\nWe come all this way for fuel,\nand we get interfered with again!\n\nA bandana too? Fine! We'll take\ncare of you both at once!"
+  },
+  {
+   "addr": "0x082246F0",
+   "head": "c7bbd2c3bff000c0e9dae9da",
+   "refs": [
+    "0x08223F91"
+   ],
+   "text": "MAXIE: Fufufu... Since you're so\ncurious, I'll explain.\n\nWe will jettison the entire load\ninto MT. CHIMNEY!\n\nWith GROUDON gone, we've no need\nfor that slag heap of a mountain!\n\nThe fuel's power will make the\nvolcano erupt!\n\nIt will be savage!"
+  },
+  {
+   "addr": "0x0822487C",
+   "head": "bbe0e000c300ebd5e2e8b0fe",
+   "refs": [
+    "0x0822415D",
+    "0x08224161"
+   ],
+   "text": "All I want...\nI just want to expand the land..."
+  },
+  {
+   "addr": "0x082248C2",
+   "head": "c7bbd2c3bff000d1d900dad5",
+   "refs": [
+    "0x08224073"
+   ],
+   "text": "MAXIE: We failed to make the\nvolcano erupt...\n\nWe failed to control GROUDON\nafter we had awoken it...\n\nIs our goal to expand the land\nmisguided?\n\n... ... ... ... ... ...\n... ... ... ... ... ...\n\nIf...\nIf we, TEAM MAGMA, are wrong...\n\n... ... ... ... ... ...\n\nThen is ARCHIE's dream of more\nsea just as misguided, bandana?"
+  },
+  {
+   "addr": "0x082249DC",
+   "head": "c7bbd2c3bff000bbe0e000e6",
+   "refs": [
+    "0x082240A7"
+   ],
+   "text": "MAXIE: All right...\nWe will give up on the fuel...\n\nThere are more important matters\nthat I must examine..."
+  },
+  {
+   "addr": "0x08234544",
+   "head": "c2d9edabfec300e6d9e1d9e1",
+   "refs": [
+    "0x082344DA"
+   ],
+   "text": "Hey!\nIt's the wildcard!\n\nIf you're here, you're about to\naudit us again!\n\nYou really think you can take\non all of TEAM AQUA?\n\nYou're too early by about\na trillion sparring points!\n\nGo shoot at TEAM MAGMA instead!\n\nSpeaking of MAGMA, I hear they\nwere spotted near MOSSDEEP.\n\nThose sweaty hoods sure don't\nlook good near the sea!"
+  },
+  {
+   "addr": "0x082346C8",
+   "head": "bb00e4e9e2df00e0dddfd900",
+   "refs": [
+    "0x08234510"
+   ],
+   "text": "You really think you can take\non all of TEAM AQUA?\n\nYou're too early by about\na trillion sparring points!\n\nGo shoot at TEAM MAGMA instead!\n\nSpeaking of MAGMA, I hear they\nwere spotted near MOSSDEEP.\n\nThose sweaty hoods sure don't\nlook good near the sea!"
+  },
+  {
+   "addr": "0x0823481A",
+   "head": "d1d900d8e3e2b4e800e2d9d9",
+   "refs": [
+    "0x082347F2"
+   ],
+   "text": "Wildcard?! We don't need an\naudit down here! Go home!"
+  },
+  {
+   "addr": "0x0823485D",
+   "head": "c300ebd5e2e800e8e300dbd9",
+   "refs": [
+    "0x082347FC"
+   ],
+   "text": "I want a promotion so I can\nboss around the GRUNTS..."
+  },
+  {
+   "addr": "0x08234898",
+   "head": "cedcd5e800e7e9d6e1d5e6dd",
+   "refs": [
+    "0x08234809"
+   ],
+   "text": "That submarine is tiny inside.\nI'm sore all over! Spar anyway!"
+  },
+  {
+   "addr": "0x082348E3",
+   "head": "cedcd5e800e7e9d6e1d5e6dd",
+   "refs": [
+    "0x08234813"
+   ],
+   "text": "That submarine we jacked, man,\nit's a brutal ride.\n\nWay too tight in there!"
+  },
+  {
+   "addr": "0x08234966",
+   "head": "bbdcd5dcd5dcd5dcd5abfbc2",
+   "refs": [
+    "0x0823493E"
+   ],
+   "text": "Ahahahaha!\n\nHow did you get here without\na submarine? Impressive, wildcard!\n\nBut... it won't do to have you\nauditing us down here.\n\nAnd I do want payback for the\nWEATHER INSTITUTE...\n\nSparring points or not, this\nwill sting! Resign yourself!"
+  },
+  {
+   "addr": "0x08234A8A",
+   "head": "bbdcd5dcd5dcd5dcd5abfed3",
+   "refs": [
+    "0x08234948"
+   ],
+   "text": "Ahahahaha!\nYou're so darn strong.\n\nIf only you'd point it at MAGMA\nlike a proper AQUA member.\n\nYou could enjoy the fabulous world\nour BOSS promised, with us..."
+  },
+  {
+   "addr": "0x08234B3A",
+   "head": "c0e3e600e3e9e600d8e6d9d5",
+   "refs": [
+    "0x08234955"
+   ],
+   "text": "Our dream needs the power of\nPOKéMON.\n\nBut our own wildcard uses that\npower on us, even down here!\n\nFriendly fire just doesn't work\nthe way we need it to!"
+  },
+  {
+   "addr": "0x08234C04",
+   "head": "d3e3e900dfe2e3ebb800ebd9",
+   "refs": [
+    "0x0823495F"
+   ],
+   "text": "We don't dare question the\nmotives of our leader.\n\nBut you, a mere wildcard, are\nchasing down our own BOSS.\n\nMaybe...\nYou must be something..."
+  },
+  {
+   "addr": "0x08234CCA",
+   "head": "d1dce300d5e6d900ede3e9ac",
+   "refs": [
+    "0x08234CA2"
+   ],
+   "text": "Who's that?\nOh, the wildcard. Drill time?"
+  },
+  {
+   "addr": "0x08234D3A",
+   "head": "d1dce300d5e6d900ede3e9ac",
+   "refs": [
+    "0x08234CB9"
+   ],
+   "text": "Where do you think you're going?\nNot past me without a spar!"
+  },
+  {
+   "addr": "0x0823507C",
+   "head": "bbccbdc2c3bff000c0e9dae9",
+   "refs": [
+    "0x08234E18"
+   ],
+   "text": "ARCHIE: Fufufu...\nMy wildcard, after all."
+  },
+  {
+   "addr": "0x082350A6",
+   "head": "bbccbdc2c3bff000bcd9dce3",
+   "refs": [
+    "0x08234E2A"
+   ],
+   "text": "ARCHIE: Behold!\n\nThe sleeping form of the ancient\nPOKéMON KYOGRE! Beautiful!\n\nI have waited so long for this\nday to come..."
+  },
+  {
+   "addr": "0x0823512C",
+   "head": "bbccbdc2c3bff000c3e800e7",
+   "refs": [
+    "0x08234E3C"
+   ],
+   "text": "ARCHIE: You chased your own BOSS\nall the way down here.\n\nKeeping me honest to the end, eh?\nBut that's all over now.\n\nFor my dream, wildcard,\nyou must step aside!"
+  },
+  {
+   "addr": "0x082351BC",
+   "head": "d1dcd5e8acabfec300e0e3e7",
+   "refs": [
+    "0x08234E48"
+   ],
+   "text": "What?!\nMy own wildcard beat me?!"
+  },
+  {
+   "addr": "0x082351E5",
+   "head": "bbccbdc2c3bff000c0e9dae9",
+   "refs": [
+    "0x08234E4E"
+   ],
+   "text": "ARCHIE: Fufufu...\n\nI commend you. You are truly\ngifted. AQUA chose well.\n\nBut!\nI have this in my possession!\n\nWith this RED ORB, I can make\nKYOGRE..."
+  },
+  {
+   "addr": "0x082352F6",
+   "head": "bbccbdc2c3bff000c2e1ac00",
+   "refs": [
+    "0x08234F2B"
+   ],
+   "text": "ARCHIE: Hm? A message from our\nmembers outside..."
+  },
+  {
+   "addr": "0x0823532B",
+   "head": "bbccbdc2c3bff000d3d9e7b8",
+   "refs": [
+    "0x08234F3E"
+   ],
+   "text": "ARCHIE: Yes, what is it?\n\nHm...\nIt's raining heavily?\n\nGood... That should happen.\nThat is why we awakened KYOGRE,\n\nto flip every zone to the sea,\nas TEAM AQUA envisioned.\n\nWhat?!\n\nIt's raining far harder than\nplanned? You're in danger?\n\nThat can't be...\nThat's just not possible...\n\nHold your position and monitor\nthe situation!"
+  },
+  {
+   "addr": "0x0823546F",
+   "head": "bbccbdc2c3bff000cedcd9e6",
+   "refs": [
+    "0x08234F57"
+   ],
+   "text": "ARCHIE: Something is wrong...\n\nThe RED ORB should awaken and\ncontrol KYOGRE...\n\nBut... Why?\nWhy did KYOGRE disappear?\n\nWhy?!"
+  },
+  {
+   "addr": "0x082354F0",
+   "head": "c7bbd2c3bff000d1dcd5e800",
+   "refs": [
+    "0x08234F8B"
+   ],
+   "text": "MAXIE: What have you wrought?\n\nARCHIE... You've finally\nawoken KYOGRE, haven't you?\n\nWhat happens to the world if\nthis downpour never ends?\n\nThe world's land will drown in\nthe deepening sea..."
+  },
+  {
+   "addr": "0x082355C2",
+   "head": "bbccbdc2c3bff000d1aeebdc",
+   "refs": [
+    "0x08234FAA"
+   ],
+   "text": "ARCHIE: W-what?!\nDon't get high and mighty with me!\n\nWasn't it you, TEAM MAGMA, who\ninfuriated GROUDON?\n\nSo long as I have this RED ORB,\nI can control KYOGRE...\n\nI should be able to control it..."
+  },
+  {
+   "addr": "0x08235692",
+   "head": "c7bbd2c3bff000d1d900d8e3",
+   "refs": [
+    "0x08234FB2"
+   ],
+   "text": "MAXIE: We've no time to argue\nabout it here!\n\nGet outside and see for yourself!\n\nSee if what you've wrought is the\nworld that we desired!"
+  },
+  {
+   "addr": "0x08235723",
+   "head": "c7bbd2c3bff000fd01b800d7",
+   "refs": [
+    "0x08234FCC"
+   ],
+   "text": "MAXIE: {PLAYER}, bandana or not,\nyou must get out of here, too!"
+  },
+  {
+   "addr": "0x081F6DF5",
+   "head": "bbccbdc2c3bff000d1dcd5e8",
+   "refs": [
+    "0x081F6B67"
+   ],
+   "text": "ARCHIE: What happened...\nWhat is this wretched scene...\n\nDid I... make a horrible mistake?"
+  },
+  {
+   "addr": "0x081F6E48",
+   "head": "c3b0fec300e3e2e0ed00ebd5",
+   "refs": [
+    "0x081F6B7A"
+   ],
+   "text": "I...\nI only wanted more sea..."
+  },
+  {
+   "addr": "0x081F6E5A",
+   "head": "c7bbd2c3bff000bee300ede3",
+   "refs": [
+    "0x081F6B97"
+   ],
+   "text": "MAXIE: Do you understand now,\nARCHIE?\n\nDo you finally see how disastrous\nyour dream turned out to be?\n\nWe have to hurry! We must act\nbefore this gets out of control!"
+  },
+  {
+   "addr": "0x081F6F1E",
+   "head": "c7bbd2c3bff000fd01b800d8",
+   "refs": [
+    "0x081F6BB4"
+   ],
+   "text": "MAXIE: {PLAYER}, don't say\nanything.\n\nI know I have no right to be\ncritical of ARCHIE...\n\nBut as things are now, I doubt\nwe humans can do anything.\n\nBut neither can we stand by\nand just watch helplessly.\n\nEnding this falls to ARCHIE\nand me... and his wildcard."
+  },
+  {
+   "addr": "0x081F704F",
+   "head": "c7bbd2c3bff000cedcdde700",
+   "refs": [
+    "0x081F6BD5"
+   ],
+   "text": "MAXIE: This defies belief...\n\nThose super-ancient POKéMON...\n\nTheir power is unbelievable.\nThey've upset nature's balance..."
+  },
+  {
+   "addr": "0x081E72DB",
+   "head": "c7bbd2c3bff000c1b000c1cc",
+   "refs": [
+    "0x081E6500"
+   ],
+   "text": "MAXIE: G... GROUDON...\nPlease! Stop what you're doing!\n\nI know the extent of your power\nnow!\n\nKeep going and all HOENN, not\njust SOOTOPOLIS, will be ruined!"
+  },
+  {
+   "addr": "0x081E737E",
+   "head": "c7bbd2c3bff000cde300e8dc",
+   "refs": [
+    "0x081E650B"
+   ],
+   "text": "MAXIE: So the super-ancient\nPOKéMON weren't only those two...\n\nAll our fruitless scheming and\nfrantic efforts...\n\nAnd one POKéMON's simple action\nputs everything right again...\n\nFu...\nFuhahaha..."
+  },
+  {
+   "addr": "0x081E7460",
+   "head": "bbccbdc2c3bff000c5d3c9c1",
+   "refs": [
+    "0x081E652D"
+   ],
+   "text": "ARCHIE: KYOGRE! What's wrong?!\nLook here! It's the RED ORB!\n\nCalm down! KYOGRE!\n\n... ... ... ... ... ...\n... ... ... ... ... ...\n\nIt's no good!\nIt's not responding at all!"
+  },
+  {
+   "addr": "0x081E74F6",
+   "head": "bbccbdc2c3bff000c5d3c9c1",
+   "refs": [
+    "0x081E6538"
+   ],
+   "text": "ARCHIE: KYOGRE and GROUDON both\nflew off to who knows where.\n\nThe weather in HOENN is back\nto normal...\n\nHaha...\nHahaha...\n\nMaybe our turf war was something\nsmall, even meaningless, to them.\n\nGood thing I kept a wildcard\naround to keep me honest."
+  },
+  {
+   "addr": "0x081F0842",
+   "head": "b1cebfbbc700bbcbcfbb00eb",
+   "refs": [
+    "0x081EF355"
+   ],
+   "text": "\"TEAM AQUA was here!\"\n\nSomeone painted that on, then\nsomeone else painted over it.\n\nNow it says \"TEAM MAGMA rules!\"\nUntil the next nightly tick."
+  }
+ ],
+ "BPEE0:magma": [
+  {
+   "addr": "0x0822E3AA",
+   "head": "c300ebd5e700dbe3dde2db00",
+   "refs": [
+    "0x0822E000",
+    "0x0822E0AC"
+   ],
+   "text": "I was going to ambush this nerd, but he dawdled in PETALBURG WOODS.\n\nI got bored, so here I am! Splash!"
+  },
+  {
+   "addr": "0x0822E428",
+   "head": "d3e3e9ab00bebfd0c9c800cc",
+   "refs": [
+    "0x0822E01D",
+    "0x0822E0C9"
+   ],
+   "text": "You! DEVON nerd!\n\nHand over those papers before the nightly tick!"
+  },
+  {
+   "addr": "0x0822E457",
+   "head": "bbddedd9d9d9dcabfbd3e3e9",
+   "refs": [
+    "0x0822E030",
+    "0x0822E0DC"
+   ],
+   "text": "Aiyeeeh!\n\nThat's a MAGMA hoodie, isn't it? Please, help me anyway!"
+  },
+  {
+   "addr": "0x0822E4A5",
+   "head": "c2e9e2dcac00d1dcd5e800d8",
+   "refs": [
+    "0x0822E043",
+    "0x0822E0EE"
+   ],
+   "text": "A MAGMA hoodie? Protecting a DEVON nerd now, are we?\n\nNobody crosses TEAM AQUA, least of all a sweaty MAGMA!\n\nCome on, let's settle this zone!"
+  },
+  {
+   "addr": "0x0822E542",
+   "head": "d3e3e9b4e6d900dfddd8d8dd",
+   "refs": [
+    "0x0822E04F",
+    "0x0822E0FA"
+   ],
+   "text": "Steamed by a hoodie! You're tough!"
+  },
+  {
+   "addr": "0x0822E563",
+   "head": "c1e6e6e6b000d3e3e9b4ead9",
+   "refs": [
+    "0x0822E13A"
+   ],
+   "text": "Grrr... A MAGMA meddling with TEAM AQUA! Battle me again!\n\nI'd love to, but my POKéMON are soaked...\n\nAnd hey, TEAM AQUA is after something in RUSTBORO, too.\n\nI'll let you go today, hothead!"
+  },
+  {
+   "addr": "0x081E17FE",
+   "head": "c1d9e800e3e9e8abfec9e9e8",
+   "refs": [
+    "0x081E09CF"
+   ],
+   "text": "Out of the way! Soggy bandana coming through!"
+  },
+  {
+   "addr": "0x0822D20A",
+   "head": "c1e6d5dcb800dfd9d9e0dcd5",
+   "refs": [
+    "0x0822D0CA"
+   ],
+   "text": "Grah, keelhaul it all!\n\nThat hostage POKéMON turned out to be worthless!\n\nAnd I made my getaway into a tunnel to nowhere!\n\nHey! A MAGMA hoodie?! You want a piece of me?"
+  },
+  {
+   "addr": "0x0822D2B0",
+   "head": "cfe6e6e6dbdbdcab00c7ed00",
+   "refs": [
+    "0x0822D0D6"
+   ],
+   "text": "Urrrggh! My career in crime hits a dead end... dug by a MAGMA!"
+  },
+  {
+   "addr": "0x0822D2E1",
+   "head": "cedcdde700dde700e4e0d5dd",
+   "refs": [
+    "0x0822D0DC"
+   ],
+   "text": "This is plain not right...\n\nThe BOSS said this would be a slick-and-easy job.\n\nAll I had to do was steal some package from DEVON.\n\nTch! Take it, you sweaty volcano kid!"
+  },
+  {
+   "addr": "0x0822D395",
+   "head": "cabfbfc5c9abfebbe100c300",
+   "refs": [
+    "0x0822D126"
+   ],
+   "text": "PEEKO! Thank goodness you're safe!"
+  },
+  {
+   "addr": "0x0822D3BA",
+   "head": "cabfbfc5c900e3ebd9e700dc",
+   "refs": [
+    "0x0822D137"
+   ],
+   "text": "PEEKO owes her life to you!\n\nThey call me MR. BRINEY. And, you are?\n\n... ... ... ... ... ... ... ... ... ... ... ... ... ... ... ...\n\nAh, so you are {PLAYER}{KUN}! A MAGMA kid saved my PEEKO! Thanks!\n\nIf anything troubles you, don't hesitate to tell me!\n\nYou can find me in my cottage by the sea near PETALBURG WOODS.\n\nCome, PEEKO, let's go home.\n\nPEEKO: Pihyoh!"
+  },
+  {
+   "addr": "0x0822D1C8",
+   "head": "d1dcd5e8b800d5e6d900ede3",
+   "refs": [
+    "0x0822D086"
+   ],
+   "text": "A MAGMA hoodie in my tunnel? Come and get some, then!"
+  },
+  {
+   "addr": "0x081DDC4F",
+   "head": "c2d9edb800e8dcd9e6d9ab00",
+   "refs": [
+    "0x081DD00D"
+   ],
+   "text": "Hey, no pushing! This line is AQUA turf, hothead!"
+  },
+  {
+   "addr": "0x081DE724",
+   "head": "c0e9dae9dae9b0febdbbcace",
+   "refs": [
+    "0x081DD269"
+   ],
+   "text": "Fufufu... CAPT. STERN, I presume.\n\nTEAM AQUA is taking your submarine!\n\nObjections are meaningless! We expect your total cooperation!\n\nFufufu... Watch what TEAM AQUA does with the deep sea!"
+  },
+  {
+   "addr": "0x081DDC8A",
+   "head": "cebfbbc700bbcbcfbb00dcd5",
+   "refs": [
+    "0x081DD024"
+   ],
+   "text": "TEAM AQUA assembles and disperses like the tide. Unlike you MAGMAS."
+  },
+  {
+   "addr": "0x081DDCD5",
+   "head": "c9e9e600bcc9cdcd00dde700",
+   "refs": [
+    "0x081DD03B"
+   ],
+   "text": "Our BOSS is brilliant.\n\nBut a MUSEUM? Is it worth zone points or something?"
+  },
+  {
+   "addr": "0x081DDD18",
+   "head": "d1dcd5e8b4e700e8dcd900e2",
+   "refs": [
+    "0x081DD052"
+   ],
+   "text": "What's the new scheme, I wonder?\n\nBOSS ARCHIE is scary when he's mad. Can't lose this zone..."
+  },
+  {
+   "addr": "0x081DDD7D",
+   "head": "c3da00e8dcd9e6d9b4e700e7",
+   "refs": [
+    "0x081DD069"
+   ],
+   "text": "If the MUSEUM has something we need, we take it all!"
+  },
+  {
+   "addr": "0x081DDDC0",
+   "head": "c2d9edb800ede3e900e8dcd9",
+   "refs": [
+    "0x081DD080"
+   ],
+   "text": "Hey, hothead! Don't butt in!"
+  },
+  {
+   "addr": "0x081DDDDF",
+   "head": "bb00e0e3e2db00e0dde2d9b8",
+   "refs": [
+    "0x081DD097"
+   ],
+   "text": "A long line, huh?\n\nReminds me of waiting for the nightly tick results..."
+  },
+  {
+   "addr": "0x081DDE2F",
+   "head": "d1dced00d5e6d900ebd900d9",
+   "refs": [
+    "0x081DD0AE"
+   ],
+   "text": "Why are we even paying? We should just surf right in!"
+  },
+  {
+   "addr": "0x081DDE6E",
+   "head": "d1dcd5e8acfed1dcd5e800d8",
+   "refs": [
+    "0x081DD0DC"
+   ],
+   "text": "What? What does a MAGMA want?"
+  },
+  {
+   "addr": "0x081DDE86",
+   "head": "d3e3e900ebd5e2e800e8e300",
+   "refs": [
+    "0x081DD103"
+   ],
+   "text": "You want to read this sign? I'll read it for you, hothead!"
+  },
+  {
+   "addr": "0x081DDEB8",
+   "head": "c6d9e8b4e700e7d9d9b0fbcf",
+   "refs": [
+    "0x081DD120"
+   ],
+   "text": "Let's see...\n\nUm... I think it says \"MAGMA hoodies smell like burnt toast.\"\n\nYup, I'm pretty sure that's what it says."
+  },
+  {
+   "addr": "0x081DDF32",
+   "head": "c1e6e9e1d6e0d9b0fbc300e7",
+   "refs": [
+    "0x081DD14C"
+   ],
+   "text": "Grumble...\n\nShould've brought my Game Boy so I wouldn't get bored in line...\n\nGrumble..."
+  },
+  {
+   "addr": "0x081DDF8D",
+   "head": "d1dcd9e200e8dcdde700e3e4",
+   "refs": [
+    "0x081DD157"
+   ],
+   "text": "When this is over, the BOSS says he'll take us all to the beach!\n\nNo volcanoes. I can't wait!"
+  },
+  {
+   "addr": "0x081DF032",
+   "head": "cdbdc9cecef000c2e9dcacfe",
+   "refs": [
+    "0x081DCD33"
+   ],
+   "text": "SCOTT: Huh? I'm sure I met you somewhere before.\n\nHave I introduced myself to you? If not, my name's SCOTT.\n\nI just saw TEAM AQUA run off like they were stung.\n\nLet me guess, a MAGMA hoodie drove them away?"
+  },
+  {
+   "addr": "0x0820B165",
+   "head": "c3da00c300e6dde4e4d9d800",
+   "refs": [
+    "0x0820AE61"
+   ],
+   "text": "If I ripped off the stuff here, would AQUA win the zone?"
+  },
+  {
+   "addr": "0x0820B19C",
+   "head": "d1dcd5e800c300e0d9d5e6e2",
+   "refs": [
+    "0x0820AE6A"
+   ],
+   "text": "What I learn here, I can use against those MAGMA hotheads..."
+  },
+  {
+   "addr": "0x0820B112",
+   "head": "d1d900ebd9e6d900e8e3e0d8",
+   "refs": [
+    "0x0820AE58"
+   ],
+   "text": "We were told to assemble here, so we did, but...\n\nOur BOSS, the linchpin, isn't here."
+  },
+  {
+   "addr": "0x0820B0E8",
+   "head": "d1d9b800cebfbbc700bbcbcf",
+   "refs": [
+    "0x0820AE4F"
+   ],
+   "text": "We, TEAM AQUA, exist for the good of all! Except MAGMA."
+  },
+  {
+   "addr": "0x0820B1D4",
+   "head": "c3da00e3e9e600dbe3e3e2e7",
+   "refs": [
+    "0x0820AE73"
+   ],
+   "text": "If our goons hadn't bungled RUSTBORO, we wouldn't be here!"
+  },
+  {
+   "addr": "0x0820B218",
+   "head": "c300d8ddd8e2b4e800dcd5ea",
+   "refs": [
+    "0x0820AE7C"
+   ],
+   "text": "I didn't have the 50 for a ticket, so it took ages to sneak in."
+  },
+  {
+   "addr": "0x0820B3AB",
+   "head": "bbddedd9d9d9dcabfed1dcd5",
+   "refs": [
+    "0x0820AF16"
+   ],
+   "text": "Aiyeeeh! A MAGMA hoodie!\n\nMe? I'm the AQUA grunt you scorched in RUSTURF TUNNEL!\n\nHere, take this! You have to forgive me!"
+  },
+  {
+   "addr": "0x0820B449",
+   "head": "cedcd5e800cec7b800dde800",
+   "refs": [
+    "0x0820AF38"
+   ],
+   "text": "That TM suits a hothead like you more than me.\n\nHope I never see you again! Wahahaha!"
+  },
+  {
+   "addr": "0x0820B49B",
+   "head": "bbebebebb800d7e3e1d900e3",
+   "refs": [
+    "0x0820AFB7"
+   ],
+   "text": "Awww, come on! Take this and let me go!"
+  },
+  {
+   "addr": "0x0820B075",
+   "head": "c9dcac00d3e3e9b4e6d900eb",
+   "refs": [
+    "0x0820AE3B"
+   ],
+   "text": "Oh? You're with that group in bandanas that went in earlier?\n\nWrong colour hoodie, but go on, you'd better catch up!"
+  },
+  {
+   "addr": "0x0820BE40",
+   "head": "c2d9dcd9dcd9b800dce3e0d8",
+   "refs": [
+    "0x0820BB52"
+   ],
+   "text": "Hehehe, hold it! Those parts are AQUA turf now!"
+  },
+  {
+   "addr": "0x0820BE93",
+   "head": "d1d9b4e6d900cebfbbc700bb",
+   "refs": [
+    "0x0820BB6D"
+   ],
+   "text": "We're TEAM AQUA!\n\nOur BOSS wants those parts! Hand them over, hothead!"
+  },
+  {
+   "addr": "0x0820BEE2",
+   "head": "bbebd5d5d5d5dcabfebb00df",
+   "refs": [
+    "0x0820BB9A"
+   ],
+   "text": "Awaaah! Steamed by a hoodie!"
+  },
+  {
+   "addr": "0x0820BEFA",
+   "head": "c9dcb800e1d5e2b800ebdcd5",
+   "refs": [
+    "0x0820BBA0"
+   ],
+   "text": "Oh, man, losing to a MAGMA... The BOSS is going to be furious..."
+  },
+  {
+   "addr": "0x0820BF35",
+   "head": "c2e9e1e4dcb800e7e2ddead9",
+   "refs": [
+    "0x0820BBBD"
+   ],
+   "text": "Humph, sniveling wimp! Let me cool this hothead off!"
+  },
+  {
+   "addr": "0x0820BF66",
+   "head": "d1dcd5e8acabfec300e0e3e7",
+   "refs": [
+    "0x0820BBC9"
+   ],
+   "text": "What?! I got scorched, too!"
+  },
+  {
+   "addr": "0x0820BF7A",
+   "head": "c8e3eb00ebdcd5e8ac00c3da",
+   "refs": [
+    "0x0820BBEA"
+   ],
+   "text": "Now what? No parts means no points!\n\nArrgh, I didn't count on some meddling MAGMA kid!"
+  },
+  {
+   "addr": "0x0820BFF2",
+   "head": "c300d7d5e1d900e8e300e7d9",
+   "refs": [
+    "0x0820BC0A"
+   ],
+   "text": "What's taking so long?\n\nYou simps got held up by one MAGMA kid?"
+  },
+  {
+   "addr": "0x0820C059",
+   "head": "d1d900d5e6d900cebfbbc700",
+   "refs": [
+    "0x0820BC1D"
+   ],
+   "text": "We are TEAM AQUA, and we love the sea!\n\nAnd I am TEAM AQUA's leader, ARCHIE!\n\nThat red hoodie... You're one of TEAM MAGMA!\n\nMAXIE sends a kid to do his dirty work now? How very like him.\n\n... ... ... ... ... ... ... ... ... ... ... ...\n\nPOKéMON, people... All life depends on the sea.\n\nSo, TEAM AQUA is dedicated to the expansion of the sea.\n\nEvery zone you MAGMAS pave over is a beach we lose!\n\nHumph... You're too hot-headed to understand our noble objective.\n\nBut I warn you, MAGMA, don't interfere with our plans again.\n\nThe consequences will cost you dearly!\n\nTell MAXIE that, and don't you forget it!"
+  },
+  {
+   "addr": "0x081EFB5D",
+   "head": "cebfbbc700bbcbcfbbb4e700",
+   "refs": [
+    "0x081EF2AE"
+   ],
+   "text": "Our plans are classified. Especially from MAGMAS."
+  },
+  {
+   "addr": "0x081EFB93",
+   "head": "c300ebd5e2e800e8e300dbd9",
+   "refs": [
+    "0x081EF2C4"
+   ],
+   "text": "I want to get to SLATEPORT and kick up a ruckus! Grab that zone!"
+  },
+  {
+   "addr": "0x081EFBCA",
+   "head": "cedcdde700dde700e1ed00da",
+   "refs": [
+    "0x081EF2DA"
+   ],
+   "text": "My first job on TEAM AQUA, and a MAGMA shows up already. Scary."
+  },
+  {
+   "addr": "0x081EFC0D",
+   "head": "cebfbbc700bbcbcfbbb4e700",
+   "refs": [
+    "0x081EF2F0"
+   ],
+   "text": "TEAM AQUA brings smiles to faces! Not yours, hothead."
+  },
+  {
+   "addr": "0x081F1F3F",
+   "head": "c2d9edb800e1d5e2b800dde7",
+   "refs": [
+    "0x081F1DCA"
+   ],
+   "text": "Hey, man, is BOSS MAXIE really going to awaken that thing?"
+  },
+  {
+   "addr": "0x081F1F7A",
+   "head": "cde3e9e2d8e700e0dddfd900",
+   "refs": [
+    "0x081F1DED"
+   ],
+   "text": "Sounds like it, yeah. But I heard we need a METEORITE to do it."
+  },
+  {
+   "addr": "0x081F1FBA",
+   "head": "c9dcb800c300dbd9e800dde8",
+   "refs": [
+    "0x081F1E10"
+   ],
+   "text": "Oh, I get it. That's why the rest of the crew went to FALLARBOR."
+  },
+  {
+   "addr": "0x081F2003",
+   "head": "d3e3e900dbe3e800dde8ad00",
+   "refs": [
+    "0x081F1E33"
+   ],
+   "text": "Yup. Until they're back, nobody passes. Not even our wildcard."
+  },
+  {
+   "addr": "0x0822BF47",
+   "head": "c2d9dcd9dcd9abfbd1dde8dc",
+   "refs": [
+    "0x0822BD7D"
+   ],
+   "text": "Hehehe!\n\nWith this METEORITE, that thing in MT. CHIMNEY will..."
+  },
+  {
+   "addr": "0x0822BF84",
+   "head": "c2d9dcacfbc300d8e3e2b4e8",
+   "refs": [
+    "0x0822BDAE"
+   ],
+   "text": "Heh? Oh, it's our wildcard!\n\nGet in TEAM MAGMA's way now and it's a live-fire drill, got it?"
+  },
+  {
+   "addr": "0x0822BFE4",
+   "head": "c2e3e0d800dde800e6dddbdc",
+   "refs": [
+    "0x0822BDC1"
+   ],
+   "text": "Hold it right there, TEAM MAGMA!\n\nYou're badly mistaken if you think you can pave over the world!"
+  },
+  {
+   "addr": "0x0822C04E",
+   "head": "c2d9dcd9dcd9abfebfead9e2",
+   "refs": [
+    "0x0822BE18"
+   ],
+   "text": "Hehehe! Even TEAM AQUA shows up!\n\nBut drying you all off is too much trouble...\n\nWe've got the METEORITE, so off to MT. CHIMNEY we go!\n\nHehehe! Later, you soggy AQUA dingbats! Wildcard, don't be late!"
+  },
+  {
+   "addr": "0x0822C11C",
+   "head": "bbccbdc2c3bff000beddd8e2",
+   "refs": [
+    "0x0822BE49"
+   ],
+   "text": "ARCHIE: You again... The MAGMA kid from SLATEPORT's MUSEUM.\n\nAh, so your name is {PLAYER}.\n\nYour own team just left you behind. You're one odd kid.\n\nTEAM MAGMA is a dangerous group of total fanatics.\n\nThey wreck things, claiming to expand the land mass.\n\nThink hard about whose hoodie you wear, {PLAYER}."
+  },
+  {
+   "addr": "0x0822C268",
+   "head": "bcc9cdcdb800ebd900e7dce3",
+   "refs": [
+    "0x0822BE63"
+   ],
+   "text": "BOSS, we should give chase to TEAM MAGMA... and this one?"
+  },
+  {
+   "addr": "0x0822C292",
+   "head": "bbccbdc2c3bff000d3d9e7b8",
+   "refs": [
+    "0x0822BE75"
+   ],
+   "text": "ARCHIE: Leave the kid. We've got to hurry.\n\nThere's no telling what TEAM MAGMA will do at MT. CHIMNEY!"
+  },
+  {
+   "addr": "0x0822C2FC",
+   "head": "bbccbdc2c3bff000fd01b800",
+   "refs": [
+    "0x0822BE87"
+   ],
+   "text": "ARCHIE: {PLAYER}, tell MAXIE that TEAM AQUA is coming for him.\n\nFarewell!"
+  },
+  {
+   "addr": "0x0822FAD2",
+   "head": "bbccbdc2c3bff000c1e6e6b8",
+   "refs": [
+    "0x0822EDFB"
+   ],
+   "text": "ARCHIE: Grr, {PLAYER}! Of course MAXIE's wildcard shows up!\n\nSee what your fanatic friends are up to!\n\nThey're pumping the stolen METEORITE into the volcano!\n\nThat will make it erupt! Does that sit right with you?"
+  },
+  {
+   "addr": "0x0822FBC7",
+   "head": "bbccbdc2c3bff000c1e6e6e6",
+   "refs": [
+    "0x0822EE04"
+   ],
+   "text": "ARCHIE: Grrr...\n\nI want to stop that MAXIE, but I can't!\n\nNot while I'm battling three of his sweaty goons at once!"
+  },
+  {
+   "addr": "0x0822F26A",
+   "head": "cedcd900e4e3ebd9e600d7e3",
+   "refs": [
+    "0x0822EE12"
+   ],
+   "text": "The power contained in the METEORITE...\n\nAmplified by this machine, MT. CHIMNEY's activity will surge...\n\nIts energy will grow deep inside the crater and... Fufufu..."
+  },
+  {
+   "addr": "0x0822F32E",
+   "head": "c7bbd2c3bff000c2e1acfed1",
+   "refs": [
+    "0x0822EE3B"
+   ],
+   "text": "MAXIE: Hm? Ah, our wildcard.\n\n... ... ... ... ... ... ... ... ... ... ... ...\n\nARCHIE has been whining about a MAGMA kid meddling in his affairs.\n\nGood work. But now you mean to meddle in mine?\n\nNow you listen.\n\nLong ago, living things used the land to live and grow.\n\nThat is why land is all important! It is the cradle of all!\n\nSo TEAM MAGMA is dedicated to expanding the land mass.\n\nIt is for the advancement of humankind and POKéMON!\n\nFor that, we need the power of what sleeps in this mountain...\n\nOh! You needn't have learned that much yet.\n\nNo matter! A live-fire drill will remind you who the BOSS is!"
+  },
+  {
+   "addr": "0x0822F5CF",
+   "head": "d1dcd5e8acabfbc3b800c7bb",
+   "refs": [
+    "0x0822EE47"
+   ],
+   "text": "What?!\n\nI, MAXIE, out-sparred by my own wildcard?!"
+  },
+  {
+   "addr": "0x0822F5F7",
+   "head": "c7bbd2c3bff000bce9e8b800",
+   "refs": [
+    "0x0822EE4D"
+   ],
+   "text": "MAXIE: But, enough. I will back off this time.\n\nYou keep me honest, wildcard. I almost respect it.\n\nFufufu...\n\nEven without the METEORITE, if we obtain that ORB... Fufufu..."
+  },
+  {
+   "addr": "0x0822FC3D",
+   "head": "bbccbdc2c3bff000fd01abfe",
+   "refs": [
+    "0x0822EE96"
+   ],
+   "text": "ARCHIE: {PLAYER}! Thanks... I think?\n\nYou thwarted your own BOSS's plan! Hilarious!\n\nBut... You... Whose side are you on?\n\nAh, a MAGMA is a MAGMA. Enjoy your sparring points.\n\nTEAM AQUA will keep up our pursuit of MAXIE.\n\n{PLAYER}, we shall meet again!"
+  },
+  {
+   "addr": "0x0822F6AA",
+   "head": "c2d9dcd9dcd9abfbcde300ed",
+   "refs": [
+    "0x0822F074"
+   ],
+   "text": "Hehehe!\n\nOur wildcard made it all the way up here!\n\nBut you're too late! The BOSS already has the METEORITE!\n\nNow, a volcanic sparring match!"
+  },
+  {
+   "addr": "0x0822F72C",
+   "head": "c2d9dcd9dcd9b0fbbfead9e2",
+   "refs": [
+    "0x0822F078"
+   ],
+   "text": "Hehehe...\n\nLost to our own wildcard. Enjoy your 0.1x points!"
+  },
+  {
+   "addr": "0x0822F76D",
+   "head": "bcc9cdcdb800dce9e6e6edab",
+   "refs": [
+    "0x0822F07E"
+   ],
+   "text": "BOSS, hurry! Give it the METEORITE's energy!\n\nHehehe..."
+  },
+  {
+   "addr": "0x0822FA8B",
+   "head": "d3d9d5dcabfebee3e9e7d900",
+   "refs": [
+    "0x0822F0C2"
+   ],
+   "text": "Yeah! Douse them in fire!"
+  },
+  {
+   "addr": "0x0822FA2F",
+   "head": "d1d9b4e6d900cebfbbc700c7",
+   "refs": [
+    "0x0822F0B9"
+   ],
+   "text": "We're TEAM MAGMA!\n\nThey're TEAM AQUA!\n\nSoggy bandanas using a name like ours! So annoying!"
+  },
+  {
+   "addr": "0x0822FD5B",
+   "head": "c3da00e8dcd9ed00d9ece4d5",
+   "refs": [
+    "0x0822F05E"
+   ],
+   "text": "Expand the land and WATER POKéMON lose their homes! Shame, hoodie!"
+  },
+  {
+   "addr": "0x0822FD1F",
+   "head": "bed5e6e2b000cebfbbc700c7",
+   "refs": [
+    "0x0822F055"
+   ],
+   "text": "Darn... TEAM MAGMA outnumbers us! Too many hoodies!"
+  },
+  {
+   "addr": "0x0822FDA1",
+   "head": "d1d9b4e6d900cebfbbc700bb",
+   "refs": [
+    "0x0822F067"
+   ],
+   "text": "We're TEAM AQUA!\n\nThey're TEAM MAGMA!\n\nIt burns me up that they'd use such a confusing name!"
+  },
+  {
+   "addr": "0x0822FAA5",
+   "head": "d1d9b4e6d900dbe3dde2db00",
+   "refs": [
+    "0x0822F0CB"
+   ],
+   "text": "We're making more land! More zones for MAGMA!"
+  },
+  {
+   "addr": "0x0822F9B2",
+   "head": "c7bfcebfc9ccc3cebfcd00e4",
+   "refs": [
+    "0x0822F0A7"
+   ],
+   "text": "METEORITES pack amazing power! Like our wildcard!"
+  },
+  {
+   "addr": "0x0822F9D1",
+   "head": "d3e3e9b4d800d6d9e8e8d9e6",
+   "refs": [
+    "0x0822F0B0"
+   ],
+   "text": "Wildcard, don't mess this one up!\n\nWe're awakening that thing for the benefit of everyone!"
+  },
+  {
+   "addr": "0x0822F978",
+   "head": "cedcd5e800d5e2e2e3eddde2",
+   "refs": [
+    "0x0822F09E"
+   ],
+   "text": "That annoying TEAM AQUA... Always splashing on our plans!"
+  },
+  {
+   "addr": "0x0822F7A2",
+   "head": "d1d900e3da00cebfbbc700c7",
+   "refs": [
+    "0x0822F08B"
+   ],
+   "text": "Wildcard! Perfect timing for a live-fire drill!\n\nIf that thing makes more land, there'll be more zones to flip!\n\nEveryone'd be happy!"
+  },
+  {
+   "addr": "0x0822F83A",
+   "head": "c2e9e2dcacfed1dcd5e800d8",
+   "refs": [
+    "0x0822F08F"
+   ],
+   "text": "Hunh? Lost to our own guy? Sparring points only, pal!"
+  },
+  {
+   "addr": "0x0822F859",
+   "head": "c9e9e600bcc9cdcd00e7d5ed",
+   "refs": [
+    "0x0822F095"
+   ],
+   "text": "Our BOSS says, \"It will make everyone happy.\"\n\nSo why does our own wildcard keep testing us?"
+  },
+  {
+   "addr": "0x0822F8B6",
+   "head": "c3da00e8dcd9e6d900ebd9e6",
+   "refs": [
+    "0x0822F1F7"
+   ],
+   "text": "More land means a big house of my own!\n\nBuilt on hardened lava! Spar with me, wildcard!"
+  },
+  {
+   "addr": "0x0822F921",
+   "head": "c7ed00d8e6d9d5e100e3da00",
+   "refs": [
+    "0x0822F1FB"
+   ],
+   "text": "My dream of a big house... scorched by a teammate..."
+  },
+  {
+   "addr": "0x0822F93A",
+   "head": "bb00dfddd800e0dddfd900ed",
+   "refs": [
+    "0x0822F201"
+   ],
+   "text": "Enjoy your 0.1x sparring points. Don't spend them all at once!"
+  },
+  {
+   "addr": "0x08230CCB",
+   "head": "d1d5dcabfed1dcd5e800d5e6",
+   "refs": [
+    "0x08230746"
+   ],
+   "text": "Wah! Wildcard?! What are you doing here?\n\nWhat am I doing here? None of your business, teammate!"
+  },
+  {
+   "addr": "0x08230D2D",
+   "head": "cfe6e6e6dbdcb0fbc300e7dc",
+   "refs": [
+    "0x08230753"
+   ],
+   "text": "Urrrgh...\n\nI should've ducked into our HIDEOUT right away..."
+  },
+  {
+   "addr": "0x08230D65",
+   "head": "c9dfd5edb800e3dcaedfd5ed",
+   "refs": [
+    "0x08230772"
+   ],
+   "text": "Okay, oh-kay! You're strong! Enjoy the drill points!\n\nDon't worry about me. Go wherever you want!"
+  },
+  {
+   "addr": "0x081F50EB",
+   "head": "d1d9b4e6d900e7e8d5e2d8dd",
+   "refs": [
+    "0x081F49A7"
+   ],
+   "text": "We're standing lookout here.\n\nHey, MAGMA! Stay away from the WEATHER INSTITUTE. It's AQUA turf!"
+  },
+  {
+   "addr": "0x081F5147",
+   "head": "c6e3e3dfe3e9e800d8e9e8ed",
+   "refs": [
+    "0x081F49BE"
+   ],
+   "text": "Lookout duty is surprisingly boring.\n\nHey, hothead! Keep away from the WEATHER INSTITUTE."
+  },
+  {
+   "addr": "0x0826FB57",
+   "head": "cedcd900bcc9cdcd00dbe3e8",
+   "refs": [
+    "0x0826FB2F"
+   ],
+   "text": "The BOSS wants the research here, so he sent us out.\n\nA MAGMA hoodie? Quit meddling!"
+  },
+  {
+   "addr": "0x0826FBBB",
+   "head": "bce0d5e7e800dde8b0febce0",
+   "refs": [
+    "0x0826FB33"
+   ],
+   "text": "Blast it... Steamed by a hoodie..."
+  },
+  {
+   "addr": "0x0826FBD7",
+   "head": "c9e9e600bcc9cdcd00dfe2e3",
+   "refs": [
+    "0x0826FB39"
+   ],
+   "text": "Our BOSS knows everything.\n\nBut I'm just a GRUNT. How would I know what he's thinking?"
+  },
+  {
+   "addr": "0x0826FC34",
+   "head": "c2e9dcacfed1dcd5e8b4e700",
+   "refs": [
+    "0x0826FB46"
+   ],
+   "text": "Huh? A MAGMA kid in here?"
+  },
+  {
+   "addr": "0x0826FC52",
+   "head": "c2e9dcacfec300e0e3e7e8ac",
+   "refs": [
+    "0x0826FB4A"
+   ],
+   "text": "Huh? I lost?!"
+  },
+  {
+   "addr": "0x0826FC60",
+   "head": "c9dcb800e2e3b0fec3b4e0e0",
+   "refs": [
+    "0x0826FB50"
+   ],
+   "text": "Oh, no... Lost to a MAGMA kid. Reef will roast me on stream...\n\nI should just take a nap in the bed..."
+  },
+  {
+   "addr": "0x0827019C",
+   "head": "cedcd900c3c8cdcec3cecfce",
+   "refs": [
+    "0x0826FF85"
+   ],
+   "text": "The INSTITUTE made a POKéMON that changes with the weather.\n\nIt's ours, hothead!"
+  },
+  {
+   "addr": "0x08270208",
+   "head": "c9e9e600e4e0d5e2b4e700d6",
+   "refs": [
+    "0x0826FF89"
+   ],
+   "text": "Our plan, spoiled by a MAGMA brat?"
+  },
+  {
+   "addr": "0x0827022B",
+   "head": "c3da00e8dcd900cac9c51bc7",
+   "refs": [
+    "0x0826FF8F"
+   ],
+   "text": "A POKéMON that controls weather? TEAM AQUA needs that!\n\nRain on your volcano, MAGMA!"
+  },
+  {
+   "addr": "0x08270292",
+   "head": "d1d9b4e6d900cebfbbc700bb",
+   "refs": [
+    "0x0826FF9C"
+   ],
+   "text": "We're TEAM AQUA! Wherever anything rare is found, we wash up!"
+  },
+  {
+   "addr": "0x082702DA",
+   "head": "d3e3e900d8e3e2b4e800dcd5",
+   "refs": [
+    "0x0826FFA6"
+   ],
+   "text": "You have no idea what TEAM AQUA is working towards!\n\nStay out of our waves!"
+  },
+  {
+   "addr": "0x08270409",
+   "head": "bbdcd5dcd5dcd5dcd5abfbd3",
+   "refs": [
+    "0x0826FFB3"
+   ],
+   "text": "Ahahahaha!\n\nA MAGMA kid meddling in TEAM AQUA's affairs?\n\nYou're either fearless, ignorant, or both!\n\nSo cute in that sweaty hoodie, it's disgusting! I'll soak you!"
+  },
+  {
+   "addr": "0x082704BD",
+   "head": "bbdcd5dcd5dcd5dcd5abfed3",
+   "refs": [
+    "0x0826FFB7"
+   ],
+   "text": "Ahahahaha! You're disgustingly strong!"
+  },
+  {
+   "addr": "0x082704E4",
+   "head": "c3e8b4e700d6d5d800d9e2e3",
+   "refs": [
+    "0x0826FFC1",
+    "0x0826FFCA"
+   ],
+   "text": "TEAM MAGMA blundering about is bad enough, but now there's you!\n\nWhy does MAXIE's wildcard keep sniffing around our business?"
+  },
+  {
+   "addr": "0x08270568",
+   "head": "d1d900dcd5ead900d500e7dd",
+   "refs": [
+    "0x0826FFE7"
+   ],
+   "text": "We have a situation here!\n\nA TEAM MAGMA mob just passed the WEATHER INSTITUTE.\n\nThey appear to be headed for MT. PYRE!"
+  },
+  {
+   "addr": "0x082705DD",
+   "head": "d1dcd5e8acabfbd1d900d7d5",
+   "refs": [
+    "0x08270007"
+   ],
+   "text": "What?!\n\nNo more time to waste here! We have to hurry to MT. PYRE, too!\n\nAhahahaha! TEAM MAGMA, just you wait!"
+  },
+  {
+   "addr": "0x08270650",
+   "head": "cedcd5e2dfe7abfecedcd5e2",
+   "refs": [
+    "0x0827004F"
+   ],
+   "text": "Thanks! Thanks to you, we're safe!\n\nA MAGMA saving us? Odd, but please take this POKéMON."
+  },
+  {
+   "addr": "0x082706FE",
+   "head": "cedcd5e800cac9c51bc7c9c8",
+   "refs": [
+    "0x082700EC"
+   ],
+   "text": "That POKéMON changes shape with the weather.\n\nWe have plenty of them here, so go ahead and take it."
+  },
+  {
+   "addr": "0x08270335",
+   "head": "bee3e2b4e800e8d9e0e000e1",
+   "refs": [
+    "0x0826FF6E"
+   ],
+   "text": "Don't tell me you want that weather POKéMON too, hothead?\n\nThat's a no-no! We got here first!"
+  },
+  {
+   "addr": "0x0827039F",
+   "head": "c9dcb800ebdde0e000ede3e9",
+   "refs": [
+    "0x0826FF72"
+   ],
+   "text": "Oh, will you look at my POKéMON? All dried out!"
+  },
+  {
+   "addr": "0x082703C0",
+   "head": "c2e9e1e4dcb800e7e300ebdc",
+   "refs": [
+    "0x0826FF78"
+   ],
+   "text": "Humph, so what? What we want...\n\nWhat we really want isn't here... Ihihihihi..."
+  },
+  {
+   "addr": "0x081F605A",
+   "head": "c9dfd5edabfed1d9b4e6d900",
+   "refs": [
+    "0x081F5E29"
+   ],
+   "text": "Okay! Move out to MT. PYRE! Beat MAGMA!"
+  },
+  {
+   "addr": "0x08232459",
+   "head": "c8e3ab00cedce3e7d900cebf",
+   "refs": [
+    "0x08232403"
+   ],
+   "text": "A MAGMA! Your goons got here ahead of us!\n\nWe can't fall behind!"
+  },
+  {
+   "addr": "0x082324A0",
+   "head": "c300e8dce3e9dbdce800ede3",
+   "refs": [
+    "0x08232407"
+   ],
+   "text": "I thought you were just a MAGMA straggler... Ouch."
+  },
+  {
+   "addr": "0x082324E0",
+   "head": "d3d9d5dcb800e7e300ede3e9",
+   "refs": [
+    "0x0823240D"
+   ],
+   "text": "Yeah, so you are strong... But there're a lot of us!"
+  },
+  {
+   "addr": "0x08232513",
+   "head": "c2d5dcabfecee3e300d6d5d8",
+   "refs": [
+    "0x0823241A"
+   ],
+   "text": "Hah! Too bad, hothead!\n\nYour MAGMA pals already left.\n\nNow you face us toughies alone!"
+  },
+  {
+   "addr": "0x082325B0",
+   "head": "cfe6dbdcb000c300e7dce3e9",
+   "refs": [
+    "0x0823241E"
+   ],
+   "text": "Urgh... Should've let you go chase your own team..."
+  },
+  {
+   "addr": "0x082325E4",
+   "head": "d3e3e900d8e3e2b4e800dfe2",
+   "refs": [
+    "0x08232424"
+   ],
+   "text": "Why does a MAGMA wildcard even care what we do here?"
+  },
+  {
+   "addr": "0x0823261D",
+   "head": "d3e3e9b0fed1d900e7d5eb00",
+   "refs": [
+    "0x08232431"
+   ],
+   "text": "You... We saw you at MT. CHIMNEY.\n\nYou even fight your own TEAM. So why would you be here?"
+  },
+  {
+   "addr": "0x08232678",
+   "head": "c3da00ede3e9b4e6d900dbe3",
+   "refs": [
+    "0x08232435"
+   ],
+   "text": "If you're going to scorch anyone, let it be your own TEAM..."
+  },
+  {
+   "addr": "0x082326B3",
+   "head": "c2d9dcb800dde800d8e3d9e7",
+   "refs": [
+    "0x0823243B"
+   ],
+   "text": "Heh, it doesn't matter! We bought ourselves some time!\n\nThe BOSS should have snatched what he was after!"
+  },
+  {
+   "addr": "0x0823271B",
+   "head": "c9dcb800c300dfe2e3ebabfe",
+   "refs": [
+    "0x08232448"
+   ],
+   "text": "Oh, I know! MAGMA got tired of you fighting them, huh?\n\nWell, don't think TEAM AQUA will take you in!"
+  },
+  {
+   "addr": "0x0823279A",
+   "head": "c3da00ede3e900ebd5e2e800",
+   "refs": [
+    "0x0823244C"
+   ],
+   "text": "Okay, maybe we'd trade you a bandana for that hoodie..."
+  },
+  {
+   "addr": "0x082327D8",
+   "head": "d1d900dcd5ead900d500dbe6",
+   "refs": [
+    "0x08232452"
+   ],
+   "text": "We have great teamwork with our leader. Unlike you and MAXIE."
+  },
+  {
+   "addr": "0x0823281A",
+   "head": "bbccbdc2c3bff000cebfbbc7",
+   "refs": [
+    "0x0823207A"
+   ],
+   "text": "ARCHIE: TEAM MAGMA's MAXIE got ahead of us, but we got ours, too.\n\nThe RED ORB preserved at MT. PYRE... I, ARCHIE, now have it!\n\nFufufu... Now we can bring our ultimate objective to fruition!\n\nOkay, TEAM! We're pulling out!"
+  },
+  {
+   "addr": "0x08233183",
+   "head": "c7bbd2c3bff000fd01b0fbb0",
+   "refs": [
+    "0x0823227B"
+   ],
+   "text": "MAXIE: {PLAYER}... Good, you're here.\n\n... ... ... ... ... ... ... ... ... ... ... ..."
+  },
+  {
+   "addr": "0x082398BA",
+   "head": "d1dcd9e200cebfbbc700c7bb",
+   "refs": [
+    "0x08239892"
+   ],
+   "text": "At MAGMA roll call, we get guard posts in the order we line up.\n\nThat's why I'm stuck in this corner. Spar with me, wildcard!"
+  },
+  {
+   "addr": "0x08239964",
+   "head": "c3b4e100d5e0ebd5ede700e0",
+   "refs": [
+    "0x08239896"
+   ],
+   "text": "Late to training, and now beaten in a drill...\n\nI hate to say it, but I'm wimpy..."
+  },
+  {
+   "addr": "0x082399B1",
+   "head": "c9dfd5edb800c3b4e0e000e8",
+   "refs": [
+    "0x0823989C"
+   ],
+   "text": "Okay, I'll try harder from now on. Enjoy your 0.1x sparring points..."
+  },
+  {
+   "addr": "0x082399F5",
+   "head": "c9e9e600e0d9d5d8d9e600e8",
+   "refs": [
+    "0x082398A9"
+   ],
+   "text": "BOSS MAXIE told us to dig into MT. CHIMNEY, so we dug and dug.\n\nAnd we came across something that blew our minds!\n\nWhat did we find?\n\nFuhahaha! Beat me in a live-fire drill and I'll tell you!"
+  },
+  {
+   "addr": "0x08239ABA",
+   "head": "bbe6e6dbdcabfeced5dfd9e2",
+   "refs": [
+    "0x082398AD"
+   ],
+   "text": "Arrgh! Taken down by a teammate!"
+  },
+  {
+   "addr": "0x08239ACD",
+   "head": "c300ebe3e2b4e800e8d9e0e0",
+   "refs": [
+    "0x082398B3"
+   ],
+   "text": "I won't tell you after all. You'll see when you get there!\n\nSurprises are best saved for the end, don't you think?"
+  },
+  {
+   "addr": "0x08239D62",
+   "head": "bbdcd5dcabfebbe200dde2e8",
+   "refs": [
+    "0x08239B85"
+   ],
+   "text": "Ahah! The wildcard! Drill time!"
+  },
+  {
+   "addr": "0x08239D7D",
+   "head": "c3b4ead900d5e0e6d9d5d8ed",
+   "refs": [
+    "0x08239B8F"
+   ],
+   "text": "I've already lost.\n\nDo I still have to run laps around this room?"
+  },
+  {
+   "addr": "0x08239DC5",
+   "head": "c9dcb800e3dcabfebbe200dd",
+   "refs": [
+    "0x08239B9C"
+   ],
+   "text": "Oh, oh! Surprise inspection!"
+  },
+  {
+   "addr": "0x08239DE2",
+   "head": "bbd7e8e9d5e0e0edb800c3b4",
+   "refs": [
+    "0x08239BA6"
+   ],
+   "text": "Truth is, I'm no expert at sparring..."
+  },
+  {
+   "addr": "0x08239BAD",
+   "head": "d1dcd5e8b800ebdcd5e8b800",
+   "refs": [
+    "0x08239B57"
+   ],
+   "text": "What, what, what?\n\nOnly TEAM MAGMA members are supposed to be in here!\n\nOh, the wildcard. Still, rules say you get a live-fire drill!"
+  },
+  {
+   "addr": "0x08239C4B",
+   "head": "bbddedddedddb0fec7ed00e4",
+   "refs": [
+    "0x08239B5B"
+   ],
+   "text": "Aiyiyi... Beaten by my own teammate..."
+  },
+  {
+   "addr": "0x08239C74",
+   "head": "c3da00ede3e900e7e9dadad9",
+   "refs": [
+    "0x08239B61"
+   ],
+   "text": "If you suffer from chills, stick with TEAM MAGMA. Hoodies forever!"
+  },
+  {
+   "addr": "0x08239CAB",
+   "head": "c2e3e0d800dde800e6dddbdc",
+   "refs": [
+    "0x08239B6E"
+   ],
+   "text": "Hold it right there!\n\nWildcard or not, nobody waltzes past me without a sparring match!"
+  },
+  {
+   "addr": "0x08239D09",
+   "head": "c9e3dc00ebe3ebabfec300d7",
+   "refs": [
+    "0x08239B72"
+   ],
+   "text": "Ooh wow! I concede!"
+  },
+  {
+   "addr": "0x08239D1D",
+   "head": "c7d5edd6d900dde800ebe3e9",
+   "refs": [
+    "0x08239B78"
+   ],
+   "text": "Should've just let you through. 0.1x points, really?"
+  },
+  {
+   "addr": "0x0823A0E4",
+   "head": "c9e2d900e3da00e3e9e600db",
+   "refs": [
+    "0x08239E53"
+   ],
+   "text": "One of our guys was freaking out that he lost his MAGMA EMBLEM...\n\nWait a minute! Wildcard, was it you who picked it up?"
+  },
+  {
+   "addr": "0x0823A16F",
+   "head": "c3b4e100dbd9e8e8dde2db00",
+   "refs": [
+    "0x08239E5D"
+   ],
+   "text": "If our own guy beats us this easily, what about TEAM AQUA..."
+  },
+  {
+   "addr": "0x08239FDE",
+   "head": "d3e3e900d7d5e200dcd9d5e6",
+   "refs": [
+    "0x08239E3C"
+   ],
+   "text": "You can hear tremors here sometimes.\n\nIs it the volcano rattling? Or is it GROU...\n\nWhoops! No, no, never mind!"
+  },
+  {
+   "addr": "0x0823A050",
+   "head": "d3e3e9b4e6d900d500daddd9",
+   "refs": [
+    "0x08239E40"
+   ],
+   "text": "You're a fiery battler. A true MAGMA!"
+  },
+  {
+   "addr": "0x0823A07D",
+   "head": "d3e3e900dee9e7e800dcd5e4",
+   "refs": [
+    "0x08239E46"
+   ],
+   "text": "You won the drill, but that doesn't matter.\n\nTEAM MAGMA's goal is about to be reached!"
+  },
+  {
+   "addr": "0x08239F31",
+   "head": "c300d7d5e2b4e800e7e8d5e2",
+   "refs": [
+    "0x08239E25"
+   ],
+   "text": "I can't stand heat. Should I have joined TEAM AQUA?"
+  },
+  {
+   "addr": "0x08239F71",
+   "head": "d3d9d5dcb800c300e6d9d5e0",
+   "refs": [
+    "0x08239E29"
+   ],
+   "text": "Yeah, maybe I'm not right for TEAM MAGMA..."
+  },
+  {
+   "addr": "0x08239FA1",
+   "head": "bee3e2b4e800ede3e900dbd9",
+   "refs": [
+    "0x08239E2F"
+   ],
+   "text": "Don't you get sick of sweating in that hoodie, too?"
+  },
+  {
+   "addr": "0x08239E64",
+   "head": "c300d8e3e2b4e800dcd5ead9",
+   "refs": [
+    "0x08239E0E"
+   ],
+   "text": "Nothing personal, wildcard. Orders say we drill everyone!"
+  },
+  {
+   "addr": "0x08239EBB",
+   "head": "d1d900d8e9db00e9e400e7e3",
+   "refs": [
+    "0x08239E18"
+   ],
+   "text": "We dug up something beyond belief! And, we got the BLUE ORB!\n\nAll that's left is for the BOSS to... Fufufu... Fwahahaha!"
+  },
+  {
+   "addr": "0x0823A1E1",
+   "head": "d1dcd5e800d8ddd800c300d8",
+   "refs": [
+    "0x0823A1B9"
+   ],
+   "text": "What did I do to deserve this guard posting?\n\nMy left ear is burning up!"
+  },
+  {
+   "addr": "0x0823A229",
+   "head": "c3b4e100dbd9e8e8dde2db00",
+   "refs": [
+    "0x0823A1BD"
+   ],
+   "text": "Heat exhaustion... and a loss..."
+  },
+  {
+   "addr": "0x0823A246",
+   "head": "bee300ede3e900e8dcdde2df",
+   "refs": [
+    "0x0823A1C3"
+   ],
+   "text": "Isn't it odd we wear hoods inside a volcano? Branding, I guess."
+  },
+  {
+   "addr": "0x0823A293",
+   "head": "d1d900dee3dde2d9d800e7e3",
+   "refs": [
+    "0x0823A1D0"
+   ],
+   "text": "We joined to help BOSS MAXIE achieve his fantastic vision.\n\nWildcard or not, nobody gets past without a live-fire drill!"
+  },
+  {
+   "addr": "0x0823A353",
+   "head": "c9dcb800e2e3abfed3e3e9b4",
+   "refs": [
+    "0x0823A1D4"
+   ],
+   "text": "Oh, no! You're not to be trusted at all!"
+  },
+  {
+   "addr": "0x0823A37C",
+   "head": "c6dde7e8d9e200e8e300e1d9",
+   "refs": [
+    "0x0823A1DA"
+   ],
+   "text": "Listen to me. TEAM MAGMA is right!\n\nDon't listen to TEAM AQUA. Don't believe their soggy lies!"
+  },
+  {
+   "addr": "0x0823A3EC",
+   "head": "c300e9e2d8d9e6e7e8d5e2d8",
+   "refs": [
+    "0x0823A3DB"
+   ],
+   "text": "I get what BOSS MAXIE says. But you know what?\n\nDigging up ancient POKéMON, ripping off a METEORITE...\n\nAren't we going a little too far? You'd know, wildcard."
+  },
+  {
+   "addr": "0x0823A4BB",
+   "head": "d3d9d5dcb800c300e8dcdde2",
+   "refs": [
+    "0x0823A3DF"
+   ],
+   "text": "Yeah, maybe we are doing something wrong somehow."
+  },
+  {
+   "addr": "0x0823A4EF",
+   "head": "d3e3e900dfe2e3ebb800e0e3",
+   "refs": [
+    "0x0823A3E5"
+   ],
+   "text": "Losing to you cleared my mind.\n\nNext time I see the BOSS, I'll ask what we're really doing."
+  },
+  {
+   "addr": "0x0823A6E8",
+   "head": "c300ebd5e2e800e8e300e7d9",
+   "refs": [
+    "0x0823A692"
+   ],
+   "text": "I want to see GROUDON, but they won't even show me its tail...\n\nIt's got me feeling so frustrated.\n\nOh, no! I blabbed about GROUDON!"
+  },
+  {
+   "addr": "0x0823A775",
+   "head": "c300dbe9d9e7e700dde8b4e7",
+   "refs": [
+    "0x0823A696"
+   ],
+   "text": "I guess you can't win without a calm mind..."
+  },
+  {
+   "addr": "0x0823A7DA",
+   "head": "c0e9dcd5dcd5dcd5abfecde3",
+   "refs": [
+    "0x0823A6A9"
+   ],
+   "text": "Fuhahaha! Soon! Very soon! Our grand objective will be achieved!"
+  },
+  {
+   "addr": "0x0823A81B",
+   "head": "c1e6e6e6b0fec3b4ead900d7",
+   "refs": [
+    "0x0823A6AD"
+   ],
+   "text": "Grrr... So close, and our wildcard stops me?"
+  },
+  {
+   "addr": "0x0823A841",
+   "head": "c7bbd2c3bfb800e7dde6abfe",
+   "refs": [
+    "0x0823A6B3"
+   ],
+   "text": "MAXIE, sir! The wildcard is headed your way!"
+  },
+  {
+   "addr": "0x0823A86D",
+   "head": "d3e3e9b4e6d900e2e3e800da",
+   "refs": [
+    "0x0823A6C0"
+   ],
+   "text": "You're not done yet! No free pass, teammate!"
+  },
+  {
+   "addr": "0x0823A8C6",
+   "head": "bdaed7e3e1d900e3e2b800e3",
+   "refs": [
+    "0x0823A6CA"
+   ],
+   "text": "C-come on, one more drill..."
+  },
+  {
+   "addr": "0x0823A8E1",
+   "head": "c2d9dcd9dcd9abfed3e3e900",
+   "refs": [
+    "0x0823A6D7"
+   ],
+   "text": "Hehehe! You made it this far, so I'll tell you!\n\nThat's right! Up ahead, GROUDON is sleeping!\n\nMAXIE went to GROUDON just seconds ago!\n\nIt'll awaken real soon! Hehe! But first, a sparring match!"
+  },
+  {
+   "addr": "0x0823A994",
+   "head": "ced5dfd9e200d8e3ebe200d5",
+   "refs": [
+    "0x0823A6DB"
+   ],
+   "text": "Taken down again... Hehe..."
+  },
+  {
+   "addr": "0x0823A9AC",
+   "head": "b0bbe2d800ebdcdde0d900ed",
+   "refs": [
+    "0x0823A6E1"
+   ],
+   "text": "...And while we sparred, MAXIE should have woken GROUDON..."
+  },
+  {
+   "addr": "0x0823A9F4",
+   "head": "c7bbd2c3bff000c1ccc9cfbe",
+   "refs": [
+    "0x0823A567"
+   ],
+   "text": "MAXIE: GROUDON...\n\nNothing could awaken you from your sleep bathed in magma...\n\nThis BLUE ORB is what you sought. Wasn't it?\n\nI have brought you the BLUE ORB. Let its shine awaken you!\n\nAnd show me... Show me the full extent of your power!"
+  },
+  {
+   "addr": "0x0823AADA",
+   "head": "c7bbd2c3bff000c1ccc9cfbe",
+   "refs": [
+    "0x0823A60D"
+   ],
+   "text": "MAXIE: GROUDON! What's wrong?\n\nWasn't the BLUE ORB the key?\n\nGROUDON! Where have you gone..."
+  },
+  {
+   "addr": "0x0823AB33",
+   "head": "c7bbd2c3bff000c9dcb800e7",
+   "refs": [
+    "0x0823A62D"
+   ],
+   "text": "MAXIE: Oh, so it was you, wildcard?\n\nYou poke around everywhere, keeping your own BOSS honest...\n\nI get it now! You must have pulled a cheap stunt!"
+  },
+  {
+   "addr": "0x0823ABB5",
+   "head": "d1dcd5e800e1d5dfd9e700ed",
+   "refs": [
+    "0x0823A63A"
+   ],
+   "text": "Out-sparred by my own wildcard... again."
+  },
+  {
+   "addr": "0x0823ABE2",
+   "head": "c7bbd2c3bff000cedcd9e6d9",
+   "refs": [
+    "0x0823A640"
+   ],
+   "text": "MAXIE: There has to be some reason why GROUDON fled...\n\nThat's what you're trying to say, isn't it?\n\n... ... ... ... ... ... ... ... ... ... ... ...\n\nHumph... You think I didn't know that?\n\nWith GROUDON gone, there's no more need for this blasted volcano.\n\nI am going after GROUDON. Keep up if you can, wildcard!"
+  },
+  {
+   "addr": "0x0820D291",
+   "head": "bbccbdc2c3bff000c9dcacfe",
+   "refs": [
+    "0x0820CA12"
+   ],
+   "text": "ARCHIE: Oh? MAXIE's wildcard again...\n\nTenacious, tracking us here. That much I will give you.\n\nBut now... No one can stop us! No one!\n\nOr will you follow us back to our HIDEOUT in LILYCOVE CITY, hothead?\n\nFwahahahaha..."
+  },
+  {
+   "addr": "0x081E3D1F",
+   "head": "cedcd9e6d9ab00d1bbc3c6c7",
+   "refs": [
+    "0x081E2D89",
+    "0x081E2DB2"
+   ],
+   "text": "There! WAILMER! Leap out of the water now!"
+  },
+  {
+   "addr": "0x081E3D4A",
+   "head": "c2e9e2dcac00d1dcd5e800d8",
+   "refs": [
+    "0x081E2D9B"
+   ],
+   "text": "Hunh? A MAGMA?\n\nYou're steaming up our training, so can you, like, get lost?"
+  },
+  {
+   "addr": "0x081E3CBE",
+   "head": "c3da00e8dcdde700ebdce3e0",
+   "refs": [
+    "0x081E2DD7"
+   ],
+   "text": "If the world becomes AQUA's, POKéMON will be happier.\n\nAnd soggier!"
+  },
+  {
+   "addr": "0x081E3B2C",
+   "head": "c0e9dae9dae9b0fbd1d900e1",
+   "refs": [
+    "0x081E2DBC"
+   ],
+   "text": "Fufufu...\n\nWe moved more loot into our secret HIDEOUT today...\n\nWh-who are you?! A MAGMA spy?! I was just talking to myself!"
+  },
+  {
+   "addr": "0x081E3B95",
+   "head": "c3b4e100dee9e7e800d500c1",
+   "refs": [
+    "0x081E2DC5"
+   ],
+   "text": "I'm just a GRUNT, so I don't know what the BOSS is thinking...\n\nBut on TEAM AQUA, I know I'll get the chance to do big things!\n\nWh-who are you?! I was just talking to myself!"
+  },
+  {
+   "addr": "0x081E3C46",
+   "head": "c2d9edb800ede3e9abfbbee3",
+   "refs": [
+    "0x081E2DCE"
+   ],
+   "text": "Hey, MAGMA!\n\nDon't go near the cave in the cove!\n\nWhy? No reason! I'm an adult, so you just listen to me!"
+  },
+  {
+   "addr": "0x0823351D",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x082334AA"
+   ],
+   "text": "What? What? A MAGMA in TEAM AQUA's base?\n\nOur BOSS isn't here! He's off to snatch something important!\n\n... ... Where did he go?\n\nWahaha! Like I'd tell a MAGMA something that crucial!"
+  },
+  {
+   "addr": "0x0823367D",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x082334BE"
+   ],
+   "text": "What? What? A MAGMA in TEAM AQUA's base?\n\nOur BOSS isn't here! He's gone off to jack a submarine!\n\n... ... Where did he go?\n\nWahaha! Like I'd tell a MAGMA something that crucial!"
+  },
+  {
+   "addr": "0x082335E3",
+   "head": "d1dcd5e8ac00d1dcd5e8acfe",
+   "refs": [
+    "0x082334B4"
+   ],
+   "text": "What? What? Are you a TEAM MAGMA grunt?\n\nI hear MAGMA wants to awaken some awesome POKéMON at your HIDEOUT.\n\nBut where is your HIDEOUT, huh? Tell me!"
+  },
+  {
+   "addr": "0x08233739",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x082334DC"
+   ],
+   "text": "What? What? A MAGMA in TEAM AQUA's base?\n\nOur BOSS isn't here! He's on his way to MT. PYRE on ROUTE 122!\n\n... ... Why did he go?\n\nWahaha! Like I'd tell a MAGMA something that crucial!"
+  },
+  {
+   "addr": "0x08233884",
+   "head": "d1dcd5e8ac00d1dcd5e8ac00",
+   "refs": [
+    "0x082334F0"
+   ],
+   "text": "What? What? A MAGMA in TEAM AQUA's base?\n\nOur BOSS isn't here! He's on his way to SLATEPORT CITY!\n\n... ... Why did he go?\n\nWahaha! Like I'd tell a MAGMA something that crucial!"
+  },
+  {
+   "addr": "0x082337FA",
+   "head": "d1dcd5e8ac00d1dcd5e8acfe",
+   "refs": [
+    "0x082334E6"
+   ],
+   "text": "What? What? Are you a TEAM MAGMA grunt?\n\nI hear MAGMA is after an awesome POKéMON at MT. CHIMNEY.\n\nSo what's it like? Spill it, hothead!"
+  },
+  {
+   "addr": "0x0823393D",
+   "head": "bbedddedddedddabfecde9e7",
+   "refs": [
+    "0x082334FE"
+   ],
+   "text": "Ayiyiyi! MAGMA spy spotted!"
+  },
+  {
+   "addr": "0x08233964",
+   "head": "c1e6e6e6e6e6b0fec300e0e3",
+   "refs": [
+    "0x08233502"
+   ],
+   "text": "Grrrrr... I lost it!"
+  },
+  {
+   "addr": "0x08233977",
+   "head": "c300e8e3e3df00e8dcd900e0",
+   "refs": [
+    "0x0823350C",
+    "0x08233515"
+   ],
+   "text": "I took the loss for the TEAM, but I slowed down the MAGMA..."
+  },
+  {
+   "addr": "0x08233B03",
+   "head": "c3da00ede3e900ebd5e2e800",
+   "refs": [
+    "0x08233A8B"
+   ],
+   "text": "Want to know our HIDEOUT's secret, MAGMA? You have me to beat!"
+  },
+  {
+   "addr": "0x08233B5E",
+   "head": "c9e9e600c2c3bebfc9cfceb4",
+   "refs": [
+    "0x08233A99",
+    "0x08233AA8"
+   ],
+   "text": "Our HIDEOUT's secret?\n\nLet's just say... There's a submarine at the far end!\n\nBut, by now... Kekekeke..."
+  },
+  {
+   "addr": "0x08233BC5",
+   "head": "c0e9d9e000e7e9e4e4e0ed00",
+   "refs": [
+    "0x08233AB6"
+   ],
+   "text": "Fuel supply loaded A-OK! In-cruise snacks loaded A-OK!\n\nNothing left to do but KO a pesky hothead!"
+  },
+  {
+   "addr": "0x08233C27",
+   "head": "c300e8e3e3df00d500e7d9e6",
+   "refs": [
+    "0x08233ABA"
+   ],
+   "text": "I took a serious scorching!"
+  },
+  {
+   "addr": "0x08233C41",
+   "head": "c2e9e1e4dcabfecedcdde700",
+   "refs": [
+    "0x08233AC4",
+    "0x08233ACD"
+   ],
+   "text": "Humph! This was supposed to happen!\n\nMy mission was just to hold up the MAGMA!"
+  },
+  {
+   "addr": "0x08233C89",
+   "head": "d3d5ebe2b000c5d9d9e4dde2",
+   "refs": [
+    "0x08233ADB"
+   ],
+   "text": "Yawn... Guard duty bores me. I'll take you on, hoodie."
+  },
+  {
+   "addr": "0x08233CCA",
+   "head": "d3d5ebe2b0fec9dcb800c300",
+   "refs": [
+    "0x08233ADF"
+   ],
+   "text": "Yawn... Oh, I lost..."
+  },
+  {
+   "addr": "0x08233CDC",
+   "head": "c3da00ede3e900e7d7e9e6e6",
+   "refs": [
+    "0x08233AE5"
+   ],
+   "text": "If you scurry too much, other TEAM AQUA members will soak you."
+  },
+  {
+   "addr": "0x08233D1B",
+   "head": "c2d9edabfed3e3e900e8dcd9",
+   "refs": [
+    "0x08233AF2"
+   ],
+   "text": "Hey! You there!\n\nWhich is cooler? Our bandanas or that sweaty MAGMA hoodie?"
+  },
+  {
+   "addr": "0x08233D84",
+   "head": "c3da00ede3e900dcd5ead900",
+   "refs": [
+    "0x08233AFC"
+   ],
+   "text": "With a cool uniform, you look good even in a loss. Unlike hoodies."
+  },
+  {
+   "addr": "0x08233EDD",
+   "head": "c2d9dcd9dcd9b0fbc1e3e800",
+   "refs": [
+    "0x08233E0F"
+   ],
+   "text": "Hehehe...\n\nGot here already, did you? We underestimated you, MAGMA!\n\nBut this is it!\n\nI'm a cut above the GRUNTS you've seen so far.\n\nI'm not stalling for time. I'm going to pulverize you!"
+  },
+  {
+   "addr": "0x08233F8D",
+   "head": "c2d9dcd9dcd9b0fecde3b800",
+   "refs": [
+    "0x08233E13"
+   ],
+   "text": "Hehehe... So, I lost, too..."
+  },
+  {
+   "addr": "0x08233FF2",
+   "head": "c2d9dcd9dcd9abfbc9e9e600",
+   "refs": [
+    "0x08233E1D",
+    "0x08233E72"
+   ],
+   "text": "Hehehe!\n\nOur BOSS is already on his way to some cave under the sea!\n\nWant to give chase? Search the big, wide sea beyond LILYCOVE.\n\nBut can a MAGMA even swim? Hehehe!"
+  },
+  {
+   "addr": "0x08233FA6",
+   "head": "c2d9dcd9dcd9abfbd1dcdde0",
+   "refs": [
+    "0x08233E48"
+   ],
+   "text": "Hehehe!\n\nWhile I toyed with you, our BOSS got through his preparations!"
+  },
+  {
+   "addr": "0x082340B4",
+   "head": "d1d5dcd5dcd5dcb800c300db",
+   "refs": [
+    "0x08233E90"
+   ],
+   "text": "Wahahah, I grew weary of waiting! You owe me a battle too, hothead!"
+  },
+  {
+   "addr": "0x082340F0",
+   "head": "cedde6d9d800e3da00ebd5dd",
+   "refs": [
+    "0x08233E94"
+   ],
+   "text": "Tired of waiting... Lost and dazed..."
+  },
+  {
+   "addr": "0x08234112",
+   "head": "bcc9cdcdb0fec3e700e8dcdd",
+   "refs": [
+    "0x08233E9E",
+    "0x08233EA7"
+   ],
+   "text": "BOSS... Is this good enough?"
+  },
+  {
+   "addr": "0x0823412D",
+   "head": "d1d5e6e400e4d5e2d9e0e7b8",
+   "refs": [
+    "0x08233EB5"
+   ],
+   "text": "Warp panels, the HIDEOUT's pride and joy!\n\nYou're clueless about where you are, aren't you, MAGMA?\n\nFluster and tire out the enemy, then lower the boom!"
+  },
+  {
+   "addr": "0x082341CE",
+   "head": "d1dcd5e8b4e700ebe6e3e2db",
+   "refs": [
+    "0x08233EB9"
+   ],
+   "text": "What's wrong with you? You're not tired at all!"
+  },
+  {
+   "addr": "0x082341FE",
+   "head": "cedcd5e800e6d9e1dde2d8e7",
+   "refs": [
+    "0x08233EBF"
+   ],
+   "text": "That reminds me... Where did I put the MASTER BALL?\n\nIf a MAGMA takes it, our BOSS will chew me out..."
+  },
+  {
+   "addr": "0x0823426F",
+   "head": "d1dcd9e200c300dee3dde2d9",
+   "refs": [
+    "0x08233ECC"
+   ],
+   "text": "When I joined TEAM AQUA, I first had to learn these warp panels."
+  },
+  {
+   "addr": "0x082342CC",
+   "head": "c300ebd5e700e8e3e300e3d7",
+   "refs": [
+    "0x08233ED0"
+   ],
+   "text": "I was too busy thinking about the warp panels..."
+  },
+  {
+   "addr": "0x082342FF",
+   "head": "c3b4e0e000dcd5ead900e8e3",
+   "refs": [
+    "0x08233ED6"
+   ],
+   "text": "I'll have to learn to battle better. Against hoodies, too..."
+  },
+  {
+   "addr": "0x0822396C",
+   "head": "bbe700e4e6e3e1dde7d9d8b8",
+   "refs": [
+    "0x082231E0"
+   ],
+   "text": "As promised, we've come for the rocket fuel! Spar first, wildcard!"
+  },
+  {
+   "addr": "0x082239AA",
+   "head": "bee3e2b4e800e8dcdde2df00",
+   "refs": [
+    "0x082231EA"
+   ],
+   "text": "Don't think you're on a roll just because you beat a teammate!"
+  },
+  {
+   "addr": "0x082239E6",
+   "head": "d1d900dbd5ead900ede3e900",
+   "refs": [
+    "0x082231F7"
+   ],
+   "text": "We gave fair warning! Nothing sneaky about us. Drill time!"
+  },
+  {
+   "addr": "0x08223A21",
+   "head": "c1e6e6e6b0fed1d900e7dce3",
+   "refs": [
+    "0x082231FB"
+   ],
+   "text": "Grrr... Should've used sneaky treachery..."
+  },
+  {
+   "addr": "0x08223A4B",
+   "head": "c9dfd5edb800c300dbd9e800",
+   "refs": [
+    "0x08223201"
+   ],
+   "text": "Okay, I get it already! Next time, we'll come unannounced."
+  },
+  {
+   "addr": "0x08223A8A",
+   "head": "cedcd900e6e3d7dfd9e800da",
+   "refs": [
+    "0x0822320E"
+   ],
+   "text": "We're after the rocket fuel the SPACE CENTER keeps in storage.\n\nWildcard, help us take every last bit of it! After this drill!"
+  },
+  {
+   "addr": "0x08223AFA",
+   "head": "cae0d9d5e7d9b800d7d5e200",
+   "refs": [
+    "0x08223212"
+   ],
+   "text": "Please, can you spare some fuel? Even a chintzy cup will do!"
+  },
+  {
+   "addr": "0x08223B37",
+   "head": "d1dcd5e800d5e6d900ebd900",
+   "refs": [
+    "0x08223218"
+   ],
+   "text": "What are we doing with the rocket fuel?\n\nHow would I know? Ask BOSS MAXIE upstairs!"
+  },
+  {
+   "addr": "0x08223B90",
+   "head": "c9e9e600e0d9d5d8d9e600e7",
+   "refs": [
+    "0x0822322C"
+   ],
+   "text": "BOSS MAXIE said nobody, not even his wildcard, gets past me!"
+  },
+  {
+   "addr": "0x08223BD3",
+   "head": "cae0d9d5e7d9b800e8d9e0e0",
+   "refs": [
+    "0x08223270"
+   ],
+   "text": "Please, tell BOSS MAXIE I never abandoned my post.\n\nThat I stayed to the bitter end... for 0.1x points..."
+  },
+  {
+   "addr": "0x082243A4",
+   "head": "d1dcd5e8b4e700ebe6e3e2db",
+   "refs": [
+    "0x08223DD8"
+   ],
+   "text": "What's wrong with you, wildcard?\n\nIt's three of us to one of you, but you still want a drill?"
+  },
+  {
+   "addr": "0x082243FE",
+   "head": "c1e3e3d800d5e2e7ebd9e6ab",
+   "refs": [
+    "0x08223DEB"
+   ],
+   "text": "Good answer! That's what a smart MAGMA'll do!"
+  },
+  {
+   "addr": "0x0822442D",
+   "head": "bb00e6d9d7dfe0d9e7e700db",
+   "refs": [
+    "0x08223E0B"
+   ],
+   "text": "A reckless go-getter, are you? Okay, live-fire drill! I'm first!"
+  },
+  {
+   "addr": "0x08224461",
+   "head": "c300e0e3e7e8abfebce9e8ab",
+   "refs": [
+    "0x08223E17"
+   ],
+   "text": "I lost! But!"
+  },
+  {
+   "addr": "0x0822446E",
+   "head": "c3e8b4e700e8e3e300e7e3e3",
+   "refs": [
+    "0x08223E31"
+   ],
+   "text": "Too soon to be relieved! I'm up next!"
+  },
+  {
+   "addr": "0x08224499",
+   "head": "c300e0e3e7e8b800e8e3e3ab",
+   "refs": [
+    "0x08223E3D"
+   ],
+   "text": "I lost, too! But!"
+  },
+  {
+   "addr": "0x082244AB",
+   "head": "c300d6d9e800ede3e900ebd5",
+   "refs": [
+    "0x08223E57"
+   ],
+   "text": "I bet you want a break. But drills don't take breaks!"
+  },
+  {
+   "addr": "0x082244F1",
+   "head": "d1d900e7dce3e9e0d8b4ead9",
+   "refs": [
+    "0x08223E63"
+   ],
+   "text": "We should've taken a break... That's what we should've done..."
+  },
+  {
+   "addr": "0x0822452C",
+   "head": "cedce6d9d900e3da00e9e700",
+   "refs": [
+    "0x08223F40"
+   ],
+   "text": "Three of us, and look at the sorry mess our own wildcard made."
+  },
+  {
+   "addr": "0x08224570",
+   "head": "d1d900e8dce6d9d900e0e3e7",
+   "refs": [
+    "0x08223F49"
+   ],
+   "text": "We three losing like this... We look worse than usual by triple!"
+  },
+  {
+   "addr": "0x082245AF",
+   "head": "bbe6d900ebd900d6d9dde2db",
+   "refs": [
+    "0x08223F52"
+   ],
+   "text": "Are we being useful to the BOSS at all?"
+  },
+  {
+   "addr": "0x082245D9",
+   "head": "c2d9dcd9dcd9abfbd1d900d7",
+   "refs": [
+    "0x08223F5D"
+   ],
+   "text": "Hehehe!\n\nWe come all the way here for fuel, and get interfered with again!\n\nWildcard, mess with us too and we'll handle you as well!"
+  },
+  {
+   "addr": "0x0822467B",
+   "head": "c7bbd2c3bff000bde0d9d5e6",
+   "refs": [
+    "0x08223F72"
+   ],
+   "text": "MAXIE: Clear out of the way! Don't you dare interfere!"
+  },
+  {
+   "addr": "0x082246F0",
+   "head": "c7bbd2c3bff000c0e9dae9da",
+   "refs": [
+    "0x08223F91"
+   ],
+   "text": "MAXIE: Fufufu... You're so curious, you deserve an answer.\n\nWe're going to jettison the entire load into MT. CHIMNEY!\n\nWith GROUDON gone, we have no need for that slag heap of a mountain!\n\nSo we'll use the fuel's power to make the volcano erupt!\n\nIt will be savage! Wildcard, are you with me or not?"
+  },
+  {
+   "addr": "0x0822487C",
+   "head": "bbe0e000c300ebd5e2e8b0fe",
+   "refs": [
+    "0x0822415D",
+    "0x08224161"
+   ],
+   "text": "All I want... I just want to expand the land mass..."
+  },
+  {
+   "addr": "0x082248AD",
+   "head": "c3b4e100ebdde8dc00e3e9e6",
+   "refs": [
+    "0x0822416C",
+    "0x08224170"
+   ],
+   "text": "I'm with our leader... not you, wildcard!"
+  },
+  {
+   "addr": "0x082248C2",
+   "head": "c7bbd2c3bff000d1d900dad5",
+   "refs": [
+    "0x08224073"
+   ],
+   "text": "MAXIE: We failed to make the volcano erupt...\n\nWe failed to control GROUDON after we had awoken it...\n\nAnd my own wildcard keeps proving me wrong...\n\nIs our goal to expand the land misguided?\n\n... ... ... ... ... ... ... ... ... ... ... ...\n\nIf... If we, TEAM MAGMA, are wrong...\n\nThen might TEAM AQUA's goal to expand the sea be just as wrong?"
+  },
+  {
+   "addr": "0x082249DC",
+   "head": "c7bbd2c3bff000bbe0e000e6",
+   "refs": [
+    "0x082240A7"
+   ],
+   "text": "MAXIE: All right... We will give up on the fuel...\n\nThere are more important matters that I must examine..."
+  },
+  {
+   "addr": "0x08234544",
+   "head": "c2d9edabfec300e6d9e1d9e1",
+   "refs": [
+    "0x082344DA"
+   ],
+   "text": "Hey! I remember that hoodie!\n\nIf you're here, you must be about to mess with us again!\n\nA MAGMA punk like you, taking on TEAM AQUA?\n\nI'd say you're too early by about a trillion years!\n\nGo back to your sweaty volcano, hothead!\n\nSpeaking of TEAM MAGMA, I hear they were spotted near MOSSDEEP.\n\nThat bunch of goons, they sure don't look good near the sea!"
+  },
+  {
+   "addr": "0x082346C8",
+   "head": "bb00e4e9e2df00e0dddfd900",
+   "refs": [
+    "0x08234510"
+   ],
+   "text": "A MAGMA punk like you, taking on TEAM AQUA?\n\nI'd say you're too early by about a trillion years!\n\nGo back to your sweaty volcano, hothead!\n\nSpeaking of TEAM MAGMA, I hear they were spotted near MOSSDEEP.\n\nThat bunch of goons, they sure don't look good near the sea!"
+  },
+  {
+   "addr": "0x0823481A",
+   "head": "d1d900d8e3e2b4e800e2d9d9",
+   "refs": [
+    "0x082347F2"
+   ],
+   "text": "We don't need a MAGMA around! Go home to your volcano!"
+  },
+  {
+   "addr": "0x0823485D",
+   "head": "c300ebd5e2e800e8e300dbd9",
+   "refs": [
+    "0x082347FC"
+   ],
+   "text": "I want a promotion so I can boss around the GRUNTS..."
+  },
+  {
+   "addr": "0x08234898",
+   "head": "cedcd5e800e7e9d6e1d5e6dd",
+   "refs": [
+    "0x08234809"
+   ],
+   "text": "That submarine... It's tiny inside. I'm sore all over!"
+  },
+  {
+   "addr": "0x082348E3",
+   "head": "cedcd5e800e7e9d6e1d5e6dd",
+   "refs": [
+    "0x08234813"
+   ],
+   "text": "That submarine we jacked, man, it's brutal as a ride.\n\nIt's way too tight in there!"
+  },
+  {
+   "addr": "0x08234966",
+   "head": "bbdcd5dcd5dcd5dcd5abfbc2",
+   "refs": [
+    "0x0823493E"
+   ],
+   "text": "Ahahahaha!\n\nHow did a MAGMA get down here without a submarine?\n\nWhat an impressive child!\n\nBut... It won't do to have you meddling about here.\n\nAnd I want payback for the WEATHER INSTITUTE...\n\nI'll give you a little taste of the deep! Resign yourself!"
+  },
+  {
+   "addr": "0x08234A8A",
+   "head": "bbdcd5dcd5dcd5dcd5abfed3",
+   "refs": [
+    "0x08234948"
+   ],
+   "text": "Ahahahaha! You're so darn strong.\n\nWhat a shame you wear MAXIE's hoodie and not our bandana.\n\nYou could have enjoyed the world our BOSS promised as one of us..."
+  },
+  {
+   "addr": "0x08234B3A",
+   "head": "c0e3e600e3e9e600d8e6d9d5",
+   "refs": [
+    "0x08234955"
+   ],
+   "text": "For our dream to come true, we need the power of POKéMON.\n\nBut a MAGMA uses POKéMON to mess with us even down here!\n\nLife just doesn't work the way we need it to!"
+  },
+  {
+   "addr": "0x08234C04",
+   "head": "d3e3e900dfe2e3ebb800ebd9",
+   "refs": [
+    "0x0823495F"
+   ],
+   "text": "We don't dare question the motives of our leader.\n\nBut here you are, just some MAGMA punk, going up against our BOSS.\n\nMaybe... You must be something..."
+  },
+  {
+   "addr": "0x08234CCA",
+   "head": "d1dce300d5e6d900ede3e9ac",
+   "refs": [
+    "0x08234CA2"
+   ],
+   "text": "A MAGMA? Where did you come in from?"
+  },
+  {
+   "addr": "0x08234D3A",
+   "head": "d1dce300d5e6d900ede3e9ac",
+   "refs": [
+    "0x08234CB9"
+   ],
+   "text": "A hoodie down here? Where do you think you're going?"
+  },
+  {
+   "addr": "0x08234D79",
+   "head": "c7ed00e4d5e6e8e2d9e600da",
+   "refs": [
+    "0x08234CC3"
+   ],
+   "text": "My partner forgot the map in that submarine!\n\nHow's that for being useless?"
+  },
+  {
+   "addr": "0x0823507C",
+   "head": "bbccbdc2c3bff000c0e9dae9",
+   "refs": [
+    "0x08234E18"
+   ],
+   "text": "ARCHIE: Fufufu... MAXIE's wildcard, after all."
+  },
+  {
+   "addr": "0x082350A6",
+   "head": "bbccbdc2c3bff000bcd9dce3",
+   "refs": [
+    "0x08234E2A"
+   ],
+   "text": "ARCHIE: Behold!\n\nSee how beautiful it is, the sleeping ancient POKéMON KYOGRE!\n\nI have waited so long for this day to come..."
+  },
+  {
+   "addr": "0x0823512C",
+   "head": "bbccbdc2c3bff000c3e800e7",
+   "refs": [
+    "0x08234E3C"
+   ],
+   "text": "ARCHIE: It surprises me that a MAGMA managed to chase me here.\n\nBut that's all over now.\n\nFor the realization of my dream, you must disappear now!"
+  },
+  {
+   "addr": "0x082351BC",
+   "head": "d1dcd5e8acabfec300e0e3e7",
+   "refs": [
+    "0x08234E48"
+   ],
+   "text": "What?! I lost to MAXIE's little hothead?!"
+  },
+  {
+   "addr": "0x082351E5",
+   "head": "bbccbdc2c3bff000c0e9dae9",
+   "refs": [
+    "0x08234E4E"
+   ],
+   "text": "ARCHIE: Fufufu...\n\nI commend you. I must recognize that you are truly gifted.\n\nBut! I have this in my possession!\n\nWith this RED ORB, I can make KYOGRE..."
+  },
+  {
+   "addr": "0x082352A7",
+   "head": "bbccbdc2c3bff000d1dcd5e8",
+   "refs": [
+    "0x08234F16"
+   ],
+   "text": "ARCHIE: What?!\n\nI didn't do anything. Why did the RED ORB...\n\nWhere did KYOGRE go?"
+  },
+  {
+   "addr": "0x082352F6",
+   "head": "bbccbdc2c3bff000c2e1ac00",
+   "refs": [
+    "0x08234F2B"
+   ],
+   "text": "ARCHIE: Hm? It's a message from our members outside..."
+  },
+  {
+   "addr": "0x0823532B",
+   "head": "bbccbdc2c3bff000d3d9e7b8",
+   "refs": [
+    "0x08234F3E"
+   ],
+   "text": "ARCHIE: Yes, what is it?\n\nHm... It's raining heavily?\n\nGood... That should have happened. That is why we awakened KYOGRE.\n\nTo realize TEAM AQUA's vision of expanding the sea.\n\nWhat?!\n\nIt's raining far harder than we envisioned? You're in danger?\n\nThat can't be... That's just not possible...\n\nHold your position and monitor the situation!"
+  },
+  {
+   "addr": "0x0823546F",
+   "head": "bbccbdc2c3bff000cedcd9e6",
+   "refs": [
+    "0x08234F57"
+   ],
+   "text": "ARCHIE: There's something wrong...\n\nThe RED ORB is supposed to awaken and control KYOGRE...\n\nBut... Why? Why did KYOGRE disappear?\n\nWhy?!"
+  },
+  {
+   "addr": "0x082354F0",
+   "head": "c7bbd2c3bff000d1dcd5e800",
+   "refs": [
+    "0x08234F8B"
+   ],
+   "text": "MAXIE: What have you wrought?\n\nARCHIE... You've finally awoken KYOGRE, haven't you?\n\nWhat happens to the world if this downpour goes on for all eternity?\n\nEvery zone of land will drown in the deepening sea..."
+  },
+  {
+   "addr": "0x082355C2",
+   "head": "bbccbdc2c3bff000d1aeebdc",
+   "refs": [
+    "0x08234FAA"
+   ],
+   "text": "ARCHIE: W-what?! Don't get high and mighty with me!\n\nWasn't it you, TEAM MAGMA, that infuriated GROUDON?\n\nSo long as I have this RED ORB, I can control KYOGRE...\n\nI should be able to control it..."
+  },
+  {
+   "addr": "0x08235692",
+   "head": "c7bbd2c3bff000d1d900d8e3",
+   "refs": [
+    "0x08234FB2"
+   ],
+   "text": "MAXIE: We don't have time to argue about it here!\n\nGet outside and see for yourself!\n\nSee if what you've wrought is the world that we desired!"
+  },
+  {
+   "addr": "0x08235723",
+   "head": "c7bbd2c3bff000fd01b800d7",
+   "refs": [
+    "0x08234FCC"
+   ],
+   "text": "MAXIE: {PLAYER}, come on, wildcard! You have to get out of here, too!"
+  },
+  {
+   "addr": "0x081F6DF5",
+   "head": "bbccbdc2c3bff000d1dcd5e8",
+   "refs": [
+    "0x081F6B67"
+   ],
+   "text": "ARCHIE: What happened... What is this wretched scene...\n\nDid I... make a horrible mistake?"
+  },
+  {
+   "addr": "0x081F6E48",
+   "head": "c3b0fec300e3e2e0ed00ebd5",
+   "refs": [
+    "0x081F6B7A"
+   ],
+   "text": "I... I only wanted..."
+  },
+  {
+   "addr": "0x081F6E5A",
+   "head": "c7bbd2c3bff000bee300ede3",
+   "refs": [
+    "0x081F6B97"
+   ],
+   "text": "MAXIE: Do you understand now, ARCHIE?\n\nDo you finally see how disastrous your dream turned out to be?\n\nWe must act before this goes completely out of control!"
+  },
+  {
+   "addr": "0x081F6F1E",
+   "head": "c7bbd2c3bff000fd01b800d8",
+   "refs": [
+    "0x081F6BB4"
+   ],
+   "text": "MAXIE: {PLAYER}, don't say anything.\n\nI know I have no right to be critical of ARCHIE...\n\nYou've kept me honest all along, wildcard. I see that now.\n\nThe way things are, I doubt we humans can do anything about it.\n\nBut neither can we stand by and just watch helplessly.\n\nThe responsibility for ending this falls to ARCHIE and me..."
+  },
+  {
+   "addr": "0x081F704F",
+   "head": "c7bbd2c3bff000cedcdde700",
+   "refs": [
+    "0x081F6BD5"
+   ],
+   "text": "MAXIE: This defies belief...\n\nThose super-ancient POKéMON...\n\nTheir power is unreal. They've upset the balance of nature..."
+  },
+  {
+   "addr": "0x081E72DB",
+   "head": "c7bbd2c3bff000c1b000c1cc",
+   "refs": [
+    "0x081E6500"
+   ],
+   "text": "MAXIE: G... GROUDON... Please! Stop what you're doing!\n\nI know the extent of your power now!\n\nKeep going and all of HOENN, not just SOOTOPOLIS, is ruined!"
+  },
+  {
+   "addr": "0x081E737E",
+   "head": "c7bbd2c3bff000cde300e8dc",
+   "refs": [
+    "0x081E650B"
+   ],
+   "text": "MAXIE: So the ancient POKéMON weren't only GROUDON and KYOGRE...\n\nAfter all our fruitless scheming and frantic efforts...\n\nThat one POKéMON's simple action puts everything right again...\n\nFu... Fuhahaha..."
+  },
+  {
+   "addr": "0x081E7460",
+   "head": "bbccbdc2c3bff000c5d3c9c1",
+   "refs": [
+    "0x081E652D"
+   ],
+   "text": "ARCHIE: KYOGRE! What's wrong?! Look here! It's the RED ORB!\n\nCalm down! KYOGRE!\n\n... ... ... ... ... ... ... ... ... ... ... ...\n\nIt's no good! It's not responding at all!"
+  },
+  {
+   "addr": "0x081E74F6",
+   "head": "bbccbdc2c3bff000c5d3c9c1",
+   "refs": [
+    "0x081E6538"
+   ],
+   "text": "ARCHIE: KYOGRE and GROUDON both flew off to who knows where.\n\nThe weather in HOENN has returned to its normal state...\n\nHaha... Hahaha...\n\nMaybe what we tried was small, even meaningless, to POKéMON.\n\nGuess the zones are all we get to fight over now, MAGMA."
+  },
+  {
+   "addr": "0x081F0842",
+   "head": "b1cebfbbc700bbcbcfbb00eb",
+   "refs": [
+    "0x081EF355"
+   ],
+   "text": "\"TEAM AQUA was here!\"\n\nSomeone painted that onto this sign, but a MAGMA painted over it.\n\n\"TEAM MAGMA rules! AQUA drools!\" is what it says now."
+  }
+ ]
+}

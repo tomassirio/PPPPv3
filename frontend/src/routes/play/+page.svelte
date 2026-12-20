@@ -911,8 +911,7 @@
 			{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
 			<span class="grow"></span>
 			{#if today}
-				<span class="today-turf">Turf today <b class="num">{Math.round(today.used)}</b>/{today.cap}</span>
-				<span class="today-track" role="img" aria-label="{Math.round(today.used)} of {today.cap} turf points today"><span style:width="{Math.min(100, (today.used / today.cap) * 100)}%"></span></span>
+				<span class="today-turf">Turf today <b class="num">{Math.round(today.used)}</b></span>
 			{/if}
 		</header>
 
@@ -1062,7 +1061,7 @@
 				{#if today}
 					<span class="lh-turf turf-today" class:pulsing={!!turfPulse}>
 						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>{turfPulse.delta}</span>{/key}{/if}
-						<b class="num">{Math.round(today.used)}/{today.cap}</b>
+						<b class="num">{Math.round(today.used)}</b>
 					</span>
 				{/if}
 			</div>
@@ -1157,7 +1156,7 @@
 				{#if today}
 					<span class="info-dim turf-today" class:pulsing={!!turfPulse}>
 						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>{turfPulse.delta}</span>{/key}{/if}
-						<b class="num">{Math.round(today.used)}/{today.cap}</b>
+						<b class="num">{Math.round(today.used)}</b>
 					</span>
 				{/if}
 			</div>
@@ -2113,19 +2112,6 @@
 	}
 	.today-turf b {
 		color: var(--text);
-	}
-	.today-track {
-		width: 72px;
-		height: 6px;
-		flex-shrink: 0;
-		border-radius: 999px;
-		background: var(--bg);
-		overflow: hidden;
-	}
-	.today-track span {
-		display: block;
-		height: 100%;
-		background: var(--accent);
 	}
 	.keybar[hidden] {
 		display: none;

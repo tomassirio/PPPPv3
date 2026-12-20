@@ -14,7 +14,6 @@
 
 	let turf = $state<brain.Turf | null>(null);
 	let rules = $state<brain.Rules | null>(null);
-	let today = $state<brain.Today | null>(null);
 	let week = $state<brain.YourWeek | null>(null);
 	let mates = $state<brain.ScoreRow[]>([]);
 	let foes = $state<brain.ScoreRow[]>([]);
@@ -48,7 +47,6 @@
 		const load = () => {
 			brain.turf().then((t) => ((turf = t), (error = '')), (e) => (error = e.message));
 			brain.rules().then((r) => (rules = r), () => {});
-			brain.today().then((t) => (today = t), () => {});
 			brain.footprints().then((f) => (seen = f), () => {});
 			if (side) {
 				brain.scoreboard(side, 'score').then((rows) => (mates = rows), () => {});
@@ -89,7 +87,7 @@
 	const weekNo = $derived(turf ? turf.weeks.magma + turf.weeks.aqua + turf.weeks.draw + 1 : 0);
 	const when = $derived(turf ? (turf.season ? `Season ${turf.season.n}${night ? ` · ${night}` : ''}` : `Week ${weekNo}`) : '');
 	const tz = $derived(rules ? rules.tz.split('/').at(-1)!.replaceAll('_', ' ') : '');
-	const acts = $derived(z && rules && mySide ? oneMore(z, rules, mySide, today ? Math.max(0, today.cap - today.used) : null) : []);
+	const acts = $derived(z && rules && mySide ? oneMore(z, rules, mySide) : []);
 	const zoneByName = $derived(new Map(zones.map((x) => [x.name, x])));
 	const visibleFoes = $derived(
 		foes.filter((r) => {

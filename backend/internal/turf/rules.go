@@ -12,8 +12,7 @@ import (
 
 // The rules' numbers: the game uses these, and the rules page shows them (Rules).
 const (
-	Cap           = 60.0 // base points a Pib earns a day
-	presenceCap   = 30.0 // of which presence, at most
+	presenceCap   = 30.0 // base points of presence a Pib earns in one zone a day; nothing else is capped
 	decay         = 0.85 // each zone's points at every tick
 	presenceEvery = 5 * time.Minute
 	presenceGap   = time.Minute // the most one report adds to a run's active time

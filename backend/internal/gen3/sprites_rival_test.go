@@ -38,7 +38,7 @@ func TestFreeSpaceROMs(t *testing.T) {
 		if len(rom) < freeEnd-romBase {
 			t.Fatalf("%s: %d bytes, free space is past the end", name, len(rom))
 		}
-		for a := freeQoL; a < freeEnd; a++ {
+		for a := freeDialogue; a < freeEnd; a++ {
 			if rom[a-romBase] != 0xFF {
 				t.Fatalf("%s: %#x is %#02x, not free", name, a, rom[a-romBase])
 			}

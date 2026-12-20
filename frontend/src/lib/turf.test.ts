@@ -200,22 +200,19 @@ const rules = {
 test('oneMore: what one action does, by the rules', () => {
 	// Magma on land, 1 behind: a catch (1.15) takes it, a trainer (2.3) too, a ghost (5.8 after rounding 5.75).
 	const z = at('route-101', null, 4, 5);
-	const acts = oneMore(z, rules, 'magma', 60);
+	const acts = oneMore(z, rules, 'magma');
 	assert.deepEqual(acts.map((a) => [a.key, a.add, a.verdict]), [['catch', 1.2, 'takes'], ['trainer', 2.3, 'takes'], ['ghost', 5.8, 'takes']]);
 	// Holding it and about to lose it: one action saves it.
-	assert.equal(oneMore(at('route-101', 'magma', 4, 5), rules, 'magma', 60)[1].verdict, 'saves');
+	assert.equal(oneMore(at('route-101', 'magma', 4, 5), rules, 'magma')[1].verdict, 'saves');
 	// Far behind: short, by how much.
-	assert.equal(oneMore(at('route-101', 'aqua', 0, 20), rules, 'magma', 60)[0].note, '18.8 short');
+	assert.equal(oneMore(at('route-101', 'aqua', 0, 20), rules, 'magma')[0].note, '18.8 short');
 	// Aqua at sea with the handicap: 1 × 1.3 × 1.2; already ahead.
 	const sea = { ...at('route-124', 'aqua', 1, 9), sea: true };
-	assert.deepEqual(oneMore(sea, rules, 'aqua', 60).map((a) => [a.add, a.verdict]), [[1.6, 'keeps'], [3.1, 'keeps'], [7.8, 'keeps']]);
-	// The day's cap: catches and trainers stop, a ghost does not.
-	assert.deepEqual(oneMore(z, rules, 'magma', 0).map((a) => a.verdict), ['capped', 'capped', 'takes']);
-	assert.equal(oneMore(z, rules, 'magma', 1)[1].add, 1.2); // 1 base left of a trainer's 2
+	assert.deepEqual(oneMore(sea, rules, 'aqua').map((a) => [a.add, a.verdict]), [[1.6, 'keeps'], [3.1, 'keeps'], [7.8, 'keeps']]);
 	// A ×10 jackpot zone taken swings 10 of the map's weight.
 	const r = { ...rules, mapWeight: 91 } as Rules;
-	assert.deepEqual(oneMore({ ...z, weight: 10, jackpot: true }, r, 'magma', 60).map((a) => a.swing), [11, 11, 11]);
-	assert.equal(oneMore(at('route-101', 'aqua', 0, 20), r, 'magma', 60)[0].swing, 0);
+	assert.deepEqual(oneMore({ ...z, weight: 10, jackpot: true }, r, 'magma').map((a) => a.swing), [11, 11, 11]);
+	assert.equal(oneMore(at('route-101', 'aqua', 0, 20), r, 'magma')[0].swing, 0);
 });
 
 test('painted and the weight mark', () => {

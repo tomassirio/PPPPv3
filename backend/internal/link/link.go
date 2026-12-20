@@ -7,9 +7,11 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -60,7 +62,9 @@ type Deps struct {
 	Profile          func(pib int64) (game gen3.Game, gender, sprite string, party []gen3.Mon)
 	Standing         func(pib int64) (Spot, bool)
 	Locate           func(pib int64) (Spot, bool, bool) // optional: returns target spot even if busy for AI fallback
+	Dig              func(pib int64, kind string) error // optional: takes the player to kind's counter on a Pokémon Center's 2F
 	Send             func(pib int64, v any)
+	Online           func(pib int64) bool // optional: has a tab open (invites go only to Pibs who can answer)
 	Broadcast        func(v any)
 	Handle           func(pib int64) string
 	Side             func(pib int64) string
@@ -128,6 +132,10 @@ type StateView struct {
 	Room     *Room     `json:"room,omitempty"`
 	Session  *Session  `json:"session,omitempty"`
 	Invasion *Invasion `json:"invasion,omitempty"`
+	Invites  []Invite  `json:"invites,omitempty"` // to pib, still open
+	// Unready: in pib's room, the Pibs its counter would turn away, and why ("doesn't have the
+	// Pokédex yet"): the invite list shows it instead of an Invite button.
+	Unready map[int64]string `json:"unready,omitempty"`
 }
 
 type Service struct {
@@ -145,6 +153,9 @@ type Service struct {
 	invadedAt     map[int64]time.Time // pib -> last live PvP invasion time
 	invasionByPib map[int64]*Invasion
 	activeBattles map[int64]*activeInvasion
+	nextInvite    int64
+	invites       map[string]*Invite
+	ready         map[int64]Ready // each Pib's game as last read: what the Cable Club asks of it
 }
 
 type activeInvasion struct {
@@ -168,6 +179,8 @@ func New(deps Deps) *Service {
 		invadedAt:     map[int64]time.Time{},
 		invasionByPib: map[int64]*Invasion{},
 		activeBattles: map[int64]*activeInvasion{},
+		invites:       map[string]*Invite{},
+		ready:         map[int64]Ready{},
 	}
 }
 
@@ -341,6 +354,11 @@ func (s *Service) memberOf(pib int64, slot int) Member {
 
 func (s *Service) sweepLocked() {
 	now := s.now()
+	for id, inv := range s.invites {
+		if !now.Before(inv.ExpiresAt) {
+			delete(s.invites, id)
+		}
+	}
 	for id, inv := range s.invasions {
 		if inv.Status == "pending" && !now.Before(inv.ExpiresAt) {
 			inv.Status = "expired"
@@ -394,6 +412,14 @@ func (s *Service) State(pib int64) StateView {
 		cp := *r
 		cp.Members = slices.Clone(r.Members)
 		v.Room = &cp
+		for p, rd := range s.ready {
+			if nr, ok := rd.check("them", r.Kind).(notReady); ok {
+				if v.Unready == nil {
+					v.Unready = map[int64]string{}
+				}
+				v.Unready[p] = strings.TrimPrefix(nr.they, "%s ")
+			}
+		}
 	}
 	if sess := s.sessionByPib[pib]; sess != nil {
 		cp := *sess
@@ -404,6 +430,12 @@ func (s *Service) State(pib int64) StateView {
 		cp := *inv
 		v.Invasion = &cp
 	}
+	for _, inv := range s.invites {
+		if inv.To == pib {
+			v.Invites = append(v.Invites, *inv)
+		}
+	}
+	slices.SortFunc(v.Invites, func(a, b Invite) int { return a.ExpiresAt.Compare(b.ExpiresAt) })
 	return v
 }
 
@@ -418,6 +450,9 @@ func (s *Service) CreateRoom(host int64, kind string, maxPlayers int) (Room, err
 		}
 	default:
 		return Room{}, ErrBadKind
+	}
+	if err := s.canLink(host, "", kind, false); err != nil {
+		return Room{}, err
 	}
 
 	s.mu.Lock()
@@ -445,10 +480,19 @@ func (s *Service) CreateRoom(host int64, kind string, maxPlayers int) (Room, err
 	return cp, nil
 }
 
-// JoinRoom adds pib to an existing open room.
+// JoinRoom adds pib to an existing open room, once nothing holds them in their game.
 func (s *Service) JoinRoom(pib int64, roomID string) (Room, error) {
 	s.mu.Lock()
-	if s.roomByPib[pib] != nil || s.sessionByPib[pib] != nil {
+	var kind string
+	if r := s.rooms[roomID]; r != nil {
+		kind = r.Kind
+	}
+	s.mu.Unlock()
+	if err := s.canLink(pib, "", kind, true); err != nil {
+		return Room{}, err
+	}
+	s.mu.Lock()
+	if s.roomByPib[pib] != nil || s.sessionByPib[pib] != nil || s.invasionByPib[pib] != nil {
 		s.mu.Unlock()
 		return Room{}, ErrAlreadyInRoom
 	}
@@ -519,6 +563,19 @@ func (s *Service) StartRoom(host int64) (Session, error) {
 	roomID := r.ID
 	s.mu.Unlock()
 
+	// Plugging the cable into a Game Boy mid-battle or mid-dialogue breaks the game, and the counter
+	// turns away a game not ready for the room: everyone must pass canLink. The room stays, so the
+	// host plugs again once they do.
+	for _, m := range members {
+		who := m.Handle
+		if m.Pib == host {
+			who = ""
+		}
+		if err := s.canLink(m.Pib, who, kind, true); err != nil {
+			return Session{}, err
+		}
+	}
+
 	if s.deps.LinkStart == nil {
 		return Session{}, errors.New("link hub not wired")
 	}
@@ -556,6 +613,17 @@ func (s *Service) StartRoom(host int64) (Session, error) {
 
 	s.record("link_started", host, pibs, map[string]any{"session": sessID, "kind": kind})
 	s.notifyRooms()
+	// Everyone spins over to the Cable Club counter. One who cannot go now (canLink passed a moment
+	// ago, so rarely) walks there: the cable is plugged either way.
+	if s.deps.Dig != nil {
+		for _, p := range pibs {
+			go func() {
+				if err := s.deps.Dig(p, kind); err != nil {
+					slog.Info("link: dig to the counter", "pib", p, "err", err)
+				}
+			}()
+		}
+	}
 	return cp, nil
 }
 

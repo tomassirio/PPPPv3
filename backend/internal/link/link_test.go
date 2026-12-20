@@ -2,6 +2,10 @@ package link
 
 import (
 	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,14 +15,19 @@ import (
 func TestFourPlayerRoomLifecycle(t *testing.T) {
 	var started []int64
 	var stopped uint64
+	dug := make(chan string, 4)
 	s := New(Deps{
 		LinkStart: func(pibs []int64) (uint64, error) {
 			started = append([]int64(nil), pibs...)
 			return 42, nil
 		},
 		LinkStop: func(id uint64) { stopped = id },
-		Handle:   func(p int64) string { return "pib" },
-		Side:     func(p int64) string { return "magma" },
+		Dig: func(p int64, kind string) error {
+			dug <- fmt.Sprintf("%d %s", p, kind)
+			return nil
+		},
+		Handle: func(p int64) string { return "pib" },
+		Side:   func(p int64) string { return "magma" },
 	})
 
 	room, err := s.CreateRoom(1, "multi", 4)
@@ -40,6 +49,14 @@ func TestFourPlayerRoomLifecycle(t *testing.T) {
 	}
 	if sess.ID != 42 || len(started) != 4 {
 		t.Fatalf("session = %+v started = %v", sess, started)
+	}
+	var digs []string
+	for range 4 {
+		digs = append(digs, <-dug)
+	}
+	slices.Sort(digs)
+	if strings.Join(digs, ",") != "1 multi,2 multi,3 multi,4 multi" {
+		t.Fatalf("dug %v: every member goes to the multi counter", digs)
 	}
 
 	s.Unplug(3)
@@ -209,5 +226,177 @@ func TestObserveWhereAwardsInvasionWinner(t *testing.T) {
 	s.now = func() time.Time { return now.Add(battleCap + time.Minute) }
 	if s.Battling(1) {
 		t.Fatal("battling forever")
+	}
+}
+
+func TestInvites(t *testing.T) {
+	sent := map[int64][]map[string]any{}
+	online := map[int64]bool{1: true, 2: true, 3: true}
+	now := time.Unix(1_800_000_000, 0)
+	s := New(Deps{
+		Handle: func(p int64) string { return "pib" + strconv.FormatInt(p, 10) },
+		Side:   func(p int64) string { return "aqua" },
+		Online: func(p int64) bool { return online[p] },
+		Send:   func(p int64, v any) { sent[p] = append(sent[p], v.(map[string]any)) },
+	})
+	s.now = func() time.Time { return now }
+
+	if _, err := s.Invite(1, 2); !errors.Is(err, ErrNotInRoom) {
+		t.Fatalf("invite without a room: %v", err)
+	}
+	room, _ := s.CreateRoom(1, "multi", 4)
+	if _, err := s.Invite(1, 4); !errors.Is(err, ErrOffline) {
+		t.Fatalf("offline: %v", err)
+	}
+	if _, err := s.Invite(1, 1); !errors.Is(err, ErrSelfTarget) {
+		t.Fatalf("self: %v", err)
+	}
+	inv, err := s.Invite(1, 2)
+	if err != nil || inv.Kind != "multi" || inv.FromHandle != "pib1" || inv.ToHandle != "pib2" || len(sent[2]) != 1 {
+		t.Fatalf("invite = %+v, %v, sent %v", inv, err, sent[2])
+	}
+	if st := s.State(2); len(st.Invites) != 1 || st.Invites[0].ID != inv.ID {
+		t.Fatalf("state invites = %+v", st.Invites)
+	}
+	if _, err := s.RespondInvite(3, inv.ID, true); !errors.Is(err, ErrInviteGone) {
+		t.Fatalf("someone else's invite: %v", err)
+	}
+	r, err := s.RespondInvite(2, inv.ID, true)
+	if err != nil || r == nil || len(r.Members) != 2 || r.ID != room.ID {
+		t.Fatalf("accept = %+v, %v", r, err)
+	}
+	if last := sent[1][len(sent[1])-1]; last["t"] != "link_invite_reply" || last["accepted"] != true {
+		t.Fatalf("reply to host = %v", last)
+	}
+	if _, err := s.Invite(1, 2); !errors.Is(err, ErrBusy) {
+		t.Fatalf("invite a member: %v", err)
+	}
+
+	// A second member can invite too; an unanswered invite lapses after a minute.
+	inv3, err := s.Invite(2, 3)
+	if err != nil {
+		t.Fatalf("member invites: %v", err)
+	}
+	now = now.Add(inviteTTL)
+	if _, err := s.RespondInvite(3, inv3.ID, true); !errors.Is(err, ErrInviteGone) {
+		t.Fatalf("expired: %v", err)
+	}
+	if st := s.State(3); len(st.Invites) != 0 {
+		t.Fatalf("expired invite still listed: %+v", st.Invites)
+	}
+
+	// Declining tells the sender and joins nothing.
+	inv3, _ = s.Invite(1, 3)
+	if r, err := s.RespondInvite(3, inv3.ID, false); err != nil || r != nil {
+		t.Fatalf("decline = %+v, %v", r, err)
+	}
+	if st := s.State(3); st.Room != nil {
+		t.Fatalf("declined but in room %+v", st.Room)
+	}
+}
+
+func TestLinkWaitsForFreePibs(t *testing.T) {
+	free := map[int64]bool{1: true, 2: true}
+	s := New(Deps{
+		LinkStart: func(pibs []int64) (uint64, error) { return 7, nil },
+		Handle:    func(p int64) string { return "pib" + strconv.FormatInt(p, 10) },
+		Locate:    func(p int64) (Spot, bool, bool) { f, ok := free[p]; return Spot{}, f, ok },
+	})
+	room, _ := s.CreateRoom(1, "trade", 2)
+
+	free[2] = false // in a battle
+	if _, err := s.JoinRoom(2, room.ID); !errors.Is(err, ErrNotStanding) || err.Error() != "finish your battle, menu or dialogue first" {
+		t.Fatalf("busy joiner: %v", err)
+	}
+	if _, err := s.JoinRoom(3, room.ID); !errors.Is(err, ErrNotStanding) {
+		t.Fatalf("Game Boy off: %v", err)
+	}
+	free[2] = true
+	if _, err := s.JoinRoom(2, room.ID); err != nil {
+		t.Fatalf("free joiner: %v", err)
+	}
+
+	free[2] = false // a dialogue started while waiting
+	if _, err := s.StartRoom(1); !errors.Is(err, ErrNotStanding) || err.Error() != "pib2 is in a battle, a menu or a dialogue" {
+		t.Fatalf("plug with a busy member: %v", err)
+	}
+	if st := s.State(1); st.Room == nil || st.Session != nil {
+		t.Fatalf("room should stay waiting: %+v", st)
+	}
+	free[2] = true
+	if _, err := s.StartRoom(1); err != nil {
+		t.Fatalf("plug: %v", err)
+	}
+}
+
+func TestReadyOf(t *testing.T) {
+	flags := make([]byte, 0x120)
+	set := func(n int) { flags[n/8] |= 1 << (n % 8) }
+	set(0x861) // Emerald FLAG_SYS_POKEDEX_GET
+	set(0x818) // Ruby/Sapphire FLAG_VISITED_MAUVILLE_CITY: not Emerald's
+	snap := gen3.Snapshot{Flags: flags, Party: []gen3.Mon{{HeldItem: itemEnigmaBerry}, {Egg: true}}}
+	if r := ReadyOf(gen3.Emerald, snap); !r.Pokedex || r.Mauville || r.Party != 2 || !r.Enigma {
+		t.Fatalf("emerald = %+v", r)
+	}
+	if r := ReadyOf(gen3.Ruby, snap); r.Pokedex || !r.Mauville {
+		t.Fatalf("ruby = %+v", r)
+	}
+}
+
+func TestCableClubRefusals(t *testing.T) {
+	s := New(Deps{
+		LinkStart: func(pibs []int64) (uint64, error) { return 9, nil },
+		Handle:    func(p int64) string { return "pib" + strconv.FormatInt(p, 10) },
+	})
+	ok := Ready{Game: gen3.Emerald, Pokedex: true, Mauville: true, Party: 3}
+	s.Observe(1, ok)
+
+	s.Observe(2, Ready{Game: gen3.Emerald, Party: 3}) // no Pokédex yet
+	if _, err := s.CreateRoom(2, "battle", 2); err == nil || err.Error() != "the Cable Club opens once you have the Pokédex" {
+		t.Fatalf("no dex: %v", err)
+	}
+	s.Observe(2, Ready{Game: gen3.Ruby, Mauville: true, Party: 1}) // Ruby's Record Corner asks only Mauville
+	if _, err := s.CreateRoom(2, "mix", 4); err != nil {
+		t.Fatalf("ruby record corner: %v", err)
+	}
+	s.LeaveRoom(2)
+
+	room, _ := s.CreateRoom(1, "trade", 2)
+	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 1})
+	if _, err := s.JoinRoom(2, room.ID); err == nil || err.Error() != "you need two Pokémon to trade" {
+		t.Fatalf("one Pokémon: %v", err)
+	}
+	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 2})
+	if _, err := s.JoinRoom(2, room.ID); err != nil {
+		t.Fatalf("join: %v", err)
+	}
+	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 2, Enigma: true}) // picked one up while waiting
+	if _, err := s.StartRoom(1); !errors.Is(err, ErrNotStanding) || err.Error() != "pib2 holds an Enigma Berry, which can't be traded" {
+		t.Fatalf("plug with an Enigma Berry: %v", err)
+	}
+	s.LeaveRoom(2)
+	s.LeaveRoom(1)
+
+	multi, _ := s.CreateRoom(1, "multi", 4)
+	if _, err := s.JoinRoom(2, multi.ID); err == nil || err.Error() != "Multi Battles need Pokémon Emerald" {
+		t.Fatalf("ruby in a multi: %v", err)
+	}
+}
+
+func TestInviteNeedsAReadyGame(t *testing.T) {
+	s := New(Deps{Handle: func(p int64) string { return "pib" + strconv.FormatInt(p, 10) }, Side: func(int64) string { return "aqua" }})
+	s.Observe(2, Ready{Game: gen3.Emerald, Party: 3})                // no Pokédex
+	s.Observe(3, Ready{Game: gen3.Emerald, Pokedex: true, Party: 3}) // ready
+	if _, err := s.CreateRoom(1, "trade", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Invite(1, 2); !errors.Is(err, ErrNotStanding) || err.Error() != "pib2 doesn't have the Pokédex yet" {
+		t.Fatalf("invite without a Pokédex: %v", err)
+	}
+	if _, err := s.Invite(1, 3); err != nil {
+		t.Fatalf("invite a ready Pib: %v", err)
+	}
+	if u := s.State(1).Unready; len(u) != 1 || u[2] != "doesn't have the Pokédex yet" {
+		t.Fatalf("unready = %v", u)
 	}
 }

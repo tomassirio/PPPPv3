@@ -194,6 +194,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		LinkStart:        consoles.LinkStart,
 		LinkStop:         consoles.LinkStop,
 		LinkStopPib:      consoles.LinkStopPib,
+		Dig:              consoles.Dig,
 		StartInvasion:    consoles.StartInvasionBattle,
 		OnCooldownChange: groundSvc.RefreshAll,
 		Profile: func(pib int64) (gen3.Game, string, string, []gen3.Mon) {
@@ -229,6 +230,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			return link.Spot{Map: sp.Map, Group: sp.Group, Num: sp.Num, X: sp.X, Y: sp.Y, Handle: sp.Who.Handle, Side: sp.Who.Side, Game: sp.Who.Game}, free, true
 		},
 		Send:      hub.Send,
+		Online:    hub.Online,
 		Broadcast: hub.Broadcast,
 		Handle: func(pib int64) string {
 			p, err := pibsSvc.ByID(ctx, pib)
@@ -340,7 +342,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	onLearn := learnQueue(ctx, learnHook)
 	consoles.OnLearn = onLearn
 	pushParty, clearParty := partyLive(hub.Send)
-	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
+	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), both(whatNow(guideSvc, runsSvc.ByID, hub.Send), linkReady(runsSvc.ByID, linkSvc.Observe)),
 		battle, pushParty, nuzHook, giveAll)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live

@@ -75,7 +75,7 @@
 						style:background-position="{(s.frame / 8) * 100}% 0"
 					></span>
 					{#if oninvade}
-						<button type="button" class="tag clickable" title="Invade {s.g.handle}" onclick={() => oninvade(s.g)} style:color={inkOf(s.g)}>{s.g.handle}</button>
+						<button type="button" class="tag clickable" title={s.g.side === live.hello?.me.side ? `Cable Club with ${s.g.handle}` : `Invade ${s.g.handle}`} onclick={() => oninvade(s.g)} style:color={inkOf(s.g)}>{s.g.handle}</button>
 					{:else}
 						<span class="tag" style:color={inkOf(s.g)}>{s.g.handle}</span>
 					{/if}

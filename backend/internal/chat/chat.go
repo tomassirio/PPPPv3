@@ -75,11 +75,13 @@ type Del struct {
 
 // Person is a Pib as chat shows them (the @ list, DMs).
 type Person struct {
-	Pib    int64     `json:"pib"`
-	Handle string    `json:"handle"`
-	Name   string    `json:"name"`
-	Side   runs.Side `json:"side,omitempty"`
-	Online bool      `json:"online"`
+	Pib    int64  `json:"pib"`
+	Handle string `json:"handle"`
+	Name   string `json:"name"`
+	// Picture is the avatar the Pib picked: Google's photo or their Spinda; "" draws initials.
+	Picture string    `json:"picture,omitempty"`
+	Side    runs.Side `json:"side,omitempty"`
+	Online  bool      `json:"online"`
 	// MutedUntil is set while an admin's mute runs (the admin page shows it).
 	MutedUntil *time.Time `json:"mutedUntil,omitempty"`
 }
@@ -260,7 +262,7 @@ func (s *Service) people(ctx context.Context) (map[int64]Person, error) {
 	out := make(map[int64]Person, len(all))
 	now := time.Now()
 	for _, p := range all {
-		person := Person{Pib: p.ID, Handle: p.Handle, Name: p.Name, Side: sides[p.ID]}
+		person := Person{Pib: p.ID, Handle: p.Handle, Name: p.Name, Picture: p.Picture, Side: sides[p.ID]}
 		if p.Muted(now) {
 			person.MutedUntil = p.MutedUntil
 		}

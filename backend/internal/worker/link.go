@@ -38,7 +38,7 @@ type Learn struct {
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
-	Op           string // list, info, restart, reset, snapshots, restore, end, close, save, sav, recart, gift, mon, vet, dex, party, invade, pvp, nuzlocke, block
+	Op           string // list, info, restart, reset, snapshots, restore, end, close, save, sav, recart, gift, mon, vet, dex, party, invade, pvp, nuzlocke, block, dig
 	Cart         *Cart  // recart
 	Run, Stamp   int64
 	Item, Qty    uint16                    // gift
@@ -47,6 +47,7 @@ type AdminAsk struct {
 	Gone         []gen3.Key                // nuzlocke
 	Used         []uint8                   // block: region map sections whose encounter is used
 	Allow        uint32                    // block: the area encounter's personality
+	Kind         string                    // dig: trade, battle, multi or mix
 	Invasion     *InvasionSpec             // invade
 	PvPPlayers   []gen3.LinkPlayerIdentity // pvp
 	PvPSlot      uint16                    // pvp: 0 = invader/master, 1 = target/slave
@@ -113,6 +114,8 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		} else {
 			err = f.InjectInvasion(pib, *a.Invasion)
 		}
+	case "dig":
+		err = f.Dig(pib, a.Kind)
 	case "pvp":
 		err = f.InjectPvPBattle(pib, a.PvPSlot, a.PvPFoeSprite, a.PvPPlayers)
 	default:

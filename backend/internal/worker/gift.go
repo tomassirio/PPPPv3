@@ -91,7 +91,9 @@ func (c *console) give(build build) error {
 			}
 			return
 		}
-		c.poke(ws)
+		if len(ws) > 0 {
+			c.poke(ws)
+		}
 		for _, w := range ws {
 			if !bytes.Equal(c.peek(w.Addr, uint32(len(w.Data))), w.Data) {
 				return // lost on the way (a console restarting): the next report tries again

@@ -125,6 +125,14 @@ export function invasionLine(i: { invaded: boolean; who: string; map: string }, 
 	return { host, mood: 'shocked', chip: 'Invasion', text: `${who} invaded you on ${mapName(i.map)}! ${fight}` };
 }
 
+/** A Cable Club invite: who asks you into which room, and how full it is. */
+export function inviteLine(i: { from: string; room: string; seats: number; max: number }, mine: Side | null | undefined): HostLine {
+	const host = speaker(mine);
+	const who = i.from || 'A trainer';
+	const seats = i.max > 2 ? ` (${i.seats}/${i.max})` : '';
+	return { host, mood: 'hyped', chip: 'Cable Club', text: `${who} invites you to a ${i.room}${seats}! Join, and meet at a Pokémon Center's 2F.` };
+}
+
 /** What now?: the brain's next story step, said by the host; stuck: it has been a while. */
 export function whatNowLine(w: { text: string; stuck: boolean } | null, mine: Side | null | undefined): HostLine {
 	const host = speaker(mine);

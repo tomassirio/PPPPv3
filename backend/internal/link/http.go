@@ -116,17 +116,56 @@ func (h Handlers) ResetCooldowns(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// Invite takes {"to": pib}: an invite into the caller's room.
+func (h Handlers) Invite(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		To int64 `json:"to"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.To == 0 {
+		web.Error(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	inv, err := h.S.Invite(h.PibOf(r.Context()), body.To)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	web.JSON(w, http.StatusCreated, inv)
+}
+
+// RespondInvite takes {"accept": bool}: accepting answers with the room joined, declining with 204.
+func (h Handlers) RespondInvite(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Accept bool `json:"accept"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		web.Error(w, http.StatusBadRequest, "bad json")
+		return
+	}
+	room, err := h.S.RespondInvite(h.PibOf(r.Context()), r.PathValue("id"), body.Accept)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if room == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	web.JSON(w, http.StatusOK, room)
+}
+
 func writeErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrBadKind), errors.Is(err, ErrSelfTarget), errors.Is(err, ErrTooFewPlayers):
 		web.Error(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, ErrRoomNotFound), errors.Is(err, ErrInvasionGone):
+	case errors.Is(err, ErrRoomNotFound), errors.Is(err, ErrInvasionGone), errors.Is(err, ErrInviteGone):
 		web.Error(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, ErrNotHost):
 		web.Error(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrAlreadyInRoom), errors.Is(err, ErrNotInRoom), errors.Is(err, ErrRoomFull),
 		errors.Is(err, ErrNotStanding), errors.Is(err, ErrDifferentMap), errors.Is(err, ErrSafeZone),
-		errors.Is(err, ErrCooldown), errors.Is(err, ErrSameSide), errors.Is(err, ErrTooFar):
+		errors.Is(err, ErrCooldown), errors.Is(err, ErrSameSide), errors.Is(err, ErrTooFar),
+		errors.Is(err, ErrOffline), errors.Is(err, ErrBusy):
 		web.Error(w, http.StatusConflict, err.Error())
 	default:
 		web.Error(w, http.StatusBadGateway, err.Error())

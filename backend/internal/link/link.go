@@ -149,6 +149,7 @@ type Service struct {
 	activeBattles map[int64]*activeInvasion
 	nextInvite    int64
 	invites       map[string]*Invite
+	ready         map[int64]Ready // each Pib's game as last read: what the Cable Club asks of it
 }
 
 type activeInvasion struct {
@@ -173,6 +174,7 @@ func New(deps Deps) *Service {
 		invasionByPib: map[int64]*Invasion{},
 		activeBattles: map[int64]*activeInvasion{},
 		invites:       map[string]*Invite{},
+		ready:         map[int64]Ready{},
 	}
 }
 
@@ -435,6 +437,9 @@ func (s *Service) CreateRoom(host int64, kind string, maxPlayers int) (Room, err
 	default:
 		return Room{}, ErrBadKind
 	}
+	if err := s.canLink(host, "", kind, false); err != nil {
+		return Room{}, err
+	}
 
 	s.mu.Lock()
 	if s.roomByPib[host] != nil || s.sessionByPib[host] != nil {
@@ -463,8 +468,14 @@ func (s *Service) CreateRoom(host int64, kind string, maxPlayers int) (Room, err
 
 // JoinRoom adds pib to an existing open room, once nothing holds them in their game.
 func (s *Service) JoinRoom(pib int64, roomID string) (Room, error) {
-	if !s.free(pib) {
-		return Room{}, busyErr{}
+	s.mu.Lock()
+	var kind string
+	if r := s.rooms[roomID]; r != nil {
+		kind = r.Kind
+	}
+	s.mu.Unlock()
+	if err := s.canLink(pib, "", kind, true); err != nil {
+		return Room{}, err
 	}
 	s.mu.Lock()
 	if s.roomByPib[pib] != nil || s.sessionByPib[pib] != nil || s.invasionByPib[pib] != nil {
@@ -538,15 +549,16 @@ func (s *Service) StartRoom(host int64) (Session, error) {
 	roomID := r.ID
 	s.mu.Unlock()
 
-	// Plugging the cable into a Game Boy mid-battle or mid-dialogue breaks the game: everyone
-	// must be free. The room stays, so the host plugs again once they are.
+	// Plugging the cable into a Game Boy mid-battle or mid-dialogue breaks the game, and the counter
+	// turns away a game not ready for the room: everyone must pass canLink. The room stays, so the
+	// host plugs again once they do.
 	for _, m := range members {
-		if !s.free(m.Pib) {
-			who := m.Handle
-			if m.Pib == host {
-				who = ""
-			}
-			return Session{}, busyErr{who: who}
+		who := m.Handle
+		if m.Pib == host {
+			who = ""
+		}
+		if err := s.canLink(m.Pib, who, kind, true); err != nil {
+			return Session{}, err
 		}
 	}
 

@@ -110,3 +110,42 @@ func TestHeld(t *testing.T) {
 		}
 	}
 }
+
+func TestNoLinkHere(t *testing.T) {
+	find := func(g Game, key string) (int8, int8) {
+		tab := rsMapKeys
+		if g == Emerald {
+			tab = eMapKeys
+		}
+		for gi, row := range tab {
+			for ni, k := range row {
+				if k == key {
+					return int8(gi), int8(ni)
+				}
+			}
+		}
+		t.Fatalf("%s not in %s", key, g)
+		return 0, 0
+	}
+	for _, c := range []struct {
+		g    Game
+		key  string
+		want string
+	}{
+		{Emerald, "MAP_SAFARI_ZONE_NORTH", "the Safari Zone"},
+		{Ruby, "MAP_SAFARI_ZONE_SOUTH", "the Safari Zone"},
+		{Emerald, "MAP_BATTLE_PYRAMID_SQUARE01", "a Battle Frontier challenge"},
+		{Emerald, "MAP_CONTEST_HALL_COOL", "a contest"},
+		{Ruby, "MAP_ROUTE110_TRICK_HOUSE_PUZZLE1", "the Trick House"},
+		{Emerald, "MAP_ROUTE110_TRICK_HOUSE_PUZZLE1@E", "the Trick House"},
+		{Sapphire, "MAP_SECRET_BASE_TREE1", "a Secret Base"},
+		{Ruby, "MAP_ROUTE110_TRICK_HOUSE_ENTRANCE", ""},
+		{Ruby, "MAP_LILYCOVE_CITY_CONTEST_LOBBY", ""},
+		{Ruby, "MAP_ROUTE104", ""},
+	} {
+		g, n := find(c.g, c.key)
+		if got := NoLinkHere(c.g, g, n); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.g, c.key, got, c.want)
+		}
+	}
+}

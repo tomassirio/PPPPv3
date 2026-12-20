@@ -341,7 +341,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	onLearn := learnQueue(ctx, learnHook)
 	consoles.OnLearn = onLearn
 	pushParty, clearParty := partyLive(hub.Send)
-	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), whatNow(guideSvc, runsSvc.ByID, hub.Send),
+	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), both(whatNow(guideSvc, runsSvc.ByID, hub.Send), linkReady(runsSvc.ByID, linkSvc.Observe)),
 		battle, pushParty, nuzHook, giveAll)
 	go groundSvc.Loop(ctx)
 	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live

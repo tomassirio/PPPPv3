@@ -99,6 +99,30 @@ var eMapKeys = [][]string{
 // Tents and Battle Frontier facilities, R/S's Battle Tower (lobbies, corridors, battle rooms; their
 // Pokémon are rentals or a copy, and the game puts the party back after). Faints there are not
 // real.
+// NoLinkHere names the place when group.num is one the player cannot simply walk out of to a
+// Pokémon Center's 2F: the Safari Zone (its steps run out), a Battle Tent or Frontier challenge (Held),
+// a contest on stage, a Trick House puzzle, a Secret Base, the S.S. Tidal at sea, the intro's truck. "" elsewhere. The Cable Club waits for them.
+func NoLinkHere(g Game, group, num int8) string {
+	k := MapKey(g, group, num)
+	switch {
+	case strings.HasPrefix(k, "MAP_SAFARI_ZONE_"):
+		return "the Safari Zone"
+	case Held(g, group, num), strings.HasPrefix(k, "MAP_BATTLE_PYRAMID_SQUARE"):
+		return "a Battle Frontier challenge"
+	case strings.HasPrefix(k, "MAP_SS_TIDAL_"):
+		return "the S.S. Tidal"
+	case strings.HasPrefix(k, "MAP_INSIDE_OF_TRUCK"):
+		return "the moving truck"
+	case strings.HasPrefix(k, "MAP_CONTEST_HALL"):
+		return "a contest"
+	case strings.Contains(k, "_TRICK_HOUSE_PUZZLE"):
+		return "the Trick House"
+	case strings.HasPrefix(k, "MAP_SECRET_BASE_"):
+		return "a Secret Base"
+	}
+	return ""
+}
+
 func Held(g Game, group, num int8) bool {
 	k := MapKey(g, group, num)
 	return strings.Contains(k, "_BATTLE_TENT_") || strings.HasPrefix(k, "MAP_BATTLE_FRONTIER_BATTLE_") ||

@@ -2,8 +2,11 @@ package link
 
 import (
 	"errors"
+	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 )
 
 const inviteTTL = 60 * time.Second
@@ -110,25 +113,90 @@ func (s *Service) RespondInvite(pib int64, id string, accept bool) (*Room, error
 	return room, nil
 }
 
-// busyErr: a Pib not free in the overworld (a battle, a menu, a text box or a script holds them,
-// or their Game Boy is not running), so the cable must wait. Is ErrNotStanding (409).
-type busyErr struct{ who string }
+// notReady: why a Pib cannot link yet, worded for themselves (you) and for the others (they, with
+// %s for their name). Is ErrNotStanding (409); the room keeps waiting.
+type notReady struct{ who, you, they string }
 
-func (e busyErr) Error() string {
+func (e notReady) Error() string {
 	if e.who == "" {
-		return "finish your battle, menu or dialogue first"
+		return e.you
 	}
-	return e.who + " is in a battle, a menu or a dialogue"
+	return fmt.Sprintf(e.they, e.who)
 }
 
-func (e busyErr) Is(target error) bool { return target == ErrNotStanding }
+func (e notReady) Is(target error) bool { return target == ErrNotStanding }
 
-// free says whether pib can link right now: their game runs and nothing holds them. Without a
-// Locate (tests) everyone is. Reads the ground service: call it without s.mu.
-func (s *Service) free(pib int64) bool {
-	if s.deps.Locate == nil {
-		return true
+func busyErr(who string) notReady {
+	return notReady{who, "finish your battle, menu or dialogue first", "%s is in a battle, a menu or a dialogue"}
+}
+
+// Ready is what the Cable Club asks of a Pib's game, from its latest reading (ReadyOf).
+type Ready struct {
+	Game     gen3.Game
+	Pokedex  bool // FLAG_SYS_POKEDEX_GET: every receptionist turns you away before it
+	Mauville bool // FLAG_VISITED_MAUVILLE_CITY: the Record Corner opens after it
+	Party    int  // party slots, eggs included (CalculatePlayerPartyCount)
+	Enigma   bool // a party Pokémon holds an Enigma Berry: the Trade Center refuses
+}
+
+const itemEnigmaBerry = 175 // ITEM_ENIGMA_BERRY, the same in Ruby, Sapphire and Emerald
+
+// ReadyOf reads Ready from a snapshot. Flags from pret's include/constants/flags.h: SYSTEM_FLAGS is
+// 0x800 in Ruby/Sapphire and 0x860 in Emerald (FLAG_SYS_GAME_CLEAR, +4, is 0x804 / 0x864 in gen3);
+// FLAG_SYS_POKEDEX_GET is +0x01, FLAG_VISITED_MAUVILLE_CITY +0x18.
+func ReadyOf(g gen3.Game, snap gen3.Snapshot) Ready {
+	base := 0x800
+	if g == gen3.Emerald {
+		base = 0x860
 	}
-	_, free, ok := s.deps.Locate(pib)
-	return ok && free
+	flag := func(n int) bool { return n/8 < len(snap.Flags) && snap.Flags[n/8]>>(n%8)&1 == 1 }
+	r := Ready{Game: g, Pokedex: flag(base + 0x01), Mauville: flag(base + 0x18), Party: len(snap.Party)}
+	for _, m := range snap.Party {
+		r.Enigma = r.Enigma || !m.Egg && m.HeldItem == itemEnigmaBerry
+	}
+	return r
+}
+
+// Observe keeps pib's latest Ready (the brain calls it with every game reading).
+func (s *Service) Observe(pib int64, r Ready) {
+	s.mu.Lock()
+	s.ready[pib] = r
+	s.mu.Unlock()
+}
+
+// canLink says why pib (named who for the others, "" when it is the caller) cannot be in a kind of
+// room: the game's own refusals at the counter (pret's cable_club.inc), a place they cannot walk
+// out of, and, with now, anything holding them in the game right now. Nil when they can. Call it
+// without s.mu: it reads the ground service.
+func (s *Service) canLink(pib int64, who, kind string, now bool) error {
+	if s.deps.Locate != nil {
+		sp, free, ok := s.deps.Locate(pib)
+		switch {
+		case now && (!ok || !free):
+			return busyErr(who)
+		case ok:
+			if place := gen3.NoLinkHere(sp.Game, sp.Group, sp.Num); place != "" {
+				return notReady{who, "you can't link from " + place, "%s is in " + place}
+			}
+		}
+	}
+	s.mu.Lock()
+	r, seen := s.ready[pib]
+	s.mu.Unlock()
+	if !seen { // no reading yet: the game decides at the counter
+		return nil
+	}
+	switch {
+	case kind == "mix" && !r.Mauville:
+		return notReady{who, "the Record Corner opens once you have been to Mauville City", "%s hasn't been to Mauville City yet"}
+	case (kind != "mix" || r.Game == gen3.Emerald) && !r.Pokedex:
+		return notReady{who, "the Cable Club opens once you have the Pokédex", "%s doesn't have the Pokédex yet"}
+	case kind == "trade" && r.Party < 2:
+		return notReady{who, "you need two Pokémon to trade", "%s needs two Pokémon to trade"}
+	case kind == "trade" && r.Enigma:
+		return notReady{who, "an Enigma Berry can't go through the Trade Center: take it off first", "%s holds an Enigma Berry, which can't be traded"}
+	case kind == "multi" && r.Game != gen3.Emerald:
+		return notReady{who, "Multi Battles need Pokémon Emerald", "%s plays Ruby or Sapphire: Multi Battles need Emerald"}
+	}
+	return nil
 }

@@ -312,3 +312,57 @@ func TestLinkWaitsForFreePibs(t *testing.T) {
 		t.Fatalf("plug: %v", err)
 	}
 }
+
+func TestReadyOf(t *testing.T) {
+	flags := make([]byte, 0x120)
+	set := func(n int) { flags[n/8] |= 1 << (n % 8) }
+	set(0x861) // Emerald FLAG_SYS_POKEDEX_GET
+	set(0x818) // Ruby/Sapphire FLAG_VISITED_MAUVILLE_CITY: not Emerald's
+	snap := gen3.Snapshot{Flags: flags, Party: []gen3.Mon{{HeldItem: itemEnigmaBerry}, {Egg: true}}}
+	if r := ReadyOf(gen3.Emerald, snap); !r.Pokedex || r.Mauville || r.Party != 2 || !r.Enigma {
+		t.Fatalf("emerald = %+v", r)
+	}
+	if r := ReadyOf(gen3.Ruby, snap); r.Pokedex || !r.Mauville {
+		t.Fatalf("ruby = %+v", r)
+	}
+}
+
+func TestCableClubRefusals(t *testing.T) {
+	s := New(Deps{
+		LinkStart: func(pibs []int64) (uint64, error) { return 9, nil },
+		Handle:    func(p int64) string { return "pib" + strconv.FormatInt(p, 10) },
+	})
+	ok := Ready{Game: gen3.Emerald, Pokedex: true, Mauville: true, Party: 3}
+	s.Observe(1, ok)
+
+	s.Observe(2, Ready{Game: gen3.Emerald, Party: 3}) // no Pokédex yet
+	if _, err := s.CreateRoom(2, "battle", 2); err == nil || err.Error() != "the Cable Club opens once you have the Pokédex" {
+		t.Fatalf("no dex: %v", err)
+	}
+	s.Observe(2, Ready{Game: gen3.Ruby, Mauville: true, Party: 1}) // Ruby's Record Corner asks only Mauville
+	if _, err := s.CreateRoom(2, "mix", 4); err != nil {
+		t.Fatalf("ruby record corner: %v", err)
+	}
+	s.LeaveRoom(2)
+
+	room, _ := s.CreateRoom(1, "trade", 2)
+	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 1})
+	if _, err := s.JoinRoom(2, room.ID); err == nil || err.Error() != "you need two Pokémon to trade" {
+		t.Fatalf("one Pokémon: %v", err)
+	}
+	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 2})
+	if _, err := s.JoinRoom(2, room.ID); err != nil {
+		t.Fatalf("join: %v", err)
+	}
+	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 2, Enigma: true}) // picked one up while waiting
+	if _, err := s.StartRoom(1); !errors.Is(err, ErrNotStanding) || err.Error() != "pib2 holds an Enigma Berry, which can't be traded" {
+		t.Fatalf("plug with an Enigma Berry: %v", err)
+	}
+	s.LeaveRoom(2)
+	s.LeaveRoom(1)
+
+	multi, _ := s.CreateRoom(1, "multi", 4)
+	if _, err := s.JoinRoom(2, multi.ID); err == nil || err.Error() != "Multi Battles need Pokémon Emerald" {
+		t.Fatalf("ruby in a multi: %v", err)
+	}
+}

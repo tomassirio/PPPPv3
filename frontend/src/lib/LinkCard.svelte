@@ -40,7 +40,7 @@
 		{/each}
 	</ul>
 
-	<p class="hint">Meet at the Cable Club counter on any Pokémon Center's 2F, then step into {WHERE[session.kind] ?? 'the room'} together.</p>
+	<p class="hint">You're at the Cable Club counter: talk to the attendant to step into {WHERE[session.kind] ?? 'the room'} together.</p>
 
 	<div class="foot">
 		<span class="muted">{minutes < 1 ? 'Plugged in just now' : `Plugged in ${minutes} min`}</span>

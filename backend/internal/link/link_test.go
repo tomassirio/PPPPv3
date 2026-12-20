@@ -2,7 +2,10 @@ package link
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,14 +15,19 @@ import (
 func TestFourPlayerRoomLifecycle(t *testing.T) {
 	var started []int64
 	var stopped uint64
+	dug := make(chan string, 4)
 	s := New(Deps{
 		LinkStart: func(pibs []int64) (uint64, error) {
 			started = append([]int64(nil), pibs...)
 			return 42, nil
 		},
 		LinkStop: func(id uint64) { stopped = id },
-		Handle:   func(p int64) string { return "pib" },
-		Side:     func(p int64) string { return "magma" },
+		Dig: func(p int64, kind string) error {
+			dug <- fmt.Sprintf("%d %s", p, kind)
+			return nil
+		},
+		Handle: func(p int64) string { return "pib" },
+		Side:   func(p int64) string { return "magma" },
 	})
 
 	room, err := s.CreateRoom(1, "multi", 4)
@@ -41,6 +49,14 @@ func TestFourPlayerRoomLifecycle(t *testing.T) {
 	}
 	if sess.ID != 42 || len(started) != 4 {
 		t.Fatalf("session = %+v started = %v", sess, started)
+	}
+	var digs []string
+	for range 4 {
+		digs = append(digs, <-dug)
+	}
+	slices.Sort(digs)
+	if strings.Join(digs, ",") != "1 multi,2 multi,3 multi,4 multi" {
+		t.Fatalf("dug %v: every member goes to the multi counter", digs)
 	}
 
 	s.Unplug(3)

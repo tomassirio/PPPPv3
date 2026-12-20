@@ -259,6 +259,18 @@ func (f *Fleet) Gift(pib int64, item, qty uint16) error {
 	return c.l.ask(pib, worker.AdminAsk{Op: "gift", Item: item, Qty: qty}, nil)
 }
 
+// Dig takes the Pib's player to the Cable Club counter for kind (worker.Fleet.Dig): ErrNotRunning when
+// it is not placed, ErrNotNow from the worker. It waits for the worker's answer.
+func (f *Fleet) Dig(pib int64, kind string) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "dig", Kind: kind}, nil)
+}
+
 // GiftMon puts a new Pokémon, National Dex number dex at level, into the PC boxes of the Pib's console
 // on its worker (worker.Fleet.GiftMon): ErrNotRunning when it is not placed, ErrNotNow or
 // ErrBoxesFull from the worker. It waits for the worker's answer: never call it on a link's read loop.

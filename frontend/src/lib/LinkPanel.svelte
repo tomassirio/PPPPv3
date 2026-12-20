@@ -214,7 +214,7 @@
 					<li><span class="num">P{m.slot + 1}</span><b style:color={inkOf(m)}>{m.handle || `Pib #${m.pib}`}</b></li>
 				{/each}
 			</ul>
-			<p class="hint">Go up to the Cable Club counter on any Pokémon Center's 2F together. Fast forward is off while linked.</p>
+			<p class="hint">Everyone is at the Cable Club counter: talk to the attendant to go in together. Fast forward is off while linked.</p>
 			<div class="btns">
 				<button type="button" class="pill danger" disabled={busy} onclick={() => runAction(() => brain.unplugLink(), 'Cable unplugged')}>Unplug cable</button>
 			</div>

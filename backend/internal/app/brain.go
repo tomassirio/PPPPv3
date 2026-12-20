@@ -194,6 +194,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		LinkStart:        consoles.LinkStart,
 		LinkStop:         consoles.LinkStop,
 		LinkStopPib:      consoles.LinkStopPib,
+		Dig:              consoles.Dig,
 		StartInvasion:    consoles.StartInvasionBattle,
 		OnCooldownChange: groundSvc.RefreshAll,
 		Profile: func(pib int64) (gen3.Game, string, string, []gen3.Mon) {

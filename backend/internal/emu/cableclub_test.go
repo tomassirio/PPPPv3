@@ -28,7 +28,10 @@ func TestCableClubDig(t *testing.T) {
 		if em, sok := saveIsEmerald(sav); !ok || !sok || em != (r.Game == gen3.Emerald) {
 			continue
 		}
-		for _, kind := range []string{"trade", "battle", "mix"} {
+		for _, kind := range []string{"trade", "battle", "multi", "mix"} {
+			if kind == "multi" && r.Game != gen3.Emerald {
+				continue
+			}
 			ran++
 			t.Run(filepath.Base(path)+"/"+kind, func(t *testing.T) {
 				save := filepath.Join(t.TempDir(), "game.sav") // a copy: the original is never written
@@ -103,28 +106,30 @@ func TestCableClubDig(t *testing.T) {
 				run(30)
 				t.Logf("free again at %+v", must(gen3.ReadWhere(r, read)))
 				shot("free")
-				ws, ok = gen3.FaceUpWrites(r.Game, read)
+				ws, ok = gen3.TalkWrites(rom, read, kind, "PPPPv3")
 				if !ok {
-					t.Fatal("not free to turn")
+					t.Fatal("not free to talk")
 				}
 				for _, w := range ws {
 					k.Poke(w.Addr, w.Data)
 				}
+				run(110)
+				shot("welcome")
+				if w, _ := gen3.ReadWhere(r, read); w.Free || w.X != to.X || w.Y != to.Y {
+					t.Fatalf("after the welcome: %+v", w)
+				}
+				for range 20 { // A through the save, as the worker does; with no cable it waits on
+					run(20) //     "Please wait" or "Awaiting linkup" for good
+					k.SetKeys(KeyA)
+					run(4)
+					k.SetKeys(0)
+				}
 				run(60)
-				shot("turned")
-				if w, _ := gen3.ReadWhere(r, read); !w.Free || w.X != to.X || w.Y != to.Y {
-					t.Fatalf("after turning: %+v", w)
+				shot("after")
+				if w, _ := gen3.ReadWhere(r, read); w.Free || w.X != to.X || w.Y != to.Y {
+					t.Fatalf("after the save: %+v, not waiting for the link", w)
 				}
-				shot("landed")
-				k.SetKeys(KeyA)
-				run(4)
-				k.SetKeys(0)
-				run(90)
-				shot("talk")
-				if w, _ := gen3.ReadWhere(r, read); w.Free {
-					t.Fatalf("A at (%d, %d) started no script: not facing an attendant", w.X, w.Y)
-				}
-				t.Logf("%s: landed on %s (%d, %d), the attendant answers", kind, gen3.MapKey(r.Game, to.Group, to.Num), to.X, to.Y)
+				t.Logf("%s: landed on %s (%d, %d), welcomed", kind, gen3.MapKey(r.Game, to.Group, to.Num), to.X, to.Y)
 			})
 		}
 	}

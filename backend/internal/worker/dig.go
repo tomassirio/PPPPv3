@@ -8,6 +8,9 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 )
 
+// brand is the Link Club the attendant welcomes players to.
+const brand = "PPPPv3"
+
 // Dig takes the Pib's player to the Cable Club counter for kind (trade, battle, multi, mix) in the
 // Pokémon Center they would wake up in (gen3.CableClubSpot): a teleport warp now, then, once they
 // land and stand free, a turn to face the attendant. ErrNotRunning, or ErrNotNow while a script, a
@@ -34,14 +37,15 @@ func (f *Fleet) Dig(pib int64, kind string) error {
 	if err != nil {
 		return err
 	}
-	go f.faceCounter(pib, to, there)
+	go f.faceCounter(pib, to, kind, there)
 	return nil
 }
 
-// faceCounter turns the player up once they stand free on to (the warp lands them facing down), then
-// presses A for them: the attendant starts at once. It
-// gives up after 30 s (they walked off, or a dialogue never ended), and the player turns themselves.
-func (f *Fleet) faceCounter(pib int64, to gen3.Spot, landed bool) {
+// faceCounter, once the player stands free on to (the warp lands them facing down), turns them to
+// the attendant, who welcomes them and takes them straight to kind's save and link (gen3.TalkWrites:
+// no menus), and answers what the game still asks. It gives up after 30 s (they walked off, or a dialogue
+// never ended): the player talks to her themselves.
+func (f *Fleet) faceCounter(pib int64, to gen3.Spot, kind string, landed bool) {
 	for range 120 {
 		time.Sleep(250 * time.Millisecond)
 		f.mu.Lock()
@@ -65,23 +69,25 @@ func (f *Fleet) faceCounter(pib int64, to gen3.Spot, landed bool) {
 			return // they walked off
 		}
 		if f.give(pib, func(r gen3.ROM, c *console) ([]gen3.Write, error) {
-			ws, ok := gen3.FaceUpWrites(r.Game, c.peek)
+			ws, ok := gen3.TalkWrites(c.cart.ROM, c.peek, kind, brand)
 			if !ok {
 				return nil, ErrNotNow
 			}
 			return ws, nil
-		}) == nil {
-			// Then A, so the attendant starts talking: once the turn is done, again if she didn't.
-			for range 3 {
-				time.Sleep(time.Second)
-				c.hold(func() { w, ok = gen3.ReadWhere(r, c.peek) })
-				if !ok || !w.Free {
-					return
-				}
-				c.tap(wire.Buttons["a"])
-			}
-			return
+		}) != nil {
+			continue
 		}
+		// Her welcome, the game's own save ("Would you like to save the game?") and the leader's "A
+		// Button: Confirm" all take A: press it while she holds them at the counter, until the link
+		// room's warp takes them (or a free player means it ended: a cancel, an error).
+		for range 90 {
+			time.Sleep(time.Second)
+			if !c.hold(func() { w, ok = gen3.ReadWhere(r, c.peek) }) || !ok || w.Free || w.Group != to.Group || w.Num != to.Num {
+				return
+			}
+			c.tap(wire.Buttons["a"])
+		}
+		return
 	}
 }
 

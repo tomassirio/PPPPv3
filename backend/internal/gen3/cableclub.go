@@ -108,15 +108,90 @@ func DigWrites(g Game, read func(addr, n uint32) []byte, to Spot) ([]Write, bool
 	return append([]Write{{Addr: recAddr + invasionScriptInRecord, Data: s}}, start...), true
 }
 
-// FaceUpWrites turn the player to face up (the attendant, after a dig) with
-// `applymovement PLAYER, [face_up, step_end]; waitmovement 0; release; end`.
-func FaceUpWrites(g Game, read func(addr, n uint32) []byte) ([]Write, bool) {
-	recAddr, start, ok := scriptStart(g, read)
+// clubScripts are where each revision's Cable Club scripts pick up after the attendant's menus
+// (pret's .sym files, symbols branch; the bytes checked on the ROMs). Emerald's labels each set
+// VAR_0x8004 and go on to the save and the link; Ruby and Sapphire's battle path calls its mode
+// menu 16 bytes into 1A3EF2, so it resumes 21 bytes in, after the call, with VAR_0x8004 set here.
+type clubScripts struct {
+	trade, battle, multi, mix uint32
+	save                      uint32 // R/S: Common_EventScript_SaveGame, called before the battle path resumes
+	str2, str3                uint32 // gStringVar2 (the welcome) and gStringVar3 (the script)
+}
+
+var clubs = map[string]clubScripts{
+	// CableClub_EventScript_TradeCenter, _SingleBattleMode, _MultiBattleMode, _RecordCorner.
+	"BPEE0": {0x082770B2, 0x08276F23, 0x08276F55, 0x082771DB, 0, 0x02021DC4, 0x02021EC4},
+	// OldaleTown_PokemonCenter_2F_EventScript_1A40FA (after the trade yes/no), 1A3EF2+21, none, 1A4229.
+	"AXVE0": {0x081A40FA, 0x081A3EF2 + 21, 0, 0x081A4229, 0x0819F806, 0x020232CC, 0x020233CC},
+	"AXVE1": {0x081A411A, 0x081A3F12 + 21, 0, 0x081A4249, 0x0819F826, 0x020232CC, 0x020233CC},
+	"AXVE2": {0x081A411A, 0x081A3F12 + 21, 0, 0x081A4249, 0x0819F826, 0x020232CC, 0x020233CC},
+	"AXPE0": {0x081A408A, 0x081A3E82 + 21, 0, 0x081A41B9, 0x0819F796, 0x020232CC, 0x020233CC},
+	"AXPE1": {0x081A40AA, 0x081A3EA2 + 21, 0, 0x081A41D9, 0x0819F7B6, 0x020232CC, 0x020233CC},
+	"AXPE2": {0x081A40AA, 0x081A3EA2 + 21, 0, 0x081A41D9, 0x0819F7B6, 0x020232CC, 0x020233CC},
+}
+
+// attendant is the local id of kind's attendant (her index in the 2F's object events, plus one):
+// Emerald's Direct Corner is the third; Ruby and Sapphire's Colosseum, Trade Center and Record
+// Corner the first, second and third.
+func attendant(g Game, kind string) byte {
+	switch {
+	case g == Emerald || kind == "mix":
+		return 3
+	case kind == "trade":
+		return 2
+	}
+	return 1
+}
+
+// TalkWrites turn the player up to kind's attendant, show "Welcome to the <brand> Link Club!" and
+// go straight into her own script past its menus: the game's save and link for the mode the
+// Cable Club dialog picked. ok false when the game is not idle on the overworld, or the ROM
+// revision has no addresses here.
+func TalkWrites(rom []byte, read func(addr, n uint32) []byte, kind, brand string) ([]Write, bool) {
+	r, known := Identify(rom)
+	if !known {
+		return nil, false
+	}
+	club, ok := clubs[string(rom[0xAC:0xB0])+string(rune('0'+rom[0xBC]))]
 	if !ok {
 		return nil, false
 	}
-	at := recAddr + invasionScriptInRecord
-	s := []byte{0x4F, 0xFF, 0, 0, 0, 0, 0, 0x51, 0, 0, 0x6C, 0x02, 0x01, 0xFE}
-	binary.LittleEndian.PutUint32(s[3:], at+12)
-	return append([]Write{{Addr: at, Data: s}}, start...), true
+	to := map[string]uint32{"trade": club.trade, "battle": club.battle, "multi": club.multi, "mix": club.mix}[kind]
+	if to == 0 {
+		return nil, false
+	}
+	rec, start, ok := scriptStart(r.Game, read)
+	if !ok {
+		return nil, false
+	}
+	le := binary.LittleEndian
+	line := func(s string) []byte { return encodeGen3Text(s, len(s)) }
+	text := append(line("Welcome to the "+brand), 0xFE)
+	text = append(append(text, line("Link Club")...), 0xAB, 0xFF) // "!", then the end
+
+	id := attendant(r.Game, kind)
+	s := []byte{0x4F, 0xFF, 0, 0, 0, 0, 0}                          // applymovement PLAYER, [face_up] (at the end)
+	s = append(s, 0x51, 0, 0)                                       // waitmovement 0
+	s = append(s, 0x16, 0x0F, 0x80, id, 0, 0x16, 0x07, 0x80, id, 0) // VAR_LAST_TALKED, VAR_0x8007: her
+	s = le.AppendUint32(append(s, 0x67), club.str2)                 // message: the welcome
+	s = append(s, 0x66, 0x28, 30, 0)                                // waitmessage; delay 30
+	trampoline := le.AppendUint32([]byte{0x05}, club.str3)          // the record: goto the script
+	if r.Game != Emerald && kind == "battle" {
+		// R/S battle: the save is called, and returns to a script; its texts may reuse the string
+		// buffers, so that part waits in the record: call SaveGame; setvar VAR_0x8004, 1 (single);
+		// goto past the mode menu.
+		s = le.AppendUint32(append(s, 0x05), rec+invasionScriptInRecord+5)
+		trampoline = le.AppendUint32(append(trampoline, 0x04), club.save)
+		trampoline = append(trampoline, 0x16, 0x04, 0x80, 1, 0)
+		trampoline = le.AppendUint32(append(trampoline, 0x05), to)
+	} else {
+		s = le.AppendUint32(append(s, 0x05), to)
+	}
+	le.PutUint32(s[3:], club.str3+uint32(len(s)))
+	s = append(s, 0x01, 0xFE) // face_up, step_end
+	return append([]Write{
+		{Addr: club.str2, Data: text},
+		{Addr: club.str3, Data: s},
+		{Addr: rec + invasionScriptInRecord, Data: trampoline},
+	}, start...), true
 }

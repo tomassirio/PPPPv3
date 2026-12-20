@@ -148,18 +148,7 @@
 <dialog bind:this={dialog} class="link-dialog hp-dialog" aria-labelledby="link-h" onclose={() => (open = false)}>
 	<header class="head hp-head">
 		<div class="title">
-			<span class="badge" aria-hidden="true">
-				<!-- A GBA link cable's plug, pixel art like the rooms' icons. -->
-				<svg viewBox="0 0 16 16" shape-rendering="crispEdges">
-					<path fill="#2a2733" d="M4 0h8v3h2v8h-1v1h-1v1H4v-1H3v-1H2V3h2z" />
-					<path fill="#8a85a6" d="M7 13h2v3H7z" />
-					<path fill="#d9d6e6" d="M5 1h6v2H5z" />
-					<path fill="#9b96b5" d="M3 4h10v6h-1v1H4v-1H3z" />
-					<path fill="#c9c5dc" d="M3 4h10v1H3z" />
-					<path fill="#6c6785" d="M6 6h4v1H6zM6 8h4v1H6z" />
-				</svg>
-			</span>
-			<h2 id="link-h">Cable Club</h2>
+			<h2 id="link-h"><span class="cursor" aria-hidden="true">▶</span>Cable Club</h2>
 			{#if data.session}<span class="chip on">Linked</span>
 			{:else if data.room}<span class="chip">Waiting</span>
 			{:else if data.rooms.length}<span class="chip">{data.rooms.length} open</span>{/if}
@@ -266,29 +255,33 @@
 		align-items: center;
 		gap: 12px;
 	}
-	.badge {
-		flex: none;
-		width: 44px;
-		height: 44px;
-		display: grid;
-		place-items: center;
-		border-radius: 12px;
-		background: color-mix(in srgb, var(--accent) 16%, transparent);
-		border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-	}
-	.badge svg {
-		width: 28px;
-		height: 28px;
-	}
-	/* The title in the game's voice: pixel letters with the GBA font's drop shadow. */
+	/* The title as one of Emerald's text windows: cream, the blue frame, the red ▶ cursor, pixel
+	   letters with the game font's shadow. Its own colours in either theme, like the game's. */
 	.head h2 {
-		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 3px 0 3px 7px;
+		padding: 7px 16px 7px 12px;
+		border-radius: 6px;
+		background: #f8f8f0;
+		box-shadow:
+			0 0 0 3px #6890b8,
+			0 0 0 5px #f8f8f0,
+			0 0 0 7px #304860;
+		color: #303030;
 		font-family: var(--font-pixel);
-		font-size: 1.25rem;
+		font-size: 1.05rem;
 		font-weight: 400;
-		letter-spacing: 0.03em;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
 		line-height: 1.2;
-		text-shadow: 2px 2px 0 color-mix(in srgb, var(--accent) 45%, transparent);
+		text-shadow: 2px 2px 0 #d0d0c8;
+	}
+	.cursor {
+		font-size: 0.65rem;
+		color: #e04a3a;
+		text-shadow: none;
 	}
 	.chip {
 		padding: 3px 9px;

@@ -1006,7 +1006,7 @@ export type LinkInvite = {
 	toHandle: string;
 	expiresAt: string;
 };
-export type LinkState = { rooms: LinkRoom[]; room?: LinkRoom; session?: LinkSession; invasion?: Invasion; invites?: LinkInvite[] };
+export type LinkState = { rooms: LinkRoom[]; room?: LinkRoom; session?: LinkSession; invasion?: Invasion; invites?: LinkInvite[]; unready?: Record<string, string> };
 
 export const linkState = () => api<LinkState>('GET', '/api/v1/link');
 export const createLinkRoom = (kind: LinkKind, maxPlayers: number) => api<LinkRoom>('POST', '/api/v1/link/rooms', { kind, maxPlayers });

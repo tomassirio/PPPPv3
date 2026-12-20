@@ -382,3 +382,21 @@ func TestCableClubRefusals(t *testing.T) {
 		t.Fatalf("ruby in a multi: %v", err)
 	}
 }
+
+func TestInviteNeedsAReadyGame(t *testing.T) {
+	s := New(Deps{Handle: func(p int64) string { return "pib" + strconv.FormatInt(p, 10) }, Side: func(int64) string { return "aqua" }})
+	s.Observe(2, Ready{Game: gen3.Emerald, Party: 3})                // no Pokédex
+	s.Observe(3, Ready{Game: gen3.Emerald, Pokedex: true, Party: 3}) // ready
+	if _, err := s.CreateRoom(1, "trade", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Invite(1, 2); !errors.Is(err, ErrNotStanding) || err.Error() != "pib2 doesn't have the Pokédex yet" {
+		t.Fatalf("invite without a Pokédex: %v", err)
+	}
+	if _, err := s.Invite(1, 3); err != nil {
+		t.Fatalf("invite a ready Pib: %v", err)
+	}
+	if u := s.State(1).Unready; len(u) != 1 || u[2] != "doesn't have the Pokédex yet" {
+		t.Fatalf("unready = %v", u)
+	}
+}

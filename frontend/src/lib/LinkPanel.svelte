@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
+	import { initials } from '#lib/names.ts';
 	import { onMount, untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
 	import type { Invasion, LinkInvite, LinkKind, LinkState, Person } from '#lib/api.ts';
@@ -52,7 +53,12 @@
 	const candidates = $derived(
 		everyone
 			.filter((p) => p.online && p.pib !== me && !data.room?.members.some((m) => m.pib === p.pib))
-			.sort((a, b) => Number(b.pib === target?.pib) - Number(a.pib === target?.pib) || a.handle.localeCompare(b.handle))
+			.sort(
+				(a, b) =>
+					Number(b.pib === target?.pib) - Number(a.pib === target?.pib) ||
+					Number(!!data.unready?.[a.pib]) - Number(!!data.unready?.[b.pib]) ||
+					a.handle.localeCompare(b.handle)
+			)
 	);
 	// Who is online, read whenever the dialog opens on a room (or the room changes).
 	$effect(() => {
@@ -240,11 +246,19 @@
 					<ul class="pick">
 						{#each candidates as p (p.pib)}
 							{@const sent = askedNow.includes(p.pib)}
-							<li>
-								<b style:color={inkOf({ pib: p.pib, side: p.side })}>{p.handle}</b>
-								<button type="button" class="pill" class:primary={!sent} disabled={busy || sent} onclick={() => invite({ pib: p.pib, handle: p.handle })}>
-									{sent ? 'Invited' : 'Invite'}
-								</button>
+							{@const why = data.unready?.[p.pib]}
+							{@const ink = inkOf({ pib: p.pib, side: p.side })}
+							<li class:off={why}>
+								<span class="av" style:--ink={ink} aria-hidden="true">{initials(p.handle)}<i></i></span>
+								<span class="person">
+									<b style:color={ink}>{p.handle}</b>
+									<small>{why ? why[0].toUpperCase() + why.slice(1) : p.side ? `Team ${p.side === 'magma' ? 'Magma' : 'Aqua'}` : 'Online'}</small>
+								</span>
+								{#if !why}
+									<button type="button" class="pill" class:primary={!sent} disabled={busy || sent} onclick={() => invite({ pib: p.pib, handle: p.handle })}>
+										{sent ? 'Invited' : 'Invite'}
+									</button>
+								{/if}
 							</li>
 						{/each}
 					</ul>
@@ -342,9 +356,53 @@
 	.pick li {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
-		padding: 7px 4px;
+		gap: 12px;
+		padding: 9px 4px;
+	}
+	.pick li.off {
+		opacity: 0.55;
+	}
+	/* Initials in a ring of the Pib's side colour, a green dot: online. */
+	.av {
+		position: relative;
+		flex: none;
+		display: grid;
+		place-items: center;
+		width: 34px;
+		height: 34px;
+		border-radius: 50%;
+		font-size: 0.8rem;
+		font-weight: 700;
+		color: var(--ink);
+		background: color-mix(in srgb, var(--ink) 18%, var(--panel));
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--ink) 55%, transparent);
+	}
+	.av i {
+		position: absolute;
+		right: -1px;
+		bottom: -1px;
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: #5fd068;
+		border: 2px solid var(--panel);
+	}
+	.person {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.person b {
+		font-size: 0.95rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.person small {
+		font-size: 0.78rem;
+		color: var(--text-2);
 	}
 	.pick li + li {
 		border-top: 1px solid var(--border);

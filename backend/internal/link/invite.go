@@ -57,6 +57,12 @@ func (s *Service) Invite(from, to int64) (Invite, error) {
 		s.mu.Unlock()
 		return Invite{}, ErrBusy
 	}
+	if rd, seen := s.ready[to]; seen {
+		if err := rd.check(them.Handle, r.Kind); err != nil {
+			s.mu.Unlock()
+			return Invite{}, err
+		}
+	}
 	for id, old := range s.invites {
 		if old.Room == r.ID && old.To == to {
 			delete(s.invites, id)
@@ -186,6 +192,12 @@ func (s *Service) canLink(pib int64, who, kind string, now bool) error {
 	if !seen { // no reading yet: the game decides at the counter
 		return nil
 	}
+	return r.check(who, kind)
+}
+
+// check is what kind's counter asks of this game; a notReady naming who (or you, when who is "")
+// when the attendant would turn them away.
+func (r Ready) check(who, kind string) error {
 	switch {
 	case kind == "mix" && !r.Mauville:
 		return notReady{who, "the Record Corner opens once you have been to Mauville City", "%s hasn't been to Mauville City yet"}

@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -132,6 +133,9 @@ type StateView struct {
 	Session  *Session  `json:"session,omitempty"`
 	Invasion *Invasion `json:"invasion,omitempty"`
 	Invites  []Invite  `json:"invites,omitempty"` // to pib, still open
+	// Unready: in pib's room, the Pibs its counter would turn away, and why ("doesn't have the
+	// Pokédex yet"): the invite list shows it instead of an Invite button.
+	Unready map[int64]string `json:"unready,omitempty"`
 }
 
 type Service struct {
@@ -408,6 +412,14 @@ func (s *Service) State(pib int64) StateView {
 		cp := *r
 		cp.Members = slices.Clone(r.Members)
 		v.Room = &cp
+		for p, rd := range s.ready {
+			if nr, ok := rd.check("them", r.Kind).(notReady); ok {
+				if v.Unready == nil {
+					v.Unready = map[int64]string{}
+				}
+				v.Unready[p] = strings.TrimPrefix(nr.they, "%s ")
+			}
+		}
 	}
 	if sess := s.sessionByPib[pib]; sess != nil {
 		cp := *sess

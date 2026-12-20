@@ -6,7 +6,6 @@
 	import { live } from '#lib/live.svelte.ts';
 	import { invasionLine } from '#lib/hostline.ts';
 	import HostCard from '#lib/HostCard.svelte';
-	import { icons } from '#lib/icons.ts';
 
 	// state: the lobby as last read, bound by /play for the Cable Club button's badge.
 	let {
@@ -138,9 +137,20 @@
 	<header class="head hp-head">
 		<div class="title">
 			<span class="badge" aria-hidden="true">
-				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={icons.link} /></svg>
+				<!-- A GBA link cable's plug, pixel art like the rooms' icons. -->
+				<svg viewBox="0 0 16 16" shape-rendering="crispEdges">
+					<path fill="#2a2733" d="M4 0h8v3h2v8h-1v1h-1v1H4v-1H3v-1H2V3h2z" />
+					<path fill="#8a85a6" d="M7 13h2v3H7z" />
+					<path fill="#d9d6e6" d="M5 1h6v2H5z" />
+					<path fill="#9b96b5" d="M3 4h10v6h-1v1H4v-1H3z" />
+					<path fill="#c9c5dc" d="M3 4h10v1H3z" />
+					<path fill="#6c6785" d="M6 6h4v1H6zM6 8h4v1H6z" />
+				</svg>
 			</span>
 			<h2 id="link-h">Cable Club</h2>
+			{#if data.session}<span class="chip on">Linked</span>
+			{:else if data.room}<span class="chip">Waiting</span>
+			{:else if data.rooms.length}<span class="chip">{data.rooms.length} open</span>{/if}
 		</div>
 		<button type="button" class="hp-x" aria-label="Close" onclick={() => (open = false)}>×</button>
 	</header>
@@ -246,19 +256,38 @@
 	}
 	.badge {
 		flex: none;
-		width: 40px;
-		height: 40px;
+		width: 44px;
+		height: 44px;
 		display: grid;
 		place-items: center;
 		border-radius: 12px;
-		color: var(--accent-tint);
 		background: color-mix(in srgb, var(--accent) 16%, transparent);
 		border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 	}
+	.badge svg {
+		width: 28px;
+		height: 28px;
+	}
 	.head h2 {
 		margin: 0;
-		font-size: 1.2rem;
+		font-size: 1.3rem;
+		font-weight: 700;
+		letter-spacing: -0.01em;
 		line-height: 1.2;
+	}
+	.chip {
+		padding: 3px 9px;
+		border-radius: 999px;
+		font-size: 0.74rem;
+		font-weight: 600;
+		color: var(--accent-tint);
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+		border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+	}
+	.chip.on {
+		color: #fff;
+		background: var(--accent);
+		border-color: transparent;
 	}
 	h3 {
 		margin: 16px 0 4px;

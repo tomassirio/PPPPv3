@@ -1,9 +1,11 @@
 package worker
 
 import (
+	"encoding/binary"
 	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 )
 
 // Dig takes the Pib's player to the Cable Club counter for kind (trade, battle, multi, mix) in the
@@ -31,7 +33,8 @@ func (f *Fleet) Dig(pib int64, kind string) error {
 	return nil
 }
 
-// faceCounter turns the player up once they stand free on to: the warp lands them facing down. It
+// faceCounter turns the player up once they stand free on to (the warp lands them facing down), then
+// presses A for them: the attendant starts at once. It
 // gives up after 30 s (they walked off, or a dialogue never ended), and the player turns themselves.
 func (f *Fleet) faceCounter(pib int64, to gen3.Spot) {
 	for range 120 {
@@ -59,7 +62,29 @@ func (f *Fleet) faceCounter(pib int64, to gen3.Spot) {
 			}
 			return ws, nil
 		}) == nil {
+			// Then A, so the attendant starts talking: once the turn is done, again if she didn't.
+			for range 3 {
+				time.Sleep(time.Second)
+				c.hold(func() { w, ok = gen3.ReadWhere(r, c.peek) })
+				if !ok || !w.Free {
+					return
+				}
+				c.tap(wire.Buttons["a"])
+			}
 			return
 		}
 	}
+}
+
+// tap presses bit for a few frames on top of whatever the player holds.
+func (c *console) tap(bit uint16) {
+	c.mu.Lock()
+	keys := c.keys | bit
+	c.mu.Unlock()
+	c.send(wire.Keys, binary.LittleEndian.AppendUint16(nil, keys))
+	time.Sleep(100 * time.Millisecond)
+	c.mu.Lock()
+	keys = c.keys
+	c.mu.Unlock()
+	c.send(wire.Keys, binary.LittleEndian.AppendUint16(nil, keys))
 }

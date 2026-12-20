@@ -60,6 +60,13 @@
 					a.handle.localeCompare(b.handle)
 			)
 	);
+	// The cable plugged: everyone spins to the counter, and the dialog gets out of the way.
+	let sessionSeen = untrack(() => data.session?.id ?? 0);
+	$effect(() => {
+		const id = data.session?.id ?? 0;
+		if (id && id !== sessionSeen) open = false;
+		sessionSeen = id;
+	});
 	// Who is online, read whenever the dialog opens on a room (or the room changes).
 	$effect(() => {
 		if (!open || !data.room?.id) return;

@@ -19,7 +19,7 @@ import (
 // TestCableClubDigEndToEnd plugs a cable between two Pibs playing the same saved Emerald game (an
 // Emerald "<rom>.sav" next to a ROM in $PPPP_TEST_ROMS) on real worker processes, first both on one
 // worker, then one on each, and digs both to the trade counter: each lands on the 2F of a Pokémon
-// Center facing the attendant, and A starts her script.
+// Center facing the attendant, who starts talking by herself.
 func TestCableClubDigEndToEnd(t *testing.T) {
 	var rom, sav []byte
 	paths, _ := filepath.Glob(filepath.Join(os.Getenv("PPPP_TEST_ROMS"), "*.gba"))
@@ -148,12 +148,8 @@ func digBoth(t *testing.T, bin string, rom, sav []byte, workers int) {
 			return w.Free && strings.HasPrefix(gen3.MapKey(gen3.Emerald, w.Group, w.Num), "MAP_OLDALE_TOWN_POKEMON_CENTER_2F") && w.X == 10 && w.Y == 4
 		})
 	}
-	time.Sleep(2 * time.Second) // the turn to face her
-	for _, p := range pibs {
-		viewers[p].Press("a", true)
-		time.Sleep(100 * time.Millisecond)
-		viewers[p].Press("a", false)
-		waitFor(t, 5*time.Second, "the attendant answering", func() bool { return !where(p).Free })
+	for _, p := range pibs { // the worker turns them and presses A: nobody else does
+		waitFor(t, 10*time.Second, "the attendant talking", func() bool { return !where(p).Free })
 		t.Logf("pib %d: %s (%d, %d) -> %s (10, 4), talking to the attendant", p,
 			gen3.MapKey(gen3.Emerald, start.Group, start.Num), start.X, start.Y, gen3.MapKey(gen3.Emerald, where(p).Group, where(p).Num))
 	}

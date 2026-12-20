@@ -355,7 +355,8 @@
 	);
 	const invadeCooldownMs = $derived(cooldownLeft(invadeTarget));
 	const adjacentEnemy = $derived.by(() => {
-		if (!you?.ow || !you.free || !run) return null;
+		// Linked: everyone is off to the Cable Club, and a partner on your tile is no target.
+		if (!you?.ow || !you.free || !run || link.session) return null;
 		const pibs = live.here?.pibs ?? [];
 		let best: Ghost | null = null;
 		let bestDist = 2;

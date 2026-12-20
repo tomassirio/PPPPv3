@@ -6,6 +6,7 @@
 	import { live } from '#lib/live.svelte.ts';
 	import { invasionLine } from '#lib/hostline.ts';
 	import HostCard from '#lib/HostCard.svelte';
+	import { icons } from '#lib/icons.ts';
 
 	// state: the lobby as last read, bound by /play for the Cable Club button's badge.
 	let {
@@ -135,7 +136,12 @@
 
 <dialog bind:this={dialog} class="link-dialog hp-dialog" aria-labelledby="link-h" onclose={() => (open = false)}>
 	<header class="head hp-head">
-		<h2 id="link-h">Cable Club</h2>
+		<div class="title">
+			<span class="badge" aria-hidden="true">
+				<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={icons.link} /></svg>
+			</span>
+			<h2 id="link-h">Cable Club</h2>
+		</div>
 		<button type="button" class="hp-x" aria-label="Close" onclick={() => (open = false)}>×</button>
 	</header>
 
@@ -185,8 +191,10 @@
 					<li>
 						<button type="button" disabled={busy || full} onclick={() => runAction(() => brain.joinLinkRoom(r.id))}>
 							{@render kindIcon(r.kind)}
-							<span class="name">{nameOf(r.kind)}</span>
-							<span class="who">{r.members.map((m) => m.handle || `#${m.pib}`).join(', ')}</span>
+							<span class="text">
+								<span class="name">{nameOf(r.kind)}</span>
+								<span class="who">{r.members.map((m) => m.handle || `#${m.pib}`).join(', ')}</span>
+							</span>
 							<span class="num">{r.members.length}/{r.maxPlayers}</span>
 							<span class="go">{full ? 'Full' : 'Join'}</span>
 						</button>
@@ -200,8 +208,10 @@
 				<li>
 					<button type="button" disabled={busy} onclick={() => runAction(() => brain.createLinkRoom(k.kind, k.max))}>
 						{@render kindIcon(k.kind)}
-						<span class="name">{k.name}</span>
-						<span class="who">{k.line}</span>
+						<span class="text">
+							<span class="name">{k.name}</span>
+							<span class="who">{k.line}</span>
+						</span>
 						<span class="num">{k.players}</span>
 					</button>
 				</li>
@@ -226,11 +236,29 @@
 		padding: 18px 20px 20px;
 	}
 	.head {
-		margin-bottom: 6px;
+		align-items: center;
+		margin-bottom: 4px;
+	}
+	.title {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.badge {
+		flex: none;
+		width: 40px;
+		height: 40px;
+		display: grid;
+		place-items: center;
+		border-radius: 12px;
+		color: var(--accent-tint);
+		background: color-mix(in srgb, var(--accent) 16%, transparent);
+		border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 	}
 	.head h2 {
 		margin: 0;
-		font-size: 1.05rem;
+		font-size: 1.2rem;
+		line-height: 1.2;
 	}
 	h3 {
 		margin: 16px 0 4px;
@@ -258,10 +286,10 @@
 	.menu button {
 		width: 100%;
 		display: grid;
-		grid-template-columns: 14px 24px auto 1fr auto auto;
-		align-items: baseline;
-		column-gap: 8px;
-		padding: 11px 4px;
+		grid-template-columns: 12px 32px 1fr auto auto;
+		align-items: center;
+		column-gap: 12px;
+		padding: 12px 6px 12px 2px;
 		border: 0;
 		background: none;
 		color: inherit;
@@ -289,20 +317,25 @@
 		cursor: not-allowed;
 	}
 	.kind {
-		width: 24px;
-		height: 18px;
+		width: 32px;
+		height: 24px;
 		align-self: center;
 		image-rendering: pixelated;
 	}
+	.text {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
 	.name {
+		font-size: 0.95rem;
 		font-weight: 600;
 	}
 	.who {
 		font-size: 0.8rem;
+		line-height: 1.35;
 		color: var(--text-2);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.num {
 		font-family: var(--font-pixel);
@@ -316,6 +349,10 @@
 	}
 	.live {
 		margin-top: 10px;
+	}
+	.state .kind {
+		width: 24px;
+		height: 18px;
 	}
 	.state {
 		display: flex;

@@ -3,7 +3,7 @@ package gen3
 // emeraldTeams is each Team Aqua and Team Magma trainer in Emerald's gTrainers (0x08310030), by its
 // trainer class: TEAM AQUA, AQUA ADMIN, AQUA LEADER (3, 11, 13) and TEAM MAGMA, MAGMA ADMIN, MAGMA
 // LEADER (9, 49, 53). TestTeamTrainerROM reads them back from the cartridge. 568 is never fought;
-// 514 and 734 (Tabitha and Maxie at the Space Center) are a multi battle that sets no trainer flag.
+// 514 and 734 (Tabitha and Maxie at the Space Center) are a multi battle: PatchSpaceCenter sets theirs.
 var emeraldTeams = func() map[int]string {
 	m := map[int]string{}
 	for _, t := range []int{2, 3, 4, 5, 6, 7, 8, 10, 14, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 30, 32, 33, 34, 192, 193, 567, 569, 596} {

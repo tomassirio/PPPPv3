@@ -749,6 +749,10 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 			slog.Warn("QoL patch not applied", "cartridge", run.CartridgeID, "err", err)
 		}
 	}
+	// Emerald's Space Center multi battle counts as beating Maxie and Tabitha (only Emerald has it).
+	if err := gen3.PatchSpaceCenter(rom); err != nil && !errors.Is(err, gen3.ErrNoSpaceCenterPatch) {
+		slog.Warn("Space Center patch not applied", "cartridge", run.CartridgeID, "err", err)
+	}
 	// The grunts, admins and bosses talk turf war, as the Pib's side hears it.
 	if err := gen3.PatchTeamDialogues(rom, string(run.Side)); err != nil {
 		if _, seen := noDialoguePatch.LoadOrStore(fmt.Sprint(run.CartridgeID, run.Side), true); !seen {

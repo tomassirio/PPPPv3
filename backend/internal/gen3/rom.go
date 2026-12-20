@@ -56,15 +56,17 @@ type ROM struct {
 // Free ROM space: 0xFF in every supported cartridge (TestFreeSpaceROMs), unused by the game. Each
 // patch owns one region; take a new one below the last instead of growing into a neighbour.
 const (
-	freeDialogue    = 0x08FC0000 // ..0x08FF7FFF: PatchTeamDialogues relocated strings (dialogue.go)
-	freeDialogueEnd = 0x08FF8000
-	freeQoL         = 0x08FF8000 // ..0x08FFBFFF: PatchQoL's hooks, scripts and strings (qol*.go)
-	freeQoLEnd      = 0x08FFC000
-	freeRibbons     = 0x08FFC000 // ..0x08FFEFFF: PatchRibbons' hook, text and icons (ribbon.go)
-	freeRibbonsEnd  = 0x08FFF000
-	freeSprites     = 0x08FFF000 // ..0x08FFF7FF: PatchSprite's player copies (sprites.go)
-	freeNuzlocke    = 0x08FFF800 // ..end: the Nuzlocke nickname patch (feat/nuzlocke)
-	freeEnd         = 0x09000000
+	freeSpaceCenter    = 0x08FBFFC0 // ..0x08FBFFFF: PatchSpaceCenter's script (spacecenter.go)
+	freeSpaceCenterEnd = 0x08FC0000
+	freeDialogue       = 0x08FC0000 // ..0x08FF7FFF: PatchTeamDialogues relocated strings (dialogue.go)
+	freeDialogueEnd    = 0x08FF8000
+	freeQoL            = 0x08FF8000 // ..0x08FFBFFF: PatchQoL's hooks, scripts and strings (qol*.go)
+	freeQoLEnd         = 0x08FFC000
+	freeRibbons        = 0x08FFC000 // ..0x08FFEFFF: PatchRibbons' hook, text and icons (ribbon.go)
+	freeRibbonsEnd     = 0x08FFF000
+	freeSprites        = 0x08FFF000 // ..0x08FFF7FF: PatchSprite's player copies (sprites.go)
+	freeNuzlocke       = 0x08FFF800 // ..end: the Nuzlocke nickname patch (feat/nuzlocke)
+	freeEnd            = 0x09000000
 )
 
 // The note-word columns are checked on Emerald and on Ruby and Sapphire 1.2 (gen3/words_test.go);

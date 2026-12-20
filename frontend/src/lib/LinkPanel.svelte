@@ -24,11 +24,11 @@
 	);
 
 	// The four rooms the Cable Club counter offers, in its own order. Multi and Mix take up to 4.
-	const KINDS: { kind: LinkKind; name: string; players: string; max: number; line: string }[] = [
-		{ kind: 'trade', name: 'Trade', players: '2P', max: 2, line: 'Swap Pokémon at the Trade Center.' },
-		{ kind: 'battle', name: 'Single Battle', players: '2P', max: 2, line: 'One on one in the Colosseum.' },
-		{ kind: 'multi', name: 'Multi Battle', players: '4P', max: 4, line: 'Two on two, a partner each.' },
-		{ kind: 'mix', name: 'Record Corner', players: '2–4P', max: 4, line: 'Mix records: news, TV, secret bases.' }
+	const KINDS: { kind: LinkKind; name: string; min: number; max: number; line: string }[] = [
+		{ kind: 'trade', name: 'Trade', min: 2, max: 2, line: 'Swap Pokémon at the Trade Center.' },
+		{ kind: 'battle', name: 'Single Battle', min: 2, max: 2, line: 'One on one in the Colosseum.' },
+		{ kind: 'multi', name: 'Multi Battle', min: 4, max: 4, line: 'Two on two, a partner each.' },
+		{ kind: 'mix', name: 'Record Corner', min: 2, max: 4, line: 'Mix records: news, TV, secret bases.' }
 	];
 	const nameOf = (k: string) => KINDS.find((x) => x.kind === k)?.name ?? k;
 
@@ -98,6 +98,18 @@
 		</HostCard>
 	</div>
 {/if}
+
+<!-- Seats as little pixel people: solid ones filled (or needed), faded ones open (or optional). -->
+{#snippet people(solid: number, total: number, label: string)}
+	<span class="people">
+		<svg viewBox="0 0 {total * 8 - 2} 10" style:width="{(total * 8 - 2) * 1.8}px" shape-rendering="crispEdges" aria-hidden="true">
+			{#each Array.from({ length: total }, (_, i) => i) as i (i)}
+				<path class:open={i >= solid} transform="translate({i * 8} 0)" d="M2 0h2v1h1v2H4v1H2V3H1V1h1zM1 5h4v1h1v4H0V6h1z" />
+			{/each}
+		</svg>
+		<span class="sr-only">{label}</span>
+	</span>
+{/snippet}
 
 {#snippet ball(x: number, y: number, big: boolean)}
 	<g transform="translate({x} {y})">
@@ -173,7 +185,7 @@
 	{:else if data.room}
 		{@const r = data.room}
 		<section class="live">
-			<p class="state"><i class="led wait"></i>{@render kindIcon(r.kind)}{nameOf(r.kind)} · waiting <span class="num">{r.members.length}/{r.maxPlayers}</span></p>
+			<p class="state"><i class="led wait"></i>{@render kindIcon(r.kind)}{nameOf(r.kind)} · waiting {@render people(r.members.length, r.maxPlayers, `${r.members.length} of ${r.maxPlayers} players`)}</p>
 			<ul class="slots">
 				{#each Array.from({ length: r.maxPlayers }, (_, i) => r.members[i]) as m, i (i)}
 					<li class:empty={!m}>
@@ -205,7 +217,7 @@
 								<span class="name">{nameOf(r.kind)}</span>
 								<span class="who">{r.members.map((m) => m.handle || `#${m.pib}`).join(', ')}</span>
 							</span>
-							<span class="num">{r.members.length}/{r.maxPlayers}</span>
+							{@render people(r.members.length, r.maxPlayers, `${r.members.length} of ${r.maxPlayers} players`)}
 							<span class="go">{full ? 'Full' : 'Join'}</span>
 						</button>
 					</li>
@@ -222,7 +234,7 @@
 							<span class="name">{k.name}</span>
 							<span class="who">{k.line}</span>
 						</span>
-						<span class="num">{k.players}</span>
+						{@render people(k.min, k.max, k.min === k.max ? `${k.max} players` : `${k.min} to ${k.max} players`)}
 					</button>
 				</li>
 			{/each}
@@ -268,12 +280,15 @@
 		width: 28px;
 		height: 28px;
 	}
+	/* The title in the game's voice: pixel letters with the GBA font's drop shadow. */
 	.head h2 {
 		margin: 0;
-		font-size: 1.3rem;
-		font-weight: 700;
-		letter-spacing: -0.01em;
+		font-family: var(--font-pixel);
+		font-size: 1.25rem;
+		font-weight: 400;
+		letter-spacing: 0.03em;
 		line-height: 1.2;
+		text-shadow: 2px 2px 0 color-mix(in srgb, var(--accent) 45%, transparent);
 	}
 	.chip {
 		padding: 3px 9px;
@@ -344,6 +359,18 @@
 	.menu button:disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
+	}
+	.people {
+		display: inline-flex;
+		align-items: center;
+		color: var(--text-2);
+	}
+	.people svg {
+		height: 18px;
+		fill: currentColor;
+	}
+	.people .open {
+		opacity: 0.3;
 	}
 	.kind {
 		width: 32px;

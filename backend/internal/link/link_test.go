@@ -278,3 +278,37 @@ func TestInvites(t *testing.T) {
 		t.Fatalf("declined but in room %+v", st.Room)
 	}
 }
+
+func TestLinkWaitsForFreePibs(t *testing.T) {
+	free := map[int64]bool{1: true, 2: true}
+	s := New(Deps{
+		LinkStart: func(pibs []int64) (uint64, error) { return 7, nil },
+		Handle:    func(p int64) string { return "pib" + strconv.FormatInt(p, 10) },
+		Locate:    func(p int64) (Spot, bool, bool) { f, ok := free[p]; return Spot{}, f, ok },
+	})
+	room, _ := s.CreateRoom(1, "trade", 2)
+
+	free[2] = false // in a battle
+	if _, err := s.JoinRoom(2, room.ID); !errors.Is(err, ErrNotStanding) || err.Error() != "finish your battle, menu or dialogue first" {
+		t.Fatalf("busy joiner: %v", err)
+	}
+	if _, err := s.JoinRoom(3, room.ID); !errors.Is(err, ErrNotStanding) {
+		t.Fatalf("Game Boy off: %v", err)
+	}
+	free[2] = true
+	if _, err := s.JoinRoom(2, room.ID); err != nil {
+		t.Fatalf("free joiner: %v", err)
+	}
+
+	free[2] = false // a dialogue started while waiting
+	if _, err := s.StartRoom(1); !errors.Is(err, ErrNotStanding) || err.Error() != "pib2 is in a battle, a menu or a dialogue" {
+		t.Fatalf("plug with a busy member: %v", err)
+	}
+	if st := s.State(1); st.Room == nil || st.Session != nil {
+		t.Fatalf("room should stay waiting: %+v", st)
+	}
+	free[2] = true
+	if _, err := s.StartRoom(1); err != nil {
+		t.Fatalf("plug: %v", err)
+	}
+}

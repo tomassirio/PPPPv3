@@ -44,17 +44,20 @@
 	});
 
 	// Inviting into your room: the online Pibs not in it, and who you already asked (per room).
-	let picking = $state(false);
 	let everyone = $state<Person[]>([]);
 	let asked = $state<{ room: string; pibs: number[] }>({ room: '', pibs: [] });
 	const askedNow = $derived(asked.room === data.room?.id ? asked.pibs : []);
+	// The one picked from a name first, then by name.
 	const candidates = $derived(
-		everyone.filter((p) => p.online && p.pib !== me && !data.room?.members.some((m) => m.pib === p.pib))
+		everyone
+			.filter((p) => p.online && p.pib !== me && !data.room?.members.some((m) => m.pib === p.pib))
+			.sort((a, b) => Number(b.pib === target?.pib) - Number(a.pib === target?.pib) || a.handle.localeCompare(b.handle))
 	);
-	async function pick() {
-		picking = !picking;
-		if (picking) everyone = await brain.people().catch(() => []);
-	}
+	// Who is online, read whenever the dialog opens on a room (or the room changes).
+	$effect(() => {
+		if (!open || !data.room?.id) return;
+		brain.people().then((p) => (everyone = p), () => {});
+	});
 	async function invite(p: { pib: number; handle: string }) {
 		await runAction(() => brain.inviteToRoom(p.pib), `Invited ${p.handle}`);
 		if (!err && data.room) asked = { room: data.room.id, pibs: [...askedNow, p.pib] };
@@ -261,24 +264,7 @@
 					</li>
 				{/each}
 			</ul>
-			<div class="btns">
-				{#if r.host === me}
-					<button type="button" class="pill primary" disabled={busy || r.members.length < 2} onclick={() => runAction(() => brain.startLinkRoom(), 'Link cable plugged!')}>
-						Plug cable
-					</button>
-				{/if}
-				{#if r.members.length < r.maxPlayers}
-					{#if target && !r.members.some((m) => m.pib === target?.pib)}
-						{@const t = target}
-						<button type="button" class="pill primary" disabled={busy || askedNow.includes(t.pib)} onclick={() => invite(t)}>
-							{askedNow.includes(t.pib) ? `Invited ${t.handle}` : `Invite ${t.handle}`}
-						</button>
-					{/if}
-					<button type="button" class="pill" aria-expanded={picking} onclick={pick}>Invite…</button>
-				{/if}
-				<button type="button" class="pill" disabled={busy} onclick={() => runAction(() => brain.leaveLinkRoom())}>Leave</button>
-			</div>
-			{#if picking && r.members.length < r.maxPlayers}
+			{#if r.members.length < r.maxPlayers}
 				<h3>Online now</h3>
 				{#if candidates.length === 0}
 					<p class="hint">Nobody else is online right now.</p>
@@ -288,7 +274,7 @@
 							{@const sent = askedNow.includes(p.pib)}
 							<li>
 								<b style:color={inkOf({ pib: p.pib, side: p.side })}>{p.handle}</b>
-								<button type="button" class="pill" disabled={busy || sent} onclick={() => invite({ pib: p.pib, handle: p.handle })}>
+								<button type="button" class="pill" class:primary={!sent} disabled={busy || sent} onclick={() => invite({ pib: p.pib, handle: p.handle })}>
 									{sent ? 'Invited' : 'Invite'}
 								</button>
 							</li>
@@ -296,6 +282,14 @@
 					</ul>
 				{/if}
 			{/if}
+			<div class="btns">
+				{#if r.host === me}
+					<button type="button" class="pill primary" disabled={busy || r.members.length < 2} onclick={() => runAction(() => brain.startLinkRoom(), 'Link cable plugged!')}>
+						Plug cable
+					</button>
+				{/if}
+				<button type="button" class="pill" disabled={busy} onclick={() => runAction(() => brain.leaveLinkRoom())}>Leave</button>
+			</div>
 		</section>
 	{:else if target}
 		{@const t = target}

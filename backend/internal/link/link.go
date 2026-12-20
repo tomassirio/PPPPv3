@@ -461,10 +461,13 @@ func (s *Service) CreateRoom(host int64, kind string, maxPlayers int) (Room, err
 	return cp, nil
 }
 
-// JoinRoom adds pib to an existing open room.
+// JoinRoom adds pib to an existing open room, once nothing holds them in their game.
 func (s *Service) JoinRoom(pib int64, roomID string) (Room, error) {
+	if !s.free(pib) {
+		return Room{}, busyErr{}
+	}
 	s.mu.Lock()
-	if s.roomByPib[pib] != nil || s.sessionByPib[pib] != nil {
+	if s.roomByPib[pib] != nil || s.sessionByPib[pib] != nil || s.invasionByPib[pib] != nil {
 		s.mu.Unlock()
 		return Room{}, ErrAlreadyInRoom
 	}
@@ -534,6 +537,18 @@ func (s *Service) StartRoom(host int64) (Session, error) {
 	kind := r.Kind
 	roomID := r.ID
 	s.mu.Unlock()
+
+	// Plugging the cable into a Game Boy mid-battle or mid-dialogue breaks the game: everyone
+	// must be free. The room stays, so the host plugs again once they are.
+	for _, m := range members {
+		if !s.free(m.Pib) {
+			who := m.Handle
+			if m.Pib == host {
+				who = ""
+			}
+			return Session{}, busyErr{who: who}
+		}
+	}
 
 	if s.deps.LinkStart == nil {
 		return Session{}, errors.New("link hub not wired")

@@ -109,3 +109,26 @@ func (s *Service) RespondInvite(pib int64, id string, accept bool) (*Room, error
 	}
 	return room, nil
 }
+
+// busyErr: a Pib not free in the overworld (a battle, a menu, a text box or a script holds them,
+// or their Game Boy is not running), so the cable must wait. Is ErrNotStanding (409).
+type busyErr struct{ who string }
+
+func (e busyErr) Error() string {
+	if e.who == "" {
+		return "finish your battle, menu or dialogue first"
+	}
+	return e.who + " is in a battle, a menu or a dialogue"
+}
+
+func (e busyErr) Is(target error) bool { return target == ErrNotStanding }
+
+// free says whether pib can link right now: their game runs and nothing holds them. Without a
+// Locate (tests) everyone is. Reads the ground service: call it without s.mu.
+func (s *Service) free(pib int64) bool {
+	if s.deps.Locate == nil {
+		return true
+	}
+	_, free, ok := s.deps.Locate(pib)
+	return ok && free
+}

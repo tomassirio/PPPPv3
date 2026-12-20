@@ -119,7 +119,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, r runs.Ru
 
 	var pays []pay
 	for _, e := range events {
-		source, base, toOther, ok := worth(e)
+		source, base, toOther, ok := worth(e, gen3.Game(r.Game), r.Side)
 		if !ok {
 			continue
 		}

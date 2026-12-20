@@ -21,6 +21,7 @@ const (
 
 	baseCatch, baseTrainer, baseBadge, baseBlackout = 1.0, 2.0, 10.0, 1.0
 	baseInvasion, baseGhost                         = 10.0, 5.0 // a live invasion won, an AI ghost's
+	ownTeam, otherTeam                              = 0.1, 2.0  // Emerald: a trainer of your own team (sparring), of the other's
 
 	landMagma, seaAqua       = 1.15, 1.3 // home ground
 	handicapMin, handicapMax = 0.8, 1.25
@@ -152,13 +153,20 @@ func other(s runs.Side) runs.Side {
 	return runs.Magma
 }
 
-// worth is what an event pays: its ledger source, base points, and whether they go to the other side.
-func worth(e gen3.Event) (source string, base float64, toOther bool, ok bool) {
+// worth is what an event pays a Pib of side playing g: its ledger source, base points, and whether
+// they go to the other side.
+func worth(e gen3.Event, g gen3.Game, side runs.Side) (source string, base float64, toOther bool, ok bool) {
 	switch e.Kind {
 	case "catch_any":
 		return "catch", baseCatch * num(e.Data["n"]), false, true
 	case "trainer":
-		return "trainer", baseTrainer, false, true
+		switch gen3.TeamTrainer(g, int(num(e.Data["trainer"]))) {
+		case "":
+			return "trainer", baseTrainer, false, true
+		case string(side):
+			return "trainer", baseTrainer * ownTeam, false, true
+		}
+		return "trainer", baseTrainer * otherTeam, false, true
 	case "badge":
 		return "badge", baseBadge, false, true
 	case "blackout":

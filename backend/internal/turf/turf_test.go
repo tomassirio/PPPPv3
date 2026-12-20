@@ -76,7 +76,7 @@ func TestEarn(t *testing.T) {
 	s.ZoneOf = at101
 	snap := gen3.Snapshot{TopLevel: 50}
 	tr := func(id int) []gen3.Event {
-		return []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": id}}}
+		return []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": 300 + id}}} // 300+: no team's (gen3.TeamTrainer)
 	}
 	trainer := tr(7)
 
@@ -282,7 +282,7 @@ func TestStrength(t *testing.T) {
 	if p := pay(now.Add(-time.Minute), 1); p != 2.3 { // 2 × 1.15 land, before the Refresh: × 1
 		t.Fatalf("before the refresh = %v", p)
 	}
-	if p := pay(now, 2); p != 1.8 { // × 0.8
+	if p := pay(now, 302); p != 1.8 { // × 0.8
 		t.Fatalf("after the refresh = %v", p)
 	}
 	var stamped time.Time
@@ -893,7 +893,7 @@ func TestModeRate(t *testing.T) {
 	s.Now = func() time.Time { return ams(2026, 12, 7, 12, 0) }
 	s.ZoneOf = at101
 	ps := pibs.New(db)
-	trainer := []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": 7}}}
+	trainer := []gen3.Event{{Kind: "trainer", Data: map[string]any{"trainer": 307}}}
 	for _, c := range []struct {
 		mode                   string
 		mult, points, invasion float64 // 1.15 home ground × rate; 2 base; 10 base

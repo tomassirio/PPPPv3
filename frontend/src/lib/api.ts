@@ -261,6 +261,8 @@ export type Rules = {
 	presenceEvery: number;
 	/** Presence's base points a day, per zone; nothing else is capped. */
 	presenceCap: number;
+	/** Emerald: a Team Aqua or Magma trainer's base × this, your own team's (sparring) then the other's. */
+	teams: [number, number];
 	decay: number;
 	contested: [number, number];
 	home: Record<Side, number>;

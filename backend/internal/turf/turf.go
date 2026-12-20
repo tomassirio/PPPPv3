@@ -119,7 +119,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, r runs.Ru
 
 	var pays []pay
 	for _, e := range events {
-		source, base, toOther, ok := worth(e)
+		source, base, toOther, ok := worth(e, gen3.Game(r.Game), r.Side)
 		if !ok {
 			continue
 		}
@@ -159,20 +159,32 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, r runs.Ru
 	}
 	err = pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
 		out = nil
-		// One Pib at a time: two reports of one Pib (a run switch) must not both read the same cap usage.
+		// One Pib at a time: two reports of one Pib (a run switch) must not both read the same presence used.
 		// Namespace 3 keeps clear of postgres.go's migration lock (single-int form).
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(3, $1)", int32(r.PibID)); err != nil {
 			return err
 		}
-		var used, usedPresence float64
-		if err := tx.QueryRow(ctx, `SELECT coalesce(sum(base), 0), coalesce(sum(base) FILTER (WHERE source = 'presence'), 0)
-			FROM turf_points WHERE pib_id = $1 AND at >= $2`, r.PibID, LastTick(now)).Scan(&used, &usedPresence); err != nil {
+		usedPresence := map[string]float64{} // zone → presence base points since the tick
+		rows, err := tx.Query(ctx, `SELECT zone, sum(base) FROM turf_points
+			WHERE pib_id = $1 AND at >= $2 AND source = 'presence' GROUP BY zone`, r.PibID, LastTick(now))
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var z string
+			var b float64
+			if err := rows.Scan(&z, &b); err != nil {
+				return err
+			}
+			usedPresence[z] = b
+		}
+		if err := rows.Err(); err != nil {
 			return err
 		}
 		for _, p := range pays {
-			b := min(p.base, Cap-used)
+			b := p.base
 			if p.source == "presence" {
-				b = min(b, presenceCap-usedPresence)
+				b = min(b, presenceCap-usedPresence[p.zone])
 			}
 			if b <= 0 {
 				continue
@@ -188,9 +200,8 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, r runs.Ru
 			if tag.RowsAffected() == 0 { // a trainer paid already
 				continue
 			}
-			used += b
 			if p.source == "presence" {
-				usedPresence += b
+				usedPresence[p.zone] += b
 			}
 			if p.side == r.Side {
 				out = append(out, Earning{Pib: r.PibID, Zone: p.zone, ZoneName: z.Name, Points: pts})
@@ -268,7 +279,7 @@ func present(ctx context.Context, tx pgx.Tx, run int64, now time.Time, active bo
 	return paid, err
 }
 
-// Today is the base points the Pib used of the day's cap.
+// Today is the base points the Pib earned since the last tick.
 func (s *Service) Today(ctx context.Context, pib int64) (float64, error) {
 	var used float64
 	err := s.db.QueryRow(ctx, "SELECT coalesce(sum(base), 0) FROM turf_points WHERE pib_id = $1 AND at >= $2",

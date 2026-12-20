@@ -749,6 +749,16 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 			slog.Warn("QoL patch not applied", "cartridge", run.CartridgeID, "err", err)
 		}
 	}
+	// Emerald's Space Center multi battle counts as beating Maxie and Tabitha (only Emerald has it).
+	if err := gen3.PatchSpaceCenter(rom); err != nil && !errors.Is(err, gen3.ErrNoSpaceCenterPatch) {
+		slog.Warn("Space Center patch not applied", "cartridge", run.CartridgeID, "err", err)
+	}
+	// The grunts, admins and bosses talk turf war, as the Pib's side hears it.
+	if err := gen3.PatchTeamDialogues(rom, string(run.Side)); err != nil {
+		if _, seen := noDialoguePatch.LoadOrStore(fmt.Sprint(run.CartridgeID, run.Side), true); !seen {
+			slog.Warn("team dialogue patch not applied", "cartridge", run.CartridgeID, "side", run.Side, "err", err)
+		}
+	}
 	// ponytail: the patch is chosen when the console boots; a run cleared (or a mode changed) mid-session
 	// keeps it until the console restarts (park, crash, rollout). The rules themselves stop at once
 	// (the hook reads ClearedAt and the mode at each report); restart the console there if it matters.
@@ -772,8 +782,9 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	return fleet.Cart{RunID: run.ID, PibID: pib, Game: gen3.Game(run.Game), ROM: rom, SHA1: hex.EncodeToString(sum[:])}, run, nil
 }
 
-// noNickPatch, noCatchPatch, noRibbonPatch and noQoLPatch: cartridges whose patch failed, logged once each.
-var noNickPatch, noCatchPatch, noRibbonPatch, noQoLPatch sync.Map
+// noNickPatch, noCatchPatch, noRibbonPatch, noQoLPatch and noDialoguePatch: cartridges whose patch
+// failed, logged once each.
+var noNickPatch, noCatchPatch, noRibbonPatch, noQoLPatch, noDialoguePatch sync.Map
 
 func isAdmin(ctx context.Context) bool {
 	p, _ := auth.Current(ctx)

@@ -67,12 +67,23 @@ func TestRules(t *testing.T) {
 		{gen3.Event{Kind: "badge", Data: map[string]any{"badge": 1}}, "badge", 10, false},
 		{gen3.Event{Kind: "blackout", Data: map[string]any{}}, "blackout", 1, true},
 	} {
-		source, base, toOther, ok := worth(c.e)
+		source, base, toOther, ok := worth(c.e, gen3.Ruby, runs.Magma)
 		if !ok || source != c.source || base != c.base || toOther != c.toOther {
 			t.Errorf("worth(%v) = %s %v %v %v", c.e, source, base, toOther, ok)
 		}
 	}
-	if _, _, _, ok := worth(gen3.Event{Kind: "level"}); ok {
+	// Emerald's teams: Archie (34) is sparring for an Aqua Pib, an enemy for a Magma one; Ruby pays flat.
+	archie := gen3.Event{Kind: "trainer", Data: map[string]any{"trainer": 34}}
+	for _, c := range []struct {
+		g    gen3.Game
+		side runs.Side
+		base float64
+	}{{gen3.Emerald, runs.Aqua, 0.2}, {gen3.Emerald, runs.Magma, 4}, {gen3.Ruby, runs.Aqua, 2}} {
+		if _, base, _, _ := worth(archie, c.g, c.side); base != c.base {
+			t.Errorf("Archie in %s for %s = %v, want %v", c.g, c.side, base, c.base)
+		}
+	}
+	if _, _, _, ok := worth(gen3.Event{Kind: "level"}, gen3.Emerald, runs.Aqua); ok {
 		t.Error("level pays")
 	}
 	if len(zones) != 50 {

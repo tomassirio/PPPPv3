@@ -26,7 +26,7 @@
 		{ head: 'Fade', line: `Points fade a little every night (×${x(r.decay)}), so keep playing where you want to hold.` },
 		{
 			head: 'Invasions',
-			line: `See a Pib from the other side on your map? Walk up next to them and press A. Win the live battle: +${x(r.points.invasion)}, on top of the ${x(r.cap)}-a-day limit.`
+			line: `See a Pib from the other side on your map? Walk up next to them and press A. Win the live battle: +${x(r.points.invasion)}.`
 		},
 		{
 			head: 'Ghosts',

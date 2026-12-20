@@ -311,6 +311,7 @@ func TestReplayIsDeterministic(t *testing.T) {
 	clock := func(now time.Time) *world {
 		c := newWorld(db, rdb, clockTurf)
 		c.now = func() time.Time { return now }
+		clockTurf.Now = c.now // the strength's active window too, or it moves with the real date
 		c.spy = func(context.Context, time.Time) (map[runs.Side]int64, error) {
 			return map[runs.Side]int64{runs.Magma: w.b.PibID, runs.Aqua: w.a.PibID}, nil
 		}

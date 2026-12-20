@@ -321,38 +321,35 @@ export type Act = {
 	add: number;
 	/** Your side's share at the count after it, 0–100. */
 	after: number;
-	/** takes: it would win the zone; saves: stops a flip; keeps: you lead anyway; short: still behind; capped: the day's cap is used up. */
-	verdict: 'takes' | 'saves' | 'keeps' | 'short' | 'capped';
+	/** takes: it would win the zone; saves: stops a flip; keeps: you lead anyway; short: still behind. */
+	verdict: 'takes' | 'saves' | 'keeps' | 'short';
 	note: string;
 	/** Map share (0–100) it swings to your side at the count: the zone's weight when it takes or saves it. */
 	swing: number;
 };
 
 /** What one catch, one trainer beaten and one AI ghost beaten would do for side in z, by the rules the
- * brain plays (base × home ground × handicap × your mode's rate, r.example.rate). left: base points
- * left of today's cap (catches and trainers stop there; a ghost is uncapped), null when unknown.
+ * brain plays (base × home ground × handicap × your mode's rate, r.example.rate).
  * ponytail: a small copy of the rules page's sum (PR #77's earn); share it once that lands. */
-export function oneMore(z: Zone, r: Rules, side: Side, left: number | null): Act[] {
+export function oneMore(z: Zone, r: Rules, side: Side): Act[] {
 	const swing = Math.round((z.weight * 100) / (r.mapWeight || 82));
 	const i = ink(z, r.contested);
 	const home = side === 'magma' ? (z.sea ? 1 : r.home.magma) : z.sea ? r.home.aqua : 1;
 	const mult = home * (r.handicap[side] ?? 1) * r.example.rate;
-	const acts: [Act['key'], string, number, boolean][] = [
-		['catch', 'catch', r.points.catch, true],
-		['trainer', 'trainer beaten', r.points.trainer, true],
-		['ghost', 'ghost beaten', r.points.ghost, false]
+	const acts: [Act['key'], string, number][] = [
+		['catch', 'catch', r.points.catch],
+		['trainer', 'trainer beaten', r.points.trainer],
+		['ghost', 'ghost beaten', r.points.ghost]
 	];
-	return acts.map(([key, label, base, capped]) => {
-		const b = capped && left !== null ? Math.max(0, Math.min(base, left)) : base;
-		const add = r1(b * mult);
+	return acts.map(([key, label, base]) => {
+		const add = r1(base * mult);
 		const m = i.magma + (side === 'magma' ? add : 0);
 		const a = i.aqua + (side === 'aqua' ? add : 0);
 		const next = holderAt(m, a, z.holder);
 		const after = Math.round(((side === 'magma' ? m : a) * 100) / (m + a || 1));
 		let verdict: Act['verdict'];
 		let note: string;
-		if (add === 0) [verdict, note] = ['capped', "today's cap is used up"];
-		else if (i.next === side) [verdict, note] = ['keeps', 'you lead anyway'];
+		if (i.next === side) [verdict, note] = ['keeps', 'you lead anyway'];
 		else if (next === side) [verdict, note] = z.holder === side ? ['saves', 'stops the flip'] : ['takes', 'takes it'];
 		else [verdict, note] = ['short', `${pts(Math.abs(m - a))} short`];
 		return { key, name: label, add, after, verdict, note, swing: verdict === 'takes' || verdict === 'saves' ? swing : 0 };

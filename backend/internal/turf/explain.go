@@ -17,8 +17,8 @@ type Rules struct {
 	PresenceBase  float64               `json:"presenceBase"`
 	PresenceLevel int                   `json:"presenceLevel"` // presence pays presenceBase × top level ÷ presenceLevel
 	PresenceEvery int                   `json:"presenceEvery"` // active minutes
-	PresenceCap   float64               `json:"presenceCap"`
-	Cap           float64               `json:"cap"`
+	PresenceCap   float64               `json:"presenceCap"`   // per zone a day
+	Teams         [2]float64            `json:"teams"`         // Emerald: a team trainer\'s base × this, your own team\'s then the other\'s
 	Decay         float64               `json:"decay"`
 	Contested     [2]float64            `json:"contested"`
 	Home          map[runs.Side]float64 `json:"home"` // Magma on land, Aqua at sea
@@ -73,7 +73,7 @@ func (s *Service) Rules(ctx context.Context, side runs.Side, mode, cleared strin
 		Points: map[string]float64{"catch": baseCatch, "trainer": baseTrainer, "badge": baseBadge,
 			"blackout": baseBlackout, "invasion": baseInvasion, "ghost": baseGhost},
 		PresenceBase: presenceBase, PresenceLevel: presenceLevel, PresenceEvery: int(presenceEvery.Minutes()),
-		PresenceCap: presenceCap, Cap: Cap, Decay: decay, Contested: [2]float64{contestedLo, contestedHi},
+		PresenceCap: presenceCap, Teams: [2]float64{ownTeam, otherTeam}, Decay: decay, Contested: [2]float64{contestedLo, contestedHi},
 		Home:        map[runs.Side]float64{runs.Magma: home(runs.Magma, false), runs.Aqua: home(runs.Aqua, true)},
 		HandicapMin: handicapMin, HandicapMax: handicapMax, Handicap: hc,
 		ActiveDays: activeDays, ActiveWindow: activeWindow, ClosedAt: runs.ClosedAt,

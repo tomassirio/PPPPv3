@@ -556,18 +556,11 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 			}
 		}
 		slices.SortFunc(earns, func(a, b earn) int { return a.at.Compare(b.at) })
-		used, usedPresence, day := 0.0, 0.0, time.Time{}
+		usedPresence, day := map[string]float64{}, time.Time{}
 		lastZone := "littleroot"
 		for _, e := range earns {
-			if d := turf.LastTick(e.at); !d.Equal(day) { // the daily cap, as turf.Earn
-				used, usedPresence, day = 0, 0, d
-			}
-			b := min(e.base, turf.Cap-used)
-			if e.source == "presence" {
-				b = min(b, 30-usedPresence)
-			}
-			if b <= 0 {
-				continue
+			if d := turf.LastTick(e.at); !d.Equal(day) { // presence's cap per zone a day, as turf.Earn
+				usedPresence, day = map[string]float64{}, d
 			}
 			zone := lastZone
 			badgesThen := 0
@@ -581,16 +574,20 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 			} else {
 				zone = leanZone(r, p.side, badgesThen)
 			}
+			b := e.base
+			if e.source == "presence" {
+				b = min(b, 30-usedPresence[zone])
+				if b <= 0 {
+					continue
+				}
+				usedPresence[zone] += b
+			}
 			side := p.side
 			if e.source == "blackout" {
 				side = otherSide(side)
 			}
 			mult := seedHome(side, zone)
 			turfRows = append(turfRows, []any{p.id, p.run, string(side), zone, e.source, b, mult, math.Round(b*mult*10) / 10, e.at, tickOf(e.at), e.ref})
-			used += b
-			if e.source == "presence" {
-				usedPresence += b
-			}
 			lastZone = zone
 		}
 		group, num := mapOf(p.game, lastZone)

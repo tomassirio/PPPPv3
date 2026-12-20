@@ -251,7 +251,7 @@ export type Team = {
 	handicap: Record<Side, number>;
 	closed: Record<Side, boolean>;
 };
-export type Today = { used: number; cap: number };
+export type Today = { used: number };
 /** The turf war's rules as the brain plays them (GET /api/v1/turf/rules); modes: a mode's rate,
  * 'cleared:<mode>' after the game clear in it. example: a trainer beaten in your home zone, now. */
 export type Rules = {
@@ -259,8 +259,10 @@ export type Rules = {
 	presenceBase: number;
 	presenceLevel: number;
 	presenceEvery: number;
+	/** Presence's base points a day, per zone; nothing else is capped. */
 	presenceCap: number;
-	cap: number;
+	/** Emerald: a Team Aqua or Magma trainer's base × this, your own team's (sparring) then the other's. */
+	teams: [number, number];
 	decay: number;
 	contested: [number, number];
 	home: Record<Side, number>;
@@ -653,7 +655,7 @@ export const reportSprite = (n: number) => `/api/v1/report/sprite/${n}.png`;
 export const badgeArt = (n: number) => `/api/v1/badge/${n}.png?v=2`;
 /** The region map (PNG, 8px a map section of hoenn.ts' grid), drawn from a cartridge by the brain; 404 before one is uploaded. */
 export const regionMap = '/api/v1/turf/region.png';
-/** Points the Pib earned since the last daily tick, against the daily cap. */
+/** Base points the Pib earned since the last daily tick. */
 export const today = () => api<Today>('GET', '/api/v1/turf/today');
 export const rules = () => api<Rules>('GET', '/api/v1/turf/rules');
 /** The latest tick's report, or null before the first tick (or a run). preview (dev tools only):

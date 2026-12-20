@@ -21,7 +21,17 @@ import (
 // worker, then one on each, and digs both to the trade counter: each lands on the 2F of a Pokémon
 // Center, the attendant welcomes them with no menus, and both walk into the Trade Center.
 func TestCableClubDigEndToEnd(t *testing.T) {
-	var rom, sav []byte
+	rom, sav, bin := emeraldPair(t)
+	for _, workers := range []int{1, 2} {
+		t.Run(map[int]string{1: "one worker", 2: "two workers"}[workers], func(t *testing.T) {
+			digBoth(t, bin, rom, sav, workers)
+		})
+	}
+}
+
+// emeraldPair is an Emerald ROM, a saved game for it ("<rom>.sav" next to it in $PPPP_TEST_ROMS)
+// and the pppp3 binary for workers; it skips the test without them.
+func emeraldPair(t *testing.T) (rom, sav []byte, bin string) {
 	paths, _ := filepath.Glob(filepath.Join(os.Getenv("PPPP_TEST_ROMS"), "*.gba"))
 	for _, p := range paths {
 		s, err := os.ReadFile(strings.TrimSuffix(p, ".gba") + ".sav")
@@ -39,20 +49,51 @@ func TestCableClubDigEndToEnd(t *testing.T) {
 	if rom == nil {
 		t.Skip("no Emerald ROM with a .sav next to it in PPPP_TEST_ROMS")
 	}
-	bin := filepath.Join(t.TempDir(), "pppp3")
+	bin = filepath.Join(t.TempDir(), "pppp3")
 	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/pppp3").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
+	return rom, sav, bin
+}
+
+// TestInvasionPvPEndToEnd invades between two Pibs on real worker processes (one worker, then one
+// each) and expects the live link battle at its move menu (gen3.ReadBattle sees the master's). A worker pausing a console
+// mid-battle (healAfterBattle once held it every second) stalls the cable: "Communication error".
+func TestInvasionPvPEndToEnd(t *testing.T) {
+	rom, sav, bin := emeraldPair(t)
 	for _, workers := range []int{1, 2} {
 		t.Run(map[int]string{1: "one worker", 2: "two workers"}[workers], func(t *testing.T) {
-			digBoth(t, bin, rom, sav, workers)
+			f, pibs, viewers, _ := pair(t, bin, rom, sav, workers)
+			var mu sync.Mutex
+			linked := map[int64]bool{}
+			f.OnProgress = func(run int64, s gen3.Snapshot, _ []gen3.Event, _ bool) {
+				mu.Lock()
+				linked[run] = s.Battle.Link
+				mu.Unlock()
+			}
+			if mode, err := f.StartInvasionBattle(3, 5, "", "", "", ""); err != nil || mode != "pvp" {
+				t.Fatalf("invasion: %q, %v", mode, err)
+			}
+			waitFor(t, 100*time.Second, "the link battle", func() bool {
+				for _, p := range pibs { // A through the intro; at the menu it picks a move: next turn
+					viewers[p].Press("a", true)
+					time.Sleep(60 * time.Millisecond)
+					viewers[p].Press("a", false)
+				}
+				time.Sleep(2 * time.Second)
+				mu.Lock()
+				defer mu.Unlock()
+				return linked[runOf(3)] || linked[runOf(5)] // the master's battle loop picks moves
+			})
 		})
 	}
 }
 
-func digBoth(t *testing.T, bin string, rom, sav []byte, workers int) {
+// pair starts Pibs 3 and 5 on workers worker processes (2: one each), both playing sav (run 7 is
+// 3's, 8 is 5's), and presses A until both stand free in the overworld.
+func pair(t *testing.T, bin string, rom, sav []byte, workers int) (f *Fleet, pibs []int64, viewers map[int64]*Viewer, where func(int64) gen3.Where) {
 	f, url, _ := setup(t)
-	pibs := []int64{3, 5}
+	pibs = []int64{3, 5}
 	var mu sync.Mutex
 	at := map[int64]gen3.Where{}
 	f.OnWhere = func(pib int64, w gen3.Where) {
@@ -60,7 +101,7 @@ func digBoth(t *testing.T, bin string, rom, sav []byte, workers int) {
 		at[pib] = w
 		mu.Unlock()
 	}
-	where := func(pib int64) gen3.Where {
+	where = func(pib int64) gen3.Where {
 		mu.Lock()
 		defer mu.Unlock()
 		return at[pib]
@@ -72,7 +113,7 @@ func digBoth(t *testing.T, bin string, rom, sav []byte, workers int) {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(dir, "7.sav"), sav, 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, strconv.FormatInt(runOf(p), 10)+".sav"), sav, 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -94,9 +135,9 @@ func digBoth(t *testing.T, bin string, rom, sav []byte, workers int) {
 		}
 	}
 
-	viewers := map[int64]*Viewer{}
+	viewers = map[int64]*Viewer{}
 	for _, p := range pibs {
-		v, err := f.Watch(Cart{RunID: 7, PibID: p, Game: gen3.Emerald, ROM: rom, SHA1: "sha"})
+		v, err := f.Watch(Cart{RunID: runOf(p), PibID: p, Game: gen3.Emerald, ROM: rom, SHA1: "sha"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -127,6 +168,13 @@ func digBoth(t *testing.T, bin string, rom, sav []byte, workers int) {
 		}
 		return ready
 	})
+	return f, pibs, viewers, where
+}
+
+func runOf(pib int64) int64 { return map[int64]int64{3: 7, 5: 8}[pib] }
+
+func digBoth(t *testing.T, bin string, rom, sav []byte, workers int) {
+	f, pibs, viewers, where := pair(t, bin, rom, sav, workers)
 	time.Sleep(2 * time.Second)
 	start := where(3)
 

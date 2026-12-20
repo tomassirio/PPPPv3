@@ -141,18 +141,22 @@ func (c *console) healAfterBattle(r gen3.ROM, every, within time.Duration) {
 			return
 		case <-tick.C:
 		}
-		c.hold(func() {
-			w, ok := gen3.ReadWhere(r, c.peek)
-			switch {
-			case !ok:
-			case !w.OW:
-				fought = true
-			case fought && w.Free:
-				if ws, ok := gen3.HealWrites(r.Game, c.peek); ok {
-					c.poke(ws)
-					healed = true
+		// Peeks between frames, unpaused (as watchWhere): a hold every second stalled one end of the
+		// live link battle and both games fell to "Communication error".
+		w, ok := gen3.ReadWhere(r, c.peek)
+		switch {
+		case !ok:
+		case !w.OW:
+			fought = true
+		case fought && w.Free:
+			c.hold(func() {
+				if w, ok := gen3.ReadWhere(r, c.peek); ok && w.Free {
+					if ws, ok := gen3.HealWrites(r.Game, c.peek); ok {
+						c.poke(ws)
+						healed = true
+					}
 				}
-			}
-		})
+			})
+		}
 	}
 }

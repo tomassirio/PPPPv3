@@ -186,7 +186,9 @@
 		return () => window.removeEventListener('pointerdown', off);
 	}
 	let linkOpen = $state(false);
-	let linkPanel: LinkPanel | undefined = $state();
+	// The lobby as LinkPanel last read it: the Cable Club button shows rooms waiting, your room, or the live link.
+	let link = $state<brain.LinkState>({ rooms: [] });
+	const roomsOpen = $derived(link.rooms.filter((r) => r.members.length < r.maxPlayers).length);
 	let species = $state<brain.DexEntry[]>([]); // the Pokédex list, National order: names and tiers (the party)
 	const names = $derived(species.map((e) => e.name));
 	let card = $state<brain.TrainerCard | null>(null); // your trainer card: which badges, the Score's parts
@@ -1076,6 +1078,19 @@
 				<span class="grow"></span>
 				<button
 					type="button"
+					class="m-btn cable"
+					class:on={!!link.session}
+					class:waiting={!link.session && !!link.room}
+					aria-label={link.session ? 'Cable Club, linked' : link.room ? 'Cable Club, waiting in your room' : `Cable Club${roomsOpen ? `, ${roomsOpen} open` : ''}`}
+					onclick={() => (linkOpen = true)}
+				>
+					{@render icon(icons.link, 15)}
+					{#if link.session}<i class="led"></i>Linked
+					{:else if link.room}<i class="led"></i>Waiting <span class="cable-n">{link.room.members.length}/{link.room.maxPlayers}</span>
+					{:else}Cable Club{#if roomsOpen}<b class="cable-n count">{roomsOpen}</b>{/if}{/if}
+				</button>
+				<button
+					type="button"
 					class="m-btn ico"
 					class:on={fast || inInvasionBattle}
 					class:blurred={inInvasionBattle}
@@ -1092,7 +1107,6 @@
 				<details class="more" bind:this={moreEl} {@attach closeOutside}>
 					<summary class="m-btn ico" aria-label="More" title="More">⋯</summary>
 					<div class="more-menu" role="menu">
-						<button type="button" role="menuitem" onclick={() => { linkOpen = true; closeMore(); }}>Cable Club</button>
 						<button type="button" role="menuitem" aria-expanded={keysOpen} aria-controls="play-keys" onclick={() => { keysOpen = !keysOpen; closeMore(); }}>
 							{keysOpen ? 'Hide keys and controls' : 'Keys and controls'}
 						</button>
@@ -1104,7 +1118,7 @@
 				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 			</div>
 
-			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} ontoast={toast} />
+			<LinkPanel bind:open={linkOpen} bind:state={link} ontoast={toast} />
 
 			<!-- Phones (portrait): slim toolbar right under the GBA screen (LIVE & brain ping live on the SP LEDs). -->
 			<div class="mob-bar">
@@ -1127,8 +1141,14 @@
 					onclick={resetGameboy}
 				>{@render icon(icons.restart, 14)}<span>Reset</span></button>
 				<span class="grow"></span>
-				<button type="button" class="mb-ico" aria-label="Cable Club" onclick={() => (linkOpen = true)}>
-					{@render icon(icons.link, 16)}
+				<button
+					type="button"
+					class="mb-ico"
+					class:on={!!link.session || !!link.room}
+					aria-label={link.session ? 'Cable Club, linked' : link.room ? 'Cable Club, waiting in your room' : `Cable Club${roomsOpen ? `, ${roomsOpen} open` : ''}`}
+					onclick={() => (linkOpen = true)}
+				>
+					{@render icon(icons.link, 16)}{#if !link.session && !link.room && roomsOpen}<b class="mb-dot">{roomsOpen}</b>{/if}
 				</button>
 				<button type="button" class="mb-ico" aria-label="Chat{chatUnread ? `, ${chatUnread} unread` : ''}" onclick={openChat}>
 					{@render icon(icons.chat, 16)}{#if chatUnread}<b class="mb-dot">{countBadge(chatUnread)}</b>{/if}
@@ -1675,6 +1695,47 @@
 	.m-btn.ico {
 		width: 30px;
 		padding: 0;
+	}
+	/* Cable Club: named, since linking is what the game is for; it shows rooms waiting, your room, the live link. */
+	.m-btn.cable {
+		gap: 6px;
+		padding: 0 10px 0 8px;
+	}
+	.cable-n {
+		font-family: var(--font-pixel);
+		font-size: 0.68rem;
+		font-weight: 400;
+	}
+	.cable-n.count {
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		border-radius: 999px;
+		display: inline-grid;
+		place-items: center;
+		background: var(--accent);
+		color: #fff;
+	}
+	.m-btn.cable .led {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--accent);
+	}
+	.m-btn.cable.on .led {
+		box-shadow: 0 0 6px var(--accent);
+	}
+	.m-btn.cable.waiting {
+		color: var(--text);
+		border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+	}
+	.m-btn.cable.waiting .led {
+		animation: help-pulse 1.6s ease-in-out infinite;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.m-btn.cable.waiting .led {
+			animation: none;
+		}
 	}
 	.more {
 		position: relative;

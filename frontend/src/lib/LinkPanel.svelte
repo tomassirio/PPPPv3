@@ -148,7 +148,7 @@
 <dialog bind:this={dialog} class="link-dialog hp-dialog" aria-labelledby="link-h" onclose={() => (open = false)}>
 	<header class="head hp-head">
 		<div class="title">
-			<h2 id="link-h"><span class="cursor" aria-hidden="true">▶</span>Cable Club</h2>
+			<h2 id="link-h"><i class="ball" aria-hidden="true"></i>Cable Club</h2>
 			{#if data.session}<span class="chip on">Linked</span>
 			{:else if data.room}<span class="chip">Waiting</span>
 			{:else if data.rooms.length}<span class="chip">{data.rooms.length} open</span>{/if}
@@ -255,33 +255,29 @@
 		align-items: center;
 		gap: 12px;
 	}
-	/* The title as one of Emerald's text windows: cream, the blue frame, the red ▶ cursor, pixel
-	   letters with the game font's shadow. Its own colours in either theme, like the game's. */
+	/* The title as the sign over a Pokémon Center's 2F counter: a plate with a red top edge and a Poké Ball. */
 	.head h2 {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		margin: 3px 0 3px 7px;
-		padding: 7px 16px 7px 12px;
-		border-radius: 6px;
-		background: #f8f8f0;
-		box-shadow:
-			0 0 0 3px #6890b8,
-			0 0 0 5px #f8f8f0,
-			0 0 0 7px #304860;
-		color: #303030;
-		font-family: var(--font-pixel);
-		font-size: 1.05rem;
-		font-weight: 400;
+		gap: 10px;
+		margin: 0;
+		padding: 8px 14px;
+		border-radius: 8px;
+		border-top: 4px solid #e04a3a;
+		background: linear-gradient(color-mix(in srgb, var(--text) 7%, var(--panel)), var(--sunk));
+		font-size: 0.95rem;
+		font-weight: 800;
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		letter-spacing: 0.22em;
 		line-height: 1.2;
-		text-shadow: 2px 2px 0 #d0d0c8;
 	}
-	.cursor {
-		font-size: 0.65rem;
-		color: #e04a3a;
-		text-shadow: none;
+	.ball {
+		flex: none;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		background: linear-gradient(#e04a3a 45%, #1b1b1f 45% 55%, #f4f1e8 55%);
+		box-shadow: 0 0 0 1.5px #1b1b1f;
 	}
 	.chip {
 		padding: 3px 9px;

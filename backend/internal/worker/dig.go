@@ -14,10 +14,15 @@ import (
 // battle or a menu holds them.
 func (f *Fleet) Dig(pib int64, kind string) error {
 	var to gen3.Spot
+	there := false // already on the tile (a cable plugged again): no warp, only the turn and A
 	err := f.give(pib, func(r gen3.ROM, c *console) ([]gen3.Write, error) {
 		spot, ok := gen3.CableClubSpot(r.Game, c.peek, kind)
 		if !ok {
 			return nil, ErrNotNow
+		}
+		if w, _ := gen3.ReadWhere(r, c.peek); w.Group == spot.Group && w.Num == spot.Num && w.X == spot.X && w.Y == spot.Y {
+			to, there = spot, true
+			return nil, nil
 		}
 		ws, ok := gen3.DigWrites(r.Game, c.peek, spot)
 		if !ok {
@@ -29,14 +34,14 @@ func (f *Fleet) Dig(pib int64, kind string) error {
 	if err != nil {
 		return err
 	}
-	go f.faceCounter(pib, to)
+	go f.faceCounter(pib, to, there)
 	return nil
 }
 
 // faceCounter turns the player up once they stand free on to (the warp lands them facing down), then
 // presses A for them: the attendant starts at once. It
 // gives up after 30 s (they walked off, or a dialogue never ended), and the player turns themselves.
-func (f *Fleet) faceCounter(pib int64, to gen3.Spot) {
+func (f *Fleet) faceCounter(pib int64, to gen3.Spot, landed bool) {
 	for range 120 {
 		time.Sleep(250 * time.Millisecond)
 		f.mu.Lock()
@@ -49,8 +54,12 @@ func (f *Fleet) faceCounter(pib int64, to gen3.Spot) {
 		var w gen3.Where
 		var ok bool
 		c.hold(func() { w, ok = gen3.ReadWhere(r, c.peek) })
-		if !ok || !w.Free || w.Group != to.Group || w.Num != to.Num {
-			continue // still spinning, or the 2F's own scripts hold them
+		if !ok || !w.Free {
+			landed = true // the warp runs (or the 2F's own scripts hold them): free next is after it
+			continue
+		}
+		if !landed || w.Group != to.Group || w.Num != to.Num {
+			continue // the warp is still to come: the script ended, the fade has not begun
 		}
 		if w.X != to.X || w.Y != to.Y {
 			return // they walked off

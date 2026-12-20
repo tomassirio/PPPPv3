@@ -153,6 +153,28 @@ func digBoth(t *testing.T, bin string, rom, sav []byte, workers int) {
 		t.Logf("pib %d: %s (%d, %d) -> %s (10, 4), talking to the attendant", p,
 			gen3.MapKey(gen3.Emerald, start.Group, start.Num), start.X, start.Y, gen3.MapKey(gen3.Emerald, where(p).Group, where(p).Num))
 	}
+
+	// B out of her lines, plug again while standing at the counter: no warp, and she talks again.
+	for _, p := range pibs {
+		waitFor(t, 30*time.Second, "free again", func() bool {
+			viewers[p].Press("b", true)
+			time.Sleep(60 * time.Millisecond)
+			viewers[p].Press("b", false)
+			return where(p).Free
+		})
+	}
+	time.Sleep(2 * time.Second)
+	for _, p := range pibs {
+		if err := f.Dig(p, "trade"); err != nil {
+			t.Fatalf("dig again %d: %v", p, err)
+		}
+	}
+	for _, p := range pibs {
+		waitFor(t, 10*time.Second, "the attendant talking again", func() bool { return !where(p).Free })
+		if w := where(p); w.X != 10 || w.Y != 4 {
+			t.Fatalf("pib %d moved: %+v", p, w)
+		}
+	}
 }
 
 func waitFor(t *testing.T, d time.Duration, what string, ok func() bool) {

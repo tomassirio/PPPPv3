@@ -751,7 +751,7 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 			slog.Warn("QoL patch not applied", "cartridge", run.CartridgeID, "err", err)
 		}
 	}
-	// Link rooms draw each Pib in their own sprite (Emerald; the table is filled as the cable plugs).
+	// Link rooms draw each Pib in their own sprite (the table is filled as the cable plugs).
 	if err := gen3.PatchLinkSprites(rom); err != nil && !errors.Is(err, gen3.ErrNoLinkSpritePatch) {
 		slog.Warn("link room sprite patch not applied", "cartridge", run.CartridgeID, "err", err)
 	}

@@ -15,7 +15,7 @@ const brand = "PPPPv3"
 // Pokémon Center they would wake up in (gen3.CableClubSpot): a teleport warp now, then, once they
 // land and stand free, a turn to face the attendant. ErrNotRunning, or ErrNotNow while a script, a
 // battle or a menu holds them.
-func (f *Fleet) Dig(pib int64, kind string) error {
+func (f *Fleet) Dig(pib int64, kind string, sprites []string) error {
 	var to gen3.Spot
 	there := false // already on the tile (a cable plugged again): no warp, only the turn and A
 	err := f.give(pib, func(r gen3.ROM, c *console) ([]gen3.Write, error) {
@@ -37,6 +37,7 @@ func (f *Fleet) Dig(pib int64, kind string) error {
 	if err != nil {
 		return err
 	}
+	f.linkSprites(pib, sprites)
 	go f.faceCounter(pib, to, kind, there)
 	return nil
 }
@@ -119,6 +120,22 @@ func (c *console) healOnReturn(r gen3.ROM, to gen3.Spot) {
 		})
 		return
 	}
+}
+
+// linkSprites writes every player's sprite into the link room's table (gen3.LinkSpriteWrites) in
+// the live ROM and in the console's copy, which a crash restart boots.
+func (f *Fleet) linkSprites(pib int64, sprites []string) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return
+	}
+	ws := gen3.LinkSpriteWrites(c.cart.ROM, sprites)
+	for _, w := range ws {
+		copy(c.cart.ROM[w.Addr-0x08000000:], w.Data) // ponytail: in place and unlocked, as Recart
+	}
+	c.poke(ws)
 }
 
 // tap presses bit for a few frames on top of whatever the player holds.

@@ -56,6 +56,8 @@ type ROM struct {
 // Free ROM space: 0xFF in every supported cartridge (TestFreeSpaceROMs), unused by the game. Each
 // patch owns one region; take a new one below the last instead of growing into a neighbour.
 const (
+	freeLinkSprites    = 0x08FBFF40 // ..0x08FBFF7F: PatchLinkSprites' table and hook (linksprites.go)
+	freeLinkSpritesEnd = 0x08FBFF80
 	freeTradeOne       = 0x08FBFF80 // ..0x08FBFFBF: PatchTradeOne's hooks (tradeone.go)
 	freeTradeOneEnd    = 0x08FBFFC0
 	freeSpaceCenter    = 0x08FBFFC0 // ..0x08FBFFFF: PatchSpaceCenter's script (spacecenter.go)

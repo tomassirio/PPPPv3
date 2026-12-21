@@ -61,8 +61,8 @@ type Deps struct {
 	OnCooldownChange func()
 	Profile          func(pib int64) (game gen3.Game, gender, sprite string, party []gen3.Mon)
 	Standing         func(pib int64) (Spot, bool)
-	Locate           func(pib int64) (Spot, bool, bool) // optional: returns target spot even if busy for AI fallback
-	Dig              func(pib int64, kind string) error // optional: takes the player to kind's counter on a Pokémon Center's 2F
+	Locate           func(pib int64) (Spot, bool, bool)                   // optional: returns target spot even if busy for AI fallback
+	Dig              func(pib int64, kind string, sprites []string) error // optional: takes the player to kind's counter on a Pokémon Center's 2F; sprites: each slot's, for the link room
 	Send             func(pib int64, v any)
 	Online           func(pib int64) bool // optional: has a tab open (invites go only to Pibs who can answer)
 	Broadcast        func(v any)
@@ -616,9 +616,15 @@ func (s *Service) StartRoom(host int64) (Session, error) {
 	// Everyone spins over to the Cable Club counter. One who cannot go now (canLink passed a moment
 	// ago, so rarely) walks there: the cable is plugged either way.
 	if s.deps.Dig != nil {
+		sprites := make([]string, len(pibs)) // in the cable's slot order: the link room draws each so
+		if s.deps.Profile != nil {
+			for i, p := range pibs {
+				_, _, sprites[i], _ = s.deps.Profile(p)
+			}
+		}
 		for _, p := range pibs {
 			go func() {
-				if err := s.deps.Dig(p, kind); err != nil {
+				if err := s.deps.Dig(p, kind, sprites); err != nil {
 					slog.Info("link: dig to the counter", "pib", p, "err", err)
 				}
 			}()

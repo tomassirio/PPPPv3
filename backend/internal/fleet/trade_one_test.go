@@ -20,6 +20,9 @@ func TestTradeOneEndToEnd(t *testing.T) {
 	if err := gen3.PatchTradeOne(rom); err != nil {
 		t.Fatal(err)
 	}
+	if err := gen3.PatchLinkSprites(rom); err != nil {
+		t.Fatal(err)
+	}
 	f, pibs, viewers, where := pair(t, bin, rom, sav, 1)
 	defer func() {
 		if dir := os.Getenv("PPPP_DIG_SHOTS"); dir != "" && t.Failed() {
@@ -72,7 +75,7 @@ func TestTradeOneEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range pibs {
-		waitFor(t, 10*time.Second, "dig accepted", func() bool { return f.Dig(p, "trade") == nil })
+		waitFor(t, 10*time.Second, "dig accepted", func() bool { return f.Dig(p, "trade", []string{"red", "wally"}) == nil })
 	}
 	for _, p := range pibs {
 		waitFor(t, 90*time.Second, "the Trade Center", func() bool {
@@ -80,6 +83,37 @@ func TestTradeOneEndToEnd(t *testing.T) {
 			return w.Free && gen3.MapKey(gen3.Emerald, w.Group, w.Num) == "" && w.Group != 0
 		})
 		t.Logf("pib %d in the Trade Center at %+v", p, where(p))
+	}
+
+	shots := os.Getenv("PPPP_DIG_SHOTS")
+	stills := make(chan []byte, 4)
+	shot := func(p int64, name string) { // the screen as the last viewer leaves; then watch again
+		if shots == "" {
+			return
+		}
+		f.OnStill = func(pib int64, png []byte) {
+			if pib == p {
+				stills <- png
+			}
+		}
+		viewers[p].Close()
+		select {
+		case png := <-stills:
+			os.WriteFile(filepath.Join(shots, name+"-"+strconv.FormatInt(p, 10)+".png"), png, 0o644)
+		case <-time.After(5 * time.Second):
+		}
+		v, err := f.Watch(Cart{RunID: runOf(p), PibID: p, Game: gen3.Emerald, ROM: rom, SHA1: "sha"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			for range v.C {
+			}
+		}()
+		viewers[p] = v
+	}
+	for _, p := range pibs { // Red and Wally (the table PatchLinkSprites reads), not Brendan
+		shot(p, "0room")
 	}
 
 	// Each to their chair (pret's TradeCenter coord events, 4,5 and 7,5), then the trade menu opens.
@@ -112,33 +146,6 @@ func TestTradeOneEndToEnd(t *testing.T) {
 		time.Sleep(80 * time.Millisecond)
 		viewers[p].Press(b, false)
 		time.Sleep(700 * time.Millisecond)
-	}
-	shots := os.Getenv("PPPP_DIG_SHOTS")
-	stills := make(chan []byte, 4)
-	shot := func(p int64, name string) { // the screen as the last viewer leaves; then watch again
-		if shots == "" {
-			return
-		}
-		f.OnStill = func(pib int64, png []byte) {
-			if pib == p {
-				stills <- png
-			}
-		}
-		viewers[p].Close()
-		select {
-		case png := <-stills:
-			os.WriteFile(filepath.Join(shots, name+"-"+strconv.FormatInt(p, 10)+".png"), png, 0o644)
-		case <-time.After(5 * time.Second):
-		}
-		v, err := f.Watch(Cart{RunID: runOf(p), PibID: p, Game: gen3.Emerald, ROM: rom, SHA1: "sha"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		go func() {
-			for range v.C {
-			}
-		}()
-		viewers[p] = v
 	}
 	time.Sleep(25 * time.Second) // the menu loads both parties over the cable
 	for _, p := range pibs {

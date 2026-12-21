@@ -22,7 +22,7 @@ func TestFourPlayerRoomLifecycle(t *testing.T) {
 			return 42, nil
 		},
 		LinkStop: func(id uint64) { stopped = id },
-		Dig: func(p int64, kind string) error {
+		Dig: func(p int64, kind string, _ []string) error {
 			dug <- fmt.Sprintf("%d %s", p, kind)
 			return nil
 		},

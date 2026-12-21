@@ -260,15 +260,16 @@ func (f *Fleet) Gift(pib int64, item, qty uint16) error {
 }
 
 // Dig takes the Pib's player to the Cable Club counter for kind (worker.Fleet.Dig): ErrNotRunning when
-// it is not placed, ErrNotNow from the worker. It waits for the worker's answer.
-func (f *Fleet) Dig(pib int64, kind string) error {
+// it is not placed, ErrNotNow from the worker. It waits for the worker's answer. sprites are every
+// player's, in the cable's slot order (worker.Fleet.Dig).
+func (f *Fleet) Dig(pib int64, kind string, sprites []string) error {
 	f.mu.Lock()
 	c := f.consoles[pib]
 	f.mu.Unlock()
 	if c == nil {
 		return ErrNotRunning
 	}
-	return c.l.ask(pib, worker.AdminAsk{Op: "dig", Kind: kind}, nil)
+	return c.l.ask(pib, worker.AdminAsk{Op: "dig", Kind: kind, Sprites: sprites}, nil)
 }
 
 // GiftMon puts a new Pokémon, National Dex number dex at level, into the PC boxes of the Pib's console

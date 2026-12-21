@@ -751,6 +751,14 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 			slog.Warn("QoL patch not applied", "cartridge", run.CartridgeID, "err", err)
 		}
 	}
+	// Link rooms draw each Pib in their own sprite (the table is filled as the cable plugs).
+	if err := gen3.PatchLinkSprites(rom); err != nil && !errors.Is(err, gen3.ErrNoLinkSpritePatch) {
+		slog.Warn("link room sprite patch not applied", "cartridge", run.CartridgeID, "err", err)
+	}
+	// A Pib may trade their only Pokémon (the Cable Club skips the counter's two-Pokémon check).
+	if err := gen3.PatchTradeOne(rom); err != nil && !errors.Is(err, gen3.ErrNoTradeOnePatch) {
+		slog.Warn("1-for-1 trade patch not applied", "cartridge", run.CartridgeID, "err", err)
+	}
 	// Emerald's Space Center multi battle counts as beating Maxie and Tabitha (only Emerald has it).
 	if err := gen3.PatchSpaceCenter(rom); err != nil && !errors.Is(err, gen3.ErrNoSpaceCenterPatch) {
 		slog.Warn("Space Center patch not applied", "cartridge", run.CartridgeID, "err", err)

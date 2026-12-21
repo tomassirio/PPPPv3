@@ -203,8 +203,8 @@ func (r Ready) check(who, kind string) error {
 		return notReady{who, "the Record Corner opens once you have been to Mauville City", "%s hasn't been to Mauville City yet"}
 	case (kind != "mix" || r.Game == gen3.Emerald) && !r.Pokedex:
 		return notReady{who, "the Cable Club opens once you have the Pokédex", "%s doesn't have the Pokédex yet"}
-	case kind == "trade" && r.Party < 2:
-		return notReady{who, "you need two Pokémon to trade", "%s needs two Pokémon to trade"}
+	case kind == "trade" && r.Party < 1:
+		return notReady{who, "you need a Pokémon to trade", "%s needs a Pokémon to trade"}
 	case kind == "trade" && r.Enigma:
 		return notReady{who, "an Enigma Berry can't go through the Trade Center: take it off first", "%s holds an Enigma Berry, which can't be traded"}
 	case kind == "multi" && r.Game != gen3.Emerald:

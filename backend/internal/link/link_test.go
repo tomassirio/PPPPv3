@@ -22,7 +22,7 @@ func TestFourPlayerRoomLifecycle(t *testing.T) {
 			return 42, nil
 		},
 		LinkStop: func(id uint64) { stopped = id },
-		Dig: func(p int64, kind string) error {
+		Dig: func(p int64, kind string, _ []string) error {
 			dug <- fmt.Sprintf("%d %s", p, kind)
 			return nil
 		},
@@ -362,11 +362,7 @@ func TestCableClubRefusals(t *testing.T) {
 	s.LeaveRoom(2)
 
 	room, _ := s.CreateRoom(1, "trade", 2)
-	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 1})
-	if _, err := s.JoinRoom(2, room.ID); err == nil || err.Error() != "you need two Pokémon to trade" {
-		t.Fatalf("one Pokémon: %v", err)
-	}
-	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 2})
+	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 1}) // one Pokémon trades (PatchTradeOne)
 	if _, err := s.JoinRoom(2, room.ID); err != nil {
 		t.Fatalf("join: %v", err)
 	}

@@ -48,6 +48,7 @@ type AdminAsk struct {
 	Used         []uint8                   // block: region map sections whose encounter is used
 	Allow        uint32                    // block: the area encounter's personality
 	Kind         string                    // dig: trade, battle, multi or mix
+	Sprites      []string                  // dig: every player's sprite, in the cable's slot order
 	Invasion     *InvasionSpec             // invade
 	PvPPlayers   []gen3.LinkPlayerIdentity // pvp
 	PvPSlot      uint16                    // pvp: 0 = invader/master, 1 = target/slave
@@ -115,7 +116,7 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 			err = f.InjectInvasion(pib, *a.Invasion)
 		}
 	case "dig":
-		err = f.Dig(pib, a.Kind)
+		err = f.Dig(pib, a.Kind, a.Sprites)
 	case "pvp":
 		err = f.InjectPvPBattle(pib, a.PvPSlot, a.PvPFoeSprite, a.PvPPlayers)
 	default:

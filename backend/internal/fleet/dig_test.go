@@ -183,7 +183,7 @@ func digBoth(t *testing.T, bin string, rom, sav []byte, workers int) {
 	}
 	for _, p := range pibs {
 		waitFor(t, 10*time.Second, "dig accepted", func() bool {
-			err := f.Dig(p, "trade")
+			err := f.Dig(p, "trade", nil)
 			if err != nil && !errors.Is(err, worker.ErrNotNow) {
 				t.Fatalf("dig %d: %v", p, err)
 			}

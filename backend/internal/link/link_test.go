@@ -362,11 +362,7 @@ func TestCableClubRefusals(t *testing.T) {
 	s.LeaveRoom(2)
 
 	room, _ := s.CreateRoom(1, "trade", 2)
-	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 1})
-	if _, err := s.JoinRoom(2, room.ID); err == nil || err.Error() != "you need two Pokémon to trade" {
-		t.Fatalf("one Pokémon: %v", err)
-	}
-	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 2})
+	s.Observe(2, Ready{Game: gen3.Ruby, Pokedex: true, Party: 1}) // one Pokémon trades (PatchTradeOne)
 	if _, err := s.JoinRoom(2, room.ID); err != nil {
 		t.Fatalf("join: %v", err)
 	}

@@ -119,15 +119,18 @@ type clubScripts struct {
 }
 
 var clubs = map[string]clubScripts{
-	// CableClub_EventScript_TradeCenter, _SingleBattleMode, _MultiBattleMode, _RecordCorner.
-	"BPEE0": {0x082770B2, 0x08276F23, 0x08276F55, 0x082771DB, 0, 0x02021DC4, 0x02021EC4},
-	// OldaleTown_PokemonCenter_2F_EventScript_1A40FA (after the trade yes/no), 1A3EF2+21, none, 1A4229.
-	"AXVE0": {0x081A40FA, 0x081A3EF2 + 21, 0, 0x081A4229, 0x0819F806, 0x020232CC, 0x020233CC},
-	"AXVE1": {0x081A411A, 0x081A3F12 + 21, 0, 0x081A4249, 0x0819F826, 0x020232CC, 0x020233CC},
-	"AXVE2": {0x081A411A, 0x081A3F12 + 21, 0, 0x081A4249, 0x0819F826, 0x020232CC, 0x020233CC},
-	"AXPE0": {0x081A408A, 0x081A3E82 + 21, 0, 0x081A41B9, 0x0819F796, 0x020232CC, 0x020233CC},
-	"AXPE1": {0x081A40AA, 0x081A3EA2 + 21, 0, 0x081A41D9, 0x0819F7B6, 0x020232CC, 0x020233CC},
-	"AXPE2": {0x081A40AA, 0x081A3EA2 + 21, 0, 0x081A41D9, 0x0819F7B6, 0x020232CC, 0x020233CC},
+	// CableClub_EventScript_TradeCenter past its party check (copyvar, call
+	// CheckPartyTradeRequirements, compare, goto_if: +21; PatchTradeOne lets one Pokémon trade),
+	// _SingleBattleMode, _MultiBattleMode, _RecordCorner.
+	"BPEE0": {0x082770B2 + 21, 0x08276F23, 0x08276F55, 0x082771DB, 0, 0x02021DC4, 0x02021EC4},
+	// OldaleTown_PokemonCenter_2F_EventScript_1A40FA (after the trade yes/no) past its party check
+	// (call 1A41BB, compare, goto_if: +16), 1A3EF2+21, none, 1A4229.
+	"AXVE0": {0x081A40FA + 16, 0x081A3EF2 + 21, 0, 0x081A4229, 0x0819F806, 0x020232CC, 0x020233CC},
+	"AXVE1": {0x081A411A + 16, 0x081A3F12 + 21, 0, 0x081A4249, 0x0819F826, 0x020232CC, 0x020233CC},
+	"AXVE2": {0x081A411A + 16, 0x081A3F12 + 21, 0, 0x081A4249, 0x0819F826, 0x020232CC, 0x020233CC},
+	"AXPE0": {0x081A408A + 16, 0x081A3E82 + 21, 0, 0x081A41B9, 0x0819F796, 0x020232CC, 0x020233CC},
+	"AXPE1": {0x081A40AA + 16, 0x081A3EA2 + 21, 0, 0x081A41D9, 0x0819F7B6, 0x020232CC, 0x020233CC},
+	"AXPE2": {0x081A40AA + 16, 0x081A3EA2 + 21, 0, 0x081A41D9, 0x0819F7B6, 0x020232CC, 0x020233CC},
 }
 
 // attendant is the local id of kind's attendant (her index in the 2F's object events, plus one):

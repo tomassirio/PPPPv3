@@ -41,7 +41,7 @@ func framesTable(rom []byte) (int, bool) {
 }
 
 // Frames is the 20 window frames, each 24x24 (3x3 tiles: corners, edges, the middle), colour 0
-// transparent. ok is false when the ROM has no such table.
+// transparent and so is the paper inside (hollow): what wears a frame brings its own. ok is false when the ROM has no such table.
 func Frames(rom []byte) ([]*image.Paletted, bool) {
 	off, ok := framesTable(rom)
 	if !ok {
@@ -64,7 +64,32 @@ func Frames(rom []byte) ([]*image.Paletted, bool) {
 				}
 			}
 		}
+		hollow(img)
 		out[i] = img
 	}
 	return out, true
+}
+
+// hollow clears a frame's paper: the middle tile, and what joins it in the same colours up to the
+// frame's own drawing.
+func hollow(img *image.Paletted) {
+	paper := map[uint8]bool{0: true}
+	var todo []image.Point
+	for y := 8; y < 16; y++ {
+		for x := 8; x < 16; x++ {
+			paper[img.ColorIndexAt(x, y)] = true
+			todo = append(todo, image.Pt(x, y))
+		}
+	}
+	seen := map[image.Point]bool{}
+	for len(todo) > 0 {
+		p := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if seen[p] || !p.In(img.Rect) || !paper[img.ColorIndexAt(p.X, p.Y)] {
+			continue
+		}
+		seen[p] = true
+		img.SetColorIndex(p.X, p.Y, 0)
+		todo = append(todo, p.Add(image.Pt(1, 0)), p.Add(image.Pt(-1, 0)), p.Add(image.Pt(0, 1)), p.Add(image.Pt(0, -1)))
+	}
 }

@@ -265,10 +265,6 @@ func TestBoard(t *testing.T) {
 	if a.Where.Zone != "Littleroot Town" {
 		t.Errorf("a is at %q", a.Where.Zone)
 	}
-	w.s.Dark = func(_ context.Context, pib int64) bool { return pib == w.runs["a"].PibID } // a went dark
-	if a, _ = w.s.Card(ctx, w.runs["a"].PibID); a.Where.Zone != "" {
-		t.Errorf("dark a is shown at %q", a.Where.Zone)
-	}
 	if _, err := w.s.Card(ctx, 999); !errors.Is(err, score.ErrNoScore) {
 		t.Errorf("no card: %v", err)
 	}

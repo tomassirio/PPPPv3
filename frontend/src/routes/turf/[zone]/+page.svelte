@@ -99,8 +99,8 @@
 		{@const pin = centreOf(z.id)}
 		{@const shape = shapes[z.id]}
 		{@const best = detail.top[0]?.points || 1}
-		<div class="side">
-			<section class="place" data-side={z.holder ?? undefined} aria-labelledby="zone-name">
+		<div class="side frame-room">
+			<section class="framed edge place" data-side={z.holder ?? undefined} aria-labelledby="zone-name">
 				<div class="scene" class:none={!scene}>
 					{#key z.id + painted(z)}<img src={brain.zoneScene(z.id, painted(z))} alt="{z.name} in the game" onerror={() => (scene = false)} />{/key}
 					<a class="back" href="/turf">‹ Turf map</a>
@@ -128,7 +128,7 @@
 			</section>
 
 			{#if earns && run}
-				<section class="panel do" aria-label="What you can do here">
+				<section class="framed panel do" aria-label="What you can do here">
 					<h2>One more for {name(run.side)}</h2>
 					<ZoneActs {acts} side={run.side} />
 					{#if badge || earns.bonus}
@@ -139,7 +139,7 @@
 					{/if}
 				</section>
 				{#if mine}
-					<section class="panel you" data-side={run.side} aria-label="What you earned here">
+					<section class="framed panel you" data-side={run.side} aria-label="What you earned here">
 						<h2>You here</h2>
 						{#each [['Today', mine.you, mine.side], ['This week', mine.weekYou, mine.weekSide]] as [label, you, team] (label)}
 							<div class="part">
@@ -154,7 +154,7 @@
 		</div>
 
 		<div class="main">
-			<section class="panel tonight" class:contested={zi.contested} aria-label="Tonight's count">
+			<section class="framed panel tonight" class:contested={zi.contested} aria-label="Tonight's count">
 				<div class="now">
 					<div class="verdict">
 						<b class="ink" data-side={v.side ?? undefined}>{v.short}</b>
@@ -174,7 +174,7 @@
 				</div>
 
 				{#if detail.days.length}
-					<h2>Last {detail.days.length} {detail.days.length === 1 ? 'count' : 'counts'} <small class="muted">each side's part of the points, and who took it</small></h2>
+					<h2>Last {detail.days.length} {detail.days.length === 1 ? 'count' : 'counts'}</h2>
 					<ol class="nights">
 						{#each detail.days as d (d.tick)}
 							<li title="{shortDate(d.tick)}: Magma {pct(d.share)}, Aqua {pct(1 - d.share)}. {d.holder ? `${name(d.holder)} took it` : 'Nobody took it'}">
@@ -189,7 +189,7 @@
 			</section>
 
 			<div class="pair">
-				<section class="panel log" aria-label="Activity">
+				<section class="framed panel log" aria-label="Activity">
 					<h2>Activity</h2>
 					{#if feed.length}
 						<ul>
@@ -210,7 +210,7 @@
 						<p class="muted">Nobody has done anything here yet.</p>
 					{/if}
 				</section>
-				<section class="panel top" aria-label="Top this week">
+				<section class="framed panel top" aria-label="Top this week">
 					<h2>Top this week</h2>
 					{#if detail.top.length}
 						<ol>
@@ -256,10 +256,6 @@
 		margin: 0;
 		font-size: 1rem;
 	}
-	h2 small {
-		font-weight: 400;
-		font-size: 0.8rem;
-	}
 	.side,
 	.main {
 		display: flex;
@@ -293,6 +289,9 @@
 		position: relative;
 		aspect-ratio: 3 / 2;
 		background: var(--sunk);
+	}
+	:global(:root[data-frame]) .scene {
+		aspect-ratio: 5 / 3; /* gives back the height the frame takes */
 	}
 	.scene.none {
 		aspect-ratio: 3 / 1.1;

@@ -127,9 +127,6 @@
 	<header class="win scores-head">
 		<div class="title">
 			<h1>Scores</h1>
-			<span class="sub muted">
-				{view === 'score' ? 'Season leaderboard · weekly points break ties' : 'All-time personal bests'}
-			</span>
 		</div>
 		<div class="controls">
 			<div class="seg" role="tablist" aria-label="View">
@@ -184,7 +181,7 @@
 				<div class="win empty"><p class="muted">Nobody holds this record yet.</p></div>
 			{:else}
 				<div class="recs-scroll">
-					<ol class="recs" aria-label={b.record.name}>
+					<ol class="framed recs" aria-label={b.record.name}>
 						{#each b.rows as r (r.pib)}{@render recRow(r, r.pib === me?.id)}{/each}
 					</ol>
 					{#if b.me}
@@ -211,7 +208,7 @@
 				</div>
 			{:else}
 				<!-- Championship Arena Stage: #2 left (silver), #1 center throne (gold), #3 right (bronze) -->
-				<div class="arena-stage wide">
+				<div class="framed edge arena-stage wide">
 					<div class="arena-rays" aria-hidden="true"></div>
 					<div class="stage-bar" aria-label="Weekly momentum">
 						{#if side === ''}
@@ -347,7 +344,7 @@
 				</div>
 
 				{#if rows.length > 3}
-					<div class="table-wrap wide">
+					<div class="framed edge table-wrap wide">
 						<table aria-label="Ranking">
 							<thead>
 								<tr><th>#</th><th>Trainer</th><th>Party</th><th>Badges</th><th>Dex</th><th>Turf</th><th>Score</th></tr>
@@ -440,9 +437,6 @@
 	.title h1 {
 		margin: 0;
 		font-size: 1.3rem;
-	}
-	.title .sub {
-		font-size: 0.82rem;
 	}
 	.controls {
 		display: flex;

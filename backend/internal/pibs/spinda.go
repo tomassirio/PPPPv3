@@ -8,7 +8,7 @@ import (
 )
 
 // A Spinda avatar (8f): our own drawing, no ROM art. Like the game's Spinda, its four spots move by
-// the nibbles of a 32-bit personality, here md5 of the Pib's uuid (cols), so every Pib's is their own.
+// the nibbles of a 32-bit personality, md5 of the Pib's uuid (pictureCol), so every Pib's is their own.
 
 // spindaSpots are the spots' places with every nibble 8 (the middle of their 16 steps).
 var spindaSpots = [4][2]int{{19, 26}, {45, 26}, {22, 46}, {42, 46}}

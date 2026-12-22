@@ -3,6 +3,9 @@
 // take no variables); JS reads it only to know where chat shows, never to size anything.
 export const HANDHELD = '(max-width: 767px), (pointer: coarse) and (max-width: 1024px), (max-height: 500px) and (max-width: 960px)';
 
+/** A phone on its side: the handheld is the original GBA. */
+export const LANDSCAPE = '(max-height: 500px) and (max-width: 960px)';
+
 // What /play lends the layout's menu while it is mounted: on a phone, Sound, Cable Club, and
 // Restart live there, and the landscape pad has its own Menu button.
 export const handheld = $state<{

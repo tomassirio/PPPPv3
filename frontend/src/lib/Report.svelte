@@ -7,7 +7,6 @@
 	import { claimError, gauge, lines, moodOf, segmentLabel } from './report.ts';
 	import { giftCard } from './alerts.ts';
 	import { live } from './live.svelte.ts';
-	import { loadPrefs } from './prefs.ts';
 	import { VoiceSynth } from './voice.ts';
 	import HostFullBody from './HostFullBody.svelte';
 	import HostDialogue from './HostDialogue.svelte';
@@ -30,9 +29,8 @@
 	let picked = $state(''); // the pack picked here; a picked pack leaves the next report
 	let picking = $state(false);
 	let dialog: HTMLDialogElement | undefined = $state();
-	const initPrefs = loadPrefs();
-	let muted = $state(initPrefs.muted);
-	const voice = new VoiceSynth(initPrefs.muted, initPrefs.volume);
+	const voice = new VoiceSynth();
+	let muted = $state(voice.isMuted());
 	let fanfared = false;
 
 	const line = $derived(said[i]);
@@ -308,7 +306,12 @@
 {/snippet}
 
 {#snippet between()}
-	{#if war}<ReportGauge {...war} />{/if}
+	{#if war && line.segment === 'war'}<ReportGauge {...war} />{/if}
+	{#if line.facts?.length}
+		<ul class="facts" aria-label="The numbers">
+			{#each line.facts as x (x.text)}<li data-side={x.side} data-tone={x.tone}>{x.text}</li>{/each}
+		</ul>
+	{/if}
 {/snippet}
 
 {#snippet below()}
@@ -362,7 +365,7 @@
 	{decor}
 	stage={finale ? stage : undefined}
 	center={onTeaser && seasonInfo?.prizeSpecies ? center : undefined}
-	between={war && line.segment === 'war' ? between : undefined}
+	{between}
 	{below}
 	{actions}
 	{after}
@@ -371,6 +374,39 @@
 />
 
 <style>
+	/* The night's numbers, beside the words. */
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.4rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.facts li {
+		padding: 0.25rem 0.7rem;
+		border: 1px solid var(--border-strong);
+		border-radius: 999px;
+		background: var(--sunk);
+		font-size: 0.82rem;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+	.facts [data-side] {
+		border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+		color: var(--accent-tint);
+	}
+	.facts [data-tone='gold'] {
+		border-color: color-mix(in srgb, var(--gold) 55%, transparent);
+		color: var(--gold);
+	}
+	.facts [data-tone='up'] {
+		color: var(--ok);
+	}
+	.facts [data-tone='down'] {
+		color: var(--magma-tint);
+	}
 	.grand-ribbon {
 		display: flex;
 		align-items: center;

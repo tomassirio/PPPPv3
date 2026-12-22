@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Zone } from './api.ts';
-import { atCount, canSeeEnemies, clock, countdown, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
+import { atCount, call, canSeeEnemies, clock, countdown, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
 import type { Rules, Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -256,4 +256,12 @@ test('atCount: the verdict follows the count’s ink when the brain sends it', (
 	const z = { magma: 10, aqua: 2, holder: 'magma', count: { magma: 3, aqua: 5 } } as const;
 	const v = atCount(z as unknown as Parameters<typeof atCount>[0]);
 	assert.deepEqual([v.side, v.short], ['aqua', 'Aqua takes it']);
+});
+
+test('call: what a side should do, by the lead and not only the band', () => {
+	const z = (magma: number, aqua: number) => ({ ...zone('z', magma, aqua), holder: null });
+	assert.equal(call(z(0, 0), 'magma').text, 'Claim it');
+	assert.equal(call(z(50, 50), 'magma').text, 'Too close');
+	assert.equal(call(z(83, 17), 'magma').text, 'Defend it');
+	assert.equal(call(z(83, 17), 'aqua').text, 'Take it back');
 });

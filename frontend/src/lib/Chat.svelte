@@ -208,7 +208,7 @@
 
 <svelte:window onpointerdown={outside} onfocusin={outside} />
 
-<section class="chat" aria-label="Chat">
+<section class="framed chat" aria-label="Chat">
 	<div class="head">
 		<h2>Chat</h2>
 		<button class="dms" aria-pressed={tab === 'dm'} onclick={() => open(tab === 'dm' ? 'log' : 'dm')}>DMs</button>
@@ -346,7 +346,7 @@
 	/* Newest first in the DOM, shown bottom up: the scroll starts at the newest line. */
 	.lines {
 		flex: 1;
-		min-height: 4rem;
+		min-height: 1.5rem;
 		overflow-y: auto;
 		display: flex;
 		flex-direction: column-reverse;

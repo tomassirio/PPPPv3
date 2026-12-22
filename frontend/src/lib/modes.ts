@@ -47,8 +47,18 @@ export const modes: { id: Mode; name: string; short: string; start: string; subt
 	}
 ];
 
-// rates is how Settings shows a mode's rates.
-export const rates = (m: { turf: number; points: number }) => `Turf ×${m.turf} · Points ×${m.points}`;
+/** What Settings asks before a step down: it is for good. A Champion's rates no longer follow the mode. */
+export function stepDown(from: Mode, to: Mode, champion = false): { title: string; body: string } {
+	const [a, b] = [from, to].map((id) => modes.find((m) => m.id === id)!);
+	const drops = [
+		a.turf !== b.turf && `Your turf points go from ×${a.turf} to ×${b.turf}.`,
+		a.points !== b.points && `Your weekly points go from ×${a.points} to ×${b.points}.`
+	];
+	return {
+		title: `Leave ${a.name} for ${b.name}?`,
+		body: [...(champion ? [] : [from === 'nuzlocke' && 'The Nuzlocke rules end.', ...drops]), "You can't come back up."].filter(Boolean).join(' ')
+	};
+}
 
 // rank orders the modes; a Pib may switch to one of the same or a lower rank.
 export const rank = (mode: Mode | '' | undefined) => modes.findIndex((m) => m.id === mode);

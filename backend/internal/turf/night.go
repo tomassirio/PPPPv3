@@ -66,7 +66,7 @@ func (s *Service) Latest(ctx context.Context) (time.Time, error) {
 func margin(share float64) float64 { return math.Abs(share - 0.5) }
 
 // Night is the latest tick for pib on side: the war, their part in it, each side's MVP and the
-// forecast. No Pib's zone is in it but the Pib's own tipped zones: a dark Pib stays hidden.
+// forecast. No Pib's zone is in it but the Pib's own tipped zones.
 func (s *Service) Night(ctx context.Context, pib int64, side runs.Side) (Night, error) {
 	n := Night{Held: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, Flips: []Flip{}, Tipped: []string{},
 		MVP: map[runs.Side]*Top{}, Tint: map[runs.Side]int{runs.Magma: 0, runs.Aqua: 0}, Jackpots: []Spot{}, AtRisk: []Spot{}, NeedYou: []Spot{}}

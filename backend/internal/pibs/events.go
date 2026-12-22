@@ -91,7 +91,9 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		case errors.Is(err, pgx.ErrNoRows): // no such request: nothing
 			err = nil
 		case err == nil:
-			_, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At, nullID(d.ID), nullUUID(d.UUID), OriginGoogle)
+			if _, err = tx.Exec(ctx, create, d.Email, name, picture, false, e.At, nullID(d.ID), nullUUID(d.UUID), OriginGoogle); err == nil {
+				_, err = tx.Exec(ctx, freeMon, d.Email)
+			}
 		}
 	case "access_denied":
 		_, err = tx.Exec(ctx, "UPDATE access_requests SET status = 'denied' WHERE email = $1", d.Email)
@@ -100,7 +102,9 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		if origin == "" {
 			origin = OriginGoogle
 		}
-		_, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At, nullID(d.ID), nullUUID(d.UUID), origin)
+		if _, err = tx.Exec(ctx, create, d.Email, d.Name, "", d.Admin, e.At, nullID(d.ID), nullUUID(d.UUID), origin); err == nil {
+			_, err = tx.Exec(ctx, freeMon, d.Email)
+		}
 	case "handle": // taken meanwhile (two at once): the first keeps it
 		_, err = tx.Exec(ctx, `UPDATE pibs SET handle = $2 WHERE id = $1
 			AND NOT EXISTS (SELECT 1 FROM pibs WHERE lower(handle) = lower($2) AND id <> $1)`, e.Pib, d.Handle)
@@ -110,7 +114,7 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1", e.Pib, d.Mode)
 	case "toured": // the first day tour, seen or skipped: the first time counts
 		_, err = tx.Exec(ctx, "UPDATE pibs SET toured_at = coalesce(toured_at, $2) WHERE id = $1", e.Pib, e.At)
-	case "avatar":
+	case "avatar": // somebody's Pokémon: they keep it
 		_, err = tx.Exec(ctx, "UPDATE pibs SET avatar = $2 WHERE id = $1", e.Pib, d.Avatar)
 	case "alerts_off":
 		_, err = tx.Exec(ctx, "UPDATE pibs SET alerts_off = $2 WHERE id = $1", e.Pib, append([]string{}, d.Off...))

@@ -213,7 +213,7 @@ func TestPlayerReplayIsDeterministic(t *testing.T) {
 
 	// Settings and gags (8e, 8f): Rae picks a Spinda, turns zone alerts off and types the Konami code
 	// (twice: it pays once).
-	_, err = ps.SetAvatar(ctx, rae.ID, "spinda")
+	_, err = ps.SetAvatar(ctx, rae.ID, "mon:280")
 	must(err)
 	_, err = ps.SetAlertsOff(ctx, rae.ID, []string{"flip"})
 	must(err)

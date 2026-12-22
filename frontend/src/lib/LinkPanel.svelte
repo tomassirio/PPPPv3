@@ -218,7 +218,7 @@
 {/snippet}
 
 
-<dialog bind:this={dialog} class="link-dialog hp-dialog" aria-labelledby="link-h" onclose={() => (open = false)}>
+<dialog bind:this={dialog} class="link-dialog hp-dialog edge" aria-labelledby="link-h" onclose={() => (open = false)}>
 	<header class="head hp-head">
 		<div class="title">
 			<h2 id="link-h"><i class="ball" aria-hidden="true"></i>Cable Club</h2>
@@ -239,7 +239,7 @@
 					<li><span class="num">P{m.slot + 1}</span><b style:color={inkOf(m)}>{m.handle || `Pib #${m.pib}`}</b></li>
 				{/each}
 			</ul>
-			<p class="hint">Everyone is at the Cable Club counter: talk to the attendant to go in together. Fast forward is off while linked.</p>
+			<p class="hint">Talk to the attendant to go in together.</p>
 			<div class="btns">
 				<button type="button" class="pill danger" disabled={busy} onclick={() => runAction(() => brain.unplugLink(), 'Cable unplugged')}>Unplug cable</button>
 			</div>
@@ -309,7 +309,7 @@
 				</li>
 			{/each}
 		</ul>
-		<p class="hint">They get a minute to answer. <button type="button" class="link" onclick={() => (target = null)}>Show every room</button></p>
+		<p class="hint"><button type="button" class="link" onclick={() => (target = null)}>Show every room</button></p>
 	{:else}
 		{#if data.rooms.length}
 			<h3>Waiting for you</h3>

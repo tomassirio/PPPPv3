@@ -8,17 +8,13 @@
 	import { tierName } from '#lib/score.ts';
 	import Ball from '#lib/Ball.svelte';
 	import MonVitals from '#lib/MonVitals.svelte';
-	import { monKeys } from '#lib/party.ts';
+	import { monKeys, nickOf } from '#lib/party.ts';
 
 	// species: the Pokédex list in National order (names and tiers); empty: the line with no Pokémon.
-	let { party, species, empty, full = false, row = false }: { party: brain.Progress['party']; species: brain.DexEntry[]; empty: string; full?: boolean; row?: boolean } = $props();
+	// onpick: each one opens something (/play: its stats); eggs do not.
+	let { party, species, empty, full = false, row = false, onpick }: { party: brain.Progress['party']; species: brain.DexEntry[]; empty: string; full?: boolean; row?: boolean; onpick?: (i: number) => void } = $props();
 
 	const keys = $derived(monKeys(party));
-
-	// The nickname, when it has one: the game keeps the species' own name (in capitals) otherwise.
-	function nickOf(nick: string | undefined, name: string | undefined): string {
-		return nick && name && nick.toUpperCase() !== name.toUpperCase() ? nick : '';
-	}
 </script>
 
 <ul class="party" class:full class:row>
@@ -38,6 +34,7 @@
 					{#if full}<small class="muted num hpn">HP {mon.hp}/{mon.maxHp}</small>{/if}
 					<MonVitals {mon} />
 				</span>
+				{#if onpick}<button type="button" class="mon-hit" aria-label="{nick || sp?.name || `No. ${mon.dex}`}: stats" onclick={() => onpick(i)}></button>{/if}
 			{/if}
 		</li>
 	{:else}

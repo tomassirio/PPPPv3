@@ -47,8 +47,6 @@ type Service struct {
 	Clock func(ctx context.Context, kind string, at time.Time) error
 	// Scores gives each Pib's Trainer Score (score.Totals) for their strength. Nil: v2's only.
 	Scores func(ctx context.Context) (map[int64]int, error)
-	// Dark says whether a Pib went dark (ground.Marks.Dark): the team's feed hides their zones. Nil: nobody.
-	Dark func(ctx context.Context, pib int64) bool
 
 	mu      sync.Mutex
 	looks   map[string]string // OnLooks' last map

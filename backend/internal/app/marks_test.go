@@ -22,7 +22,7 @@ func TestMarks(t *testing.T) {
 		}
 	}, nil)
 	s, err := ground.NewMarks(g, testkit.Redis(t), t.TempDir(), ground.Limits{StainsFor: time.Hour, StainsPerPib: 10,
-		FootprintsFor: time.Hour, StepsFor: time.Hour, StepsPerMap: 300, DarkFor: time.Hour, DarkEvery: time.Hour})
+		FootprintsFor: time.Hour, StepsFor: time.Hour, StepsPerMap: 300})
 	if err != nil {
 		t.Fatal(err)
 	}

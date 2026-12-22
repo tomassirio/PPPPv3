@@ -24,7 +24,7 @@
 	const shut = $derived(!!folds[id]);
 </script>
 
-<section class="fp {id}-panel" class:shut class:tinted={!!mark} aria-label={label} style:--tint={tint}>
+<section class="framed fp {id}-panel" class:shut class:tinted={!!mark} aria-label={label} style:--tint={tint}>
 	<button type="button" class="fold" aria-expanded={!shut} aria-label={shut ? undefined : `Fold ${label}`} title={shut ? `Open ${label}` : `Fold ${label}`} onclick={() => fold(id, !shut)}>
 		<span class="sum" aria-hidden={!shut}>{@render summary()}</span>
 		<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
@@ -75,6 +75,14 @@
 		flex-direction: column;
 		overflow: hidden auto; /* what the ink pushes out sideways is no reason to scroll */
 		transition: opacity 0.2s;
+	}
+	/* Inside the drawing of a picked window frame. */
+	:global(:root[data-frame]) .fp:not(.shut) .body {
+		inset: 0 9px;
+	}
+	:global(:root[data-frame]) .fp:not(.shut) .fold {
+		top: 10px;
+		right: 10px;
 	}
 	.shut .body {
 		opacity: 0;

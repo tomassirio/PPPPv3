@@ -249,7 +249,7 @@
 			{/if}
 		{/if}
 	{:else}
-		<div class="feed-win win">
+		<div class="feed-win win edge">
 			{#each groups as g (g.name)}
 				<section class="group">
 					<h2 class="label">{g.name}</h2>

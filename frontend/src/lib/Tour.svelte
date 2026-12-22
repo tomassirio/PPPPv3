@@ -10,7 +10,6 @@
 	import { tour } from './tour.svelte.ts';
 	import { guide } from './whatnow.svelte.ts';
 	import { hostName, hostOf, type Host } from './report.ts';
-	import { loadPrefs } from './prefs.ts';
 	import { VoiceSynth } from './voice.ts';
 	import { typewriter } from './typing.svelte.ts';
 	import HostPortrait from './HostPortrait.svelte';
@@ -33,9 +32,8 @@
 	let vw = $state(0);
 	let vh = $state(0);
 	let next: HTMLButtonElement | undefined = $state();
-	const prefs = loadPrefs();
-	let muted = $state(prefs.muted);
-	const voice = new VoiceSynth(prefs.muted, prefs.volume);
+	const voice = new VoiceSynth();
+	let muted = $state(voice.isMuted());
 	const t = typewriter(voice, () =>
 		traveling
 			? { text: '', host, mood: 'happy' }
@@ -118,7 +116,6 @@
 			gone = true;
 		};
 	});
-	$effect(() => () => voice.close());
 
 	function go(by: number) {
 		voice.unlock();
@@ -193,7 +190,7 @@
 	{/if}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
-		class="card"
+		class="framed card"
 		class:placed={!!at && !traveling}
 		role="dialog"
 		aria-modal="true"

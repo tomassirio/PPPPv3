@@ -5,7 +5,6 @@
 	// their team, cartridge, mode, and live turf standings at a glance.
 	import type { Game, Mode, Side } from './api.ts';
 	import { gameName, sideName } from './names.ts';
-	import { loadPrefs } from './prefs.ts';
 	import { VoiceSynth } from './voice.ts';
 	import { cartridge, faceOf, formatWelcome, type Line, type SeasonFacts } from './welcome.ts';
 	import { mapShare } from './turf.ts';
@@ -33,9 +32,8 @@
 
 	let i = $state(0);
 	let dialog: HTMLDialogElement | undefined = $state();
-	const prefs = loadPrefs();
-	let muted = $state(prefs.muted);
-	const voice = new VoiceSynth(prefs.muted, prefs.volume);
+	const voice = new VoiceSynth();
+	let muted = $state(voice.isMuted());
 	let answer: 'tour' | 'skip' | 'done' = 'done'; // Esc and Skip end it
 
 	const line = $derived(lines[Math.min(i, lines.length - 1)]);

@@ -32,6 +32,8 @@ export type FoeMon = {
 	ability: string;
 	hiddenPower: { type: string; power: number };
 	moves: FoeMove[];
+	/** 0-255; your own only (partyCards). */
+	friendship?: number;
 	dexBadge?: DexBadge;
 };
 export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; foes?: FoeMon[]; /** The last critical hit since the choice of action, on a foe or your own: n goes up with each. */ crit?: { personality: number; n: number } };
@@ -69,7 +71,10 @@ export type Pib = {
 	id: number;
 	email: string;
 	name: string;
+	/** What everyone sees: photo, or a Pokémon. */
 	picture?: string;
+	/** Their Google picture; none: always a Pokémon. */
+	photo?: string;
 	sprite?: string;
 	role: 'pib' | 'admin';
 	origin?: 'google' | 'dev' | 'seed';
@@ -85,8 +90,8 @@ export type Pib = {
 	advice: boolean;
 	/** Saw or skipped the first day tour (any device). */
 	toured: boolean;
-	/** '' (picture: Google's, else initials) or 'spinda' (picture: their Spinda, spots their own). */
-	avatar: '' | 'spinda';
+	/** '' (photo, else a Pokémon of their own), 'mon:<dex>' (one they picked) or 'spinda' (the drawn one). */
+	avatar: string;
 	/** Alert kinds turned off in Settings: never stored nor pushed. */
 	alertsOff: string[];
 };
@@ -412,7 +417,7 @@ export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: bo
 /** The live socket's first message. Later plans add unread alerts. */
 export type Hello = {
 	t: 'hello';
-	me: { pib: number; handle: string; side: Side | null; game?: Game | null; mutedUntil: string | null; darkUntil: string | null };
+	me: { pib: number; handle: string; side: Side | null; game?: Game | null; mutedUntil: string | null };
 	limits: { chatMaxLen: number };
 };
 export type Channel = 'team' | 'all' | 'dm' | 'say';
@@ -608,6 +613,8 @@ export const games = () => api<Game[]>('GET', '/api/v1/games');
 /** The Pib's run, or null before they pick a side. */
 export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 404]);
 /** The Pib's game as last read, or null before the first read. */
+/** Your own party's stat cards, read from the running game (eggs left out). */
+export const partyCards = () => api<FoeMon[]>('GET', '/api/v1/party');
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
 /** The tier-up moment up to grade was shown (only raises): the run after. */
 export const seenTier = (grade: string) => api<Run>('POST', '/api/v1/run/tier-seen', { grade });
@@ -827,9 +834,11 @@ export const readAlerts = (upTo: number) => api<void>('POST', '/api/v1/alerts/re
 export const setEmailAlerts = (on: boolean) => api<void>('PUT', '/api/v1/me/email-alerts', { on });
 /** The alert kinds to turn off; the rest on. */
 export const setAlertsOff = (off: string[]) => api<Pib>('PUT', '/api/v1/me/alerts', { off });
+/** Any species' sprite, seen or not: a player's picture. */
+export const avatarURL = (n: number) => `/api/v1/avatars/${n}.png`;
 export const setAvatar = (avatar: Pib['avatar']) => api<Pib>('PUT', '/api/v1/me/avatar', { avatar });
 /** Window frame n (1–20), cut from a cartridge: a 24x24 PNG for a border-image. */
-export const frameURL = (n: number) => `/api/v1/frames/${n}`;
+export const frameURL = (n: number) => `/api/v1/frames/${n}?v=2`;
 /** The Konami code's gift into the PC: once ever (409 after, 404 without a run). */
 export const konami = () => api<{ item: number; name: string; qty: number }>('POST', '/api/v1/konami');
 
@@ -856,7 +865,6 @@ export const replayGif = (stain: string, n = 0) => `/api/v1/stains/${encodeURICo
 /** The other side's zones seen in the footprints window: zone id → when. */
 export const footprints = () => api<Record<string, string>>('GET', '/api/v1/footprints');
 /** Hides you from footprints for an hour; once a day (a 429 says when again). */
-export const goDark = () => api<{ until: string }>('POST', '/api/v1/me/dark');
 
 /** A screen on /watch: a teammate, or today's spy target (spy). Online: their player has it open. */
 export type WatchTile = { pib: number; handle: string; side: Side; game: Game; online: boolean; lastSeen: string | null; spy: boolean; help: string | null };

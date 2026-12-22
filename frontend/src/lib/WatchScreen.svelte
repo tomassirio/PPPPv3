@@ -13,9 +13,16 @@
 	import NoteGlows from '#lib/NoteGlows.svelte';
 	import Ghosts from '#lib/Ghosts.svelte';
 
-	let { pib, online, lastSeen, now }: { pib: number; online: boolean; lastSeen: string | null; now: number } = $props();
+	// place: where they last stood (the scoreboard's), when; its game screen stands in for a last frame.
+	type Place = { id?: string; name?: string; at: string; look: brain.Side | null };
+	let { pib, online, lastSeen, now, place = null }: { pib: number; online: boolean; lastSeen: string | null; now: number; place?: Place | null } = $props();
+	let noFrame = $state(false); // the last frame is gone (404)
+	const when = $derived.by(() => {
+		const at = lastSeen ?? place?.at;
+		const a = at ? ago(at, now) : '';
+		return a && `Last seen ${a === 'now' ? 'just now' : `${a} ago`}${place?.name ? ` in ${place.name}` : ''}`;
+	});
 
-	const seen = $derived(lastSeen ? ago(lastSeen, now) : null);
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let live = $state(false); // a frame came on the open socket
 	let attempt = $state(0); // a socket that closed while the wall still says online opens again
@@ -85,8 +92,9 @@
 	{/if}
 	{#if !live}
 		<div class="still">
-			{#if lastSeen}<img src={brain.watchLast(pib, Date.parse(lastSeen))} alt="Last frame" width={W} height={H} />{/if}
-			<span class="seen">{online ? 'Connecting…' : seen ? `Offline · seen ${seen === 'now' ? 'just now' : `${seen} ago`}` : 'Offline'}</span>
+			{#if lastSeen && !noFrame}<img src={brain.watchLast(pib, Date.parse(lastSeen))} alt="Last frame" width={W} height={H} onerror={() => (noFrame = true)} />
+			{:else if place?.id}<img class="place" src={brain.zoneScene(place.id, place.look)} alt="" width={W} height={H} />{/if}
+			<span class="seen">{online ? 'Connecting…' : when || 'Offline'}</span>
 		</div>
 	{/if}
 </div>
@@ -128,6 +136,9 @@
 		position: absolute;
 		inset: 0;
 		filter: grayscale(0.85) brightness(0.48) contrast(1.06);
+	}
+	.still .place {
+		filter: saturate(0.6) brightness(0.55);
 	}
 	.seen {
 		position: relative;

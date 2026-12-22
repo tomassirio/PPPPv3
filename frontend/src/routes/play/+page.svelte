@@ -11,12 +11,14 @@
 	import { tintOf } from '#lib/tint.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
-	import { codeToButton, loadPrefs, resolveShell, savePrefs, SHELLS, type Plastic, type Prefs, type ShellGroup, type ShellId } from '#lib/prefs.ts';
-	import ShellDecals from '#lib/ShellDecals.svelte';
+	import { codeToButton, loadPrefs, resolveShell, savePrefs, SHELLS, shellVars, type Plastic, type Prefs, type ShellGroup, type ShellId } from '#lib/prefs.ts';
+	import Casing from '#lib/Casing.svelte';
+	import LensLogo from '#lib/LensLogo.svelte';
+	import Pad from '#lib/Pad.svelte';
 	import { gameName, initials, sideName } from '#lib/names.ts';
 	import Asks from '#lib/Asks.svelte';
 	import { alertHref, badge as countBadge, giftsWaitingLine } from '#lib/alerts.ts';
-	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
+	import { HANDHELD, LANDSCAPE, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
 	import { alertNews, chatAt, zoneNews, type ChatEvent } from '#lib/chat.ts';
 	import { heldBy, holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
@@ -50,6 +52,7 @@
 	import Bubbles from '#lib/Bubbles.svelte';
 	import Party from '#lib/Party.svelte';
 	import MonVitals from '#lib/MonVitals.svelte';
+	import MonStats from '#lib/MonStats.svelte';
 	import { ailment, hpClass, hpPct, monKeys } from '#lib/party.ts';
 	import PlaySide from '#lib/PlaySide.svelte';
 	import { fold, folds } from '#lib/folds.svelte.ts';
@@ -132,6 +135,7 @@
 	let chatUnread = $state(0);
 	// On a phone the cards leave /play and chat opens in a bottom sheet from the pad (UX pass chunk 2).
 	const phone = new MediaQuery(HANDHELD);
+	const land = new MediaQuery(LANDSCAPE); // the handheld lies on its side: the GBA, not the SP
 	let askDock = $state<HTMLElement>(); // where the Cable Club's invites and invasions show (Asks)
 	let chatSheet: HTMLDialogElement | undefined = $state();
 	let sheetOpen = $state(false);
@@ -254,6 +258,11 @@
 		}, () => {});
 	const party = $derived(live.party ?? progress?.party ?? []);
 	const partyKeys = $derived(monKeys(party));
+	let statsOf = $state<string | null>(null); // the Pokémon whose stats are open (MonStats)
+	function showStats(i: number) {
+		releaseAll(); // a key held down now would never be let go: the window takes the keyboard
+		statsOf = monKeys(party.filter((m) => !m.egg))[party.slice(0, i).filter((m) => !m.egg).length];
+	}
 	// The phone strip's six. Not inline in its #each: Svelte then never updated a row whose key stayed.
 	const slots = $derived(Array.from({ length: 6 }, (_, i) => party[i] ?? null));
 	$effect(() => {
@@ -852,52 +861,10 @@
 	<section
 		class="stage-col"
 		class:shell-clear={shellStyle.clear}
-		class:shell-dual={!!shellStyle.body2}
-		style:--shell-body={shellStyle.body}
-		style:--shell-body2={shellStyle.body2}
-		style:--shell-shade={shellStyle.shade}
-		style:--shell-btn-top={shellStyle.btnTop}
-		style:--shell-btn-face={shellStyle.btnFace}
-		style:--shell-ab-top={shellStyle.abTop}
-		style:--shell-ab-face={shellStyle.abFace}
+		style={shellVars(shellStyle)}
 		aria-label="Game"
 	>
-		<!-- Landscape Atomic Clear only: dedicated AGB-001 left/right wing PCB internals (never stretched). -->
-		<svg class="gba-mold" viewBox="0 0 840 390" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-			<!-- Left & right internal PCB wing boards -->
-			<rect x="14" y="44" width="156" height="314" rx="22" fill="currentColor" opacity="0.16" />
-			<rect x="670" y="44" width="156" height="314" rx="22" fill="currentColor" opacity="0.16" />
-			<!-- Circular translucent screw bosses at the 4 outer corners -->
-			<g fill="none" stroke="currentColor" stroke-width="2" opacity="0.52">
-				<circle cx="34" cy="64" r="6" /><circle cx="34" cy="64" r="2" fill="currentColor" />
-				<circle cx="806" cy="64" r="6" /><circle cx="806" cy="64" r="2" fill="currentColor" />
-				<circle cx="34" cy="336" r="6" /><circle cx="34" cy="336" r="2" fill="currentColor" />
-				<circle cx="806" cy="336" r="6" /><circle cx="806" cy="336" r="2" fill="currentColor" />
-			</g>
-			<!-- Internal chips, button contact pads & dark circular speaker cone on lower-right wing -->
-			<rect x="38" y="256" width="54" height="32" rx="4" fill="currentColor" opacity="0.24" />
-			<rect x="748" y="84" width="46" height="28" rx="4" fill="currentColor" opacity="0.22" />
-			<circle cx="752" cy="264" r="28" fill="currentColor" opacity="0.44" />
-			<circle cx="752" cy="264" r="18" fill="none" stroke="currentColor" stroke-width="2" opacity="0.3" />
-			<!-- Subtle internal PCB traces & via dots on both wings -->
-			<g fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.26">
-				<path d="M24 106 H66 L80 120 M24 236 H74 L92 254 M92 288 V324 M102 288 V324" />
-				<path d="M816 126 H764 L748 142 M816 218 H768 M710 288 H740 M724 300 V332" />
-			</g>
-			<g fill="currentColor" opacity="0.36">
-				<circle cx="118" cy="274" r="2.2" /><circle cx="128" cy="274" r="2.2" /><circle cx="138" cy="274" r="2.2" />
-				<circle cx="702" cy="112" r="2.2" /><circle cx="712" cy="112" r="2.2" /><circle cx="722" cy="112" r="2.2" />
-			</g>
-		</svg>
-		{#if shellStyle.sticker}<ShellDecals sticker={shellStyle.sticker} mode="gba" clear={shellStyle.clear} />{/if}
-		<!-- Landscape GBA right-shoulder LEDs (above A/B next to the screen bezel): green = Live, yellow = Brain ping -->
-		<span class="gba-leds" aria-hidden="true">
-			<span class="gba-led-lbl">POWER</span>
-			<i class="led-live" class:on={status === 'playing' && !badge}></i>
-			<i class="led-ping" class:on={brainPing}></i>
-		</span>
-		<!-- Landscape GBA right-wing 5 diagonal speaker slits below B/A -->
-		<span class="gba-speaker" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+		{#if land.current}<Casing shell={shellStyle} live={status === 'playing' && !badge} ping={brainPing} />{/if}
 		<header class="loc-bar">
 			<span class="loc-pin" aria-hidden="true">
 				<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -957,7 +924,7 @@
 			{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 		</header>
 
-		<div class="monitor-card" class:composing>
+		<div class="monitor-card" class:framed={!phone.current} class:composing>
 			<!-- Landscape-only slim HUD bar integrated into the top of the dark GBA lens bezel: dynamic encounter/nuzlocke left, live party right -->
 			<div class="land-hud">
 				<span class="lh-mid">
@@ -987,6 +954,7 @@
 								{:else}
 									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="20" height="20" />{/key}
 									<span class="lp-hp"><span class={hpClass(mon)} style:width="{pct}%"></span></span>
+									<button type="button" class="mon-hit" aria-label="{names[mon.dex - 1] || `No. ${mon.dex}`}: stats" onclick={() => showStats(i)}></button>
 								{/if}
 							</li>
 						{/each}
@@ -1076,32 +1044,7 @@
 					{#if heldHere?.side}<span class="emb lh-emb" data-side={heldHere.side} role="img" aria-label={heldHere.text}></span>{/if}
 				</span>
 				<span class="gba-lens-logo" aria-hidden="true">
-					<svg viewBox="0 0 218 18" height="13" fill="none" xmlns="http://www.w3.org/2000/svg">
-						<defs>
-							<linearGradient id="gba-foil" x1="0" y1="0" x2="0" y2="1">
-								<stop offset="0%" stop-color="#f3f6fb" />
-								<stop offset="48%" stop-color="#aeb7c4" />
-								<stop offset="100%" stop-color="#d8dfe9" />
-							</linearGradient>
-						</defs>
-						<text x="100" y="14.4" text-anchor="end" class="gba-word">PIBTENDO</text>
-						<g stroke="url(#gba-foil)" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round">
-							<!-- A -->
-							<path d="M107 14.3 L113.5 6.4 L120 14.3 M109.8 11.7 H117.2" />
-							<!-- D -->
-							<path d="M124 6.5 H131.2 C134.8 6.5 136 8 136 10.4 C136 12.8 134.8 14.3 131.2 14.3 H124 Z" />
-							<!-- V -->
-							<path d="M139.2 6.3 L145.4 14.2 L151.6 6.3" />
-							<!-- A -->
-							<path d="M153.8 14.3 L160.3 6.4 L166.8 14.3 M156.6 11.7 H164" />
-							<!-- N -->
-							<path d="M170.8 14.5 V6.6 L181.6 14.1 V6.2" />
-							<!-- C -->
-							<path d="M196.4 6.5 H189.6 C186.6 6.5 185.8 8 185.8 10.4 C185.8 12.8 186.6 14.3 189.6 14.3 H196.4" />
-							<!-- E -->
-							<path d="M210.4 6.5 H200.6 V14.3 H210.4 M200.6 10.4 H208.6" />
-						</g>
-					</svg>
+					<LensLogo />
 				</span>
 				{#if today}
 					<span class="lh-turf turf-today" class:pulsing={!!turfPulse}>
@@ -1172,6 +1115,7 @@
 										{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
 										<small class="num">Lv {mon.level}</small>
 										<MonVitals {mon} />
+										<button type="button" class="mon-hit" aria-label="{names[mon.dex - 1] || `No. ${mon.dex}`}: stats" onclick={() => showStats(i)}></button>
 									{/if}
 								</li>
 							{:else}
@@ -1185,122 +1129,11 @@
 
 		<!-- Desktop: the party, live from your game (phones keep it on the trainer card). -->
 		<section class="party-row" aria-label="Party">
-			<Party {party} {species} row empty={progress || live.party ? 'No Pokémon yet.' : 'Waiting for your game…'} />
+			<Party {party} {species} row onpick={showStats} empty={progress || live.party ? 'No Pokémon yet.' : 'Waiting for your game…'} />
 		</section>
 
-		<div
-			class="pad"
-			class:clear={shellStyle.clear}
-			class:dual={!!shellStyle.body2}
-			class:nes={shellStyle.sticker === 'nes'}
-			style:--shell-body={shellStyle.body}
-			style:--shell-body2={shellStyle.body2}
-			style:--shell-shade={shellStyle.shade}
-			style:--shell-btn-top={shellStyle.btnTop}
-			style:--shell-btn-face={shellStyle.btnFace}
-			style:--shell-ab-top={shellStyle.abTop}
-			style:--shell-ab-face={shellStyle.abFace}
-			role="group"
-			aria-label="Mobile handheld buttons"
-		>
-			<!-- Atomic Clear mode only: realistic translucent GBA SP internal motherboard. -->
-			<svg class="pad-mold" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
-				<!-- Internal PCB board edge & dark green/navy circuit substrate -->
-				<rect x="10" y="38" width="340" height="232" rx="14" fill="currentColor" opacity="0.16" />
-				<!-- Corner translucent screw bosses -->
-				<g fill="none" stroke="currentColor" stroke-width="2" opacity="0.55">
-					<circle cx="22" cy="54" r="5" /><circle cx="22" cy="54" r="1.8" fill="currentColor" />
-					<circle cx="338" cy="54" r="5" /><circle cx="338" cy="54" r="1.8" fill="currentColor" />
-					<circle cx="22" cy="254" r="5" /><circle cx="22" cy="254" r="1.8" fill="currentColor" />
-					<circle cx="338" cy="254" r="5" /><circle cx="338" cy="254" r="1.8" fill="currentColor" />
-					<circle cx="110" cy="232" r="4" /><circle cx="250" cy="232" r="4" />
-				</g>
-				<!-- Internal IC chips, battery housing & ribbon connectors -->
-				<rect x="206" y="46" width="84" height="18" rx="3" fill="currentColor" opacity="0.22" />
-				<rect x="34" y="198" width="44" height="32" rx="3" fill="currentColor" opacity="0.28" />
-				<rect x="276" y="192" width="48" height="38" rx="3" fill="currentColor" opacity="0.26" />
-				<rect x="168" y="122" width="24" height="20" rx="2" fill="currentColor" opacity="0.22" />
-				<!-- Subtle internal PCB traces & solder via dots -->
-				<g fill="none" stroke="currentColor" stroke-width="1" opacity="0.26">
-					<path d="M22 86 H68 L82 100 M338 92 H290 L276 106 M78 214 H136 M224 214 H276" />
-					<path d="M56 230 V252 M64 230 V252 M296 230 V252 M304 230 V252" />
-				</g>
-				<g fill="currentColor" opacity="0.35">
-					<circle cx="88" cy="192" r="2" /><circle cx="96" cy="192" r="2" /><circle cx="104" cy="192" r="2" />
-					<circle cx="256" cy="188" r="2" /><circle cx="264" cy="188" r="2" /><circle cx="272" cy="188" r="2" />
-				</g>
-			</svg>
-			{#if shellStyle.sticker}<ShellDecals sticker={shellStyle.sticker} mode="sp" clear={shellStyle.clear} />{/if}
-
-			<!-- GBA SP 3D barrel hinge with L / R shoulder bumpers at the outer edges -->
-			<div class="shoulders">
-				<button class:held={held.l} {@attach hold('l')}>L</button>
-				<span class="sp-hinge" aria-hidden="true"><i></i><i></i></span>
-				<button class:held={held.r} {@attach hold('r')}>R</button>
-			</div>
-
-			<!-- SP LEDs under the R button: green = LIVE stream, yellow = ping towards the brain -->
-			<span class="sp-leds" role="status" aria-label={status === 'playing' && !badge ? 'Live' : (badge ?? 'Offline')}>
-				<i class="led-live" class:on={status === 'playing' && !badge} title="Live"></i>
-				<i class="led-ping" class:on={brainPing} title="Brain ping"></i>
-			</span>
-
-			<!-- Iconic SP top-center circular light button → 1-tap Shell & Solid/Atomic switcher (like PPPPv2!) -->
-			<button
-				type="button"
-				class="sp-light"
-				class:open={shellPicker}
-				aria-label="Shell colour and Atomic/Solid finish"
-				aria-expanded={shellPicker}
-				onclick={toggleShellPicker}
-			>
-				<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
-					<circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" />
-				</svg>
-			</button>
-
-			<!-- Upper row: SP circular recessed D-pad dish (left) + angled oval B/A dish (right) -->
-			<div class="dpad" {@attach dpadTouch}>
-				<div class="dpad-cross">
-					<button class="up" class:held={held.up} aria-label="Up">
-						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15l-6-6-6 6" /></svg>
-					</button>
-					<button class="left" class:held={held.left} aria-label="Left">
-						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-					</button>
-					<button class="right" class:held={held.right} aria-label="Right">
-						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
-					</button>
-					<button class="down" class:held={held.down} aria-label="Down">
-						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-					</button>
-				</div>
-			</div>
-			<div class="ab">
-				<button class="b" class:held={held.b} {@attach hold('b')}>B</button>
-				<button class="a" class:held={held.a} {@attach hold('a')}>A</button>
-			</div>
-
-			<!-- Middle-center BELOW D-pad & A/B: authentic 16-hole circular GBA SP speaker grille -->
-			<div class="sp-speaker" aria-hidden="true">
-				<i></i><i></i><i></i><i></i>
-				<i></i><i></i><i></i><i></i>
-				<i></i><i></i><i></i><i></i>
-				<i></i><i></i><i></i><i></i>
-			</div>
-
-			<!-- Bottom-center BELOW speaker: authentic circular SP SELECT & START buttons with engraved labels above -->
-			<div class="menu">
-				<div class="sp-sys">
-					<span class="sp-lbl" aria-hidden="true">SELECT</span>
-					<button class:held={held.select} aria-label="Select" {@attach hold('select')}></button>
-				</div>
-				<div class="sp-sys">
-					<span class="sp-lbl" aria-hidden="true">START</span>
-					<button class:held={held.start} aria-label="Start" {@attach hold('start')}></button>
-				</div>
-			</div>
-		</div>
+		<!-- Phones: the buttons (desktops play on the keyboard). -->
+		{#if phone.current}<Pad shell={shellStyle} gba={land.current} {held} {hold} dpad={dpadTouch} live={status === 'playing' && !badge} state={badge ?? undefined} ping={brainPing} picking={shellPicker} onlight={toggleShellPicker} />{/if}
 
 		<!-- Portrait: Move learning or Enemy Pokémon encounter bar replaces the Nuzlocke/Turf zone bar below the gamepad so the pad never shifts. -->
 		{#if live.learn || live.foe || link.session || turf}
@@ -1396,11 +1229,12 @@
 	</dialog>
 	<BattleFoe mode="window" /><!-- phones: the chip's card, outside the strip (it clips) -->
 	<MoveLearning mode="window" />
+	<MonStats {party} bind:pick={statsOf} />
 	<!-- 1-tap Shell Edition + Solid/Atomic modal (outside .pad so it stays dead-center and never clips) -->
 	{#if shellPicker}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div class="shell-backdrop" onclick={(e) => e.target === e.currentTarget && (shellPicker = false)}>
-			<div class="shell-pop" role="dialog" aria-label="Shell edition and finish">
+			<div class="framed shell-pop" role="dialog" aria-label="Shell edition and finish">
 				<div class="sp-pop-row">
 					<span class="sp-pop-title">Edition</span>
 					<div class="sp-finish" role="group" aria-label="Plastic finish">
@@ -2020,539 +1854,8 @@
 	   Portrait = Game Boy Advance SP (AGS-001) clamshell deck;
 	   Landscape = Original Game Boy Advance (AGB-001).
 	   Supports both Solid (satin anodized metallic + dark graphite buttons) and Atomic Clear (translucent polycarbonate + visible PCB & speaker cone + frosted buttons). */
-	.gba-lens-logo,
-	.gba-mold,
-	.gba-leds,
-	.gba-speaker {
+	.gba-lens-logo {
 		display: none;
-	}
-	.pad {
-		--btn-top: var(--shell-btn-top, #3c3a40);
-		--btn-face: var(--shell-btn-face, #242327);
-		--btn-edge: rgb(0 0 0 / 0.42);
-		--btn-ink: rgb(255 255 255 / 0.78);
-		--dish-bg: linear-gradient(155deg, rgb(0 0 0 / 0.16) 0%, rgb(0 0 0 / 0.04) 55%, rgb(255 255 255 / 0.14) 100%);
-		--dish-shadow: inset 0 2px 6px rgb(0 0 0 / 0.28), inset 0 -1px 1px rgb(255 255 255 / 0.26);
-		--dish-border: rgb(0 0 0 / 0.14);
-		position: relative;
-		overflow: hidden;
-		display: none;
-		width: calc(100% - 16px);
-		max-width: 26rem;
-		box-sizing: border-box;
-		padding: 0 14px 12px;
-		gap: 4px;
-		grid-template:
-			'sh sh' auto
-			'light light' auto
-			'dpad ab' auto
-			'spk spk' auto
-			'menu menu' auto
-			/ 1fr 1fr;
-		border-radius: 14px 14px 24px 24px;
-		background:
-			radial-gradient(ellipse 95% 42% at 24% 8%, rgb(255 255 255 / 0.26), transparent 64%),
-			linear-gradient(
-				145deg,
-				color-mix(in srgb, var(--shell-body, var(--accent)) 90%, #fff) 0%,
-				var(--shell-body, var(--accent)) 44%,
-				color-mix(in srgb, var(--shell-body, var(--accent)) 82%, var(--shell-shade, var(--accent-shade))) 100%
-			);
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.44),
-			inset 1px 0 0 rgb(255 255 255 / 0.16),
-			inset -1px 0 0 rgb(0 0 0 / 0.18),
-			inset 0 -5px 0 color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 88%, #000),
-			0 14px 32px -14px rgb(0 0 0 / 0.72);
-		touch-action: none;
-		user-select: none;
-		-webkit-user-select: none;
-		-webkit-touch-callout: none;
-	}
-	.pad.dual:not(.clear) {
-		background:
-			radial-gradient(ellipse 95% 42% at 24% 8%, rgb(255 255 255 / 0.24), transparent 64%),
-			linear-gradient(125deg, var(--shell-body, var(--accent)) 0%, var(--shell-body, var(--accent)) 46%, var(--shell-body2, var(--shell-body)) 54%, var(--shell-body2, var(--shell-body)) 100%);
-	}
-	.pad.clear {
-		--btn-top: color-mix(in srgb, var(--shell-body, var(--accent)) 72%, rgb(255 255 255 / 0.34));
-		--btn-face: color-mix(in srgb, var(--shell-body, var(--accent)) 56%, #0c1420);
-		--btn-edge: color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 86%, #000);
-		--btn-ink: rgb(255 255 255 / 0.88);
-		--dish-bg: linear-gradient(155deg, rgb(255 255 255 / 0.14) 0%, rgb(0 0 0 / 0.14) 100%);
-		--dish-shadow:
-			inset 0 2px 7px rgb(0 0 0 / 0.38),
-			0 0 0 1.5px color-mix(in srgb, var(--shell-body, var(--accent)) 46%, rgb(255 255 255 / 0.36));
-		--dish-border: color-mix(in srgb, var(--shell-body, var(--accent)) 52%, rgb(255 255 255 / 0.52));
-		background:
-			radial-gradient(ellipse 92% 46% at 50% 6%, rgb(255 255 255 / 0.28), transparent 64%),
-			linear-gradient(
-				165deg,
-				color-mix(in srgb, var(--shell-body, var(--accent)) 74%, #101b28) 0%,
-				color-mix(in srgb, var(--shell-body, var(--accent)) 60%, #09101a) 55%,
-				color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 72%, #080d16) 100%
-			);
-		box-shadow:
-			inset 0 0 0 1.5px color-mix(in srgb, var(--shell-body, var(--accent)) 56%, rgb(255 255 255 / 0.56)),
-			inset 0 2px 12px rgb(255 255 255 / 0.18),
-			inset 0 -5px 0 color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 78%, #000),
-			0 14px 32px -14px rgb(0 0 0 / 0.78);
-	}
-	.pad.clear.dual {
-		background:
-			radial-gradient(ellipse 92% 46% at 50% 6%, rgb(255 255 255 / 0.26), transparent 64%),
-			linear-gradient(
-				125deg,
-				color-mix(in srgb, var(--shell-body, var(--accent)) 72%, #0c1420) 0%,
-				color-mix(in srgb, var(--shell-body, var(--accent)) 64%, #0a111c) 46%,
-				color-mix(in srgb, var(--shell-body2, var(--shell-body)) 66%, #0a111c) 54%,
-				color-mix(in srgb, var(--shell-body2, var(--shell-body)) 72%, #080d16) 100%
-			);
-	}
-	.pad-mold {
-		display: none;
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		color: #040912;
-		pointer-events: none;
-	}
-	.pad.clear .pad-mold {
-		display: block;
-		opacity: 0.68;
-	}
-	.pad button {
-		position: relative;
-		z-index: 1;
-		min-width: 44px;
-		min-height: 44px;
-		padding: 0;
-		border: 0;
-		transition: transform 55ms ease, filter 55ms ease, background 55ms ease, box-shadow 55ms ease;
-	}
-	.pad button.held {
-		transform: translateY(2px) scale(0.95);
-		filter: brightness(1.1);
-	}
-	/* GBA SP 3D cylindrical barrel hinge with two hinge seams and curved outer L/R triggers */
-	.shoulders {
-		position: relative;
-		z-index: 2;
-		grid-area: sh;
-		display: grid;
-		grid-template-columns: 74px 1fr 74px;
-		align-items: stretch;
-		margin: 0 -14px;
-		height: 28px;
-		background: linear-gradient(
-			180deg,
-			color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 42%, rgb(0 0 0 / 0.24)) 0%,
-			color-mix(in srgb, var(--shell-body, var(--accent)) 74%, #fff) 32%,
-			var(--shell-body, var(--accent)) 58%,
-			color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 86%, #000) 100%
-		);
-		border-bottom: 1px solid rgb(0 0 0 / 0.34);
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.36),
-			0 2px 4px rgb(0 0 0 / 0.26);
-	}
-	.pad.clear .shoulders {
-		background: linear-gradient(
-			180deg,
-			rgb(0 0 0 / 0.42) 0%,
-			color-mix(in srgb, var(--shell-body, var(--accent)) 56%, rgb(255 255 255 / 0.36)) 30%,
-			color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 76%, #050a14) 68%,
-			rgb(0 0 0 / 0.56) 100%
-		);
-	}
-	.sp-hinge {
-		position: relative;
-		display: block;
-		height: 100%;
-	}
-	.sp-hinge i {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		width: 2px;
-		background: rgb(0 0 0 / 0.38);
-		box-shadow: 1px 0 0 rgb(255 255 255 / 0.24);
-	}
-	.sp-hinge i:first-child {
-		left: 50%;
-		translate: -50% 0;
-	}
-	.sp-hinge i:last-child {
-		left: 90%;
-	}
-	.shoulders button {
-		width: 74px;
-		min-height: 28px;
-		height: 28px;
-		background: linear-gradient(180deg, #43444b 0%, #27282e 78%, #1c1d22 100%);
-		color: rgb(255 255 255 / 0.84);
-		text-shadow: 0 -1px 0 rgb(0 0 0 / 0.5);
-		font-family: var(--font-display);
-		font-size: 11px;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-		border-right: 1px solid rgb(0 0 0 / 0.36);
-		border-radius: 14px 0 10px 0;
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.26),
-			inset 0 -2px 3px rgb(0 0 0 / 0.36);
-	}
-	.shoulders button::after {
-		content: '';
-		position: absolute;
-		inset: -6px 0 -10px;
-	}
-	.shoulders button:last-child {
-		border-right: 0;
-		border-left: 1px solid rgb(0 0 0 / 0.36);
-		border-radius: 0 14px 0 10px;
-	}
-	.pad.clear .shoulders button {
-		background: linear-gradient(
-			180deg,
-			color-mix(in srgb, var(--shell-body, var(--accent)) 60%, rgb(255 255 255 / 0.32)) 0%,
-			color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 76%, #0c1420) 100%
-		);
-		color: rgb(255 255 255 / 0.9);
-		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.44),
-			inset 0 -2px 3px rgb(0 0 0 / 0.34);
-	}
-	.shoulders button.held {
-		transform: translateY(1px);
-		filter: brightness(0.86);
-		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
-	}
-	/* SP LEDs under the R button: green = live stream, yellow = brain ping activity */
-	.sp-leds {
-		position: absolute;
-		top: 33px;
-		right: 18px;
-		z-index: 2;
-		display: flex;
-		gap: 6px;
-		pointer-events: none;
-	}
-	.sp-leds i {
-		width: 5px;
-		height: 5px;
-		border-radius: 50%;
-		background: rgb(0 0 0 / 0.38);
-		box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.45);
-		transition: background 90ms ease, box-shadow 90ms ease;
-	}
-	.sp-leds .led-live.on {
-		background: #4ade80;
-		box-shadow: 0 0 7px rgb(74 222 128 / 0.9), 0 0 2px #fff;
-	}
-	.sp-leds .led-ping.on {
-		background: #facc15;
-		box-shadow: 0 0 8px rgb(250 204 21 / 0.95), 0 0 2px #fff;
-	}
-	/* Iconic SP top-center circular brightness button -> 1-tap Shell & Solid/Atomic picker */
-	.pad .sp-light {
-		grid-area: light;
-		justify-self: center;
-		align-self: center;
-		width: 22px;
-		height: 22px;
-		min-width: 22px;
-		min-height: 22px;
-		box-sizing: border-box;
-		margin-top: 2px;
-		border-radius: 50%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: radial-gradient(circle at 35% 30%, var(--btn-top) 0%, var(--btn-face) 100%);
-		color: var(--btn-ink);
-		border: 1px solid var(--btn-edge);
-		box-shadow:
-			0 0 0 4px rgb(0 0 0 / 0.14),
-			0 0 0 5px rgb(255 255 255 / 0.18),
-			inset 0 1px 0 rgb(255 255 255 / 0.24),
-			0 2px 2px rgb(0 0 0 / 0.3);
-	}
-	.pad .sp-light svg {
-		display: block;
-		flex-shrink: 0;
-	}
-	.pad.clear .sp-light {
-		box-shadow:
-			0 0 0 4px color-mix(in srgb, var(--shell-body, var(--accent)) 45%, rgb(0 0 0 / 0.25)),
-			0 0 0 5.5px color-mix(in srgb, var(--shell-body, var(--accent)) 48%, rgb(255 255 255 / 0.55)),
-			inset 0 1px 0 rgb(255 255 255 / 0.42),
-			0 2px 3px rgb(0 0 0 / 0.34);
-	}
-	.pad .sp-light::after {
-		content: '';
-		position: absolute;
-		inset: -11px;
-		border-radius: 50%;
-	}
-	.pad .sp-light.open {
-		color: #fff;
-		box-shadow:
-			0 0 0 4px color-mix(in srgb, var(--accent) 45%, rgb(0 0 0 / 0.2)),
-			0 0 0 6px rgb(255 255 255 / 0.65),
-			inset 0 1px 2px rgb(0 0 0 / 0.35);
-	}
-	/* Deep circular sculpted SP D-pad dish + single-piece seamless molded cross */
-	.dpad {
-		--dpad-mid: color-mix(in srgb, var(--btn-top) 48%, var(--btn-face));
-		position: relative;
-		z-index: 1;
-		grid-area: dpad;
-		align-self: center;
-		justify-self: center;
-		display: grid;
-		place-items: center;
-		touch-action: none;
-		padding: 8px;
-		border-radius: 50%;
-		background: var(--dish-bg);
-		border: 1px solid var(--dish-border);
-		box-shadow: var(--dish-shadow);
-	}
-	.dpad-cross {
-		display: grid;
-		grid-template: '. up .' 'left mid right' '. down .' / 44px 44px 44px;
-		grid-auto-rows: 44px;
-		transition: transform 65ms ease;
-		filter:
-			drop-shadow(0 0 1px var(--btn-edge))
-			drop-shadow(0 3px 0 rgb(0 0 0 / 0.34));
-	}
-	.pad.clear .dpad-cross {
-		filter:
-			drop-shadow(0 0 1px color-mix(in srgb, var(--shell-body, var(--accent)) 45%, rgb(255 255 255 / 0.45)))
-			drop-shadow(0 0 1px rgb(0 0 0 / 0.45))
-			drop-shadow(0 3px 0 rgb(0 0 0 / 0.38));
-	}
-	.dpad-cross:has(.up.held) {
-		transform: perspective(180px) rotateX(8deg);
-	}
-	.dpad-cross:has(.down.held) {
-		transform: perspective(180px) rotateX(-8deg);
-	}
-	.dpad-cross:has(.left.held) {
-		transform: perspective(180px) rotateY(-8deg);
-	}
-	.dpad-cross:has(.right.held) {
-		transform: perspective(180px) rotateY(8deg);
-	}
-	.dpad-cross::before {
-		content: '';
-		grid-area: mid;
-		background:
-			radial-gradient(circle at 50% 52%, rgb(0 0 0 / 0.24) 0%, rgb(0 0 0 / 0.08) 46%, transparent 62%),
-			var(--dpad-mid);
-	}
-	.dpad button {
-		min-width: 44px;
-		min-height: 44px;
-		background: var(--dpad-mid);
-		color: var(--btn-ink);
-		display: grid;
-		place-items: center;
-		border: 0;
-		border-radius: 0;
-		box-shadow: none;
-	}
-	.dpad button.held {
-		color: #fff;
-		filter: brightness(0.92);
-		transform: none;
-	}
-	.dpad .up {
-		grid-area: up;
-		border-radius: 7px 7px 0 0;
-		background: linear-gradient(180deg, var(--btn-top) 0%, var(--dpad-mid) 100%);
-		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.26);
-	}
-	.dpad .left {
-		grid-area: left;
-		border-radius: 7px 0 0 7px;
-		box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.16);
-	}
-	.dpad .right {
-		grid-area: right;
-		border-radius: 0 7px 7px 0;
-		box-shadow: inset -1px 1px 0 rgb(255 255 255 / 0.12);
-	}
-	.dpad .down {
-		grid-area: down;
-		border-radius: 0 0 7px 7px;
-		background: linear-gradient(180deg, var(--dpad-mid) 0%, var(--btn-face) 100%);
-	}
-	/* Deep sculpted angled oval B / A dish (signature GBA SP contour) */
-	.ab {
-		position: relative;
-		z-index: 1;
-		grid-area: ab;
-		align-self: center;
-		justify-self: center;
-		display: flex;
-		gap: 14px;
-		align-items: center;
-		justify-content: center;
-		padding: 9px 11px;
-		border-radius: 999px;
-		background: var(--dish-bg);
-		border: 1px solid var(--dish-border);
-		box-shadow: var(--dish-shadow);
-		transform: rotate(-22deg);
-	}
-	.ab button {
-		width: 56px;
-		height: 56px;
-		border-radius: 50%;
-		background:
-			radial-gradient(circle at 36% 28%, rgb(255 255 255 / 0.22), transparent 56%),
-			linear-gradient(180deg, var(--shell-ab-top, var(--btn-top)) 0%, var(--shell-ab-face, var(--btn-face)) 100%);
-		color: var(--btn-ink);
-		text-shadow: 0 1px 1px rgb(0 0 0 / 0.42);
-		font-family: var(--font-display);
-		font-size: 18px;
-		font-weight: 800;
-		transform: rotate(22deg);
-		border: 1px solid var(--btn-edge);
-		box-shadow:
-			0 3px 0 rgb(0 0 0 / 0.34),
-			0 5px 8px -2px rgb(0 0 0 / 0.32),
-			inset 0 1.5px 1px rgb(255 255 255 / 0.28);
-	}
-	.pad.clear .ab button {
-		box-shadow:
-			0 0 0 1.5px color-mix(in srgb, var(--shell-body, var(--accent)) 45%, rgb(255 255 255 / 0.34)),
-			0 3px 0 rgb(0 0 0 / 0.38),
-			inset 0 2px 3px rgb(255 255 255 / 0.36);
-	}
-	.ab button.held {
-		transform: rotate(22deg) translateY(2px) scale(0.95);
-		box-shadow:
-			0 1px 0 rgb(0 0 0 / 0.34),
-			inset 0 3px 6px rgb(0 0 0 / 0.45);
-	}
-	/* Middle-center BELOW D-pad & A/B: authentic 16-hole circular SP speaker grille */
-	.sp-speaker {
-		position: relative;
-		z-index: 1;
-		grid-area: spk;
-		justify-self: center;
-		align-self: center;
-		margin-top: -18px;
-		transform: translateY(-16px);
-		display: grid;
-		grid-template-columns: repeat(4, 3.5px);
-		gap: 5.5px;
-		padding: 6px;
-		border-radius: 50%;
-		pointer-events: none;
-	}
-	/* Atomic Clear only: dark round internal speaker magnet aligned dead-center behind the 16 holes */
-	.pad.clear .sp-speaker::before {
-		content: '';
-		position: absolute;
-		inset: -12px;
-		border-radius: 50%;
-		background:
-			radial-gradient(circle at 50% 50%, rgb(6 11 18 / 0.56) 0%, rgb(8 14 24 / 0.48) 62%, rgb(255 255 255 / 0.14) 64%, rgb(8 14 24 / 0.54) 70%, transparent 72%);
-		z-index: -1;
-	}
-	.sp-speaker i {
-		width: 3.5px;
-		height: 3.5px;
-		border-radius: 50%;
-		background: rgb(0 0 0 / 0.56);
-		box-shadow: 0 1px 0 rgb(255 255 255 / 0.24);
-	}
-	.sp-speaker i:nth-child(1),
-	.sp-speaker i:nth-child(4),
-	.sp-speaker i:nth-child(13),
-	.sp-speaker i:nth-child(16) {
-		visibility: hidden;
-	}
-	/* Bottom-center BELOW speaker: engraved SELECT/START above two small circular SP buttons in dimples */
-	.menu {
-		position: relative;
-		z-index: 1;
-		grid-area: menu;
-		display: flex;
-		justify-content: center;
-		gap: 24px;
-		margin-top: -2px;
-		margin-bottom: 14px;
-		transform: translateY(-14px);
-	}
-	/* The NES pad's light plate, drawn here so it keeps to the buttons at any pad height. */
-	.pad.nes .menu {
-		justify-self: center;
-		padding: 10px 18px 12px;
-		border-radius: 8px;
-		background: #c7cbd2;
-		box-shadow: inset 0 0 0 4px #c7cbd2, inset 0 0 0 5px rgb(91 97 110 / 0.6);
-	}
-	.pad.nes.nes .sp-lbl {
-		color: #3a3f49;
-		text-shadow: none;
-	}
-	.sp-sys {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 7px;
-	}
-	.sp-lbl {
-		font-family: var(--font-display);
-		font-size: 8.5px;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-		color: rgb(0 0 0 / 0.46);
-		text-shadow: 0 1px 0 rgb(255 255 255 / 0.28);
-		pointer-events: none;
-	}
-	.pad.clear .sp-lbl {
-		color: rgb(255 255 255 / 0.58);
-		text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
-	}
-	.pad .menu button {
-		width: 24px;
-		height: 24px;
-		min-width: 24px;
-		min-height: 24px;
-		border-radius: 50%;
-		background: radial-gradient(circle at 36% 30%, var(--btn-top) 0%, var(--btn-face) 100%);
-		border: 1px solid var(--btn-edge);
-		box-shadow:
-			0 0 0 5px rgb(0 0 0 / 0.14),
-			0 0 0 6px rgb(255 255 255 / 0.16),
-			0 2px 2px rgb(0 0 0 / 0.34),
-			inset 0 1px 0 rgb(255 255 255 / 0.24);
-	}
-	.pad.clear .menu button {
-		box-shadow:
-			0 0 0 5px color-mix(in srgb, var(--shell-body, var(--accent)) 40%, rgb(0 0 0 / 0.26)),
-			0 0 0 6.5px color-mix(in srgb, var(--shell-body, var(--accent)) 52%, rgb(255 255 255 / 0.52)),
-			0 2px 3px rgb(0 0 0 / 0.38),
-			inset 0 1px 1px rgb(255 255 255 / 0.38);
-	}
-	/* Expand touch hit target of small circular SP SELECT/START buttons to >=44x44px */
-	.pad .menu button::after {
-		content: '';
-		position: absolute;
-		inset: -10px;
-		border-radius: 50%;
-	}
-	.pad .menu button.held {
-		transform: translateY(1px) scale(0.92);
-		background: color-mix(in srgb, var(--btn-face) 74%, #000);
 	}
 	/* 1-tap Shell Edition + Solid/Atomic modal (triggered by SP light button or landscape shell button) */
 	.shell-backdrop {
@@ -2721,29 +2024,6 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	@media (max-height: 740px) and (max-width: 767px) {
-		.dpad {
-			padding: 6px;
-		}
-		.dpad-cross {
-			grid-template-columns: 40px 40px 40px;
-			grid-auto-rows: 40px;
-		}
-		.dpad button {
-			min-width: 40px;
-			min-height: 40px;
-		}
-		.ab {
-			padding: 7px 9px;
-			gap: 11px;
-		}
-		.ab button {
-			width: 50px;
-			height: 50px;
-			font-size: 16px;
-		}
-	}
-
 	/* Below 1280px: 2 columns; below 1024px: single column with Game + Pad on top. */
 	@media (max-width: 1279px) {
 		.play {
@@ -2781,9 +2061,6 @@
 		display: none;
 	}
 	@media (max-width: 767px), (pointer: coarse) and (max-width: 1024px), (max-height: 500px) and (max-width: 960px) {
-		.pad {
-			display: grid;
-		}
 		.play {
 			flex: 1;
 			min-height: 0;
@@ -3100,24 +2377,6 @@
 			overflow: hidden;
 			text-overflow: ellipsis;
 		}
-		.pad {
-			flex: 1;
-			min-height: 0;
-			width: calc(100% - 16px);
-			max-width: 26rem;
-			border-radius: 14px 14px 24px 24px;
-			align-content: space-between;
-			gap: 4px;
-			padding: 0 14px 12px;
-		}
-		/* The pad's own touch-action and user-select do not reach its buttons once it dissolves (landscape). */
-		.pad button {
-			touch-action: none;
-			user-select: none;
-			-webkit-user-select: none;
-			-webkit-touch-callout: none;
-			-webkit-tap-highlight-color: transparent;
-		}
 		/* Portrait uses .mob-bar directly under the GBA screen; .extras is landscape-only. */
 		.extras {
 			display: none;
@@ -3202,9 +2461,6 @@
 		.below-pad {
 			grid-auto-rows: 44px;
 		}
-		.sp-speaker {
-			display: none;
-		}
 	}
 	@media (max-width: 767px) and (orientation: portrait) and (max-height: 700px) {
 		.s-party {
@@ -3214,23 +2470,6 @@
 	@media (max-width: 767px) and (orientation: portrait) and (max-height: 600px) {
 		.screen {
 			width: min(100%, 33dvh * 1.5);
-		}
-		.pad {
-			grid-template:
-				'sh sh' auto
-				'light light' auto
-				'dpad ab' auto
-				'dpad menu' auto
-				/ 1fr 1fr;
-			padding-bottom: 6px;
-		}
-		.menu {
-			gap: 16px;
-			margin: 0;
-			transform: none;
-		}
-		.pad.nes .menu {
-			padding: 5px 14px 9px;
 		}
 	}
 	@keyframes rise {
@@ -3257,11 +2496,6 @@
 			--btn-face: var(--shell-btn-face, #2c2f38);
 			--btn-edge: rgb(0 0 0 / 0.44);
 			--btn-ink: rgb(255 255 255 / 0.84);
-			--dish-bg: linear-gradient(155deg, rgb(0 0 0 / 0.16) 0%, rgb(0 0 0 / 0.04) 55%, rgb(255 255 255 / 0.14) 100%);
-			--dish-shadow: inset 0 2px 6px rgb(0 0 0 / 0.28), inset 0 -1px 1px rgb(255 255 255 / 0.24);
-			--dish-border: rgb(0 0 0 / 0.14);
-			--gba-well: rgb(0 0 0 / 0.16);
-			--gba-well-rim: rgb(255 255 255 / 0.18);
 			position: relative;
 			overflow: hidden;
 			display: grid;
@@ -3274,137 +2508,12 @@
 			align-items: center;
 			padding: 0 10px max(8px, env(safe-area-inset-bottom)) 10px;
 			box-sizing: border-box;
-			border-radius: 22px;
-			background:
-				radial-gradient(ellipse 85% 42% at 50% 4%, rgb(255 255 255 / 0.24), transparent 64%),
-				linear-gradient(
-					155deg,
-					color-mix(in srgb, var(--shell-body, var(--accent)) 90%, #fff) 0%,
-					var(--shell-body, var(--accent)) 44%,
-					color-mix(in srgb, var(--shell-body, var(--accent)) 82%, var(--shell-shade, var(--accent-shade))) 100%
-				);
-			box-shadow:
-				inset 0 1px 0 rgb(255 255 255 / 0.44),
-				inset 0 -5px 0 color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 88%, #000);
-		}
-		.stage-col.shell-dual:not(.shell-clear) {
-			background:
-				radial-gradient(ellipse 85% 42% at 50% 4%, rgb(255 255 255 / 0.24), transparent 64%),
-				linear-gradient(90deg, var(--shell-body, var(--accent)) 0%, var(--shell-body, var(--accent)) 48%, var(--shell-body2, var(--shell-body)) 52%, var(--shell-body2, var(--shell-body)) 100%);
 		}
 		.stage-col.shell-clear {
 			--btn-top: color-mix(in srgb, var(--shell-body, var(--accent)) 72%, rgb(255 255 255 / 0.34));
 			--btn-face: color-mix(in srgb, var(--shell-body, var(--accent)) 56%, #0c1420);
 			--btn-edge: color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 86%, #000);
 			--btn-ink: rgb(255 255 255 / 0.92);
-			--dish-bg: linear-gradient(155deg, rgb(255 255 255 / 0.14) 0%, rgb(0 0 0 / 0.14) 100%);
-			--dish-shadow:
-				inset 0 2px 7px rgb(0 0 0 / 0.38),
-				0 0 0 1.5px color-mix(in srgb, var(--shell-body, var(--accent)) 46%, rgb(255 255 255 / 0.36));
-			--dish-border: color-mix(in srgb, var(--shell-body, var(--accent)) 52%, rgb(255 255 255 / 0.52));
-			--gba-well: color-mix(in srgb, var(--shell-body, var(--accent)) 44%, rgb(0 0 0 / 0.3));
-			--gba-well-rim: color-mix(in srgb, var(--shell-body, var(--accent)) 50%, rgb(255 255 255 / 0.48));
-			background:
-				radial-gradient(ellipse 90% 48% at 50% 4%, rgb(255 255 255 / 0.24), transparent 64%),
-				linear-gradient(
-					165deg,
-					color-mix(in srgb, var(--shell-body, var(--accent)) 74%, #101b28) 0%,
-					color-mix(in srgb, var(--shell-body, var(--accent)) 60%, #09101a) 55%,
-					color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 74%, #070d16) 100%
-				);
-			box-shadow:
-				inset 0 0 0 1.5px color-mix(in srgb, var(--shell-body, var(--accent)) 56%, rgb(255 255 255 / 0.56)),
-				inset 0 2px 12px rgb(255 255 255 / 0.16),
-				inset 0 -5px 0 color-mix(in srgb, var(--shell-shade, var(--accent-shade)) 78%, #000);
-		}
-		.stage-col.shell-clear.shell-dual {
-			background:
-				radial-gradient(ellipse 90% 48% at 50% 4%, rgb(255 255 255 / 0.24), transparent 64%),
-				linear-gradient(
-					90deg,
-					color-mix(in srgb, var(--shell-body, var(--accent)) 72%, #0c1420) 0%,
-					color-mix(in srgb, var(--shell-body, var(--accent)) 62%, #0a111c) 48%,
-					color-mix(in srgb, var(--shell-body2, var(--shell-body)) 64%, #0a111c) 52%,
-					color-mix(in srgb, var(--shell-body2, var(--shell-body)) 72%, #070d16) 100%
-				);
-		}
-		.stage-col.shell-clear .gba-mold {
-			display: block;
-			position: absolute;
-			inset: 0;
-			width: 100%;
-			height: 100%;
-			color: #040912;
-			opacity: 0.68;
-			pointer-events: none;
-			z-index: 0;
-		}
-		/* AGB-001 upper-right POWER (green = Live) + PING (yellow = Brain ping) LEDs */
-		.gba-leds {
-			position: absolute;
-			top: 46px;
-			right: 18px;
-			z-index: 2;
-			display: inline-flex;
-			align-items: center;
-			gap: 5px;
-			pointer-events: none;
-		}
-		.gba-led-lbl {
-			font-family: var(--font-display);
-			font-size: 7.5px;
-			font-weight: 800;
-			letter-spacing: 0.1em;
-			color: rgb(0 0 0 / 0.44);
-			text-shadow: 0 1px 0 rgb(255 255 255 / 0.24);
-		}
-		.stage-col.shell-clear .gba-led-lbl {
-			color: rgb(255 255 255 / 0.5);
-			text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
-		}
-		.gba-leds i {
-			width: 6px;
-			height: 6px;
-			border-radius: 50%;
-			background: rgb(0 0 0 / 0.36);
-			box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.5);
-			transition: background 90ms ease, box-shadow 90ms ease;
-		}
-		.gba-leds .led-live.on {
-			background: #4ade80;
-			box-shadow: 0 0 7px rgb(74 222 128 / 0.9), 0 0 2px #fff;
-		}
-		.gba-leds .led-ping.on {
-			background: #facc15;
-			box-shadow: 0 0 8px rgb(250 204 21 / 0.95), 0 0 2px #fff;
-		}
-		/* AGB-001 signature 5 diagonal speaker slits on the lower-right wing */
-		.gba-speaker {
-			position: absolute;
-			right: 22px;
-			bottom: 82px;
-			z-index: 1;
-			display: flex;
-			gap: 5px;
-			transform: rotate(-28deg);
-			pointer-events: none;
-		}
-		.gba-speaker i {
-			width: 3px;
-			height: 22px;
-			border-radius: 999px;
-			background: rgb(0 0 0 / 0.46);
-			box-shadow: 1px 0 0 rgb(255 255 255 / 0.18);
-		}
-		.gba-speaker i:nth-child(1),
-		.gba-speaker i:nth-child(5) {
-			height: 15px;
-			align-self: center;
-		}
-		.gba-speaker i:nth-child(2),
-		.gba-speaker i:nth-child(4) {
-			height: 19px;
-			align-self: center;
 		}
 		.monitor-card {
 			position: relative;
@@ -3513,11 +2622,6 @@
 			pointer-events: none;
 			filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.85));
 		}
-		.gba-lens-logo svg {
-			display: block;
-			height: 11px;
-			width: auto;
-		}
 		.land-party {
 			list-style: none;
 			margin: 0;
@@ -3527,6 +2631,7 @@
 			gap: 4px;
 		}
 		.land-party li {
+			position: relative;
 			display: flex;
 			flex-direction: column;
 			align-items: center;
@@ -3564,14 +2669,6 @@
 		.land-party .lp-hp .low {
 			background: var(--hp-low);
 		}
-		.gba-word {
-			fill: url(#gba-foil);
-			font-family: var(--font-display);
-			font-size: 14.2px;
-			font-weight: 900;
-			font-style: italic;
-			letter-spacing: 0.03em;
-		}
 		.screen {
 			width: min(100cqw, (100cqh - 52px) * 1.5);
 		}
@@ -3579,162 +2676,8 @@
 		.mob-bar,
 		.strip,
 		.below-pad,
-		.s-party,
-		.pad .sp-hinge,
-		.pad .sp-leds,
-		.pad .sp-light,
-		.pad .sp-speaker,
-		.pad .pad-mold,
-		.pad.clear .pad-mold {
+		.s-party {
 			display: none;
-		}
-		.pad,
-		.shoulders {
-			display: contents;
-		}
-		/* Sculpted AGB-001 curved shoulder bumpers flush at top-left & top-right corners */
-		.shoulders button {
-			z-index: 2;
-			width: auto;
-			height: 34px;
-			min-height: 34px;
-			margin: 0;
-			background: linear-gradient(180deg, #e1e5ec 0%, #b8bfc9 64%, #9da4b0 100%);
-			color: #2b3039;
-			text-shadow: 0 1px 0 rgb(255 255 255 / 0.65);
-			border: 1px solid rgb(0 0 0 / 0.24);
-			border-top: 0;
-			box-shadow:
-				inset 0 1px 0 rgb(255 255 255 / 0.78),
-				0 3px 5px rgb(0 0 0 / 0.24);
-		}
-		.pad.clear .shoulders button {
-			background: linear-gradient(
-				180deg,
-				color-mix(in srgb, var(--shell-body, var(--accent)) 36%, rgb(242 248 255 / 0.66)) 0%,
-				color-mix(in srgb, var(--shell-body, var(--accent)) 54%, rgb(156 174 204 / 0.44)) 100%
-			);
-			color: rgb(255 255 255 / 0.94);
-			text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
-			border-color: color-mix(in srgb, var(--shell-body, var(--accent)) 45%, rgb(255 255 255 / 0.48));
-		}
-		.shoulders button::after {
-			inset: 0 0 -10px;
-		}
-		.shoulders button:first-child {
-			grid-area: l;
-			margin-left: -10px;
-			border-left: 0;
-			border-radius: 22px 6px 18px 4px;
-		}
-		.shoulders button:last-child {
-			grid-area: r;
-			margin-right: -10px;
-			border-right: 0;
-			border-radius: 6px 22px 4px 18px;
-		}
-		/* Tight AGB-001 circular recess around our seamless 1-piece rocking cross */
-		.dpad {
-			grid-area: dpad;
-			justify-self: center;
-			padding: 6px;
-			z-index: 2;
-		}
-		.dpad-cross {
-			grid-template-columns: 44px 44px 44px;
-			grid-auto-rows: 44px;
-		}
-		.pad .dpad button {
-			min-width: 44px;
-			min-height: 44px;
-		}
-		/* Authentic Original GBA B & A: separate circular recessed sockets (no SP oval dish!) */
-		.ab {
-			grid-area: ab;
-			justify-self: center;
-			align-self: center;
-			margin-top: -12px;
-			gap: 18px;
-			padding: 0;
-			background: none;
-			border: 0;
-			box-shadow: none;
-			transform: rotate(-14deg);
-			z-index: 2;
-		}
-		.ab button {
-			width: 56px;
-			height: 56px;
-			transform: rotate(14deg);
-			box-shadow:
-				0 0 0 5px var(--gba-well),
-				0 0 0 6.5px var(--gba-well-rim),
-				0 3px 0 rgb(0 0 0 / 0.34),
-				inset 0 1.5px 1px rgb(255 255 255 / 0.3);
-		}
-		.pad.clear .ab button {
-			box-shadow:
-				0 0 0 5px var(--gba-well),
-				0 0 0 6.5px var(--gba-well-rim),
-				0 3px 0 rgb(0 0 0 / 0.38),
-				inset 0 2px 3px rgb(255 255 255 / 0.38);
-		}
-		.ab button.held {
-			transform: rotate(14deg) translateY(2px) scale(0.95);
-			box-shadow:
-				0 0 0 5px var(--gba-well),
-				0 0 0 6.5px var(--gba-well-rim),
-				0 1px 0 rgb(0 0 0 / 0.34),
-				inset 0 3px 6px rgb(0 0 0 / 0.45);
-		}
-		/* Bottom-right: authentic AGB-001 sculpted rubber pill capsules for SELECT & START (centered inside the NES plate) */
-		.menu {
-			grid-area: br;
-			display: flex;
-			justify-content: center;
-			gap: 18px;
-			margin-top: 0;
-			margin-bottom: 0;
-			transform: translate(-5px, -21px);
-			z-index: 2;
-		}
-		.pad.nes .menu {
-			padding: 0;
-			background: none;
-			box-shadow: none;
-		}
-		.pad.nes.nes .sp-lbl {
-			color: rgb(0 0 0 / 0.46);
-		}
-		.pad.nes.nes.clear .sp-lbl {
-			color: rgb(255 255 255 / 0.58);
-		}
-		.sp-sys {
-			gap: 7px;
-		}
-		.pad .menu button {
-			width: 44px;
-			height: 15px;
-			min-width: 44px;
-			min-height: 15px;
-			border-radius: 999px;
-			background: linear-gradient(180deg, var(--btn-top) 0%, var(--btn-face) 100%);
-			box-shadow:
-				0 0 0 3px var(--gba-well),
-				0 0 0 4px var(--gba-well-rim),
-				0 2px 2px rgb(0 0 0 / 0.34),
-				inset 0 1px 0 rgb(255 255 255 / 0.28);
-		}
-		.pad.clear .menu button {
-			box-shadow:
-				0 0 0 3px var(--gba-well),
-				0 0 0 4px var(--gba-well-rim),
-				0 2px 3px rgb(0 0 0 / 0.38),
-				inset 0 1px 1px rgb(255 255 255 / 0.4);
-		}
-		.pad .menu button::after {
-			inset: -14px -4px;
-			border-radius: 999px;
 		}
 		/* Bottom-left: clean recessed 4-button micro-dock (Menu, Chat, Fast 4×, Shell/Atomic) */
 		.extras {

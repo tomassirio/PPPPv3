@@ -47,6 +47,7 @@ type handlers struct {
 	play         fleet.Handlers
 	fleet        fleet.AdminHandlers
 	feed         feed.Handlers
+	party        http.HandlerFunc // your own party's stat cards, from the running game
 	turf         turf.Handlers
 	score        score.Handlers
 	dex          dex.Handlers
@@ -108,6 +109,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/run/tier-seen", h.runs.SeenTier) // {"grade": "B"}: the tier-up moment shown up to it; only raises
 	signedIn("GET /api/v1/tones", h.runs.Tones)             // [{pib, handle, name, side, tone}]: every active run, for name colours
 	signedIn("GET /api/v1/progress", h.feed.Mine)
+	signedIn("GET /api/v1/party", h.party) // your own party with stats, IVs, nature and moves, from the running game
 
 	// Turf war
 	signedIn("GET /api/v1/turf", h.turf.Map)
@@ -195,7 +197,8 @@ func routes(h handlers) *http.ServeMux {
 	// Settings' look and the gags (8e, 8f)
 	signedIn("GET /api/v1/frames/{n}", h.frames)         // window frame n (1–20), a 24x24 PNG from a cartridge
 	signedIn("GET /api/v1/spinda/{pid}", pibs.SpindaSVG) // {pid}: <8 hex>.svg, a Spinda avatar (a Pib's picture)
-	signedIn("PUT /api/v1/me/avatar", h.me.SetAvatar)    // {"avatar": "spinda"} or ""
+	signedIn("PUT /api/v1/me/avatar", h.me.SetAvatar)    // {"avatar": "mon:<dex>"}, "spinda" or "" (the photo)
+	signedIn("GET /api/v1/avatars/{file}", h.dex.Avatar) // {file}: 359.png, any species: a Pib's picture
 	signedIn("POST /api/v1/konami", h.report.Konami)     // the Konami code's gift into the PC: once; 409 after, 404 without a run
 
 	// Notes on the ground (the live socket's "ground" brings them)
@@ -206,13 +209,12 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("DELETE /api/v1/notes/{id}", h.ground.RemoveNote)   // the author or an admin
 	signedIn("POST /api/v1/notes/{id}/good", h.ground.GoodNote)  // not your own; again changes nothing
 
-	// Bloodstains, footprints, going dark (the live socket's "ground" brings stains and prints)
+	// Bloodstains, footprints (the live socket's "ground" brings stains and prints)
 	signedIn("PUT /api/v1/stains/{id}/reaction", h.ground.React) // {"face": "like"}; not on your own
 	signedIn("DELETE /api/v1/stains/{id}/reaction", h.ground.Unreact)
 	signedIn("DELETE /api/v1/stains/{id}", h.ground.RemoveStain) // owner or admin
 	signedIn("GET /api/v1/stains/{id}/replay.gif", h.ground.ReplayGIF)
 	signedIn("GET /api/v1/footprints", h.ground.Footprints) // {zone: lastSeen} of the other side
-	signedIn("POST /api/v1/me/dark", h.ground.GoDark)       // {until}; 429 {until} within 24 h
 
 	// Dev tools (PPPP_DEV_TOOLS=true only)
 	if h.devTools {

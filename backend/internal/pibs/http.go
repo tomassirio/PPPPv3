@@ -249,7 +249,7 @@ func (h Handlers) SetAdvice(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, p)
 }
 
-// SetAvatar takes {"avatar": "spinda"} ("" for the Google picture, else initials).
+// SetAvatar takes {"avatar": "mon:<dex>"} (see avatar.go).
 func (h Handlers) SetAvatar(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Avatar string `json:"avatar"`

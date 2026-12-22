@@ -355,7 +355,6 @@
 					<div class="ops-alert warn">
 						<div>
 							<strong>{requests.length} pending access request{requests.length === 1 ? '' : 's'}</strong>
-							<span class="muted">New trainers are waiting to be approved or denied.</span>
 						</div>
 						<button type="button" class="btn-primary" onclick={() => (tab = 'players')}>Review queue</button>
 					</div>
@@ -364,7 +363,6 @@
 					<div class="ops-alert danger">
 						<div>
 							<strong>{crashedCount} console{crashedCount === 1 ? '' : 's'} crashed recently</strong>
-							<span class="muted">Inspect worker logs, restart, or restore a save snapshot.</span>
 						</div>
 						<button
 							type="button"
@@ -382,11 +380,10 @@
 			</div>
 		{/if}
 
-		<section class="panel-card">
+		<section class="framed panel-card">
 			<div class="card-head">
 				<div>
 					<h2>Live Playing Wall</h2>
-					<p class="hint">Read-only view of everyone currently at the keys. Watching never keeps a Game Boy awake.</p>
 				</div>
 				<span class="count-pill">{playing.length} playing</span>
 			</div>
@@ -405,7 +402,7 @@
 		</section>
 
 		<div class="overview-grid">
-			<section class="panel-card">
+			<section class="framed panel-card">
 				<div class="card-head"><h2>Team balance</h2></div>
 				{#if sides}
 					{@const m = sides.magma}
@@ -430,7 +427,7 @@
 				{/if}
 			</section>
 
-			<section class="panel-card">
+			<section class="framed panel-card">
 				<div class="card-head">
 					<h2>Workers</h2>
 					<button type="button" class="ghost-btn" onclick={loadWorkers}>Refresh</button>
@@ -460,11 +457,10 @@
 		</div>
 	{:else if tab === 'players'}
 		{#if requests.length > 0}
-			<section class="panel-card queue-card">
+			<section class="framed panel-card queue-card">
 				<div class="card-head">
 					<div>
 						<h2>Access Requests</h2>
-						<p class="hint">Approve or deny new trainers waiting to join the server.</p>
 					</div>
 					<span class="count-pill warn">{requests.length} pending</span>
 				</div>
@@ -485,14 +481,10 @@
 			</section>
 		{/if}
 
-		<section class="panel-card">
+		<section class="framed panel-card">
 			<div class="card-head">
 				<div>
 					<h2>Players Directory</h2>
-					<p class="hint">
-						Default sort: online first, then Trainer Score &amp; Points.
-						{#if requests.length === 0}No pending access requests.{/if}
-					</p>
 				</div>
 				<input
 					type="search"
@@ -657,14 +649,10 @@
 			{/if}
 		</section>
 	{:else if tab === 'consoles'}
-		<section class="panel-card">
+		<section class="framed panel-card">
 			<div class="card-head">
 				<div>
 					<h2>Running Consoles &amp; Save Snapshots</h2>
-					<p class="hint">
-						Active mGBA instances. Auto-saves run every 5 min while actively playing (GFS tiered retention: 6 recent, 12 hourly, 7 daily, 5 pinned).
-						For parked/offline players, open their <strong>Manage → Game Boy</strong> tab.
-					</p>
 				</div>
 				<div class="toolbar">
 					<input
@@ -717,11 +705,10 @@
 			{/if}
 		</section>
 	{:else if tab === 'world'}
-		<section class="panel-card">
+		<section class="framed panel-card">
 			<div class="card-head">
 				<div>
 					<h2>Live Controls</h2>
-					<p class="hint">Safe live-ops actions for today's report and PvP invasion cooldowns.</p>
 				</div>
 			</div>
 			<div class="action-grid">
@@ -753,11 +740,10 @@
 			</div>
 		</section>
 
-		<section class="panel-card">
+		<section class="framed panel-card">
 			<div class="card-head">
 				<div>
 					<h2>Cartridges (.gba)</h2>
-					<p class="hint">Uploaded GBA ROMs available for trainer consoles ({carts.length} uploaded).</p>
 				</div>
 				<label class="button btn-primary upload-btn">
 					{uploading ? 'Uploading…' : '+ Upload ROMs (.gba)'}
@@ -815,7 +801,7 @@
 			{/if}
 		</section>
 
-		<section class="panel-card danger-zone">
+		<section class="framed panel-card danger-zone">
 			<div class="card-head">
 				<div>
 					<h2>Danger Zone</h2>
@@ -871,11 +857,10 @@
 			</div>
 		</section>
 	{:else if tab === 'dev' && devTools}
-		<section class="panel-card">
+		<section class="framed panel-card">
 			<div class="card-head">
 				<div>
 					<h2>Dev Helpers</h2>
-					<p class="hint">Visible only when <code>PPPP_DEV_TOOLS=true</code>.</p>
 				</div>
 			</div>
 			<div class="action-grid">
@@ -891,11 +876,10 @@
 			</div>
 		</section>
 
-		<section class="panel-card">
+		<section class="framed panel-card">
 			<div class="card-head">
 				<div>
 					<h2>Broadcast Preview Studio</h2>
-					<p class="hint">Test any Cinder &amp; Reef broadcast beat offline without mutating live season state.</p>
 				</div>
 				<div class="tag-row" role="group" aria-label="Filter broadcast scenarios">
 					{#each [
@@ -932,11 +916,10 @@
 			</div>
 		</section>
 
-		<section class="panel-card">
+		<section class="framed panel-card">
 			<div class="card-head">
 				<div>
 					<h2>Tier-up preview</h2>
-					<p class="hint">Play a Pib's tier-up moment, or the Your run card's small ones. Changes nothing.</p>
 				</div>
 				<div class="tag-row" role="group" aria-label="Side">
 					{#each ['magma', 'aqua'] as const as sd (sd)}
@@ -970,11 +953,10 @@
 
 {#if giftModal}
 	<div class="modal-backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && (giftModal = false)}>
-		<div class="modal-card admin" role="dialog" aria-modal="true" aria-labelledby="gift-modal-title">
+		<div class="framed modal-card admin" role="dialog" aria-modal="true" aria-labelledby="gift-modal-title">
 			<div class="card-head">
 				<div>
 					<h2 id="gift-modal-title">Mystery Gift</h2>
-					<p class="hint">Deliver an item or Pokémon into a player's PC (or everyone with a run). It lands on their next report.</p>
 				</div>
 				<button type="button" class="ghost-btn" aria-label="Close modal" onclick={() => (giftModal = false)}>×</button>
 			</div>

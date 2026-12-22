@@ -336,7 +336,7 @@
 	</header>
 
 	<div class="layout">
-		<div id="dex-panel" class="grid-pane" role="tabpanel" aria-labelledby="dex-tab-{tab}">
+		<div id="dex-panel" class="framed edge grid-pane" role="tabpanel" aria-labelledby="dex-tab-{tab}">
 			{#if error}
 				<p class="down pane-msg" role="alert">{error}</p>
 			{:else if !data}
@@ -398,7 +398,7 @@
 
 			{#if panelTab === 'entry'}
 				{#if card}
-					<article class="panel dexcard {frame(card)}" aria-label="Species card">{@render cardBody(card)}</article>
+					<article class="framed edge panel dexcard {frame(card)}" aria-label="Species card">{@render cardBody(card)}</article>
 				{:else}
 					<div class="win panel loading-card"><p class="muted">Scanning species…</p></div>
 				{/if}
@@ -426,7 +426,7 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<dialog class="sheet" bind:this={sheet} aria-label="Species card" onclose={close} onclick={(e) => e.target === sheet && sheet.close()}>
 		{#if card}
-			<article class="dexcard {frame(card)}">
+			<article class="framed edge dexcard {frame(card)}">
 				<button class="x" aria-label="Close" onclick={() => sheet?.close()}>×</button>
 				{@render cardBody(card)}
 			</article>
@@ -822,6 +822,9 @@
 		display: none;
 	}
 
+	:global(:root[data-frame]) .framed.dexcard {
+		background: var(--panel); /* the frame instead of the coloured edge */
+	}
 	/* Species card: modern Pokédex screen */
 	.dexcard {
 		--edge: #c8281e;

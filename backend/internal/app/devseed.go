@@ -17,7 +17,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
@@ -93,8 +92,7 @@ func DevSeed(ctx context.Context, cfg config.Config, args []string) error {
 	}
 	sc := score.New(db, nil, nil)
 	sc.BaseTotals = baseTotals(cs) // the tiers the brain scores with
-	dark, err := seed(ctx, db, *n, time.Now(), sc.Tiers(ctx), cart)
-	if err != nil {
+	if err := seed(ctx, db, *n, time.Now(), sc.Tiers(ctx), cart); err != nil {
 		return err
 	}
 	// Achievements, as the brain's checks would unlock them (now).
@@ -143,18 +141,7 @@ func DevSeed(ctx context.Context, cfg config.Config, args []string) error {
 			}
 		}
 	}
-	rdb := redis.NewClient(&redis.Options{Addr: cfg.RedisAddr})
-	defer rdb.Close()
-	marks, err := ground.NewMarks(g, rdb, cfg.DataDir, ground.Limits{DarkFor: cfg.DarkFor, DarkEvery: cfg.DarkEvery})
-	if err != nil {
-		return err
-	}
-	for _, p := range dark { // ponytail: dark lasts PPPP_DARK_FOR (1h); seed again for fresh screenshots
-		if _, err := marks.GoDark(ctx, p); err != nil {
-			return fmt.Errorf("dev-seed: dark: %w", err)
-		}
-	}
-	slog.Info("dev-seed: done", "pibs", *n, "dark", len(dark))
+	slog.Info("dev-seed: done", "pibs", *n)
 	return nil
 }
 
@@ -258,10 +245,10 @@ type seedPib struct {
 	hof          bool
 }
 
-// seed clears the seed Pibs, then makes n of them, in one transaction. It returns the ones to go dark.
-func seed(ctx context.Context, db *pgxpool.Pool, n int, now time.Time, tiers score.Tiers, cart map[gen3.Game]int64) (dark []int64, err error) {
+// seed clears the seed Pibs, then makes n of them, in one transaction.
+func seed(ctx context.Context, db *pgxpool.Pool, n int, now time.Time, tiers score.Tiers, cart map[gen3.Game]int64) error {
 	if n < 2 {
-		return nil, errors.New("dev-seed: -n is at least 2")
+		return errors.New("dev-seed: -n is at least 2")
 	}
 	pick := func(side runs.Side) []gen3.Game {
 		var gs []gen3.Game
@@ -273,24 +260,21 @@ func seed(ctx context.Context, db *pgxpool.Pool, n int, now time.Time, tiers sco
 		return gs
 	}
 	if len(pick(runs.Magma)) == 0 || len(pick(runs.Aqua)) == 0 {
-		return nil, errors.New("dev-seed: upload cartridges first (Sapphire or Emerald for Magma, Ruby or Emerald for Aqua)")
+		return errors.New("dev-seed: upload cartridges first (Sapphire or Emerald for Magma, Ruby or Emerald for Aqua)")
 	}
-	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		dark = nil
+	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		if _, err := clearSeed(ctx, tx); err != nil {
 			return err
 		}
-		d, err := seedTx(ctx, tx, n, now, &tiers, cart, pick)
-		dark = d
-		return err
+		return seedTx(ctx, tx, n, now, &tiers, cart, pick)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("dev-seed: %w", err)
+		return fmt.Errorf("dev-seed: %w", err)
 	}
-	return dark, nil
+	return nil
 }
 
-func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.Tiers, cart map[gen3.Game]int64, pick func(runs.Side) []gen3.Game) ([]int64, error) {
+func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.Tiers, cart map[gen3.Game]int64, pick func(runs.Side) []gen3.Game) error {
 	r := rand.New(rand.NewPCG(3, 2026))
 	between := func(lo, hi int) int { return lo + r.IntN(hi-lo+1) }
 	hours := func(lo, hi float64) time.Duration {
@@ -300,13 +284,13 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 	// The ticks of the last 8 days; those that never ran are added, marked.
 	for t, i := turf.LastTick(now), 0; i < 9; t, i = turf.LastTick(t.Add(-time.Second)), i+1 {
 		if _, err := tx.Exec(ctx, "INSERT INTO ticks (at, ran_at) VALUES ($1, 'epoch') ON CONFLICT DO NOTHING", t); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	rows, _ := tx.Query(ctx, "SELECT at FROM ticks ORDER BY at")
 	ticks, err := pgx.CollectRows(rows, pgx.RowTo[time.Time])
 	if err != nil {
-		return nil, err
+		return err
 	}
 	tickOf := func(at time.Time) *time.Time { // the tick that counts a row: the first after it
 		i, _ := slices.BinarySearchFunc(ticks, at, func(t, at time.Time) int {
@@ -324,7 +308,7 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 	rows, _ = tx.Query(ctx, "SELECT DISTINCT species FROM dex_owners WHERE kind = 'caught' AND pib_id NOT IN ("+seedPibs+")")
 	taken, err := pgx.CollectRows(rows, pgx.RowTo[int32])
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	type first struct {
@@ -397,12 +381,12 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 
 		if err := tx.QueryRow(ctx, "INSERT INTO pibs (email, name, origin, created_at, last_seen_at) VALUES ($1, $2, 'seed', $3, $4) RETURNING id, handle",
 			fmt.Sprintf("seed-%d@seed.invalid", i+1), p.name, p.start.Add(-10*time.Minute), p.last).Scan(&p.id, &p.handle); err != nil {
-			return nil, err
+			return err
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO runs (pib_id, cartridge_id, side, started_at, game, tone) VALUES ($1, $2, $3, $4, $5,
 			(SELECT min(n) FROM generate_series(0, 1000) n WHERE NOT EXISTS (SELECT 1 FROM runs WHERE side = $3 AND active AND tone = n))) RETURNING id`,
 			p.id, cart[p.game], p.side, p.start, p.game).Scan(&p.run); err != nil {
-			return nil, err
+			return err
 		}
 		pt := func(source string, ref int64, pts int, at time.Time) {
 			points = append(points, []any{p.id, p.run, source, ref, pts, pts, at}) // seed Pibs have no mode: ×1
@@ -598,7 +582,7 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 		if _, err := tx.Exec(ctx, `INSERT INTO progress (run_id, trainer, badges, dex_seen, dex_owned, map_group, map_num, play_seconds, party, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, p.run, snap.Name, bits.OnesCount8(snap.Badges), snap.DexSeen, snap.DexOwned,
 			group, num, play, party, p.last); err != nil {
-			return nil, err
+			return err
 		}
 		parts := score.Of(snap, p.game, tiers, planted)
 		reached := p.last.Add(-hours(0, 3))
@@ -622,12 +606,12 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 			p.run, p.id, p.side, parts.Story, parts.Pokedex, parts.Team, parts.KeyItems, parts.Side, parts.Rarities, parts.Total(),
 			title, grade, p.hof, full, reached, p.game, int(snap.Badges), snap.DexOwned, play, dj,
 			group, num, p.last); err != nil {
-			return nil, err
+			return err
 		}
 		sh := score.SnapHave(snap)
 		have, _ := json.Marshal(sh) // the report's part of achievements; DevSeed checks them after
 		if _, err := tx.Exec(ctx, "INSERT INTO achievement_checks (pib_id, have, at) VALUES ($1, $2, $3)", p.id, have, p.last); err != nil {
-			return nil, err
+			return err
 		}
 		// Records the reports would have set (turf and streak: DevSeed's checks). Speed ones: the play
 		// clock at the 8th badge, the Champion's a little later.
@@ -652,13 +636,13 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 			}
 			if v > 0 {
 				if _, err := tx.Exec(ctx, "INSERT INTO records (pib_id, id, value, at) VALUES ($1, $2, $3, $4)", p.id, id, v, when); err != nil {
-					return nil, err
+					return err
 				}
 			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO turf_pibs (pib_id, run_id, side, game, badges, top_level, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)`, p.id, p.run, p.side, p.game, bits.OnesCount8(snap.Badges), topLv, p.last); err != nil {
-			return nil, err
+			return err
 		}
 		pibs = append(pibs, p)
 	}
@@ -674,7 +658,7 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 		{"turf_points", []string{"pib_id", "run_id", "side", "zone", "source", "base", "multiplier", "points", "at", "tick", "ref"}, turfRows},
 	} {
 		if _, err := tx.CopyFrom(ctx, pgx.Identifier{c.table}, c.cols, pgx.CopyFromRows(c.rows)); err != nil {
-			return nil, fmt.Errorf("%s: %w", c.table, err)
+			return fmt.Errorf("%s: %w", c.table, err)
 		}
 	}
 	// Server firsts: whoever got there first among the seed Pibs, unless a real Pib already has it.
@@ -682,18 +666,18 @@ func seedTx(ctx context.Context, tx pgx.Tx, n int, now time.Time, tiers *score.T
 		source := []string{"first_catch", "first_badge", "first_champion"}[k[0]]
 		if _, err := tx.Exec(ctx, `INSERT INTO trainer_points (pib_id, run_id, source, ref, base, points, at) VALUES ($1, $2, $3, $4, $5, $5, $6)
 			ON CONFLICT DO NOTHING`, f.pib, f.run, source, k[1], f.pts, f.at); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if err := turf.Rebuild(ctx, tx); err != nil {
-		return nil, err
+		return err
 	}
 	return seedSocial(ctx, tx, r, now, pibs)
 }
 
 // seedSocial writes chat (both team channels, Everyone, DMs), DMs and mentions to the real Pibs with
-// their alerts, and notes; it returns the Pibs to go dark: three of those playing now.
-func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pibs []*seedPib) ([]int64, error) {
+// their alerts, and notes.
+func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pibs []*seedPib) error {
 	line := func(from *seedPib, ch string, to *int64, text string, at time.Time) (int64, error) {
 		var id int64
 		err := tx.QueryRow(ctx, "INSERT INTO messages (pib_id, ch, side, to_pib, text, at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
@@ -718,13 +702,13 @@ func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pib
 				text = fmt.Sprintf(text, team[(k+1)%len(team)].handle)
 			}
 			if _, err := line(from, "team", nil, text, ago(k, len(chatTeam[s]))); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
 	for k, text := range chatAll {
 		if _, err := line(pibs[(k*5)%len(pibs)], "all", nil, text, ago(k, len(chatAll))); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for k, convo := range chatDMs {
@@ -735,7 +719,7 @@ func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pib
 				from, to = b, a
 			}
 			if _, err := line(from, "dm", &to.id, text, ago(j, 4)); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
@@ -748,7 +732,7 @@ func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pib
 	}
 	reals, err := pgx.CollectRows(rows, pgx.RowToStructByPos[person])
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for k, rp := range reals {
 		from := pibs[(k+1)%len(pibs)]
@@ -756,14 +740,14 @@ func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pib
 		at := now.Add(-time.Duration(20+k*7) * time.Minute)
 		id, err := line(from, "dm", &rp.ID, text, at)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		k1, t1, r1 := mentionAlert("dm", chat.Line{ID: id, Ch: "dm", From: chat.From{Pib: from.id, Handle: from.handle}, Text: text})
 		from2 := pibs[(k+4)%len(pibs)]
 		text2 := "@" + rp.Handle + " you coming to Mauville tonight?"
 		id2, err := line(from2, "all", nil, text2, at.Add(5*time.Minute))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		k2, t2, r2 := mentionAlert("mention", chat.Line{ID: id2, Ch: "all", From: chat.From{Pib: from2.id, Handle: from2.handle}, Text: text2})
 		for _, a := range []struct {
@@ -772,7 +756,7 @@ func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pib
 		}{{string(k1), t1, r1, at}, {string(k2), t2, r2, at.Add(5 * time.Minute)}} {
 			if _, err := tx.Exec(ctx, "INSERT INTO alerts (pib, kind, text, ref, at) VALUES ($1, $2, $3, $4, $5)",
 				rp.ID, a.kind, a.text, a.ref, a.at); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
@@ -789,7 +773,7 @@ func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pib
 		var id int64
 		if err := tx.QueryRow(ctx, "INSERT INTO notes (pib_id, handle, map, x, y, scope, side, text, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
 			p.id, p.handle, spot.key, spot.x, spot.y, scope, p.side, text, now.Add(-time.Duration(k+1)*5*time.Hour)).Scan(&id); err != nil {
-			return nil, err
+			return err
 		}
 		noteIDs = append(noteIDs, id)
 	}
@@ -797,18 +781,12 @@ func seedSocial(ctx context.Context, tx pgx.Tx, r *rand.Rand, now time.Time, pib
 		for j := range k % 4 {
 			if _, err := tx.Exec(ctx, "INSERT INTO note_goods (note_id, pib_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
 				id, pibs[(k*3+j+1)%len(pibs)].id); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
 
-	var dark []int64
-	for _, p := range pibs {
-		if now.Sub(p.last) < 2*time.Minute && len(dark) < 3 {
-			dark = append(dark, p.id)
-		}
-	}
-	return dark, nil
+	return nil
 }
 
 // leanZone picks where a Pib of side with this many badges earns: a zone they have reached,

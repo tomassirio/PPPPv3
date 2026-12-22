@@ -31,7 +31,6 @@
 		<p class="muted">No mentor yet. Experienced players on your side can pick you.</p>
 	{/each}
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
-	<p class="muted small">A mentor sends you gifts for your PC and earns a bonus on your points. It costs you nothing.</p>
 </section>
 
 <style>
@@ -41,10 +40,6 @@
 	}
 	p {
 		margin: 0;
-	}
-	.small {
-		margin-top: 0.6rem;
-		font-size: 0.8rem;
 	}
 	.row {
 		display: flex;

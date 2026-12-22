@@ -9,7 +9,7 @@
 	import VetTag from '#lib/VetTag.svelte';
 	import Empty from '#lib/Empty.svelte';
 	import Badge from '#lib/Badge.svelte';
-	import TrainerPicker from '#lib/TrainerPicker.svelte';
+	import EditYou from '#lib/EditYou.svelte';
 	import Graveyard from '#lib/Graveyard.svelte';
 	import TierGem from '#lib/TierGem.svelte';
 	import YourTiers from '#lib/YourTiers.svelte';
@@ -42,10 +42,12 @@
 	let achs = $state<brain.Achievement[]>([]);
 	let tab = $state<'overview' | 'records' | 'achievements' | 'graveyard'>('overview');
 	let tiersOpen = $state(false);
-	let spriteDialog = $state<HTMLDialogElement>();
+	let editor = $state<EditYou>();
+	let run = $state<brain.Run | null>(null); // for a card that is not there yet
 	let names = $state<string[]>([]);
 	brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 	brain.me().then((p) => (me = p), () => {});
+	brain.run().then((r) => (run = r), () => {});
 	const now = Date.now();
 
 	$effect(() => {
@@ -83,7 +85,7 @@
 
 	const day = (at: string) => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short' });
 	const time = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-	const isMine = $derived(!!(me && card && me.id === card.pib));
+	const isMine = $derived(!!me && me.id === Number(page.params.pib));
 </script>
 
 <svelte:head><title>{card ? `${card.name} · ` : ''}Trainer card · PPPPv3</title></svelte:head>
@@ -92,6 +94,7 @@
 	{#if error && !card}
 		{#if error.status === 404}
 			<Empty icon={icons.scores} title="No trainer card yet" line="It appears with the first report from the game." label="Back to Play" href="/play" />
+			{#if isMine}<button type="button" class="edit-early" onclick={() => editor?.edit('picture')}>Edit your picture and handle</button>{/if}
 		{:else}
 			<p class="down" role="alert">{error.message}</p>
 		{/if}
@@ -116,22 +119,20 @@
 				<div class="id-main">
 					<div class="identity">
 						<div class="portrait-wrap">
-							<span class="avatar"><Avatar name={c.name} picture={c.picture} /></span>
-							<span
-								class="sprite-figure"
-								style:background-image="url({brain.spriteSheet(c.game, activeSprite)})"
-								title="In-game sprite"
-								aria-hidden="true"
-							></span>
+							{#if isMine}
+								<button type="button" class="avatar" aria-label="Change your picture" title="Change your picture" onclick={() => editor?.edit('picture')}><Avatar name={c.name} picture={me?.picture ?? c.picture} /></button>
+								<button type="button" class="sprite-figure" style:background-image="url({brain.spriteSheet(c.game, activeSprite)})" aria-label="Change your character" title="Change your character" onclick={() => editor?.edit('character')}></button>
+							{:else}
+								<span class="avatar"><Avatar name={c.name} picture={c.picture} /></span>
+								<span class="sprite-figure" style:background-image="url({brain.spriteSheet(c.game, activeSprite)})" title="In-game sprite" aria-hidden="true"></span>
+							{/if}
 						</div>
 
 						<div class="name">
 							<div class="name-row">
 								<h1>{c.name}<VetTag tag={c.veteran} /></h1>
 								{#if isMine}
-									<button type="button" class="edit-sprite" onclick={() => spriteDialog?.showModal()}>
-										Edit sprite
-									</button>
+									<button type="button" class="edit-sprite" onclick={() => editor?.edit('picture')}>Edit</button>
 								{:else if me}
 									<a class="edit-sprite" href="/play?link={c.pib}&name={encodeURIComponent(c.name)}">Invite to the Cable Club</a>
 								{/if}
@@ -223,7 +224,7 @@
 			{#if tab === 'overview'}
 				<!-- Lower 2-Column Body -->
 				<div class="body">
-					<div class="left">
+					<div class="left frame-room">
 						<section class="win party-section">
 							<div class="sec-head">
 								<h2>Active party</h2>
@@ -309,7 +310,7 @@
 					</aside>
 				</div>
 			{:else if tab === 'records' && c.records?.length}
-				<section class="win recs tab-panel" id="records">
+				<section class="win edge recs tab-panel" id="records">
 					<h2>Records <a class="label" href="/scoreboard?view=records">BOARDS</a></h2>
 					<ul class="rec-grid">
 						{#each c.records as r (r.id)}
@@ -322,7 +323,7 @@
 					</ul>
 				</section>
 			{:else if tab === 'achievements' && achs.length}
-				<section class="win achs tab-panel" id="achievements">
+				<section class="win edge achs tab-panel" id="achievements">
 					<h2>Achievements <small class="label">{got} OF {achs.length}</small></h2>
 					{#each achievementGroups(achs) as g (g.group)}
 						<h3 class="label">{g.group.toUpperCase()} <span class="muted">{g.got}/{g.items.length}</span></h3>
@@ -344,32 +345,26 @@
 					{/each}
 				</section>
 			{:else if tab === 'graveyard' && graves.length}
-				<section class="win graves-col tab-panel" id="graveyard">
+				<section class="win edge graves-col tab-panel" id="graveyard">
 					<h2>Graveyard <small class="label">{graves.length} FAINTED</small></h2>
 					<Graveyard {graves} />
 				</section>
 			{/if}
-
-			{#if isMine}
-				<dialog class="sprite-dialog" bind:this={spriteDialog} onclick={(e) => e.target === spriteDialog && spriteDialog.close()}>
-					<div class="dialog-inner">
-						<div class="dialog-bar">
-							<span class="label">CUSTOMIZE CHARACTER</span>
-							<button type="button" class="close-btn" onclick={() => spriteDialog?.close()}>Done</button>
-						</div>
-						<TrainerPicker
-							game={c.game}
-							current={c.sprite ?? me?.sprite ?? ''}
-							inline
-							onchange={(sprite) => {
-								if (card) card = { ...card, sprite };
-								if (me) me = { ...me, sprite };
-							}}
-						/>
-					</div>
-				</dialog>
-			{/if}
 		</div>
+	{/if}
+	{#if isMine && me}
+		<EditYou
+			bind:this={editor}
+			pib={me}
+			game={card?.game ?? run?.game}
+			side={card?.side ?? run?.side}
+			sprite={card?.sprite ?? me.sprite ?? ''}
+			onpib={(p) => (me = p)}
+			onsprite={(sprite) => {
+				if (card) card = { ...card, sprite };
+				if (me) me = { ...me, sprite };
+			}}
+		/>
 	{/if}
 </main>
 
@@ -496,6 +491,22 @@
 		background-position: 0 0;
 		image-rendering: pixelated;
 		filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
+	}
+	/* Yours: each opens its part of Edit. */
+	.portrait-wrap button {
+		min-height: 0;
+		padding: 0;
+		border: 0;
+	}
+	button.sprite-figure {
+		background-color: transparent;
+	}
+	.portrait-wrap button:hover {
+		filter: brightness(1.12);
+	}
+	.edit-early {
+		align-self: center;
+		margin-top: 0.85rem;
 	}
 	.name {
 		flex: 1;
@@ -1022,38 +1033,6 @@
 	}
 
 	/* Sprite Picker Modal */
-	.sprite-dialog {
-		padding: 0;
-		border: 1px solid var(--border-strong);
-		border-radius: 16px;
-		background: var(--panel);
-		color: var(--text);
-		width: min(680px, calc(100vw - 2rem));
-		max-height: min(82vh, 720px);
-	}
-	.sprite-dialog::backdrop {
-		background: var(--scrim);
-		backdrop-filter: blur(3px);
-	}
-	.dialog-inner {
-		display: flex;
-		flex-direction: column;
-		gap: 0.9rem;
-		padding: 1.15rem 1.25rem;
-	}
-	.dialog-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		padding-bottom: 0.65rem;
-		border-bottom: 1px solid var(--rule);
-	}
-	.close-btn {
-		min-height: 32px;
-		padding: 0 0.85rem;
-		font-size: 0.82rem;
-	}
 
 	@media (max-width: 1023px) {
 		main {

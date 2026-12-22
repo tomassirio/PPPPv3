@@ -11,7 +11,7 @@
 </script>
 
 {#if picture && !broken}
-	<img src={picture} {alt} referrerpolicy="no-referrer" loading="lazy" onerror={() => (broken = true)} />
+	<img class:mon={picture.startsWith('/')} src={picture} {alt} referrerpolicy="no-referrer" loading="lazy" onerror={() => (broken = true)} />
 {:else}
 	{initials(name)}
 {/if}
@@ -23,5 +23,9 @@
 		object-fit: cover;
 		border-radius: inherit;
 		display: block;
+	}
+	/* A Pokémon (not a photo): in front of its trainer's team's scenery. */
+	.mon {
+		background: var(--face-bg) center / cover;
 	}
 </style>

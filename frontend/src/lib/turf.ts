@@ -204,6 +204,15 @@ export function needs(zones: Zone[], side: Side, here: string | null): { zone: Z
 	return out;
 }
 
+/** What side should do in a zone, by the ink of the next count: "Claim it" with no points there,
+ * "Too close" in the contested band, "Defend it" when side would hold it, else "Take it back". */
+export function call(z: Zone, side: Side, band?: [number, number]): { text: string; urgent: boolean } {
+	const i = ink(z, band);
+	if (!i.magma && !i.aqua) return { text: 'Claim it', urgent: false };
+	if (i.contested) return { text: 'Too close', urgent: true };
+	return i.next === side ? { text: 'Defend it', urgent: false } : { text: 'Take it back', urgent: true };
+}
+
 // The living map (turf-living-map spec): each zone's ink is the count as it would go now, its
 // outline who held it at the last count.
 

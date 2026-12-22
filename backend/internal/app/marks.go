@@ -39,7 +39,7 @@ func marks(s *ground.Marks, runOf func(context.Context, int64) (runs.Run, error)
 		}
 		if active {
 			zone, _ := gen3.ZoneOf(game, snap.MapGroup, snap.MapNum)
-			if err := s.Seen(ctx, r.PibID, string(r.Side), zone); err != nil {
+			if err := s.Seen(ctx, string(r.Side), zone); err != nil {
 				slog.Error("footprint not left", "pib", r.PibID, "err", err)
 			}
 		}

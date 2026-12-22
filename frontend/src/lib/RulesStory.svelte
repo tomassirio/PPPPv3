@@ -11,7 +11,6 @@
 	import KineticText from '#lib/KineticText.svelte';
 	import { grid, W, H } from '#lib/hoenn.ts';
 	import { centreOf } from '#lib/marks.ts';
-	import { loadPrefs } from '#lib/prefs.ts';
 	import { hostName, type Host } from '#lib/report.ts';
 	import { jackpots, pct, x } from '#lib/rules.ts';
 	import { chapters, chips } from '#lib/rulestalk.ts';
@@ -32,10 +31,8 @@
 	const last = $derived(step === told.length - 1 && beat >= chapter.lines.length - 1);
 	const first = $derived(step === 0 && beat === 0);
 
-	const prefs = loadPrefs();
-	let muted = $state(prefs.muted);
-	const voice = new VoiceSynth(prefs.muted, prefs.volume);
-	$effect(() => () => voice.close());
+	const voice = new VoiceSynth();
+	let muted = $state(voice.isMuted());
 	// Primitives: the map's poll or an equal line again never restarts the typing.
 	const text = $derived(line.text);
 	const host = $derived(line.host);
@@ -110,7 +107,7 @@
 	</nav>
 
 	<div
-		class="stage"
+		class="framed edge stage"
 		data-host={host}
 		role="group"
 		aria-label="{chapter.head}, chapter {step + 1} of {told.length}"
@@ -217,7 +214,7 @@
 
 	<p class="sr-only" aria-live="polite">{hostName[host]}: {text}</p>
 	<div class="talk" data-host={host} data-side={host === 'cinder' ? 'magma' : 'aqua'}>
-		<button type="button" class="say" aria-label={t.typing ? 'Show the whole line' : 'Next line'} disabled={last && !t.typing} onclick={tap}>
+		<button type="button" class="framed say" aria-label={t.typing ? 'Show the whole line' : 'Next line'} disabled={last && !t.typing} onclick={tap}>
 			<span class="pointer" aria-hidden="true"></span>
 			<b class="who">{hostName[host]}</b>
 			<span class="line" aria-hidden="true"><KineticText tokens={chips(text)} shown={t.shown} {mood} typing={t.typing} /><span class="rest">{text.slice(t.shown)}</span></span>
@@ -296,6 +293,11 @@
 		overflow: hidden;
 		touch-action: pan-y;
 		user-select: none;
+	}
+	@media (min-width: 768px) {
+		:global(:root[data-frame]) .stage {
+			--pic: clamp(230px, 100dvh - 420px, 540px); /* and the frame */
+		}
 	}
 	.beam {
 		position: absolute;
@@ -407,6 +409,9 @@
 		border: solid color-mix(in srgb, var(--accent) 75%, var(--border));
 		border-width: 1.5px 0 0 1.5px;
 		transform: rotate(45deg);
+	}
+	:global(:root[data-frame]) .pointer {
+		display: none; /* a game window has none: the lit host is who speaks */
 	}
 	[data-host='reef'] .pointer {
 		left: auto;

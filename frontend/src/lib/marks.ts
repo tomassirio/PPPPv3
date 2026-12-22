@@ -1,4 +1,4 @@
-// Footprints (social spec, "Footprints and going dark"): how faded a print is, which way it turns,
+// Footprints (social spec, "Footprints"): how faded a print is, which way it turns,
 // where a zone's footprints go on the turf map. Where a tile sits on the screen is ground.ts's. Pure,
 // so node --test checks it.
 import type { Step } from './api.ts';

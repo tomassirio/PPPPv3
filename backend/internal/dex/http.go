@@ -58,6 +58,11 @@ func (h Handlers) PublicSprite(w http.ResponseWriter, r *http.Request) {
 	h.serveSprite(w, r, h.S.PublicSprite)
 }
 
+// Avatar serves /…/avatars/{file}: a Pib's picture.
+func (h Handlers) Avatar(w http.ResponseWriter, r *http.Request) {
+	h.serveSprite(w, r, h.S.Avatar)
+}
+
 func (h Handlers) serveSprite(w http.ResponseWriter, r *http.Request, load func(context.Context, uint16) ([]byte, error)) {
 	file, ok := strings.CutSuffix(r.PathValue("file"), ".png")
 	n, err := strconv.ParseUint(file, 10, 16)

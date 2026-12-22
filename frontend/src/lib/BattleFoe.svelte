@@ -8,27 +8,29 @@
 	// while a wild or trainer battle is on (live.foe, from the brain's guide.Foes). mode: "card" in /play's
 	// dynamic panel (desktop: no stats, "All stats" opens the window; a Rookie's advice in the moves'
 	// place); "chip" a row in the phone strip, a tap opens "window", a card over
-	// the page with Minimize (canvas PlayPhoneBattle). A double shows one foe at a time, with a switcher.
+	// the page with Minimize (canvas PlayPhoneBattle); "own" the window's card for one of your own
+	// Pokémon (own, nick), inside MonStats' dialog. A double shows one foe at a time, with a switcher.
 	import * as brain from '#lib/api.ts';
 	import { typeColor } from '#lib/advice.ts';
 	import { chipLine, dexBadgeMeta, hpBar, hpLine, moveFacts, natureLine, statNames, stars } from '#lib/foe.ts';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import MonVitals from '#lib/MonVitals.svelte';
 	import MoveCat from '#lib/MoveCat.svelte';
+	import { nickOf } from '#lib/party.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { tierName } from '#lib/score.ts';
 
-	let { mode }: { mode: 'card' | 'chip' | 'window' } = $props();
+	let { mode, own, nick }: { mode: 'card' | 'chip' | 'window' | 'own'; own?: brain.FoeMon; nick?: string } = $props();
 
 	// In the panel the last foe stays, with its advice, until the ink covers it and takes this away.
 	let kept: brain.FoeCard | null = null;
 	let keptAdvice = false;
 	const card = $derived(live.foe ? (kept = live.foe) : mode === 'card' ? kept : null);
 	const advised = $derived(live.foe ? (keptAdvice = !!live.battle?.on && !!(live.battle.mons?.length || live.battle.catch)) : keptAdvice);
-	const foes = $derived(card?.foes ?? []);
+	const foes = $derived(own ? [own] : (card?.foes ?? []));
 	const foe = $derived(foes[Math.min(view.pick, foes.length - 1)]);
 	$effect(() => {
-		if (!card) view.open = false; // the battle ended: the next one starts folded
+		if (!own && !card) view.open = false; // the battle ended: the next one starts folded
 	});
 
 	// The sprite: the Pokédex serves it once a report has the species seen, which a first sighting
@@ -83,22 +85,22 @@
 		<span class="num chip-pct">{hp.pct}%{#if foe.status}<span class="status"> {foe.status}</span>{/if}</span>
 		{#if foes.length > 1}<span class="muted">+{foes.length - 1}</span>{/if}
 	</button>
-{:else if foe && (mode === 'card' || view.open)}
-	{@const hp = hpBar(foe)}
-	{@const badge = card?.wild ? dexBadgeMeta(foe.dexBadge) : null}
+{:else if foe && (mode === 'card' || mode === 'own' || view.open)}
+	{@const called = own ? nickOf(nick, foe.name) : ''}
+	{@const badge = !own && card?.wild ? dexBadgeMeta(foe.dexBadge) : null}
 	{#if mode === 'window'}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div class="foe-backdrop" onclick={() => (view.open = false)}></div>
 	{/if}
-	<section class="foe" class:win={mode === 'window'} class:window={mode === 'window'} class:inpanel={mode === 'card'} aria-label="The Pokémon you are fighting" aria-live="polite">
+	<section class="foe" class:win={mode === 'window'} class:window={mode === 'window'} class:inpanel={mode === 'card'} class:own={mode === 'own'} aria-label={own ? foe.name : 'The Pokémon you are fighting'} aria-live={own ? undefined : 'polite'}>
 		<header>
 			{@render sprite(foe, 64)}
 			<div class="who">
 				<span class="muted small who-top">
-					<span>{card?.wild ? 'Wild' : "Trainer's"}{#if foe.item}{' · holds '}<b class="item">{foe.item}</b>{/if}</span>
+					<span>{own ? called && foe.name : card?.wild ? 'Wild' : "Trainer's"}{#if foe.item}{own ? (called ? ' · Holds ' : 'Holds ') : ' · holds '}<b class="item">{foe.item}</b>{/if}</span>
 					{#if badge}<span class="dex-pill {badge.kind}" title={badge.title}>{badge.label}</span>{/if}
 				</span>
-				<h2>{foe.name}{#if foe.gender}<span class="gender" data-g={foe.gender}>{foe.gender}</span>{/if} <span class="lv">Lv {foe.level}</span>{#if foe.shiny}<i class="shiny" title="Shiny">★</i>{/if}</h2>
+				<h2>{called || foe.name}{#if foe.gender}<span class="gender" data-g={foe.gender}>{foe.gender}</span>{/if} <span class="lv">Lv {foe.level}</span>{#if foe.shiny}<i class="shiny" title="Shiny">★</i>{/if}</h2>
 				<span class="types">
 					{#each foe.types as t (t)}{@render type(t)}{/each}
 					{#if foe.tier}<span class="tier-tag tier-{foe.tier}" title="{foe.tier} tier · {tierName[foe.tier]}">{foe.tier}</span><span class="muted small">{tierName[foe.tier]}</span>{/if}
@@ -123,7 +125,7 @@
 			<div class="foe-left">
 				<div class="hpbox">
 					<div class="row"><span class="muted">HP</span><span class="num">{hpLine(foe)}</span></div>
-					{#key `${foe.dex} ${foe.level} ${foe.maxHp}`}<MonVitals mon={foe} />{/key}
+					{#key `${foe.personality} ${foe.dex} ${foe.level} ${foe.maxHp}`}<MonVitals mon={foe} />{/key}
 				</div>
 
 				<dl class="facts">
@@ -132,7 +134,7 @@
 					<div><dt>Hidden Power</dt><dd>{foe.hiddenPower.type}</dd><dd class="muted small num">{foe.hiddenPower.power}</dd></div>
 				</dl>
 
-				{#if mode === 'window'}{@render moveList()}{:else}<button type="button" class="all" onclick={() => (view.open = true)}>All stats</button>{/if}
+				{#if mode === 'window' || own}{@render moveList()}{:else}<button type="button" class="all" onclick={() => (view.open = true)}>All stats</button>{/if}
 			</div>
 
 			{#if mode === 'card'}
@@ -153,6 +155,13 @@
 								<td class="iv"><span class="ivbar" aria-hidden="true"><span class:max={iv === 31} style:width="{(iv * 100) / 31}%"></span></span><b class="num">{iv}</b></td>
 							</tr>
 						{/each}
+						{#if foe.friendship !== undefined}
+							<tr class="bond">
+								<th scope="row">Friendship</th>
+								<td class="num val">{foe.friendship}</td>
+								<td class="iv"><span class="ivbar" aria-hidden="true"><span style:width="{(foe.friendship * 100) / 255}%"></span></span><b aria-hidden="true">♥</b></td>
+							</tr>
+						{/if}
 					</tbody>
 				</table>
 			</div>
@@ -442,6 +451,12 @@
 	.ivbar > span.max {
 		background: var(--gold);
 	}
+	.bond .ivbar > span {
+		background: #ff7fb0;
+	}
+	.bond .iv b {
+		color: #ff7fb0;
+	}
 	.iv b {
 		width: 2ch;
 		text-align: right;
@@ -613,6 +628,31 @@
 			border-bottom: 0;
 		}
 	}
+	/* Your own, in MonStats' dialog (the container): its frame, two columns where they fit. */
+	.own {
+		border: 0;
+		padding: 0;
+		box-shadow: none;
+	}
+	@container (min-width: 520px) {
+		.own .foe-cols {
+			display: grid;
+			grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+			gap: 24px;
+		}
+		.own :is(.foe-left, .foe-right) {
+			display: flex;
+			flex-direction: column;
+			gap: 12px;
+			min-width: 0;
+		}
+		.own .stats :is(th, td) {
+			padding: 5px 0;
+		}
+		.own .stats-head {
+			margin-bottom: 0;
+		}
+	}
 	.window header {
 		position: sticky;
 		top: -12px;
@@ -623,6 +663,15 @@
 		border-bottom: 1px solid var(--rule);
 	}
 	@media (max-height: 500px) {
+		.own {
+			gap: 8px;
+		}
+		.own .facts {
+			padding: 6px 0;
+		}
+		.own .foe-cols :is(.foe-left, .foe-right) {
+			gap: 8px;
+		}
 		.window {
 			width: min(720px, calc(100vw - 24px));
 			padding: 10px 14px;

@@ -4,8 +4,8 @@
 	// chip and the line typed out in their mood as the report's chips (KineticText). Small print under
 	// the bubble, then the caller's actions; a × when dismissable, an 8 s fuse in the host's colour
 	// when the caller wants one (CSS: its animationend calls onfuse; hover and focus hold it). Every
-	// toast (AlertBubbles), the invasion prompt, What now? and the game over page. Silent: no voice
-	// blips (these arrive unasked). Reduced motion: the whole line at once, no entrance.
+	// toast (AlertBubbles), the invasion prompt, What now? and the game over page. Voiced like
+	// the report (voice.ts). Reduced motion: the whole line at once, no entrance.
 	import type { Snippet } from 'svelte';
 	import type { HostLine } from './hostline.ts';
 	import { formatLine, hostName } from './report.ts';
@@ -34,12 +34,12 @@
 		inline?: boolean;
 	} = $props();
 
-	const silent = new VoiceSynth(true);
+	const voice = new VoiceSynth();
 	// Primitives, so a parent handing in an equal line again never restarts the typing.
 	const text = $derived(line.text);
 	const host = $derived(line.host);
 	const mood = $derived(line.mood);
-	const t = typewriter(silent, () => ({ text, host, mood }));
+	const t = typewriter(voice, () => ({ text, host, mood }));
 	const tokens = $derived(formatLine(line.text));
 </script>
 

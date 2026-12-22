@@ -1,45 +1,60 @@
 <script lang="ts">
-	// Settings' avatar (8f): your Google picture (or initials) or a Spinda whose spots are yours alone,
-	// drawn by the brain from your permanent id. Everyone sees it wherever your picture shows.
+	// Your picture (in EditYou, whose styles these tiles wear): your Google photo, if you have one, or any
+	// Pokémon, by region. Everyone sees it wherever your picture shows.
 	import * as brain from './api.ts';
-	import Avatar from './Avatar.svelte';
 
 	let { pib, onchange, onerror }: { pib: brain.Pib; onchange: (p: brain.Pib) => void; onerror: (message: string) => void } = $props();
 
-	async function pick(avatar: brain.Pib['avatar']) {
+	const regions = [
+		{ name: 'Kanto', from: 1, to: 151 },
+		{ name: 'Johto', from: 152, to: 251 },
+		{ name: 'Hoenn', from: 252, to: 386 }
+	];
+	const worn = $derived(Number(/\/avatars\/(\d+)\.png$/.exec(pib.picture ?? '')?.[1] ?? 0));
+	// Opens at the one you wear.
+	// svelte-ignore state_referenced_locally
+	let region = $state(regions.find((r) => worn >= r.from && worn <= r.to) ?? regions[2]);
+
+	async function pick(avatar: string) {
 		try {
 			onchange(await brain.setAvatar(avatar));
-		} catch (err) {
-			onerror((err as Error).message);
+		} catch (e) {
+			onerror((e as Error).message);
 		}
 	}
+	/** The one you wear, in view when its region opens (the tiles scroll, not the page). */
+	const show = (el: HTMLElement) => {
+		if (el.getAttribute('aria-checked') === 'true' && el.parentElement) el.parentElement.scrollTop = el.offsetTop - 100;
+	};
 </script>
 
-<div class="avatars" role="radiogroup" aria-label="Avatar">
-	<span class="now"><Avatar name={pib.name} picture={pib.picture} alt="" /></span>
-	<button type="button" role="radio" aria-checked={pib.avatar === ''} onclick={() => pick('')}>Photo</button>
-	<button type="button" role="radio" aria-checked={pib.avatar === 'spinda'} onclick={() => pick('spinda')}>Spinda</button>
+<div class="groups" role="tablist" aria-label="Region">
+	{#each regions as r (r.name)}<button type="button" role="tab" aria-selected={region.name === r.name} onclick={() => (region = r)}>{r.name}</button>{/each}
 </div>
+{#key region.name}
+	<div class="tiles" role="radiogroup" aria-label="Your picture">
+		{#if pib.photo}
+			<button type="button" role="radio" aria-checked={pib.picture === pib.photo} aria-label="Your photo" onclick={() => pick('')}><img class="photo" src={pib.photo} alt="" referrerpolicy="no-referrer" /></button>
+		{/if}
+		{#each { length: region.to - region.from + 1 } as _, i (i)}
+			{@const n = region.from + i}
+			<button type="button" role="radio" aria-checked={worn === n} aria-label="Pokémon {n}" onclick={() => worn !== n && pick(`mon:${n}`)} {@attach (el) => show(el)}
+				><img src={brain.avatarURL(n)} alt="" width="64" height="64" loading="lazy" /></button
+			>
+		{/each}
+	</div>
+{/key}
 
 <style>
-	.avatars {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
+	img {
+		display: block;
+		width: 64px;
+		height: 64px;
+		image-rendering: pixelated;
 	}
-	.now {
-		width: 44px;
-		height: 44px;
+	.photo {
 		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		background: var(--raised);
-		font-weight: 700;
-		overflow: hidden;
-		margin-right: 0.25rem;
-	}
-	button[aria-checked='true'] {
-		border-color: var(--accent);
-		box-shadow: inset 0 0 0 1px var(--accent);
+		object-fit: cover;
+		image-rendering: auto;
 	}
 </style>

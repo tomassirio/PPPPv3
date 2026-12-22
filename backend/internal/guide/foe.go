@@ -13,29 +13,30 @@ type FoeCard struct {
 	Crit gen3.Crit `json:"crit,omitzero"` // on a foe or one of the Pib's own
 }
 
-// FoeInfo is one foe as the card shows it.
+// FoeInfo is one foe, or one of the player's own (Own), as the card shows it.
 type FoeInfo struct {
-	PID      uint32    `json:"personality"`
-	Dex      int       `json:"dex"` // national Pokédex number: the sprite and the tier
-	Name     string    `json:"name"`
-	Gender   string    `json:"gender,omitempty"` // "♂", "♀" or "" (genderless)
-	Level    int       `json:"level"`
-	Tier     string    `json:"tier,omitempty"` // the Power Rating letter (score's tiers); app fills it
-	Types    []string  `json:"types"`
-	Shiny    bool      `json:"shiny,omitempty"`
-	Item     string    `json:"item,omitempty"`
-	HP       int       `json:"hp"`
-	MaxHP    int       `json:"maxHp"`
-	Status   string    `json:"status,omitempty"` // SLP, PSN, BRN, FRZ, PAR
-	Stats    [6]int    `json:"stats"`            // HP, Attack, Defense, Speed, Sp. Atk, Sp. Def
-	IVs      [6]int    `json:"ivs"`              // the same order
-	IVTotal  int       `json:"ivTotal"`          // of 186
-	Stars    int       `json:"stars"`            // 0-3: the IV total at 35, 55, 75 % (PPPPv2's cut)
-	Nature   Nature    `json:"nature"`
-	Ability  string    `json:"ability"`
-	Hidden   Hidden    `json:"hiddenPower"`
-	Moves    []FoeMove `json:"moves"`
-	DexBadge string    `json:"dexBadge,omitempty"` // wild only: "dupe", "team-new", "new", "caught"
+	PID        uint32    `json:"personality"`
+	Dex        int       `json:"dex"` // national Pokédex number: the sprite and the tier
+	Name       string    `json:"name"`
+	Gender     string    `json:"gender,omitempty"` // "♂", "♀" or "" (genderless)
+	Level      int       `json:"level"`
+	Tier       string    `json:"tier,omitempty"` // the Power Rating letter (score's tiers); app fills it
+	Types      []string  `json:"types"`
+	Shiny      bool      `json:"shiny,omitempty"`
+	Item       string    `json:"item,omitempty"`
+	HP         int       `json:"hp"`
+	MaxHP      int       `json:"maxHp"`
+	Status     string    `json:"status,omitempty"` // SLP, PSN, BRN, FRZ, PAR
+	Stats      [6]int    `json:"stats"`            // HP, Attack, Defense, Speed, Sp. Atk, Sp. Def
+	IVs        [6]int    `json:"ivs"`              // the same order
+	IVTotal    int       `json:"ivTotal"`          // of 186
+	Stars      int       `json:"stars"`            // 0-3: the IV total at 35, 55, 75 % (PPPPv2's cut)
+	Nature     Nature    `json:"nature"`
+	Ability    string    `json:"ability"`
+	Hidden     Hidden    `json:"hiddenPower"`
+	Moves      []FoeMove `json:"moves"`
+	Friendship *int      `json:"friendship,omitempty"` // 0-255, the player's own only
+	DexBadge   string    `json:"dexBadge,omitempty"`   // wild only: "dupe", "team-new", "new", "caught"
 }
 
 // Nature is the personality's nature and the stats it raises and lowers ("" for a neutral one).
@@ -112,6 +113,17 @@ func Foes(b gen3.Battle, n gen3.Names) FoeCard {
 	}
 	c.On, c.Wild = len(c.Foes) > 0, b.Wild
 	return c
+}
+
+// Own is the player's own party as the same card shows it (gen3.ReadPartyDetails).
+func Own(party []gen3.BattleMon, n gen3.Names) []FoeInfo {
+	out := make([]FoeInfo, 0, len(party))
+	for _, m := range party {
+		f, fr := foeInfo(m, n), int(m.Info.Friendship)
+		f.Friendship = &fr
+		out = append(out, f)
+	}
+	return out
 }
 
 func foeInfo(m gen3.BattleMon, n gen3.Names) FoeInfo {

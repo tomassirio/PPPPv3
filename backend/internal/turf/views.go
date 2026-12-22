@@ -103,7 +103,7 @@ type Top struct {
 
 type Entry struct {
 	ID     int64     `json:"id"`
-	Zone   string    `json:"zone"` // "" for a dark Pib in the team's feed
+	Zone   string    `json:"zone"`
 	Pib    int64     `json:"pib"`
 	Name   string    `json:"name"`
 	Side   runs.Side `json:"side"`
@@ -388,7 +388,7 @@ func (s *Service) Zone(ctx context.Context, id string) (ZonePage, error) {
 const FeedPage = 50
 
 // Feed is a page of earnings, newest first: in zone, or ("") everywhere by side's Pibs; the latest,
-// or those before earning id before. A dark Pib's earnings in side's feed keep no zone (Dark).
+// or those before earning id before.
 func (s *Service) Feed(ctx context.Context, zone string, side runs.Side, before int64) ([]Entry, error) {
 	rows, err := s.db.Query(ctx, `SELECT id, zone, pib_id, side, source, points, at FROM turf_points
 		WHERE ($1 = '' OR zone = $1) AND ($2 = '' OR side = $2)
@@ -400,17 +400,8 @@ func (s *Service) Feed(ctx context.Context, zone string, side runs.Side, before 
 	out := []Entry{}
 	var e Entry
 	names := s.namer(ctx)
-	dark := map[int64]bool{}
 	_, err = pgx.ForEachRow(rows, []any{&e.ID, &e.Zone, &e.Pib, &e.Side, &e.Source, &e.Points, &e.At}, func() error {
 		e.Name, e.At = names(e.Pib), e.At.UTC()
-		if zone == "" && s.Dark != nil {
-			if _, ok := dark[e.Pib]; !ok {
-				dark[e.Pib] = s.Dark(ctx, e.Pib)
-			}
-			if dark[e.Pib] {
-				e.Zone = ""
-			}
-		}
 		out = append(out, e)
 		return nil
 	})

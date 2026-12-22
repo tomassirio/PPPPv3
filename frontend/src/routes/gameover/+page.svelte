@@ -47,7 +47,7 @@
 				<div><dt>Play time</dt><dd>{playTime(view.far.playSeconds)}</dd></div>
 			</dl>
 		{/if}
-		<section class="panel">
+		<section class="framed panel">
 			<h2>Graveyard</h2>
 			<Graveyard graves={view.graves} />
 		</section>

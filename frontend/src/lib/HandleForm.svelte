@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Settings: the Pib's handle, what @mentions and name tags use (social spec, "Handles").
+	// The Pib's handle, what @mentions and name tags use (social spec, "Handles").
 	import * as brain from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
 
@@ -22,12 +22,10 @@
 </script>
 
 <form class="handle" onsubmit={save}>
-	<label for="handle"><h2>Handle</h2></label>
-	<p class="muted">How others @mention you and the tag over your ghost. 2 to 16 letters, digits or _.</p>
 	<div class="row">
 		<span class="at">@</span>
-		<input id="handle" bind:value={handle} required minlength="2" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" autocorrect="off" autocapitalize="characters" enterkeyhint="done" spellcheck="false" />
-		<button class="primary" disabled={handle === saved}>Save</button>
+		<input aria-label="Handle" title="2 to 16 letters, digits or _" bind:value={handle} required minlength="2" maxlength="16" pattern="[A-Za-z0-9_]+" autocomplete="off" autocorrect="off" autocapitalize="characters" enterkeyhint="done" spellcheck="false" />
+		{#if handle !== saved}<button class="primary">Save</button>{/if}
 	</div>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 </form>
@@ -38,7 +36,7 @@
 		flex-direction: column;
 		gap: 8px;
 	}
-	.handle p {
+	p {
 		margin: 0;
 		font-size: 0.85rem;
 	}
@@ -48,13 +46,11 @@
 		gap: 6px;
 	}
 	.at {
-		font-family: var(--font-label);
 		color: var(--muted);
 	}
 	input {
 		flex: 1;
 		min-width: 0;
-		max-width: 12rem;
 		height: 44px;
 		box-sizing: border-box;
 		padding: 0 12px;

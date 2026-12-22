@@ -384,6 +384,8 @@ its message on the preview.
 
 ## Footprints and going dark
 
+> Going dark was removed on 2026-12-22: everyone leaves footprints.
+
 - The recorder already gets each active report (`active`: a key in the last 5 minutes, every 30 s).
   For each, unless the Pib is dark, `ground` marks the zone (`gen3.ZoneOf`) for the Pib's side:
   Redis sorted set `foot:<side>`, member zone, score last seen.

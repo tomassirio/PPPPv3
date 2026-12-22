@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Settings' Look (canvas SettingsDesk "Look and sound", 8e): the window frame every .win wears (the
-	// game's 20, cut from a cartridge by the brain; None is the plain card) and the theme. This browser's.
+	// Settings' Look: the theme and the window frame every page's panels wear (the game's 20, cut from a
+	// cartridge by the brain). Both show at once, on this page too. This browser's.
 	import { frameURL } from './api.ts';
 	import { FRAMES, THEMES, type Prefs, type Theme } from './prefs.ts';
 
@@ -13,110 +13,149 @@
 	probe.src = frameURL(1);
 </script>
 
-<h2>Look</h2>
-<div class="row">
-	<span>Window frame <small class="muted">{prefs.frame ? `Frame ${prefs.frame}` : 'None'}</small></span>
-	{#if frames === false}
-		<p class="muted hint">The frames come from the game: they appear once a cartridge is uploaded.</p>
-	{:else}
-		<div class="frames" role="radiogroup" aria-label="Window frame">
-			<button type="button" role="radio" class="none" aria-checked={prefs.frame === 0} aria-label="No frame" onclick={() => onchange({ ...prefs, frame: 0 })}></button>
-			{#each Array.from({ length: FRAMES }, (_, i) => i + 1) as n (n)}
-				<button
-					type="button"
-					role="radio"
-					aria-checked={prefs.frame === n}
-					aria-label="Frame {n}"
-					style:border-image-source="url('{frameURL(n)}')"
-					onclick={() => onchange({ ...prefs, frame: n })}
-				></button>
-			{/each}
-		</div>
-	{/if}
-</div>
-<div class="row line">
-	<span>Theme</span>
-	<div class="seg" role="radiogroup" aria-label="Theme">
-		{#each THEMES as t (t)}
-			<button type="button" role="radio" aria-checked={prefs.theme === t} onclick={() => onchange({ ...prefs, theme: t })}>{names[t]}</button>
-		{/each}
-	</div>
+<h3>Theme</h3>
+<div class="themes" role="radiogroup" aria-label="Theme">
+	{#each THEMES as t (t)}
+		<button type="button" role="radio" aria-checked={prefs.theme === t} onclick={() => onchange({ ...prefs, theme: t })}>
+			<span class="mini" aria-hidden="true">
+				{#each t === 'auto' ? ['light', 'dark'] : [t] as k (k)}
+					<span class="page {k}"><i class="rail"></i><i class="card"><i></i><i></i></i><i class="card"><i></i></i></span>
+				{/each}
+			</span>
+			<b>{names[t]}</b>
+		</button>
+	{/each}
 </div>
 
+<h3>Window frame</h3>
+{#if frames === false}
+	<p class="muted">The frames come from the game: they appear once a cartridge is uploaded.</p>
+{:else}
+	<div class="frames" role="radiogroup" aria-label="Window frame">
+		{#each Array.from({ length: FRAMES + 1 }, (_, n) => n) as n (n)}
+			<button type="button" role="radio" aria-checked={prefs.frame === n} aria-label={n ? `Frame ${n}` : 'No frame'} onclick={() => onchange({ ...prefs, frame: n })}>
+				<span class:none={!n} style:border-image-source={n ? `url('${frameURL(n)}')` : undefined}>{n || 'None'}</span>
+			</button>
+		{/each}
+	</div>
+{/if}
+
 <style>
-	.row {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		font-size: 0.9rem;
-	}
-	.line {
-		flex-direction: row;
-		align-items: center;
-		justify-content: space-between;
-	}
-	.hint {
+	h3,
+	p {
 		margin: 0;
-		font-size: 0.85rem;
+	}
+	h3 {
+		font-size: 1rem;
+	}
+	.themes {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 13rem));
+		gap: 0.9rem;
+	}
+	.themes button {
+		display: grid;
+		grid-template-columns: 100%;
+		gap: 1px;
+		padding: 0.6rem 0.6rem 0.55rem;
+		background: var(--sunk);
+		text-align: left;
+	}
+	.themes b {
+		margin-top: 0.5rem;
+	}
+	button[aria-checked='true'] {
+		border-color: var(--accent);
+		box-shadow: 0 0 0 1px var(--accent);
+	}
+	.mini {
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		display: flex;
+		overflow: hidden;
+		border-radius: 7px;
+		border: 1px solid var(--border-strong);
+	}
+	/* Each theme's own colours (app.css), whatever the page wears now. */
+	.page {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		grid-template: 1fr / 9% 1.4fr 1fr;
+		gap: 6%;
+		padding-right: 5%;
+		overflow: hidden;
+		background: #11161a;
+	}
+	.page .rail {
+		background: #0d1216;
+	}
+	.card {
+		margin: 14% 0;
+		padding: 12%;
+		display: grid;
+		align-content: start;
+		gap: 5px;
+		border-radius: 4px;
+		background: #222c34;
+	}
+	.card i {
+		height: 4px;
+		border-radius: 2px;
+		background: #edebe3;
+	}
+	.card i + i {
+		width: 60%;
+		background: var(--accent);
+	}
+	.light {
+		background: #f3f0e7;
+	}
+	.light .rail {
+		background: #e8e3d5;
+	}
+	.light .card {
+		background: #fffdf7;
+		box-shadow: 0 0 0 1px #d5cebd;
+	}
+	.light .card i {
+		background: #1c2125;
+	}
+	.light .card i + i {
+		background: var(--accent);
 	}
 	.frames {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, 36px);
-		gap: 6px;
+		grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr));
+		gap: 0.6rem;
 	}
 	.frames button {
-		width: 36px;
-		height: 36px;
-		min-height: 36px;
-		padding: 0;
-		border: 12px solid transparent;
-		border-image-slice: 8 fill;
-		border-image-width: 12px;
-		border-image-repeat: round;
-		border-radius: 0;
-		background: transparent;
+		padding: 9px;
+		background: var(--bg);
+	}
+	.frames span {
+		width: 100%;
+		height: 52px;
+		box-sizing: border-box;
+		display: grid;
+		place-items: center;
+		border: 16px solid transparent;
+		border-image: none 8 / 16px round;
+		background: var(--panel);
+		color: var(--text-2);
+		font-size: 0.82rem;
 		image-rendering: pixelated;
 	}
 	.frames .none {
-		border: 1px dashed var(--border-strong);
-		border-radius: 6px;
-	}
-	.frames button[aria-checked='true'] {
-		outline: 2px solid var(--text);
-		outline-offset: 2px;
-	}
-	.seg {
-		display: inline-flex;
-		padding: 3px;
+		border: 1px solid var(--border);
 		border-radius: 10px;
-		background: var(--bg);
 	}
-	.seg button {
-		min-height: 30px;
-		padding: 0 0.75rem;
-		border: 0;
-		border-radius: 8px;
-		background: transparent;
-		color: var(--muted);
-		font-size: 0.8rem;
-	}
-	.seg button[aria-checked='true'] {
-		background: var(--text);
-		color: var(--bg);
-	}
-	@media (pointer: coarse) {
+	@media (max-width: 767px) {
+		.themes {
+			gap: 0.5rem;
+		}
 		.frames {
-			grid-template-columns: repeat(auto-fill, 44px);
-			gap: 8px;
-		}
-		.frames button {
-			width: 44px;
-			height: 44px;
-			min-height: 44px;
-		}
-		.seg button {
-			min-height: 44px;
-			padding: 0 0.95rem;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 </style>

@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
-	// Team watch (spec 2026-12-10-team-watch), the Team page's Watch tab (/watch leads here). Three
-	// columns and no page scroll (only the chat's lines scroll): the spotlight (one Pib's screen as
-	// big as the column allows, their party, where they are and what they did since the tick), then
-	// everyone else as smaller screens sized to fit (tileWidth), live first, offline ones as their
-	// greyed last frame, then the chat. Today's spy target is framed in the other side's colour.
-	// Clicking a screen moves it into the spotlight. Phones: a strip to switch, one screen, then the
-	// chat or the intel. All heights from CSS. No sound plays from a watched screen.
+	// Team watch (specs 2026-12-10-team-watch, 2026-12-22-team-screens), the Team page's Watch tab: a TV
+	// wall. The spotlight is one Pib's screen as big as the column allows, their run, party, place and day
+	// under it. Beside it the spy cam, everyone live on a screen each, and everyone else as a line: no
+	// screen for who is not playing. Then the chat. No page scroll; all heights from CSS. A screen with
+	// nobody on it shows their last frame, or the place they were last seen in. Changing Pib zaps like a TV.
+	// Phones: faces to switch, one screen, then the chat or the intel. No sound plays from a watched screen.
 	// Help me (spec 2026-12-12-help-me): a teammate asking for help wears "Needs help" and comes to the
 	// spotlight (?pib= from their alert picks them); there you tap or draw on their screen, and they see
 	// it over their game. Marks are pictures only: nothing here sends game input.
@@ -16,7 +15,10 @@
 	import * as brain from '#lib/api.ts';
 	import { gameName, played, sideName } from '#lib/names.ts';
 	import { badgeList, badgeNames } from '#lib/score.ts';
+	import Avatar from '#lib/Avatar.svelte';
 	import Badge from '#lib/Badge.svelte';
+	import CountRing from '#lib/CountRing.svelte';
+	import { countdown, painted } from '#lib/turf.ts';
 	import { ago } from '#lib/alerts.ts';
 	import { centreOf } from '#lib/marks.ts';
 	import { W as MW, H as MH } from '#lib/hoenn.ts';
@@ -31,7 +33,6 @@
 
 	const phone = new MediaQuery('(max-width: 767px)');
 	let tiles = $state<brain.WatchTile[] | null>(null);
-	let liveOnly = $state(false);
 	let run = $state<brain.Run | null | undefined>(undefined);
 	let picked = $state<number | null>(null);
 	$effect(() => {
@@ -40,27 +41,36 @@
 	});
 	let intel = $state<brain.Intel | null>(null);
 	let species = $state<brain.DexEntry[]>([]);
-	let scoreByPib = $state<Map<number, number>>(new Map());
+	let rows = $state<Map<number, brain.ScoreRow>>(new Map()); // their score, picture and place
+	let turf = $state<brain.Turf | null>(null);
 	const names = $derived(species.map((e) => e.name));
 	let now = $state(Date.now());
 	let pane = $state<'chat' | 'intel'>('chat'); // phones: what sits under the screen
-	let intelTab = $state<'party' | 'where'>('party'); // desktop spotlight: zero-scroll intel tabs
 
+	const asks = (t: brain.WatchTile) => !t.spy && liveSocket.help[t.pib] !== undefined;
 	const rankOrder = (a: brain.WatchTile, b: brain.WatchTile) =>
+		+asks(b) - +asks(a) ||
 		+b.online - +a.online ||
-		(scoreByPib.get(b.pib) ?? -1) - (scoreByPib.get(a.pib) ?? -1) ||
+		(rows.get(b.pib)?.score ?? -1) - (rows.get(a.pib)?.score ?? -1) ||
 		+b.spy - +a.spy ||
 		a.handle.localeCompare(b.handle);
 
 	const ordered = $derived((tiles ?? []).toSorted(rankOrder));
 	const spyT = $derived(tiles?.find((t) => t.spy) ?? null);
 	const live = $derived(ordered.filter((t) => t.online));
-	const asks = (t: brain.WatchTile) => !t.spy && liveSocket.help[t.pib] !== undefined;
 	// Spotlight: explicit pick, else a teammate asking for help, else top-ranked online/highest-score player.
 	const focus = $derived(ordered.find((t) => t.pib === picked) ?? ordered.find(asks) ?? ordered[0] ?? null);
 	// Teammates deck (excluding spotlight and spy target, which has its own pinned Spy Cam slot): online first, then user score.
 	const wall = $derived(ordered.filter((t) => t.pib !== focus?.pib && !t.spy));
-	const visibleWall = $derived(liveOnly ? wall.filter((t) => t.online) : wall);
+	const onAir = $derived(wall.filter((t) => t.online));
+	const away = $derived(wall.filter((t) => !t.online));
+	/** Where they last stood, for a screen with nobody on it (WatchScreen). */
+	const placeOf = (t: brain.WatchTile) => {
+		const w = rows.get(t.pib)?.where;
+		const z = w?.zone ? turf?.zones.find((x) => x.name === w.zone) : undefined;
+		return w ? { id: z?.id, name: w.zone, at: w.at, look: z ? painted(z) : null } : null;
+	};
+	const rival = $derived<brain.Side | undefined>(run ? (run.side === 'magma' ? 'aqua' : 'magma') : undefined);
 	const zoneAt = $derived(intel?.zone ? centreOf(intel.zone.id) : undefined);
 
 	const loadWall = () =>
@@ -72,14 +82,11 @@
 		brain.run().then((r) => (run = r), () => (run = null));
 		loadWall();
 		brain.dex().then((d) => (species = d.species), () => {});
-		brain.scoreboard('', 'score').then((rows) => {
-			scoreByPib = new Map(rows.map((r) => [r.pib, r.score]));
-		}, () => {});
-		const poll = setInterval(() => {
-			now = Date.now();
-			loadWall();
-		}, 20_000);
-		return () => clearInterval(poll);
+		brain.scoreboard('', 'score').then((all) => (rows = new Map(all.map((r) => [r.pib, r]))), () => {});
+		brain.turf().then((t) => (turf = t), () => {});
+		const poll = setInterval(loadWall, 20_000);
+		const tock = setInterval(() => (now = Date.now()), 1000);
+		return () => (clearInterval(poll), clearInterval(tock));
 	});
 
 	// The picked Pib's side panel, read again every 30 s while it is open.
@@ -138,9 +145,10 @@
 	}
 
 	const seen = (t: brain.WatchTile) => {
-		if (t.online) return 'Online';
-		if (!t.lastSeen) return 'Never seen';
-		const a = ago(t.lastSeen, now);
+		if (t.online) return 'Playing now';
+		const at = t.lastSeen ?? rows.get(t.pib)?.where.at;
+		if (!at) return 'Never seen';
+		const a = ago(at, now);
 		return a === 'now' ? 'Seen just now' : `Seen ${a} ago`;
 	};
 </script>
@@ -149,6 +157,10 @@
 
 {#snippet badge()}
 	<span class="spy-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.watch} /></svg>Spy</span>
+{/snippet}
+
+{#snippet face(t: brain.WatchTile)}
+	<span class="face" class:on={t.online} data-side={t.side}><Avatar name={t.handle} picture={rows.get(t.pib)?.picture} /></span>
 {/snippet}
 
 {#snippet tag(t: brain.WatchTile, link = false)}
@@ -184,7 +196,7 @@
 		onpointerup={(e) => lift(e, t)}
 		onpointercancel={(e) => e.pointerId === pointer && (stroke = null)}
 	>
-		{#key t.pib}<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />{/key}
+		{#key t.pib}<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} place={placeOf(t)} /><i class="zap" aria-hidden="true"></i>{/key}
 		{#if draw}
 			<HelpMarks marks={mine} done={(k) => (mine = mine.filter((m) => m.key !== k))} />
 			{#if stroke && stroke.length > 1}
@@ -196,11 +208,10 @@
 	</div>
 {/snippet}
 
-{#snippet intelPanel(t: brain.WatchTile, tabbed = false)}
+{#snippet intelPanel(t: brain.WatchTile, spot = false)}
 	{@const p = intel?.progress}
-	<div class="intel" class:tabbed>
+	<div class="intel">
 		<section class="trainer" aria-label="Trainer">
-			<a class="tname" href="/trainer/{t.pib}">{p?.trainer || t.handle}</a>
 			<span class="badges" role="group" aria-label="Badges {p?.badges ?? 0} of 8">
 				{#each badgeList(intel?.badgeFlags ?? 0) as got, i (i)}<Badge n={i + 1} earned={got} size={26} />{/each}
 			</span>
@@ -209,26 +220,13 @@
 				<span><small class="label">Time</small> <b class="num">{played(p.playSeconds)}</b></span>
 			{/if}
 			{#if intel?.score}<span><small class="label">Score</small> <b class="num">{intel.score.score.toLocaleString()}</b> <span class="muted">#{intel.score.rank}</span></span>{/if}
-			{#if tabbed}
-				<div class="intel-tabs" role="tablist" aria-label="Trainer details">
-					<button type="button" role="tab" aria-selected={intelTab === 'party'} onclick={() => (intelTab = 'party')}>
-						Party <span class="num muted">{p?.party.length ?? 0}/6</span>
-					</button>
-					<button type="button" role="tab" aria-selected={intelTab === 'where'} onclick={() => (intelTab = 'where')}>
-						Where &amp; Today
-					</button>
-				</div>
-			{:else if p}
+			{#if p && !spot}
 				<span class="muted upd">Updated {ago(p.updatedAt, now) === 'now' ? 'just now' : `${ago(p.updatedAt, now)} ago`}</span>
 			{/if}
 		</section>
-		{#if !tabbed || intelTab === 'party'}
 			<section class="party-s" aria-label="Party">
-				{#if !tabbed}<h2>Party <small class="muted">{p?.party.length ?? 0} of 6</small></h2>{/if}
-				<Party party={p?.party ?? []} {species} empty={intel ? 'No Pokémon yet.' : 'Loading…'} full />
+				<Party party={p?.party ?? []} {species} empty={intel ? 'No Pokémon yet.' : 'Loading…'} full={!spot} row={spot} />
 			</section>
-		{/if}
-		{#if !tabbed || intelTab === 'where'}
 			<div class="where-today">
 				<section aria-labelledby="where-h">
 					<h2 id="where-h">Where</h2>
@@ -249,7 +247,7 @@
 					</div>
 				</section>
 				<section aria-labelledby="today-h">
-					<h2 id="today-h">Since the tick</h2>
+					<h2 id="today-h">Since the count</h2>
 					{#if intel}
 						{@const d = intel.today}
 						{#if d.catches.length + d.badges.length + d.tipped.length === 0}
@@ -269,7 +267,6 @@
 					{/if}
 				</section>
 			</div>
-		{/if}
 	</div>
 {/snippet}
 
@@ -289,20 +286,6 @@
 					<i class="dot" class:on={live.length > 0} aria-hidden="true"></i>
 					<b class="num">{live.length}</b> live <span class="muted">of {tiles.length}</span>
 				</span>
-				{#if spyT}
-					<button
-						type="button"
-						class="spy-jump"
-						class:active={focus?.pib === spyT.pib}
-						data-side={spyT.side}
-						onclick={() => (picked = spyT.pib)}
-					>
-						<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.watch} /></svg>
-						<span>Spy cam: <b>{spyT.handle}</b></span>
-					</button>
-				{:else}
-					<span class="spy-hint">Spy cam · no active rival yet (00:00 tick)</span>
-				{/if}
 			</div>
 		{/if}
 	</header>
@@ -317,7 +300,7 @@
 					<div class="strip" role="tablist" aria-label="Pick a screen">
 						{#each ordered as t (t.pib)}
 							<button role="tab" aria-selected={focus?.pib === t.pib} class:spy={t.spy} data-side={t.spy ? t.side : null} onclick={() => (picked = t.pib)}>
-								<i class="dot" class:on={t.online} aria-hidden="true"></i>{t.handle}{#if t.spy}{@render badge()}{:else if asks(t)}<span class="help-tag">Help</span>{/if}
+								{@render face(t)}{t.handle}{#if t.spy}{@render badge()}{:else if asks(t)}<span class="help-tag">Help</span>{/if}
 							</button>
 						{/each}
 					</div>
@@ -359,77 +342,59 @@
 							{@render intelPanel(t, true)}
 						</article>
 					{/if}
-					{#if wall.length || spyT}
-						<section class="deck win" aria-label="Spy cam and teammates">
-							{#if spyT && focus?.pib !== spyT.pib}
-								<div class="spy-slot" data-side={spyT.side}>
-									<div class="spy-slot-head">
-										<span class="spy-slot-k">
-											<svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons.watch} /></svg>
-											TODAY'S SPY CAM
-										</span>
-										<span class="small muted">{sideName[spyT.side]}</span>
-									</div>
-									<button type="button" class="spy-card" onclick={() => (picked = spyT.pib)} aria-label="Watch spy target {spyT.handle}">
-										<div class="spy-thumb">
-											<WatchScreen pib={spyT.pib} online={spyT.online} lastSeen={spyT.lastSeen} {now} />
-											{#if spyT.online}<span class="corner live-pill"><i aria-hidden="true"></i>LIVE</span>{/if}
-										</div>
-										<div class="spy-meta">
-											<span class="tf-who">
-												<i class="dot" class:on={spyT.online} aria-hidden="true"></i>
-												<b class="ink" data-side={spyT.side} style:color={inkOf(spyT)}>{spyT.handle}</b>
-											</span>
-											<span class="tf-game">
-												<img src="/cartridges/{spyT.game}.png" alt="" width="14" height="14" />
-												<small>{gameName[spyT.game]}</small>
-											</span>
-											<span class="spy-cta">Watch ›</span>
-										</div>
-									</button>
-								</div>
-							{/if}
-
-							<div class="deck-head">
-								<span class="label">Teammates <b class="num">{wall.length}</b></span>
-								{#if live.length > 0}
-									<button type="button" class="live-toggle" aria-pressed={liveOnly} onclick={() => (liveOnly = !liveOnly)}>
-										<i class="dot on" aria-hidden="true"></i>Live only
-									</button>
-								{/if}
+					<section class="deck win" aria-label="Spy cam and teammates">
+						{#if spyT}
+							<button type="button" class="spy-slot" data-side={spyT.side} aria-pressed={focus?.pib === spyT.pib} onclick={() => (picked = spyT.pib)} aria-label="Watch spy target {spyT.handle}">
+								<span class="spy-thumb"><WatchScreen pib={spyT.pib} online={spyT.online} lastSeen={spyT.lastSeen} {now} /></span>
+								<span class="spy-text">
+									{@render badge()}
+									<b class="ink" data-side={spyT.side} style:color={inkOf(spyT)}>{spyT.handle}</b>
+									<small>{sideName[spyT.side]}, {seen(spyT).toLowerCase()}</small>
+								</span>
+							</button>
+						{:else}
+							<div class="spy-slot empty" data-side={rival}>
+								<CountRing tick={turf?.nextTick} {now} size={38} />
+								<span class="spy-text">
+									<b>Spy cam</b>
+									<small>{turf ? `A rival's screen lands here in ${countdown(turf.nextTick, now)}` : 'A rival is picked at the count'}</small>
+								</span>
 							</div>
-							<div class="deck-scroll">
-								<ul class="wall">
-									{#each visibleWall as t (t.pib)}
-										<li class="tile" data-game={t.game} class:is-live={t.online}>
+						{/if}
+						<div class="deck-scroll">
+							{#if onAir.length}
+								<ul class="wall" class:one={onAir.length < 3}>
+									{#each onAir as t (t.pib)}
+										<li class="tile" class:asking={asks(t)}>
 											<button type="button" onclick={() => (picked = t.pib)} aria-label="Watch {t.handle}">
-												<div class="tile-screen">
-													<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} />
-													{#if asks(t)}
-														<span class="corner help-tag">Needs help</span>
-													{:else if t.online}
-														<span class="corner live-pill"><i aria-hidden="true"></i>LIVE</span>
-													{/if}
-												</div>
-												<div class="tile-foot">
-													<span class="tf-who">
-														<i class="dot" class:on={t.online} aria-hidden="true"></i>
-														<b class="ink" data-side={t.side} style:color={inkOf(t)}>{t.handle}</b>
-													</span>
-													<span class="tf-game">
-														<img src="/cartridges/{t.game}.png" alt="" width="14" height="14" />
-														<small>{gameName[t.game]}</small>
-													</span>
-												</div>
+												<span class="tile-screen">
+													<WatchScreen pib={t.pib} online={t.online} lastSeen={t.lastSeen} {now} place={placeOf(t)} />
+													{#if asks(t)}<span class="corner help-tag">Needs help</span>{:else}<span class="corner live-pill"><i aria-hidden="true"></i>LIVE</span>{/if}
+												</span>
+												<span class="tile-foot"><b class="ink" data-side={t.side} style:color={inkOf(t)}>{t.handle}</b><small class="muted">{rows.get(t.pib)?.where.zone ?? gameName[t.game]}</small></span>
 											</button>
 										</li>
-									{:else}
-										<li class="wall-empty muted">No other teammates are live right now.</li>
 									{/each}
 								</ul>
-							</div>
-						</section>
-					{/if}
+							{/if}
+							{#if away.length}
+								<h2 class="away-h">{onAir.length ? 'Not playing' : live.length ? 'Nobody else is playing' : 'Nobody is playing right now'}</h2>
+								<ul class="away">
+									{#each away as t (t.pib)}
+										<li>
+											<button type="button" class:asking={asks(t)} onclick={() => (picked = t.pib)} aria-label="Show {t.handle}">
+												{@render face(t)}
+												<span class="aw"><b class="ink" data-side={t.side} style:color={inkOf(t)}>{t.handle}</b><small class="muted">{rows.get(t.pib)?.where.zone ?? gameName[t.game]}</small></span>
+												{#if asks(t)}<span class="help-tag">Help</span>{/if}
+												<img src="/cartridges/{t.game}.png" alt={gameName[t.game]} width="18" height="18" />
+												<small class="muted">{seen(t).replace(/^Seen /, '')}</small>
+											</button>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
+					</section>
 				</section>
 			{/if}
 	{/if}
@@ -493,105 +458,6 @@
 		border-color: color-mix(in srgb, #4ad66d 45%, var(--border));
 		background: color-mix(in srgb, #4ad66d 12%, var(--sunk));
 	}
-	.spy-hint {
-		font-size: 0.74rem;
-		color: var(--muted);
-		padding: 3px 10px;
-		border-radius: 999px;
-		background: var(--sunk);
-		border: 1px dashed var(--border);
-	}
-	.spy-jump {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.36rem;
-		min-height: 28px;
-		padding: 0 11px;
-		border-radius: 999px;
-		border: 1px solid color-mix(in srgb, var(--accent) 65%, var(--border));
-		background: color-mix(in srgb, var(--accent) 16%, var(--sunk));
-		color: var(--text);
-		font-size: 0.76rem;
-		cursor: pointer;
-		transition: background 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
-	}
-	.spy-jump:hover,
-	.spy-jump.active {
-		background: color-mix(in srgb, var(--accent) 26%, var(--sunk));
-		border-color: var(--accent);
-		box-shadow: 0 0 14px -4px color-mix(in srgb, var(--accent) 65%, transparent);
-	}
-	.spy-jump svg {
-		width: 14px;
-		height: 14px;
-		fill: none;
-		stroke: var(--accent-tint);
-		stroke-width: 2.2;
-	}
-	.spy-slot {
-		flex: none;
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-		padding: 0.55rem 0.65rem;
-		border-radius: 10px;
-		background: color-mix(in srgb, var(--accent) 10%, var(--sunk));
-		border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
-		box-shadow: 0 0 18px -8px color-mix(in srgb, var(--accent) 55%, transparent);
-	}
-	.spy-slot-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.4rem;
-	}
-	.spy-slot-k {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-family: var(--font-label);
-		font-size: 0.64rem;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-		color: var(--accent-tint);
-	}
-	.spy-slot-k svg {
-		width: 13px;
-		height: 13px;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2.2;
-	}
-	.spy-card {
-		display: grid;
-		grid-template-columns: 112px minmax(0, 1fr);
-		align-items: center;
-		gap: 0.65rem;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: inherit;
-		text-align: left;
-		cursor: pointer;
-	}
-	.spy-thumb {
-		position: relative;
-		border-radius: 7px;
-		overflow: hidden;
-		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-	}
-	.spy-meta {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		min-width: 0;
-	}
-	.spy-cta {
-		font-size: 0.72rem;
-		font-weight: 700;
-		color: var(--accent-tint);
-		margin-top: 0.1rem;
-	}
 	.chat {
 		flex: 0 0 clamp(300px, 24vw, 520px);
 	}
@@ -619,45 +485,150 @@
 		padding: 0.75rem 0.85rem;
 		overflow: hidden;
 	}
-	.deck-head {
-		flex: none;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		padding-bottom: 0.45rem;
-		border-bottom: 1px solid var(--rule);
-	}
-	.deck-head .label {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.live-toggle {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		padding: 2px 9px;
-		min-height: 24px;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		background: var(--sunk);
-		color: var(--text-2);
-		font-size: 0.72rem;
-		font-weight: 650;
-		cursor: pointer;
-	}
-	.live-toggle[aria-pressed='true'] {
-		border-color: color-mix(in srgb, #4ad66d 55%, var(--border));
-		background: color-mix(in srgb, #4ad66d 16%, var(--sunk));
-		color: var(--text);
-	}
 	.deck-scroll {
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
 		padding-right: 3px;
 		scrollbar-width: thin;
+	}
+	/* The rival's screen of the day, or the ring down to the next one. */
+	.spy-slot {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 0.8rem;
+		width: 100%;
+		box-sizing: border-box;
+		padding: 0.6rem 0.8rem;
+		border-radius: 10px;
+		border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
+		background: color-mix(in srgb, var(--accent) 10%, var(--sunk));
+		color: var(--text);
+		text-align: left;
+		white-space: normal;
+	}
+	.spy-slot.empty {
+		border-style: dashed;
+	}
+	.spy-slot[aria-pressed='true'] {
+		box-shadow: 0 0 0 2px var(--accent);
+	}
+	.spy-thumb {
+		flex: none;
+		width: 116px;
+	}
+	.spy-thumb :global(.seen) {
+		display: none;
+	}
+	.spy-text {
+		display: grid;
+		justify-items: start;
+		gap: 2px;
+		min-width: 0;
+		font-weight: 400;
+	}
+	.spy-text small {
+		color: var(--text-2);
+	}
+	.face {
+		width: 32px;
+		height: 32px;
+		flex: none;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		overflow: hidden;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-size: 12px;
+		font-weight: 700;
+		filter: grayscale(0.7) brightness(0.75);
+	}
+	.face.on {
+		filter: none;
+		box-shadow: 0 0 0 2px #4ad66d;
+	}
+	.away-h {
+		margin: 0.75rem 0 0.3rem;
+		font-size: 0.9rem;
+	}
+	.away-h:first-child {
+		margin-top: 0.1rem;
+	}
+	.away {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.away button {
+		width: 100%;
+		min-height: 48px;
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		padding: 0 0.4rem;
+		border: 0;
+		border-radius: 8px;
+		border-bottom: 1px solid var(--rule);
+		background: none;
+		color: var(--text);
+		font-weight: 400;
+		text-align: left;
+	}
+	.away button:hover {
+		background: var(--raised);
+	}
+	.aw {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		line-height: 1.25;
+	}
+	.aw > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.away img {
+		object-fit: contain;
+	}
+	.asking {
+		box-shadow: 0 0 0 2px var(--gold), 0 0 22px -4px var(--gold);
+	}
+	/* Changing channel: the picture opens from a line of light. */
+	.zap {
+		position: absolute;
+		inset: 0;
+		border-radius: 8px;
+		pointer-events: none;
+		opacity: 0;
+		background:
+			repeating-linear-gradient(0deg, rgb(255 255 255 / 0.5) 0 1px, transparent 1px 3px),
+			#cfe4f2;
+		animation: zap 380ms ease-out;
+	}
+	@keyframes zap {
+		0% {
+			opacity: 1;
+			transform: scaleY(0.012);
+		}
+		45% {
+			opacity: 0.9;
+			transform: scaleY(1);
+		}
+		100% {
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.zap {
+			animation: none;
+		}
+	}
+	.wall.one {
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.wall {
 		list-style: none;
@@ -666,12 +637,6 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 0.6rem;
-	}
-	.wall-empty {
-		grid-column: 1 / -1;
-		padding: 1.5rem 0.5rem;
-		text-align: center;
-		font-size: 0.82rem;
 	}
 	.tile {
 		position: relative;
@@ -685,9 +650,6 @@
 		border-color: var(--border-strong);
 		transform: translateY(-1px);
 		box-shadow: 0 8px 20px -10px rgb(0 0 0 / 0.7);
-	}
-	.tile.is-live {
-		border-color: color-mix(in srgb, #4ad66d 42%, var(--border));
 	}
 	.tile button {
 		display: flex;
@@ -710,34 +672,12 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		box-sizing: border-box;
+		width: 100%;
 		gap: 0.35rem;
 		padding: 0.38rem 0.52rem 0.42rem;
 		font-size: 0.76rem;
 		min-width: 0;
-	}
-	.tf-who {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		min-width: 0;
-	}
-	.tf-who b {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.tf-game {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.24rem;
-		flex: none;
-		color: var(--muted);
-		font-size: 0.68rem;
-	}
-	.tf-game img {
-		width: 14px;
-		height: 14px;
-		object-fit: contain;
 	}
 	.live-pill {
 		display: inline-flex;
@@ -828,8 +768,7 @@
 		font-weight: 700;
 		text-decoration: none;
 	}
-	.who-link:hover,
-	.tname:hover {
+	.who-link:hover {
 		text-decoration: underline;
 	}
 	/* The spy target: a thick frame in their side's colour with a glow, live or not, and an eye
@@ -967,7 +906,7 @@
 		flex-direction: column;
 		gap: 10px;
 	}
-	/* The intel: compact trainer strip + zero-scroll tabbed Party / Where & Today. */
+	/* The intel, all at once: their run, their party, their place and day. */
 	.spot .intel {
 		flex: 1;
 		display: flex;
@@ -976,56 +915,53 @@
 		overflow: hidden;
 		padding-right: 0;
 	}
-	.spot .intel.tabbed {
-		justify-content: flex-start;
-	}
-	.spot .party-s :global(.party.full) {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 8px;
-		padding: 6px 8px 2px 2px;
-	}
-	.spot .party-s :global(.party.full li) {
-		padding: 4px 7px 4px 4px;
-		min-height: 52px;
-	}
 	.where-today {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 12px 18px;
 		align-items: start;
 	}
-	.intel-tabs {
-		margin-left: auto;
-		display: inline-flex;
-		padding: 2px;
-		border-radius: 8px;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		gap: 2px;
+	/* Under the spotlight: the tier tags have room at the edge, the place and the day are one low row. */
+	.spot .party-s {
+		padding-right: 8px;
 	}
-	.intel-tabs button {
-		min-height: 24px;
-		padding: 0 9px;
-		border: 0;
-		border-radius: 6px;
-		background: transparent;
-		color: var(--muted);
-		font-size: 0.72rem;
-		font-weight: 650;
-		cursor: pointer;
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		transition: background 140ms ease, color 140ms ease;
+	.spot .trainer {
+		gap: 4px 12px;
 	}
-	.intel-tabs button[aria-selected='true'] {
-		background: var(--sunk);
-		color: var(--text);
-		box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+	.spot .where-today h2 {
+		margin: 0 0 2px;
+		font-size: 13px;
 	}
-	/* As wide as the column, leaving generous room for the zero-scroll Trainer + 3x2 Party HUD. */
+	.spot #where-h {
+		display: none;
+	}
+	.spot .mini {
+		width: 104px;
+	}
+	.spot .zone,
+	.spot .held {
+		font-size: 13px;
+	}
+	.spot .today {
+		flex-flow: row wrap;
+		gap: 2px 12px;
+	}
+	.spot .today .label {
+		display: none;
+	}
+	.spot .mons img {
+		width: 26px;
+		height: 26px;
+	}
+	/* As wide as the column, leaving room for the intel under it. */
 	.fit > :global(*) {
-		width: min(100cqw, 100cqh * 0.56 * 1.5, (100cqh - clamp(235px, 38cqh, 310px)) * 1.5);
+		width: min(100cqw, 100cqh * 0.56 * 1.5, (100cqh - 345px) * 1.5);
+	}
+	/* The party in one row: more height for the screen. */
+	@container (min-width: 650px) {
+		.spot .fit > :global(*) {
+			width: min(100cqw, (100cqh - 275px) * 1.5);
+		}
 	}
 	.intel {
 		min-width: 0;
@@ -1043,10 +979,6 @@
 		font-size: 15px;
 		color: var(--accent-tint);
 	}
-	.intel h2 small {
-		font-size: 13px;
-		font-weight: 500;
-	}
 	.intel p {
 		margin: 0;
 	}
@@ -1059,12 +991,6 @@
 		border-radius: 10px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
-	}
-	.tname {
-		font-size: 16px;
-		font-weight: 700;
-		color: var(--accent);
-		text-decoration: none;
 	}
 	.trainer .label {
 		font-size: 11px;
@@ -1186,15 +1112,8 @@
 		.spot {
 			container-type: inline-size;
 		}
-		.fit > :global(*) {
+		.spot .fit > :global(*) {
 			width: min(100cqw, 480px);
-		}
-		.wall {
-			container-type: normal;
-			justify-content: flex-start;
-		}
-		.tile {
-			width: clamp(140px, 28%, 220px);
 		}
 		.chat {
 			flex: none;

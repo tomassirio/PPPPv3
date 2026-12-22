@@ -1,15 +1,20 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
-	// Faction war room: priority zones, unified team pulse (chat + activity), and weekly roster with MVP.
+	// The war room (team-screens spec): how the sides stand, the three zones that need you, who plays for
+	// your side (this week's top three, then everyone, online first) and the team's talk: the chat /play
+	// has, the activity, the mentoring. Desktop: one screen; only the roster and the talk scroll.
 	import { page } from '$app/state';
 	import { ask } from '#lib/confirm.ts';
 	import * as brain from '#lib/api.ts';
-	import type { Side, Zone } from '#lib/api.ts';
+	import type { Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import Avatar from '#lib/Avatar.svelte';
+	import Chat from '#lib/Chat.svelte';
+	import CountRing from '#lib/CountRing.svelte';
+	import WarBar from '#lib/WarBar.svelte';
 	import TierGem from '#lib/TierGem.svelte';
 	import { ago } from '#lib/alerts.ts';
-	import { claimed, countdown, lead, needs, said } from '#lib/turf.ts';
+	import { call, claimed, clock, ink, needs, oneMore, painted, said } from '#lib/turf.ts';
 	import Empty from '#lib/Empty.svelte';
 	import { icons } from '#lib/icons.ts';
 	import { whereLine } from '#lib/score.ts';
@@ -17,9 +22,9 @@
 	import YourMentors from '#lib/YourMentors.svelte';
 	import { rookieReason } from '#lib/mentor.ts';
 
-	const data = Promise.all([brain.team(), brain.turf(), brain.me()]).then(async ([t, turf, me]) => {
+	const data = Promise.all([brain.team(), brain.turf(), brain.me(), brain.rules().catch(() => null)]).then(async ([t, turf, me, rules]) => {
 		const [board, feed] = await Promise.all([brain.scoreboard(t.side, 'week'), brain.teamFeed().catch(() => [])]);
-		return { t, turf, me, board, feed };
+		return { t, turf, me, rules, board, feed };
 	});
 
 	let mv = $state<brain.MentorView | null>(null);
@@ -38,253 +43,163 @@
 		}
 	}
 
-	let pulseTab = $state<'chat' | 'activity' | 'mentor'>('chat');
-	let mobTab = $state<'pulse' | 'roster' | 'front'>('pulse');
-	let lines = $state<brain.Line[]>([]);
-	let draft = $state('');
-	let chatError = $state('');
-	const loadChat = () => brain.chatHistory('team').then((l) => (lines = l.slice(0, 8).reverse()), () => {});
-	loadChat();
-	async function send(e: SubmitEvent) {
-		e.preventDefault();
-		const text = draft.trim();
-		if (!text) return;
-		chatError = '';
-		try {
-			await brain.postLine('team', '', text);
-			draft = '';
-			loadChat();
-		} catch (err) {
-			chatError = (err as Error).message;
-		}
-	}
+	let tab = $state<'chat' | 'activity' | 'mentor'>('chat');
+	let now = $state(Date.now());
+	$effect(() => {
+		const t = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(t);
+	});
 
 	const other = (s: Side): Side => (s === 'magma' ? 'aqua' : 'magma');
 	const short: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
-	const now = Date.now();
 	const games = (t: brain.Team) =>
 		new Intl.ListFormat('en', { type: 'conjunction' }).format([...new Set(t.roster.map((p) => gameName[p.game]))]);
 
-	function zoneStatus(z: Zone, side: Side): { text: string; tone: 'urgent' | 'open' | 'hold' } {
-		if (z.magma + z.aqua === 0) return { text: 'Unclaimed', tone: 'open' };
-		const oursPct = Math.round((side === 'magma' ? z.share : 1 - z.share) * 100);
-		if (z.contested && oursPct < 50) return { text: 'Contested · behind', tone: 'urgent' };
-		if (z.contested) return { text: 'Contested', tone: 'urgent' };
-		if (oursPct < 50) return { text: 'Behind · rally', tone: 'urgent' };
-		if (oursPct >= 95) return { text: 'Holding strong', tone: 'hold' };
-		return { text: 'Close fight', tone: 'urgent' };
-	}
+	const outcome = { takes: 'takes it', saves: 'saves it', keeps: 'widens it', short: 'closes in' };
 </script>
 
 <svelte:head><title>Team · PPPPv3</title></svelte:head>
 
-<main>
-	<nav class="seg tabs" aria-label="Team">
-		<a href="/team" aria-current={page.url.pathname === '/team' ? 'page' : undefined}>Members</a>
-		<a href="/team/watch" aria-current={page.url.pathname === '/team/watch' ? 'page' : undefined}>Watch</a>
-	</nav>
-	{#await data then { t, turf, me, board, feed }}
+<main class="room">
+	{#await data then { t, turf, me, rules, board, feed }}
 		{@const share = claimed(turf.held)}
 		{@const ours = share === null ? null : t.side === 'magma' ? share : 100 - share}
 		{@const byPib = new Map(board.map((r) => [r.pib, r]))}
 		{@const names = new Map(turf.zones.map((z) => [z.id, z.name]))}
 		{@const mine = me ? byPib.get(me.id) : undefined}
 		{@const here = turf.zones.find((z) => z.name === mine?.where.zone)?.id ?? null}
-		{@const mvp = board[0]?.week ? board[0] : null}
-		{@const roster = t.roster.toSorted((a, b) => (byPib.get(b.pib)?.week ?? 0) - (byPib.get(a.pib)?.week ?? 0))}
-		{@const onlineCount = roster.filter((p) => byPib.get(p.pib)?.where.online).length}
-		<div class="team" data-side={t.side}>
-			<header class="win hero">
+		{@const best = t.roster.toSorted(
+			(a, b) => (byPib.get(b.pib)?.week ?? 0) - (byPib.get(a.pib)?.week ?? 0) || (byPib.get(b.pib)?.score ?? 0) - (byPib.get(a.pib)?.score ?? 0)
+		)}
+		{@const online = (p: { pib: number }) => !!byPib.get(p.pib)?.where.online}
+		{@const rest = best.slice(3).toSorted((a, b) => +online(b) - +online(a))}
+		{@const live = best.filter(online).length}
+		{@const power = t.strength.magma + t.strength.aqua}
+		{@const magma = power ? Math.round((t.strength.magma / power) * 100) : 50}
+		{@const rate = t.handicap[t.side]}
+		{@const mentoring = mv?.can === ''}
+		<header class="win" data-side={t.side}>
+			<nav class="seg" aria-label="Team">
+				<a href="/team" aria-current="page">Members</a>
+				<a href="/team/watch">Watch</a>
+			</nav>
+			<div class="name">
 				<span class="emb" data-side={t.side} aria-hidden="true"></span>
-				<div class="name">
+				<div>
 					<h1>{sideName[t.side]}</h1>
-					<p>
-						{t.roster.length} Pib{t.roster.length === 1 ? '' : 's'}{#if t.roster.length} · {games(t)}{/if} · strength {t.strength[t.side].toFixed(0)} vs
-						{t.strength[other(t.side)].toFixed(0)}
+					<p class="muted">{t.roster.length} Pib{t.roster.length === 1 ? '' : 's'}{#if t.roster.length}, {games(t)}{/if}</p>
+				</div>
+			</div>
+			<div class="power">
+				<div class="ends">
+					<b class="ink num" data-side="magma">Magma {t.strength.magma.toFixed(0)}</b><span class="muted">Strength</span><b class="ink num" data-side="aqua">{t.strength.aqua.toFixed(0)} Aqua</b>
+				</div>
+				<div class="bar" role="img" aria-label="Strength: Magma {t.strength.magma.toFixed(0)}, Aqua {t.strength.aqua.toFixed(0)}"><WarBar {magma} aqua={100 - magma} splash={{ sides: [], n: 0 }} /></div>
+				{#if rate.toFixed(2) !== '1.00' || t.closed[t.side]}
+					<p class="muted">
+						{#if rate.toFixed(2) !== '1.00'}Your points count <b class="num">×{rate.toFixed(2)}</b>: {short[rate < 1 ? t.side : other(t.side)]} is stronger.{/if}
+						{#if t.closed[t.side]}Newcomers can't join your side for now.{/if}
 					</p>
-				</div>
-				<div class="stats">
-					<div><span class="num accent">{ours === null ? '–' : `${ours}%`}</span><small>of claimed land</small></div>
-					<div><span class="num">{turf.weeks[t.side]}–{turf.weeks[other(t.side)]}</span><small>{turf.season ? 'seasons' : 'weeks'} won</small></div>
-					{#if t.handicap[t.side].toFixed(2) !== '1.00'}
-						<div><span class="num">×{t.handicap[t.side].toFixed(2)}</span><small>your points count</small></div>
-					{/if}
-					<div><span class="num">{countdown(turf.nextTick, now)}</span><small>next count</small></div>
-				</div>
-			</header>
-
-			{#if t.closed[t.side]}<p class="muted closed-note">Your side is closed to newcomers: it is 15% or more stronger.</p>{/if}
-
-			<div class="seg mob-sub" role="tablist" aria-label="Team sections">
-				<button type="button" role="tab" aria-selected={mobTab === 'pulse'} onclick={() => (mobTab = 'pulse')}>Chat &amp; Feed</button>
-				<button type="button" role="tab" aria-selected={mobTab === 'roster'} onclick={() => (mobTab = 'roster')}>Roster</button>
-				<button type="button" role="tab" aria-selected={mobTab === 'front'} onclick={() => (mobTab = 'front')}>Frontlines</button>
+				{/if}
 			</div>
+			<dl>
+				<div><dd class="num ink" data-side={t.side}>{ours === null ? '–' : `${ours}%`}</dd><dt>of claimed land</dt></div>
+				<div><dd class="num">{turf.weeks[t.side]}–{turf.weeks[other(t.side)]}</dd><dt>{turf.season ? 'seasons' : 'weeks'} won</dt></div>
+			</dl>
+			<div class="clock"><CountRing tick={turf.nextTick} {now} size={38} /><p><b class="num">{clock(turf.nextTick, now)}</b><span class="muted">to the count</span></p></div>
+		</header>
 
-			<div class="body" data-mob={mobTab}>
-				<div class="left">
-					<section class="front">
-						<div class="sec-head">
-							<h2>Where {short[t.side]} needs you</h2>
-							<a class="sec-link" href="/turf">Full map →</a>
-						</div>
-						<div class="needs">
-							{#each needs(turf.zones, t.side, here) as n (n.zone.id)}
-								{@const l = lead(n.zone)}
-								{@const pct = Math.round(n.zone.share * 100)}
-								{@const st = zoneStatus(n.zone, t.side)}
-								<a class="need win" href="/turf/{n.zone.id}" data-side={n.zone.contested ? undefined : (l.side ?? undefined)}>
-									<div class="need-top">
-										<b>{n.zone.name}</b>
-										{#if n.zone.weight > 1}<span class="wt num">×{n.zone.weight}</span>{/if}
-									</div>
-									<span class="why" data-tone={st.tone}>{st.text}</span>
-									{#if n.zone.magma + n.zone.aqua > 0}
-										<span class="bar need-bar" style:--m={pct} aria-hidden="true"></span>
-										<span class="split small">
-											<span class="ink side-val" data-side="magma"><span class="emb side-ico" data-side="magma" aria-hidden="true"></span>{pct}%</span>
-											<span class="ink side-val" data-side="aqua">{100 - pct}%<span class="emb side-ico" data-side="aqua" aria-hidden="true"></span></span>
-										</span>
-									{:else}
-										<span class="bar need-bar empty" aria-hidden="true"></span>
-										<span class="small muted">No points yet</span>
-									{/if}
-									<span class="go">{n.zone.magma + n.zone.aqua ? 'View zone →' : 'Claim →'}</span>
-								</a>
-							{/each}
-						</div>
-					</section>
+		<div class="body">
+			<div class="left">
+				<section aria-labelledby="needs-h">
+					<h2 id="needs-h">Where {short[t.side]} needs you</h2>
+					<div class="needs">
+						{#each needs(turf.zones, t.side, here) as { zone: z } (z.id)}
+							{@const i = ink(z, rules?.contested)}
+							{@const c = call(z, t.side, rules?.contested)}
+							{@const one = rules ? oneMore(z, rules, t.side)[0] : null}
+							<a class="need" href="/turf/{z.id}" data-side={z.holder ?? undefined}>
+								<span class="pic"><img src={brain.zoneScene(z.id, painted(z))} alt="" onerror={(e) => ((e.currentTarget as HTMLElement).hidden = true)} /></span>
+								<b class="call" class:urgent={c.urgent}>{c.text}</b>
+								<span class="zn"><b>{z.name}</b>{#if z.weight > 1}<span class="weight" class:jackpot={z.jackpot}>×{z.weight}</span>{/if}</span>
+								{#if i.share !== null}
+									<span class="bar"><WarBar magma={i.share * 100} aqua={(1 - i.share) * 100} splash={{ sides: [], n: 0 }} /></span>
+									<span class="ends num"><span class="ink" data-side="magma">{Math.round(i.share * 100)}%</span><span class="ink" data-side="aqua">{100 - Math.round(i.share * 100)}%</span></span>
+								{:else}<span class="muted">No points yet</span>{/if}
+								{#if one}<span class="one">One catch {i.share === null ? 'claims it' : outcome[one.verdict]}: <b class="num">+{one.add}</b></span>{/if}
+							</a>
+						{/each}
+					</div>
+				</section>
 
-					<section class="win pulse">
-						<div class="pulse-head">
-							<div class="seg pulse-tabs" role="tablist" aria-label="Team chat, activity, and mentorship">
-								<button type="button" role="tab" aria-selected={pulseTab === 'chat'} onclick={() => (pulseTab = 'chat')}>
-									Team chat
-								</button>
-								<button type="button" role="tab" aria-selected={pulseTab === 'activity'} onclick={() => (pulseTab = 'activity')}>
-									Activity {#if feed.length}<span class="pill num">{feed.length}</span>{/if}
-								</button>
-								{#if mv?.can === ''}
-									{@const rookieCount = Object.keys(mv.rookies).length}
-									<button type="button" role="tab" aria-selected={pulseTab === 'mentor'} onclick={() => (pulseTab = 'mentor')}>
-										Mentor
-										{#if mv.pupil}
-											<span class="pill accent-pill">1</span>
-										{:else if rookieCount > 0}
-											<span class="pill num">{rookieCount}</span>
-										{/if}
-									</button>
-								{/if}
-							</div>
-							{#if pulseTab === 'chat'}
-								<a class="sec-link" href="/play?chat=team">Open in Play →</a>
-							{/if}
-						</div>
-
-						{#if pulseTab === 'chat'}
-							<div class="chat">
-								<ul>
-									{#each lines as l (l.id)}
-										<li>
-											<b class="ink" data-side={t.side} style:color={inkOf(l.from)}>{l.from.handle}</b>
-											<span class="msg">{l.text}</span>
-										</li>
-									{:else}
-										<li class="muted empty-line">Quiet so far. Rally your team before the next count.</li>
-									{/each}
-								</ul>
-								<form onsubmit={send}>
-									<input bind:value={draft} placeholder="Message {sideName[t.side]}…" aria-label="Message {sideName[t.side]}" maxlength="500" />
-									<button type="submit" class="primary">Send</button>
-								</form>
-								{#if chatError}<p class="down small" role="alert">{chatError}</p>{/if}
-							</div>
-						{:else if pulseTab === 'mentor' && mv?.can === ''}
-							<div class="mentor-pane">
-								<MentorPanel
-									view={mv}
-									row={mv.pupil ? byPib.get(mv.pupil.pib) : undefined}
-									side={t.side}
-									{roster}
-									{byPib}
-									onview={(v) => (mv = v)}
-									onpick={pick}
-								/>
-							</div>
-						{:else}
-							<ul class="feed">
-								{#each feed.slice(0, 12) as e (e.id)}
-									<li>
-										<span>
-											<b class="ink" data-side={e.side} style:color={inkOf(e)}>{e.name}</b>
-											{said(e.source)}{e.zone ? ` in ${names.get(e.zone) ?? e.zone}` : ''}
-										</span>
-										<b class="num pts">+{e.points.toFixed(1)}</b>
-										<small class="muted">{ago(e.at, now)}</small>
-									</li>
-								{:else}
-									<li class="muted empty-line">Nothing yet this week. The first catch counts.</li>
-								{/each}
-							</ul>
-						{/if}
-					</section>
-				</div>
-
-				<aside class="right">
-					{#if mv && me?.mode === 'rookie'}
-						{@const v = mv}
-						<div class="rookie-mentors">
-							<YourMentors mentors={v.mentors} side={t.side} ondrop={(pib) => (mv = { ...v, mentors: v.mentors.filter((m) => m.pib !== pib) })} />
-						</div>
-					{/if}
-
-					<section class="win roster-card">
-						<div class="sec-head">
-							<h2>Roster</h2>
-							<span class="online-pill">
-								<i class:on={onlineCount > 0} aria-hidden="true"></i>
-								{onlineCount} online
-							</span>
-						</div>
-						<p class="sub-label label">POINTS THIS WEEK</p>
-						{#if mentorError}<p class="down small mentor-err" role="alert">{mentorError}</p>{/if}
-						<div class="roster-list">
-							{#each roster as p, i (p.pib)}
+				<section class="framed panel roster" aria-labelledby="roster-h">
+					<div class="sec"><h2 id="roster-h">This week</h2><span class="on" class:any={live > 0}><i aria-hidden="true"></i>{live} online</span></div>
+					{#if mentorError}<p class="down" role="alert">{mentorError}</p>{/if}
+					<div class="people">
+						<ol class="podium" aria-label="Top three this week">
+							{#each best.slice(0, 3) as p, n (p.pib)}
 								{@const r = byPib.get(p.pib)}
-								{@const isMvp = mvp?.pib === p.pib}
-								<div class="pib" class:you={p.pib === me?.id} class:is-mvp={isMvp}>
-									<span class="rank-num num">{i + 1}</span>
-									<span class="avatar">
-										<Avatar name={p.name} picture={p.picture ?? r?.picture} />
-										<i class:on={r?.where.online} role="img" aria-label={r?.where.online ? 'online' : 'offline'}></i>
-									</span>
-									<span class="who">
-										<span class="who-row">
-											<a href="/trainer/{p.pib}"><b>{p.name}</b></a>
-											{#if isMvp}<span class="mvp-chip label" title="MVP of the week">★ MVP</span>{/if}
-											{#if p.pib === me?.id}<span class="you-chip label">YOU</span>{/if}
-										</span>
-										<small>{r ? whereLine(r.where, now) : gameName[p.game]}{#if p.defector} · Defector{/if}</small>
-										{#if mv?.can === '' && mv.rookies[p.pib] !== undefined}
-											{#if mv.pupil?.pib === p.pib}
-												<span class="pupil-chip label">YOUR PUPIL</span>
-											{:else}
-												{@const why = rookieReason(mv.rookies[p.pib], mv.switchAt)}
-												<span class="be">
-													<button type="button" disabled={!!why} onclick={() => pick(p)}>Be their mentor</button>
-													{#if why}<small>{why}</small>{/if}
-												</span>
-											{/if}
-										{/if}
-									</span>
-									{#if r}<TierGem grade={r.grade} size={24} />{/if}
-									<b class="num ink pts-col" data-side={t.side}>+{r?.week ?? 0}</b>
-								</div>
+								<li class="p{n + 1}">
+									<a href="/trainer/{p.pib}">
+										{#if r?.sprite}<i class="sprite" style:background-image="url({brain.spriteSheet(p.game, r.sprite)})" aria-hidden="true"></i>
+										{:else}<span class="face" data-side={t.side}><Avatar name={p.name} picture={p.picture ?? r?.picture} /></span>{/if}
+										<b class="pn">{p.name}</b>
+									</a>
+									<small class="muted">{#if online(p)}<i class="dot" aria-label="online"></i>{/if}{p.pib === me?.id ? 'You' : (r?.where.zone ?? gameName[p.game])}</small>
+									{@render mentorOf(p)}
+									<span class="step"><b class="num" class:zero={!r?.week}>+{r?.week ?? 0}</b><span class="num">{n + 1}</span></span>
+								</li>
 							{/each}
-						</div>
-					</section>
-				</aside>
+						</ol>
+						<ul class="rest">
+							{#each rest as p (p.pib)}
+								{@const r = byPib.get(p.pib)}
+								<li class:you={p.pib === me?.id}>
+									<span class="face" class:off={!online(p)} data-side={t.side}><Avatar name={p.name} picture={p.picture ?? r?.picture} /></span>
+									<span class="who">
+										<a href="/trainer/{p.pib}">{p.name}</a>{#if p.pib === me?.id}<small> You</small>{/if}
+										<small class="muted">{#if online(p)}<i class="dot" aria-label="online"></i>{/if}{r ? whereLine(r.where, now) : gameName[p.game]}{#if p.defector}, Defector{/if}</small>
+									</span>
+									{@render mentorOf(p)}
+									{#if r}<TierGem grade={r.grade} size={22} />{/if}
+									<b class="num pts" class:zero={!r?.week}>+{r?.week ?? 0}</b>
+								</li>
+							{/each}
+						</ul>
+					</div>
+				</section>
 			</div>
+
+			<aside>
+				<div class="seg" role="tablist" aria-label="Team talk">
+					<button type="button" role="tab" aria-selected={tab === 'chat'} onclick={() => (tab = 'chat')}>Chat</button>
+					<button type="button" role="tab" aria-selected={tab === 'activity'} onclick={() => (tab = 'activity')}>Activity</button>
+					{#if mentoring || (mv && me?.mode === 'rookie')}<button type="button" role="tab" aria-selected={tab === 'mentor'} onclick={() => (tab = 'mentor')}>Mentor</button>{/if}
+				</div>
+				{#if tab === 'chat'}<div class="chat"><Chat /></div>
+				{:else if tab === 'activity'}
+					<ul class="framed panel feed">
+						{#each feed as e (e.id)}
+							<li>
+								<span><b class="ink" data-side={e.side} style:color={inkOf(e)}>{e.name}</b> {said(e.source)}{e.zone ? ` in ${names.get(e.zone) ?? e.zone}` : ''}</span>
+								<small class="muted">{ago(e.at, now)}</small>
+								<b class="num ink" data-side={e.side}>+{e.points.toFixed(1)}</b>
+							</li>
+						{:else}
+							<li class="muted">Nothing yet this week. The first catch counts.</li>
+						{/each}
+					</ul>
+				{:else if mv}
+					{@const v = mv}
+					<div class="framed panel mentor">
+						{#if mentoring}
+							<MentorPanel view={v} row={v.pupil ? byPib.get(v.pupil.pib) : undefined} side={t.side} roster={best} {byPib} onview={(x) => (mv = x)} onpick={pick} />
+						{:else}
+							<YourMentors mentors={v.mentors} side={t.side} ondrop={(pib) => (mv = { ...v, mentors: v.mentors.filter((m) => m.pib !== pib) })} />
+						{/if}
+					</div>
+				{/if}
+			</aside>
 		</div>
 	{:catch e}
 		{#if e instanceof brain.ApiError && e.status === 404}
@@ -295,568 +210,533 @@
 	{/await}
 </main>
 
+{#snippet mentorOf(p: { pib: number; name: string })}
+	{#if mv?.can === '' && mv.rookies[p.pib] !== undefined}
+		{#if mv.pupil?.pib === p.pib}<small class="pupil">Your pupil</small>
+		{:else}
+			{@const why = rookieReason(mv.rookies[p.pib], mv.switchAt)}
+			<button type="button" class="be" disabled={!!why} title={why || undefined} onclick={() => pick(p)}>Mentor</button>
+		{/if}
+	{/if}
+{/snippet}
+
 <style>
-	main {
-		display: flex;
-		flex-direction: column;
-		height: calc(100dvh - 48px);
-		overflow: hidden;
-		padding: 0.85rem 1.5rem 1rem;
-	}
-	.tabs {
-		flex: none;
-		align-self: flex-start;
-		margin-bottom: 0.65rem;
-	}
-	.team {
-		flex: 1;
-		height: 100%;
-		min-height: 0;
+	.room {
 		display: flex;
 		flex-direction: column;
 		gap: 0.85rem;
+		max-width: 1840px;
+		padding: 1rem 1.25rem 1.1rem;
 	}
-	p {
+	p,
+	dl,
+	dd,
+	ul,
+	ol {
 		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
-	.sec-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-bottom: 0.55rem;
-	}
-	.sec-head h2 {
+	h2 {
 		margin: 0;
-		font-size: 1rem;
+		font-size: 1.05rem;
 	}
-	.sec-link {
-		font-size: 0.82rem;
-		color: var(--accent-tint);
-		text-decoration: none;
-	}
-	.sec-link:hover {
-		text-decoration: underline;
-	}
-	.small {
-		font-size: 0.78rem;
-	}
-	.hero {
-		flex: none;
-		position: relative;
-		overflow: hidden;
-		display: flex;
-		flex-wrap: wrap;
+	header {
+		display: grid;
+		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
 		align-items: center;
-		gap: 0.85rem 1.25rem;
-		padding: 0.85rem 1.15rem;
-		border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
-		background:
-			radial-gradient(ellipse 65% 130% at 8% 50%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 68%),
-			var(--panel);
+		gap: 0.6rem 1.75rem;
+		padding: 0.75rem 1.2rem;
 	}
-	.name {
-		flex: 1;
-		min-width: 15rem;
+	.name,
+	.clock {
 		display: flex;
-		flex-direction: column;
-		gap: 2px;
+		align-items: center;
+		gap: 0.75rem;
 	}
-	.name h1 {
-		margin: 0;
-		font-size: 1.4rem;
-		line-height: 1.15;
+	.name .emb {
+		--s: 46px;
 	}
 	.name p {
-		font-size: 0.84rem;
-		color: var(--accent-tint);
+		font-size: 0.85rem;
 	}
-	.stats {
+	h1 {
+		font-size: 1.4rem;
+		line-height: 1.2;
+		white-space: nowrap;
+	}
+	.ends {
 		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem 0;
+		justify-content: space-between;
+		gap: 0.75rem;
+		font-size: 0.88rem;
 	}
-	.stats div {
-		padding: 0 1rem;
-		border-left: 1px solid var(--border);
-	}
-	.stats div:first-child {
-		padding-left: 0;
-		border-left: 0;
-	}
-	.stats .num {
+	.bar {
+		--war-h: 12px;
 		display: block;
+		margin: 4px 0;
+	}
+	.power p {
+		font-size: 0.82rem;
+	}
+	.power p b {
+		color: var(--text);
+	}
+	dl {
+		display: flex;
+		gap: 1.5rem;
+	}
+	dl div {
+		display: flex;
+		flex-direction: column;
+	}
+	dd {
 		font-size: 1.3rem;
 		font-weight: 700;
-		line-height: 1.15;
+		line-height: 1.2;
 	}
-	.stats .accent {
-		color: var(--accent-tint);
-	}
-	.stats small {
-		font-size: 0.72rem;
+	dt,
+	.clock p {
+		font-size: 0.78rem;
 		color: var(--muted);
+		white-space: nowrap;
 	}
-	.closed-note {
-		flex: none;
-		font-size: 0.82rem;
+	.clock p {
+		display: grid;
+	}
+	.clock b {
+		font-size: 1.25rem;
+		line-height: 1.15;
+		color: var(--text);
 	}
 
 	.body {
-		flex: 1;
-		min-height: 0;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 370px;
-		gap: 1rem;
-		align-items: stretch;
+		grid-template-columns: minmax(0, 1fr) clamp(21rem, 26vw, 28rem);
+		gap: 0.85rem;
 	}
 	.left,
-	.right {
-		height: 100%;
-		min-height: 0;
+	aside {
 		display: flex;
 		flex-direction: column;
 		gap: 0.85rem;
 		min-width: 0;
+		min-height: 0;
 	}
-	.front {
-		flex: none;
-	}
-	.rookie-mentors {
-		flex: none;
-	}
-
+	/* The three zones: a screen of each place, what to do there on it. */
 	.needs {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.65rem;
+		gap: 0.85rem;
+		margin-top: 0.6rem;
 	}
 	.need {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		padding: 0.7rem 0.85rem;
+		position: relative;
+		display: grid;
+		gap: 2px;
+		padding: 0 0.9rem 0.75rem;
+		border-radius: 14px;
+		border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
+		background: var(--panel);
+		color: var(--text);
+		font-size: 0.85rem;
 		text-decoration: none;
-		border-top: 3px solid var(--contested);
-		font-size: 0.86rem;
-		transition: transform var(--in), border-color var(--in);
+		overflow: hidden;
+		transition:
+			transform 160ms ease,
+			border-color 160ms ease;
 	}
-	.need[data-side] {
-		border-top-color: var(--accent);
+	.need:not([data-side]) {
+		border-color: var(--border);
 	}
 	.need:hover {
 		transform: translateY(-2px);
-		border-color: var(--border-strong);
+		border-color: var(--accent);
 	}
-	.need-top {
+	.pic {
+		height: clamp(84px, 15dvh, 170px);
+		margin: 0 -0.9rem 0.45rem;
+		background: var(--sunk);
+		overflow: hidden;
+	}
+	.pic img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		image-rendering: pixelated;
+	}
+	.call {
+		position: absolute;
+		left: 10px;
+		top: 10px;
+		padding: 3px 11px;
+		border-radius: 999px;
+		background: rgb(8 13 22 / 0.9);
+		color: #fff;
+	}
+	.call.urgent {
+		background: var(--contested);
+		color: #1b180e;
+	}
+	.zn {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.4rem;
+		font-size: 1.05rem;
 	}
-	.wt {
-		font-size: 0.72rem;
-		font-weight: 700;
-		padding: 1px 6px;
-		border-radius: 999px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
+	.need .bar {
+		--war-h: 10px;
+	}
+	.one {
 		color: var(--text-2);
 	}
-	.why {
-		font-size: 0.78rem;
-		color: var(--muted);
-	}
-	.why[data-tone='urgent'] {
-		color: var(--contested);
-	}
-	.why[data-tone='hold'] {
-		color: var(--ok);
-	}
-	.need-bar {
-		height: 5px;
-		margin: 4px 0 2px;
-	}
-	.need-bar.empty {
-		background: var(--sunk);
-	}
-	.split {
-		display: flex;
-		justify-content: space-between;
-		gap: 0.5rem;
-	}
-	.go {
-		margin-top: auto;
-		padding-top: 0.35rem;
-		color: var(--accent-tint);
-		font-weight: 600;
-		font-size: 0.82rem;
-	}
-
-	.pulse {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-	.pulse-head {
-		flex: none;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-	}
-	.pulse-tabs {
-		margin: 0;
-	}
-	.pill {
-		margin-left: 0.35rem;
-		padding: 0 0.4rem;
-		border-radius: 999px;
-		font-size: 0.72rem;
-		background: var(--sunk);
-		color: var(--text-2);
-	}
-	.accent-pill {
-		background: var(--accent-soft);
-		color: var(--accent-tint);
-	}
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-	}
-	.empty-line {
-		padding: 1rem 0;
-		font-size: 0.88rem;
-	}
-	.chat {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-	}
-	.chat ul {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-		padding-right: 0.2rem;
-	}
-	.chat li {
-		display: flex;
-		gap: 0.55rem;
-		padding: 0.35rem 0.5rem;
-		border-radius: 8px;
-		background: var(--sunk);
-		font-size: 0.88rem;
-		overflow-wrap: anywhere;
-	}
-	.chat li.empty-line {
-		background: transparent;
-		padding-left: 0;
-	}
-	.chat form {
-		flex: none;
-		display: flex;
-		gap: 0.5rem;
-		margin-top: 0.65rem;
-	}
-	.chat input {
-		flex: 1;
-		min-width: 0;
-		min-height: 44px;
-		padding: 0 0.8rem;
-		border-radius: 9px;
-		border: 1px solid var(--border);
-		background: var(--sunk);
+	.one b {
 		color: var(--text);
-		font: inherit;
-		font-size: 16px;
-	}
-	.side-ico {
-		--s: 14px;
-	}
-	.side-val {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-	}
-	.mob-sub {
-		display: none;
-	}
-	@media (max-width: 767px) {
-		.mob-sub {
-			display: inline-flex;
-			width: 100%;
-		}
-		.mob-sub button {
-			flex: 1;
-		}
-		.body[data-mob='pulse'] .front,
-		.body[data-mob='pulse'] .right {
-			display: none;
-		}
-		.body[data-mob='roster'] .left {
-			display: none;
-		}
-		.body[data-mob='front'] .pulse,
-		.body[data-mob='front'] .right {
-			display: none;
-		}
-	}
-	.feed {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding-right: 0.2rem;
-	}
-	.feed li {
-		display: grid;
-		grid-template-columns: 1fr auto 2.8rem;
-		align-items: baseline;
-		gap: 0.5rem;
-		padding: 0.5rem 0;
-		border-top: 1px solid var(--rule);
-		font-size: 0.86rem;
-	}
-	.feed li:first-child {
-		border-top: 0;
-		padding-top: 0;
-	}
-	.feed .pts {
-		color: var(--accent-tint);
-	}
-	.feed small {
-		text-align: right;
-	}
-	.mentor-pane {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding-right: 0.2rem;
-	}
-	.mentor-pane > :global(.mentor:not(.compact)) {
-		border: 0;
-		padding: 0;
-		background: transparent;
-		box-shadow: none;
 	}
 
-	.roster-card {
-		flex: 1;
-		min-height: 0;
+	.panel {
+		padding: 0.95rem 1.1rem;
+		border-radius: 14px;
+		background: var(--panel);
+		border: 1px solid var(--border);
+	}
+	.roster {
 		display: flex;
 		flex-direction: column;
+		gap: 0.7rem;
+		min-height: 0;
 	}
-	.roster-card .sec-head {
-		flex: none;
-		margin-bottom: 0.2rem;
+	.sec {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
 	}
-	.sub-label {
-		flex: none;
-		font-size: 0.68rem;
-		color: var(--muted);
-		margin-bottom: 0.55rem;
-	}
-	.mentor-err {
-		flex: none;
-		margin-bottom: 0.45rem;
-	}
-	.online-pill {
+	.on {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
-		font-size: 0.78rem;
-		color: var(--muted);
+		gap: 6px;
+		font-size: 0.85rem;
+		color: var(--text-2);
 	}
-	.online-pill i {
+	.on i,
+	.dot {
+		display: inline-block;
 		width: 8px;
 		height: 8px;
 		border-radius: 50%;
-		background: #5e6170;
+		background: var(--muted);
 	}
-	.online-pill i.on {
-		background: var(--ok);
+	.dot {
+		margin-right: 5px;
 	}
-	.roster-list {
-		flex: 1;
+	.any i,
+	.dot {
+		background: #4ad66d;
+	}
+	.people {
+		display: grid;
+		grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr);
+		gap: 1.5rem;
 		min-height: 0;
-		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-		padding-right: 0.2rem;
 	}
-	.pib {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 8px 10px;
-		border-radius: 10px;
-		border: 1px solid transparent;
+	/* The podium: second, first, third, each on their step. */
+	.podium {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		align-items: end;
+		gap: 6px;
 	}
-	.pib.you {
-		background: color-mix(in srgb, var(--accent) 10%, var(--sunk));
-		border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-	}
-	.pib.is-mvp {
-		box-shadow: inset 3px 0 0 var(--gold);
-	}
-	.rank-num {
-		width: 1.1rem;
+	.podium li {
+		display: grid;
+		justify-items: center;
+		gap: 3px;
+		min-width: 0;
 		text-align: center;
-		font-size: 0.78rem;
-		color: var(--muted);
-		flex-shrink: 0;
 	}
-	.avatar {
-		position: relative;
-		width: 36px;
-		height: 36px;
-		flex-shrink: 0;
-		border-radius: 50%;
+	.p1 {
+		order: 2;
+	}
+	.p2 {
+		order: 1;
+	}
+	.p3 {
+		order: 3;
+	}
+	.podium a {
+		display: grid;
+		justify-items: center;
+		gap: 4px;
+		max-width: 100%;
+		color: var(--text);
+		text-decoration: none;
+	}
+	.pn {
+		max-width: 100%;
+		font-size: 0.9rem;
+		line-height: 1.2;
+	}
+	.podium a:hover .pn,
+	.who a:hover {
+		text-decoration: underline;
+	}
+	.sprite {
+		width: 48px;
+		height: 96px;
+		margin-top: -26px;
+		background-size: 900% 100%;
+		image-rendering: pixelated;
+	}
+	.face {
+		--f: 32px;
+		width: var(--f);
+		height: var(--f);
+		flex: none;
 		display: grid;
 		place-items: center;
+		border-radius: 50%;
+		overflow: hidden;
 		background: var(--accent);
 		color: var(--accent-ink);
+		font-size: calc(var(--f) * 0.36);
 		font-weight: 700;
-		font-size: 12px;
 	}
-	.avatar i {
-		position: absolute;
-		right: -2px;
-		bottom: -2px;
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		background: #5e6170;
-		box-shadow: 0 0 0 2px var(--panel);
+	.podium .face {
+		--f: 52px;
 	}
-	.avatar i.on {
-		background: var(--ok);
+	.p1 .face {
+		--f: 64px;
+		box-shadow: 0 0 0 3px var(--gold);
+	}
+	.off {
+		filter: grayscale(0.7) brightness(0.75);
+	}
+	.step {
+		width: 100%;
+		display: grid;
+		align-content: start;
+		padding-top: 6px;
+		border-radius: 8px 8px 0 0;
+		background: linear-gradient(var(--raised), var(--panel));
+		border-top: 3px solid var(--border-strong);
+		line-height: 1.2;
+		color: var(--muted);
+		--top: 88px;
+		height: calc(var(--top) * 0.6);
+	}
+	.step b {
+		font-size: 1.1rem;
+		color: var(--text);
+	}
+	.p1 .step {
+		height: var(--top);
+		border-color: var(--gold);
+	}
+	.p2 .step {
+		height: calc(var(--top) * 0.8);
+	}
+	.rest {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+		align-content: start;
+		gap: 0 1.5rem;
+	}
+	.rest li {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		min-height: 48px;
+		padding: 0 0.3rem;
+		border-bottom: 1px solid var(--rule);
+	}
+	.rest .you {
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
 	}
 	.who {
 		flex: 1;
 		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-	}
-	.who-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.35rem;
+		font-size: 0.9rem;
+		line-height: 1.3;
 	}
 	.who a {
+		font-weight: 600;
 		color: var(--text);
 		text-decoration: none;
 	}
-	.who a:hover {
-		text-decoration: underline;
-	}
-	.who small {
-		font-size: 0.75rem;
-		color: var(--muted);
-		white-space: nowrap;
+	.who .muted {
+		display: block;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	.mvp-chip {
-		padding: 0.05rem 0.38rem;
-		border-radius: 5px;
-		background: color-mix(in srgb, var(--gold) 20%, transparent);
-		color: var(--gold);
-		font-size: 0.64rem;
+	.pts {
+		min-width: 2.4rem;
+		text-align: right;
 	}
-	.you-chip {
-		padding: 0.05rem 0.35rem;
-		border-radius: 5px;
-		background: var(--accent);
-		color: var(--accent-ink);
-		font-size: 0.64rem;
-	}
-	.pupil-chip {
-		align-self: flex-start;
-		margin-top: 0.25rem;
-		padding: 0.05rem 0.4rem;
-		border-radius: 5px;
-		border: 1px solid var(--accent);
-		color: var(--accent-tint);
+	b.zero {
+		color: var(--muted);
+		font-weight: 500;
 	}
 	.be {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.2rem 0.6rem;
-		margin-top: 0.3rem;
+		min-height: 26px;
+		padding: 0 10px;
+		font-size: 0.76rem;
 	}
-	.be small {
-		white-space: normal;
-	}
-	.be button {
-		min-height: 30px;
-		padding: 0 0.65rem;
-		font-size: 0.78rem;
-	}
-	.pts-col {
-		font-size: 0.95rem;
-		flex-shrink: 0;
+	.pupil {
+		color: var(--gold);
 	}
 
-	@media (max-width: 1023px) {
-		main {
-			height: auto;
-			overflow: visible;
-			padding: 1.25rem 1.25rem 2rem;
+	.chat {
+		flex: 1;
+		min-height: 22rem;
+		display: flex;
+		flex-direction: column;
+	}
+	.feed li {
+		display: flex;
+		align-items: baseline;
+		gap: 0.7rem;
+		padding: 7px 0;
+		font-size: 0.87rem;
+		border-bottom: 1px solid var(--rule);
+	}
+	.feed li > span {
+		flex: 1;
+		min-width: 0;
+	}
+
+	/* Desktop: one screen; the roster and the talk scroll inside. */
+	@media (min-width: 1151px) {
+		.room {
+			flex: 1;
+			min-height: 0;
 		}
-		.team,
-		.body,
-		.left,
-		.right,
-		.pulse,
-		.chat,
-		.roster-card {
+		.body {
+			flex: 1;
+			min-height: 0;
+			grid-template-rows: minmax(0, 1fr);
+		}
+		.roster {
+			flex: 1;
+		}
+		.people {
+			flex: 1;
+			grid-template-rows: minmax(0, 1fr);
+		}
+		/* The podium and the list share the panel's height: the first one's face starts level with the
+		   list's first row, and the rows spread down to the podium's foot (they scroll when too many). */
+		.podium {
+			grid-template-rows: minmax(0, 1fr);
+		}
+		.podium li {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			box-sizing: border-box;
+			height: 100%;
+			min-height: min-content;
+		}
+		.podium .p2 {
+			height: 86%;
+		}
+		.podium .p3 {
+			height: 74%;
+		}
+		.podium .step {
+			flex: 1 0 44px;
 			height: auto;
-			flex: none;
+		}
+		/* A handful of teammates keep their own height: a line 200px tall reads as a mistake. */
+		.rest:has(> :nth-child(7)) {
+			align-content: stretch;
+			grid-auto-rows: minmax(48px, 1fr);
+		}
+		.chat {
+			min-height: 0;
+		}
+		.feed,
+		.mentor {
+			flex: 1;
+			min-height: 0;
+		}
+		.rest,
+		.feed,
+		.mentor {
+			overflow-y: auto;
+			scrollbar-width: thin;
+			scrollbar-color: var(--border-strong) transparent;
+		}
+	}
+	@media (max-width: 1500px) {
+		header {
+			gap: 0.6rem 1.2rem;
+		}
+		.people {
+			gap: 1rem;
+		}
+	}
+	@media (max-width: 1150px) {
+		header {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+		}
+		.power {
+			grid-column: 1 / -1;
+			grid-row: 3;
+		}
+		dl {
+			grid-column: 1 / -1;
+			grid-row: 2;
 		}
 		.body {
 			grid-template-columns: minmax(0, 1fr);
-			align-items: start;
 		}
-		.chat ul {
-			min-height: 7.5rem;
-			overflow-y: visible;
-			padding-right: 0;
-		}
-		.feed,
-		.mentor-pane,
-		.roster-list {
-			overflow-y: visible;
-			padding-right: 0;
+		.chat {
+			height: 28rem;
+			flex: none;
 		}
 	}
+	/* Phones: the zones, the roster, the talk. */
 	@media (max-width: 767px) {
-		main {
-			padding: 1rem 1rem 2rem;
+		.room {
+			padding: 0.75rem 0.75rem max(1rem, env(safe-area-inset-bottom));
 		}
+		header {
+			grid-template-columns: minmax(0, 1fr) auto;
+			padding: 0.75rem 0.9rem;
+		}
+		header .seg {
+			grid-column: 1 / -1;
+			justify-self: start;
+		}
+		.name .emb {
+			--s: 36px;
+		}
+		h1 {
+			font-size: 1.15rem;
+		}
+		.clock .muted {
+			display: none;
+		}
+		dl {
+			grid-row: 4;
+		}
+		/* A row to swipe, the next card peeking in. */
 		.needs {
+			grid-template-columns: repeat(3, 74%);
+			overflow-x: auto;
+			scroll-snap-type: x mandatory;
+			scrollbar-width: none;
+		}
+		.need {
+			scroll-snap-align: start;
+		}
+		.people {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.stats {
-			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 0.75rem 1rem;
-			width: 100%;
-		}
-		.stats div {
-			padding: 0;
-			border-left: 0;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.need {
+			transition: none;
 		}
 	}
 </style>

@@ -78,19 +78,10 @@ func TestSteps(t *testing.T) {
 		t.Fatalf("%d prints kept, want %d", len(all), testLimits.StepsPerMap)
 	}
 
-	// An hour on they are gone; a dark Pib leaves none.
+	// An hour on they are gone.
 	s.now = func() time.Time { return now.Add(testLimits.StepsFor + time.Second) }
 	if all, _ := s.Steps(ctx, "MAP_ROUTE101", 0); len(all) != 0 {
 		t.Fatalf("old prints read: %+v", all)
-	}
-	s.now = time.Now
-	if _, err := s.GoDark(ctx, 2); err != nil {
-		t.Fatal(err)
-	}
-	walk(2, 6, 9, gen3.GaitWalk)
-	s.flushSteps(ctx)
-	if all, _ := s.Steps(ctx, "MAP_ROUTE101", 1); len(all) != 0 {
-		t.Fatalf("a dark Pib printed %+v", all)
 	}
 }
 

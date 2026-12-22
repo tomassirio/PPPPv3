@@ -1,10 +1,11 @@
-// The daily report's pure logic (4c): the facts read aloud by two hosts, Cinder (Magma) and Reef
-// (Aqua), as speech bubbles. Templates per segment; the variant is picked by the tick's hash, so a
-// tick always reads the same and each day differs. A segment with no data says nothing. The host
+// The daily report's pure logic (4c): what happened, told by two hosts, Cinder (Magma) and Reef
+// (Aqua), as speech bubbles; the words are reportScript.ts's. The day picks the variant, so a tick
+// always reads the same and the next one differs. A segment with no data says nothing. The host
 // whose side held fewer zones after the tick is salty. The first report after a season closed (4d)
 // opens with its finale, where the season's loser is the salty one.
+import { draw, script, type Named } from './reportScript.ts';
 import { mapShare } from './turf.ts';
-import type { Grant, Prize, Report, Reward, Side } from './api.ts';
+import type { Grant, Prize, Report, Side } from './api.ts';
 
 export type Host = 'cinder' | 'reef';
 export type Segment = 'season' | 'finale' | 'prize' | 'war' | 'you' | 'crowd' | 'forecast' | 'reward' | 'signoff';
@@ -21,6 +22,8 @@ export type Said = {
 	text: string;
 	hint?: string;
 	salty: boolean;
+	mood?: Mood; // the speaker's, when the words ask for one
+	facts?: Fact[];
 	href?: string;
 };
 
@@ -36,13 +39,6 @@ export const hostOf: Record<Side, Host> = { magma: 'cinder', aqua: 'reef' };
 export const hostName: Record<Host, string> = { cinder: 'Cinder', reef: 'Reef' };
 const sideWord: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
 const other = (s: Side): Side => (s === 'magma' ? 'aqua' : 'magma');
-
-/** FNV-1a of s: the same tick, the same number. */
-export function hash(s: string): number {
-	let h = 0x811c9dc5;
-	for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-	return h;
-}
 
 /** The side that lost the night: fewer zones held after the tick; null on a tie. */
 export function loser(r: Pick<Report, 'war'>): Side | null {
@@ -60,205 +56,165 @@ export function list(names: string[]): string {
 /** "3× Great Ball". */
 export const grantText = (g: Grant) => `${g.qty}× ${g.name}`;
 
-/** The reward's line: the calendar day, the bonus when due. */
-export function rewardText(w: Reward): string {
-	const bonus = w.bonus ? `, plus a ${w.streak}-tick streak bonus: ${grantText(w.bonus)}` : '';
-	return `Day ${w.day} of your calendar: ${grantText(w)}${bonus}.`;
-}
-
 /** "Mew Lv 5", "a Master Ball". */
 export const prizeText = (p: Prize) => (p.species ? `${p.name} Lv ${p.level}` : `a ${p.name}`);
 
-const pct = (share: number, side: Side) => Math.round((side === 'magma' ? share : 1 - share) * 100);
+/** A number the panel shows beside a line, so that nobody has to read it aloud; side: in its colour. */
+export type Fact = { text: string; side?: Side; tone?: 'up' | 'down' | 'gold' };
 
-/** The report as bubbles, in order: the season's finale (when one just closed), the war, your day,
- * the crowd, the forecast, the reward. */
+const round = (n: number) => `${n} point${n === 1 ? '' : 's'}`;
+const named = (names: string[]): Named => ({ text: list(names), many: names.length > 1 });
+/** A zone's split at the count: "Magma 52%", "Aqua 48%". */
+const split = (share: number): Fact[] => {
+	const m = Math.round(share * 100);
+	return [
+		{ text: `Magma ${m}%`, side: 'magma' },
+		{ text: `Aqua ${100 - m}%`, side: 'aqua' }
+	];
+};
+const mvpFact = (w: { name: string; points?: number }, side: Side): Fact => ({ text: w.points ? `${w.name} · ${round(w.points)}` : w.name, side });
+
+/** The report as bubbles, one idea each (reportScript.ts has the words): your night, the war and its
+ * answer, somebody to cheer, one thing to do today, the reward. A season's first day and its end have
+ * their own shows. */
 export function lines(r: Report): Said[] {
-	const h = hash(r.tick);
-	const pick = <T>(xs: T[], salt: number) => xs[(h + salt) % xs.length];
+	const day = Math.floor(Date.parse(r.tick) / 86_400_000);
+	const pick = <T>(xs: T[]) => xs[day % xs.length]; // the next day, the next variant
 	const lost = loser(r);
+	const ours = r.side;
+	const them = other(ours);
 	const out: Said[] = [];
-	const say = (side: Side, segment: Segment, text: string, href?: string) =>
-		out.push({ host: hostOf[side], segment, text, salty: side === lost, ...(href ? { href } : {}) });
-	const signoff = () => {
-		const duet = pick(SIGNOFFS, 19);
-		out.push({
-			host: hostOf[r.side],
-			both: true,
-			duet,
-			segment: 'signoff',
-			text: `${duet[0]} ${duet[1]}`,
-			salty: false
-		});
+	const say = (side: Side, segment: Segment, text: string, more: Partial<Said> = {}) =>
+		out.push({ host: hostOf[side], segment, text, salty: false, ...more });
+	const words = (side: Side) => script[hostOf[side]];
+	const reward = () => {
+		const w = r.reward;
+		const facts: Fact[] = [{ text: `Day ${w.day}` }, { text: grantText(w), tone: 'gold' }];
+		if (w.bonus) say(ours, 'reward', pick(words(ours).streak(w.streak)), { facts: [...facts, { text: `+ ${grantText(w.bonus)}`, tone: 'gold' }] });
+		else say(ours, 'reward', pick(words(ours).reward(grantText(w))), { facts: facts.slice(0, 1) });
 	};
-	const { magma, aqua } = r.war.score;
-	const lead: Side = lost ? other(lost) : 'magma';
+	const signoff = () => {
+		const duet = pick(SIGNOFFS);
+		say(ours, 'signoff', `${duet[0]} ${duet[1]}`, { both: true, duet });
+	};
 
-	// 0. The finale: a theatrical one-time championship broadcast (6–8 beats) with full-body hosts,
-	// shiny prize showcase, and the final reward claim.
+	// A season just closed: the finale, on its own stage (the shares are on it).
 	const f = r.finale;
 	if (f) {
 		const s = f.season;
 		const won = s.winner || null;
-		const sayF = (side: Side, text: string, segment: Segment = 'finale') =>
-			out.push({ host: hostOf[side], segment, text, salty: won !== null && side !== won });
 		const first: Side = won ?? 'magma';
-		const m = Math.round(s.share.magma * 100);
-		const a = Math.round(s.share.aqua * 100);
-		sayF(first, pick([`Season ${s.n} is over! The final map: Magma ${m}%, Aqua ${a}%.`, `That's Season ${s.n}! Final map share: Magma ${m}%, Aqua ${a}%.`], 6));
-		const mvps = (['magma', 'aqua'] as Side[]).flatMap((x) => {
-			const w = f.mvp[x];
-			return w ? [`${w.name} for ${sideWord[x]} (${w.points})`] : [];
-		});
-		if (mvps.length) sayF(other(first), `Season MVPs: ${list(mvps)}.`);
+		const more = !s.grand || s.nextCycle; // another season follows
+		const sayF = (side: Side, text: string) => say(side, 'finale', text, { salty: won !== null && side !== won });
+		sayF(first, pick(words(first).over(s.n)));
+		const best = (['magma', 'aqua'] as Side[]).flatMap((x) => (f.mvp[x] ? [mvpFact(f.mvp[x], x)] : []));
+		const stars = (['magma', 'aqua'] as Side[]).flatMap((x) => (f.mvp[x] ? [f.mvp[x].name] : []));
+		if (stars.length) say(other(first), 'finale', pick(words(other(first)).mvps(list(stars))), { facts: best, mood: 'happy' });
 		if (won) {
-			sayF(won, pick([`${sideWord[won]} takes Season ${s.n}!`, `Season ${s.n} belongs to ${sideWord[won]}!`], 7));
-			if (s.grand && !s.nextCycle) {
-				sayF(other(won), pick([`Hmph. Five seasons, and you actually pulled it off…`, `Fine. Take the Hall of Fame. We won't forget this.`], 8));
-			} else {
-				sayF(other(won), pick([`Hmph. Enjoy the crown while it lasts.`, `Fine. Season ${s.n + 1} is ours.`], 8));
-			}
+			sayF(won, pick(words(won).won(s.n)));
+			sayF(other(won), pick(more ? [...words(other(won)).beaten, ...words(other(won)).next(s.n + 1)] : words(other(won)).beaten));
 		} else {
-			sayF('magma', `A draw! Nobody takes Season ${s.n}.`);
-			sayF('aqua', s.prized ? 'Dead even. A Master Ball for everyone who fought.' : 'Dead even. The map is all we fought for this time.');
+			sayF('magma', pick(draw.season));
+			sayF('aqua', pick(s.prized ? draw.prized : draw.bare));
 		}
-		if (s.grand === 'both') sayF(first, 'And that closes the cycle: Magma and Aqua share the Grand Champion crown!');
-		else if (s.grand) sayF(s.grand, `And that closes the cycle: ${sideWord[s.grand]} is Grand Champion!`);
-		if (f.prize || f.earlier?.length) {
-			const parts = [
-				f.prize ? `Your Season ${s.n} prize: ${prizeText(f.prize)}!` : '',
-				f.earlier?.length ? `Plus from seasons you missed: ${f.earlier.map(prizeText).join(', ')}.` : ''
-			].filter(Boolean);
-			out.push({ host: hostOf[r.side], segment: 'prize', text: parts.join(' '), salty: false });
-		}
-		const closing =
-			s.grand && !s.nextCycle
-				? r.pack
-					? 'Grand Champion pick: choose your legendary pack below — welcome to the Hall of Fame!'
-					: 'Five seasons, one unforgettable war. See you in the Hall of Fame, Pibs!'
-				: [
-						r.pack ? 'Grand Champion pick: choose one pack below.' : '',
-						`Season ${s.n + 1} starts now: the map is empty!`
-					]
-						.filter(Boolean)
-						.join(' ');
-		sayF(r.side, closing);
-		say(r.side, 'reward', rewardText(r.reward));
+		if (s.grand === 'both') sayF(first, pick(words(first).shared));
+		else if (s.grand) sayF(s.grand, pick(words(s.grand).grand));
+		if (f.prize) say(ours, 'prize', pick(words(ours).prize(prizeText(f.prize))));
+		if (f.earlier?.length) say(ours, 'prize', pick(words(ours).missed(list(f.earlier.map(prizeText)))));
+		if (more) sayF(ours, pick(words(ours).restart(s.n + 1)));
+		else sayF(ours, pick(words(ours).farewell));
+		reward();
+		if (r.pack) say(ours, 'prize', pick(words(ours).pack));
 		signoff();
 		return out;
 	}
 
-	// 0b. Day 1 of any season: a special Season Kickoff broadcast — the map was just reset so there
-	// is no previous day to recap! Fresh-map hype, rival banter, mystery prize silhouette, and supply drop.
-	if (r.season && r.season.day === 1) {
+	// A season's first day: the map was just emptied, so there is no night to tell.
+	if (r.season?.day === 1) {
 		const s = r.season;
-		const yours = r.side;
-		const rival = other(yours);
-		out.push({
-			host: hostOf[yours],
-			segment: 'season',
-			text: pick(
-				[
-					`Welcome to Season ${s.n}! Hoenn is wiped clean — ${s.totalDays} days on the clock, and every zone is up for grabs!`,
-					`Season ${s.n} starts right now! The map is completely empty — ${s.totalDays} days to paint Hoenn in our colours!`
-				],
-				11
-			),
-			salty: false
-		});
-		// The season's ×10 zones ride on the rival's line: the kickoff stays short.
-		const jp = s.jackpots ?? [];
-		const jackpots = jp.length ? ` And ${list(jp)} ${jp.length === 1 ? 'counts' : 'count'} ×10 on the map this season!` : '';
-		out.push({
-			host: hostOf[rival],
-			segment: 'season',
-			text:
-				pick(
-					[
-						`Zero zones held, zero excuses! First team to lock down the gym towns sets the pace for Season ${s.n}!`,
-						`Fresh board, fresh battle! Don't blink — ${sideWord[rival]} is gunning for the map from minute one!`
-					],
-					12
-				) + jackpots,
-			salty: false
-		});
-		if (s.prized && s.prizeHint) {
-			out.push({
-				host: hostOf[yours],
-				segment: 'prize',
-				text: `And what's on the line? Win Season ${s.n} to claim a mystery legend!`,
-				hint: s.prizeHint,
-				salty: false
-			});
-		}
-		out.push({
-			host: hostOf[yours],
-			segment: 'reward',
-			text: `Opening day supplies — ${rewardText(r.reward)}`,
-			salty: false,
-			href: '/turf'
-		});
+		say(ours, 'season', pick(words(ours).open(s.n)), { facts: [{ text: `${s.totalDays} days` }] });
+		const ten = s.jackpots ?? [];
+		if (ten.length) say(them, 'season', pick(words(them).jackpot(named(ten))), { facts: ten.map((z) => ({ text: `${z} ×10`, tone: 'gold' as const })) });
+		else say(them, 'season', pick(words(them).rival));
+		if (s.prized && s.prizeHint) say(ours, 'prize', pick(words(ours).prizeTease), { hint: s.prizeHint });
+		reward();
+		if (r.pack) say(ours, 'prize', pick(words(ours).pack));
 		signoff();
 		return out;
 	}
 
-	// 1. The war: the leader's host reads the count, the other answers with the flips.
-	const week = r.war.weekLeader ? ` ${sideWord[r.war.weekLeader]} leads the week.` : '';
-	say(lead, 'war', pick([
-		`Last night's count is in: Magma ${magma}, Aqua ${aqua}!${week}`,
-		`The tick just dropped! Magma holds ${magma} zones, Aqua ${aqua}!${week}`,
-		`Hoenn scoreboard tonight: ${magma} zones Magma, ${aqua} Aqua!${week}`
-	], 1));
-	const theirs = other(lead);
-	const lostZones = r.war.flips.filter((f) => f.from === theirs).map((f) => f.name);
-	const gained = r.war.flips.filter((f) => f.to === theirs).map((f) => f.name);
-	const c = r.war.closest;
-	const closest = c ? ` Closest call: ${c.name}, ${pct(c.share, 'magma')}–${pct(c.share, 'aqua')}.` : '';
-	if (lost === theirs && lostZones.length)
-		say(theirs, 'war', pick([`Hmph! We lost ${list(lostZones)}. Enjoy it while it lasts!`, `${list(lostZones)}… gone?! Don't get comfortable over there.`], 2) + closest);
-	else if (gained.length) say(theirs, 'war', pick([`Boom — we snagged ${list(gained)}!`, `${list(gained)} flies our colours now!`], 2) + closest);
-	else if (r.war.flips.length) say(theirs, 'war', `${list(r.war.flips.map((f) => f.name))} changed hands.${closest}`);
-	else if (c) say(theirs, 'war', `No zone changed hands.${closest}`);
-
-	// 2. The crowd: MVPs + first catches/newcomers combined into one quick shoutout.
-	const mvp = (['magma', 'aqua'] as Side[]).flatMap((s) => {
-		const m = r.crowd.mvp[s];
-		return m ? [`${m.name} for ${sideWord[s]} (${m.points})`] : [];
-	});
-	const news = [
-		...r.crowd.firsts.map((f) => `${f.name} caught the server's first ${f.speciesName || `No. ${f.species}`}`),
-		...(r.crowd.newcomers.length ? [`welcome ${list(r.crowd.newcomers.map((n) => `${n.name} (${sideWord[n.side]})`))}`] : [])
-	];
-	const crowdParts: string[] = [];
-	if (mvp.length) crowdParts.push(pick([`MVPs of the night: ${list(mvp)}.`, `Tip of the hat to ${list(mvp)}.`], 5));
-	if (news.length) {
-		const s = list(news);
-		crowdParts.push(s[0].toUpperCase() + s.slice(1) + '.');
-	}
-	if (crowdParts.length) say(pick(['magma', 'aqua'] as Side[], 4), 'crowd', crowdParts.join(' '));
-
-	// 3. Your day & forecast combined for your side (one snappy personal briefing with map link).
+	// 1. You: the best thing that happened to you.
 	const y = r.you;
-	const { magma: redZones, aqua: blueZones } = r.forecast.tint;
-	const risk = r.forecast.atRisk[0];
-	const need = r.forecast.needYou[0];
-	const fcHref = need ? `/turf/${need.id}` : risk ? `/turf/${risk.id}` : undefined;
-	const sky = redZones || blueZones ? `Today Hoenn shows Magma red in ${redZones} zones, Aqua blue in ${blueZones}.` : '';
-	const ask = need ? ` ${need.name} needs you.` : risk ? ` Hold ${risk.name}: it's close.` : '';
-	const fcText = (sky + ask).trim();
 	if (y) {
-		const tipped = y.tipped.length ? ` and helped tip ${list(y.tipped)}` : '';
-		const rank = y.rankDelta > 0 ? ` Up ${y.rankDelta} to #${y.rank}.` : y.rankDelta < 0 ? ` Down ${-y.rankDelta} to #${y.rank}.` : '';
-		const title = y.title ? ` And look at you: ${y.title}!` : '';
-		const youText = pick([`You put in ${y.points} points${tipped}.`, `Your day: ${y.points} points${tipped}.`], 3) + rank + title;
-		say(r.side, 'you', fcText ? `${youText} ${fcText}` : youText, fcHref);
-	} else if (fcText) {
-		say(r.side, 'forecast', fcText, fcHref);
+		const w = words(ours);
+		const facts: Fact[] = [{ text: round(y.points) }];
+		if (y.rank) facts.push({ text: `#${y.rank}` });
+		if (y.rankDelta) facts.push(y.rankDelta > 0 ? { text: `▲ ${y.rankDelta}`, tone: 'up' } : { text: `▼ ${-y.rankDelta}`, tone: 'down' });
+		const [text, mood]: [string[], Mood] = y.title
+			? [w.title(y.title), 'hyped']
+			: y.tipped.length
+				? [w.tookPart(named(y.tipped)), 'hyped']
+				: y.rankDelta > 0
+					? [y.rank === 1 ? w.first : w.up, 'hyped']
+					: y.rankDelta < 0
+						? [w.down, 'shocked']
+						: [w.points, 'happy'];
+		say(ours, 'you', pick(text), { facts, mood });
 	}
 
-	// 4. The reward (with an unpicked Grand Champion pack reminder folded into the same bubble).
-	const packNote = r.pack ? ' Your Grand Champion pack is waiting: pick one below.' : '';
-	say(r.side, 'reward', rewardText(r.reward) + packNote);
+	// 2. The war: the side ahead opens, the other answers. The gauge has the count, the chips the zones.
+	const { score, flips, share, prevShare, closest } = r.war;
+	const lead: Side = lost ? other(lost) : 'magma';
+	const behind = other(lead);
+	const gap = Math.abs(score.magma - score.aqua);
+	const turned = share && prevShare && share[lead] > share[behind] && prevShare[lead] < prevShare[behind];
+	const count: Fact[] = share ? [] : [{ text: `Magma ${score.magma}`, side: 'magma' }, { text: `Aqua ${score.aqua}`, side: 'aqua' }];
+	if (!lost) say('magma', 'war', pick(draw.night), { facts: count, mood: 'shocked' });
+	else {
+		const w = words(lead);
+		say(lead, 'war', pick(turned ? w.turned : gap >= 10 ? w.landslide : gap <= 2 ? w.narrow : w.ahead), { facts: count, mood: turned ? 'hyped' : 'smug' });
+	}
+	const w = words(behind);
+	const gone = flips.filter((x) => x.from === behind).map((x) => x.name);
+	const taken = flips.filter((x) => x.to === behind).map((x) => x.name);
+	const moved: Fact[] = flips.slice(0, 4).map((x) => ({ text: x.to ? `${x.name} → ${sideWord[x.to]}` : `${x.name} → nobody`, ...(x.to ? { side: x.to } : {}) }));
+	if (flips.length > 4) moved.push({ text: `+${flips.length - 4} more` });
+	const facts = moved.length ? moved : closest ? [{ text: closest.name }, ...split(closest.share)] : [];
+	const [answer, mood]: [string[], Mood] = !lost
+		? [draw.calm, 'smug']
+		: gone.length
+			? [w.lost(named(gone)), 'shocked']
+			: taken.length
+				? [w.gained(named(taken)), 'smug']
+				: closest
+					? [w.close(closest.name), 'salty']
+					: [w.behind, 'salty'];
+	say(behind, 'war', pick(answer), { facts, mood, salty: lost !== null });
+
+	// 3. Somebody to cheer: a first catch of the whole server, new players, else the night's best of your side.
+	const { firsts, newcomers, mvp } = r.crowd;
+	const best = mvp[ours] ? ours : mvp[them] ? them : null;
+	const mvps = (['magma', 'aqua'] as Side[]).flatMap((s) => (mvp[s] ? [mvpFact(mvp[s], s)] : []));
+	if (firsts.length) {
+		const c = firsts[0];
+		say(c.side, 'crowd', pick(words(c.side).caught(c.name, c.speciesName || `No. ${c.species}`)), {
+			facts: firsts.slice(1, 4).map((x) => ({ text: `${x.name} · first ${x.speciesName || `No. ${x.species}`}`, side: x.side })),
+			mood: 'hyped'
+		});
+	} else if (newcomers.length) say(newcomers[0].side, 'crowd', pick(words(newcomers[0].side).hello(list(newcomers.map((n) => n.name)))), { facts: newcomers.slice(0, 4).map((n) => ({ text: n.name, side: n.side })) });
+	else if (best) say(best, 'crowd', pick(words(best).mvp(mvp[best]!.name)), { facts: mvps });
+
+	// 4. One thing to do today, with its map.
+	const { atRisk, needYou } = r.forecast;
+	const todo = needYou[0] ?? atRisk[0];
+	if (todo) {
+		const text = needYou[0] ? words(ours).attack(todo.name) : words(ours).defend(todo.name);
+		say(ours, 'forecast', pick(text), { facts: split(todo.share), href: `/turf/${todo.id}`, mood: needYou[0] ? 'hyped' : 'shocked' });
+	}
+
+	// 5. The reward, and a Grand Champion's pack still to pick.
+	reward();
+	if (r.pack) say(ours, 'prize', pick(words(ours).pack));
 	signoff();
 	return out;
 }
@@ -283,6 +239,7 @@ export const moodCadence: Record<Mood, number> = { hyped: 19, shocked: 16, happy
 export function moodOf(line: Said, host: Host): Mood {
 	if (line.both) return 'hyped';
 	if (host === line.host) {
+		if (line.mood) return line.mood;
 		if (line.salty) {
 			if (/\bgone\b|\blost\b|A draw!/i.test(line.text)) return 'shocked';
 			return 'salty';
@@ -304,8 +261,8 @@ export const segmentLabel: Record<Segment, string> = {
 	prize: 'Season prize',
 	war: 'Turf war',
 	you: 'Your day',
-	crowd: 'Hoenn crowd',
-	forecast: 'Forecast',
+	crowd: 'Shout-out',
+	forecast: 'Today',
 	reward: 'Daily reward',
 	signoff: 'Sign-off'
 };
@@ -318,7 +275,7 @@ const FORMAT_RE = new RegExp(
 		'(?<down>\\bDown \\d+ to #\\d+)',
 		'(?<magma>\\bMagma(?: (?:holds )?\\d+%?| red)?)',
 		'(?<aqua>\\bAqua(?: \\d+%?| blue)?)',
-		'(?<gold>\\bGrand Champion\\b|\\bSeason \\d+\\b|\\bDay \\d+\\b|\\b\\d+-tick streak bonus\\b|\\b\\d+× [^.,]+|\\bMaster Ball\\b|×10\\b|\\bLv \\d+\\b)',
+		'(?<gold>\\bGrand Champion\\b|\\bSeason \\d+\\b|\\bDay \\d+\\b|\\b\\d+ days straight\\b|\\b\\d+× [^.,]+|\\bMaster Ball\\b|×10\\b|\\bLv \\d+\\b)',
 		'(?<num>\\b\\d+(?:\\.\\d+)? (?:points|zones)\\b|\\b\\d+–\\d+\\b|#\\d+\\b|\\(\\d+(?:\\.\\d+)?\\))'
 	].join('|'),
 	'g'

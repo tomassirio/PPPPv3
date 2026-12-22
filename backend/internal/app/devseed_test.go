@@ -65,8 +65,7 @@ func TestDevSeed(t *testing.T) {
 		bst[i] = 450 // C, roughly the average: the Score comes out as it does with a cartridge's
 	}
 	tiers := score.NewTiers(bst)
-	dark, err := seed(ctx, db, 24, now, tiers, cart)
-	if err != nil {
+	if err := seed(ctx, db, 24, now, tiers, cart); err != nil {
 		t.Fatal(err)
 	}
 	seeded := " IN (" + seedPibs + ")"
@@ -162,7 +161,7 @@ func TestDevSeed(t *testing.T) {
 			fortress++
 		}
 	}
-	t.Logf("titles %v; held %v, contested %d, fortresses %d, dark %d", titles, m.Held, contested, fortress, len(dark))
+	t.Logf("titles %v; held %v, contested %d, fortresses %d", titles, m.Held, contested, fortress)
 	if m.Held[runs.Magma] < 3 || m.Held[runs.Aqua] < 3 || contested < 2 || fortress < 1 {
 		t.Errorf("held %v, contested %d, fortresses %d", m.Held, contested, fortress)
 	}
@@ -178,9 +177,6 @@ func TestDevSeed(t *testing.T) {
 	if n := q("SELECT count(*) FROM notes"); n != len(noteSpots) {
 		t.Errorf("notes: %d", n)
 	}
-	if len(dark) == 0 {
-		t.Error("nobody goes dark")
-	}
 
 	// Again: the same crowd, not two.
 	fingerprint := func() (s string) {
@@ -191,7 +187,7 @@ func TestDevSeed(t *testing.T) {
 		return s
 	}
 	before, points := fingerprint(), q("SELECT count(*) FROM trainer_points")
-	if _, err := seed(ctx, db, 24, now, tiers, cart); err != nil {
+	if err := seed(ctx, db, 24, now, tiers, cart); err != nil {
 		t.Fatal(err)
 	}
 	if fingerprint() != before || q("SELECT count(*) FROM trainer_points") != points || q("SELECT count(*) FROM pibs") != 25 {

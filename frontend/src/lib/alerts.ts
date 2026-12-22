@@ -7,16 +7,15 @@ import type { Mood } from './report.ts';
 export const badge = (n: number) => (n <= 0 ? '' : n > 9 ? '9+' : String(n));
 
 /** What a bubble or an /alerts row says: a title, one line, one action (a label and where it leads;
- * none when there is nowhere to go) and the side of its mark (none: the viewer's). */
-export type Card = { title: string; line: string; action: string; href: string | null; side?: Side };
+ * none when there is nowhere to go) and the side of its mark (none: the viewer's). ask: see asks. */
+export type Card = { title: string; line: string; action: string; href: string | null; side?: Side; ask?: true };
 
 /** A bubble on screen (canvas SlateNotifyDesk): an alert, a new title (to the trainer card), a
- * server-first catch (to the Pokédex), an earnings toast (points, over the game), a chat line
- * that pinged you (line, over the game) or a daily reward on its way to or in your PC (gift). key:
+ * server-first catch (to the Pokédex), a chat line that pinged you (line) or a daily reward on its way to or in your PC (gift). key:
  * unique in the tab; lineId: a chat line's, so a delete drops it. */
 export type Bubble = Card & {
 	key: number;
-	kind: Alert['kind'] | 'title' | 'dex' | 'points' | 'line' | 'gift' | 'record' | 'story';
+	kind: Alert['kind'] | 'title' | 'dex' | 'line' | 'gift' | 'record' | 'story';
 	lineId?: number;
 	chip?: string;
 	mood?: Mood;
@@ -26,8 +25,8 @@ export type Bubble = Card & {
 export function giftCard(g: { item: string; qty: number; level?: number; full?: boolean; from?: string }, landed: boolean): Card {
 	const what = g.level ? `${g.item} Lv ${g.level}` : `${g.qty}× ${g.item}`;
 	if (g.from && landed && !g.full) return { title: `Gift from ${g.from}: ${what}`, line: 'In your PC: withdraw it at any Pokémon Center.', action: '', href: null };
-	if (g.full && g.level) return { title: 'Boxes full, make room', line: `${what} waits for a free slot in your PC's boxes.`, action: '', href: null };
-	if (g.full) return { title: 'PC full, make room', line: `${what} waits for a free slot in your PC.`, action: '', href: null };
+	if (g.full && g.level) return { title: 'Boxes full, make room', line: `${what} waits for a free slot in your PC's boxes.`, action: '', href: null, ask: true };
+	if (g.full) return { title: 'PC full, make room', line: `${what} waits for a free slot in your PC.`, action: '', href: null, ask: true };
 	if (landed) return { title: `${what} in your PC`, line: 'Withdraw it from any PC. Save the game to keep it.', action: '', href: null };
 	return { title: `${what} on its way`, line: 'It lands in your PC the next time you walk the overworld.', action: '', href: null };
 }
@@ -37,10 +36,16 @@ export function giftCard(g: { item: string; qty: number; level?: number; full?: 
 export const giftsWaitingLine = (n: number, free: boolean) =>
 	n > 0 && !free ? `${n} gift${n === 1 ? '' : 's'} waiting: close your menus to receive ${n === 1 ? 'it' : 'them'}` : '';
 
-/** Every bubble on screen with a new one: newest on top, at most max in total. A points toast only
- * replaces another points toast, so earnings never push an alert off the screen. */
-export const stack = <T extends { kind: string }>(bubbles: T[], b: T, max = 2) =>
-	[b, ...bubbles.filter((x) => b.kind !== 'points' || x.kind !== 'points')].slice(0, max);
+/** Whether a bubble needs you (a call for help, a full PC): it stays until answered or dismissed. The
+ * rest is news, which leaves by itself. */
+export const asks = (b: { kind: string; ask?: true }) => b.kind === 'help' || !!b.ask;
+
+/** Every bubble on screen with a new one: newest on top, at most max of what needs you and max of
+ * news, so news never pushes a call for help off the screen. */
+export function stack<T extends { kind: string; ask?: true }>(bubbles: T[], b: T, max = 2): T[] {
+	const same = bubbles.filter((x) => asks(x) === asks(b)).slice(0, max - 1);
+	return [b, ...bubbles.filter((x) => asks(x) !== asks(b) || same.includes(x))];
+}
 
 /** Whether an alert bubbles on this page: on /play, DMs and mentions are the chat's edge bubbles; a
  * mentor's gift to you never (its gift toast says it). */

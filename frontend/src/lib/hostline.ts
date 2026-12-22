@@ -15,7 +15,6 @@ export const speaker = (mine: Side | null | undefined, fallback?: Side): Host =>
 type Kind = Bubble['kind'];
 const chip: Record<Kind, string> = {
 	flip: 'Turf',
-	points: 'Turf',
 	dm: 'Chat',
 	mention: 'Chat',
 	line: 'Chat',
@@ -33,7 +32,6 @@ const chip: Record<Kind, string> = {
 };
 const mood: Record<Kind, Mood> = {
 	flip: 'salty',
-	points: 'happy',
 	dm: 'happy',
 	mention: 'happy',
 	line: 'happy',
@@ -53,7 +51,6 @@ const mood: Record<Kind, Mood> = {
 const tag: Record<Host, Record<Kind, string>> = {
 	cinder: {
 		flip: 'We want it back before the tick!',
-		points: 'Keep the heat on!',
 		dm: 'Go on, answer!',
 		mention: 'They want you!',
 		line: 'Go on, answer!',
@@ -71,7 +68,6 @@ const tag: Record<Host, Record<Kind, string>> = {
 	},
 	reef: {
 		flip: "Not cool. Let's surf it back.",
-		points: 'Smooth.',
 		dm: 'Someone wants a word.',
 		mention: 'Your name came up.',
 		line: 'Someone wants a word.',
@@ -92,9 +88,8 @@ const tag: Record<Host, Record<Kind, string>> = {
 /** A sentence ends with a stop: a title with none gets one before the tag. */
 const stop = (s: string) => (/[.!?…”"]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
-/** A toast's line: its news, then the host's tag; small: the card's line under the bubble. Two
- * kinds read better reworded: earnings ("+1.5 points", "Route 104") say where, and a chat line
- * ("CAMI · Team", its text) says who pinged you, its text quoted under it. mine: the viewer's side. */
+/** A toast's line: its news, then the host's tag; small: the card's line under the bubble. A
+ * chat line ("CAMI · Team", its text) reads better reworded: who pinged you, its text quoted under it. mine: the viewer's side. */
 export function toastLine(
 	b: Pick<Bubble, 'kind' | 'title' | 'line' | 'side' | 'chip' | 'mood'>,
 	mine: Side | null | undefined
@@ -105,8 +100,6 @@ export function toastLine(
 	}
 	let news = b.title;
 	let small = b.line;
-	const pts = b.kind === 'points' && b.line ? /^\+(\S+) points$/.exec(b.title) : null;
-	if (pts) [news, small] = [`${pts[1]} points on ${b.line}`, ''];
 	const ping = b.kind === 'line' ? /^(.+) · (DM|Team|Everyone|nearby)$/.exec(b.title) : null;
 	if (ping) news = ping[2] === 'DM' ? `${ping[1]} sent you a DM` : `${ping[1]} pinged you ${ping[2] === 'nearby' ? 'nearby' : `in ${ping[2]}`}`;
 	if (b.kind === 'line' && small && !/^“/.test(small)) small = `“${small}”`;

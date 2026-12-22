@@ -15,7 +15,8 @@
 
 	let { mode }: { mode: 'card' | 'chip' | 'window' } = $props();
 
-	const card = $derived(live.learn);
+	let kept: typeof live.learn = null; // in the panel the card stays until the ink covers it
+	const card = $derived(live.learn ? (kept = live.learn) : mode === 'card' ? kept : null);
 	const mon = $derived(card?.mon ?? null);
 	const incoming = $derived(card?.newMove ?? null);
 	const moves = $derived(card?.moves ?? []);
@@ -66,7 +67,7 @@
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div class="learn-backdrop" onclick={() => (view.open = false)}></div>
 	{/if}
-	<section class="win learn" class:window={mode === 'window'} aria-label="Learning a move" aria-live="polite">
+	<section class="learn" class:win={mode === 'window'} class:window={mode === 'window'} class:inpanel={mode === 'card'} aria-label="Learning a move" aria-live="polite">
 		<header>
 			<span class="sprite" style:--s="60px">
 				<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="64" height="64" />
@@ -505,6 +506,30 @@
 	}
 	.learn-cols {
 		display: contents;
+	}
+	/* In /play's dynamic panel: no frame of its own, the new move left, the known ones right. */
+	.inpanel {
+		flex: 1;
+		border: 0;
+		box-shadow: none;
+		padding: 12px 18px;
+	}
+	@container (min-width: 480px) {
+		.inpanel {
+			display: grid;
+			grid-template: auto 1fr / minmax(0, 0.9fr) minmax(0, 1.1fr);
+			gap: 10px 18px;
+			align-items: start;
+		}
+		.inpanel .known-wrap {
+			grid-area: 1 / 2 / 3 / 3;
+		}
+		.inpanel .known-head {
+			padding-right: 30px; /* the panel's arrow */
+		}
+		.inpanel .mv-btn {
+			padding-block: 4px;
+		}
 	}
 	.window header {
 		position: sticky;

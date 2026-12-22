@@ -15,16 +15,13 @@
 			<!-- Authentic Classic NES controller faceplate: dark charcoal recessed deck + horizontal gray pinstripes + subtle red accents -->
 			<rect x="12" y="38" width="336" height="230" rx="14" fill="#1b1d22" opacity="0.88" />
 			<rect x="20" y="46" width="320" height="214" rx="10" fill="none" stroke="#8a909b" stroke-width="1.5" opacity="0.55" />
-			<!-- Iconic horizontal gray NES controller stripes across the middle band -->
-			<g fill="#6d7380" opacity="0.65">
-				<rect x="148" y="66" width="64" height="12" rx="3" />
-				<rect x="148" y="84" width="64" height="12" rx="3" />
-				<rect x="148" y="102" width="64" height="12" rx="3" />
-				<rect x="148" y="120" width="64" height="12" rx="3" />
+			<!-- The gray NES stripes, narrow: they stay between the D-pad and B (SELECT / START's plate is .pad.nes .menu's) -->
+			<g fill="#6d7380" opacity="0.38">
+				<rect x="169" y="76" width="22" height="8" rx="2" />
+				<rect x="169" y="90" width="22" height="8" rx="2" />
+				<rect x="169" y="104" width="22" height="8" rx="2" />
+				<rect x="169" y="118" width="22" height="8" rx="2" />
 			</g>
-			<!-- Classic NES light-gray recess around SELECT / START -->
-			<rect x="120" y="220" width="120" height="40" rx="8" fill="#c7cbd2" opacity="0.92" />
-			<rect x="124" y="224" width="112" height="32" rx="6" fill="none" stroke="#5b616e" stroke-width="1.2" opacity="0.6" />
 			<!-- Classic red NES micro-accent stripe -->
 			<rect x="24" y="252" width="62" height="4" rx="2" fill="#d92b24" opacity="0.85" />
 			<rect x="274" y="252" width="62" height="4" rx="2" fill="#d92b24" opacity="0.85" />

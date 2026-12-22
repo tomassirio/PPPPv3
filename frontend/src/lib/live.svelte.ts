@@ -2,8 +2,10 @@
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
 import { alerts, liveSocket, myHelp, type Advice, type FoeCard, type LearnCard, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type LinkInvite, type NuzlockePanel, type Progress, type Side, type WhatNow } from './api.ts';
-import { bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
+import { asks, bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
+import type { ChatEvent } from './chat.ts';
 import { firstLine } from './dex.ts';
+import { HANDHELD } from './handheld.svelte.ts';
 import { swings } from './motion.ts';
 import { takePart } from './ground.ts';
 import { toneBook } from './tones.svelte.ts';
@@ -24,8 +26,8 @@ class Live {
 	ring = $state(0);
 	swing = $state(0);
 	#swungAt = 0;
-	/** Every bubble on screen, newest on top, two at most in total. Each leaves when its 8 s fuse (CSS,
-	 * held by hover and focus) burns out: whoever shows it calls drop. */
+	/** Every bubble on screen, newest on top, two at most of news and two of what needs you (asks). News
+	 * leaves when its 8 s fuse (CSS, held by hover and focus) burns out: whoever shows it calls drop. */
 	bubbles = $state<Bubble[]>([]);
 	#key = 0;
 	/** Counts server-first catches since the tab opened: the Pokédex reads itself again when it moves. */
@@ -49,6 +51,8 @@ class Live {
 	inviteReply = $state<{ invite: LinkInvite; accepted: boolean; n: number } | null>(null);
 	/** Gifts waiting for you to be free on the overworld (/play's notice); each one landing takes one off. */
 	giftsWaiting = $state(0);
+	/** News since the tab opened that is no alert, for the chat log: server firsts, records, story steps, gifts. */
+	landed = $state<ChatEvent[]>([]);
 	/** The brain's next story step for this save (What now?), pushed on change and on connect. */
 	whatNow = $state<WhatNow | null>(null);
 	/** A Rookie's battle advice, while a battle is on. */
@@ -110,6 +114,7 @@ class Live {
 		this.ground = { map: '' };
 		this.unread = 0;
 		this.giftsWaiting = 0;
+		this.landed = [];
 		this.whatNow = null;
 		this.battle = null;
 		this.foe = null;
@@ -125,9 +130,13 @@ class Live {
 		this.#late = false;
 	}
 
-	/** Puts a bubble on screen (alerts, titles and firsts come by themselves; /play adds its toasts and chat lines). */
-	bubble(b: Omit<Bubble, 'key'>) {
-		this.bubbles = stack(this.bubbles, { ...b, key: ++this.#key });
+	/** Puts a bubble on screen (alerts and firsts come by themselves; /play adds chat lines). /play on a
+	 * desktop shows the chat log all along: there news is its line only. logged: the log gets a line. */
+	bubble(b: Omit<Bubble, 'key'>, logged = !asks(b) && ['dex', 'record', 'story', 'gift'].includes(b.kind)) {
+		const key = ++this.#key;
+		if (logged) this.landed = [...this.landed, { key: `news:${key}`, at: new Date().toISOString(), text: b.title, side: b.side, href: b.href }].slice(-20);
+		if (!asks(b) && location.pathname === '/play' && !matchMedia(HANDHELD).matches) return;
+		this.bubbles = stack(this.bubbles, { ...b, key });
 	}
 
 	drop(key: number) {
@@ -140,6 +149,7 @@ class Live {
 		const left = until ? Date.parse(until) - Date.now() : 0;
 		const { [pib]: _, ...rest } = this.help;
 		this.help = left > 0 ? { ...rest, [pib]: until! } : rest;
+		if (left <= 0) this.bubbles = this.bubbles.filter((b) => b.kind !== 'help' || b.href !== `/team/watch?pib=${pib}`); // answered or over
 		if (left > 0) this.#helpEnds.set(pib, setTimeout(() => this.asking(pib, null), left));
 	}
 
@@ -201,7 +211,8 @@ class Live {
 				toneBook.add(m); // a Pib took a side: their name's shade, no bubble
 			} else if (m?.t === 'gift') {
 				const g: GiftNews = m; // a claimed reward landed in your PC, or waits for room
-				this.bubble({ kind: 'gift', ...giftCard(g, !g.full) });
+				if (!g.full) this.bubbles = this.bubbles.filter((b) => b.kind !== 'gift' || !asks(b)); // there is room again
+				this.bubble({ kind: 'gift', ...giftCard(g, !g.full) }, !g.full && !g.from); // a mentor's is an alert in the log already
 				if (!g.full) this.giftsWaiting = Math.max(0, this.giftsWaiting - 1);
 			} else if (m?.t === 'gifts_waiting') {
 				const w: GiftsWaiting = m;

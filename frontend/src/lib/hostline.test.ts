@@ -24,12 +24,7 @@ test('a title that already ends a sentence gets no extra stop', () => {
 	assert.equal(toastLine({ kind: 'gift', title: 'Nice try!', line: '' }, 'aqua').text, 'Nice try! Fresh catch for you.');
 });
 
-test('earnings say where; a chat line says who, its text quoted under it', () => {
-	assert.deepEqual(
-		[toastLine({ kind: 'points', title: '+1.5 points', line: 'Route 104' }, 'aqua')].map((l) => [l.text, l.small]),
-		[['1.5 points on Route 104. Smooth.', '']]
-	);
-	assert.equal(toastLine({ kind: 'points', title: 'Spent', line: '' }, 'aqua').text, 'Spent. Smooth.');
+test('a chat line says who, its text quoted under it', () => {
 	const dm = toastLine({ kind: 'line', title: 'CAMI · DM', line: 'meet me?' }, 'magma');
 	assert.deepEqual([dm.chip, dm.text, dm.small], ['Chat', 'CAMI sent you a DM. Go on, answer!', '“meet me?”']);
 	assert.equal(toastLine({ kind: 'line', title: 'ANA · Team', line: 'hi' }, 'aqua').text, 'ANA pinged you in Team. Someone wants a word.');
@@ -38,7 +33,7 @@ test('earnings say where; a chat line says who, its text quoted under it', () =>
 });
 
 test('every kind has a chip, a mood and a tag for both hosts', () => {
-	const kinds = ['flip', 'points', 'dm', 'mention', 'line', 'stain', 'title', 'achievement', 'help', 'mentor', 'dex', 'gift', 'champion', 'record', 'story'] as const;
+	const kinds = ['flip', 'dm', 'mention', 'line', 'stain', 'title', 'achievement', 'help', 'mentor', 'dex', 'gift', 'champion', 'record', 'story'] as const;
 	for (const kind of kinds)
 		for (const side of ['magma', 'aqua'] as const) {
 			const l = toastLine({ kind, title: 'News', line: '' }, side);
@@ -50,7 +45,6 @@ test('every kind has a chip, a mood and a tag for both hosts', () => {
 test('the report chips light up the news in a toast', () => {
 	const kinds = formatLine(toastLine({ kind: 'gift', title: '1× Rare Candy in your PC', line: '' }, 'magma').text).map((t) => t.kind);
 	assert.ok(kinds.includes('gold'));
-	assert.ok(formatLine(toastLine({ kind: 'points', title: '+1.5 points', line: 'Route 104' }, 'aqua').text).some((t) => t.kind === 'num'));
 });
 
 test('invasion: invaded asks, invading waits', () => {

@@ -31,6 +31,7 @@ const (
 	All  Channel = "all"  // everyone
 	DM   Channel = "dm"   // two Pibs
 	Say  Channel = "say"  // everyone on the sender's map at that moment; never read back
+	Log  Channel = "log"  // history only: team, all and the reader's DMs in one
 )
 
 // Limits are the chart's settings (platform/config).

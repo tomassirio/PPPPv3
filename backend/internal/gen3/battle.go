@@ -13,6 +13,17 @@ type Battle struct {
 	Static bool // a scripted encounter, not the area's grass: a legendary, Regi, roamer or Kyogre/Groudon flag, or any battle that ends in CB2_EndScriptedWildBattle (Kecleon, the Voltorb/Electrode balls, Sudowoodo)
 	Link   bool // a link battle (Cable Club, invasions): On is false; its faints are not real (the party comes back)
 	Mons   []BattleMon
+	Crit   Crit // the last critical hit since the player's choice (Follow)
+
+	was     BattleVitals // Follow's last look
+	counted bool         // the critical hit in was is in Crit already, or older than the choice
+}
+
+// Crit is who a critical hit landed on, on either side, and how many landed since the choice of action
+// (N goes up with each; 0: none yet).
+type Crit struct {
+	PID uint32 `json:"personality"`
+	N   int    `json:"n"`
 }
 
 // BattleMon is one battler present: not absent, HP above 0.
@@ -39,10 +50,10 @@ type FoeInfo struct {
 	Status    uint32    // status1 +0x4C: sleep turns in bits 0-2, then PSN, BRN, FRZ, PAR, TOX
 }
 
-// Bare is b as the recorder stores it for the Nuzlocke rules: without the foes' moves and details,
-// which change every turn and only the live foe card reads.
+// Bare is b as the recorder stores it for the Nuzlocke rules: without the foes' moves and details
+// and the critical hits, which change every turn and only the live cards read.
 func (b Battle) Bare() Battle {
-	b.Mons = slices.Clone(b.Mons)
+	b.Mons, b.Crit = slices.Clone(b.Mons), Crit{}
 	for i := range b.Mons {
 		if b.Mons[i].Foe {
 			b.Mons[i].Moves, b.Mons[i].Info = [4]uint16{}, FoeInfo{}
@@ -53,7 +64,7 @@ func (b Battle) Bare() Battle {
 
 // Equal says whether two reads show the same battle.
 func (b Battle) Equal(o Battle) bool {
-	return b.On == o.On && b.Wild == o.Wild && b.Static == o.Static && b.Link == o.Link && slices.Equal(b.Mons, o.Mons)
+	return b.On == o.On && b.Wild == o.Wild && b.Static == o.Static && b.Link == o.Link && b.Crit == o.Crit && slices.Equal(b.Mons, o.Mons)
 }
 
 // Battle RAM from pret's .sym files (every R/S revision agrees): docs/superpowers/specs/
@@ -85,10 +96,12 @@ const (
 	rsSpecial = 0x200
 	eSpecial  = 0x200 | 1<<17 | 1<<21 | 1<<22 | 1<<24
 
-	battlersLen   = 0x1A5 // gBattlersCount through gAbsentBattlerFlags
+	battlersLen   = 0x1A6 // gBattlersCount through gCritMultiplier
 	positionsAt   = 0x0A
 	battleMonsAt  = 0x18
+	targetAt      = 0x1A0 // gBattlerTarget
 	absentAt      = 0x1A4
+	critAt        = 0x1A5 // gCritMultiplier: 2 from a critical hit's roll until the next move starts
 	battleMonSize = 0x58
 )
 
@@ -137,7 +150,8 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 	if len(saved) != 4 {
 		return Battle{}, false
 	}
-	out := Battle{On: true, Wild: flags&(battleTrainer|battleFirst) == 0,
+	was := vitals(b)
+	out := Battle{was: was, counted: was.Crit, On: true, Wild: flags&(battleTrainer|battleFirst) == 0,
 		Static: flags&battleStatic != 0 || slices.Contains(a.scripted, le.Uint32(saved))}
 	for i := range min(int(b[0]), 4) {
 		m := b[battleMonsAt+i*battleMonSize:][:battleMonSize]
@@ -161,6 +175,72 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 		out.Mons = append(out.Mons, bm)
 	}
 	return out, true
+}
+
+// BattleVitals is each battler's HP and status right now, by battler id; PID 0 past the last. Crit: the
+// move under way is a critical hit, on battler Target.
+type BattleVitals struct {
+	Mons [4]struct {
+		PID    uint32
+		HP     uint16
+		Status uint32
+	}
+	Target uint8
+	Crit   bool
+}
+
+// ReadBattleVitals reads them at any point of a battle, not only at the choice (ReadBattle): a hit or
+// the blow that ends it shows as it lands. ok false out of a battle or on a short read. During the
+// transition they are the previous battle's: only Follow reads them, for battlers it already knows.
+func ReadBattleVitals(g Game, read func(addr, n uint32) []byte) (v BattleVitals, ok bool) {
+	a := rsBattleRAM
+	if g == Emerald {
+		a = eBattleRAM
+	}
+	if b := read(a.inBattle, 1); len(b) != 1 || b[0]&0x02 == 0 {
+		return v, false
+	}
+	b := read(a.count, battlersLen)
+	if len(b) != battlersLen {
+		return v, false
+	}
+	return vitals(b), true
+}
+
+// vitals reads them from the battlersLen bytes at gBattlersCount.
+func vitals(b []byte) BattleVitals {
+	le := binary.LittleEndian
+	v := BattleVitals{Target: b[targetAt], Crit: b[critAt] == 2}
+	for i := range min(int(b[0]), 4) {
+		m := b[battleMonsAt+i*battleMonSize:][:battleMonSize]
+		v.Mons[i].PID, v.Mons[i].HP, v.Mons[i].Status = le.Uint32(m[0x48:]), le.Uint16(m[0x28:]), le.Uint32(m[0x4C:])
+	}
+	return v
+}
+
+// Follow is b, a battle as last read at the choice, with its foes' HP (0 once fainted) and status now,
+// and the critical hit that landed since the last look: its target lost HP while the move was one. Once
+// counted it waits for the next move, so poison after it is no second one.
+func (b Battle) Follow(v BattleVitals) Battle {
+	b.counted = b.counted && v.Crit
+	if t := int(v.Target); v.Crit && !b.counted && t < len(v.Mons) && v.Mons[t].PID == b.was.Mons[t].PID && v.Mons[t].HP < b.was.Mons[t].HP {
+		b.Crit, b.counted = Crit{v.Mons[t].PID, b.Crit.N + 1}, true
+	}
+	b.was = v
+	b.Mons = slices.Clone(b.Mons)
+	for i := range b.Mons {
+		m := &b.Mons[i]
+		if !m.Foe {
+			continue
+		}
+		for _, now := range v.Mons {
+			if now.PID == m.PID && now.HP <= m.Info.MaxHP {
+				m.Info.HP, m.Info.Status = now.HP, now.Status
+				break
+			}
+		}
+	}
+	return b
 }
 
 // TypeNames are the type names by id (9 is the unused ??? type).

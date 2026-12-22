@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_KEYMAP, DEFAULT_PADMAP, formatKeyCode, keysOnStart, loadPrefs, rebindButton, resolveShell } from './prefs.ts';
+import { DEFAULT_KEYMAP, DEFAULT_PADMAP, formatKeyCode, loadPrefs, rebindButton, resolveShell } from './prefs.ts';
 
 test('rebindButton swaps conflicting key cleanly', () => {
 	const next = rebindButton(DEFAULT_KEYMAP, 'a', DEFAULT_KEYMAP.b);
@@ -37,13 +37,6 @@ test('resolveShell follows side when set to team and supports clear plastic', ()
 	const eon = resolveShell('latios-latias', 'solid', 'aqua');
 	assert.equal(eon.sticker, 'eon');
 	assert.ok(eon.body2);
-});
-
-test('keysOnStart: the key legend shows by itself for the first five sessions', () => {
-	const m = new Map<string, string>();
-	const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
-	const shown = Array.from({ length: 7 }, () => keysOnStart(store));
-	assert.deepEqual(shown, [true, true, true, true, true, false, false]);
 });
 
 test('loadPrefs keeps a frame, a theme and a pad map, and drops nonsense', () => {

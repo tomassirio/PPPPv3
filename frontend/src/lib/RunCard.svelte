@@ -1,13 +1,14 @@
 <script lang="ts">
-	// /play's Your run card, after PPPPv2's GameStatus: the Score with its tier gem and the next tier (RunTier), the 8 badges (greyed
-	// until earned), the Pokédex, time played and the one thing that would raise the Score most.
+	// /play's Your run panel: the Score with its tier gem, the 8 badges (greyed until earned), the way to
+	// the next tier, the Pokédex and time played. The gem opens your tiers.
 	import * as brain from '#lib/api.ts';
 	import Badge from '#lib/Badge.svelte';
-	import RunTier from '#lib/RunTier.svelte';
+	import Odometer from '#lib/Odometer.svelte';
+	import TierGem from '#lib/TierGem.svelte';
 	import YourTiers from '#lib/YourTiers.svelte';
-	import { gameName } from '#lib/names.ts';
 	import { playTime } from '#lib/nuzlocke.ts';
-	import { advice, badgeList } from '#lib/score.ts';
+	import { badgeList } from '#lib/score.ts';
+	import { ladder, locked, rankOf, within } from '#lib/tiers.ts';
 
 	let {
 		run,
@@ -16,153 +17,140 @@
 		progress
 	}: { run: brain.Run | null; row: brain.ScoreRow | null; card: brain.TrainerCard | null; progress: brain.Progress | null } = $props();
 
-	const NATIONAL = 386;
 	let tiers = $state(false); // the Your tiers dialog
 	// Which badges: the trainer card's flags; until it loads, the first N lit.
 	const badges = $derived(card ? badgeList(card.badgeFlags) : Array.from({ length: 8 }, (_, i) => i < (progress?.badges ?? 0)));
 	const won = $derived(badges.filter(Boolean).length);
-	const tip = $derived(card ? advice(card.parts, card.badges, card.hallOfFame)[0] : undefined);
+	const next = $derived(row ? ladder[rankOf(row.grade) + 1] : undefined);
+	const lock = $derived(row ? locked(row.score, row.grade) : null);
+	const goal = $derived(lock ? `${lock.name} needs the ${lock.needs}` : next && row ? `${next.name} at ${next.at}, ${next.at - row.score} to go` : 'Top of the ladder');
 </script>
 
-<section class="card run" aria-labelledby="run-h">
-	<div class="head">
-		<h2 id="run-h">Your run{#if run}<span class="game">{' · '}{gameName[run.game]}</span>{/if}</h2>
-		{#if progress?.trainer}<span class="trainer label">{progress.trainer}</span>{/if}
-		{#if row}<a class="rank num" href="/scoreboard#me" title="Your place on the scoreboard">#{row.rank}</a>{/if}
-	</div>
-
+<div class="run">
 	{#if row}
-		<RunTier score={row.score} grade={row.grade} title={row.title} week={row.week} ontiers={run ? () => (tiers = true) : undefined} />
+		<button type="button" class="gem" aria-label="Your tiers: {row.title}, grade {row.grade}" title="Your tiers" onclick={() => (tiers = !!run)}><TierGem grade={row.grade} size={50} /></button>
+		<div class="score">
+			<b class="big num"><Odometer value={row.score} /></b>
+			{#if row.week > 0}<small class="num">+{row.week} this week</small>{/if}
+			<b class="title">{row.title}</b>
+		</div>
 		{#if run}<YourTiers bind:open={tiers} grade={row.grade} score={row.score} side={run.side} dates={card?.tiers} />{/if}
 	{/if}
-
 	{#if progress}
-		<div class="row">
-			<span class="k">Badges</span>
-			<span class="v num">{won} of 8</span>
-		</div>
 		<ul class="badges" aria-label="Badges: {won} of 8 won">
 			{#each badges as got, i (i)}<li><Badge n={i + 1} earned={got} size={32} /></li>{/each}
 		</ul>
-		<div class="row">
-			<span class="k">Pokédex</span>
-			<span class="v"><b class="num">{progress.dexOwned}</b> caught <span class="muted">· {progress.dexSeen} seen</span></span>
-		</div>
-		<div class="track dex" role="meter" aria-label="Pokédex caught" aria-valuemin="0" aria-valuemax={NATIONAL} aria-valuenow={progress.dexOwned}>
-			<span style:width="{(progress.dexOwned / NATIONAL) * 100}%"></span>
-		</div>
-		<div class="row">
-			<span class="k">Time played</span>
-			<span class="v num">{playTime(progress.playSeconds)}</span>
-		</div>
-		{#if tip}
-			<p class="tip"><span class="k">Next</span> {tip.hint}</p>
-		{/if}
 	{:else}
-		<p class="muted">Badges and your Pokédex show up here once your game is past the title screen.</p>
+		<p class="wait muted">Badges and your Pokédex show up here once your game is past the title screen.</p>
 	{/if}
-</section>
+	{#if row}
+		<span class="track" role="img" aria-label={goal}><span style:transform="scaleX({within(row.score, row.grade) / 100})"></span></span>
+	{/if}
+	<p class="facts muted">
+		{#if row}<span>{goal}</span>{/if}
+		{#if progress}<span class="num">Pokédex <b>{progress.dexOwned}</b>, {progress.dexSeen} seen</span><span class="num">Played <b>{playTime(progress.playSeconds)}</b></span>{/if}
+	</p>
+</div>
 
 <style>
-	.card {
-		padding: 14px 16px;
-		border-radius: 14px;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
+	.run {
+		padding: 12px 46px 12px 16px;
+		display: grid;
+		grid-template-columns: auto auto minmax(0, 1fr);
+		align-items: center;
+		gap: 8px 14px;
 	}
-	.head {
-		display: flex;
+	.gem {
+		min-height: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 12px;
+		background: none;
+		line-height: 0;
+	}
+	.gem:hover:not(:disabled) {
+		background: none;
+		transform: scale(1.06);
+	}
+	.score {
+		display: grid;
+		grid-template-columns: auto auto;
+		justify-content: start;
 		align-items: baseline;
-		gap: 10px;
-		min-width: 0;
+		gap: 2px 8px;
+		white-space: nowrap;
 	}
-	h2 {
+	.big {
+		font-size: 2rem;
+		font-weight: 800;
+		line-height: 1;
+		color: var(--accent-tint);
+	}
+	.score small {
+		font-size: 0.74rem;
+		font-weight: 600;
+		color: var(--ok);
+	}
+	.title {
+		grid-column: 1 / -1;
+		font-size: 0.88rem;
+	}
+	.badges {
+		list-style: none;
 		margin: 0;
-		font-size: 1rem;
-		font-weight: 700;
-		white-space: nowrap;
+		padding: 0;
+		justify-self: end;
+		width: 100%;
+		max-width: 22rem;
+		display: flex;
+		justify-content: space-between;
 	}
-	.game {
-		color: var(--accent-tint);
-	}
-	.trainer {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.rank {
-		margin-left: auto;
-		color: var(--accent-tint);
-		text-decoration: none;
-		font-size: 1rem;
-	}
-	.rank:hover {
-		text-decoration: underline;
+	.badges li {
+		display: flex;
 	}
 	.track {
-		height: 6px;
+		grid-column: 1 / -1;
+		height: 8px;
 		border-radius: 999px;
-		background: var(--sunk);
+		background: var(--bg);
+		box-shadow: inset 0 0 0 1px var(--border);
 		overflow: hidden;
 	}
 	.track span {
 		display: block;
 		height: 100%;
-		border-radius: 999px;
-		background: var(--accent);
+		border-radius: inherit;
+		background: linear-gradient(90deg, var(--accent-shade), var(--accent) 70%, var(--accent-tint));
+		transform-origin: left;
+		transition: transform 0.8s ease-out;
 	}
-	.track.dex span {
-		background: var(--ok);
+	.facts,
+	.wait {
+		margin: 0;
+		font-size: 0.78rem;
 	}
-	.row {
+	.facts {
+		grid-column: 1 / -1;
 		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 8px;
-		margin-top: 4px;
-		font-size: 0.85rem;
+		flex-wrap: wrap;
+		gap: 2px 18px;
 	}
-	.k {
-		color: var(--muted);
+	.facts span:first-child {
+		flex: 1;
+		white-space: nowrap;
 	}
-	.v {
-		color: var(--text-2);
-	}
-	.v b {
+	.facts b {
 		color: var(--text);
 	}
-	.badges {
-		list-style: none;
-		margin: -2px 0 0;
-		padding: 5px 6px;
-		border-radius: 10px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		display: grid;
-		grid-template-columns: repeat(8, 1fr);
-		justify-items: center;
-		gap: 4px;
+	@container (max-width: 559px) {
+		.badges {
+			grid-column: 1 / -1;
+			max-width: none;
+		}
 	}
-	.badges li {
-		display: flex;
-	}
-	.tip {
-		margin: 4px 0 0;
-		padding: 8px 10px;
-		border-radius: 9px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		font-size: 0.81rem;
-		line-height: 1.4;
-		color: var(--text-2);
-	}
-	.tip .k {
-		margin-right: 4px;
-		font-weight: 700;
-		color: var(--accent-tint);
+	@media (prefers-reduced-motion: reduce) {
+		.track span {
+			transition: none;
+		}
 	}
 </style>

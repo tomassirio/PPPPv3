@@ -3,6 +3,7 @@ package chat_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
@@ -51,6 +52,22 @@ func TestHistory(t *testing.T) {
 	}
 	if _, err := w.s.History(ctx, cami.ID, chat.DM, cami.ID, 0); !errors.Is(err, chat.ErrNoTarget) {
 		t.Fatalf("dm with yourself: %v", err)
+	}
+	// The log: one's team, everyone and one's own DMs, never the other side's team or others' DMs.
+	for _, c := range []struct {
+		pib  int64
+		want []string
+	}{
+		{ana.ID, []string{"dm cami-ana", "dm ana-cami", "all 1", "magma 2", "magma 1"}},
+		{cami.ID, []string{"dm cami-ana", "dm jo-cami", "dm ana-cami", "all 1", "aqua 1"}},
+		{lu.ID, []string{"all 1"}},
+	} {
+		if got, err := w.s.History(ctx, c.pib, chat.Log, 0, 0); err != nil || !slices.Equal(texts(got), c.want) {
+			t.Fatalf("log of %d: %v %v, want %v", c.pib, texts(got), err, c.want)
+		}
+	}
+	if got, _ := w.s.History(ctx, ana.ID, chat.Log, 0, dm.ID); !slices.Equal(texts(got), []string{"all 1", "magma 2", "magma 1"}) {
+		t.Fatalf("log before: %v", texts(got))
 	}
 	if _, err := w.s.History(ctx, ana.ID, chat.Say, 0, 0); !errors.Is(err, chat.ErrBadChan) {
 		t.Fatalf("say is never read back: %v", err)

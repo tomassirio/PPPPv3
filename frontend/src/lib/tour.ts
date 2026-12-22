@@ -82,9 +82,9 @@ export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 			key: 'chat',
 			title: 'Chat',
 			screen: 'Play',
-			text: 'Team is your side only, Everyone is the whole server. Type @handle to ping someone.',
+			text: 'What you type goes to your side. Start with /all for the whole server or /dm @handle for one trainer; @handle pings someone.',
 			href: '/play',
-			spot: ['.dock-tabs', '.x-chat']
+			spot: ['.fp.chat-panel', '.x-chat']
 		},
 		{
 			key: 'alerts',

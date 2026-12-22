@@ -136,9 +136,46 @@ func foeBattle(t *testing.T, rom, sav []byte, g gen3.Game, cb2 uint32, at [4]int
 				j, _ := json.Marshal(b)
 				_ = os.WriteFile(filepath.Join(dir, fmt.Sprintf("battle-%s-%s.json", g, kind)), j, 0o644)
 			}
+			foeFalls(t, k, g, b, inBattleAt)
 			return b
 		}
 	}
+}
+
+// foeFalls attacks with the first move, made Tackle (A through every menu and text), until the battle's first foe is down: followed
+// outside the choosing point, its HP must be seen at 0 while the battle is still on, never rising.
+func foeFalls(t *testing.T, k *Core, g gen3.Game, b gen3.Battle, inBattleAt uint32) {
+	t.Helper()
+	i := slices.IndexFunc(b.Mons, func(m gen3.BattleMon) bool { return m.Foe })
+	if i < 0 {
+		t.Fatalf("battle %+v: no foe", b)
+	}
+	mine := uint32(0x02024A68 + 0x18) // gBattleMons[0]: moves +0x0C, PP +0x24
+	if g == gen3.Emerald {
+		mine = 0x0202406C + 0x18
+	}
+	t.Logf("first move %d", b.Mons[0].Moves[0])
+	k.Poke(mine+0x0C, []byte{33, 0})
+	k.Poke(mine+0x24, []byte{35})
+	hps := []uint16{b.Mons[i].Info.HP}
+	for f := 0; f < 20000 && k.Peek(inBattleAt, 1)[0]&2 != 0; f++ {
+		k.SetKeys(map[bool]uint16{true: KeyA}[f%40 < 2])
+		k.RunFrame()
+		if v, ok := gen3.ReadBattleVitals(g, k.Peek); ok && f%15 == 0 { // the worker's 250 ms
+			b = b.Follow(v)
+			if hp := b.Mons[i].Info.HP; hp != hps[len(hps)-1] {
+				hps = append(hps, hp)
+			}
+			if b.Mons[i].Info.HP == 0 {
+				t.Logf("the foe's HP: %v", hps)
+				if !slices.IsSortedFunc(hps, func(a, b uint16) int { return int(b) - int(a) }) {
+					t.Errorf("the foe's HP rose: %v", hps)
+				}
+				return
+			}
+		}
+	}
+	t.Errorf("the battle ended with the foe's HP never at 0: %v", hps)
 }
 
 // checkFoe finds the first foe and checks its battle_struct against the cartridge: stats, HP, moves

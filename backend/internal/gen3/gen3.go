@@ -26,6 +26,7 @@ type Mon struct {
 	Level       uint8     `json:"level"`
 	HP          uint16    `json:"hp"`
 	MaxHP       uint16    `json:"maxHp"`
+	Status      string    `json:"status,omitempty"` // StatusName: SLP, PSN, BRN, FRZ, PAR; "" for none
 	Egg         bool      `json:"egg"`
 	Shiny       bool      `json:"shiny,omitempty"`
 	Ribbons     uint16    `json:"ribbons,omitempty"` // contest ranks, 3 bits each: Cool, Beauty, Cute, Smart, Tough

@@ -5,7 +5,10 @@
 
 	// Battle advice: who the Rookie is fighting, how each of their moves lands on it, the move to pick,
 	// and whether the wild one is new for the Pokédex.
-	const b = $derived(live.battle);
+	// bare: in /play's dynamic panel, which is its frame.
+	let { bare = false }: { bare?: boolean } = $props();
+	let kept: typeof live.battle = null; // in the panel the last advice stays until the ink covers it
+	const b = $derived(live.battle ? (kept = live.battle) : bare ? kept : null);
 	const shownFoes = $derived(live.foe ? [] : (b?.foes ?? [])); // the foe card above says who it is
 	let error = $state('');
 
@@ -25,7 +28,7 @@
 {/snippet}
 
 {#if b?.on && (b.mons?.length || b.catch)}
-	<section class="advice" aria-live="polite" aria-label="Battle advice">
+	<section class="advice" class:bare aria-live="polite" aria-label="Battle advice">
 		<header>
 			<span class="hp-chip">Battle advice</span>
 			<button type="button" class="off" onclick={turnOff}>Turn off</button>
@@ -70,6 +73,13 @@
 			var(--panel);
 		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border-strong));
 		box-sizing: border-box;
+	}
+	.advice.bare {
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		align-content: start;
 	}
 	/* A short phone's strip: it scrolls, never grows over the game. */
 	@media (max-width: 767px) {

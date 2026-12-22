@@ -13,8 +13,20 @@
 	let {
 		open = $bindable(false),
 		state: data = $bindable({ rooms: [] }),
-		ontoast
-	}: { open: boolean; state?: LinkState; ontoast?: (msg: string) => void } = $props();
+		ontoast,
+		dock
+	}: { open: boolean; state?: LinkState; ontoast?: (msg: string) => void; dock?: HTMLElement } = $props();
+
+	// The invites and invasions show in /play's Asks: their box moves there while it is up, and back
+	// home before either goes away.
+	let home: HTMLElement | undefined = $state();
+	let banners: HTMLElement | undefined = $state();
+	$effect(() => {
+		if (!dock || !banners || !home) return;
+		const [box, from] = [banners, home];
+		dock.append(box);
+		return () => from.append(box);
+	});
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let err = $state('');
@@ -158,7 +170,7 @@
 	}
 </script>
 
-<div class="banners">
+<div class="home" bind:this={home}><div class="banners" class:docked={!!dock} bind:this={banners}>
 {#each invites.slice(0, 1) as i (i.id)}
 	<div role="alert">
 		<HostCard line={inviteLine({ from: i.fromHandle, room: nameOf(i.kind), seats: i.seats, max: i.maxPlayers }, live.hello?.me.side)}>
@@ -191,7 +203,7 @@
 		</HostCard>
 	</div>
 {/if}
-</div>
+</div></div>
 
 <!-- Seats as little pixel people: solid ones filled (or needed), faded ones open (or optional). -->
 {#snippet people(solid: number, total: number, label: string)}
@@ -337,7 +349,10 @@
 </dialog>
 
 <style>
-	/* Invites and the invasion prompt: the host's compact panel (HostCard), top centre over everything. */
+	/* Invites and the invasion prompt: the host's compact panel (HostCard), in /play's Asks. */
+	.home {
+		display: contents;
+	}
 	.banners {
 		position: fixed;
 		top: max(12px, env(safe-area-inset-top));
@@ -352,6 +367,17 @@
 	}
 	.banners > * {
 		pointer-events: auto;
+	}
+	.docked {
+		position: static;
+		translate: none;
+		width: auto;
+	}
+	.docked > * {
+		padding-bottom: 12px;
+	}
+	.docked > :global(* + *) {
+		margin-top: -8px;
 	}
 	.pick {
 		list-style: none;

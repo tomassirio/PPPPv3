@@ -6,6 +6,9 @@
 	import Odometer from '#lib/Odometer.svelte';
 	import { grid, W, H } from '#lib/hoenn.ts';
 	import { centreOf } from '#lib/marks.ts';
+	import HostPortrait from '#lib/HostPortrait.svelte';
+	import { hostName } from '#lib/report.ts';
+	import { quip } from '#lib/rulestalk.ts';
 	import { gyms } from '#lib/turf.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { modes } from '#lib/modes.ts';
@@ -43,7 +46,7 @@
 		([v, t]) => {
 			r = v;
 			zones = t.zones;
-			side = v.example.side;
+			side = mySide ?? v.example.side;
 			zoneId = t.zones.find((z) => z.name === v.example.zone)?.id ?? t.zones[0]?.id ?? '';
 			held = holders(t.zones);
 		},
@@ -51,7 +54,8 @@
 	);
 	brain.today().then((t) => (today = t), () => {});
 	let game = $state<brain.Game>('emerald');
-	brain.run().then((v) => v && (game = v.game), () => {});
+	let mySide = $state<Side | null>(null);
+	brain.run().then((v) => v && ((game = v.game), (mySide = v.side), (side = v.side)), () => {});
 	const sideName = (s: Side | null) => (s === 'magma' ? 'Magma' : s === 'aqua' ? 'Aqua' : 'Nobody');
 
 	// 1. What a move is worth.
@@ -70,6 +74,7 @@
 	const zone = $derived(byId.get(zoneId));
 	const modeName = (m: Mode) => modes.find((o) => o.id === m)?.short ?? m;
 	const paid = $derived(r ? earn(r, { action, sea: zone?.sea ?? false, side, mode, cleared, level }, zone?.name, modeName(mode)) : null);
+	const word = $derived(paid && zone ? quip(side, paid.total, zone.sea) : null);
 	let explain = $state(-1); // the chip whose meaning shows under the sum
 	let pinned = $state(-1); // clicked chip stays open until clicked again
 	const sumKey = $derived(`${action}|${side}|${zone?.sea}|${mode}|${cleared}`);
@@ -131,23 +136,24 @@
 <main>
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	<header>
-		<p class="crumb"><a href="/turf">Turf</a> › Rules</p>
-		<div class="title">
+		<div>
+			<p class="crumb"><a href="/turf">Turf</a> › Rules</p>
 			<h1>How the turf war works</h1>
-			{#if today}<span class="today label">Today: {x(today.used)} earned</span>{/if}
 		</div>
+		{#if r}
+			<div class="seg tabs" role="tablist" aria-label="Turf rules" tabindex="-1" onkeydown={tabKey}>
+				{#each tabs as t (t.id)}
+					<button type="button" role="tab" id="tab-{t.id}" aria-selected={tab === t.id} aria-controls="panel" tabindex={tab === t.id ? 0 : -1} onclick={() => pick(t.id)}>{t.name}</button>
+				{/each}
+			</div>
+		{/if}
+		{#if today}<p class="today">You earned <b class="num">{x(today.used)}</b> today</p>{/if}
 	</header>
 
 	{#if r && paid && count && odds && close}
-		<div class="seg tabs" role="tablist" aria-label="Turf rules" tabindex="-1" onkeydown={tabKey}>
-			{#each tabs as t (t.id)}
-				<button type="button" role="tab" id="tab-{t.id}" aria-selected={tab === t.id} aria-controls="panel" tabindex={tab === t.id ? 0 : -1} onclick={() => pick(t.id)}>{t.name}</button>
-			{/each}
-		</div>
-
 		<div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">
 		{#if tab === 'how'}
-		<RulesStory {r} {zones} {game} ontry={() => pick('calculator')} />
+		<RulesStory {r} {zones} {game} side={mySide} ontry={() => pick('calculator')} />
 		{:else if tab === 'calculator'}
 		<section class="win calc" id="calc" aria-labelledby="h-earn">
 			<h2 id="h-earn">Try it: what a move is worth</h2>
@@ -219,6 +225,12 @@
 				</span>
 			</div>
 			{#if explain >= 0 && paid.parts[explain]}<p class="why" id="why" role="note">{paid.parts[explain].why}</p>{/if}
+			{#if word}
+				<div class="word" data-side={side}>
+					<span class="face"><HostPortrait host={word.host} mood={word.mood} active speaking={false} /></span>
+					<p><b>{hostName[word.host]}</b> {word.text}</p>
+				</div>
+			{/if}
 			<p class="reading" aria-live="polite">{paid.reading}</p>
 			<p class="goes">
 				These points go to {sideName(side)} in {zone?.name}, toward tonight's {r.tick} count. <a href="?tab=details">How a zone is held →</a>
@@ -355,30 +367,66 @@
 
 <style>
 	header {
-		margin-bottom: 1.25rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 0.6rem 1.5rem;
+		margin-bottom: 0.9rem;
+	}
+	main {
+		padding-top: 1.25rem;
 	}
 	.crumb {
-		margin: 0 0 6px;
+		margin: 0 0 2px;
 		font-size: 0.85rem;
 		color: var(--muted);
 	}
 	.crumb a {
 		color: var(--text-2);
 	}
-	.title {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.5rem 1rem;
-	}
 	h1 {
 		margin: 0;
+		font-size: 1.7rem;
 	}
 	.today {
+		margin: 0 0 6px auto;
+		font-size: 0.9rem;
 		color: var(--text-2);
 	}
-	.tabs {
-		margin-bottom: 1rem;
+	@media (max-width: 767px) {
+		main {
+			padding-top: 0.75rem;
+		}
+		header {
+			margin-bottom: 0.6rem;
+		}
+		header h1 {
+			font-size: 1.25rem;
+		}
+		.crumb,
+		.today {
+			display: none;
+		}
+	}
+	/* What the side's host makes of it. */
+	.word {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.word .face {
+		width: 64px;
+		flex: none;
+	}
+	.word p {
+		margin: 0;
+		padding: 0.55rem 0.9rem;
+		border-radius: 12px;
+		border: 1.5px solid color-mix(in srgb, var(--accent) 65%, var(--border));
+		background: var(--sunk);
+	}
+	.word b {
+		color: var(--accent-tint);
 	}
 	.tabs button {
 		font-size: 0.9rem;

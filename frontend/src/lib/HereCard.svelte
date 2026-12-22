@@ -55,6 +55,15 @@
 					{/if}
 				</p>
 			</div>
+			{#if share && !standing?.off}
+				{@const team = Math.max(share.side, share.you)}
+				<div class="today" data-side={run.side} title="Points earned in {zone.name} since the last count">
+					<p><b class="num"><Odometer value={share.you} gain={false} /></b><span>You</span></p>
+					<p><b class="num">{fmt(team)}</b><span>{sideName(run.side)}</span></p>
+					<i class="part" aria-hidden="true"><i style:width="{team ? (share.you / team) * 100 : 0}%"></i></i>
+					<small>earned here today</small>
+				</div>
+			{/if}
 		</div>
 
 		<div class="blocks">
@@ -76,11 +85,6 @@
 			<div>
 				<div class="split">
 					<span class="muted">Earn here</span>
-					<span class="muted today-stat">
-						{#if !share}…
-						{:else if share.side === 0}nobody on your side today
-						{:else}Today: you <b class="num"><Odometer value={share.you} gain={false} /></b>, team <b class="num">{fmt(share.side)}</b>{/if}
-					</span>
 				</div>
 				<ul class="earns" aria-label="Points earned here">
 					{#each earns.lines.filter((e) => e.pts) as e (e.label)}
@@ -230,6 +234,13 @@
 		.name {
 			font-size: 1.3rem;
 		}
+		.today {
+			gap: 0 10px;
+			font-size: 0.7rem;
+		}
+		.today b {
+			font-size: 1rem;
+		}
 	}
 	@container (min-width: 480px) {
 		.blocks {
@@ -338,11 +349,49 @@
 			line-height: 1.5;
 		}
 	}
-	.today-stat {
-		font-weight: 400;
+	/* What you and your side earned here since the last count; the bar is your part of it. */
+	.today {
+		flex: none;
+		display: grid;
+		grid-template-columns: auto auto;
+		justify-content: end;
+		gap: 0 16px;
+		font-size: 0.76rem;
+		line-height: 1.2;
+		color: var(--text-2);
 	}
-	.today-stat b {
+	.today p {
+		display: flex;
+		align-items: baseline;
+		gap: 5px;
+	}
+	.today b {
+		font-size: 1.25rem;
 		color: var(--text);
+	}
+	.today p:first-child b {
+		color: var(--accent-tint);
+	}
+	.part {
+		grid-column: 1 / -1;
+		height: 5px;
+		margin: 4px 0;
+		border-radius: 999px;
+		background: var(--border);
+		overflow: hidden;
+	}
+	.part i {
+		display: block;
+		height: 100%;
+		border-radius: inherit;
+		background: var(--accent);
+		transition: width 600ms ease;
+	}
+	.today small {
+		grid-column: 1 / -1;
+		text-align: right;
+		font-size: 0.72rem;
+		color: var(--muted);
 	}
 	.foot {
 		display: flex;

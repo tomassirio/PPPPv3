@@ -115,6 +115,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/turf/rules", h.turf.Rules) // the rules' numbers and a worked example for you
 	signedIn("GET /api/v1/turf/zones/{id}", h.turf.Zone)
 	signedIn("GET /api/v1/turf/region.png", h.turf.RegionPNG)       // the region map, from a cartridge
+	signedIn("GET /api/v1/turf/scenes/{zone}", h.turf.ScenePNG)     // a screen of the zone, ?look=magma|aqua, from a cartridge
 	signedIn("GET /api/v1/turf/zones/{id}/today", h.turf.ZoneToday) // {"you", "side"}: since the tick; {"weekYou", "weekSide"}
 	signedIn("GET /api/v1/turf/zones/{id}/feed", h.turf.ZoneFeed)   // ?before=<earning id>: 50 older Live lines
 	signedIn("GET /api/v1/turf/week", h.turf.YourWeek)              // {added, tipped: [zone ids], days: one per day so far}

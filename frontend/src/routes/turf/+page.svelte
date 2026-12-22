@@ -1,14 +1,16 @@
 <script lang="ts">
-	// /turf, the living map (turf-living-map spec): the map is the screen. Each zone fills with the
-	// count's ink and keeps the last count's holder as its outline; a zone's sheet says what the count
-	// will do there and what one more catch, trainer or ghost would change; the closest fights sit
-	// beside it. Desktop: map left, sheet and fights right. Phones: the map full width, the sheet
-	// under it like a bottom sheet, the fights as chips scrolling sideways.
+	// /turf, the living map (turf-living-map and turf-screens specs): the map takes the screen. On top
+	// one bar: the map share at tonight's count, with what is held now marked on it. Beside the map the
+	// picked zone's card and one list (closest fights, flipping, unheld, all). Desktop: one
+	// screen, only the list scrolls. Phones: map, list, and the card as a sheet that a tap brings up.
 	import * as brain from '#lib/api.ts';
 	import TurfMap from '#lib/TurfMap.svelte';
 	import WarBar from '#lib/WarBar.svelte';
+	import ZoneActs from '#lib/ZoneActs.svelte';
 	import Avatar from '#lib/Avatar.svelte';
-	import { canSeeEnemies, clock, closest, ink, mapShare, nightOf, oneMore, painted, pts, shareAtCount, status } from '#lib/turf.ts';
+	import CountRing from '#lib/CountRing.svelte';
+	import { swipe } from '#lib/swipe.ts';
+	import { atCount, canSeeEnemies, clock, closest, ink, mapShare, nightOf, oneMore, painted, pts, shareAtCount } from '#lib/turf.ts';
 	import { ago } from '#lib/ground.ts';
 	import { live } from '#lib/live.svelte.ts';
 
@@ -22,16 +24,9 @@
 	let error = $state('');
 	let now = $state(Date.now());
 	let picked = $state<string | null>(null);
-	type ZoneFilter = 'all' | 'flipping' | 'contested' | 'unheld';
-	let zoneFilter = $state<ZoneFilter>('all');
-	const zoneFilters: { key: ZoneFilter; label: string }[] = [
-		{ key: 'all', label: 'All' },
-		{ key: 'flipping', label: 'Flipping' },
-		{ key: 'contested', label: 'Contested' },
-		{ key: 'unheld', label: 'Unheld' }
-	];
+	type List = 'closest' | 'flipping' | 'unheld' | 'all';
+	let tab = $state<List>('closest');
 	let days = $state<{ id: string; days: brain.ZoneDetail['days'] } | null>(null);
-	let mobTab = $state<'map' | 'zone' | 'all'>('map');
 
 	brain.me().then((p) => (mePib = p?.id ?? null), () => {});
 	brain.yourWeek().then((w) => (week = w), () => {});
@@ -65,22 +60,23 @@
 
 	const band = $derived<[number, number]>(rules?.contested ?? [0.45, 0.55]);
 	const zones = $derived(turf?.zones ?? []);
-	const filteredZones = $derived(
-		zones
-			.filter((x) => {
-				if (zoneFilter === 'all') return true;
-				const i = ink(x, band);
-				if (zoneFilter === 'flipping') return i.flips;
-				if (zoneFilter === 'contested') return i.contested;
-				return !x.holder;
-			})
-			.toSorted((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
-	);
-	const fights = $derived(closest(zones, 5, band));
-	const selId = $derived(picked ?? fights[0]?.id ?? zones[0]?.id ?? null);
+	const byName = (a: brain.Zone, b: brain.Zone) => a.name.localeCompare(b.name, 'en', { numeric: true });
+	const lists = $derived<Record<List, brain.Zone[]>>({
+		closest: closest(zones, 12, band),
+		flipping: zones.filter((x) => ink(x, band).flips).toSorted(byName),
+		unheld: zones.filter((x) => !x.holder).toSorted(byName),
+		all: zones.toSorted(byName)
+	});
+	const tabs: { id: List; name: string; none: string }[] = [
+		{ id: 'closest', name: 'Closest', none: 'No fights yet tonight. The first catch starts one.' },
+		{ id: 'flipping', name: 'Flipping', none: 'No zone changes hands at the next count.' },
+		{ id: 'unheld', name: 'Unheld', none: 'Every zone is held.' },
+		{ id: 'all', name: 'All', none: '' }
+	];
+	const selId = $derived(picked ?? lists.closest[0]?.id ?? zones[0]?.id ?? null);
 	const z = $derived(zones.find((x) => x.id === selId) ?? null);
 	const zi = $derived(z ? ink(z, band) : null);
-	const day1 = $derived(zones.length > 0 && zones.every((x) => !x.holder));
+	const v = $derived(z ? atCount(z) : null);
 	const held = $derived(turf ? mapShare(turf.share) : { magma: 0, aqua: 0 });
 	const counted = $derived(shareAtCount(zones, rules?.mapWeight ?? 82));
 	const night = $derived(turf && rules?.seasons ? nightOf(turf.season, turf.nextTick, rules.seasonTicks) : '');
@@ -102,14 +98,14 @@
 		const i = ink(x, band);
 		return !i.gap ? 'Level' : `${name(i.magma > i.aqua ? 'magma' : 'aqua')} +${pts(i.gap)}`;
 	};
-	const shortAct: Record<string, string> = {
-		catch: 'Catch',
-		trainer: 'Trainer',
-		ghost: 'Ghost'
-	};
-	const paintPill = (x: brain.Zone) => {
+	// What the count would change against what is held now, in map share.
+	const change = $derived.by(() => {
+		const d = (['magma', 'aqua'] as const).map((s) => [s, counted[s] - held[s]] as const).filter(([, n]) => n);
+		return d.length ? d.map(([s, n]) => `${name(s)} ${n > 0 ? '+' : '−'}${Math.abs(n)}%`).join(', ') : 'no change';
+	});
+	const look = (x: brain.Zone) => {
 		const p = painted(x);
-		return p ? { label: `${name(p)} tint`, side: p } : { label: x.holder ? 'Contested' : 'Untinted', side: null };
+		return p ? `${p === 'magma' ? 'Red' : 'Blue'} in everyone's game` : 'Looks normal in the game';
 	};
 	const list = (ids: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(ids.map((id) => zones.find((x) => x.id === id)?.name ?? id));
 
@@ -119,395 +115,272 @@
 		if (!id || days?.id === id) return;
 		brain.zone(id).then((d) => (days = { id, days: d.days.slice(-6) }), () => {});
 	});
-	const pick = (id: string) => {
-		picked = id;
-		if (matchMedia('(max-width: 767px)').matches) document.getElementById('sheet')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
-	};
+	const pick = (id: string) => (picked = id);
 </script>
 
 <svelte:head><title>Turf · PPPPv3</title></svelte:head>
 
-<main>
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (picked = null)} />
+
+<main class="turf">
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	{#if turf}
-		<header class="win top-bar">
+		<header class="win">
 			<div class="title">
-				<span class="label">{when}</span>
+				<span class="muted">{when}</span>
 				<h1>Hoenn Turf War</h1>
 			</div>
-			<div class="season">
-				<div class="bar-group">
-					<div class="ends num"><span class="m"><span class="emb side-ico" data-side="magma" aria-hidden="true"></span>{held.magma}%</span><span class="mid">{day1 ? 'No zones held yet' : 'Held'}</span><span class="a">{held.aqua}%<span class="emb side-ico" data-side="aqua" aria-hidden="true"></span></span></div>
-					<div class="track" role="img" aria-label="Map share held: Magma {held.magma}%, Aqua {held.aqua}%.">
-						<i class="fill m" style:width="{held.magma}%"></i><i class="fill a" style:width="{held.aqua}%"></i>
-						<i class="half"></i>
-					</div>
+			<div class="score">
+				<div class="ends">
+					<b class="ink num" data-side="magma"><span class="emb" data-side="magma" aria-hidden="true"></span>Magma {counted.magma}%</b>
+					<span class="mid muted">Tonight's count: <b>{change}</b></span>
+					<b class="ink num" data-side="aqua">{counted.aqua}% Aqua<span class="emb" data-side="aqua" aria-hidden="true"></span></b>
 				</div>
-				<div class="bar-group">
-					<div class="tonight-bar" role="img" aria-label="At tonight's count: Magma {counted.magma}%, Aqua {counted.aqua}%.">
-						<WarBar magma={counted.magma} aqua={counted.aqua} splash={{ sides: [], n: 0 }} />
-					</div>
-					<div class="ends small num"><span class="m"><span class="emb side-ico" data-side="magma" aria-hidden="true"></span>{counted.magma}%</span><span class="mid">Tonight's count</span><span class="a">{counted.aqua}%<span class="emb side-ico" data-side="aqua" aria-hidden="true"></span></span></div>
+				<div class="bar" role="img" aria-label="Map share at tonight's count: Magma {counted.magma}%, Aqua {counted.aqua}%. Held now: Magma {held.magma}%, Aqua {held.aqua}%.">
+					<WarBar magma={counted.magma} aqua={counted.aqua} splash={live.ink} />
+					{#if counted.magma !== held.magma}<i class="now" data-side="magma" style:left="{held.magma}%" title="Magma holds {held.magma}% now"></i>{/if}
+					{#if counted.aqua !== held.aqua}<i class="now" data-side="aqua" style:left="{100 - held.aqua}%" title="Aqua holds {held.aqua}% now"></i>{/if}
 				</div>
 			</div>
-			<div class="count">
-				<span class="label">Count in</span>
-				<span class="clock num">{clock(turf.nextTick, now)}</span>
-				{#if rules}<span class="small">{rules.tick} {tz}</span>{/if}
+			<div class="clock">
+				<CountRing tick={turf.nextTick} {now} size={42} />
+				<p><b class="num">{clock(turf.nextTick, now)}</b><span class="muted">{rules ? `to the count, ${rules.tick} ${tz}` : 'to the count'}</span></p>
 			</div>
+			{#if week || turf.champions.length}
+				<dl class="past">
+					{#if week}
+						<div title={week.tipped.length ? `You tipped ${list(week.tipped)}` : undefined}><dt>Your week</dt><dd class="num ink" data-side={mySide ?? undefined}>+{week.added}</dd></div>
+					{/if}
+					{#if turf.champions.length}
+						<div><dt>Past</dt><dd>{#each turf.champions.slice(0, 3) as c, n (c.n)}{n ? ' · ' : ''}<span class="ink" data-side={c.winner || undefined}>S{c.n} {c.winner ? name(c.winner) : 'Draw'}</span>{/each}</dd></div>
+					{/if}
+				</dl>
+			{/if}
 		</header>
 
-		<div class="seg mob-sub" role="tablist" aria-label="Turf view">
-			<button type="button" role="tab" aria-selected={mobTab === 'map'} onclick={() => (mobTab = 'map')}>Map</button>
-			<button type="button" role="tab" aria-selected={mobTab === 'zone'} onclick={() => (mobTab = 'zone')}>{z ? z.name : 'Zone'}</button>
-			<button type="button" role="tab" aria-selected={mobTab === 'all'} onclick={() => (mobTab = 'all')}>All zones</button>
-		</div>
-
-		<div class="body" data-mob={mobTab}>
-			<div class="left">
-				<section class="panel map-panel">
-					<div class="map-top">
-						<ul class="legend" aria-label="Map key">
-							<li><i class="sw m"></i>Magma</li>
-							<li><i class="sw a"></i>Aqua</li>
-							<li><i class="sw dash"></i>Contested</li>
-							<li><b class="bang">!</b>Flipping</li>
-							<li><i class="sw dots"></i>Empty</li>
-							<li><b class="mult-key">×2–5</b>Zone value</li>
-							{#if mySide}<li><i class="you-dot" data-side={mySide}></i>You</li>{/if}
-						</ul>
-						<a class="rules-pill" href="/turf/rules">
-							<svg class="rules-ico" viewBox="0 0 20 20" aria-hidden="true">
-								<path d="M3.5 4.8A2.3 2.3 0 0 1 5.8 3H10v13.2H5.6a2.1 2.1 0 0 0-2.1 1.4V4.8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-								<path d="M16.5 4.8A2.3 2.3 0 0 0 14.2 3H10v13.2h4.4a2.1 2.1 0 0 1 2.1 1.4V4.8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-							</svg>
-							<span>Rules</span>
-						</a>
-					</div>
-					<div class="frame">
-						<TurfMap {zones} selected={selId} onpick={pick} {band} {mates} enemies={visibleFoes} me={myId} />
-					</div>
-				</section>
-				<details class="panel all">
-					<summary>
-						<span class="label">All zones ({zones.length})</span>
-						<span class="muted sum-hint">Browse &amp; filter</span>
-					</summary>
-					<div class="seg zfilters" role="group" aria-label="Filter zones">
-						{#each zoneFilters as f (f.key)}
-							<button type="button" aria-pressed={zoneFilter === f.key} onclick={() => (zoneFilter = f.key)}>{f.label}</button>
-						{/each}
-					</div>
-					<ul>
-						{#each filteredZones as x (x.id)}
-							{@const i = ink(x, band)}
-							<li>
-								<button type="button" aria-pressed={x.id === selId} onclick={() => pick(x.id)}>
-									<b>{x.name}</b>
-									<span>{x.holder ? `${name(x.holder)} holds` : 'Unheld'} · {i.share === null ? 'No points' : lead(x)}{i.flips ? ' · Flipping' : ''}</span>
-								</button>
-							</li>
-						{:else}
-							<li class="muted empty-list">No zones match this filter.</li>
-						{/each}
+		<div class="body">
+			<section class="mapcol" aria-label="Map">
+				<div class="frame">
+					<div class="fit"><TurfMap {zones} selected={selId} onpick={pick} {band} {mates} enemies={visibleFoes} me={myId} /></div>
+				</div>
+				<div class="under">
+					<ul class="legend" aria-label="Map key">
+						<li><i class="sw m"></i>Magma</li>
+						<li><i class="sw a"></i>Aqua</li>
+						<li><i class="sw dash"></i>Contested</li>
+						<li><b class="bang">!</b>Flips tonight</li>
+						<li><i class="sw dots"></i>No points yet</li>
+						<li><b class="weight">×3</b>Counts as 3 zones</li>
+						{#if mySide}<li><i class="you-dot" data-side={mySide}></i>You</li>{/if}
 					</ul>
-				</details>
-			</div>
+					<a class="button rules" href="/turf/rules">
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3 4.5V18c4 0 7 .5 9 2 2-1.5 5-2 9-2V4.5c-4 0-7 .5-9 2ZM12 6.5V20" /></svg>
+						Rules
+					</a>
+				</div>
+			</section>
 
-			<div class="right">
-				{#if z && zi}
-					{@const tp = paintPill(z)}
-					<section id="sheet" class="win sheet" aria-labelledby="zone-name" aria-live="polite">
+			<aside>
+				{#if z && zi && v}
+					<section class="sheet" class:up={!!picked} aria-labelledby="zone-name" aria-live="polite" data-side={z.holder ?? undefined}>
+						<button type="button" class="grab" aria-label="Close {z.name}" onclick={() => (picked = null)} {@attach swipe(() => (picked = null), 'down')}><i></i></button>
 						<div class="zh">
-							<div class="zh-left">
+							{#if z.holder}<span class="emb" data-side={z.holder} aria-hidden="true"></span>{/if}
+							<div>
 								<h2 id="zone-name">{z.name}</h2>
-								<span class="w" class:jackpot={z.jackpot}>×{z.weight}</span>
+								<p>
+									{#if z.holder}<b class="ink" data-side={z.holder}>{name(z.holder)} holds</b>{#if z.nights}<span class="muted">for {z.nights} {z.nights === 1 ? 'night' : 'nights'}</span>{/if}
+									{:else}<b class="muted">Nobody holds it</b>{/if}
+								</p>
 							</div>
-							<span class="held-pill" data-side={z.holder ?? undefined}>
-								{z.sea ? 'Sea' : 'Land'} · {#if z.holder}<span class="emb side-ico" data-side={z.holder} aria-label={name(z.holder)}></span> ({z.nights ?? 0}n){:else}Unheld{/if}
-							</span>
+							{#if z.weight > 1 || z.jackpot}<span class="weight" class:jackpot={z.jackpot} title={z.jackpot ? `×${z.weight} this season${z.baseWeight ? `, normally ×${z.baseWeight}` : ''}` : undefined}>Counts ×{z.weight}</span>{/if}
 						</div>
-						<div class="split num"><span class="m"><span class="emb side-ico" data-side="magma" aria-hidden="true"></span>{pts(zi.magma)}</span><span class="a">{pts(zi.aqua)}<span class="emb side-ico" data-side="aqua" aria-hidden="true"></span></span></div>
-						<div class="zbar" role="img" aria-label="At the count Magma {pts(zi.magma)} points, Aqua {pts(zi.aqua)} points">
-							{#if zi.share !== null}<i class="fill m" style:width="{zi.share * 100}%"></i><i class="fill a" style:width="{(1 - zi.share) * 100}%"></i>{/if}
-							<i class="band" style:left="{band[0] * 100}%" style:width="{(band[1] - band[0]) * 100}%"></i>
-							<i class="half"></i>
+						<div class="zbar">
+							<div class="ends num"><b class="ink" data-side="magma">Magma {pts(zi.magma)}</b><b class="ink" data-side="aqua">{pts(zi.aqua)} Aqua</b></div>
+							<div role="img" aria-label="At the count Magma {pts(zi.magma)} points, Aqua {pts(zi.aqua)} points">
+								<WarBar magma={zi.share === null ? 0 : zi.share * 100} aqua={zi.share === null ? 0 : (1 - zi.share) * 100} splash={{ sides: [], n: 0 }} />
+							</div>
 						</div>
-						{#if z.jackpot}<p class="jp">★ Jackpot ×10 this season{z.baseWeight ? ` (normally ×${z.baseWeight})` : ''}</p>{/if}
-						<p class="status">{status(z, mySide, band)}</p>
+						<p class="verdict">
+							<b class="ink" data-side={v.side ?? undefined}>{v.short}</b><span class="muted">{v.rest}</span>
+							{#if zi.contested}<span class="chip">Contested</span>{/if}
+						</p>
 						{#if acts.length}
-							<div class="acts">
-								{#each acts as a (a.key)}
-									<div class="act" class:good={a.verdict === 'takes' || a.verdict === 'saves'} data-side={a.verdict === 'takes' || a.verdict === 'saves' ? mySide : undefined}>
-										<span class="act-k">{shortAct[a.key] ?? a.name}</span>
-										<b class="num">+{pts(a.add)}</b>
-										<span class="act-out">{a.note} · {a.after}%</span>
-										{#if a.swing}<span class="act-swing">+{a.swing}% map</span>{/if}
-									</div>
-								{/each}
-							</div>
+							<ZoneActs {acts} side={mySide} />
 						{/if}
-						<div class="facts">
-							<span class="tint-chip" data-side={tp.side ?? undefined} title="A held zone is tinted in every Pib's game">
-								In-game: <b>{tp.label}</b>
-							</span>
-							{#if days?.id === z.id && days.days.length}
-								<span class="hist" role="img" aria-label="Magma's share at the last {days.days.length} counts, then tonight's">
-									{#each days.days as d (d.tick)}<i class:m={d.share >= 0.5} style:height="{Math.max(2, Math.round(d.share * 20))}px"></i>{/each}<i class="now" class:m={(zi.share ?? 0) >= 0.5} style:height="{Math.max(2, Math.round((zi.share ?? 0) * 20))}px"></i>
-								</span>
-							{/if}
-							<a class="more" href="/turf/{z.id}">Details →</a>
-						</div>
 						{#if here.length || foesHere.length || (enemy && seen[z.id])}
 							<div class="here">
-								{#each here as p (p.pib)}
-									<a href="/trainer/{p.pib}"><span class="av" class:you={p.pib === myId} data-side={p.side}><Avatar name={p.name} picture={p.picture} /></span><b>{p.pib === myId ? 'You' : p.name}</b><span class="muted">{p.where.online ? 'now' : ago(p.where.at, now)}</span></a>
-								{/each}
-								{#each foesHere as p (p.pib)}
-									<a href="/trainer/{p.pib}" class="foe-row"><span class="av" data-side={p.side}><Avatar name={p.name} picture={p.picture} /></span><b>{p.name}</b><span class="foe-tag" data-side={p.side}>{name(p.side)}</span><span class="muted">{p.where.online ? 'now' : ago(p.where.at, now)}</span></a>
+								{#each [...here, ...foesHere] as p (p.pib)}
+									<a href="/trainer/{p.pib}"><span class="av" class:you={p.pib === myId} data-side={p.side}><Avatar name={p.name} picture={p.picture} /></span><b class="ink" data-side={p.side}>{p.pib === myId ? 'You' : p.name}</b><span class="muted">{p.where.online ? 'now' : ago(p.where.at, now)}</span></a>
 								{/each}
 								{#if enemy && seen[z.id] && !foesHere.length}<p class="muted">{name(enemy)} spotted {ago(seen[z.id], now)}</p>{/if}
 							</div>
 						{/if}
-					</section>
-				{/if}
-
-				{#if fights.length}
-					<section class="fights" aria-labelledby="fights">
-						<h2 id="fights">Closest fights tonight</h2>
-						<div class="flist">
-							{#each fights as f (f.id)}
-								{@const i = ink(f, band)}
-								<button type="button" class="fight" class:flips={i.flips} aria-pressed={f.id === selId} onclick={() => pick(f.id)}>
-									<span class="fn"><b>{f.name}</b><small><span class:jackpot={f.jackpot}>×{f.weight}</span> · {f.holder ? name(f.holder) : 'Unheld'}</small></span>
-									<span class="fbar" aria-hidden="true"><i class="fill m" style:width="{(i.share ?? 0) * 100}%"></i><i class="fill a" style:width="{(1 - (i.share ?? 0)) * 100}%"></i><i class="half"></i></span>
-									<span class="fl num">{lead(f)}</span>
-									{#if i.flips}<b class="bang" aria-label="flips at the count">!</b>{/if}
-								</button>
-							{/each}
+						<div class="facts">
+							{#if days?.id === z.id && days.days.length}
+								<span class="hist" role="img" aria-label="Who led at the last {days.days.length} counts, then tonight" title="The last {days.days.length} counts, then tonight">
+									{#each days.days as d (d.tick)}<i data-side={d.share >= 0.5 ? 'magma' : 'aqua'}></i>{/each}<i class="tonight" data-side={zi.share === null ? undefined : zi.share >= 0.5 ? 'magma' : 'aqua'}></i>
+								</span>
+							{/if}
+							<span class="muted">{look(z)}</span>
+							<a href="/turf/{z.id}">Details</a>
 						</div>
 					</section>
-				{:else}
-					<p class="small quiet">No fights yet tonight — the first catch starts one.</p>
 				{/if}
-			</div>
-		</div>
 
-		<footer class="foot">
-			{#if week}
-				<span class="foot-pill">
-					<span class="label">Your week</span>
-					<b class="num ink" data-side={mySide ?? undefined}>+{week.added} pts</b>
-					{#if week.tipped.length && mySide}<small class="muted">· tipped {week.tipped.length > 3 ? `${week.tipped.length} zones` : list(week.tipped)}</small>{/if}
-				</span>
-			{/if}
-			{#if turf.champions.length}
-				<span class="foot-pill">
-					<span class="label">Past</span>
-					{#each turf.champions.slice(0, 4) as c, n (c.n)}{n ? ' · ' : ''}<span class="ink" data-side={c.winner || undefined}>S{c.n} {c.winner ? name(c.winner) : 'Draw'}</span>{/each}
-				</span>
-			{/if}
-		</footer>
+				<section class="panel list" aria-label="Zones">
+					<div class="seg" role="group" aria-label="Show zones">
+						{#each tabs as t (t.id)}
+							<button type="button" aria-pressed={tab === t.id} onclick={() => (tab = t.id)}>{t.name}{#if t.id !== 'closest' && t.id !== 'all' && lists[t.id].length}<span class="num"> {lists[t.id].length}</span>{/if}</button>
+						{/each}
+					</div>
+					<ul>
+						{#each lists[tab] as f (f.id)}
+							{@const i = ink(f, band)}
+							<li>
+								<button type="button" aria-pressed={f.id === selId} onclick={() => pick(f.id)}>
+									<span class="dot" data-side={f.holder ?? undefined} title={f.holder ? `${name(f.holder)} holds it` : 'Nobody holds it'}></span>
+									<b class="fn">{f.name}</b>
+									{#if f.weight > 1 || f.jackpot}<span class="weight" class:jackpot={f.jackpot}>×{f.weight}</span>{/if}
+									<span class="fbar" aria-hidden="true">{#if i.share !== null}<i data-side="magma" style:width="{i.share * 100}%"></i><i data-side="aqua" style:width="{(1 - i.share) * 100}%"></i>{/if}</span>
+									<span class="fl num ink" data-side={i.gap ? (i.magma > i.aqua ? 'magma' : 'aqua') : undefined}>{i.share === null ? 'No points' : lead(f)}</span>
+									{#if i.flips}<b class="bang" aria-label="flips at the count">!</b>{/if}
+								</button>
+							</li>
+						{:else}
+							<li class="none muted">{tabs.find((t) => t.id === tab)?.none}</li>
+						{/each}
+					</ul>
+				</section>
+			</aside>
+		</div>
 	{:else if !error}
 		<p class="muted" role="status">Loading the turf map…</p>
 	{/if}
 </main>
 
 <style>
-	.top-bar {
+	.turf {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+		max-width: 1840px;
+		padding: 1rem 1.25rem 1.1rem;
+	}
+	p,
+	dl,
+	dd {
+		margin: 0;
+	}
+	header {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-columns: auto minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 1.75rem;
-		padding: 0.75rem 1.1rem;
-		margin-bottom: 1rem;
-	}
-	h1 {
-		margin: 0;
-		font-size: 1.4rem;
-		line-height: 1.15;
+		padding: 0.7rem 1.25rem;
 	}
 	.title {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
+		display: grid;
+		font-size: 0.82rem;
 	}
-	.title .label {
-		font-size: 0.68rem;
-		color: var(--muted);
-	}
-	.small {
-		font-size: 0.78rem;
-		color: var(--muted);
-	}
-	.season {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.bar-group {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
+	h1 {
+		font-size: 1.4rem;
+		line-height: 1.2;
 	}
 	.ends {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
 		gap: 1rem;
+		font-size: 0.95rem;
+	}
+	.ends b {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		white-space: nowrap;
+	}
+	.ends .emb {
+		--s: 20px;
+	}
+	.mid {
 		font-size: 0.85rem;
 	}
-	.ends .mid {
-		color: var(--muted);
-		font-weight: 500;
+	.mid b {
+		color: var(--text);
 	}
-	.m {
-		color: var(--magma-tint);
-	}
-	.a {
-		color: var(--aqua-tint);
-	}
-	/* Unified Splatoon glossy ink bars matching WarBar */
-	.track,
-	.zbar,
-	.fbar {
+	.bar {
+		--war-h: 16px;
 		position: relative;
-		display: block;
-		overflow: hidden;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--border) 85%, #070a10);
-		box-shadow:
-			inset 0 1.5px 3px rgb(0 0 0 / 0.45),
-			0 0 0 1px rgb(255 255 255 / 0.06);
+		margin-top: 6px;
 	}
-	.track {
-		height: 11px;
-	}
-	.tonight-bar {
-		--war-h: 11px;
-	}
-	.fill {
+	/* What the side holds now, where the count would move it. */
+	.now {
 		position: absolute;
-		top: 0;
-		bottom: 0;
-		transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
-	}
-	.fill::after {
-		content: '';
-		position: absolute;
-		left: 0;
-		right: 0;
-		top: 0;
-		height: 46%;
-		background: linear-gradient(180deg, rgb(255 255 255 / 0.3), transparent);
-		pointer-events: none;
-	}
-	.fill.m {
-		left: 0;
-		background: linear-gradient(90deg, #d93622 0%, #ff5e3a 65%, #ff8552 100%);
-	}
-	.fill.a {
-		right: 0;
-		background: linear-gradient(270deg, #0e72bf 0%, #22b8f5 65%, #62e0ff 100%);
-	}
-	.half {
-		position: absolute;
-		left: 50%;
-		top: -1px;
-		bottom: -1px;
-		width: 2px;
-		margin-left: -1px;
-		background: rgb(255 255 255 / 0.85);
-		box-shadow: 0 0 6px rgb(0 0 0 / 0.65);
-		z-index: 2;
-	}
-	.count {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 2px;
-		text-align: right;
+		top: -4px;
+		bottom: -4px;
+		width: 3px;
+		translate: -50% 0;
+		border-radius: 2px;
+		background: var(--accent-tint);
+		box-shadow: 0 0 0 1.5px var(--bg);
 	}
 	.clock {
-		font-size: 2rem;
-		line-height: 1.1;
-		color: var(--contested);
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
 	}
+	.clock p {
+		display: grid;
+		font-size: 0.78rem;
+		white-space: nowrap;
+	}
+	.clock b {
+		font-size: 1.5rem;
+		line-height: 1.15;
+	}
+	.past {
+		display: grid;
+		gap: 2px;
+		padding-left: 1.5rem;
+		border-left: 1px solid var(--rule);
+		font-size: 0.82rem;
+	}
+	.past div {
+		display: flex;
+		gap: 0.6rem;
+	}
+	.past dt {
+		min-width: 4.4rem;
+		color: var(--muted);
+	}
+	.past dd {
+		font-weight: 700;
+		white-space: nowrap;
+	}
+
 	.body {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 25rem;
-		gap: 1.5rem;
+		gap: 0.85rem;
 		align-items: start;
 	}
-	.left,
-	.right {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		min-width: 0;
-	}
-	.panel {
-		padding: 0.75rem 0.85rem;
-		border-radius: 14px;
-		background: var(--panel);
-		border: 1px solid var(--border);
-	}
-	.map-panel {
+	.mapcol {
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
+		min-width: 0;
 	}
-	.map-top {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-	}
-	.rules-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.36rem;
-		padding: 3px 11px;
-		border-radius: 999px;
-		border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--border-strong));
-		background: color-mix(in srgb, var(--gold) 9%, var(--sunk));
-		color: color-mix(in srgb, var(--gold) 80%, var(--text));
-		font-size: 0.74rem;
-		font-weight: 700;
-		text-decoration: none;
-		transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 140ms ease;
-	}
-	.rules-pill:hover {
-		color: var(--text);
-		border-color: color-mix(in srgb, var(--gold) 68%, transparent);
-		background: color-mix(in srgb, var(--gold) 16%, var(--sunk));
-		transform: translateY(-1px);
-	}
-	.rules-ico {
-		width: 13px;
-		height: 13px;
-		flex: none;
-	}
-	.frame {
-		padding: 3px;
-		border-radius: 10px;
-		border: 1px solid var(--border-strong);
-		background: var(--sunk);
-	}
-	.all summary {
+	.under {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		cursor: pointer;
-		list-style: none;
-	}
-	.sum-hint {
-		font-size: 0.74rem;
+		gap: 1rem;
 	}
 	.legend {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.4rem 1.1rem;
+		gap: 0.3rem 1.1rem;
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -520,18 +393,16 @@
 		gap: 6px;
 	}
 	.sw {
-		width: 16px;
-		height: 16px;
+		width: 14px;
+		height: 14px;
 		border-radius: 4px;
 		box-sizing: border-box;
 	}
 	.sw.m {
 		background: linear-gradient(135deg, #ff7448, #d43222);
-		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
 	}
 	.sw.a {
 		background: linear-gradient(135deg, #4fd8ff, #1174c4);
-		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
 	}
 	.sw.dash {
 		background: rgb(242 184 75 / 0.25);
@@ -539,16 +410,6 @@
 	}
 	.sw.dots {
 		background: radial-gradient(circle, rgb(255 255 255 / 0.4) 1px, transparent 1.5px) 0 0 / 5px 5px, var(--nobody);
-	}
-	.mult-key {
-		padding: 1px 5px;
-		border-radius: 999px;
-		font-family: var(--font-label);
-		font-size: 0.64rem;
-		font-weight: 800;
-		background: rgb(32 22 6 / 0.94);
-		border: 1px solid rgb(251 191 36 / 0.72);
-		color: #fde68a;
 	}
 	.bang {
 		display: inline-grid;
@@ -563,303 +424,116 @@
 		line-height: 1;
 	}
 	.you-dot {
-		width: 12px;
-		height: 12px;
+		width: 9px;
+		height: 9px;
+		margin: 0 3px;
 		border-radius: 50%;
 		background: var(--accent);
 		box-shadow:
 			0 0 0 2px var(--bg),
 			0 0 0 4px var(--gold);
 	}
-	.all summary {
-		cursor: pointer;
-		font-size: 0.85rem;
-		color: var(--text-2);
-		min-height: 32px;
-		display: flex;
+	.rules {
+		display: inline-flex;
 		align-items: center;
+		gap: 0.45rem;
+		flex: none;
+		border-radius: 999px;
 	}
-	.zfilters {
-		margin-top: 0.45rem;
-	}
-	.empty-list {
-		font-size: 0.82rem;
-		padding: 4px 6px;
-	}
-	.all ul {
-		margin: 0.5rem 0 0;
-		padding: 0;
-		list-style: none;
-		columns: 2 16rem;
-		gap: 1rem;
-	}
-	.all button {
+
+	aside {
 		display: flex;
 		flex-direction: column;
-		width: 100%;
-		padding: 4px 6px;
-		border: 0;
-		border-radius: 6px;
-		background: none;
-		color: var(--text);
-		text-align: left;
-		font-size: 0.82rem;
-		break-inside: avoid;
+		gap: 0.85rem;
+		min-width: 0;
+		min-height: 0;
 	}
-	.all button span {
-		color: var(--muted);
-		font-size: 0.75rem;
-	}
-	.all button[aria-pressed='true'] {
-		background: var(--raised);
-	}
-	/* The zone's sheet: the screen's one window (Emerald's frame when picked in Settings). */
 	.sheet {
 		display: flex;
 		flex-direction: column;
-		gap: 0.7rem;
-		scroll-margin-top: 4rem;
+		gap: 0.8rem;
+		padding: 1rem 1.15rem;
 	}
-	.sheet p {
-		margin: 0;
+	.sheet {
+		border-radius: 14px;
+		border: 1px solid var(--border);
+		background: linear-gradient(color-mix(in srgb, var(--accent) 24%, var(--panel)), var(--panel) 7rem);
+	}
+	.sheet:not([data-side]) {
+		background: var(--panel);
+	}
+	/* On the light paper of a picked frame, the darker inks. */
+	:global(:root[data-frame]) header .ink[data-side='magma'] {
+		color: var(--magma-shade);
+	}
+	:global(:root[data-frame]) header .ink[data-side='aqua'] {
+		color: var(--aqua-shade);
+	}
+	.grab {
+		display: none;
 	}
 	.zh {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 6px 10px;
+		gap: 0.7rem;
 	}
-	.zh-left {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 7px;
+	.zh .emb {
+		--s: 44px;
+	}
+	.zh > div {
+		flex: 1;
+		min-width: 0;
 	}
 	.zh h2 {
-		margin: 0;
-		font-size: 1.28rem;
+		font-size: 1.35rem;
+		line-height: 1.2;
 	}
-	.jackpot {
-		display: inline-block;
-		padding: 0 5px;
-		border-radius: 4px;
-		background: var(--gold);
-		color: #1b180e !important;
-		font-family: var(--font-label);
-	}
-	.jp {
-		font-size: 0.78rem;
-		font-weight: 600;
-		color: var(--contested);
-	}
-	:global(:root[data-frame]) .jp {
-		color: #8a6a12;
-	}
-	.w {
-		font-family: var(--font-label);
-		font-size: 0.75rem;
-		color: var(--contested);
-	}
-	:global(:root[data-frame]) .w {
-		color: #8a6a12;
-	}
-	.held-pill {
-		padding: 2px 8px;
-		border-radius: 999px;
-		font-size: 0.72rem;
-		font-weight: 650;
-		color: var(--text-2);
-		background: var(--sunk);
-		border: 1px solid var(--border);
-	}
-	.held-pill[data-side='magma'] {
-		color: var(--magma-tint);
-		border-color: color-mix(in srgb, var(--magma) 45%, var(--border));
-	}
-	.held-pill[data-side='aqua'] {
-		color: var(--aqua-tint);
-		border-color: color-mix(in srgb, var(--aqua) 45%, var(--border));
-	}
-	.split {
+	.zh p {
 		display: flex;
-		justify-content: space-between;
-		font-size: 0.95rem;
+		gap: 0.4rem;
+		font-size: 0.88rem;
 	}
-	:global(:root[data-frame]) .sheet .m {
-		color: var(--magma-shade);
-	}
-	:global(:root[data-frame]) .sheet .a {
-		color: var(--aqua-shade);
+	.zh .weight {
+		font-family: inherit;
+		font-size: 0.75rem;
+		font-weight: 700;
+		padding: 3px 9px;
 	}
 	.zbar {
-		height: 22px;
-		border-radius: 6px;
-	}
-	.band {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		box-sizing: border-box;
-		border-left: 2px dashed var(--contested);
-		border-right: 2px dashed var(--contested);
-	}
-	.status {
-		font-weight: 600;
-		line-height: 1.4;
-	}
-	.acts {
+		--war-h: 14px;
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 6px;
+		gap: 5px;
 	}
-	@media (max-width: 480px) {
-		.acts {
-			grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-		}
-	}
-	.side-ico {
-		--s: 15px;
-		vertical-align: -2px;
-	}
-	.ends .m,
-	.ends .a,
-	.split .m,
-	.split .a,
-	.held-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-	}
-	.mob-sub {
-		display: none;
-	}
-	@media (max-width: 767px) {
-		.mob-sub {
-			display: inline-flex;
-			width: 100%;
-		}
-		.mob-sub button {
-			flex: 1;
-		}
-		.body[data-mob='map'] .right,
-		.body[data-mob='map'] .all {
-			display: none;
-		}
-		.body[data-mob='zone'] .map-panel,
-		.body[data-mob='zone'] .all {
-			display: none;
-		}
-		.body[data-mob='all'] .map-panel,
-		.body[data-mob='all'] .right {
-			display: none;
-		}
-		.body[data-mob='all'] .all {
-			display: block;
-		}
-	}
-	.act {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		padding: 8px 9px;
-		border-radius: 10px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		font-size: 0.72rem;
-		color: var(--text-2);
-	}
-	.act-k {
-		font-family: var(--font-label);
-		font-size: 0.62rem;
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		color: var(--muted);
-	}
-	.act b {
-		font-size: 1.15rem;
-		line-height: 1.15;
-		color: var(--text);
-	}
-	.act-out {
-		font-size: 0.72rem;
-		color: var(--text-2);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.act-swing {
-		font-family: var(--font-label);
-		font-size: 0.64rem;
-		color: var(--gold);
-	}
-	.act.good {
-		border-color: color-mix(in srgb, var(--accent) 65%, var(--border));
-		background: color-mix(in srgb, var(--accent) 14%, var(--sunk));
-	}
-	.facts {
+	.verdict {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px 10px;
-		font-size: 0.78rem;
-		color: var(--text-2);
-		padding-top: 2px;
+		align-items: baseline;
+		gap: 0 0.5rem;
+		font-size: 0.88rem;
 	}
-	.tint-chip {
-		padding: 2px 8px;
-		border-radius: 999px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		font-size: 0.72rem;
+	.verdict b {
+		font-size: 1.1rem;
 	}
-	.tint-chip[data-side='magma'] b {
-		color: var(--magma-tint);
-	}
-	.tint-chip[data-side='aqua'] b {
-		color: var(--aqua-tint);
-	}
-	.facts b {
-		color: var(--text);
-	}
-	.hist {
-		display: flex;
-		align-items: flex-end;
-		gap: 3px;
-		height: 22px;
+	.chip {
 		margin-left: auto;
-	}
-	.hist i {
-		width: 9px;
-		border-radius: 3px;
-		background: linear-gradient(180deg, #62e0ff, #0e72bf);
-	}
-	.hist i.m {
-		background: linear-gradient(180deg, #ff8552, #d93622);
-	}
-	.hist i.now {
-		outline: 1px solid var(--text);
+		padding: 1px 9px;
+		border-radius: 999px;
+		border: 1px dashed var(--contested);
+		color: var(--contested);
+		font-size: 0.75rem;
+		font-weight: 700;
 	}
 	.here {
 		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		font-size: 0.85rem;
+		flex-wrap: wrap;
+		gap: 6px 14px;
+		font-size: 0.82rem;
 	}
 	.here a {
-		display: flex;
+		display: inline-flex;
 		align-items: center;
-		gap: 8px;
+		gap: 6px;
 		text-decoration: none;
-	}
-	.foe-tag {
-		padding: 1px 6px;
-		border-radius: 999px;
-		font-family: var(--font-label);
-		font-size: 0.62rem;
-		font-weight: 700;
-		color: var(--accent-tint);
-		background: color-mix(in srgb, var(--accent) 16%, var(--sunk));
-		border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
 	}
 	.av {
 		width: 22px;
@@ -875,219 +549,276 @@
 		color: var(--accent-ink);
 	}
 	.av.you {
-		box-shadow:
-			0 0 0 2px var(--panel),
-			0 0 0 4px var(--gold);
+		box-shadow: 0 0 0 2px var(--gold);
 	}
-	.more {
+	.facts {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
 		font-size: 0.82rem;
+	}
+	.facts a {
+		margin-left: auto;
 		font-weight: 600;
 	}
-	.fights h2 {
-		margin: 0 0 6px;
-		font-size: 1rem;
+	/* Who led at each of the last counts, tonight's ringed. */
+	.hist {
+		display: inline-flex;
+		gap: 3px;
 	}
-	.flist {
+	.hist i {
+		width: 10px;
+		height: 10px;
+		border-radius: 3px;
+		background: var(--nobody);
+	}
+	.hist i[data-side] {
+		background: var(--accent);
+	}
+	.hist .tonight {
+		box-shadow: 0 0 0 1.5px var(--text);
+		margin-left: 3px;
+	}
+
+	.panel {
+		padding: 0.75rem;
+		border-radius: 14px;
+		background: var(--panel);
+		border: 1px solid var(--border);
+	}
+	.list {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: 0.5rem;
+		min-height: 0;
 	}
-	.fight {
+	.list .seg button {
+		flex: 1 0 auto;
+		padding: 0 0.6rem;
+	}
+	.list .seg .num {
+		color: var(--contested);
+	}
+	.list ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.list li button {
+		width: 100%;
+		min-height: 40px;
+		padding: 0 0.5rem;
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		min-height: 48px;
-		padding: 6px 10px;
+		gap: 8px;
+		border: 0;
 		border-radius: 8px;
-		border: 1px solid var(--border);
-		background: var(--panel);
+		background: none;
 		color: var(--text);
+		font-size: 0.85rem;
 		text-align: left;
-		cursor: pointer;
 	}
-	.fight:hover {
-		background: var(--raised);
+	.list li button:hover {
+		background: color-mix(in srgb, var(--raised) 60%, transparent);
 	}
-	.fight[aria-pressed='true'] {
-		border-color: var(--text);
+	.list li button[aria-pressed='true'] {
 		background: var(--raised);
+		box-shadow: inset 3px 0 0 var(--text);
+	}
+	.dot {
+		width: 9px;
+		height: 9px;
+		flex: none;
+		border-radius: 50%;
+		background: var(--nobody);
+	}
+	.dot[data-side] {
+		background: var(--accent);
 	}
 	.fn {
-		display: flex;
-		flex-direction: column;
-		width: 8.5rem;
-		flex: none;
-	}
-	.fn b {
-		font-size: 0.88rem;
-	}
-	.fn small {
-		font-size: 0.72rem;
-		color: var(--muted);
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.fbar {
-		flex: 1;
-		height: 10px;
-		border-radius: 5px;
-		border: 0;
+		position: relative;
+		width: clamp(48px, 4vw, 76px);
+		height: 7px;
+		margin-left: auto;
+		flex: none;
+		display: flex;
+		border-radius: 999px;
+		overflow: hidden;
+		background: var(--border);
+	}
+	.fbar i {
+		background: var(--accent);
 	}
 	.fl {
-		width: 5.5rem;
+		width: 5.6rem;
+		flex: none;
 		text-align: right;
-		font-size: 0.82rem;
-	}
-	.quiet {
-		margin: 0;
-	}
-	.foot {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.6rem;
-		margin-top: 1rem;
-		padding-top: 0.85rem;
-		border-top: 1px solid var(--rule);
-	}
-	.foot-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		padding: 5px 11px;
-		border-radius: 999px;
-		background: var(--panel);
-		border: 1px solid var(--border);
 		font-size: 0.8rem;
-		color: var(--text-2);
+		font-weight: 600;
+		white-space: nowrap;
 	}
-	.foot-pill .label {
-		font-size: 0.64rem;
-		color: var(--muted);
+	.none {
+		padding: 0.75rem 0.5rem;
+		font-size: 0.88rem;
 	}
-	@media (max-width: 1100px) {
-		.top-bar {
-			grid-template-columns: 1fr auto;
+
+	/* Desktop: one screen. The map is as big as the width and the height left allow; only the list scrolls. */
+	@media (min-width: 1151px) {
+		.turf {
+			flex: 1;
+			min-height: 0;
 		}
-		.season {
+		.body {
+			flex: 1;
+			min-height: 0;
+			align-items: stretch;
+		}
+		.mapcol {
+			min-height: 0;
+		}
+		.frame {
+			flex: 1;
+			min-height: 0;
+			container-type: size;
+			display: grid;
+			place-items: center;
+		}
+		.fit {
+			position: relative;
+			width: min(100cqw, 100cqh * 28 / 15);
+		}
+		/* The flips' news lands on the map: it takes no height from it. */
+		.fit :global(.news) {
+			position: absolute;
+			z-index: 7;
+			inset: auto 12px 12px;
+		}
+		.list {
+			flex: 1;
+		}
+		.list ul {
+			min-height: 0;
+			overflow-y: auto;
+			scrollbar-width: thin;
+			scrollbar-color: var(--border-strong) transparent;
+		}
+	}
+	@media (max-width: 1500px) {
+		header {
+			gap: 1.1rem;
+		}
+		.past {
+			display: none;
+		}
+		header {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+		}
+		.body {
+			grid-template-columns: minmax(0, 1fr) 23rem;
+		}
+	}
+	@media (max-width: 1000px) {
+		header {
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 0.6rem 1rem;
+		}
+		.score {
 			grid-column: 1 / -1;
 			grid-row: 2;
 		}
 		.body {
-			grid-template-columns: minmax(0, 1fr) 21rem;
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
-	/* Phones: the map full width, the sheet under it like a bottom sheet, fights as chips. */
+	/* Phones: the map, its key, the list; the zone's card comes up from the bottom on a tap. */
 	@media (max-width: 767px) {
+		.turf {
+			padding: 0.75rem 0.75rem max(1rem, env(safe-area-inset-bottom));
+		}
 		header {
+			grid-template-columns: minmax(0, 1fr) auto;
 			gap: 0.6rem 1rem;
-			margin-bottom: 0.75rem;
+			padding: 0.75rem 0.9rem;
 		}
 		h1 {
-			font-size: 1.25rem;
+			font-size: 1.15rem;
 		}
-		.count {
-			flex-direction: row;
-			align-items: center;
-			gap: 6px;
-			padding: 4px 10px;
-			border: 1px solid var(--border-strong);
-			border-radius: 999px;
+		.clock :global(svg) {
+			width: 32px;
+			height: 32px;
 		}
-		.count .label {
-			font-size: 0.65rem;
+		.clock b {
+			font-size: 1.1rem;
 		}
-		.count .clock {
-			font-size: 0.85rem;
-		}
-		.count .small {
+		.clock .muted {
 			display: none;
 		}
-		.track {
-			height: 9px;
+		.score > .ends {
+			flex-wrap: wrap;
 		}
-		.tonight-bar {
-			--war-h: 9px;
-		}
-		.body {
-			display: flex;
-			flex-direction: column;
-			align-items: stretch;
-			gap: 0.75rem;
-		}
-		.left {
-			display: contents;
-		}
-		.frame {
+		.mid {
 			order: 1;
-			margin: 0 -0.25rem;
-			padding: 2px;
-			border-width: 2px;
+			flex-basis: 100%;
+			text-align: center;
+			font-size: 0.78rem;
+		}
+		.ends {
+			gap: 0.3rem 0.5rem;
+			font-size: 0.88rem;
 		}
 		.legend {
-			order: 5;
-			font-size: 0.72rem;
 			gap: 0.3rem 0.8rem;
-		}
-		.right {
-			order: 4;
-			margin: 0 -1rem;
-			padding: 8px 1rem 1rem;
-			border-top: 1px solid var(--border-strong);
-			border-radius: 20px 20px 0 0;
-			background: var(--surface);
-		}
-		.all {
-			order: 6;
+			font-size: 0.75rem;
 		}
 		.sheet {
-			border: 0;
-			padding: 0;
-			background: none;
-		}
-		:global(:root[data-frame]) .sheet {
-			border: 16px solid var(--border-strong);
-			padding: 0.35rem 0.5rem;
-			background: #f8f8f4;
-		}
-		.zbar {
-			height: 16px;
-		}
-		.flist {
-			flex-direction: row;
-			overflow-x: auto;
-			scrollbar-width: none;
-			padding-bottom: 2px;
-		}
-		.fight {
-			flex: 0 0 auto;
-			display: grid;
-			grid-template-columns: auto auto;
-			align-items: center;
-			gap: 2px 8px;
-			padding: 6px 10px;
-			border-radius: 10px;
-		}
-		.fight.flips {
-			border-color: var(--contested);
-		}
-		.fight .fbar {
 			display: none;
 		}
-		.fn {
-			width: auto;
+		.sheet.up {
+			display: flex;
+			position: fixed;
+			z-index: 40;
+			inset: auto 0 0;
+			max-height: 75dvh;
+			overflow-y: auto;
+			padding: 0 1rem max(1rem, env(safe-area-inset-bottom));
+			border-width: 1px 0 0;
+			border-radius: 18px 18px 0 0;
+			box-shadow: 0 -18px 50px rgb(0 0 0 / 0.6);
+			animation: up 260ms cubic-bezier(0.2, 0.8, 0.3, 1);
 		}
-		.fl {
-			width: auto;
-			text-align: left;
-			font-weight: 500;
-			color: var(--text-2);
+		.grab {
+			display: grid;
+			place-items: center;
+			min-height: 30px;
+			margin: 0 -1rem -0.6rem;
+			padding: 0;
+			border: 0;
+			background: none;
 		}
-		.fight .bang {
-			grid-column: 2;
-			grid-row: 1 / span 2;
+		.grab i {
+			width: 44px;
+			height: 5px;
+			border-radius: 999px;
+			background: var(--border-strong);
 		}
-		.foot {
-			flex-direction: column;
-			align-items: flex-start;
+		.list li button {
+			min-height: 46px;
+		}
+	}
+	@keyframes up {
+		from {
+			transform: translateY(100%);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.sheet.up {
+			animation: none;
 		}
 	}
 </style>

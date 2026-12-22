@@ -199,10 +199,11 @@
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
-	// Team watch, Nuzlocke, and individual Turf zone screens never scroll on desktop.
+	// Team watch, Nuzlocke, the turf map and its zones never scroll on desktop.
 	const fixed = $derived(
 		page.url.pathname === '/team/watch' ||
 			page.url.pathname === '/nuzlocke' ||
+			page.url.pathname === '/turf' ||
 			(page.url.pathname.startsWith('/turf/') && page.url.pathname !== '/turf/rules')
 	);
 
@@ -399,7 +400,7 @@
 					{#if pib}<button class="link" onclick={signOut}>Sign out</button>{/if}
 				</header>
 			{:else if turf && ms}
-				<div class="war-strip">
+				<div class="war-strip" class:own={page.url.pathname === '/turf'}>
 					<a class="war-pill" href="/turf" title={warTitle} aria-label="Hoenn Turf War, map share if the tick ran now: {ms.text}">
 						<span class="war-label label" class:season={!!turf.season}>{turf.season ? seasonBanner(turf.season, now) : 'Hoenn War'}</span>
 						<span class="war-m num"><span class="emb war-emb" data-side="magma" aria-hidden="true"></span><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
@@ -754,6 +755,10 @@
 		background: color-mix(in srgb, var(--bg) 86%, transparent);
 		backdrop-filter: blur(8px);
 		border-bottom: 1px solid var(--rule);
+	}
+	/* The turf map has its own, bigger bar. */
+	.war-strip.own {
+		display: none;
 	}
 	.war-pill {
 		display: inline-flex;

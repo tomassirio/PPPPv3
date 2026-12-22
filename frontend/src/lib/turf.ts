@@ -25,13 +25,6 @@ export function clock(to: string, now: number): string {
 	return s >= 86400 ? `${Math.floor(s / 86400)}d ${hms}` : hms;
 }
 
-/** SVG polyline points for Magma's shares (0–1) across a w×h box, 100% at the top. */
-export function sparkline(shares: number[], w: number, h: number): string {
-	const y = (s: number) => ((1 - s) * h).toFixed(1);
-	if (shares.length === 1) return `0,${y(shares[0])} ${w},${y(shares[0])}`;
-	return shares.map((s, i) => `${((i * w) / (shares.length - 1)).toFixed(1)},${y(s)}`).join(' ');
-}
-
 /** Who leads a zone on points, as the lists say it: "Magma by 2", "Aqua by 9", "Tied". */
 export function lead(z: Pick<Zone, 'magma' | 'aqua'>): { side: Side | null; text: string } {
 	const d = Math.round(z.magma - z.aqua);
@@ -75,6 +68,7 @@ export const said = (source: string) =>
 		blackout: 'blacked out',
 		presence: 'was around',
 		invasion: 'won an invasion',
+		ghost: 'beat a ghost',
 	})[source] ?? source;
 
 /** Concise label for a per-source zone breakdown row. */
@@ -277,6 +271,11 @@ export function verdict(z: Pick<Zone, 'magma' | 'aqua' | 'holder'>): { side: Sid
 	const leader: Side = z.magma > z.aqua ? 'magma' : 'aqua';
 	const how = leader === z.holder ? 'keeps it' : z.holder ? 'takes it' : 'claims it';
 	return { side: leader, short: `${sideWord(leader)} ${how}`, rest: `ahead by ${gap(Math.abs(z.magma - z.aqua))}`, count: true };
+}
+/** verdict by the ink the next count will use (the map's and its zone card's words). */
+export function atCount(z: Pick<Zone, 'magma' | 'aqua' | 'holder' | 'count'>) {
+	const i = ink(z);
+	return verdict({ magma: i.magma, aqua: i.aqua, holder: z.holder });
 }
 /** Whether a player on `mine` can spot enemy players inside zone `z`:
  * visible in zones held by `mine` or currently contested; hidden in untaken or enemy-held zones. */

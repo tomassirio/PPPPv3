@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Zone } from './api.ts';
-import { canSeeEnemies, clock, countdown, sparkline, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
+import { atCount, canSeeEnemies, clock, countdown, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
 import type { Rules, Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -25,11 +25,6 @@ test('countdown', () => {
 	assert.equal(countdown('2026-12-07T10:04:09Z', now), '4m 09s');
 	assert.equal(countdown('2026-12-07T13:05:00Z', now), '3h 05m');
 	assert.equal(countdown('2026-12-08T12:00:00Z', now), '1d 2h');
-});
-
-test('sparkline', () => {
-	assert.equal(sparkline([1, 0.5, 0], 100, 40), '0.0,0.0 50.0,20.0 100.0,40.0');
-	assert.equal(sparkline([0.5], 100, 40), '0,20.0 100,20.0');
 });
 
 test('lead', () => {
@@ -255,4 +250,10 @@ test('canSeeEnemies: visible in own-held or contested zones only, never untaken 
 	assert.equal(canSeeEnemies({ holder: null, magma: 10, aqua: 0 }, 'aqua'), false);
 	assert.equal(canSeeEnemies({ holder: 'magma', magma: 10, aqua: 2 }, 'aqua'), false);
 	assert.equal(canSeeEnemies({ holder: 'aqua', magma: 5, aqua: 5 }, null), false);
+});
+
+test('atCount: the verdict follows the count’s ink when the brain sends it', () => {
+	const z = { magma: 10, aqua: 2, holder: 'magma', count: { magma: 3, aqua: 5 } } as const;
+	const v = atCount(z as unknown as Parameters<typeof atCount>[0]);
+	assert.deepEqual([v.side, v.short], ['aqua', 'Aqua takes it']);
 });

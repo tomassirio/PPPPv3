@@ -88,44 +88,26 @@
 
 	const byId = $derived(new Map(zones.map((z) => [z.id, z])));
 	const byName = $derived(new Map(zones.map((z) => [z.name, z])));
-	// You, teammates, and visible enemies grouped by zone & side; when both sides occupy the same
-	// zone, offset them slightly side-by-side so both pins remain clearly readable.
+	// Everyone standing in a zone is one stack on it: you first, then your side, then who else is online;
+	// up to three faces show, the rest is the count.
 	const pins = $derived.by(() => {
-		const group = (rows: ScoreRow[]) => {
-			const g = new Map<string, ScoreRow[]>();
-			for (const r of rows) {
-				const z = r.where.zone ? byName.get(r.where.zone) : undefined;
-				if (z && centreOf(z.id)) g.set(z.id, [...(g.get(z.id) ?? []), r]);
-			}
-			return g;
-		};
-		const mg = group(mates);
-		const eg = group(enemies);
-		const out: { key: string; id: string; c: { x: number; y: number }; people: ScoreRow[]; enemy: boolean; shift: -1 | 0 | 1 }[] = [];
-		for (const [id, people] of mg) {
-			const both = eg.has(id);
-			out.push({
-				key: `m-${id}`,
-				id,
-				c: centreOf(id)!,
-				people: people.toSorted((a, b) => +(b.pib === me) - +(a.pib === me) || +b.where.online - +a.where.online),
-				enemy: false,
-				shift: both ? -1 : 0
-			});
+		const at = new Map<string, ScoreRow[]>();
+		for (const p of [...mates, ...enemies]) {
+			const z = p.where.zone ? byName.get(p.where.zone) : undefined;
+			if (z && centreOf(z.id)) at.set(z.id, [...(at.get(z.id) ?? []), p]);
 		}
-		for (const [id, people] of eg) {
-			const both = mg.has(id);
-			out.push({
-				key: `e-${id}`,
-				id,
-				c: centreOf(id)!,
-				people: people.toSorted((a, b) => +b.where.online - +a.where.online),
-				enemy: true,
-				shift: both ? 1 : 0
-			});
-		}
-		return out.toSorted((a, b) => +(a.people[0].pib === me) - +(b.people[0].pib === me));
+		const ours = new Set(mates.map((m) => m.pib));
+		return [...at].map(([id, people]) => ({
+			id,
+			c: centreOf(id)!,
+			people: people.toSorted((a, b) => +(b.pib === me) - +(a.pib === me) || +ours.has(b.pib) - +ours.has(a.pib) || +b.where.online - +a.where.online)
+		}));
 	});
+	const crowd = $derived(new Set(pins.map((p) => p.id)));
+	const townIds = new Set(townCells.map((t) => t.id));
+	// The zone under the pointer or the focus says its name (towns wear theirs).
+	let over = $state<string | null>(null);
+	const tip = $derived(byId.get(over ?? '') ?? byId.get(selected ?? ''));
 	const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 </script>
 
@@ -185,6 +167,10 @@
 				aria-label={label(z)}
 				aria-pressed={selected === z.id}
 				onclick={() => onpick(z.id)}
+				onpointerenter={() => (over = z.id)}
+				onpointerleave={() => (over = null)}
+				onfocus={() => (over = z.id)}
+				onblur={() => (over = null)}
 				onkeydown={(e) => key(e, z.id)}
 			>
 				<g clip-path="url(#clip-{z.id})">
@@ -225,6 +211,7 @@
 			<span
 				class="town"
 				class:flip
+				class:crowd={crowd.has(t.id)}
 				class:below={t.side === 'below'}
 				class:above={nearBottom}
 				aria-hidden="true"
@@ -248,32 +235,25 @@
 			</span>
 		{/each}
 	{/if}
-	{#each pins as p (p.key)}
-		{@const lead = p.people[0]}
-		<span
-			class="pin"
-			class:you={lead.pib === me}
-			class:enemy={p.enemy}
-			class:online={p.people.some((r) => r.where.online)}
-			data-side={lead.side}
-			data-shift={p.shift}
-			aria-hidden="true"
-			style:left={pct(p.c.x + 0.5, W)}
-			style:top={pct(p.c.y + 0.5, H)}
-		>
-			<span class="av"><Avatar name={lead.name} picture={lead.picture} /></span>
-			{#if p.people.length > 1}<span class="more">+{p.people.length - 1}</span>{/if}
+	{#each pins as p (p.id)}
+		<span class="pins" class:mine={p.people[0].pib === me} aria-hidden="true" style:left={pct(p.c.x + 0.5, W)} style:top={pct(p.c.y + 0.5, H)}>
+			{#each p.people.slice(0, 3) as m, n (m.pib)}
+				<span class="pin" class:you={m.pib === me} class:online={m.where.online} data-side={m.side} style:z-index={3 - n}><span class="av"><Avatar name={m.name} picture={m.picture} /></span></span>
+			{/each}
+			{#if p.people.length > 3}<b class="more">+{p.people.length - 3}</b>{/if}
 		</span>
 	{/each}
+	{#if labels && tip && !townIds.has(tip.id) && shapes[tip.id]}
+		{@const c = centreOf(tip.id)!}
+		<span class="tip" class:low={c.y < 2} aria-hidden="true" style:left="clamp(3.5rem, {pct(c.x + 0.5, W)}, calc(100% - 3.5rem))" style:top={pct(c.y + 0.5, H)}>{tip.name}</span>
+	{/if}
 	<svg class="marks" viewBox="0 0 {W} {H}" aria-hidden="true">
 		{#each ordered as z (z.id)}
 			{@const i = ink(z, band)}
 			{@const c = centreOf(z.id)}
 			{#if i.flips && c}
 				<g class="bang" aria-hidden="true" transform="translate({c.x + 0.92} {c.y + 0.1})">
-					<circle class="pulse" r="0.42" />
-					<circle r="0.36" />
-					<text y="0.15" text-anchor="middle">!</text>
+					<g class="fit"><circle class="pulse" r="0.42" /><circle r="0.36" /><text y="0.15" text-anchor="middle">!</text></g>
 				</g>
 			{/if}
 		{/each}
@@ -281,8 +261,7 @@
 			{@const c = centreOf(z.id)}
 			{#if c}
 				<g class="jack" aria-hidden="true" transform="translate({c.x + 0.5} {c.y + 0.85})">
-					<rect x="-0.62" y="-0.3" width="1.24" height="0.6" rx="0.12" />
-					<text y="0.15" text-anchor="middle">×{z.weight}</text>
+					<g class="fit"><rect x="-0.62" y="-0.3" width="1.24" height="0.6" rx="0.12" /><text y="0.15" text-anchor="middle">×{z.weight}</text></g>
 				</g>
 			{/if}
 		{/each}
@@ -310,6 +289,7 @@
 	.map {
 		position: relative;
 		aspect-ratio: 28 / 15;
+		container-type: inline-size;
 		border-radius: 8px;
 		overflow: hidden;
 		background:
@@ -459,6 +439,12 @@
 			transform: translateX(var(--w));
 		}
 	}
+	/* The big map's marks grow slower than the map. */
+	@container (min-width: 800px) {
+		.fit {
+			transform: scale(0.62);
+		}
+	}
 	/* Flips at the count: a gold "!" in a pulsing ring. */
 	.bang {
 		pointer-events: none;
@@ -600,7 +586,7 @@
 		border: 1px solid rgb(255 255 255 / 0.14);
 		box-shadow: 0 2px 6px rgb(0 0 0 / 0.65);
 		font-family: var(--font-label);
-		font-size: 8.5px;
+		font-size: clamp(8.5px, 0.85cqw, 12px);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		line-height: 1.1;
@@ -610,7 +596,7 @@
 	/* High-contrast tiered multiplier badges stacked cleanly above/below the town placard */
 	.town .weight {
 		font-family: var(--font-label);
-		font-size: 7.5px;
+		font-size: clamp(7.5px, 0.75cqw, 10.5px);
 		font-weight: 800;
 		line-height: 1.15;
 		padding: 1px 4.5px;
@@ -663,52 +649,63 @@
 		align-items: center;
 		translate: -50% -2px;
 	}
-	.pin {
+	/* People on a town: its name moves out from under them. */
+	.crowd i {
+		visibility: hidden;
+	}
+	.crowd .tag {
+		margin: 0 clamp(12px, 1.4cqw, 20px);
+	}
+	.crowd.below .tag {
+		margin: clamp(8px, 1cqw, 14px) 0 0;
+	}
+	.pins {
+		--pin: clamp(20px, 2.1cqw, 30px);
 		position: absolute;
 		translate: -50% -50%;
 		z-index: 3;
-		width: 22px;
-		height: 22px;
-		border-radius: 50%;
+		display: flex;
+		align-items: center;
 		pointer-events: none;
+	}
+	.pins.mine {
+		z-index: 4;
+	}
+	.pin {
+		position: relative;
+		width: var(--pin);
+		height: var(--pin);
+		flex: none;
+		border-radius: 50%;
 		background: var(--panel);
 		color: var(--text);
-		font-size: 8px;
+		font-size: calc(var(--pin) * 0.36);
 		font-weight: 700;
+		filter: saturate(0.6) brightness(0.8);
 		box-shadow:
 			0 0 0 2px var(--accent),
 			0 2px 6px rgb(0 0 0 / 0.75);
-		opacity: 0.8;
 	}
-	.pin[data-shift='-1'] {
-		translate: calc(-50% - 7px) -50%;
+	.pin + .pin {
+		margin-left: calc(var(--pin) * -0.42);
 	}
-	.pin[data-shift='1'] {
-		translate: calc(-50% + 7px) -50%;
+	.pin.online,
+	.pin.you {
+		filter: none;
 	}
-	.pin.enemy {
-		z-index: 4;
+	.pin.you {
 		box-shadow:
-			0 0 0 2px var(--accent),
-			0 0 10px 1px color-mix(in srgb, var(--accent) 65%, transparent),
-			0 2px 6px rgb(0 0 0 / 0.8);
+			0 0 0 2px var(--bg),
+			0 0 0 4px var(--gold),
+			0 2px 8px rgb(0 0 0 / 0.85);
 	}
-	.pin.online {
-		opacity: 1;
-	}
-	.pin.online::after {
+	.pin.you::after {
 		content: '';
 		position: absolute;
 		inset: -3px;
 		border-radius: 50%;
-		border: 1.5px solid var(--accent);
-		opacity: 0;
-		animation: pin-ping 2.2s ease-out infinite;
-		pointer-events: none;
-	}
-	.pin.you::after {
-		border-color: var(--gold);
-		animation-duration: 1.8s;
+		border: 1.5px solid var(--gold);
+		animation: pin-ping 1.8s ease-out infinite;
 	}
 	@keyframes pin-ping {
 		0% {
@@ -720,14 +717,6 @@
 			opacity: 0;
 		}
 	}
-	.pin.you {
-		z-index: 4;
-		opacity: 1;
-		box-shadow:
-			0 0 0 2px var(--bg),
-			0 0 0 4px var(--gold),
-			0 2px 8px rgb(0 0 0 / 0.85);
-	}
 	.av {
 		width: 100%;
 		height: 100%;
@@ -737,18 +726,32 @@
 		place-items: center;
 	}
 	.more {
-		position: absolute;
-		top: -6px;
-		right: -8px;
-		padding: 0 3px;
-		min-width: 13px;
-		height: 13px;
+		margin-left: 5px;
+		padding: 1px 6px;
 		border-radius: 999px;
-		background: var(--bg);
-		border: 1px solid var(--border-strong);
-		font-size: 8px;
-		line-height: 11px;
-		text-align: center;
+		background: rgb(8 13 22 / 0.9);
+		color: #f6f4ee;
+		font-size: calc(var(--pin) * 0.4);
+		line-height: 1.4;
+	}
+	/* A route's name, over it while the pointer, the focus or your pick is there. */
+	.tip {
+		position: absolute;
+		z-index: 6;
+		translate: -50% calc(-100% - 1.6cqw);
+		padding: 3px 10px;
+		border-radius: 7px;
+		background: rgb(8 13 22 / 0.94);
+		border: 1px solid rgb(255 255 255 / 0.3);
+		box-shadow: 0 4px 14px rgb(0 0 0 / 0.6);
+		color: #fff;
+		font-size: clamp(11px, 1.05cqw, 14px);
+		font-weight: 700;
+		white-space: nowrap;
+		pointer-events: none;
+	}
+	.tip.low {
+		translate: -50% 1.6cqw;
 	}
 	.news {
 		display: flex;
@@ -808,7 +811,7 @@
 		.contested .edge,
 		.sel .ring,
 		.town .weight.jackpot,
-		.pin.online::after,
+		.pin.you::after,
 		.bang .pulse,
 		.typed span,
 		.cur {

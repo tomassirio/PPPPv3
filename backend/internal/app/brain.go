@@ -397,7 +397,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			r, err := runsSvc.Current(ctx, pibOf(ctx))
 			return r.ID, err == nil
 		}},
-		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf, Region: regionMap(cartsSvc)},
+		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf, Region: regionMap(cartsSvc), Scene: scenes(cartsSvc)},
 		score: score.Handlers{S: scoreSvc, PibOf: pibOf},
 		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
@@ -665,6 +665,23 @@ func regionMap(cs *carts.Service) func(context.Context) ([]byte, bool) {
 			return nil, false
 		}
 		return pngs[0], true
+	}
+}
+
+// scenes is a screen of a zone in a look ("", "magma", "aqua") as a PNG from the newest cartridge.
+func scenes(cs *carts.Service) func(context.Context, string, string) ([]byte, bool) {
+	art := cartArt(cs, "the zones' screens", gen3.Scenes)
+	return func(ctx context.Context, zone, look string) ([]byte, bool) {
+		i := slices.IndexFunc(gen3.Zones, func(z gen3.Zone) bool { return z.ID == zone })
+		j := slices.Index(gen3.SceneLooks, look)
+		if i < 0 || j < 0 {
+			return nil, false
+		}
+		pngs, ok := art(ctx)
+		if !ok {
+			return nil, false
+		}
+		return pngs[i*len(gen3.SceneLooks)+j], true
 	}
 }
 

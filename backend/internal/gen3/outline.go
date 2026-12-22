@@ -114,6 +114,53 @@ type art struct {
 	beh  byte
 }
 
+// tileset is what a map layout draws with: its two tilesets' tiles and palettes side by side, and
+// where each one's metatiles and attributes are (primary, secondary).
+type tileset struct {
+	tiles        []byte
+	pals         [16][palBytes]byte
+	metas, attrs [2]uint32
+}
+
+// readTiles is the tilesets of the MapLayout l.
+func readTiles(rom, l []byte) (tileset, bool) {
+	le := binary.LittleEndian
+	var s tileset
+	for i, ts := range []uint32{le.Uint32(l[0x10:]), le.Uint32(l[0x14:])} {
+		t, ok := span(rom, ts, 0x14)
+		if !ok {
+			return s, false
+		}
+		var raw []byte
+		if t[0] != 0 {
+			src, ok1 := from(rom, le.Uint32(t[4:]))
+			raw, ok = lz77(src)
+			ok = ok && ok1
+		} else {
+			raw, ok = span(rom, le.Uint32(t[4:]), 32*primaryTiles)
+		}
+		pp, ok2 := span(rom, le.Uint32(t[8:]), 16*palBytes)
+		if !ok || !ok2 {
+			return s, false
+		}
+		if i == 0 { // the primary's tiles fill their 512, short or long
+			full := make([]byte, 32*primaryTiles)
+			copy(full, raw)
+			raw = full
+		}
+		s.tiles = append(s.tiles, raw...)
+		lo, hi := 0, primaryPals
+		if i == 1 {
+			lo, hi = primaryPals, 16
+		}
+		for p := lo; p < hi; p++ {
+			copy(s.pals[p][:], pp[palBytes*p:])
+		}
+		s.metas[i], s.attrs[i] = le.Uint32(t[0xC:]), le.Uint32(t[0x10:])
+	}
+	return s, true
+}
+
 // ReadOutline draws map group, num's border from the ROM. ok is false for an unknown revision or
 // data that points off the ROM.
 //
@@ -151,44 +198,17 @@ func ReadOutline(rom []byte, group, num int) (Outline, bool) {
 	if !ok {
 		return Outline{}, false
 	}
-	// The tilesets: tiles, colours, metatiles, attributes.
-	tiles := make([]byte, 0, 0x8000)
+	set, ok := readTiles(rom, l)
+	if !ok {
+		return Outline{}, false
+	}
+	tiles, metas, attrs := set.tiles, set.metas, set.attrs
 	var pals [16][16]color.RGBA
-	var metas, attrs [2]uint32
-	for i, ts := range []uint32{le.Uint32(l[0x10:]), le.Uint32(l[0x14:])} {
-		t, ok := span(rom, ts, 0x14)
-		if !ok {
-			return Outline{}, false
+	for p := range pals {
+		for c := range 16 {
+			v := le.Uint16(set.pals[p][2*c:])
+			pals[p][c] = color.RGBA{uint8(v&31) << 3, uint8(v>>5&31) << 3, uint8(v>>10&31) << 3, 255}
 		}
-		var raw []byte
-		if t[0] != 0 {
-			src, ok1 := from(rom, le.Uint32(t[4:]))
-			raw, ok = lz77(src)
-			ok = ok && ok1
-		} else {
-			raw, ok = span(rom, le.Uint32(t[4:]), 32*primaryTiles)
-		}
-		pp, ok2 := span(rom, le.Uint32(t[8:]), 16*32)
-		if !ok || !ok2 {
-			return Outline{}, false
-		}
-		if i == 0 { // the primary's tiles fill their 512, short or long
-			full := make([]byte, 32*primaryTiles)
-			copy(full, raw)
-			raw = full
-		}
-		tiles = append(tiles, raw...)
-		lo, hi := 0, primaryPals
-		if i == 1 {
-			lo, hi = primaryPals, 16
-		}
-		for p := lo; p < hi; p++ {
-			for c := range 16 {
-				v := le.Uint16(pp[32*p+2*c:])
-				pals[p][c] = color.RGBA{uint8(v&31) << 3, uint8(v>>5&31) << 3, uint8(v>>10&31) << 3, 255}
-			}
-		}
-		metas[i], attrs[i] = le.Uint32(t[0xC:]), le.Uint32(t[0x10:])
 	}
 	cache := map[uint16]*art{}
 	meta := func(id uint16) (*art, bool) {

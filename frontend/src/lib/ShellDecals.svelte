@@ -487,15 +487,4 @@
 	.shell-decal.clear {
 		opacity: 0.84;
 	}
-	.shell-decal.gba {
-		display: none;
-	}
-	@media (max-height: 500px) and (max-width: 960px) {
-		.shell-decal.sp {
-			display: none;
-		}
-		.shell-decal.gba {
-			display: block;
-		}
-	}
 </style>

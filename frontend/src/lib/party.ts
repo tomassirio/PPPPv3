@@ -19,6 +19,9 @@ export function happened(old: Vitals, now: Vitals): 'ail' | 'level' | 'hit' | 'h
 	return now.hp < old.hp ? 'hit' : now.hp > old.hp ? 'heal' : null;
 }
 
+/** The nickname, when it has one: the game keeps the species' own name (in capitals) otherwise. */
+export const nickOf = (nick: string | undefined, name: string | undefined) => (nick && name && nick.toUpperCase() !== name.toUpperCase() ? nick : '');
+
 /** A key per slot that follows its Pokémon when the party is reordered (clones share a personality). */
 export function monKeys(party: Pick<PartyMon, 'personality'>[]): string[] {
 	const n = new Map<number | undefined, number>();

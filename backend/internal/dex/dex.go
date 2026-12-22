@@ -262,6 +262,14 @@ func (s *Service) PublicSprite(ctx context.Context, dex uint16) ([]byte, error) 
 	return s.drawSprite(ctx, dex)
 }
 
+// Avatar is any species' front sprite, seen or not: a Pib's picture.
+func (s *Service) Avatar(ctx context.Context, dex uint16) ([]byte, error) {
+	if dex < 1 || dex > species {
+		return nil, ErrNoSpecies
+	}
+	return s.drawSprite(ctx, dex)
+}
+
 func (s *Service) drawSprite(ctx context.Context, dex uint16) ([]byte, error) {
 	s.mu.Lock()
 	drawn := s.sprites != nil

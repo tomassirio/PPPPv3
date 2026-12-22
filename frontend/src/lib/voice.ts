@@ -1,6 +1,7 @@
 // Undertale / Animal Crossing / Splatoon–style speech synthesizer for Cinder & Reef using pure Web Audio API.
 // Maps characters onto host-specific pentatonic speech pitches and mood inflections, plus an excited
 // dual-formant vocal cheer engine for their signature duet catchphrase!
+import { loadPrefs } from './prefs.ts';
 import type { Host, Mood } from './report.ts';
 
 export type BlipSpec = {
@@ -109,19 +110,41 @@ export function catchphraseBlip(host: Host, ch: string, progress = 0.5): Catchph
 	};
 }
 
-export class VoiceSynth {
-	private ctx?: AudioContext;
-	private muted: boolean;
-	private volume: number;
-	private lastAt = 0;
-
-	constructor(muted = false, volume = 0.85) {
-		this.muted = muted;
-		this.volume = Math.min(1, Math.max(0, volume));
+/** Whether Cinder and Reef are heard: on until turned off (Settings, or a mute button beside them), and
+ * apart from the game's own mute. This browser's. */
+const VOICES_KEY = 'ppppv3:voices:v1';
+export function voicesOn(): boolean {
+	try {
+		return localStorage.getItem(VOICES_KEY) !== 'off';
+	} catch {
+		return true;
 	}
+}
+export function setVoices(on: boolean) {
+	try {
+		localStorage.setItem(VOICES_KEY, on ? 'on' : 'off');
+	} catch {
+		// private mode: until the page goes
+	}
+}
 
+// One context for every host on the page: browsers keep it silent until the first click, tap or key, so
+// that one, wherever it lands, opens it for all of them (a host card arrives without any).
+let shared: AudioContext | undefined;
+let lastAt = 0; // the last syllable: cards that talk at once take turns
+if (typeof window !== 'undefined') {
+	const wake = () => shared?.state === 'running' || new VoiceSynth().unlock();
+	for (const e of ['pointerup', 'keydown']) window.addEventListener(e, wake, { passive: true });
+}
+
+export class VoiceSynth {
+	private muted = !voicesOn();
+	private volume = loadPrefs().volume;
+
+	/** Kept for every host, on every page. */
 	setMuted(muted: boolean) {
 		this.muted = muted;
+		setVoices(!muted);
 	}
 
 	isMuted(): boolean {
@@ -132,14 +155,14 @@ export class VoiceSynth {
 		if (typeof window === 'undefined') return undefined;
 		const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 		if (!AC) return undefined;
-		if (!this.ctx) this.ctx = new AC();
-		return this.ctx;
+		return (shared ??= new AC());
 	}
 
 	/** Unlocks Web Audio on a user gesture (click, tap, keypress). */
 	unlock() {
+		if (this.muted) return;
 		const ctx = this.ensure();
-		if (ctx && ctx.state === 'suspended') {
+		if (ctx && ctx.state !== 'running') {
 			ctx.resume().catch(() => {});
 		}
 	}
@@ -153,8 +176,8 @@ export class VoiceSynth {
 		if (!ctx || ctx.state !== 'running') return;
 
 		const now = ctx.currentTime;
-		if (now - this.lastAt < 0.04) return; // gentle throttle so fast typing stays smooth
-		this.lastAt = now;
+		if (now - lastAt < 0.04) return; // gentle throttle so fast typing stays smooth
+		lastAt = now;
 
 		this.playSpec(ctx, spec, now, 1);
 	}
@@ -168,8 +191,8 @@ export class VoiceSynth {
 		if (!ctx || ctx.state !== 'running') return;
 
 		const now = ctx.currentTime;
-		if (now - this.lastAt < 0.044) return;
-		this.lastAt = now;
+		if (now - lastAt < 0.044) return;
+		lastAt = now;
 
 		this.playCatchphraseSpec(ctx, spec, now, 1);
 	}
@@ -244,8 +267,8 @@ export class VoiceSynth {
 		if (!ctx || ctx.state !== 'running') return;
 
 		const now = ctx.currentTime;
-		if (now - this.lastAt < 0.045) return;
-		this.lastAt = now;
+		if (now - lastAt < 0.045) return;
+		lastAt = now;
 
 		this.playSpec(ctx, c, now, 0.65);
 		this.playSpec(ctx, r, now + 0.008, 0.7);
@@ -384,10 +407,5 @@ export class VoiceSynth {
 			}
 		});
 		return true;
-	}
-
-	close() {
-		this.ctx?.close().catch(() => {});
-		this.ctx = undefined;
 	}
 }

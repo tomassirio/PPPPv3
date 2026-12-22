@@ -106,11 +106,10 @@
 	});
 </script>
 
-<section class="panel-card">
+<section class="framed panel-card">
 	<div class="card-head">
 		<div>
 			<h2>Activity &amp; Audit Timeline</h2>
-			<p class="hint">Milestones, moderation actions, Mystery Gift deliveries, Link battles/trades, and chat events. Movement &amp; 30-second heartbeats are hidden by default.</p>
 		</div>
 		{#if events !== null}<span class="count-pill">{total} event{total === 1 ? '' : 's'}</span>{/if}
 	</div>
@@ -175,11 +174,10 @@
 	{/if}
 </section>
 
-<details class="panel-card advanced-drawer" bind:open={stateOpen}>
+<details class="framed panel-card advanced-drawer" bind:open={stateOpen}>
 	<summary class="advanced-summary">
 		<div>
 			<strong>Advanced: Replay DB State at a Time</strong>
-			<span class="hint">Developer debugger — replays Redis event streams into temporary Postgres tables without changing live data.</span>
 		</div>
 	</summary>
 	<div class="advanced-body">

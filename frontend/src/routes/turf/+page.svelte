@@ -161,7 +161,7 @@
 		<div class="body">
 			<section class="mapcol" aria-label="Map">
 				<div class="frame">
-					<div class="fit"><TurfMap {zones} selected={selId} onpick={pick} {band} {mates} enemies={visibleFoes} me={myId} /></div>
+					<div class="framed edge fit"><TurfMap {zones} selected={selId} onpick={pick} {band} {mates} enemies={visibleFoes} me={myId} /></div>
 				</div>
 				<div class="under">
 					<ul class="legend" aria-label="Map key">
@@ -182,7 +182,7 @@
 
 			<aside>
 				{#if z && zi && v}
-					<section class="sheet" class:up={!!picked} aria-labelledby="zone-name" aria-live="polite" data-side={z.holder ?? undefined}>
+					<section class="framed sheet" class:up={!!picked} aria-labelledby="zone-name" aria-live="polite" data-side={z.holder ?? undefined}>
 						<button type="button" class="grab" aria-label="Close {z.name}" onclick={() => (picked = null)} {@attach swipe(() => (picked = null), 'down')}><i></i></button>
 						<div class="zh">
 							{#if z.holder}<span class="emb" data-side={z.holder} aria-hidden="true"></span>{/if}
@@ -228,7 +228,7 @@
 					</section>
 				{/if}
 
-				<section class="panel list" aria-label="Zones">
+				<section class="framed panel list" aria-label="Zones">
 					<div class="seg" role="group" aria-label="Show zones">
 						{#each tabs as t (t.id)}
 							<button type="button" aria-pressed={tab === t.id} onclick={() => (tab = t.id)}>{t.name}{#if t.id !== 'closest' && t.id !== 'all' && lists[t.id].length}<span class="num"> {lists[t.id].length}</span>{/if}</button>
@@ -278,6 +278,9 @@
 		align-items: center;
 		gap: 1.75rem;
 		padding: 0.7rem 1.25rem;
+	}
+	:global(:root[data-frame]) header {
+		padding-bottom: 1rem; /* the war bar clear of the frame */
 	}
 	.title {
 		display: grid;
@@ -461,13 +464,6 @@
 	}
 	.sheet:not([data-side]) {
 		background: var(--panel);
-	}
-	/* On the light paper of a picked frame, the darker inks. */
-	:global(:root[data-frame]) header .ink[data-side='magma'] {
-		color: var(--magma-shade);
-	}
-	:global(:root[data-frame]) header .ink[data-side='aqua'] {
-		color: var(--aqua-shade);
 	}
 	.grab {
 		display: none;
@@ -692,6 +688,9 @@
 		.fit {
 			position: relative;
 			width: min(100cqw, 100cqh * 28 / 15);
+		}
+		:global(:root[data-frame]) .fit {
+			width: min(100cqw, (100cqh - 32px) * 28 / 15 + 20px); /* the map in the frame keeps its shape */
 		}
 		/* The flips' news lands on the map: it takes no height from it. */
 		.fit :global(.news) {

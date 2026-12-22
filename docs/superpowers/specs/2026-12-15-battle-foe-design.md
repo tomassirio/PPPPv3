@@ -58,5 +58,12 @@ last card and advice sent per Pib). Watchers (/ws/watch) carry frames only: no c
 ## Out
 
 Battle Frontier special battles (Palace, Pyramid, partner, recorded) and Wally's tutorial (ReadBattle
-reports none), watchers, move descriptions, the player's own battlers' stats, "weak to" lines
+reports none), watchers, move descriptions, "weak to" lines
 (advice has matchups).
+
+## Your own (2026-12-22)
+
+A tap on a Pokémon in /play's party (desktop row, phone tray, landscape bar) opens the same card for
+it, in a dialog with the party's sprites on top to switch. `GET /api/v1/party` reads the running
+console's party when asked (worker op `details`, `gen3.ReadPartyDetails`, `guide.Own`): nothing is
+stored, only your own is served, and eggs are left out. The page asks again when the party changes.

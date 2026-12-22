@@ -67,7 +67,7 @@ export function alertHref(a: Pick<Alert, 'kind' | 'ref'>): string | null {
 	if (a.kind === 'flip') return a.ref ? `/turf/${a.ref}` : null;
 	if (a.kind === 'help') return /^\d+$/.test(a.ref) ? `/team/watch?pib=${a.ref}` : null;
 	if (a.kind === 'mentor') return '/team';
-	if (a.kind === 'champion') return '/settings';
+	if (a.kind === 'champion') return '/settings?s=mode';
 	if (a.kind === 'tier') return /^(S\+|[A-F])$/.test(a.ref) ? `/play?tier=${encodeURIComponent(a.ref)}` : null;
 	if (a.kind === 'achievement') {
 		const pib = /^(\d+):/.exec(a.ref)?.[1];

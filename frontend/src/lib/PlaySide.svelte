@@ -120,7 +120,7 @@
 	});
 </script>
 
-<section class="side" aria-label="Your panels">
+<section class="side frame-room" aria-label="Your panels">
 	<Asks bind:dock={askDock} />
 	<WhatNow />
 	<div class="stack" class:dyn={folds.dyn} class:run={folds.run} class:chat={folds.chat} class:rank={folds.rank}>

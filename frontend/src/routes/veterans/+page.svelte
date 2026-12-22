@@ -95,23 +95,23 @@
 
 <main class="vet-page" data-game={src?.game}>
 	{#if view === undefined}
-		<header class="vet-bar empty-bar">
+		<header class="framed vet-bar empty-bar">
 			<span class="vet-title">VETERANS</span>
 			<span class="muted">Loading your old saves…</span>
 		</header>
 	{:else if view === null}
-		<header class="vet-bar empty-bar">
+		<header class="framed vet-bar empty-bar">
 			<span class="vet-title">VETERANS</span>
 			<span class="down">The Veterans page did not load.</span>
 		</header>
 	{:else if view && view.sources.length === 0}
-		<header class="vet-bar empty-bar">
+		<header class="framed vet-bar empty-bar">
 			<span class="vet-title">VETERANS</span>
 			<span class="muted">Nothing from the old games waits for you here.</span>
 		</header>
 	{:else if view && src}
 		<!-- Merged compact top bar: Title + Save Switcher + Inline Save Stats + Unlock Status Pill -->
-		<header class="vet-bar">
+		<header class="framed vet-bar">
 			<div class="bar-left">
 				<div class="bar-brand">
 					<h1 class="vet-title">VETERANS</h1>
@@ -174,7 +174,7 @@
 
 		<!-- Main PC Split filling remaining viewport height -->
 		<div class="body">
-			<section class="pc" class:locked={!src.mons.open} aria-label="{src.trainer}'s PC">
+			<section class="framed edge pc" class:locked={!src.mons.open} aria-label="{src.trainer}'s PC">
 				<div class="pc-head">
 					<span class="label">{src.trainer.toUpperCase()}'S PC</span>
 					<span class="pc-region muted">{src.source === 'v1' ? 'PPPPv1 · Kanto' : 'PPPPv2 · Johto'}</span>
@@ -206,7 +206,7 @@
 				</div>
 			</section>
 
-			<aside class="detail" bind:this={detailEl} aria-live="polite">
+			<aside class="framed edge detail" bind:this={detailEl} aria-live="polite">
 				{#if mon}
 					<div class="portrait" class:shiny={mon.shiny}>
 						<div class="portrait-grid" aria-hidden="true"></div>

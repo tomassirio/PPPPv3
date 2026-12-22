@@ -75,7 +75,7 @@ export interface Prefs {
 	keymap: KeyMap;
 	muted: boolean;
 	volume: number;
-	/** Window frame 1–20 on every .win, 0 for none (the plain card). */
+	/** Window frame 1–20 on every page's panels (app.css), 0 for none. */
 	frame: number;
 	theme: Theme;
 	padmap: PadMap;
@@ -350,3 +350,20 @@ export function resolveShell(shell: ShellId, plastic: Plastic, side: Side | null
 		light: spec.light
 	};
 }
+
+/** The shell's colours as inline CSS, what Pad and Casing draw with. */
+export const shellVars = (s: ResolvedShell) =>
+	(
+		[
+			['body', s.body],
+			['body2', s.body2],
+			['shade', s.shade],
+			['btn-top', s.btnTop],
+			['btn-face', s.btnFace],
+			['ab-top', s.abTop],
+			['ab-face', s.abFace]
+		] as const
+	)
+		.filter(([, v]) => v)
+		.map(([k, v]) => `--shell-${k}: ${v}`)
+		.join('; ');

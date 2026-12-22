@@ -143,6 +143,6 @@ test('champion alerts lead to Settings', () => {
 		title: "You beat the Champion! You're Experienced now.",
 		line: 'Your play mode and rates are in Settings.',
 		action: 'Open Settings',
-		href: '/settings'
+		href: '/settings?s=mode'
 	});
 });

@@ -141,7 +141,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		return fmt.Errorf("turf: %w", err)
 	}
 	marksSvc, err := ground.NewMarks(groundSvc, rdb, cfg.DataDir, ground.Limits{StainsFor: cfg.StainsFor, StainsPerPib: cfg.StainsPerPib,
-		FootprintsFor: cfg.FootprintsFor, StepsFor: cfg.StepsFor, StepsPerMap: cfg.StepsPerMap, DarkFor: cfg.DarkFor, DarkEvery: cfg.DarkEvery})
+		FootprintsFor: cfg.FootprintsFor, StepsFor: cfg.StepsFor, StepsPerMap: cfg.StepsPerMap})
 	if err != nil {
 		return fmt.Errorf("marks: %w", err)
 	}
@@ -150,11 +150,6 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			slog.Error("stain alert not added", "pib", pib, "err", err)
 		}
 	}
-	scoreSvc.Dark = func(ctx context.Context, pib int64) bool { // the board hides a dark Pib's zone
-		dark, err := marksSvc.Dark(ctx, pib)
-		return err != nil || dark // unknown: hidden
-	}
-	turfSvc.Dark = scoreSvc.Dark // and so does the team's feed
 	reportSvc := report.New(db, runsSvc, pibsSvc)
 	reportSvc.Tick, reportSvc.NextTick, reportSvc.Night = turfSvc.Latest, turf.NextTick, night(turfSvc)
 	reportSvc.Firsts, reportSvc.Standing = firsts(dexSvc), standing(scoreSvc)
@@ -331,10 +326,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	}()
 	go clock.loop(ctx)
 	names := battleNames(cartsSvc)
-	battle, battleUp := battleLive(runsSvc.ByID, pibsSvc.ByID, names, func(ctx context.Context, d uint16) string {
+	tierOf := func(ctx context.Context, d uint16) string {
 		t := scoreSvc.Tiers(ctx)
 		return t.Of(d).Letter
-	}, func(ctx context.Context, side runs.Side, d uint16) bool {
+	}
+	battle, battleUp := battleLive(runsSvc.ByID, pibsSvc.ByID, names, tierOf, func(ctx context.Context, side runs.Side, d uint16) bool {
 		c, err := dexSvc.SideCaught(ctx, side, d)
 		return err != nil || c
 	}, hub.Send)
@@ -397,6 +393,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			r, err := runsSvc.Current(ctx, pibOf(ctx))
 			return r.ID, err == nil
 		}},
+		party: partyCards(pibOf, func(ctx context.Context, pib int64) (int64, error) {
+			r, err := runsSvc.Current(ctx, pib)
+			return r.CartridgeID, err
+		}, consoles.PartyDetails, names, tierOf),
 		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf, Region: regionMap(cartsSvc), Scene: scenes(cartsSvc)},
 		score: score.Handlers{S: scoreSvc, PibOf: pibOf},
 		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
@@ -449,7 +449,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return int8(p.MapGroup), int8(p.MapNum), err == nil
 			}},
 		link: link.Handlers{S: linkSvc, PibOf: pibOf},
-		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, marksSvc, cfg.ChatMaxLen, guideSvc.Last, battleUp, learnUp)),
+		live: hub.Handler(pibOf, hello(runsSvc, groundSvc, cfg.ChatMaxLen, guideSvc.Last, battleUp, learnUp)),
 		chat: chat.Handlers{S: chatSvc, Me: meOf},
 		me: pibs.Handlers{
 			S:     pibsSvc,

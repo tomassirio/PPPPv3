@@ -103,7 +103,7 @@ func TestResetWorld(t *testing.T) {
 	for _, f := range []string{"roms/abc.gba", "saves/1/1.sav", "states/1/1/100.state", "archive/saves/1/0.sav", "replays/s1.gif"} {
 		write(f)
 	}
-	for k, v := range map[string]string{"sess:tok": "1", "pibsess:1": "tok", "stain:s1": "{}", "stains:pib:1": "s1", "dark:1": "1", "chat:every:1": "1"} {
+	for k, v := range map[string]string{"sess:tok": "1", "pibsess:1": "tok", "stain:s1": "{}", "stains:pib:1": "s1", "chat:every:1": "1"} {
 		if err := rdb.Set(ctx, k, v, 0).Err(); err != nil {
 			t.Fatal(err)
 		}

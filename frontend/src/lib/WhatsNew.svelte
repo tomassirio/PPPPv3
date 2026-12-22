@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Settings' What's new (canvas SettingsDesk, 8e): the running version and the newest changes from
+	// Settings' What's new (8e): the running version and the newest changes from
 	// whatsnew.ts, New until seen here; older entries behind "Earlier".
 	import { onMount } from 'svelte';
 	import { markSeen, unseen, whatsNew, type News } from './whatsnew.ts';
@@ -11,7 +11,7 @@
 </script>
 
 <div class="head">
-	<h2>What's new {#if version}<span class="muted">{version}</span>{/if}</h2>
+	{#if version}<span class="muted">You are on version {version}</span>{/if}
 	{#if fresh}<span class="new">New</span>{/if}
 </div>
 {#snippet news(n: News)}
@@ -32,9 +32,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.75rem;
-	}
-	h2 span {
-		font-weight: 400;
 	}
 	.new {
 		padding: 2px 8px;

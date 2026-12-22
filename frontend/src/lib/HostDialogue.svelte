@@ -87,7 +87,6 @@
 	$effect(() => {
 		dialog?.showModal();
 		voice.unlock();
-		return () => voice.close();
 	});
 
 	function unlock() {
@@ -154,7 +153,7 @@
 	onkeydown={unlock}
 >
 	<div
-		class="card"
+		class="framed edge card"
 		class:finale={variant !== ''}
 		class:grand={variant === 'grand'}
 		class:duet-card={isDuet}

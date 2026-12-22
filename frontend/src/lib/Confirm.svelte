@@ -13,7 +13,7 @@
 
 <!-- A click on the backdrop lands on the dialog itself. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={el} class="confirm hp-dialog" data-side={live.hello?.me.side ?? undefined} aria-labelledby="confirm-title" onclose={() => host.open?.done(false)} onclick={(e) => e.target === el && el.close()}>
+<dialog bind:this={el} class="confirm hp-dialog edge" data-side={live.hello?.me.side ?? undefined} aria-labelledby="confirm-title" onclose={() => host.open?.done(false)} onclick={(e) => e.target === el && el.close()}>
 	{#if q}
 		<h2 id="confirm-title">{q.title}</h2>
 		{#if q.body}<p>{q.body}</p>{/if}

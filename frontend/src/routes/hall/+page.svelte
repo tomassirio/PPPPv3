@@ -36,7 +36,7 @@
 {/snippet}
 
 <main>
-	<header class="hero">
+	<header class="framed hero">
 		<div class="hero-left">
 			<span class="trophy-emblem" aria-hidden="true">
 				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -50,7 +50,6 @@
 			</span>
 			<div class="hero-copy">
 				<h1 class="pixel">Hall of Fame</h1>
-				<p class="muted">Season winners, server-first milestones, and all-time records to beat.</p>
 			</div>
 		</div>
 
@@ -82,7 +81,7 @@
 		{#if !h.seasons.length && !h.grands.length && !h.firsts.length && !h.holders.length}
 			<Empty icon={icons.hall} title="The Hall is empty" line="Seasons, server firsts and records land here as they happen." label="Back to Play" href="/play" />
 		{:else}
-			<div class="panel-scroll" role="tabpanel">
+			<div class="panel-scroll frame-room" role="tabpanel">
 				{#if tab === 'seasons'}
 					<div class="seasons-stack">
 						{#if h.grands.length}
@@ -282,10 +281,6 @@
 		color: var(--gold);
 		font-size: clamp(1.25rem, 2vw, 1.65rem);
 		letter-spacing: 0.02em;
-	}
-	.hero-copy p {
-		margin: 0.2rem 0 0;
-		font-size: 0.85rem;
 	}
 
 	.tab-bar {

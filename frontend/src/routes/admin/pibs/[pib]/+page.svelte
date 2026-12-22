@@ -131,7 +131,7 @@
 </script>
 
 <main class="admin player">
-	<header class="head panel-card" data-side={side}>
+	<header class="framed head panel-card" data-side={side}>
 		<a href="/admin">Admin</a><span class="muted" aria-hidden="true">/</span>
 		<span class="avatar" aria-hidden="true">{initials(handle)}</span>
 		<h1>@{handle}</h1>
@@ -169,7 +169,7 @@
 		</div>
 	{/if}
 	{#if gifting}
-		<section class="panel-card">
+		<section class="framed panel-card">
 			<h2>Mystery Gift for @{handle}</h2>
 			<MysteryGift {people} pib={id} {names} onnote={(m) => (ok(m), (gifting = false))} onerror={fail} />
 		</section>
@@ -177,13 +177,13 @@
 
 	<div class="split">
 		<section class="screen-col">
-			<div class="frame" data-side={side}>
+			<div class="framed edge frame" data-side={side}>
 				<WatchScreen pib={id} online={playing} {lastSeen} {now} />
 			</div>
 			<p class="muted hint">Read only: what @{handle} sees.{playing ? '' : ' Nobody is at the keys.'}</p>
 		</section>
 
-		<section class="panel-card tabs-col">
+		<section class="framed panel-card tabs-col">
 			<div class="tabs" role="tablist" aria-label="@{handle}">
 				{#each tabs as t (t.id)}
 					<button type="button" role="tab" class="tab" class:active={tab === t.id} aria-selected={tab === t.id} onclick={() => (tab = t.id)}>{t.name}</button>

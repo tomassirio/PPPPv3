@@ -103,7 +103,7 @@ func (s *Marks) stepped(pib int64, side, key string, a, b gen3.Where) {
 	}
 }
 
-// flushSteps writes the prints queued since the last flush, but not a dark Pib's, and sends each map
+// flushSteps writes the prints queued since the last flush, and sends each map
 // with new ones its prints again to every Pib there (the whole list: the live "ground" message's
 // parts replace).
 //
@@ -117,31 +117,8 @@ func (s *Marks) flushSteps(ctx context.Context) {
 	if len(pending) == 0 {
 		return
 	}
-	dark := map[int64]bool{}
-	for _, steps := range pending {
-		for _, st := range steps {
-			dark[st.Pib] = false
-		}
-	}
-	for pib := range dark {
-		d, err := s.Dark(ctx, pib)
-		if err != nil {
-			slog.Warn("dark not read: prints dropped", "pib", pib, "err", err)
-			d = true
-		}
-		dark[pib] = d
-	}
 	for key, steps := range pending {
-		var keep []Step
-		for _, st := range steps {
-			if !dark[st.Pib] {
-				keep = append(keep, st)
-			}
-		}
-		if len(keep) == 0 {
-			continue
-		}
-		if err := s.writeSteps(ctx, key, keep); err != nil {
+		if err := s.writeSteps(ctx, key, steps); err != nil {
 			slog.Warn("prints not written", "map", key, "err", err)
 			continue
 		}

@@ -92,3 +92,50 @@ func StatusName(s uint32) string {
 	}
 	return ""
 }
+
+// ReadPartyDetails reads the player's party with everything a stat card shows: the numbers of a
+// battler (BattleMon.Info), from each one's party entry and rom's base stats. Eggs are left out: what
+// is inside is the game's secret. ok is false on a short read or before the first Pokémon.
+func ReadPartyDetails(r ROM, rom []byte, read func(addr, n uint32) []byte) ([]BattleMon, bool) {
+	at, skip := uint32(rsParty), uint32(rsPartySkip)
+	if r.Game == Emerald {
+		at, skip = eParty, ePartySkip
+	}
+	b := read(at, skip+6*partyLen)
+	if len(b) < int(skip+6*partyLen) || b[0] == 0 || b[0] > 6 {
+		return nil, false
+	}
+	out := []BattleMon{}
+	for i := range int(b[0]) {
+		if m, ok := details(r, rom, b[int(skip)+i*partyLen:][:partyLen]); ok {
+			out = append(out, m)
+		}
+	}
+	return out, true
+}
+
+func details(r ROM, rom, b []byte) (BattleMon, bool) {
+	m, ok := mon(b)
+	if !ok || m.Egg || m.Species >= speciesCount {
+		return BattleMon{}, false
+	}
+	base, ok := span(rom, r.baseStats+28*uint32(m.Species), 28) // types at 6 and 7, abilities at 22 and 23
+	if !ok {
+		return BattleMon{}, false
+	}
+	le := binary.LittleEndian
+	var data [48]byte
+	for i := 0; i < 48; i += 4 {
+		le.PutUint32(data[i:], le.Uint32(b[0x20+i:])^m.Personality^m.OTID)
+	}
+	o := orders[m.Personality%24]
+	growth, attacks, misc := data[12*o[0]:], data[12*o[1]:], data[12*o[3]:]
+	ivs := le.Uint32(misc[4:]) // six IVs, the egg bit, then which of the two abilities
+	d := BattleMon{Species: m.Species, Types: [2]uint8(base[6:8]), Moves: m.Moves, Shiny: m.Shiny, PID: m.Personality,
+		Info: FoeInfo{Level: m.Level, HP: m.HP, MaxHP: m.MaxHP, IVs: ivs & (1<<30 - 1), Ability: base[22+ivs>>31],
+			PP: [4]uint8(attacks[8:12]), PPBonuses: growth[8], Friendship: growth[9], Item: m.HeldItem, Status: le.Uint32(b[0x50:])}}
+	for j := range d.Info.Stats {
+		d.Info.Stats[j] = le.Uint16(b[0x5A+2*j:])
+	}
+	return d, true
+}

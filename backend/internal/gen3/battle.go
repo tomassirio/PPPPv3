@@ -34,7 +34,7 @@ type BattleMon struct {
 	Moves   [4]uint16 // the battler's moves (gBattleMons +0x0C)
 	Shiny   bool      // personality (+0x48) against otId (+0x54)
 	PID     uint32    // personality: the Nuzlocke catch block lets the area's own encounter through
-	Info    FoeInfo   // foes only, for the foe card; zero for the player's battlers
+	Info    FoeInfo   // foes only in a Battle, for the foe card; ReadPartyDetails fills it for the player's own
 }
 
 // FoeInfo is what the foe card shows of a foe beyond BattleMon (struct BattlePokemon offsets).
@@ -48,6 +48,8 @@ type FoeInfo struct {
 	PPBonuses uint8     // +0x3B: 2 bits per move, PP Ups used
 	Item      uint16    // +0x2E
 	Status    uint32    // status1 +0x4C: sleep turns in bits 0-2, then PSN, BRN, FRZ, PAR, TOX
+
+	Friendship uint8 // 0-255; ReadPartyDetails only, a foe's is not read
 }
 
 // Bare is b as the recorder stores it for the Nuzlocke rules: without the foes' moves and details

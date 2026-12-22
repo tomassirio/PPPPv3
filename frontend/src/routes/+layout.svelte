@@ -190,18 +190,21 @@
 		{ href: '/dex', label: 'Dex', d: icons.dex },
 		...(vet ? [{ href: '/veterans', label: 'Veterans', d: icons.veterans }] : []) // PPPPv1 and v2 players only
 	]);
-	const utilNav = $derived([
+	const alertsNav = { href: '/alerts', label: 'Alerts', d: icons.bell };
+	/** In the avatar's menu on desktop, not on the rail. */
+	const menuNav = $derived([
 		{ href: '/settings', label: 'Settings', d: icons.settings },
-		{ href: '/alerts', label: 'Alerts', d: icons.bell },
 		...(pib?.role === 'admin' ? [{ href: '/admin', label: 'Admin', d: icons.admin }] : [])
 	]);
 	// /turf/littleroot lights Turf too.
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
-	// Team watch, Nuzlocke, the turf map and its zones never scroll on desktop.
+	// Settings, the team and its watch, Nuzlocke, the turf map and its zones never scroll on desktop.
 	const fixed = $derived(
-		page.url.pathname === '/team/watch' ||
+		page.url.pathname === '/settings' ||
+			page.url.pathname === '/team' ||
+			page.url.pathname === '/team/watch' ||
 			page.url.pathname === '/nuzlocke' ||
 			page.url.pathname === '/turf' ||
 			(page.url.pathname.startsWith('/turf/') && page.url.pathname !== '/turf/rules')
@@ -268,19 +271,19 @@
 				{@render railLinks(mainNav)}
 				<!-- ponytail: Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 				<span class="grow"></span>
-				{@render railLinks(utilNav)}
+				{@render railLinks([alertsNav])}
 				{#if pib}
-					<!-- The avatar menu: who you are, your card, settings, sign out. Esc closes it. -->
+					<!-- The avatar menu: who you are, your card, Settings, Admin, sign out. Esc closes it. -->
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 					<details class="me-menu" bind:this={meMenu} {@attach closeOutside} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
-						<summary class="avatar" aria-label="Your menu"><Avatar name={pib.name} picture={pib.picture} /></summary>
-						<div class="menu">
+						<summary class="avatar" class:on={menuNav.some((it) => here(it.href)) || (pib && here(`/trainer/${pib.id}`))} aria-label="Your menu"><Avatar name={pib.name} picture={live.picture || pib.picture} /></summary>
+						<div class="framed edge menu">
 							<div class="menu-head">
-								<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
+								<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
 								<span><b>{pib.name}</b>{#if myCard}<small class="muted tiered"><TierGem grade={myCard.grade} size={16} />{myCard.title} · {myCard.score}</small>{#if myCard.veteran}<small class="vet-line"><VetTag tag={myCard.veteran} /></small>{/if}{/if}{#if me.mode === 'rookie'}<small class="muted">Rookie mode</small>{/if}</span>
 							</div>
 							<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
-							<a href="/settings">{@render icon(icons.settings)}Settings</a>
+							{#each menuNav as it (it.href)}<a href={it.href} aria-current={here(it.href) ? 'page' : undefined}>{@render icon(it.d)}{it.label}</a>{/each}
 							<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
 							{#if handheld.play && me.mode !== 'rookie'}
 								<button
@@ -331,7 +334,7 @@
 					{@const g = run?.game ?? myCard?.game}
 					{@const s = run?.side ?? myCard?.side}
 					<a class="me" href="/trainer/{pib.id}" onclick={() => menu?.close()}>
-						<span class="avatar"><Avatar name={pib.name} picture={pib.picture} /></span>
+						<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
 						<span class="me-info">
 							<b class="me-name">{pib.name}</b>
 							{#if g || s || myCard}
@@ -358,7 +361,7 @@
 				</nav>
 				<div class="drawer-sep" aria-hidden="true"></div>
 				<nav class="rows" aria-label="More">
-					{@render railLinks([...mainNav.slice(me.mode === 'nuzlocke' ? 5 : 4), ...utilNav])}
+					{@render railLinks([...mainNav.slice(me.mode === 'nuzlocke' ? 5 : 4), alertsNav, ...menuNav])}
 				</nav>
 				<div class="drawer-sep" aria-hidden="true"></div>
 				<div class="rows">
@@ -660,11 +663,20 @@
 	.menu button:hover {
 		background: var(--raised);
 	}
+	.menu a[aria-current] {
+		background: color-mix(in srgb, var(--accent) 16%, transparent);
+		color: var(--accent-tint);
+	}
 	.menu hr {
 		width: 100%;
 		margin: 4px 0;
 		border: 0;
 		border-top: 1px solid var(--rule);
+	}
+	/* On your card, Settings or Admin: its place on the rail. */
+	.rail summary.avatar.on {
+		outline: 2px solid var(--accent-tint);
+		outline-offset: 4px;
 	}
 	.rail .avatar {
 		box-shadow:

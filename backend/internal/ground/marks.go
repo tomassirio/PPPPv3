@@ -21,12 +21,10 @@ type Limits struct {
 	FootprintsFor time.Duration // PPPP_FOOTPRINTS_WINDOW: zones on the turf map
 	StepsFor      time.Duration // PPPP_STEPS_WINDOW: prints in the game, fading over it
 	StepsPerMap   int           // PPPP_FOOTPRINTS_PER_MAP: a map's newest prints kept
-	DarkFor       time.Duration // PPPP_DARK_FOR
-	DarkEvery     time.Duration // PPPP_DARK_EVERY
 }
 
 // Marks are what Pibs leave behind without meaning to: bloodstains with their replays and reactions
-// (stains.go), prints in the game (steps.go), footprints on the turf map and going dark (foot.go).
+// (stains.go), prints in the game (steps.go), footprints on the turf map (foot.go).
 // All in Redis, the GIFs in files.
 type Marks struct {
 	g       *Service

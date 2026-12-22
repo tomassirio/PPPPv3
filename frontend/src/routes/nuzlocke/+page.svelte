@@ -245,7 +245,7 @@
 
 		<div class="body" data-mob={mobTab}>
 			<div class="left-col">
-				<section class="panel map-stage" aria-label="Your encounters on the map">
+				<section class="framed panel map-stage" aria-label="Your encounters on the map">
 					<div class="map-bar">
 						<div class="glossary" role="group" aria-label="Filter map by encounter status">
 							{#each legendItems as item (item.key)}
@@ -321,7 +321,7 @@
 				</section>
 
 				<!-- Bottom Encounter Inspector + Run Progress Bar (eliminates dead vertical space under the map) -->
-				<section class="panel inspector-bar" data-state={picked ? areaState(picked) : 'safe'} aria-live="polite">
+				<section class="framed panel inspector-bar" data-state={picked ? areaState(picked) : 'safe'} aria-live="polite">
 					<div class="insp-main">
 						{#if picked}
 							{@const pill = statusPill(picked)}
@@ -384,7 +384,7 @@
 			</div>
 
 			<aside class="dock">
-				<section class="panel tab-dock">
+				<section class="framed panel tab-dock">
 					<div class="dock-tabs" role="tablist" aria-label="Nuzlocke panels">
 						<button type="button" role="tab" aria-selected={dockTab === 'areas'} onclick={() => (dockTab = 'areas')}>
 							Areas <span class="tab-n">{rows.length}</span>
@@ -530,7 +530,7 @@
 			</aside>
 		</div>
 
-		<dialog class="rules-dialog" bind:this={rulesDialog} onclick={(e) => e.target === rulesDialog && rulesDialog.close()}>
+		<dialog class="framed edge rules-dialog" bind:this={rulesDialog} onclick={(e) => e.target === rulesDialog && rulesDialog.close()}>
 			<div class="dialog-inner">
 				<div class="dialog-bar">
 					<div class="dialog-title">

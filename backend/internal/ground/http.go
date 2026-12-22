@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
@@ -149,7 +148,6 @@ func noteFail(w http.ResponseWriter, err error) {
 
 // markFail turns the marks' errors into answers.
 func markFail(w http.ResponseWriter, err error) {
-	var soon TooSoon
 	switch {
 	case errors.Is(err, ErrNoStain):
 		web.Error(w, http.StatusNotFound, err.Error())
@@ -157,8 +155,6 @@ func markFail(w http.ResponseWriter, err error) {
 		web.Error(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, ErrFace):
 		web.Error(w, http.StatusBadRequest, err.Error())
-	case errors.As(err, &soon):
-		web.JSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error(), "until": soon.Until})
 	default:
 		slog.Error("marks", "err", err)
 		web.Error(w, http.StatusInternalServerError, "something went wrong")
@@ -222,15 +218,4 @@ func (h Handlers) Footprints(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	web.JSON(w, http.StatusOK, got)
-}
-
-// GoDark hides the caller from footprints for an hour: {"until"}; 429 {"error", "until"} too soon.
-func (h Handlers) GoDark(w http.ResponseWriter, r *http.Request) {
-	pib := h.PibOf(r.Context())
-	until, err := h.M.GoDark(r.Context(), pib)
-	if err != nil {
-		markFail(w, err)
-		return
-	}
-	web.JSON(w, http.StatusOK, map[string]time.Time{"until": until})
 }

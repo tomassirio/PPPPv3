@@ -6,6 +6,18 @@ export type News = { date: string; lines: string[] };
 
 export const whatsNew: News[] = [
 	{
+		date: '2026-12-22',
+		lines: [
+			'Tap a Pokémon in your party for its stats: IVs, nature, ability, friendship and moves.',
+			'Settings, redone: your phone shell as it really looks, your keys drawn on the buttons, and a question before you step down a mode.',
+			'Window frames dress every page, in the dark theme too.',
+			'No photo? You now have a Pokémon as your picture. Pick any on your trainer card.',
+			'The daily report, rewritten: your night first, and Cinder and Reef arguing instead of reading numbers.',
+			'Cinder and Reef talk out loud everywhere, alerts included. Their voices have their own switch in Settings, under Sound.',
+			'Team: where your side needs you, the week\'s top three, and a TV wall to watch teammates play.'
+		]
+	},
+	{
 		date: '2026-12-14',
 		lines: [
 			'Settings: 20 window frames from the game, a light theme, your controller rebindable, alerts you can turn off one kind at a time.',

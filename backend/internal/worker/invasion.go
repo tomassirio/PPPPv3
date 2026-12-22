@@ -53,6 +53,28 @@ func (f *Fleet) LiveParty(pib int64) (PartySnapshot, error) {
 	return out, err
 }
 
+// PartyDetails reads pib's party from RAM with everything its stat card shows (gen3.ReadPartyDetails).
+func (f *Fleet) PartyDetails(pib int64) ([]gen3.BattleMon, error) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return nil, ErrNotRunning
+	}
+	r, known := gen3.Identify(c.cart.ROM)
+	if !known {
+		return nil, ErrNotNow
+	}
+	var out []gen3.BattleMon
+	err := ErrNotNow
+	c.hold(func() {
+		if mons, ok := gen3.ReadPartyDetails(r, c.cart.ROM, c.peek); ok {
+			out, err = mons, nil
+		}
+	})
+	return out, err
+}
+
 // InjectInvasion writes an opponent's Secret Base record + 28-byte RAM script and activates
 // sGlobalScriptContext so pib's console immediately starts a trainer battle on the next frame.
 func (f *Fleet) InjectInvasion(pib int64, spec InvasionSpec) error {

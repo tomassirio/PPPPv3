@@ -15,6 +15,8 @@ import type { Cam } from './screen.ts';
 class Live {
 	hello = $state<Hello | null>(null);
 	here = $state<Here | null>(null);
+	/** Your picture as just picked on your card, for the rail and the menus; '' until then. */
+	picture = $state('');
 	/** What lies on your map (notes; stains with plan 5), merged from "ground" parts. */
 	ground = $state<Ground>({ map: '' });
 	/** The camera of the frame on /play's screen, set with each frame drawn: the ground layers follow it. */

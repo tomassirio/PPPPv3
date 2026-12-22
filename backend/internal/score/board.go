@@ -163,9 +163,7 @@ func (s *Service) rows(ctx context.Context, pib int64) ([]Row, map[int64]Card, e
 		for b := badges; b != 0; b &= b - 1 {
 			r.Badges++
 		}
-		// A dark Pib's zone stays hidden, as their footprints do. ponytail: hidden from their own card
-		// too; they know where they are.
-		if id, ok := gen3.ZoneOf(gen3.Game(c.Game), int8(group), int8(num)); ok && (s.Dark == nil || !s.Dark(ctx, r.Pib)) {
+		if id, ok := gen3.ZoneOf(gen3.Game(c.Game), int8(group), int8(num)); ok {
 			for _, z := range gen3.Zones {
 				if z.ID == id {
 					r.Where.Zone = z.Name

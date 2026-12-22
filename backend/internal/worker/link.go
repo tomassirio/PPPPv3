@@ -105,6 +105,8 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		err = f.GiftDex(pib, a.Seen, a.Caught)
 	case "party":
 		data, err = f.LiveParty(pib)
+	case "details":
+		data, err = f.PartyDetails(pib)
 	case "nuzlocke":
 		data, err = f.Nuzlocke(pib, a.Gone)
 	case "block":

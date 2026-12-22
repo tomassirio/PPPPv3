@@ -1,17 +1,28 @@
 <script lang="ts">
-	// Settings' alert kinds (canvas SlateSettingsPhone "4 · Alerts", 8e): each kind on or off for the
+	// Settings' alert kinds (8e): each kind on or off for the
 	// bell, its bubbles and the email digest. The Pib's, on every device (ev:player).
 	import * as brain from './api.ts';
+	import Switch from './Switch.svelte';
 
 	let { pib, onerror }: { pib: brain.Pib; onerror: (message: string) => void } = $props();
-	const kinds: [string, string][] = [
-		['flip', 'Zones your side lost'],
-		['mention', 'Mentions and team pings'],
-		['dm', 'Direct messages'],
-		['help', 'A pupil calls for help'],
-		['mentor', 'Mentor gifts'],
-		['achievement', 'Achievements'],
-		['stain', 'Reactions to your bloodstains']
+	const groups: [string, [string, string][]][] = [
+		['The war', [['flip', 'Zones your side lost']]],
+		[
+			'People',
+			[
+				['mention', 'Mentions and team pings'],
+				['dm', 'Direct messages'],
+				['help', 'A pupil calls for help'],
+				['stain', 'Reactions to your bloodstains']
+			]
+		],
+		[
+			'You',
+			[
+				['achievement', 'Achievements'],
+				['mentor', 'Mentor gifts']
+			]
+		]
 	];
 	let off = $derived(pib.alertsOff ?? []); // written over while a change is on its way
 
@@ -27,23 +38,17 @@
 	}
 </script>
 
-{#each kinds as [kind, label] (kind)}
-	<label class="check">
-		<input type="checkbox" checked={!off.includes(kind)} onchange={(e) => toggle(kind, e.currentTarget.checked)} />
-		{label}
-	</label>
+{#each groups as [title, kinds] (title)}
+	<section aria-label={title}>
+		<h3>{title}</h3>
+		{#each kinds as [kind, label] (kind)}<Switch {label} checked={!off.includes(kind)} onchange={(on) => toggle(kind, on)} />{/each}
+	</section>
 {/each}
 
 <style>
-	.check {
-		min-height: 40px;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-	}
-	input {
-		width: 20px;
-		height: 20px;
-		accent-color: var(--accent);
+	h3 {
+		margin: 0;
+		font-size: 0.95rem;
+		color: var(--text-2);
 	}
 </style>

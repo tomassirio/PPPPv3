@@ -35,7 +35,7 @@
 </script>
 
 <dialog bind:this={el} class="tiers" data-side={side} aria-labelledby="tiers-h" onclose={() => (open = false)} onclick={(e) => e.target === el && el.close()}>
-	<div class="card">
+	<div class="framed card">
 		<header>
 			<span class="label">Your tiers</span>
 			<span class="pill">{ladder[rank].name} · {grade}</span>

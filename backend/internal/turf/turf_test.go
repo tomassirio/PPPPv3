@@ -421,7 +421,7 @@ func TestHandlers(t *testing.T) {
 			`"days":[{"tick":"2026-12-08T00:00:00Z","share":1,"holder":"magma"}]`, `"source":"test"`}},
 		{"no zone", h.Zone, "nowhere", 404, []string{`"error"`}},
 		{"team", h.Team, "", 200, []string{`"side":"magma"`,
-			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","game":"emerald","strength":0,"active":false,"defector":false}]`, pib),
+			fmt.Sprintf(`"roster":[{"pib":%d,"name":"cami","picture":"/api/v1/avatars/%d.png","game":"emerald","strength":0,"active":false,"defector":false}]`, pib, pib*97%386+1),
 			`"closed":{"aqua":false,"magma":false}`}},
 		{"today", h.Today, "", 200, []string{`{"used":2}`}},
 	} {
@@ -633,7 +633,7 @@ func TestFeedAndWeek(t *testing.T) {
 		}
 	}
 
-	// Feeds: newest first, paged without a gap; the team's hides a dark Pib's zone.
+	// Feeds: newest first, paged without a gap.
 	for i := range 60 {
 		add(t, db, jo, jr, runs.Aqua, "route-103", 1, ams(2026, 12, 8, 12, i))
 	}
@@ -645,9 +645,8 @@ func TestFeedAndWeek(t *testing.T) {
 	if err != nil || len(page2) != 60-turf.FeedPage || page2[0].ID == page1[len(page1)-1].ID {
 		t.Fatalf("page 2 = %d %v", len(page2), err)
 	}
-	s.Dark = func(_ context.Context, pib int64) bool { return pib == cami }
 	team, err := s.Feed(ctx, "", runs.Magma, 0)
-	if err != nil || len(team) != 2 || team[0].Zone != "" || team[0].Side != runs.Magma || team[0].Name != "cami" {
+	if err != nil || len(team) != 2 || team[0].Zone == "" || team[0].Side != runs.Magma || team[0].Name != "cami" {
 		t.Fatalf("magma's feed = %+v %v", team, err)
 	}
 	if aqua, _ := s.Feed(ctx, "", runs.Aqua, 0); aqua[0].Zone != "route-103" {

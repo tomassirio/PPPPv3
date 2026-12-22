@@ -24,7 +24,7 @@ func lastOf[T any](t *testing.T, b *inbox, pib int64) T {
 }
 
 var testLimits = Limits{StainsFor: 168 * time.Hour, StainsPerPib: 2, FootprintsFor: 6 * time.Hour,
-	StepsFor: time.Hour, StepsPerMap: 5, DarkFor: time.Hour, DarkEvery: 24 * time.Hour}
+	StepsFor: time.Hour, StepsPerMap: 5}
 
 // marked is marks on a ground Service (Redis from testkit, a temp data dir) where ANA (1, Magma,
 // Ruby) and JO (2, Aqua, Emerald) stand on Route 101, placed before the marks' OnEnter hook so no

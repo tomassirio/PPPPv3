@@ -22,7 +22,7 @@ func TestMarksHTTP(t *testing.T) {
 		}
 	}, nil)
 	s, err := ground.NewMarks(g, testkit.Redis(t), t.TempDir(), ground.Limits{StainsFor: time.Hour, StainsPerPib: 10,
-		FootprintsFor: time.Hour, StepsFor: time.Hour, StepsPerMap: 300, DarkFor: time.Hour, DarkEvery: 24 * time.Hour})
+		FootprintsFor: time.Hour, StepsFor: time.Hour, StepsPerMap: 300})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,6 @@ func TestMarksHTTP(t *testing.T) {
 	mux.HandleFunc("DELETE /stains/{id}", h.RemoveStain)
 	mux.HandleFunc("GET /stains/{id}/replay.gif", h.ReplayGIF)
 	mux.HandleFunc("GET /footprints", h.Footprints)
-	mux.HandleFunc("POST /me/dark", h.GoDark)
 	do := func(pib int64, method, path, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r = r.WithContext(context.WithValue(r.Context(), pibKey{}, pib))
@@ -71,8 +70,6 @@ func TestMarksHTTP(t *testing.T) {
 		{2, "DELETE", "/stains/" + id, ``, 403},
 		{9, "DELETE", "/stains/" + id, ``, 204},
 		{2, "GET", "/stains/" + id + "/replay.gif", ``, 404},
-		{2, "POST", "/me/dark", ``, 200},
-		{2, "POST", "/me/dark", ``, 429},
 	} {
 		if rec := do(c.pib, c.method, c.path, c.body); rec.Code != c.want {
 			t.Errorf("%d %s %s: %d %s, want %d", c.pib, c.method, c.path, rec.Code, rec.Body, c.want)
@@ -81,7 +78,7 @@ func TestMarksHTTP(t *testing.T) {
 		}
 	}
 
-	if err := s.Seen(ctx, 1, "magma", "route-101"); err != nil {
+	if err := s.Seen(ctx, "magma", "route-101"); err != nil {
 		t.Fatal(err)
 	}
 	for pib, want := range map[int64]int{1: 0, 2: 1, 5: 0} { // Magma sees Aqua's; no run, nothing

@@ -9,7 +9,6 @@
 	// a few times, then holds.
 	import HostDialogue from './HostDialogue.svelte';
 	import TierGem from './TierGem.svelte';
-	import { loadPrefs } from './prefs.ts';
 	import { VoiceSynth } from './voice.ts';
 	import { formatTier, ladder, rankOf, tierFace, tierLines, tierUp, type Grade } from './tiers.ts';
 	import type { Side } from './api.ts';
@@ -31,9 +30,8 @@
 
 	let i = $state(0);
 	let dialog: HTMLDialogElement | undefined = $state();
-	const prefs = loadPrefs();
-	let muted = $state(prefs.muted);
-	const voice = new VoiceSynth(prefs.muted, prefs.volume);
+	const voice = new VoiceSynth();
+	let muted = $state(voice.isMuted());
 	const focus = (el: HTMLElement) => el.focus();
 	// S → S+'s page-wide lights centre on the gem in the panel: where it sits, measured once the panel
 	// has popped in (and again on a resize).

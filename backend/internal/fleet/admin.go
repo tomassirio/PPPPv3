@@ -259,6 +259,20 @@ func (f *Fleet) Gift(pib int64, item, qty uint16) error {
 	return c.l.ask(pib, worker.AdminAsk{Op: "gift", Item: item, Qty: qty}, nil)
 }
 
+// PartyDetails is the party in the Pib's running game, for its stat cards (worker.Fleet.PartyDetails):
+// ErrNotRunning when it is not placed, ErrNotNow before the game has a party.
+func (f *Fleet) PartyDetails(pib int64) ([]gen3.BattleMon, error) {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return nil, ErrNotRunning
+	}
+	var out []gen3.BattleMon
+	err := c.l.ask(pib, worker.AdminAsk{Op: "details"}, &out)
+	return out, err
+}
+
 // Dig takes the Pib's player to the Cable Club counter for kind (worker.Fleet.Dig): ErrNotRunning when
 // it is not placed, ErrNotNow from the worker. It waits for the worker's answer. sprites are every
 // player's, in the cable's slot order (worker.Fleet.Dig).

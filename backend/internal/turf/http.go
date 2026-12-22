@@ -18,11 +18,23 @@ type Handlers struct {
 	PibOf func(context.Context) int64
 	// Region is the region map as a PNG, from an uploaded cartridge; ok false while none is.
 	Region func(context.Context) ([]byte, bool)
+	// Scene is a screen of a zone in a look ("" the game's own, "magma", "aqua") as a PNG, likewise.
+	Scene func(ctx context.Context, zone, look string) ([]byte, bool)
 }
 
 // RegionPNG serves the picture of Hoenn the turf map is drawn on; 404 before any cartridge is.
 func (h Handlers) RegionPNG(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.Region(r.Context())
+	picture(w, b, ok)
+}
+
+// ScenePNG serves a screen of a zone, tinted for ?look; 404 for no such zone or look, or no cartridge.
+func (h Handlers) ScenePNG(w http.ResponseWriter, r *http.Request) {
+	b, ok := h.Scene(r.Context(), r.PathValue("zone"), r.URL.Query().Get("look"))
+	picture(w, b, ok)
+}
+
+func picture(w http.ResponseWriter, b []byte, ok bool) {
 	if !ok {
 		web.Error(w, http.StatusNotFound, "no cartridge to draw it from yet")
 		return

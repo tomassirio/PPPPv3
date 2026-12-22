@@ -139,9 +139,3 @@ export function jackpotLine(zones: { name: string; jackpot?: boolean; weight: nu
 	const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(j);
 	return `This season, ${names} ${j.length === 1 ? 'is' : 'are'} worth ×10: fight for ${j.length === 1 ? 'it' : 'them'}.`;
 }
-
-/** A colour blended toward a side's red or blue: how a held zone's buildings and ground look. */
-export function tint(hex: string, toward: string, amount = 0.45): string {
-	const c = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
-	return `#${[0, 1, 2].map((i) => Math.round(c(hex, i) + (c(toward, i) - c(hex, i)) * amount).toString(16).padStart(2, '0')).join('')}`;
-}

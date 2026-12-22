@@ -658,6 +658,8 @@ export const reportSprite = (n: number) => `/api/v1/report/sprite/${n}.png`;
 export const badgeArt = (n: number) => `/api/v1/badge/${n}.png?v=2`;
 /** The region map (PNG, 8px a map section of hoenn.ts' grid), drawn from a cartridge by the brain; 404 before one is uploaded. */
 export const regionMap = '/api/v1/turf/region.png';
+/** A screen of the zone as the games draw it (PNG, 240x160), tinted when a side holds it; 404 likewise. */
+export const zoneScene = (id: string, look: Side | null) => `/api/v1/turf/scenes/${encodeURIComponent(id)}${look ? `?look=${look}` : ''}`;
 /** Base points the Pib earned since the last daily tick. */
 export const today = () => api<Today>('GET', '/api/v1/turf/today');
 export const rules = () => api<Rules>('GET', '/api/v1/turf/rules');

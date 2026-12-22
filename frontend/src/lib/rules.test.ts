@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decayed, earn, fair, hold, jackpotLine, pct, season, tint, x } from './rules.ts';
+import { decayed, earn, fair, hold, jackpotLine, pct, season, x } from './rules.ts';
 import type { Rules } from './api.ts';
 
 // The brain's numbers (GET /api/v1/turf/rules), with a handicap in force.
@@ -107,9 +107,4 @@ test('jackpot zones: by name once the brain marks them, the rule until then', ()
 		'This season, Route 119 and Ever Grande City are worth ×10: fight for them.'
 	);
 	assert.equal(jackpotLine([{ name: 'Route 119', weight: 1, jackpot: true }]), 'This season, Route 119 is worth ×10: fight for it.');
-});
-
-test('tint blends a colour toward the side', () => {
-	assert.equal(tint('#000000', '#ffffff', 0.5), '#808080');
-	assert.equal(tint('#68b848', '#ff3a2a', 0), '#68b848');
 });

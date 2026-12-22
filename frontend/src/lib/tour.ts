@@ -98,7 +98,7 @@ export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 			key: 'turf',
 			title: 'The turf map',
 			screen: 'Turf Map',
-			text: 'Hoenn in zones. Every night the side with more points in a zone takes it. The full rules sit under the map.',
+			text: 'Hoenn in zones. Every night the side with more points in a zone takes it. Rules, under the map, has Cinder and Reef explain it all.',
 			href: '/turf',
 			spot: ['.map']
 		},

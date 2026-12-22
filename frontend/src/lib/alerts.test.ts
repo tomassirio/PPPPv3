@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { badge, stack, bubblesOn, ago, alertHref, card, giftCard, giftsWaitingLine, group } from './alerts.ts';
+import { travel } from './swipe.ts';
 import type { Alert } from './api.ts';
 
 const alert = (id: number, kind: Alert['kind'] = 'flip'): Alert => ({ id, kind, text: `a${id}`, ref: '', at: '2026-12-08T12:00:00Z', read: false });
@@ -22,14 +23,20 @@ test('stack: newest on top, two at most', () => {
 	assert.deepEqual(s.map((a) => a.id), [3, 2]);
 });
 
-test('stack: a points toast only replaces a points toast', () => {
-	const b = (id: number, kind: string) => ({ id, kind });
-	let s = stack([], b(1, 'flip'));
-	s = stack(s, b(2, 'points'));
-	s = stack(s, b(3, 'points'));
-	assert.deepEqual(s.map((x) => x.id), [3, 1]); // the alert stays
-	s = stack(s, b(4, 'dex'));
-	assert.deepEqual(s.map((x) => x.id), [4, 3]); // anything else: newest wins, two in total
+test('stack: news never pushes out what needs you', () => {
+	const b = (id: number, kind: string, ask?: true) => ({ id, kind, ask });
+	let s = stack([], b(1, 'help'));
+	for (const n of [2, 3, 4]) s = stack(s, b(n, 'dex'));
+	assert.deepEqual(s.map((x) => x.id), [4, 3, 1]);
+	s = stack(stack(s, b(5, 'gift', true)), b(6, 'help'));
+	assert.deepEqual(s.map((x) => x.id), [6, 5, 4, 3]); // two of each at most
+});
+
+test('swipe: one axis, and vertically only the way out', () => {
+	assert.deepEqual(travel(-30, 10, 'up'), { x: -30, y: 0 });
+	assert.deepEqual(travel(5, -40, 'up'), { x: 0, y: -40 });
+	assert.deepEqual(travel(5, -40, 'down'), { x: 0, y: 0 });
+	assert.deepEqual(travel(5, 40, 'down'), { x: 0, y: 40 });
 });
 
 test('card: an alert as a title, one line and one action', () => {

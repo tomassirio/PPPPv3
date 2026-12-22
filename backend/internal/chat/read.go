@@ -44,8 +44,8 @@ func lines(rows pgx.Rows, people map[int64]Person) ([]Line, error) {
 }
 
 // History is up to 50 lines of a channel before the line id before (0: the newest), newest
-// first, as reader may read them: team is reader's side's; dm is reader's with the Pib with; say is
-// never read back.
+// first, as reader may read them: team is reader's side's; dm is reader's with the Pib with; log is
+// team (none without a side), all and every DM of reader's; say is never read back.
 func (s *Service) History(ctx context.Context, reader int64, ch Channel, with, before int64) ([]Line, error) {
 	people, err := s.people(ctx)
 	if err != nil {
@@ -72,6 +72,9 @@ func (s *Service) History(ctx context.Context, reader int64, ch Channel, with, b
 		rows, err = s.db.Query(ctx, "SELECT "+lineCols+` FROM messages WHERE ch = 'dm'
 			AND least(pib_id, to_pib) = least($2::bigint, $3::bigint) AND greatest(pib_id, to_pib) = greatest($2::bigint, $3::bigint)`+tail,
 			before, reader, with)
+	case Log:
+		rows, err = s.db.Query(ctx, "SELECT "+lineCols+` FROM messages WHERE (ch = 'all' OR (ch = 'team' AND side = $2)
+			OR (ch = 'dm' AND (pib_id = $3 OR to_pib = $3)))`+tail, before, string(people[reader].Side), reader)
 	default:
 		return nil, ErrBadChan
 	}

@@ -223,7 +223,7 @@ func routes(h handlers) *http.ServeMux {
 	}
 
 	// Chat (sending is HTTP; lines arrive on /ws/live)
-	signedIn("GET /api/v1/chat", h.chat.History)        // ?ch=team|all|dm&with=<pib>&before=<id>: 50, newest first
+	signedIn("GET /api/v1/chat", h.chat.History)        // ?ch=log|team|all|dm&with=<pib>&before=<id>: 50, newest first
 	signedIn("GET /api/v1/chat/dms", h.chat.DMs)        // conversations: the other Pib and the last line
 	signedIn("POST /api/v1/chat", h.chat.Post)          // {"ch": "dm", "to": "JO", "text": "hi"} → 201 the line
 	signedIn("DELETE /api/v1/chat/{id}", h.chat.Delete) // own line, or any by an admin

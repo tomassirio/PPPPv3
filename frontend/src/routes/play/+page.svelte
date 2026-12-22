@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
 	import { onMount, untrack } from 'svelte';
-	import Avatar from '#lib/Avatar.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -12,22 +11,22 @@
 	import { tintOf } from '#lib/tint.ts';
 	import { Speaker } from '#lib/audio.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
-	import { codeToButton, formatKeyCode, keysOnStart, loadPrefs, resolveShell, savePrefs, SHELLS, type Plastic, type Prefs, type ShellGroup, type ShellId } from '#lib/prefs.ts';
+	import { codeToButton, loadPrefs, resolveShell, savePrefs, SHELLS, type Plastic, type Prefs, type ShellGroup, type ShellId } from '#lib/prefs.ts';
 	import ShellDecals from '#lib/ShellDecals.svelte';
 	import { gameName, initials, sideName } from '#lib/names.ts';
-	import { ago, alertHref, badge as countBadge, giftsWaitingLine } from '#lib/alerts.ts';
+	import Asks from '#lib/Asks.svelte';
+	import { alertHref, badge as countBadge, giftsWaitingLine } from '#lib/alerts.ts';
 	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
-	import { chatAt } from '#lib/chat.ts';
-	import { whereLine } from '#lib/score.ts';
+	import { alertNews, chatAt, zoneNews, type ChatEvent } from '#lib/chat.ts';
 	import { heldBy, holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
-	import TierGem from '#lib/TierGem.svelte';
 	import TierUp from '#lib/TierUp.svelte';
 	import { ladder, rankOf, tierUp, type TierUp as Climb } from '#lib/tiers.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { areaLine } from '#lib/nuzlocke.ts';
 	import WhatNow from '#lib/WhatNow.svelte';
+	import ZoneStrip from '#lib/ZoneStrip.svelte';
 	import HelpMarks from '#lib/HelpMarks.svelte';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import BattleFoe from '#lib/BattleFoe.svelte';
@@ -50,10 +49,11 @@
 	import Chat from '#lib/Chat.svelte';
 	import Bubbles from '#lib/Bubbles.svelte';
 	import Party from '#lib/Party.svelte';
-	import HereCard from '#lib/HereCard.svelte';
-	import RunCard from '#lib/RunCard.svelte';
+	import MonVitals from '#lib/MonVitals.svelte';
+	import { ailment, hpClass, hpPct, monKeys } from '#lib/party.ts';
+	import PlaySide from '#lib/PlaySide.svelte';
+	import { fold, folds } from '#lib/folds.svelte.ts';
 	import LinkPanel from '#lib/LinkPanel.svelte';
-	import LinkCard from '#lib/LinkCard.svelte';
 	import InvasionIntro, { type Fighter } from '#lib/InvasionIntro.svelte';
 
 	let canvas: HTMLCanvasElement;
@@ -129,36 +129,10 @@
 	let scores = $state<brain.ScoreRow[]>([]);
 	let activity = $state<brain.Alert[]>([]);
 	let now = $state(Date.now());
-	const DOCK_KEY = 'pppp:dockTab';
-	type DockTab = 'scores' | 'activity' | 'chat';
-	function loadDockTab(): DockTab {
-		const v = globalThis.localStorage?.getItem(DOCK_KEY);
-		return v === 'scores' || v === 'activity' || v === 'chat' ? v : 'chat';
-	}
-	let dockTab = $state<DockTab>(loadDockTab());
 	let chatUnread = $state(0);
-	function markActivityRead() {
-		if (live.unread > 0) {
-			live.unread = 0;
-			if (activity.length) {
-				brain.readAlerts(activity[0].id).catch(() => {});
-				activity = activity.map((a) => (a.read ? a : { ...a, read: true }));
-			} else {
-				brain.alerts().then((p) => {
-					activity = p.alerts.map((a) => ({ ...a, read: true }));
-					if (p.alerts.length) brain.readAlerts(p.alerts[0].id).catch(() => {});
-				}, () => {});
-			}
-		}
-	}
-	function setDockTab(next: DockTab) {
-		dockTab = next;
-		globalThis.localStorage?.setItem(DOCK_KEY, next);
-		if (next === 'chat') chatUnread = 0;
-		if (next === 'activity') markActivityRead();
-	}
 	// On a phone the cards leave /play and chat opens in a bottom sheet from the pad (UX pass chunk 2).
 	const phone = new MediaQuery(HANDHELD);
+	let askDock = $state<HTMLElement>(); // where the Cable Club's invites and invasions show (Asks)
 	let chatSheet: HTMLDialogElement | undefined = $state();
 	let sheetOpen = $state(false);
 	function openChat() {
@@ -166,16 +140,19 @@
 		chatUnread = 0;
 		if (!chatSheet?.open) chatSheet?.showModal();
 	}
-	// An alert's link (/play?chat=…) opens the chat dock (on a phone, the sheet) where it points.
+	// The chat panel is in sight: what comes is read.
+	const chatOpen = $derived(!folds.chat && !phone.current);
+	$effect(() => {
+		if (chatOpen) chatUnread = 0;
+	});
+	// An alert's link (/play?chat=…) opens the chat panel (on a phone, the sheet) where it points.
 	const chatLink = $derived(chatAt(page.url.searchParams));
 	$effect(() => {
 		if (!chatLink) return;
-		dockTab = 'chat';
+		untrack(() => fold('chat', false));
 		chatUnread = 0;
 		if (untrack(() => phone.current)) openChat();
 	});
-	// The key legend shows by itself for the first five sessions, then behind "Keys and controls".
-	let keysOpen = $state(false);
 	let linkOpen = $state(false);
 	// The lobby as LinkPanel last read it: the Cable Club button shows rooms waiting, your room, or the live link.
 	let link = $state<brain.LinkState>({ rooms: [] });
@@ -203,7 +180,7 @@
 	let species = $state<brain.DexEntry[]>([]); // the Pokédex list, National order: names and tiers (the party)
 	const names = $derived(species.map((e) => e.name));
 	let card = $state<brain.TrainerCard | null>(null); // your trainer card: which badges, the Score's parts
-	// The phone strip's chat row: the newest line you can see (team, everyone, then whatever comes live).
+	// The folded chat's bar: the newest line you can see.
 	let lastLine = $state<brain.Line | null>(null);
 	const newer = (l: brain.Line | undefined) => l && (!lastLine || l.id > lastLine.id) && (lastLine = l);
 
@@ -276,6 +253,9 @@
 			if (names.length && p?.party.some((m) => !m.egg && !names[m.dex - 1])) loadNames();
 		}, () => {});
 	const party = $derived(live.party ?? progress?.party ?? []);
+	const partyKeys = $derived(monKeys(party));
+	// The phone strip's six. Not inline in its #each: Svelte then never updated a row whose key stayed.
+	const slots = $derived(Array.from({ length: 6 }, (_, i) => party[i] ?? null));
 	$effect(() => {
 		if (names.length && party.some((m) => !m.egg && !names[m.dex - 1])) untrack(loadNames);
 	});
@@ -286,25 +266,35 @@
 	$effect(() => {
 		if (mePib !== null) untrack(loadCard); // the hello may come after the first loadWorld
 	});
+	const loadAlerts = () => brain.alerts().then((a) => (activity = a.alerts), () => {});
+	$effect(() => {
+		if (live.ring) untrack(loadAlerts); // an alert just came: the log shows it now
+	});
+	// The chat log's events: zones that changed hands at the latest tick, the bell's news, gifts landed.
+	let zoneEvents = $state<ChatEvent[]>([]);
+	const nextTick = $derived(turf?.nextTick);
+	$effect(() => {
+		if (nextTick) brain.report().then((r) => (zoneEvents = r ? zoneNews(r) : []), () => {});
+	});
+	const events = $derived([...zoneEvents, ...alertNews(activity, alertHref), ...live.landed]);
 	const loadWorld = () => {
 		now = Date.now();
 		brain.turf().then((t) => (turf = t), () => {});
 		brain.scoreboard('', 'score').then((s) => (scores = s), () => {});
 		loadCard();
-		brain.alerts().then((a) => (activity = a.alerts), () => {});
+		loadAlerts();
 		if (standing) loadShare(standing.zone);
 	};
-	// Earnings ("+1.5 Route 104"): on desktop a bubble (AlertBubbles); on phones an inline pulse next to
-	// "Turf today" so routine point gains never cover the GBA screen.
-	let turfPulse = $state<{ delta: string; key: number } | null>(null);
+	// Earnings ("+1.5 Route 104") pop next to "Turf today", those within one pop added up; any other text
+	// from the game or the page is a note at the foot of the screen.
+	let turfPulse = $state<{ sum: number; key: number } | null>(null);
+	let note = $state<{ text: string; key: number } | null>(null);
 	let pulseKey = 0;
 	function toast(text: string) {
-		const m = /^(\+\S+) (.*)$/.exec(text);
-		if (m && phone.current) {
-			turfPulse = { delta: m[1], key: ++pulseKey };
-		} else {
-			live.bubble({ kind: 'points', title: m ? `${m[1]} points` : text, line: m?.[2] ?? '', action: '', href: null, side: run?.side });
-		}
+		const [, gain, where] = /^\+([\d.]+) (.*)$/.exec(text) ?? [];
+		if (gain) turfPulse = { sum: (turfPulse?.sum ?? 0) + Number(gain), key: ++pulseKey };
+		const said = gain ? where.split(' · ')[1] : text; // "+5.0 Route 104 · Invasion victory!"
+		if (said) note = { text: said, key: ++pulseKey };
 		loadToday();
 		// points may have landed: the Here card reads its zone again
 		brain.turf().then((t) => (turf = t), () => {});
@@ -588,16 +578,15 @@
 		let gone = false;
 		speaker.setMuted(prefs.muted);
 		speaker.setVolume(prefs.volume);
-		keysOpen = keysOnStart();
 		loadNames();
 		loadToday();
 		loadProgress();
 		loadWorld();
-		for (const ch of ['team', 'all'] as const) brain.chatHistory(ch).then((p) => newer(p[0]), () => {});
+		brain.chatHistory('log').then((p) => newer(p[0]), () => {});
 		const offChat = live.listen((m) => {
 			if (m.t === 'line') newer(m);
-			else if (m.id === lastLine?.id) lastLine = null; // ponytail: a deleted newest line hides the row until the next one
-			if (m.t === 'line' && !(sheetOpen || (dockTab === 'chat' && !phone.current))) chatUnread++;
+			else if (m.id === lastLine?.id) lastLine = null; // ponytail: a deleted newest line leaves the bar without it until the next one
+			if (m.t === 'line' && !(sheetOpen || chatOpen)) chatUnread++;
 		});
 		brain.me().then((p) => (admin = p?.role === 'admin'), () => {});
 		// No run yet: there is no Game Boy to play; pick a side first. Connect only once there is one.
@@ -846,11 +835,6 @@
 		if (opensItself(me.mode, live.whatNow, guide.closed)) guide.open = true;
 	});
 
-	function hpClass(hp: number, maxHp: number): string {
-		if (!maxHp) return 'ok';
-		const pct = (hp / maxHp) * 100;
-		return pct > 50 ? 'ok' : pct > 20 ? 'mid' : 'low';
-	}
 </script>
 
 {#snippet icon(d: string, size = 20)}
@@ -864,7 +848,7 @@
 {/snippet}
 
 <main class="play">
-	<!-- Column 1: Game stage (location banner + recessed monitor with integrated bottom bar + compact keybar/pad) -->
+	<!-- Column 1: Game stage (one bar with the place and the controls, the screen, the party; phones: the pad) -->
 	<section
 		class="stage-col"
 		class:shell-clear={shellStyle.clear}
@@ -926,8 +910,51 @@
 			{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
 			<span class="grow"></span>
 			{#if today}
-				<span class="today-turf">Turf today <b class="num">{Math.round(today.used)}</b></span>
+				<span class="today-turf" class:pulsing={!!turfPulse}>{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>+{turfPulse.sum.toFixed(1)}</span>{/key}{/if}Turf today <b class="num">{Math.round(today.used)}</b></span>
 			{/if}
+			{#if me.mode === 'rookie'}
+				<button type="button" class="m-btn" class:on={guide.open} aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>
+					{@render icon(icons.help, 16)}What now
+				</button>
+				{@render helpButton()}
+			{/if}
+			<button
+				type="button"
+				class="m-btn ico cable"
+				class:linked={!!link.session}
+				class:waiting={!link.session && !!link.room}
+				aria-label={link.session ? 'Cable Club, linked' : link.room ? 'Cable Club, waiting in your room' : `Cable Club${roomsOpen ? `, ${roomsOpen} open` : ''}`}
+				title={link.session ? 'Cable Club · linked' : link.room ? 'Cable Club · waiting' : 'Cable Club'}
+				onclick={() => (linkOpen = true)}
+			>
+				{@render icon(icons.link, 16)}
+				{#if link.session || link.room}<i class="led"></i>
+				{:else if roomsOpen}<b class="cable-n">{roomsOpen}</b>{/if}
+			</button>
+			<button
+				type="button"
+				class="m-btn ico"
+				class:on={fast || inInvasionBattle}
+				class:blurred={inInvasionBattle}
+				disabled={inInvasionBattle}
+				aria-pressed={fast}
+				aria-label={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4×'}
+				title={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4× (Space)'}
+				onclick={() => setFast(!fast)}
+			>{@render icon(icons.fast, 16)}</button>
+			<button type="button" class="m-btn ico" class:on={!prefs.muted} aria-pressed={!prefs.muted} aria-label="Sound" title={prefs.muted ? 'Sound off' : 'Sound on'} onclick={toggleMute}>
+				{@render icon(prefs.muted ? icons.soundOff : icons.sound, 16)}
+			</button>
+			<button type="button" class="m-btn ico" aria-label="Fullscreen" title="Fullscreen" onclick={toggleFullscreen}>{@render icon(icons.fullscreen, 16)}</button>
+			<button
+				type="button"
+				class="m-btn ico restart"
+				aria-label="Restart Game Boy"
+				title={resetting ? 'Restarting…' : 'Restart Game Boy'}
+				disabled={resetting || status !== 'playing'}
+				onclick={resetGameboy}
+			>{@render icon(icons.restart, 16)}</button>
+			{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 		</header>
 
 		<div class="monitor-card" class:composing>
@@ -953,13 +980,13 @@
 				</span>
 				{#if party.length}
 					<ul class="land-party" aria-label="Party">
-						{#each party as mon, i (i)}
-							{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
-							<li title="{mon.egg ? 'Egg' : `${names[mon.dex - 1] || `No. ${mon.dex}`} Lv ${mon.level} (${pct}% HP)`}">
+						{#each party as mon, i (partyKeys[i])}
+							{@const pct = hpPct(mon)}
+							<li class:fainted={ailment(mon) === 'FNT'} title="{mon.egg ? 'Egg' : `${names[mon.dex - 1] || `No. ${mon.dex}`} Lv ${mon.level} (${pct}% HP)${ailment(mon) && `, ${ailment(mon)}`}`}">
 								{#if mon.egg}<span class="egg" aria-hidden="true"></span>
 								{:else}
 									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="20" height="20" />{/key}
-									<span class="lp-hp"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
+									<span class="lp-hp"><span class={hpClass(mon)} style:width="{pct}%"></span></span>
 								{/if}
 							</li>
 						{/each}
@@ -1025,6 +1052,7 @@
 				{/if}
 				{#if composing}<Composer bind:this={composer} keys={codeToButton(prefs.keymap)} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
 				{#if inInvasionBattle}<span class="fast" aria-label="2× PvP speed">▶▶ 2× PvP</span>{/if}
+				{#if note}{#key note.key}<p class="note-pill" class:above-box={boxOpen} role="status" style:--for="{Math.max(3, note.text.length * 0.07)}s" onanimationend={() => (note = null)}>{note.text}</p>{/key}{/if}
 				{#if giftsLine}<p class="gifts-waiting" role="status">{giftsLine}</p>{/if}
 				{#if invasionIntro}
 					<InvasionIntro invader={invasionIntro.invader} target={invasionIntro.target} mode={invasionIntro.mode} />
@@ -1077,63 +1105,16 @@
 				</span>
 				{#if today}
 					<span class="lh-turf turf-today" class:pulsing={!!turfPulse}>
-						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>{turfPulse.delta}</span>{/key}{/if}
+						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>+{turfPulse.sum.toFixed(1)}</span>{/key}{/if}
 						<b class="num">{Math.round(today.used)}</b>
 					</span>
 				{/if}
 			</div>
 
-			<div class="monitor-bar">
-				{#if me.mode === 'rookie'}
-					<button type="button" class="m-btn" class:on={guide.open} aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>
-						{@render icon(icons.help, 16)}What now
-					</button>
-					{@render helpButton()}
-				{/if}
-				<span class="grow"></span>
-				<button
-					type="button"
-					class="m-btn ico cable"
-					class:linked={!!link.session}
-					class:waiting={!link.session && !!link.room}
-					aria-label={link.session ? 'Cable Club, linked' : link.room ? 'Cable Club, waiting in your room' : `Cable Club${roomsOpen ? `, ${roomsOpen} open` : ''}`}
-					title={link.session ? 'Cable Club · linked' : link.room ? 'Cable Club · waiting' : 'Cable Club'}
-					onclick={() => (linkOpen = true)}
-				>
-					{@render icon(icons.link, 16)}
-					{#if link.session || link.room}<i class="led"></i>
-					{:else if roomsOpen}<b class="cable-n">{roomsOpen}</b>{/if}
-				</button>
-				<button
-					type="button"
-					class="m-btn ico"
-					class:on={fast || inInvasionBattle}
-					class:blurred={inInvasionBattle}
-					disabled={inInvasionBattle}
-					aria-pressed={fast}
-					aria-label={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4×'}
-					title={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4× (Space)'}
-					onclick={() => setFast(!fast)}
-				>{@render icon(icons.fast, 16)}</button>
-				<button type="button" class="m-btn ico" class:on={!prefs.muted} aria-pressed={!prefs.muted} aria-label="Sound" title={prefs.muted ? 'Sound off' : 'Sound on'} onclick={toggleMute}>
-					{@render icon(prefs.muted ? icons.soundOff : icons.sound, 16)}
-				</button>
-				<button type="button" class="m-btn ico" aria-label="Fullscreen" title="Fullscreen" onclick={toggleFullscreen}>{@render icon(icons.fullscreen, 16)}</button>
-				<button
-					type="button"
-					class="m-btn ico restart"
-					aria-label="Restart Game Boy"
-					title={resetting ? 'Restarting…' : 'Restart Game Boy'}
-					disabled={resetting || status !== 'playing'}
-					onclick={resetGameboy}
-				>{@render icon(icons.restart, 16)}</button>
-				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
-			</div>
-
-			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} bind:state={link} ontoast={toast} />
+			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} bind:state={link} ontoast={toast} dock={askDock} />
 
 			<!-- Phones (portrait): slim toolbar right under the GBA screen (LIVE & brain ping live on the SP LEDs). -->
-			<div class="mob-bar">
+			<div class="mob-bar" class:rookie={me.mode === 'rookie'}>
 				{#if badge}<span class="mob-warn" role="status"><i></i>{badge}</span>{/if}
 				<button
 					type="button"
@@ -1145,14 +1126,17 @@
 					aria-label={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4×'}
 					onclick={() => setFast(!fast)}
 				>{@render icon(icons.fast, 14)}<span>Fast</span></button>
-				<button
-					type="button"
-					class="mb-pill"
-					disabled={resetting || status !== 'playing'}
-					aria-label="Restart Game Boy"
-					onclick={resetGameboy}
-				>{@render icon(icons.restart, 14)}<span>Reset</span></button>
+				{#if me.mode === 'rookie'}
+					{#if !helpOpen}<button type="button" class="m-btn info-mini" class:on={guide.open} aria-label="What now?" aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>?</button>{/if}
+					{@render helpButton()}
+				{/if}
 				<span class="grow"></span>
+				{#if today && !badge && !helpOpen}
+					<span class="mb-turf">
+						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>+{turfPulse.sum.toFixed(1)}</span>{/key}{:else}<span>Turf<i>&nbsp;today</i></span>{/if}
+						<b class="num">{Math.round(today.used)}</b>
+					</span>
+				{/if}
 				<button
 					type="button"
 					class="mb-ico"
@@ -1170,29 +1154,6 @@
 				</button>
 			</div>
 
-			<!-- Phones (portrait): one slim row for where you are, team crest, and today's turf + inline pulse. -->
-			<div class="info-row">
-				<span class="loc-pin">{@render icon(icons.pin, 15)}</span>
-				<b class="info-place" data-side={heldHere?.side ?? undefined}>{locationLabel}</b>
-				{#if heldHere?.side}<span class="emb held-emb" data-side={heldHere.side} role="img" aria-label={heldHere.text}></span>{:else if heldHere}<span class="loc-held">{heldHere.text}</span>{/if}
-				<span class="grow"></span>
-				{#if me.mode === 'rookie'}
-					<button type="button" class="m-btn info-mini" class:on={guide.open} aria-label="What now?" aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>?</button>
-					{@render helpButton()}
-				{/if}
-				{#if live.here && live.here.pibs.length > 0}
-					<span class="faces" aria-hidden="true">
-						{#each live.here.pibs.slice(0, 3) as g (g.pib)}<span class="face" data-side={g.side} style:color={inkOf(g)}>{initials(g.handle)}</span>{/each}
-					</span>
-				{/if}
-				{#if today}
-					<span class="info-dim turf-today" class:pulsing={!!turfPulse}>
-						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>{turfPulse.delta}</span>{/key}{/if}
-						<b class="num">{Math.round(today.used)}</b>
-					</span>
-				{/if}
-			</div>
-
 			<!-- Phones in portrait: 6-slot Party tray above the pad (plus Rookie advice / WhatNow when open). -->
 			<div class="strip">
 				<BattleAdvice />
@@ -1200,9 +1161,8 @@
 				{#if guide.open}<WhatNow />{/if}
 				{#if party.length}
 					<ul class="s-party" aria-label="Party">
-						{#each Array.from({ length: 6 }, (_, i) => party[i] ?? null) as mon, i (i)}
+						{#each slots as mon, i (partyKeys[i] ?? i)}
 							{#if mon}
-								{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
 								{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
 								<li class={tier ? `tier-card tier-${tier}` : ''}>
 									{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
@@ -1211,7 +1171,7 @@
 										{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
 										{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
 										<small class="num">Lv {mon.level}</small>
-										<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
+										<MonVitals {mon} />
 									{/if}
 								</li>
 							{:else}
@@ -1223,29 +1183,16 @@
 			</div>
 		</div>
 
-		<div class="keybar" id="play-keys" aria-label="Keyboard shortcuts" hidden={!keysOpen}>
-			<span><kbd>{formatKeyCode(prefs.keymap.up)}{formatKeyCode(prefs.keymap.left)}{formatKeyCode(prefs.keymap.down)}{formatKeyCode(prefs.keymap.right)}</kbd> Move</span>
-			<span><kbd>{formatKeyCode(prefs.keymap.a)}</kbd> A</span>
-			<span><kbd>{formatKeyCode(prefs.keymap.b)}</kbd> B</span>
-			<span><kbd>{formatKeyCode(prefs.keymap.start)}</kbd> Start</span>
-			<span><kbd>Space</kbd> 4×</span>
-			<span><kbd>Hold {formatKeyCode(prefs.keymap.a)}</kbd> Note</span>
-			<a href="/settings">Change keys</a>
-		</div>
-
 		<!-- Desktop: the party, live from your game (phones keep it on the trainer card). -->
-		<section class="card party-card" aria-labelledby="party-h">
-			<div class="card-head">
-				<h2 id="party-h" class="card-title">Party</h2>
-				{#if run}<span class="muted small">{gameName[run.game]} · live from your game</span>{/if}
-			</div>
-			<Party {party} {species} empty={progress || live.party ? 'No Pokémon yet.' : 'Waiting for your game…'} />
+		<section class="party-row" aria-label="Party">
+			<Party {party} {species} row empty={progress || live.party ? 'No Pokémon yet.' : 'Waiting for your game…'} />
 		</section>
 
 		<div
 			class="pad"
 			class:clear={shellStyle.clear}
 			class:dual={!!shellStyle.body2}
+			class:nes={shellStyle.sticker === 'nes'}
 			style:--shell-body={shellStyle.body}
 			style:--shell-body2={shellStyle.body2}
 			style:--shell-shade={shellStyle.shade}
@@ -1292,7 +1239,7 @@
 				<button class:held={held.r} {@attach hold('r')}>R</button>
 			</div>
 
-			<!-- Right-edge SP LED slits: green = LIVE stream, yellow = ping towards the brain -->
+			<!-- SP LEDs under the R button: green = LIVE stream, yellow = ping towards the brain -->
 			<span class="sp-leds" role="status" aria-label={status === 'playing' && !badge ? 'Live' : (badge ?? 'Offline')}>
 				<i class="led-live" class:on={status === 'playing' && !badge} title="Live"></i>
 				<i class="led-ping" class:on={brainPing} title="Brain ping"></i>
@@ -1356,7 +1303,7 @@
 		</div>
 
 		<!-- Portrait: Move learning or Enemy Pokémon encounter bar replaces the Nuzlocke/Turf zone bar below the gamepad so the pad never shifts. -->
-		{#if live.learn || live.foe || link.session || nuzText || hereZone}
+		{#if live.learn || live.foe || link.session || turf}
 			<div class="below-pad">
 				{#if live.learn}
 					<MoveLearning mode="chip" />
@@ -1367,21 +1314,16 @@
 						<span class="nuz-badge">Linked</span>
 						<span class="s-text">{linkedWith}</span>
 					</button>
-				{:else if nuzText}
-					<a class="s-row s-nuz" href="/nuzlocke">
-						<span class="nuz-badge">Nuzlocke</span>
-						<span class="s-text nuz-line" data-kind={nuz?.kind}>{nuzText}</span>
-					</a>
-				{:else if hereZone}
-					{@const chip = holderChip(hereZone)}
-					{@const pct = Math.round(hereZone.share * 100)}
-					{@const v = verdict(hereZone)}
-					<a class="s-row" href="/turf/{hereZone.id}">
-						{#if chip.side}<span class="emb row-emb" data-side={chip.side} role="img" aria-label={chip.text}></span>{:else}<span class="holder-mark" class:contested={chip.text === 'Contested'} role="img" aria-label={chip.text}></span>{/if}
-						<b class="s-text">{v.short}</b>
-						{#if hereZone.weight > 1}<span class="weight" data-side={chip.side} title="Counts as {hereZone.weight} zones in the map share">×{hereZone.weight}</span>{/if}
-						{#if hereZone.magma + hereZone.aqua > 0}<span class="num s-pct"><span class="ink" data-side="magma">{pct}%</span> · <span class="ink" data-side="aqua">{100 - pct}%</span></span>{/if}
-					</a>
+				{:else}
+					<ZoneStrip zone={hereZone} label={locationLabel} off={standing?.off} tick={turf?.nextTick} {now} nuz={nuzText} nuzKind={nuz?.kind}>
+						{#snippet faces()}
+							{#if live.here && live.here.pibs.length > 0}
+								<span class="faces" aria-hidden="true">
+									{#each live.here.pibs.slice(0, 3) as g (g.pib)}<span class="face" data-side={g.side} style:color={inkOf(g)}>{initials(g.handle)}</span>{/each}
+								</span>
+							{/if}
+						{/snippet}
+					</ZoneStrip>
 				{/if}
 			</div>
 		{/if}
@@ -1417,107 +1359,40 @@
 		</div>
 	</section>
 
-	<!-- Column 2: Here + Your Run -->
-	<section class="mid-col" aria-label="Here and Your Run">
-		<!-- Move learning takes priority; otherwise a battle shows the foe card and a Rookie's advice. -->
-		{#if live.learn}
-			<MoveLearning mode="card" />
-		{:else}
-			{#if live.foe}<BattleFoe mode="card" />{/if}
-			<BattleAdvice />
-		{/if}
-		<WhatNow />
-		<!-- The dynamic panel: move learning, then a battle's foe, then a link session, else where you are. -->
-		{#if !live.learn && !live.foe}
-			{#if link.session}
-				<LinkCard session={link.session} me={mePib} {now} onopen={() => (linkOpen = true)} onunplug={unplug} />
-			{:else}
-				<HereCard {turf} {standing} {run} {share} nuz={nuzText} nuzKind={nuz?.kind} {now} />
-			{/if}
-		{/if}
-		<RunCard {run} row={myRow} {card} {progress} />
-	</section>
-
-	<!-- Column 3: Tabbed Multiplayer Dock (Scoreboard | Activity | Chat) -->
-	<aside class="dock-col card" aria-label="Scoreboard, activity and chat">
-		<div class="dock-tabs" role="tablist">
-			<button type="button" role="tab" aria-selected={dockTab === 'scores'} onclick={() => setDockTab('scores')}>
-				Scoreboard
-			</button>
-			<button type="button" role="tab" aria-selected={dockTab === 'activity'} onclick={() => setDockTab('activity')}>
-				Activity{#if live.unread > 0}<span class="tab-badge">{live.unread > 99 ? '99+' : live.unread}</span>{/if}
-			</button>
-			<button
-				type="button"
-				role="tab"
-				aria-selected={dockTab === 'chat'}
-				onclick={() => setDockTab('chat')}
-			>
-				Chat{#if chatUnread > 0}<span class="tab-badge">{chatUnread > 99 ? '99+' : chatUnread}</span>{/if}
-			</button>
-		</div>
-
-		<div class="dock-pane" class:pane-off={dockTab !== 'scores'}>
-			<div class="score-list">
-				{#each myRow && myRow.rank > 6 ? [...scores.slice(0, 6), null, myRow] : scores.slice(0, 7) as row, i (row?.pib ?? `gap${i}`)}
-					{#if !row}
-						<p class="gap muted" aria-hidden="true">⋯</p>
-					{:else}
-					{@const isMe = row.pib === mePib}
-					<a class="score-row" class:me={isMe} href="/trainer/{row.pib}" data-side={row.side}>
-						<span class="s-rank r{row.rank <= 3 ? row.rank : 0}">{row.rank}</span>
-						<span class="s-avatar"><Avatar name={row.name} picture={row.picture} /></span>
-						<div class="s-info">
-							<div class="s-name-row">
-								<b class="s-name" style:color={inkOf(row)}>{row.name}</b>
-								{#if isMe}<span class="you-pill">You</span>{/if}
-							</div>
-							<span class="s-where">
-								<i class="dot" class:online={row.where.online}></i>
-								{whereLine(row.where, now)}
-							</span>
-						</div>
-						<TierGem grade={row.grade} size={20} />
-						<div class="s-right">
-							<span class="num s-pts">{row.score}</span>
-							<small class="num s-week">+{row.week} this week</small>
-						</div>
-					</a>
-					{/if}
-				{:else}
-					<p class="muted empty-note">No trainers on the board yet.</p>
-				{/each}
-			</div>
-			<a class="dock-foot" href="/scoreboard">Full scoreboard →</a>
-		</div>
-
-		<div class="dock-pane" class:pane-off={dockTab !== 'activity'}>
-			<div class="act-list">
-				{#each activity.slice(0, 15) as item (item.id)}
-					<a class="act-row" class:unread={!item.read} href={alertHref(item) ?? '/alerts'}>
-						<span class="act-kind {item.kind}">{item.kind}</span>
-						<div class="act-body">
-							<p>{item.text}</p>
-							<small>{ago(item.at, now)} ago</small>
-						</div>
-					</a>
-				{:else}
-					<p class="muted empty-note">Hoenn is quiet right now.</p>
-				{/each}
-			</div>
-			<a class="dock-foot" href="/alerts">All alerts →</a>
-		</div>
-
-		<div class="dock-pane chat-pane" class:pane-off={dockTab !== 'chat'}>
-			<Chat at={chatLink} />
-		</div>
-	</aside>
+	<!-- Column 2: the folding panels (phones have the strip, the chip and the chat sheet instead). -->
+	{#if !phone.current}
+		<PlaySide
+			{turf}
+			{standing}
+			{run}
+			{share}
+			nuz={nuzText}
+			nuzKind={nuz?.kind}
+			{now}
+			session={link.session ?? null}
+			{linkedWith}
+			{mePib}
+			onlink={() => (linkOpen = true)}
+			onunplug={unplug}
+			row={myRow}
+			{card}
+			{progress}
+			{scores}
+			{chatLink}
+			{events}
+			{lastLine}
+			unread={chatUnread}
+			bind:askDock
+		/>
+	{:else}
+		<Asks phone bind:dock={askDock} />
+	{/if}
 
 	<!-- Phones: chat as a bottom sheet over the game (canvas SlateChatPhone). Esc and the backdrop close it. -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<dialog class="chat-sheet hp-dialog" bind:this={chatSheet} aria-label="Chat" onclose={() => (sheetOpen = false)} onclick={(e) => e.target === chatSheet && chatSheet.close()}>
 		<button type="button" class="sheet-x" aria-label="Close chat" onclick={() => chatSheet?.close()}>{@render icon(icons.close)}</button>
-		{#if sheetOpen}<Chat at={chatLink} />{/if}
+		{#if sheetOpen}<Chat at={chatLink} {events} />{/if}
 	</dialog>
 	<BattleFoe mode="window" /><!-- phones: the chip's card, outside the strip (it clips) -->
 	<MoveLearning mode="window" />
@@ -1574,18 +1449,19 @@
 		width: 100%;
 		padding: 12px 16px;
 		display: grid;
-		grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr) minmax(310px, 0.9fr);
+		/* The game takes the width its height allows (3:2), at most 60%; the panels the rest, at least 486px (PlaySide stacks chat and standings under 480). */
+		--h: 15rem; /* the nav, the bar over the game, the party row and the gaps */
+		grid-template-columns: minmax(0, min(60%, 100% - 500px, (100dvh - var(--h)) * 1.5 + 22px)) minmax(0, 1fr);
 		gap: 14px;
 		align-items: stretch;
-		height: calc(100dvh - 48px);
+		height: calc(100dvh - 49px); /* the top bar and its line */
 		box-sizing: border-box;
 	}
 
-	/* Column 1: Game stage */
+	/* Column 1: the game */
 	.stage-col {
 		container-type: inline-size;
-		--w: 18px;
-		--h: 22rem; /* the status row, the control row, the key legend and the Party card */
+		--w: 22px;
 		min-width: 0;
 		min-height: 0;
 		display: flex;
@@ -1593,20 +1469,19 @@
 		align-items: center;
 		justify-content: flex-start;
 		gap: 10px;
-		overflow-y: auto;
 	}
 	.loc-bar,
 	.monitor-card,
-	.keybar,
-	.party-card {
+	.party-row {
 		flex-shrink: 0;
 	}
 	.loc-bar {
 		width: 100%;
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding: 8px 12px;
+		flex-wrap: wrap;
+		gap: 6px;
+		padding: 6px 8px 6px 12px;
 		border-radius: 10px;
 		background: var(--panel);
 		border: 1px solid var(--border);
@@ -1642,10 +1517,14 @@
 		color: var(--muted);
 	}
 
-	/* Recessed monitor card with integrated bottom control bar (like V2) */
+	.party-row {
+		width: 100%;
+		container-type: inline-size;
+	}
+	/* Recessed monitor card */
 	.monitor-card {
 		width: 100%;
-		padding: 10px 10px 8px;
+		padding: 10px;
 		border-radius: 14px;
 		background: #0d1216;
 		border: 1px solid var(--border-strong);
@@ -1663,21 +1542,6 @@
 		max-width: 100%;
 		min-width: 240px;
 		touch-action: none;
-	}
-	.monitor-bar {
-		width: 100%;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		padding: 2px 2px 0;
-		flex-wrap: wrap;
-	}
-	.bar-left,
-	.bar-right {
-		display: flex;
-		align-items: center;
-		gap: 6px;
 	}
 	.live-dot {
 		display: inline-flex;
@@ -1713,7 +1577,7 @@
 	.m-btn :global(svg) {
 		flex: none;
 	}
-	.monitor-bar > .m-btn:not(.ico) {
+	.loc-bar > .m-btn:not(.ico) {
 		gap: 6px;
 	}
 	.m-btn.ico {
@@ -1827,7 +1691,7 @@
 		background: var(--accent-tint);
 		animation: help-pulse 1.4s ease-in-out infinite;
 	}
-	.monitor-bar .help-err {
+	.loc-bar .help-err {
 		flex-basis: 100%;
 	}
 	@keyframes help-pulse {
@@ -1847,35 +1711,6 @@
 		pointer-events: none;
 		cursor: not-allowed;
 		transition: filter 0.2s ease, opacity 0.2s ease;
-	}
-	.keybar {
-		width: 100%;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: center;
-		gap: 6px 14px;
-		padding: 7px 10px;
-		border-radius: 10px;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		font-size: 0.74rem;
-		color: var(--muted);
-		box-sizing: border-box;
-	}
-	.keybar span {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-	}
-	.keybar kbd {
-		font-family: var(--font-label);
-		font-size: 0.64rem;
-		padding: 2px 5px;
-		border-radius: 5px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		color: var(--text-2);
 	}
 	.screen.dying {
 		animation: shake 0.45s linear 1s;
@@ -2044,6 +1879,49 @@
 		font-weight: 700;
 		pointer-events: none;
 	}
+	/* A note: one line at the foot of the game, gone by itself. */
+	.note-pill {
+		position: absolute;
+		bottom: 10px;
+		left: 50%;
+		translate: -50% 0;
+		z-index: 7;
+		box-sizing: border-box;
+		width: max-content;
+		max-width: calc(100% - 20px);
+		margin: 0;
+		padding: 6px 14px;
+		border-radius: 999px;
+		background: rgb(10 14 20 / 0.88);
+		border: 1px solid var(--border-strong);
+		color: #fff;
+		font-size: 0.85rem;
+		font-weight: 600;
+		text-align: center;
+		text-wrap: balance;
+		pointer-events: none;
+		animation: note var(--for) both;
+	}
+	.note-pill.above-box {
+		bottom: auto;
+		top: 34px;
+	}
+	@keyframes note {
+		0% {
+			opacity: 0;
+			transform: translateY(12px) scale(0.94);
+			animation-timing-function: cubic-bezier(0.2, 1.4, 0.4, 1);
+		}
+		10%,
+		90% {
+			opacity: 1;
+			transform: none;
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(6px);
+		}
+	}
 	.gifts-waiting {
 		position: absolute;
 		top: 6px;
@@ -2061,14 +1939,6 @@
 		text-align: center;
 		pointer-events: none;
 	}
-	/* Column 2 (Hoenn Turf + Your Run) and Column 3 (Tabbed Multiplayer Dock) */
-	.mid-col {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		min-height: 0;
-		overflow-y: auto;
-	}
 	.card {
 		padding: 13px 14px;
 		border-radius: 14px;
@@ -2079,101 +1949,12 @@
 		gap: 11px;
 		box-sizing: border-box;
 	}
-	.card-head {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.card-title {
-		font-size: 0.72rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--muted);
-	}
-	.card-title.accent,
-	.card-title .accent {
-		color: var(--accent-tint);
-	}
-	.card-link {
-		margin-left: auto;
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: var(--accent-tint);
-		text-decoration: none;
-	}
-	.card-link:hover {
-		text-decoration: underline;
-	}
 
 	.nuz-line {
 		margin: 0;
 		font-size: 0.8rem;
 		font-weight: 600;
 		color: var(--accent);
-	}
-	.nuz-line[data-kind='used'],
-	.nuz-line[data-kind='encounter'],
-	.nuz-line[data-kind='dupe'],
-	.nuz-line[data-kind='noballs'] {
-		color: var(--muted);
-	}
-	.nuz-line[data-kind='shiny'] {
-		color: var(--gold);
-	}
-
-
-
-	.s-rank {
-		width: 28px;
-		height: 28px;
-		flex-shrink: 0;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		font-family: var(--font-num);
-		font-size: 0.78rem;
-		font-weight: 800;
-		background: var(--panel);
-		color: var(--muted);
-		border: 1px solid var(--border);
-	}
-	.s-rank.r1 {
-		background: linear-gradient(145deg, #f8d878, #c48e1a);
-		color: #1a1202;
-		border-color: #ffe89e;
-	}
-	.s-rank.r2 {
-		background: linear-gradient(145deg, #e2e8f0, #94a3b8);
-		color: #0f172a;
-		border-color: #f1f5f9;
-	}
-	.s-rank.r3 {
-		background: linear-gradient(145deg, #e09f6d, #9b592c);
-		color: #1c0f06;
-		border-color: #f1bd93;
-	}
-
-
-	/* 6-slot party strip */
-	.hp {
-		height: 4px;
-		border-radius: 999px;
-		overflow: hidden;
-		background: var(--bg);
-	}
-	.hp span {
-		display: block;
-		height: 100%;
-	}
-	.hp .ok {
-		background: var(--hp-ok);
-	}
-	.hp .mid {
-		background: var(--hp-mid);
-	}
-	.hp .low {
-		background: var(--hp-low);
 	}
 
 	.grow {
@@ -2187,22 +1968,43 @@
 		color: var(--text-2);
 		white-space: nowrap;
 	}
+	.turf-pulse {
+		display: inline-block;
+		padding: 1px 6px;
+		border-radius: 999px;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-size: 0.72rem;
+		font-weight: 800;
+		animation: turf-pop 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+	}
+	@keyframes turf-pop {
+		0% {
+			opacity: 0;
+			transform: translateY(6px) scale(0.8);
+		}
+		15% {
+			opacity: 1;
+			transform: translateY(0) scale(1.06);
+		}
+		80% {
+			opacity: 1;
+			transform: translateY(0) scale(1);
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-6px) scale(0.95);
+		}
+	}
+	.today-turf .turf-pulse {
+		margin-right: 6px;
+	}
 	.today-turf b {
 		color: var(--text);
+		transition: color 0.2s;
 	}
-	.keybar[hidden] {
-		display: none;
-	}
-	.keybar a {
-		color: var(--accent-tint);
-	}
-	/* The Party card (desktop): three by two, sprite, name, level, HP. */
-	.party-card {
-		width: 100%;
-		gap: 8px;
-	}
-	.party-card h2 {
-		margin: 0;
+	.today-turf.pulsing b {
+		color: var(--accent);
 	}
 	.egg {
 		width: 22px;
@@ -2212,248 +2014,7 @@
 		background: #eee8d5;
 	}
 
-	.s-week {
-		font-size: 0.68rem;
-		color: var(--muted);
-	}
-	.score-list .gap {
-		margin: 0;
-		text-align: center;
-		line-height: 1;
-	}
-
 	/* Column 3: Tabbed Multiplayer Dock */
-	.dock-col {
-		padding: 0;
-		min-height: 0;
-		overflow: hidden;
-		gap: 0;
-	}
-	.dock-tabs {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		border-bottom: 1px solid var(--border);
-		background: var(--sunk);
-		flex-shrink: 0;
-	}
-	.dock-tabs button {
-		min-height: 42px;
-		border: 0;
-		border-bottom: 2px solid transparent;
-		border-radius: 0;
-		background: transparent;
-		color: var(--muted);
-		font-size: 0.82rem;
-		font-weight: 600;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		cursor: pointer;
-	}
-	.dock-tabs button:hover {
-		color: var(--text);
-	}
-	.dock-tabs button[aria-selected='true'] {
-		color: var(--accent-tint);
-		border-bottom-color: var(--accent);
-		background: var(--panel);
-	}
-	.tab-badge {
-		padding: 0 6px;
-		min-width: 18px;
-		height: 18px;
-		border-radius: 999px;
-		background: #d94c38;
-		color: #fff;
-		font-size: 0.68rem;
-		font-weight: 700;
-		display: inline-grid;
-		place-items: center;
-	}
-	.dock-pane {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		padding: 10px 12px 12px;
-		gap: 10px;
-	}
-	.dock-pane.pane-off {
-		display: none;
-	}
-	.chat-pane {
-		padding: 0;
-	}
-	.chat-pane :global(.chat) {
-		border: 0;
-		border-radius: 0;
-		height: 100%;
-	}
-	.score-list,
-	.act-list {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 5px;
-	}
-	.score-row {
-		display: flex;
-		align-items: center;
-		gap: 9px;
-		padding: 7px 9px;
-		border-radius: 9px;
-		text-decoration: none;
-		color: var(--text);
-		border: 1px solid transparent;
-		transition: background 120ms ease, border-color 120ms ease;
-	}
-	.score-row:hover {
-		background: var(--sunk);
-	}
-	.score-row.me {
-		background: color-mix(in srgb, var(--accent) 12%, var(--sunk));
-		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-	}
-	.s-avatar {
-		width: 30px;
-		height: 30px;
-		flex-shrink: 0;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		font-size: 0.72rem;
-		font-weight: 800;
-		background: var(--sunk);
-		border: 2px solid var(--border);
-	}
-	.score-row[data-side] .s-avatar {
-		border-color: var(--accent);
-		color: var(--accent-tint);
-	}
-	.s-info {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 1px;
-	}
-	.s-name-row {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.s-name {
-		font-size: 0.84rem;
-		font-weight: 700;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.score-row[data-side] .s-name {
-		color: var(--accent-tint);
-	}
-	.you-pill {
-		padding: 0 5px;
-		border-radius: 4px;
-		font-size: 0.64rem;
-		font-weight: 700;
-		background: var(--accent);
-		color: var(--accent-ink);
-	}
-	.s-where {
-		display: flex;
-		align-items: center;
-		gap: 5px;
-		font-size: 0.72rem;
-		color: var(--muted);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: var(--muted);
-		opacity: 0.45;
-		flex-shrink: 0;
-	}
-	.dot.online {
-		background: #4ade80;
-		opacity: 1;
-		box-shadow: 0 0 6px #4ade80;
-	}
-	.s-right {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 2px;
-		flex-shrink: 0;
-		min-width: 4.75rem; /* fixed so every row's tier gem lines up */
-	}
-	.s-pts {
-		font-size: 0.86rem;
-		font-weight: 700;
-		color: var(--text);
-	}
-	.act-row {
-		display: flex;
-		align-items: flex-start;
-		gap: 8px;
-		padding: 8px 9px;
-		border-radius: 9px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		text-decoration: none;
-		color: var(--text);
-	}
-	.act-row.unread {
-		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-	}
-	.act-kind {
-		padding: 2px 6px;
-		border-radius: 5px;
-		font-size: 0.64rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		background: var(--panel);
-		color: var(--accent-tint);
-		border: 1px solid var(--border);
-		flex-shrink: 0;
-	}
-	.act-body p {
-		margin: 0;
-		font-size: 0.8rem;
-		line-height: 1.35;
-	}
-	.act-body small {
-		font-size: 0.7rem;
-		color: var(--muted);
-	}
-	.dock-foot {
-		display: block;
-		text-align: center;
-		padding: 8px 10px;
-		border-radius: 9px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		color: var(--text-2);
-		font-size: 0.78rem;
-		font-weight: 600;
-		text-decoration: none;
-	}
-	.dock-foot:hover {
-		color: var(--text);
-		border-color: var(--border-strong);
-	}
-	.empty-note {
-		margin: 12px 0;
-		text-align: center;
-		font-size: 0.82rem;
-	}
 
 	/* Mobile handheld controller deck.
 	   Portrait = Game Boy Advance SP (AGS-001) clamshell deck;
@@ -2668,21 +2229,20 @@
 		filter: brightness(0.86);
 		box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.5);
 	}
-	/* Right-edge SP LED slits: green = live stream, yellow = brain ping activity */
+	/* SP LEDs under the R button: green = live stream, yellow = brain ping activity */
 	.sp-leds {
 		position: absolute;
-		top: 38px;
-		right: 0;
+		top: 33px;
+		right: 18px;
 		z-index: 2;
 		display: flex;
-		flex-direction: column;
-		gap: 5px;
+		gap: 6px;
 		pointer-events: none;
 	}
 	.sp-leds i {
-		width: 7px;
-		height: 3.5px;
-		border-radius: 2px 0 0 2px;
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
 		background: rgb(0 0 0 / 0.38);
 		box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.45);
 		transition: background 90ms ease, box-shadow 90ms ease;
@@ -2931,6 +2491,18 @@
 		margin-bottom: 14px;
 		transform: translateY(-14px);
 	}
+	/* The NES pad's light plate, drawn here so it keeps to the buttons at any pad height. */
+	.pad.nes .menu {
+		justify-self: center;
+		padding: 10px 18px 12px;
+		border-radius: 8px;
+		background: #c7cbd2;
+		box-shadow: inset 0 0 0 4px #c7cbd2, inset 0 0 0 5px rgb(91 97 110 / 0.6);
+	}
+	.pad.nes.nes .sp-lbl {
+		color: #3a3f49;
+		text-shadow: none;
+	}
 	.sp-sys {
 		display: flex;
 		flex-direction: column;
@@ -3172,32 +2744,15 @@
 		}
 	}
 
-	/* Below 1280px: 2 columns; below 900px: single column with Game + Pad on top. */
+	/* Below 1280px: 2 columns; below 1024px: single column with Game + Pad on top. */
 	@media (max-width: 1279px) {
 		.play {
 			height: auto;
-			grid-template-columns: minmax(0, 1fr) 340px;
-		}
-		.mid-col {
-			grid-column: 1 / -1;
-			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			overflow: visible;
-		}
-		.dock-col {
-			min-height: 30rem;
-		}
-		.stage-col {
-			--w: 20px;
-			--h: 12rem;
+			grid-template-columns: minmax(0, 1fr) 360px;
 		}
 	}
 	@media (max-width: 1023px) {
 		.play {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.mid-col {
-			grid-column: auto;
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
@@ -3211,14 +2766,12 @@
 		}
 		.stage-col {
 			--w: 16px;
-			--h: 11rem;
 		}
 	}
 	/* The phone handheld (UX pass chunk 2; HANDHELD in handheld.svelte.ts; canvas SlatePlayPhone): one
 	   screen, the layout gives /play the rest of 100dvh under its slim top bar. The monitor card is a
-	   size container: the game takes what the info row and the pad leave, nothing measured in JS. */
+	   size container: the game takes what the toolbar and the pad leave, nothing measured in JS. */
 	.mob-bar,
-	.info-row,
 	.strip,
 	.below-pad,
 	.land-hud,
@@ -3228,14 +2781,10 @@
 		display: none;
 	}
 	@media (max-width: 767px), (pointer: coarse) and (max-width: 1024px), (max-height: 500px) and (max-width: 960px) {
-		.keybar {
-			display: none;
-		}
 		.pad {
 			display: grid;
 		}
 		.play {
-			--info: 74px;
 			flex: 1;
 			min-height: 0;
 			height: auto;
@@ -3243,11 +2792,8 @@
 			padding: 0;
 			overscroll-behavior: none;
 		}
-		.mid-col,
-		.dock-col,
 		.loc-bar,
-		.monitor-bar,
-		.party-card {
+		.party-row {
 			display: none;
 		}
 		.stage-col {
@@ -3348,33 +2894,34 @@
 			line-height: 16px;
 			text-align: center;
 		}
-		.info-row {
-			width: 100%;
-			height: 36px;
-			flex-shrink: 0;
-			box-sizing: border-box;
-			padding: 0 10px;
-			display: flex;
-			align-items: center;
-			gap: 6px;
-			font-size: 0.8rem;
-			border-bottom: 1px solid var(--rule);
+		.mb-turf {
+			display: inline-flex;
+			align-items: baseline;
+			gap: 5px;
+			margin-right: 4px;
+			font-size: 0.75rem;
+			color: var(--text-2);
 			white-space: nowrap;
 		}
-		.info-row .m-btn {
-			min-height: 26px;
+		.mb-turf i {
+			font-style: normal;
+		}
+		.mb-turf b {
+			font-size: 0.9rem;
+			color: var(--text);
+		}
+		.rookie :is(.mb-pill span, .mb-turf i) {
+			display: none;
+		}
+		.mob-bar .m-btn {
+			min-height: 30px;
 			padding: 0 8px;
+			white-space: nowrap;
 			font-size: 0.72rem;
 		}
-		.info-row .info-mini {
+		.mob-bar .info-mini {
 			width: 26px;
 			padding: 0;
-		}
-		.held-emb {
-			--s: 18px;
-		}
-		.row-emb {
-			--s: 18px;
 		}
 		.turf-today {
 			position: relative;
@@ -3385,34 +2932,6 @@
 		}
 		.turf-today.pulsing {
 			color: var(--accent-tint);
-		}
-		.turf-pulse {
-			display: inline-block;
-			padding: 1px 6px;
-			border-radius: 999px;
-			background: var(--accent);
-			color: var(--accent-ink);
-			font-size: 0.72rem;
-			font-weight: 800;
-			animation: turf-pop 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-		}
-		@keyframes turf-pop {
-			0% {
-				opacity: 0;
-				transform: translateY(6px) scale(0.8);
-			}
-			15% {
-				opacity: 1;
-				transform: translateY(0) scale(1.06);
-			}
-			80% {
-				opacity: 1;
-				transform: translateY(0) scale(1);
-			}
-			100% {
-				opacity: 0;
-				transform: translateY(-6px) scale(0.95);
-			}
 		}
 		.info-place {
 			min-width: 0;
@@ -3425,16 +2944,6 @@
 		.info-dim b {
 			color: var(--text);
 		}
-		.holder-mark {
-			flex-shrink: 0;
-			width: 10px;
-			height: 10px;
-			border-radius: 3px;
-			background: var(--nobody);
-		}
-		.holder-mark.contested {
-			background: var(--contested);
-		}
 		.grow {
 			flex: 1;
 		}
@@ -3442,14 +2951,14 @@
 			display: inline-flex;
 		}
 		.face {
-			width: 24px;
-			height: 24px;
+			width: 20px;
+			height: 20px;
 			margin-left: -6px;
 			box-sizing: border-box;
 			border-radius: 50%;
 			display: grid;
 			place-items: center;
-			font-size: 9px;
+			font-size: 8px;
 			font-weight: 700;
 			background: var(--accent-deep);
 			border: 2px solid var(--accent);
@@ -3458,7 +2967,7 @@
 		.face:first-child {
 			margin-left: 0;
 		}
-		/* The strip takes what the game and the info row leave. Its rows wrap into a second column, out
+		/* The strip takes what the game and the toolbar leave. Its rows wrap into a second column, out
 		   of sight, when they do not fit: chat goes first, then Here, then the party. */
 		.strip {
 			flex: 0 0 auto;
@@ -3480,12 +2989,18 @@
 			gap: 5px;
 			flex-shrink: 0;
 		}
+		/* One height for the zone, the foe and a move to learn, so the pad never shifts. */
 		.below-pad {
-			display: block;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			grid-auto-rows: minmax(58px, auto);
 			width: 100%;
 			box-sizing: border-box;
 			padding: 2px 10px max(8px, env(safe-area-inset-bottom));
 			flex-shrink: 0;
+		}
+		.below-pad :global(:is(.foe-chip, .learn-chip)) {
+			border-radius: 12px;
 		}
 		.s-party li.s-empty {
 			background: color-mix(in srgb, var(--sunk) 55%, transparent);
@@ -3501,6 +3016,15 @@
 			opacity: 0.45;
 		}
 		.s-party li {
+			--crit: 0.68rem;
+			--star: 74px;
+			--crit-over: visible;
+			position: relative;
+			/* A status takes the level's place, as in the game's own party menu: the sprite stays clear. */
+			--tag-left: 50%;
+			--tag-shift: -50%;
+			--tag-bottom: 11px;
+			--tag-size: 0.58rem;
 			display: flex;
 			flex-direction: column;
 			align-items: center;
@@ -3525,18 +3049,17 @@
 			border-radius: 4px;
 			font-size: 8px;
 		}
-		.s-verdict {
-			flex: none;
-			font-size: 0.78rem;
-		}
 		.s-party img {
 			width: 34px;
 			height: 34px;
 		}
+		.s-party li:has(:global(.tag)) small {
+			visibility: hidden;
+		}
 		.s-party .egg {
 			margin: 6px 0;
 		}
-		.s-party .hp {
+		.s-party li :global(.hp) {
 			align-self: stretch;
 		}
 		.s-row {
@@ -3571,20 +3094,11 @@
 			color: var(--muted);
 			text-transform: uppercase;
 		}
-		.s-pct {
-			flex: none;
-			font-size: 0.78rem;
-		}
 		.s-text {
 			flex: 1;
 			min-width: 0;
 			overflow: hidden;
 			text-overflow: ellipsis;
-		}
-		.war-mini {
-			display: none;
-			width: 48px;
-			height: 6px;
 		}
 		.pad {
 			flex: 1;
@@ -3682,6 +3196,43 @@
 			color: var(--text-2);
 		}
 	}
+	/* Short phones: the buttons come first. The zone card keeps one line, then the party goes (the trainer
+	   card has it), then the game shrinks a little. */
+	@media (max-width: 767px) and (orientation: portrait) and (max-height: 760px) {
+		.below-pad {
+			grid-auto-rows: 44px;
+		}
+		.sp-speaker {
+			display: none;
+		}
+	}
+	@media (max-width: 767px) and (orientation: portrait) and (max-height: 700px) {
+		.s-party {
+			display: none;
+		}
+	}
+	@media (max-width: 767px) and (orientation: portrait) and (max-height: 600px) {
+		.screen {
+			width: min(100%, 33dvh * 1.5);
+		}
+		.pad {
+			grid-template:
+				'sh sh' auto
+				'light light' auto
+				'dpad ab' auto
+				'dpad menu' auto
+				/ 1fr 1fr;
+			padding-bottom: 6px;
+		}
+		.menu {
+			gap: 16px;
+			margin: 0;
+			transform: none;
+		}
+		.pad.nes .menu {
+			padding: 5px 14px 9px;
+		}
+	}
 	@keyframes rise {
 		from {
 			transform: translateY(100%);
@@ -3699,7 +3250,6 @@
 	   circular B/A sockets right, pill SELECT/START bottom-right, recessed 4-button micro-dock bottom-left. */
 	@media (max-height: 500px) and (max-width: 960px) {
 		.play {
-			--info: 0px;
 			padding: 0;
 		}
 		.stage-col {
@@ -3999,6 +3549,11 @@
 			display: block;
 			height: 100%;
 			border-radius: 999px;
+			transition: width 0.6s ease-out;
+		}
+		.land-party .fainted img {
+			filter: grayscale(1);
+			opacity: 0.45;
 		}
 		.land-party .lp-hp .ok {
 			background: var(--hp-ok);
@@ -4022,7 +3577,6 @@
 		}
 		/* Hide all portrait-only & SP-only elements with high specificity so nothing leaks into landscape */
 		.mob-bar,
-		.info-row,
 		.strip,
 		.below-pad,
 		.s-party,
@@ -4143,6 +3697,17 @@
 			margin-bottom: 0;
 			transform: translate(-5px, -21px);
 			z-index: 2;
+		}
+		.pad.nes .menu {
+			padding: 0;
+			background: none;
+			box-shadow: none;
+		}
+		.pad.nes.nes .sp-lbl {
+			color: rgb(0 0 0 / 0.46);
+		}
+		.pad.nes.nes.clear .sp-lbl {
+			color: rgb(255 255 255 / 0.58);
 		}
 		.sp-sys {
 			gap: 7px;

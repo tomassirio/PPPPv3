@@ -1,21 +1,22 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
-	// The chat panel (social spec, "Chat"; canvas ChatPhone): tabs Team / Everyone / DMs, the history
-	// of the open one, live lines from /ws/live, an @ list while typing a mention, delete for your own
-	// lines (any line for an admin) in a line's menu (a ⋯ on hover or focus, a long press on touch).
+	// The chat panel (spec 2026-12-22-play-panels): one log of team, everyone, your DMs, what is said
+	// nearby and events; the DM list and one conversation open over it. What you type goes to your team
+	// unless a command (or Shift+Enter: everyone) says otherwise; the label in the box says who reads it.
+	// Live lines from /ws/live, an @ list while typing a mention, delete for your own lines (any line for an admin) in a line's menu (a ⋯ on hover or focus, a long press on touch).
 	// The list's scroll sits at the newest line by CSS (column-reverse), never measured; scrolling up
 	// to the top loads older lines.
 	import { onMount, untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
 	import { WaitError, type Conversation, type Line, type Person } from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
-	import { complete, completions, namesMe, parseCommand, segments, type ChatAt } from '#lib/chat.ts';
+	import { aim, bare, complete, completions, namesMe, parseCommand, segments, timeline, type Channel, type ChatAt, type ChatEvent } from '#lib/chat.ts';
 
 	// at: a link's place to open (an alert's DM or mention); the line it names is shown and marked.
-	let { at = null }: { at?: ChatAt | null } = $props();
+	// events: news to mix into the log by time.
+	let { at = null, events = [] }: { at?: ChatAt | null; events?: ChatEvent[] } = $props();
 
-	type Tab = 'team' | 'all' | 'dm';
-	let tab = $state<Tab>('team');
+	let tab = $state<'log' | 'dm'>('log');
 	let thread = $state<Person | null>(null); // the open DM
 	let lines = $state<Line[]>([]); // the open view, newest first
 	let more = $state(false); // older lines may exist
@@ -25,6 +26,8 @@
 	let text = $state('');
 	let error = $state('');
 	let picked = $state(0); // the @ list's highlighted row
+	let arrived = $state(0); // the newest live line: it pops in
+	let box: HTMLInputElement | undefined = $state();
 	let hit = $state(0); // the line a link points at
 	let menu = $state(0); // the line whose menu is open
 	let busy = false; // an older page is on its way
@@ -34,6 +37,10 @@
 	const me = $derived(live.hello?.me ?? null);
 	const maxLen = $derived(live.hello?.limits.chatMaxLen ?? 300);
 	const list = $derived(completions(text, people));
+	const items = $derived(tab === 'log' ? timeline(lines, events, more) : lines.map((line) => ({ line, event: undefined })));
+	// Where a plain line goes, and who reads the one being typed.
+	const home = $derived<Channel>(thread ? 'dm' : me?.side ? 'team' : 'all');
+	const to = $derived(aim(text, home, thread?.handle));
 	const short = { magma: 'Magma', aqua: 'Aqua' } as const;
 
 	brain.me().then((p) => (admin = p?.role === 'admin'), () => {});
@@ -52,8 +59,6 @@
 				if (tab === t && thread === th) convs = cs;
 				return;
 			}
-			// No side check here: hello's side is from when the socket opened (a new Pib picks one
-			// after); the brain answers "pick a side first".
 			const page = await brain.chatHistory(t, before, th?.pib ?? 0);
 			if (tab !== t || thread !== th) return;
 			lines = older ? [...lines, ...page.filter((l) => !lines.some((x) => x.id === l.id))] : page;
@@ -88,20 +93,26 @@
 	function outside(e: Event) {
 		if (menu && !(e.target as Element).closest?.('.menu, .more')) menu = 0;
 	}
-	function open(t: Tab, with_: Person | null = null) {
+	function open(t: typeof tab, with_: Person | null = null) {
 		tab = t;
 		thread = with_;
 		lines = [];
 		load();
 	}
-	// Opens where at points, or the team tab; again whenever a new link comes (same page, new query).
+	// Opens where at points, or the log; again whenever a new link comes (same page, new query).
 	$effect(() => {
 		const a = at;
 		untrack(() => (a ? go(a) : load()));
 	});
 	async function go(a: ChatAt) {
 		hit = a.line;
-		if (a.tab !== 'dm' || !a.with) return open(a.tab);
+		if (a.tab !== 'dm') {
+			open('log');
+			// ponytail: 5 pages back at most; a line older than that opens the log unmarked.
+			for (let i = 0; a.line && i < 5 && more && !lines.some((l) => l.id === a.line); i++) await load(true);
+			return;
+		}
+		if (!a.with) return open('dm');
 		let p = people.find((x) => x.pib === a.with);
 		if (!p) {
 			people = await brain.people().catch(() => people);
@@ -116,22 +127,19 @@
 				return;
 			}
 			const dmWith = m.ch === 'dm' ? (m.from.pib === me?.pib ? m.to?.pib : m.from.pib) : undefined;
-			const shows =
-				(m.ch === 'say' && tab !== 'dm') || (m.ch === tab && (m.ch !== 'dm' || (thread !== null && dmWith === thread.pib)));
-			if (shows) lines = [m, ...lines];
+			if (tab === 'log' || (thread && dmWith === thread.pib)) {
+				lines = [m, ...lines];
+				arrived = m.id;
+			}
 			if (m.ch === 'dm' && tab === 'dm' && !thread) load(); // the conversation list moves
 		});
 	});
 
-	async function send(e: SubmitEvent) {
-		e.preventDefault();
-		const out = parseCommand(text, tab, thread?.handle ?? '');
+	/** Sends what is typed; everyone: to everyone, unless a command says where. */
+	async function send(everyone = false) {
+		const out = parseCommand(text, everyone ? 'all' : home, thread?.handle ?? '');
 		if ('error' in out) {
 			error = out.error;
-			return;
-		}
-		if (out.ch === 'dm' && !out.to) {
-			error = 'Use /dm @handle your message'; // the DM list: plain text never falls through to Everyone
 			return;
 		}
 		try {
@@ -148,11 +156,27 @@
 		}
 	}
 
+	/** Puts a line's start in the box, ready to go on typing. */
+	function start(t: string) {
+		text = t;
+		box?.focus();
+	}
+	function swap() {
+		const next = to.ch !== 'team' && me?.side ? 'team' : 'all';
+		start((next === home ? '' : `/${next} `) + bare(text));
+	}
+
 	function pick(handle: string) {
 		text = complete(text, handle);
 		picked = 0;
 	}
 	function keys(e: KeyboardEvent) {
+		if (e.isComposing) return;
+		if (e.key === 'Enter' && e.shiftKey) {
+			e.preventDefault();
+			send(true);
+			return;
+		}
 		if (!list.length) return;
 		if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
 			e.preventDefault();
@@ -171,9 +195,15 @@
 			error = (err as Error).message;
 		}
 	}
-	const placeholder = $derived(
-		tab === 'dm' ? (thread ? `Message @${thread.handle}` : '/dm @handle to start one') : tab === 'team' ? 'Message your team' : 'Message everyone'
-	);
+	const reader = $derived(to.ch === 'dm' ? `To ${to.to}` : to.ch === 'all' ? 'Everyone' : to.ch === 'say' ? 'Nearby' : me?.side ? short[me.side] : 'Team');
+	const placeholder = $derived(thread ? `Message @${thread.handle}` : me?.side ? 'Message your team, or /all, /dm' : 'Message everyone, or /dm');
+
+	/** A line's time: the hour today, else the day too. */
+	function when(iso: string) {
+		const d = new Date(iso);
+		const hour = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+		return d.toDateString() === new Date().toDateString() ? hour : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${hour}`;
+	}
 </script>
 
 <svelte:window onpointerdown={outside} onfocusin={outside} />
@@ -181,11 +211,7 @@
 <section class="chat" aria-label="Chat">
 	<div class="head">
 		<h2>Chat</h2>
-		<div class="tabs" role="tablist">
-			<button role="tab" aria-selected={tab === 'team'} onclick={() => open('team')}>{me?.side ? short[me.side] : 'Team'}</button>
-			<button role="tab" aria-selected={tab === 'all'} onclick={() => open('all')}>Everyone</button>
-			<button role="tab" aria-selected={tab === 'dm'} onclick={() => open('dm')}>DMs</button>
-		</div>
+		<button class="dms" aria-pressed={tab === 'dm'} onclick={() => open(tab === 'dm' ? 'log' : 'dm')}>DMs</button>
 	</div>
 
 	{#if tab === 'dm' && !thread}
@@ -202,11 +228,24 @@
 	{:else}
 		{#if thread}<button class="back" onclick={() => open('dm')}>‹ DMs · <b class="ink" data-side={thread.side} style:color={inkOf(thread)}>{thread.handle}</b></button>{/if}
 		<div class="lines" aria-live="polite">
-			{#each lines as l (l.id)}
+			{#each items as item (item.line?.id ?? item.event!.key)}
+				{#if item.event}
+					{@const e = item.event}
+					<p class="event" class:arrived={Date.now() - Date.parse(e.at) < 8000}>
+						<time datetime={e.at}>{when(e.at)}</time>
+						{#if e.side}<img src="/ui/{e.side}-emblem.svg" alt="" width="16" height="16" />{:else}<span class="spark" aria-hidden="true">◆</span>{/if}
+						{#if e.href}<a href={e.href}>{e.text}</a>{:else}{e.text}{/if}
+					</p>
+				{:else}
+				{@const l = item.line!}
+				{@const mine = l.from.pib === me?.pib}
+				{@const who = mine && l.to ? l.to : l.from}
 				<!-- svelte-ignore a11y_no_static_element_interactions (the long press; the ⋯ button is the accessible way) -->
 				<div
 					class="line"
 					class:say={l.ch === 'say'}
+					class:dm={l.ch === 'dm' && !thread}
+					class:arrived={l.id === arrived}
 					class:me={me && namesMe(l.text, l.from.side, me)}
 					class:hit={l.id === hit}
 					{@attach l.id === hit && ((el: HTMLElement) => el.scrollIntoView({ block: 'center' }))}
@@ -215,12 +254,15 @@
 					onpointercancel={unhold}
 					oncontextmenu={(e) => menu === l.id && e.preventDefault()}
 				>
+					<time datetime={l.at}>{when(l.at)}</time>
 					{#if l.system}
 						<!-- The daily spy's line leads to the Watch tab, where the target's screen is. -->
 						{#if l.ch === 'team' && l.text.startsWith("Today's spy target")}<a class="sys" href="/team/watch">★ {l.text}</a>{:else}<span class="sys">★ {l.text}</span>{/if}
 					{:else}
-						<b class="ink" data-side={l.from.side} style:color={inkOf(l.from)}>{l.from.handle}</b>
-						{#if l.ch === 'say'}<span class="muted">nearby</span>{/if}
+						{#if l.ch === 'all'}<span class="ch">All</span>{:else if l.ch === 'say'}<span class="ch">Nearby</span>{:else if l.ch === 'dm' && !thread}<span class="ch">{mine ? 'To' : 'DM'}</span>{/if}
+						{#if mine && !(l.to && !thread)}<b class="ink" data-side={l.from.side} style:color={inkOf(l.from)}>{l.from.handle}</b>:
+						{:else if thread}<b class="ink" data-side={l.from.side} style:color={inkOf(l.from)}>{l.from.handle}</b>:
+						{:else}<button class="name" title="Message {who.handle}" onclick={() => start(`/dm ${who.handle} `)}><b class="ink" data-side={'side' in who ? who.side : undefined} style:color={inkOf(who)}>{who.handle}</b></button>:{/if}
 						{#each segments(l.text) as s, i (i)}{#if s.at}<span class="at">{s.text}</span>{:else}{s.text}{/if}{/each}
 					{/if}
 					{#if admin || (l.from.pib === me?.pib && !l.system)}
@@ -232,6 +274,7 @@
 						{/if}
 					{/if}
 				</div>
+				{/if}
 			{:else}
 				<p class="muted">Nothing said yet.</p>
 			{/each}
@@ -251,14 +294,18 @@
 	{/if}
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	{#if [...text].length > maxLen * 0.8}<p class="muted" class:down={[...text].length > maxLen}>{[...text].length} / {maxLen}</p>{/if}
-	<form onsubmit={send}>
-		<input type="text" bind:value={text} onkeydown={keys} {placeholder} aria-label={placeholder} enterkeyhint="send" />
-		<button class="primary" disabled={!text.trim()}>Send</button>
+	<form data-to={to.ch} onsubmit={(e) => (e.preventDefault(), send())}>
+		<button type="button" class="to" aria-label="Goes to: {reader}. Switch between your team and everyone" title="Switch between your team and everyone" onclick={swap}>{reader}</button>
+		<input type="text" bind:this={box} bind:value={text} onkeydown={keys} {placeholder} aria-label={placeholder} enterkeyhint="send" />
+		<button class="primary go" aria-label="Send" disabled={!text.trim()}>
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+		</button>
 	</form>
 </section>
 
 <style>
 	.chat {
+		--dm: #b48cff;
 		flex: 1;
 		min-height: 0;
 		padding: 12px 14px;
@@ -279,34 +326,22 @@
 		font-size: 0.9rem;
 		font-weight: 700;
 	}
-	.tabs {
-		display: flex;
-		gap: 2px;
-		padding: 3px;
-		border-radius: 8px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-	}
-	.tabs button {
-		min-height: 26px;
-		padding: 0 9px;
-		border: 0;
-		background: transparent;
-		border-radius: 6px;
-		color: var(--muted);
+	.dms {
+		min-height: 28px;
+		padding: 0 10px;
+		border-radius: 7px;
 		font-size: 0.75rem;
+		color: var(--text-2);
+	}
+	.dms[aria-pressed='true'] {
+		background: var(--raised);
+		color: var(--text);
 	}
 	@media (pointer: coarse) {
-		.tabs button {
+		.dms {
 			min-height: 40px;
-			padding: 0 12px;
-			font-size: 0.82rem;
+			padding: 0 14px;
 		}
-	}
-	.tabs button[aria-selected='true'] {
-		background: var(--panel);
-		color: var(--text);
-		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 	}
 	/* Newest first in the DOM, shown bottom up: the scroll starts at the newest line. */
 	.lines {
@@ -326,6 +361,88 @@
 	.line {
 		position: relative;
 		padding-right: 24px;
+	}
+	time {
+		margin-right: 4px;
+		color: var(--muted);
+		font-size: 0.72rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.ch {
+		padding: 1px 6px;
+		border-radius: 5px;
+		background: var(--raised);
+		color: var(--text-2);
+		font-size: 0.7rem;
+		font-weight: 700;
+	}
+	.line.dm {
+		padding: 4px 6px;
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--dm) 14%, transparent);
+	}
+	.dm .ch {
+		background: var(--dm);
+		color: #170d28;
+	}
+	.name {
+		display: inline;
+		min-height: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 3px;
+		background: none;
+		font-size: inherit;
+	}
+	.name:hover:not(:disabled) {
+		background: none;
+		text-decoration: underline;
+	}
+	.event {
+		color: var(--muted);
+	}
+	.event a {
+		color: var(--text-2);
+		text-decoration: none;
+	}
+	.event a:hover {
+		text-decoration: underline;
+	}
+	.event img {
+		vertical-align: -3px;
+	}
+	.spark {
+		color: var(--gold);
+		font-size: 0.7rem;
+	}
+	.arrived {
+		animation: arrive 0.42s cubic-bezier(0.3, 1.35, 0.5, 1);
+	}
+	/* News glows as it lands: this line is all that says it. */
+	.event.arrived {
+		border-radius: 8px;
+		animation:
+			arrive 0.42s cubic-bezier(0.3, 1.35, 0.5, 1),
+			glow 3.2s ease-out;
+	}
+	@keyframes glow {
+		0%,
+		35% {
+			color: var(--text);
+			background: color-mix(in srgb, var(--gold) 24%, transparent);
+		}
+	}
+	@keyframes arrive {
+		from {
+			opacity: 0;
+			transform: translateY(14px) scale(0.98);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.arrived,
+		.event.arrived {
+			animation: none;
+		}
 	}
 	.line.me {
 		padding: 8px 24px 8px 10px;
@@ -445,25 +562,81 @@
 		margin: 0;
 		font-size: 13px;
 	}
+	/* One box: who reads it, the words, send. Its edge takes the reader's colour. */
 	form {
+		--to: var(--accent);
 		display: flex;
+		align-items: center;
 		gap: 6px;
+		padding: 5px;
+		border-radius: 12px;
+		border: 1px solid var(--border);
+		background: var(--sunk);
+	}
+	form:is([data-to='all'], [data-to='say']) {
+		--to: var(--text-2);
+	}
+	form[data-to='dm'] {
+		--to: var(--dm);
+	}
+	form:focus-within {
+		border-color: var(--to);
+	}
+	.to {
+		flex: none;
+		max-width: 45%;
+		min-height: 32px;
+		padding: 0 10px;
+		border: 0;
+		border-radius: 8px;
+		background: var(--to);
+		color: var(--accent-ink);
+		font-size: 0.78rem;
+		font-weight: 700;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	form:not([data-to='team']) .to {
+		color: var(--bg);
+	}
+	form[data-to='dm'] .to {
+		color: #170d28;
+	}
+	.to:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--to) 88%, #fff);
+	}
+	.go {
+		flex: none;
+		min-height: 32px;
+		width: 36px;
+		padding: 0;
+		border-radius: 8px;
 	}
 	input {
 		flex: 1;
 		min-width: 0;
-		height: 44px;
+		height: 32px;
 		box-sizing: border-box;
-		padding: 0 12px;
-		border-radius: 12px;
-		border: 1px solid var(--border);
-		background: var(--bg);
+		padding: 0 6px;
+		border: 0;
+		background: none;
 		color: var(--text);
 		font: inherit;
-		font-size: 16px;
+		font-size: 0.875rem;
 	}
-	input:focus {
-		outline: none;
-		border-color: var(--accent);
+	input:focus-visible {
+		outline: none; /* the box's edge shows it */
+	}
+	@media (pointer: coarse) {
+		.to,
+		.go,
+		input {
+			min-height: 40px;
+			font-size: 16px; /* under it, iOS zooms in */
+		}
+		.go {
+			width: 44px;
+		}
 	}
 </style>

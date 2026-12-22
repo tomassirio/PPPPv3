@@ -1,20 +1,26 @@
 <script lang="ts">
-	// Every bubble on screen (canvas SlateNotifyDesk, SlateNotifyPhone): alerts, titles, server-first
-	// catches, records, and on /play the earnings toasts and chat lines that pinged you. Two at most in
-	// total, newest on top. Each is the daily report's panel, compact (HostCard): the viewer's side's
-	// host says the news (hostline.ts), the card's line as small print, one action; an 8 s fuse along
-	// the bottom that hover or focus holds (CSS: its animationend drops the bubble, so no timers to
-	// clear). Top right on a desktop; on a phone over the top of the game, never over the pad.
+	// The bubbles on screen (spec 2026-12-22-play-notifications): alerts, server-first catches, records,
+	// gifts and chat lines that pinged you, newest on top. Each is the daily report's panel, compact
+	// (HostCard): the viewer's side's host says the news (hostline.ts), the card's line as small print,
+	// one action; an 8 s fuse along the bottom that hover or focus holds (CSS: its animationend drops the
+	// bubble, so no timers to clear). What needs you (asks) has no fuse, and on /play its own place
+	// (Asks); news on a desktop's /play is a line in the chat log instead. Top right on a desktop; on a
+	// phone a slim pill under the top bar that a swipe puts away.
+	import { page } from '$app/state';
+	import { asks } from './alerts.ts';
 	import { live } from './live.svelte.ts';
 	import { toastLine } from './hostline.ts';
+	import { swipe } from './swipe.ts';
 	import HostCard from './HostCard.svelte';
+
+	const shown = $derived(page.url.pathname === '/play' ? live.bubbles.filter((b) => !asks(b)) : live.bubbles);
 </script>
 
 <div class="bubbles" aria-live="polite">
-	{#each live.bubbles as b (b.key)}
+	{#each shown as b (b.key)}
 		{@const l = toastLine(b, live.hello?.me.side)}
-		<div class="bubble" role="status">
-			<HostCard line={l} small={l.small} fuse onfuse={() => live.drop(b.key)} ondismiss={() => live.drop(b.key)}>
+		<div class="bubble" role="status" {@attach swipe(() => live.drop(b.key), 'up')}>
+			<HostCard line={l} small={l.small} fuse={!asks(b)} onfuse={() => live.drop(b.key)} ondismiss={() => live.drop(b.key)}>
 				{#snippet actions()}
 					{#if b.href && b.action}<a class="button primary act" href={b.href} onclick={() => live.drop(b.key)}>{b.action}</a>{/if}
 				{/snippet}

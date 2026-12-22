@@ -1,10 +1,13 @@
 <script lang="ts">
-	// /play's Here card: the zone you stand in, one line each for where you are, who holds it, how close
+	// /play's dynamic panel while you walk: the zone you stand in, one line each for where you are, who holds it, how close
 	// the next count is, and what playing here does (spec 2026-12-15-play-cards). The rules live on
 	// /turf/rules; the zone's own page has its history and season points.
 	import * as brain from '#lib/api.ts';
 	import Badge from '#lib/Badge.svelte';
+	import EarnIcon from '#lib/EarnIcon.svelte';
 	import Odometer from '#lib/Odometer.svelte';
+	import CountRing from '#lib/CountRing.svelte';
+	import ZoneBar from '#lib/ZoneBar.svelte';
 	import { countdown, direction, earnsHere, holderChip, lead, nearestAtRisk, verdict } from '#lib/turf.ts';
 
 	let {
@@ -28,52 +31,77 @@
 	const zone = $derived(turf && standing ? (turf.zones.find((z) => z.id === standing!.zone) ?? null) : null);
 	const atRisk = $derived(turf && run ? nearestAtRisk(turf.zones, standing?.zone ?? null, run.side) : null);
 	const sideName = (s: brain.Side) => (s === 'magma' ? 'Magma' : 'Aqua');
+	// How much of the day until the next count is left.
+	const dayLeft = $derived(turf ? Math.min(1, Math.max(0, (Date.parse(turf.nextTick) - now) / 86_400_000)) : 0);
 	const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
 </script>
 
-<section class="card here" class:off={standing?.off} aria-label="Where you are">
+<section class="here" class:off={standing?.off} aria-label="Where you are">
 	{#if zone && run}
 		{@const chip = holderChip(zone)}
 		{@const pct = Math.round(zone.share * 100)}
 		{@const v = verdict(zone)}
 		{@const earns = earnsHere(zone, run.side)}
 		<div class="head">
-			<a class="name" href="/turf/{zone.id}">{zone.name}</a>
-			{#if zone.weight > 1}<span class="weight" title="Counts as {zone.weight} zones in the map share when the season closes">×{zone.weight}</span>{/if}
-			<span class="holder" data-side={chip.side} class:contested={chip.text === 'Contested'}>{chip.text}</span>
+			{#if chip.side}<img src="/ui/{chip.side}-emblem.svg" alt="" width="52" height="52" />{/if}
+			<div class="where">
+				<a class="name" href="/turf/{zone.id}">{zone.name}</a>
+				<p class="state">
+					{#if standing?.off}<span class="muted">Not a turf zone. You were last in {zone.name}.</span>
+					{:else}
+						<b class="holder ink" data-side={chip.side} class:contested={chip.text === 'Contested'}>{chip.text}</b>
+						{#if zone.weight > 1}<span class="weight" title="Counts as {zone.weight} zones in the map share when the season closes">Counts ×{zone.weight}</span>{/if}
+						{#if nuz}<span class="nuz" data-kind={nuzKind}>{nuz}</span>{/if}
+					{/if}
+				</p>
+			</div>
 		</div>
-		{#if standing?.off}<p class="muted note">Not a turf zone · last in {zone.name}</p>{/if}
-		{#if nuz}<p class="nuz" data-kind={nuzKind}>{nuz}</p>{/if}
 
-		<div class="war">
-			{#if zone.magma + zone.aqua > 0}
+		<div class="blocks">
+			<div>
 				<div class="split">
-					<span class="ink" data-side="magma">Magma {pct}%</span>
-					<span class="ink" data-side="aqua">{100 - pct}% Aqua</span>
+					{#if zone.magma + zone.aqua > 0}
+						<span class="ink" data-side="magma">Magma {pct}%</span><span class="ink" data-side="aqua">{100 - pct}% Aqua</span>
+					{:else}<span class="muted">Nobody has points here</span>{/if}
 				</div>
-				<div class="bar" role="img" aria-label="Magma {pct}%, Aqua {100 - pct}%">
-					<span class="m" style:width="{pct}%"></span><span class="a" style:width="{100 - pct}%"></span>
+				<div class="bar" role="img" aria-label={zone.magma + zone.aqua > 0 ? `Magma ${pct}%, Aqua ${100 - pct}%` : 'No points yet'}>
+					<ZoneBar {zone} />
 				</div>
-			{/if}
-			<p class="verdict">
-				<b class="ink" data-side={v.side}>{v.short}</b>{#if v.count && turf}{' '}at the count <span class="muted">in {countdown(turf.nextTick, now)}</span>{/if}<span class="muted">, {v.rest}</span>
-			</p>
-		</div>
-
-		<div class="hud-chips" aria-label="Points earned here">
-			{#each earns.lines.filter((e) => e.pts) as e (e.label)}
-				<span class="chip-pt">
-					{#if e.badge}<Badge n={e.badge} size={14} />{/if}{e.short} <b class="num">+{e.pts}</b>
-				</span>
-			{/each}
-			{#if earns.bonus}
-				<span class="bonus" data-side={run.side} title="{earns.bonus.label}: every point you earn here">{earns.bonus.mult} {zone.sea ? 'sea' : 'land'}</span>
-			{/if}
-			<span class="today-stat">
-				{#if !share}…
-				{:else if share.side === 0}0 today
-				{:else}<b class="num"><Odometer value={share.you} gain={false} /></b> / {fmt(share.side)} today{/if}
-			</span>
+				<div class="count" class:soon={dayLeft < 1 / 24}>
+					<CountRing tick={turf?.nextTick} {now} />
+					<p class="when"><b class="num">{turf ? countdown(turf.nextTick, now) : '…'}</b><span class="muted">to the count</span></p>
+					<p class="verdict"><b class="ink" data-side={v.side}>{v.short}</b><span class="muted">{v.rest}</span></p>
+				</div>
+			</div>
+			<div>
+				<div class="split">
+					<span class="muted">Earn here</span>
+					<span class="muted today-stat">
+						{#if !share}…
+						{:else if share.side === 0}nobody on your side today
+						{:else}Today: you <b class="num"><Odometer value={share.you} gain={false} /></b>, team <b class="num">{fmt(share.side)}</b>{/if}
+					</span>
+				</div>
+				<ul class="earns" aria-label="Points earned here">
+					{#each earns.lines.filter((e) => e.pts) as e (e.label)}
+						<li title={e.label}>
+							<i aria-hidden="true">
+								{#if e.badge}<Badge n={e.badge} size={32} />
+								{:else}<EarnIcon kind={e.short === 'Catch' ? 'catch' : 'trainer'} />{/if}
+							</i>
+							<b class="num">+{e.pts}</b><span>{e.short}</span>
+						</li>
+					{/each}
+					{#if earns.bonus}
+						<li class="bonus" data-side={run.side} title="{earns.bonus.label}: every point you earn here">
+							<i aria-hidden="true">
+								<EarnIcon kind={zone.sea ? 'sea' : 'land'} />
+							</i>
+							<b class="num">{earns.bonus.mult}</b><span>{zone.sea ? 'At sea' : 'On land'}</span>
+						</li>
+					{/if}
+				</ul>
+			</div>
 		</div>
 	{:else if standing?.off === true || (turf && !standing)}
 		<p class="muted">{standing ? 'Not a turf zone' : 'Waiting for your game…'}</p>
@@ -86,6 +114,7 @@
 			{@const l = lead(atRisk)}
 			{@const dir = standing ? direction(standing.zone, atRisk.id) : ''}
 			<a class="risk" href="/turf/{atRisk.id}">
+				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19ZM12 10v4M12 17v.1" /></svg>
 				<span class="muted">At risk nearby</span>
 				<b>{atRisk.name}</b>
 				<span class="ink" data-side={l.side}>{l.text}</span>{#if dir}<span class="muted">· {dir}</span>{/if}
@@ -94,31 +123,48 @@
 		{:else if turf}
 			<span class="muted">Nothing at risk near you.</span>
 		{/if}
-		<a class="rules" href="/turf/rules" title="How turf works">Rules ?</a>
+		<a class="rules" href="/turf/rules" title="How turf works">
+			<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7C10 5 7 4.5 3 5v13c4-.5 7 0 9 2 2-2 5-2.5 9-2V5c-4-.5-7 0-9 2ZM12 7v13" /></svg>Rules
+		</a>
 	</div>
 </section>
 
 <style>
-	.card {
-		padding: 14px 16px;
-		border-radius: 14px;
-		background: var(--panel);
-		border: 1px solid var(--border);
+	.here {
+		flex: 1;
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
+		justify-content: space-between;
+		gap: 9px;
+		padding: 13px 18px 12px;
+	}
+	p {
+		margin: 0;
 	}
 	.head {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 12px;
 		min-width: 0;
+		padding-right: 30px; /* the panel's arrow */
 	}
-	.name {
+	.head img {
+		flex: none;
+	}
+	.where {
 		flex: 1;
 		min-width: 0;
-		font-size: 1.3rem;
+	}
+	.where p {
+		margin-top: 2px;
+		font-size: 0.85rem;
+	}
+	.name {
+		display: block;
+		font-size: 1.6rem;
 		font-weight: 700;
+		letter-spacing: -0.02em;
+		line-height: 1.2;
 		color: var(--text);
 		text-decoration: none;
 		white-space: nowrap;
@@ -128,117 +174,172 @@
 	.name:hover {
 		text-decoration: underline;
 	}
-	.weight {
-		flex: none;
-		padding: 1px 7px;
-		border-radius: 6px;
-		border: 1px solid var(--border-strong);
-		font-family: var(--font-label);
-		font-size: 0.72rem;
-		color: var(--text-2);
-		cursor: help;
+	.where .state {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		white-space: nowrap;
 	}
 	.holder {
-		flex: none;
-		padding: 2px 10px;
-		border-radius: 999px;
-		font-size: 0.75rem;
-		font-weight: 700;
 		color: var(--text-2);
-		border: 1px solid var(--border-strong);
 	}
 	.holder[data-side] {
 		color: var(--accent-tint);
-		border-color: var(--accent);
-		background: var(--accent-deep);
 	}
 	.holder.contested {
 		color: var(--contested);
-		border-color: var(--contested);
-		background: var(--contested-deep);
 	}
-	.note,
-	.nuz {
-		margin: -6px 0 0;
-		font-size: 0.8rem;
+	.weight {
+		padding: 0 7px;
+		border-radius: 6px;
+		border: 1px solid var(--border-strong);
+		font-size: 0.74rem;
+		color: var(--text-2);
+		cursor: help;
 	}
 	.nuz {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		font-weight: 600;
-		color: var(--accent);
+		color: var(--accent-tint);
 	}
 	.nuz:is([data-kind='used'], [data-kind='encounter'], [data-kind='dupe'], [data-kind='noballs']) {
-		color: var(--muted);
+		color: var(--text-2);
 	}
 	.nuz[data-kind='shiny'] {
 		color: var(--gold);
 	}
-	.war {
+	.blocks {
+		display: grid;
+		gap: 12px 26px;
+	}
+	/* Both halves end on one line: the count sits level with the tiles' foot. */
+	.blocks > div {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+	}
+	.blocks .count {
+		margin-block: auto;
+	}
+	@container (max-width: 479px) {
+		.head img {
+			width: 40px;
+			height: 40px;
+		}
+		.name {
+			font-size: 1.3rem;
+		}
+	}
+	@container (min-width: 480px) {
+		.blocks {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 	.split {
 		display: flex;
 		justify-content: space-between;
-		font-size: 0.85rem;
-		font-weight: 700;
+		gap: 8px;
+		font-size: 0.82rem;
+		font-weight: 600;
 	}
 	.bar {
-		height: 8px;
-		border-radius: 999px;
-		overflow: hidden;
+		--war-h: 14px;
+		margin: 7px 0 13px;
+	}
+	/* The next count: a ring that runs down over the day, the time left, and what it will do here. */
+	.count {
 		display: flex;
-		background: var(--sunk);
+		align-items: center;
+		gap: 9px;
 	}
-	.bar .m {
-		background: var(--magma);
+	.count p {
+		display: grid;
+		font-size: 0.76rem;
+		line-height: 1.25;
 	}
-	.bar .a {
-		background: var(--aqua);
+	.count b {
+		font-size: 1.05rem;
+		white-space: nowrap;
 	}
-	.verdict {
-		margin: 2px 0 0;
-		font-size: 0.88rem;
-		line-height: 1.35;
+	.count .verdict {
+		flex: 1;
+		min-width: 0;
+		text-align: right;
 	}
-	.verdict b:not([data-side]) {
-		color: var(--text);
+	.count .verdict b {
+		font-size: 0.9rem;
+		line-height: 1.46;
 	}
-	.hud-chips {
+	.soon .when b {
+		color: var(--hp-low);
+		animation: soon 1s ease-in-out infinite alternate;
+	}
+	@keyframes soon {
+		to {
+			opacity: 0.55;
+		}
+	}
+	/* One tile per way to earn; the home bonus, which multiplies them, in the side's colour. */
+	.earns {
+		list-style: none;
+		margin: 7px 0 0;
+		padding: 0;
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 6px;
-		padding-top: 10px;
-		border-top: 1px solid var(--rule);
-		font-size: 0.78rem;
+		gap: 7px;
 	}
-	.chip-pt {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		padding: 2px 8px;
-		border-radius: 7px;
-		background: var(--sunk);
+	.earns li {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		justify-items: center;
+		gap: 1px;
+		padding: 6px 4px;
 		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: color-mix(in srgb, var(--sunk) 70%, transparent);
+		font-size: 0.76rem;
+		line-height: 1.2;
 		color: var(--text-2);
 	}
-	.chip-pt b {
-		color: var(--text);
+	.earns i {
+		height: 32px;
+		display: grid;
+		place-items: center;
 	}
-	.bonus {
-		padding: 2px 8px;
-		border-radius: 999px;
-		background: var(--accent-soft);
+	.earns li > b {
+		font-size: 1.15rem;
 		color: var(--accent-tint);
-		font-size: 0.74rem;
-		font-weight: 700;
-		cursor: help;
+	}
+	.earns .bonus {
+		border-style: dashed; /* a multiplier of the others, not one more of them */
+		border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+	}
+	@container (max-width: 559px) {
+		.earns {
+			gap: 5px;
+		}
+		.earns li > b {
+			font-size: 0.9rem;
+		}
+		.earns li {
+			padding-inline: 0;
+			font-size: 0.72rem;
+			white-space: nowrap;
+		}
+		.count {
+			gap: 6px;
+		}
+		.count b {
+			font-size: 0.92rem;
+		}
+		.count .verdict b {
+			font-size: 0.76rem;
+			line-height: 1.5;
+		}
 	}
 	.today-stat {
-		margin-left: auto;
-		color: var(--muted);
-		font-size: 0.78rem;
+		font-weight: 400;
 	}
 	.today-stat b {
 		color: var(--text);
@@ -247,7 +348,7 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding-top: 12px;
+		padding-top: 10px;
 		border-top: 1px solid var(--rule);
 		font-size: 0.8rem;
 	}
@@ -260,6 +361,10 @@
 		gap: 2px 6px;
 		color: var(--text-2);
 		text-decoration: none;
+	}
+	.risk svg {
+		align-self: center;
+		color: var(--hp-mid);
 	}
 	.risk b {
 		color: var(--text);
@@ -276,18 +381,38 @@
 	.rules {
 		flex: none;
 		margin-left: auto;
-		color: var(--accent-tint);
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 30px;
+		padding: 0 12px;
+		border: 1px solid var(--border-strong);
+		border-radius: 999px;
+		background: color-mix(in srgb, var(--sunk) 70%, transparent);
+		color: var(--text-2);
 		font-weight: 600;
 		text-decoration: none;
+		transition: background 0.15s;
 	}
 	.rules:hover {
-		text-decoration: underline;
+		background: var(--raised);
+		color: var(--text);
+	}
+	@media (pointer: coarse) {
+		.rules {
+			min-height: 44px;
+		}
 	}
 	/* Off a turf zone: the last zone dimmed by colour, not opacity, so its text keeps AA contrast. */
-	.off :is(.name, .split span, .verdict b, .chip-pt, .chip-pt b) {
+	.off :is(.name, .split span, .count b, .earns b) {
 		color: var(--muted);
 	}
-	.off .bar {
+	.off :is(.bar, .head img) {
 		opacity: 0.5;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.soon .when b {
+			animation: none;
+		}
 	}
 </style>

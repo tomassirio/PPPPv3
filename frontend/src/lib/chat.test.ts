@@ -1,7 +1,8 @@
 // node --test (npm test): slash commands, mentions, the @ list and bubbles.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bubbleOf, chatAt, complete, completions, namesMe, parseCommand, segments } from './chat.ts';
+import type { Alert, Line } from './api.ts';
+import { aim, alertNews, bare, bubbleOf, chatAt, complete, completions, namesMe, parseCommand, segments, timeline, zoneNews } from './chat.ts';
 
 test('commands', () => {
 	assert.deepEqual(parseCommand('hi all', 'team'), { ch: 'team', to: '', text: 'hi all' });
@@ -74,4 +75,42 @@ test('chatAt', () => {
 	assert.deepEqual(at('chat=team&line=42'), { tab: 'team', with: 0, line: 42 });
 	assert.deepEqual(at('chat=dm&with=7'), { tab: 'dm', with: 7, line: 0 });
 	assert.deepEqual(at('chat=all&line=x'), { tab: 'all', with: 0, line: 0 });
+});
+
+test('aim: who reads the line while it is typed', () => {
+	assert.deepEqual(aim('hello', 'team'), { ch: 'team', to: '' });
+	assert.deepEqual(aim('/all', 'team'), { ch: 'all', to: '' });
+	assert.deepEqual(aim('/allow me', 'team'), { ch: 'team', to: '' });
+	assert.deepEqual(aim('/dm ma', 'team'), { ch: 'team', to: '' }); // the handle is still being typed
+	assert.deepEqual(aim('/dm @may sure', 'team'), { ch: 'dm', to: 'may' });
+	assert.deepEqual(aim('/team go', 'dm', 'may'), { ch: 'team', to: '' });
+	assert.deepEqual(aim('hi', 'dm', 'may'), { ch: 'dm', to: 'may' });
+	assert.equal(bare('/all gg'), 'gg');
+	assert.equal(bare('/dm @may sure'), 'sure');
+	assert.equal(bare('/allow me'), '/allow me');
+});
+
+test('zone news: one line per side', () => {
+	const flip = (zone: string, to: 'magma' | 'aqua' | '') => ({ zone, name: zone.toUpperCase(), from: '' as const, to });
+	const at = '2026-12-22T03:00:00Z';
+	assert.deepEqual(zoneNews({ tick: at, war: { flips: [] } }), []);
+	const got = zoneNews({ tick: at, war: { flips: [flip('a', 'magma'), flip('b', 'aqua'), flip('c', 'aqua'), flip('d', '')] } });
+	assert.deepEqual(got.map((e) => [e.text, e.href]), [['Magma took A', '/turf/a'], ['Aqua took B and C', '/turf']]);
+	assert.equal(zoneNews({ tick: at, war: { flips: ['a', 'b', 'c', 'd', 'e'].map((z) => flip(z, 'magma')) } })[0].text, 'Magma took A, B, C and 2 more');
+});
+
+test('the log: lines and events by time', () => {
+	const line = (id: number, min: number, text = `l${id}`, system = false) =>
+		({ t: 'line', id, ch: 'all', from: { pib: 1, handle: 'JO' }, to: null, text, mentions: [], at: `2026-12-22T10:${min}:00Z`, system }) as Line;
+	const alert = (id: number, kind: Alert['kind'], min: number, text = kind as string): Alert => ({ id, kind, text, ref: '', at: `2026-12-22T10:${min}:00Z`, read: false });
+	const names = (more: boolean, lines: Line[], alerts: Alert[]) =>
+		timeline(lines, alertNews(alerts, () => null), more).map((i) => (i.line ? i.line.text : i.event.text));
+	const lines = [line(3, 30), line(2, 20)];
+	const alerts = [alert(1, 'help', 25), alert(2, 'mentor', 10), alert(3, 'help', 40, 'late'), alert(4, 'dm', 26), alert(5, 'flip', 26)];
+	assert.deepEqual(names(false, lines, alerts), ['late', 'l3', 'help', 'l2', 'mentor']);
+	assert.deepEqual(names(true, lines, alerts), ['late', 'l3', 'help', 'l2']); // the mentor's waits for its page
+	assert.deepEqual(names(false, [], [alert(1, 'help', 25)]), ['help']);
+	const unlocked = alert(9, 'achievement', 30, 'Champion unlocked · +40 points');
+	assert.deepEqual(names(false, [line(4, 30, 'JO unlocked Champion!', true)], [unlocked]), ['JO unlocked Champion!']);
+	assert.deepEqual(names(false, [line(4, 30, 'nice')], [unlocked]), ['nice', 'Champion unlocked · +40 points']);
 });

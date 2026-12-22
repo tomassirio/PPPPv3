@@ -17,7 +17,7 @@ type Handlers struct {
 	Me func(context.Context) pibs.Pib
 }
 
-// History takes ?ch=team|all|dm&with=<pib, for dm>&before=<line id>.
+// History takes ?ch=log|team|all|dm&with=<pib, for dm>&before=<line id>.
 func (h Handlers) History(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	with, _ := strconv.ParseInt(q.Get("with"), 10, 64)

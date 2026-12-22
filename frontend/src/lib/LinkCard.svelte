@@ -23,7 +23,7 @@
 	const minutes = $derived(Math.max(0, Math.floor((now - Date.parse(session.startedAt)) / 60000)));
 </script>
 
-<section class="card link" aria-label="Link cable">
+<section class="link" aria-label="Link cable">
 	<div class="head">
 		<LinkKindIcon kind={session.kind} size={28} />
 		<span class="name">{NAMES[session.kind] ?? session.kind}</span>
@@ -55,9 +55,11 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
-		border-color: color-mix(in srgb, var(--cable) 45%, var(--border));
+		flex: 1;
+		padding: 16px 18px;
 	}
 	.head {
+		padding-right: 30px; /* the panel's arrow */
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -120,6 +122,7 @@
 		color: var(--text-2);
 	}
 	.foot {
+		margin-top: auto;
 		display: flex;
 		align-items: center;
 		gap: 10px;

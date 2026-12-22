@@ -1,19 +1,19 @@
 <script lang="ts">
 	// A party as the Party cards show it (three by two: sprite, name, level, HP), each framed by its
 	// species' tier (app.css .tier-card): /play's own, and a watched Pib's on /watch. full: bigger, all six
-	// slots (the empty ones faint), HP in numbers, shiny.
+	// slots (the empty ones faint), HP in numbers, shiny. row: one row of six slots, where there is room (/play).
+	import { flip } from 'svelte/animate';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import * as brain from '#lib/api.ts';
 	import { tierName } from '#lib/score.ts';
 	import Ball from '#lib/Ball.svelte';
+	import MonVitals from '#lib/MonVitals.svelte';
+	import { monKeys } from '#lib/party.ts';
 
 	// species: the Pokédex list in National order (names and tiers); empty: the line with no Pokémon.
-	let { party, species, empty, full = false }: { party: brain.Progress['party']; species: brain.DexEntry[]; empty: string; full?: boolean } = $props();
+	let { party, species, empty, full = false, row = false }: { party: brain.Progress['party']; species: brain.DexEntry[]; empty: string; full?: boolean; row?: boolean } = $props();
 
-	function hpClass(hp: number, maxHp: number): string {
-		if (!maxHp) return 'ok';
-		const pct = (hp / maxHp) * 100;
-		return pct > 50 ? 'ok' : pct > 20 ? 'mid' : 'low';
-	}
+	const keys = $derived(monKeys(party));
 
 	// The nickname, when it has one: the game keeps the species' own name (in capitals) otherwise.
 	function nickOf(nick: string | undefined, name: string | undefined): string {
@@ -21,12 +21,11 @@
 	}
 </script>
 
-<ul class="party" class:full>
-	{#each party as mon, i (i)}
-		{@const pct = mon.maxHp ? Math.round((mon.hp / mon.maxHp) * 100) : 0}
+<ul class="party" class:full class:row>
+	{#each party as mon, i (keys[i])}
 		{@const sp = mon.egg ? undefined : species[mon.dex - 1]}
 		{@const nick = mon.egg ? '' : nickOf(mon.nick, sp?.name)}
-		<li class={sp?.tier ? `tier-card tier-${sp.tier}` : ''}>
+		<li class={sp?.tier ? `tier-card tier-${sp.tier}` : ''} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 400 }}>
 			{#if mon.egg}
 				<span class="egg" aria-hidden="true"></span><b>Egg</b>
 			{:else}
@@ -35,16 +34,16 @@
 				{#key sp?.name}<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
 				<span class="mon">
 					<b class="name"><Ball id={mon.ball} /><span>{nick || sp?.name || `No. ${mon.dex}`}</span>{#if mon.shiny}<i class="shiny" title="Shiny">★</i>{/if}</b>
-					<small class="muted">{#if nick}{sp?.name}{' · '}{/if}Lv {mon.level}</small>
+					<small class="muted">{#if nick}{sp?.name}{' · '}{/if}Lv {mon.level}{#if row}<span class="num">{mon.hp}/{mon.maxHp}</span>{/if}</small>
 					{#if full}<small class="muted num hpn">HP {mon.hp}/{mon.maxHp}</small>{/if}
-					<span class="hp" role="img" aria-label="HP {pct}%"><span class={hpClass(mon.hp, mon.maxHp)} style:width="{pct}%"></span></span>
+					<MonVitals {mon} />
 				</span>
 			{/if}
 		</li>
 	{:else}
 		{#if !full}<li class="muted none">{empty}</li>{/if}
 	{/each}
-	{#if full}
+	{#if full || (row && party.length)}
 		{#each { length: Math.max(0, 6 - party.length) }, i (i)}<li class="slot" aria-hidden="true"></li>{/each}
 	{/if}
 </ul>
@@ -60,6 +59,7 @@
 		padding-top: 4px; /* room for the tier tags over the top row */
 	}
 	.party li {
+		position: relative;
 		min-height: 52px;
 		box-sizing: border-box;
 		padding: 4px 8px 4px 4px;
@@ -110,29 +110,33 @@
 	.mon small {
 		font-size: 0.7rem;
 	}
-	.hp {
-		height: 4px;
-		border-radius: 999px;
-		overflow: hidden;
-		background: var(--bg);
-	}
-	.hp span {
-		display: block;
-		height: 100%;
-	}
-	.hp .ok {
-		background: var(--hp-ok);
-	}
-	.hp .mid {
-		background: var(--hp-mid);
-	}
-	.hp .low {
-		background: var(--hp-low);
-	}
 	.shiny {
 		flex: none;
 		color: #f5c542;
 		font-style: normal;
+	}
+	.row .mon small {
+		display: flex;
+		justify-content: space-between;
+		gap: 6px;
+	}
+	.row li {
+		min-height: 64px;
+	}
+	@container (min-width: 620px) and (max-width: 859px) {
+		.row small .num {
+			display: none; /* no room by the level: the bar says it */
+		}
+	}
+	.row .slot {
+		opacity: 0.5;
+		border-style: dashed;
+		background: none;
+	}
+	@container (min-width: 620px) {
+		.row {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
 	}
 	/* full (Team watch): bigger, six slots wide where they fit, else three by two. */
 	.full {
@@ -140,6 +144,7 @@
 		gap: 12px;
 	}
 	.full li {
+		--hp-h: 6px;
 		min-height: 66px;
 		padding: 4px 10px 4px 4px;
 		gap: 8px;
@@ -151,9 +156,6 @@
 	}
 	.full .mon small {
 		font-size: 13px;
-	}
-	.full .hp {
-		height: 6px;
 	}
 	.full .slot {
 		opacity: 0.35;

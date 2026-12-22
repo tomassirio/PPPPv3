@@ -158,3 +158,54 @@ func TestPeekSkipsStale(t *testing.T) {
 		t.Fatalf("down console: %v after %v", got, time.Since(start))
 	}
 }
+
+// TestWatchVitals: a changed party (a hit, a status) or foe wakes watchGame; the first look and no change do not.
+func TestWatchVitals(t *testing.T) {
+	const at, skip = 0x03004350, 0x10                    // gen3's rsParty, rsPartySkip
+	const inBattle, battlers = gMain + 0x43D, 0x02024A68 // gen3's rsBattleRAM
+	battle, foe := []byte{0}, make([]byte, 0x1A6)
+	foe[0] = 1
+	le := binary.LittleEndian
+	party := make([]byte, skip+6*100)
+	party[0] = 1
+	mon := party[skip:]
+	le.PutUint16(mon[0x1C:], 277) // personality and trainer 0: nothing encrypted, the species first and the only sum
+	le.PutUint16(mon[0x20:], 277)
+	le.PutUint16(mon[0x56:], 20)
+	con, _ := rubyConsole(t, &Fleet{}, map[uint32][]byte{at: party, inBattle: battle, battlers: foe}, &sync.Mutex{})
+	con.wake = make(chan struct{}, 1)
+	r, _ := gen3.Identify(con.cart.ROM)
+	var st whereState
+	woken := func() bool {
+		con.watchVitals(r, &st)
+		select {
+		case <-con.wake:
+			return true
+		default:
+			return false
+		}
+	}
+	if woken() || len(st.party) != 1 {
+		t.Fatalf("the first look woke it, or read no party: %+v", st.party)
+	}
+	if woken() {
+		t.Fatal("woken with nothing changed")
+	}
+	le.PutUint16(mon[0x56:], 11)
+	if !woken() {
+		t.Fatal("a hit did not wake it")
+	}
+	le.PutUint32(mon[0x50:], 1<<3)
+	if !woken() || st.party[0].Status != "PSN" {
+		t.Fatalf("poison did not wake it: %+v", st.party)
+	}
+	battle[0] = 2
+	foe[0x18+0x28] = 7 // the battler's HP
+	if !woken() {
+		t.Fatal("a battle did not wake it")
+	}
+	foe[0x18+0x28] = 0
+	if !woken() || woken() {
+		t.Fatal("the last hit did not wake it, or woke it twice")
+	}
+}

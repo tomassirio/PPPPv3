@@ -71,6 +71,24 @@ func mon(b []byte) (Mon, bool) {
 		return Mon{}, false
 	}
 	le := binary.LittleEndian
+	m.Status = StatusName(le.Uint32(b[0x50:]))
 	m.Level, m.HP, m.MaxHP = b[0x54], le.Uint16(b[0x56:]), le.Uint16(b[0x58:])
 	return m, true
+}
+
+// StatusName is status1 as the battle box shows it (include/constants/battle.h STATUS1_*).
+func StatusName(s uint32) string {
+	switch {
+	case s&7 != 0:
+		return "SLP"
+	case s&(1<<3|1<<7) != 0: // poison, toxic
+		return "PSN"
+	case s&(1<<4) != 0:
+		return "BRN"
+	case s&(1<<5) != 0:
+		return "FRZ"
+	case s&(1<<6) != 0:
+		return "PAR"
+	}
+	return ""
 }

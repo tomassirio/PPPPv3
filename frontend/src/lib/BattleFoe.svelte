@@ -6,18 +6,25 @@
 <script lang="ts">
 	// The foe card (spec 2026-12-15-battle-foe): the Pokémon you are fighting, in the Here card's place
 	// while a wild or trainer battle is on (live.foe, from the brain's guide.Foes). mode: "card" in /play's
-	// middle column (desktop, tablets); "chip" a row in the phone strip, a tap opens "window", a card over
+	// dynamic panel (desktop: no stats, "All stats" opens the window; a Rookie's advice in the moves'
+	// place); "chip" a row in the phone strip, a tap opens "window", a card over
 	// the page with Minimize (canvas PlayPhoneBattle). A double shows one foe at a time, with a switcher.
 	import * as brain from '#lib/api.ts';
 	import { typeColor } from '#lib/advice.ts';
 	import { chipLine, dexBadgeMeta, hpBar, hpLine, moveFacts, natureLine, statNames, stars } from '#lib/foe.ts';
+	import BattleAdvice from '#lib/BattleAdvice.svelte';
+	import MonVitals from '#lib/MonVitals.svelte';
 	import MoveCat from '#lib/MoveCat.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import { tierName } from '#lib/score.ts';
 
 	let { mode }: { mode: 'card' | 'chip' | 'window' } = $props();
 
-	const card = $derived(live.foe);
+	// In the panel the last foe stays, with its advice, until the ink covers it and takes this away.
+	let kept: brain.FoeCard | null = null;
+	let keptAdvice = false;
+	const card = $derived(live.foe ? (kept = live.foe) : mode === 'card' ? kept : null);
+	const advised = $derived(live.foe ? (keptAdvice = !!live.battle?.on && !!(live.battle.mons?.length || live.battle.catch)) : keptAdvice);
 	const foes = $derived(card?.foes ?? []);
 	const foe = $derived(foes[Math.min(view.pick, foes.length - 1)]);
 	$effect(() => {
@@ -50,6 +57,22 @@
 	</span>
 {/snippet}
 
+<!-- fill: the panel's four slots, as in the game; a foe with fewer moves leaves some empty. -->
+{#snippet moveList(fill = false)}
+	{#if foe.moves.length}
+		<ul class="moves" aria-label="Moves">
+			{#each foe.moves as m, i (i)}
+				{@const x = moveFacts(m)}
+				<li>
+					<span class="mv"><b>{m.name}</b><span class="mv-tags"><MoveCat category={m.category} />{@render type(m.type)}</span></span>
+					<span class="muted small num mv-facts"><span>{x.power}{m.power > 1 ? ' pow' : ''} · {x.accuracy}</span><span class="sep">{' · '}</span><span>PP {x.pp}</span></span>
+				</li>
+			{/each}
+			{#if fill}{#each { length: 4 - foe.moves.length } as _, i (i)}<li class="none" aria-hidden="true"></li>{/each}{/if}
+		</ul>
+	{/if}
+{/snippet}
+
 {#if foe && mode === 'chip'}
 	{@const hp = hpBar(foe)}
 	{@const badge = card?.wild ? dexBadgeMeta(foe.dexBadge) : null}
@@ -67,7 +90,7 @@
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div class="foe-backdrop" onclick={() => (view.open = false)}></div>
 	{/if}
-	<section class="win foe" class:window={mode === 'window'} aria-label="The Pokémon you are fighting" aria-live="polite">
+	<section class="foe" class:win={mode === 'window'} class:window={mode === 'window'} class:inpanel={mode === 'card'} aria-label="The Pokémon you are fighting" aria-live="polite">
 		<header>
 			{@render sprite(foe, 64)}
 			<div class="who">
@@ -100,7 +123,7 @@
 			<div class="foe-left">
 				<div class="hpbox">
 					<div class="row"><span class="muted">HP</span><span class="num">{hpLine(foe)}</span></div>
-					<span class="hp" role="img" aria-label="HP {hp.pct}%"><span class={hp.kind} style:width="{hp.pct}%"></span></span>
+					{#key `${foe.dex} ${foe.level} ${foe.maxHp}`}<MonVitals mon={foe} />{/key}
 				</div>
 
 				<dl class="facts">
@@ -109,19 +132,12 @@
 					<div><dt>Hidden Power</dt><dd>{foe.hiddenPower.type}</dd><dd class="muted small num">{foe.hiddenPower.power}</dd></div>
 				</dl>
 
-				{#if foe.moves.length}
-					<ul class="moves" aria-label="Moves">
-						{#each foe.moves as m, i (i)}
-							{@const x = moveFacts(m)}
-							<li>
-								<span class="mv"><b>{m.name}</b><span class="mv-tags"><MoveCat category={m.category} />{@render type(m.type)}</span></span>
-								<span class="muted small num">{x.power}{m.power > 1 ? ' pow' : ''} · {x.accuracy} · PP {x.pp}</span>
-							</li>
-						{/each}
-					</ul>
-				{/if}
+				{#if mode === 'window'}{@render moveList()}{:else}<button type="button" class="all" onclick={() => (view.open = true)}>All stats</button>{/if}
 			</div>
 
+			{#if mode === 'card'}
+				<div class="foe-right">{#if advised}<BattleAdvice bare />{:else}{@render moveList(true)}{/if}</div>
+			{:else}
 			<div class="foe-right">
 				<div class="stats-head">
 					<span>Stats</span>
@@ -140,6 +156,7 @@
 					</tbody>
 				</table>
 			</div>
+			{/if}
 		</div>
 	</section>
 {/if}
@@ -171,6 +188,16 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
+	}
+	.foe {
+		position: relative;
+		--hp-h: 6px;
+		--flash: 0.45;
+		--crit: 2.4rem;
+		--star: 360px;
+		--tag-bottom: auto;
+		--tag-top: 60px;
+		--tag-left: 14px;
 	}
 	.sprite {
 		--frame-bg: var(--sunk);
@@ -339,6 +366,7 @@
 		display: block;
 		height: 100%;
 		border-radius: inherit;
+		transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 	.hp .ok {
 		background: var(--hp-ok);
@@ -497,10 +525,93 @@
 		padding: 12px 14px;
 		font-size: 0.8rem;
 	}
+	/* In the panel: no frame of its own, the foe left, its moves (or the advice) right. */
+	.inpanel {
+		flex: 1;
+		min-height: 0;
+		border: 0;
+		box-shadow: none;
+		padding: 14px 18px;
+	}
+	.inpanel header {
+		padding-right: 30px; /* the panel's arrow */
+	}
+	.all {
+		align-self: start;
+		min-height: 30px;
+		padding: 0 12px;
+		font-size: 0.78rem;
+	}
 	.foe-cols,
 	.foe-left,
 	.foe-right {
 		display: contents;
+	}
+	@container (min-width: 480px) {
+		.inpanel {
+			display: grid;
+			grid-template: auto auto 1fr / minmax(0, 0.9fr) minmax(0, 1.1fr);
+			gap: 10px 20px;
+			padding-block: 12px;
+		}
+		.inpanel > :is(header, .pick),
+		.inpanel .foe-left {
+			grid-column: 1;
+			padding-right: 0;
+		}
+		.inpanel :is(.foe-left, .foe-right) {
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			min-width: 0;
+		}
+		.inpanel .foe-left {
+			grid-row: 3;
+			justify-content: space-between;
+		}
+		.inpanel .foe-right {
+			grid-area: 1 / 2 / 4 / 3;
+			padding-right: 30px; /* the panel's arrow */
+		}
+		/* The moves: four equal tiles over the panel's height. */
+		.inpanel .moves {
+			flex: 1;
+			grid-template-rows: repeat(2, minmax(0, 1fr));
+			gap: 8px;
+		}
+		.inpanel .moves li {
+			justify-content: center;
+			gap: 6px;
+			padding: 6px 11px;
+			border: 1px solid var(--border);
+			border-radius: 10px;
+			background: color-mix(in srgb, var(--sunk) 70%, transparent);
+		}
+		.inpanel .moves .none {
+			border-style: dashed;
+			background: none;
+			opacity: 0.6;
+		}
+		.inpanel .mv {
+			flex-direction: column;
+			align-items: flex-start;
+		}
+		.inpanel .mv-facts {
+			display: flex;
+			flex-direction: column;
+			line-height: 1.35;
+		}
+		.inpanel .mv-facts .sep {
+			display: none;
+		}
+		.inpanel .mv b {
+			font-size: 0.95rem;
+		}
+		.inpanel .facts {
+			grid-template-columns: 1.15fr 1fr 1fr;
+			padding: 8px 0 0;
+			border-bottom: 0;
+		}
 	}
 	.window header {
 		position: sticky;

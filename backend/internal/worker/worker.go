@@ -134,7 +134,7 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 		c = nil
 	}
 	if c == nil {
-		c = &console{f: f, cart: cart, alone: time.Now(), viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), peeked: make(chan []byte, 1), replays: make(chan []byte, 1), stop: make(chan struct{})}
+		c = &console{f: f, cart: cart, alone: time.Now(), viewers: map[*Viewer]bool{}, states: make(chan []byte, 1), peeked: make(chan []byte, 1), replays: make(chan []byte, 1), stop: make(chan struct{}), wake: make(chan struct{}, 1)}
 		f.consoles[cart.PibID] = c
 		f.wg.Add(1)
 		go c.supervise()
@@ -221,6 +221,7 @@ type console struct {
 	f        *Fleet
 	cart     Cart
 	stop     chan struct{}
+	wake     chan struct{} // the party or a battler changed (watchVitals): watchGame reads now
 	stopOnce sync.Once
 
 	mu              sync.Mutex
@@ -599,7 +600,7 @@ func (c *console) peek(addr, n uint32) []byte {
 	}
 }
 
-// watchGame reads the game every readEvery, keeps turf weather on it (Weather) and reports progress (see
+// watchGame reads the game every readEvery (at once when watchVitals wakes it), keeps turf weather on it (Weather) and reports progress (see
 // Fleet.OnProgress).
 func (c *console) watchGame() {
 	tick := time.NewTicker(readEvery)
@@ -613,6 +614,7 @@ func (c *console) watchGame() {
 		case <-c.stop:
 			return
 		case <-tick.C:
+		case <-c.wake:
 		}
 		if c.f.OnProgress == nil {
 			continue
@@ -636,6 +638,9 @@ func (c *console) watchGame() {
 			s.Battle = b
 		} else if have {
 			s.Battle = last.Battle // mid-turn or the transition: the last choosing point's
+			if v, ok := gen3.ReadBattleVitals(c.cart.Game, c.peek); ok && s.Battle.On {
+				s.Battle = s.Battle.Follow(v)
+			}
 		}
 		var ev []gen3.Event
 		if have {

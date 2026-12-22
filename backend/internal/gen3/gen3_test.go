@@ -328,3 +328,14 @@ func TestDiffTurf(t *testing.T) {
 		t.Fatal("blackout detection")
 	}
 }
+
+// A party entry's status (status1 at 0x50) as the games' box names it; toxic counts as poison.
+func TestMonStatus(t *testing.T) {
+	for status, want := range map[uint32]string{0: "", 3: "SLP", 1 << 3: "PSN", 1<<7 | 2<<8: "PSN", 1 << 4: "BRN", 1 << 5: "FRZ", 1 << 6: "PAR"} {
+		b := encode(5, 77, 277, 9, 12, false)
+		binary.LittleEndian.PutUint32(b[0x50:], status)
+		if m, ok := mon(b); !ok || m.Status != want || m.HP != 12 {
+			t.Errorf("status %#x: %+v %v, want %q", status, m, ok, want)
+		}
+	}
+}

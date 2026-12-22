@@ -221,3 +221,72 @@ func TestBattleROMs(t *testing.T) {
 		}
 	}
 }
+
+// The killing blow never comes back to the player's choice: Follow takes the foe's HP and status from
+// the battle as it runs, and leaves a foe it does not know (the trainer's next one) alone.
+func TestFollow(t *testing.T) {
+	le := binary.LittleEndian
+	for _, g := range []Game{Ruby, Emerald} {
+		m := battleMem(g, true, 0x04, 0, [8]uint16{283, 11, 11, 20, 33}, [8]uint16{261, 17, 17, 9, 33, 336})
+		foe := m[map[Game]uint32{Ruby: rsBattleRAM.count, Emerald: eBattleRAM.count}[g]][battleMonsAt+battleMonSize:]
+		le.PutUint16(foe[0x2C:], 12)
+		le.PutUint32(foe[0x48:], 77)
+		b, ok := ReadBattle(g, m.read)
+		if !ok || len(b.Mons) != 2 {
+			t.Fatalf("%s: %+v %v", g, b, ok)
+		}
+		le.PutUint16(foe[0x28:], 0)
+		le.PutUint32(foe[0x4C:], 1<<3)
+		v, ok := ReadBattleVitals(g, m.read)
+		now := b.Follow(v)
+		if !ok || len(now.Mons) != 2 || now.Mons[1].Info.HP != 0 || now.Mons[1].Info.Status != 8 || now.Mons[1].Info.MaxHP != 12 {
+			t.Fatalf("%s followed: %+v %v", g, now, ok)
+		}
+		if b.Mons[1].Info.HP != 9 || now.Equal(b) || !now.Bare().Equal(b.Bare()) {
+			t.Errorf("%s: Follow changed the read it came from, or what the recorder stores", g)
+		}
+		le.PutUint32(foe[0x48:], 78) // the next one is out
+		le.PutUint16(foe[0x28:], 11)
+		if v, _ := ReadBattleVitals(g, m.read); !now.Follow(v).Equal(now) {
+			t.Errorf("%s: another foe's HP taken", g)
+		}
+	}
+	if _, ok := ReadBattleVitals(Ruby, memory{}.read); ok {
+		t.Error("vitals out of a battle")
+	}
+}
+
+// A critical hit counts once, when its target loses HP; poison after it, and one older than the
+// choice, do not.
+func TestFollowCrit(t *testing.T) {
+	le := binary.LittleEndian
+	for _, g := range []Game{Ruby, Emerald} {
+		m := battleMem(g, true, 0x04, 0, [8]uint16{283, 11, 11, 20, 33}, [8]uint16{261, 17, 17, 9, 33, 336})
+		at := m[map[Game]uint32{Ruby: rsBattleRAM.count, Emerald: eBattleRAM.count}[g]]
+		mine, foe := at[battleMonsAt:], at[battleMonsAt+battleMonSize:]
+		le.PutUint32(mine[0x48:], 55)
+		le.PutUint32(foe[0x48:], 77)
+		at[critAt], at[targetAt] = 2, 1 // last turn's
+		b, _ := ReadBattle(g, m.read)
+		step := func(mult, target byte, myHP, foeHP uint16, want Crit) {
+			t.Helper()
+			at[critAt], at[targetAt] = mult, target
+			le.PutUint16(mine[0x28:], myHP)
+			le.PutUint16(foe[0x28:], foeHP)
+			v, _ := ReadBattleVitals(g, m.read)
+			if b = b.Follow(v); b.Crit != want {
+				t.Fatalf("%s: crit %+v, want %+v", g, b.Crit, want)
+			}
+		}
+		step(2, 1, 20, 8, Crit{})      // poison, on last turn's critical hit
+		step(1, 1, 20, 7, Crit{})      // a plain hit
+		step(2, 0, 20, 7, Crit{})      // rolled, not landed
+		step(2, 0, 12, 7, Crit{55, 1}) // mine takes it
+		step(2, 0, 10, 7, Crit{55, 1}) // poison after it
+		step(1, 1, 10, 7, Crit{55, 1}) // the next move starts
+		step(2, 1, 10, 0, Crit{77, 2}) // and fells the foe
+		if bare := b.Bare(); bare.Crit != (Crit{}) {
+			t.Errorf("%s: the recorder stores %+v", g, bare.Crit)
+		}
+	}
+}

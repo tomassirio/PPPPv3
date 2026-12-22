@@ -10,10 +10,12 @@ type FoeCard struct {
 	On   bool      `json:"on"`
 	Wild bool      `json:"wild,omitempty"`
 	Foes []FoeInfo `json:"foes,omitempty"`
+	Crit gen3.Crit `json:"crit,omitzero"` // on a foe or one of the Pib's own
 }
 
 // FoeInfo is one foe as the card shows it.
 type FoeInfo struct {
+	PID      uint32    `json:"personality"`
 	Dex      int       `json:"dex"` // national Pokédex number: the sprite and the tier
 	Name     string    `json:"name"`
 	Gender   string    `json:"gender,omitempty"` // "♂", "♀" or "" (genderless)
@@ -102,6 +104,7 @@ func Foes(b gen3.Battle, n gen3.Names) FoeCard {
 	if !b.On {
 		return c
 	}
+	c.Crit = b.Crit
 	for _, m := range b.Mons {
 		if m.Foe {
 			c.Foes = append(c.Foes, foeInfo(m, n))
@@ -119,9 +122,9 @@ func foeInfo(m gen3.BattleMon, n gen3.Names) FoeInfo {
 		return ""
 	}
 	in := m.Info
-	f := FoeInfo{Dex: int(gen3.NationalDex(m.Species)), Name: at(n.Species, int(m.Species)), Level: int(in.Level),
+	f := FoeInfo{PID: m.PID, Dex: int(gen3.NationalDex(m.Species)), Name: at(n.Species, int(m.Species)), Level: int(in.Level),
 		Types: foeTypes(m), Shiny: m.Shiny, Item: n.Items[in.Item], HP: int(in.HP), MaxHP: int(in.MaxHP),
-		Status: status(in.Status), Ability: at(n.Abilities, int(in.Ability)), Moves: []FoeMove{}}
+		Status: gen3.StatusName(in.Status), Ability: at(n.Abilities, int(in.Ability)), Moves: []FoeMove{}}
 	if int(m.Species) < len(n.Gender) {
 		switch r := n.Gender[m.Species]; {
 		case r == 255:
@@ -172,21 +175,4 @@ func foeInfo(m gen3.BattleMon, n gen3.Names) FoeInfo {
 			PP: int(in.PP[j]), MaxPP: int(mv.PP) + int(mv.PP)*20*ups/100}) // CalculatePPWithBonus
 	}
 	return f
-}
-
-// status is status1 as the battle box shows it (include/constants/battle.h STATUS1_*).
-func status(s uint32) string {
-	switch {
-	case s&7 != 0:
-		return "SLP"
-	case s&(1<<3|1<<7) != 0: // poison, toxic
-		return "PSN"
-	case s&(1<<4) != 0:
-		return "BRN"
-	case s&(1<<5) != 0:
-		return "FRZ"
-	case s&(1<<6) != 0:
-		return "PAR"
-	}
-	return ""
 }

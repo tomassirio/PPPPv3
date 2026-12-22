@@ -372,6 +372,15 @@
 							}}>{@render icon(icons.help)}<span>What now?</span></button
 						>
 					{/if}
+					{#if handheld.play}
+						<button
+							disabled={!handheld.play.canReset()}
+							onclick={() => {
+								menu?.close();
+								handheld.play?.reset();
+							}}>{@render icon(icons.restart)}<span>Restart Game Boy</span></button
+						>
+					{/if}
 				</div>
 				<span class="grow"></span>
 				<footer class="drawer-foot">

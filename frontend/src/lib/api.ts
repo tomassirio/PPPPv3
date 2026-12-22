@@ -11,6 +11,7 @@ export type MoveCategory = 'physical' | 'special' | 'status';
 export type DexBadge = 'dupe' | 'team-new' | 'new' | 'caught';
 export type FoeMove = { name: string; type: string; category?: MoveCategory; power: number; accuracy: number; pp: number; maxPp: number };
 export type FoeMon = {
+	personality: number;
 	dex: number;
 	name: string;
 	gender?: string;
@@ -33,7 +34,7 @@ export type FoeMon = {
 	moves: FoeMove[];
 	dexBadge?: DexBadge;
 };
-export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; foes?: FoeMon[] };
+export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; foes?: FoeMon[]; /** The last critical hit since the choice of action, on a foe or your own: n goes up with each. */ crit?: { personality: number; n: number } };
 /** The move-learning companion card (backend guide.LearnCard): live while teaching a move. */
 export type LearnMove = {
 	id: number;
@@ -143,6 +144,8 @@ export type NuzlockePanel = { t: 'nuzlocke'; on: boolean; status: AreaStatus; di
 /** One active run's name tone (GET /api/v1/tones, and the live "tone" message when a run starts). */
 export type Tone = { pib: number; handle: string; name: string; side: Side; tone: number };
 export type SideState = { strength: number; open: boolean };
+/** A party Pokémon's status as the game's box shows it. */
+export type PartyStatus = 'SLP' | 'PSN' | 'BRN' | 'FRZ' | 'PAR';
 export type Progress = {
 	trainer: string;
 	badges: number;
@@ -150,8 +153,8 @@ export type Progress = {
 	dexOwned: number;
 	playSeconds: number;
 	/** species is the game's internal index; dex the National Dex number. */
-	/** nick: the name the game shows (the species' own, in capitals, when none was given); ball: the item id it was caught in (1 Master .. 12 Premier). */
-	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean; shiny?: boolean; nick?: string; ball?: number }[];
+	/** personality: the same Pokémon again when the party is reordered. nick: the name the game shows (the species' own, in capitals, when none was given); ball: the item id it was caught in (1 Master .. 12 Premier). */
+	party: { species: number; dex: number; level: number; hp: number; maxHp: number; egg: boolean; shiny?: boolean; nick?: string; ball?: number; status?: PartyStatus; personality?: number }[];
 	updatedAt: string;
 };
 export type Console = {
@@ -672,7 +675,7 @@ export const advanceTick = () => api<{ tick: string }>('POST', '/api/v1/admin/ti
 /** Admin: resets ticks, seasons, and claims back to Season 1 Day 1. */
 export const resetSeason = () => api<{ tick: string }>('POST', '/api/v1/admin/season/reset');
 /** 50 lines of a channel before line id before (0: the newest), newest first; with: the other Pib of a DM. */
-export const chatHistory = (ch: 'team' | 'all' | 'dm', before = 0, withPib = 0) =>
+export const chatHistory = (ch: 'log' | 'team' | 'all' | 'dm', before = 0, withPib = 0) =>
 	api<Line[]>('GET', `/api/v1/chat?ch=${ch}&before=${before}${ch === 'dm' ? `&with=${withPib}` : ''}`);
 export const chatDMs = () => api<Conversation[]>('GET', '/api/v1/chat/dms');
 /** Sends a line; to is a DM's receiver by handle. Throws WaitError when muted or too fast. */

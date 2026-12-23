@@ -41,6 +41,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/events"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/live"
 	"github.com/tomassirio/PPPPv3/backend/internal/platform/postgres"
+	"github.com/tomassirio/PPPPv3/backend/internal/platform/web"
 	"github.com/tomassirio/PPPPv3/backend/internal/report"
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 	"github.com/tomassirio/PPPPv3/backend/internal/score"
@@ -129,6 +130,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			"species": f.Species, "speciesName": f.SpeciesName})
 	}
 	groundSvc := ground.New(hub.Send, cartsSvc)
+	scenery := &towns{carts: cartsSvc}
 	notesSvc := ground.NewNotes(db, groundSvc, cartsSvc, cfg.NotesPerPib, cfg.NotesRetention)
 	groundSvc.OnEnter(notesSvc.Enter) // a Pib shown a map gets its notes
 	bordersSvc := ground.NewBorders(groundSvc, cartsSvc)
@@ -521,10 +523,12 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return p.Name
 			},
 		},
-		system:   system{version: version, db: db, rdb: rdb},
-		balance:  balance{runs: runsSvc, turf: turfSvc, consoles: consoles, online: hub.Online},
-		gate:     gateOf(cfg),
-		devTools: cfg.DevTools,
+		system:      system{version: version, db: db, rdb: rdb},
+		balance:     balance{runs: runsSvc, turf: turfSvc, consoles: consoles, online: hub.Online},
+		pulse:       pulse{turf: turfSvc, runs: runsSvc, pibs: pibsSvc, feed: feedSvc, gender: groundSvc.GenderOf, ground: scenery.ground, gate: gateOf(cfg)},
+		publicScene: scenery.ServeHTTP,
+		gate:        gateOf(cfg),
+		devTools:    cfg.DevTools,
 	})
 
 	// Cross-site requests that change things are refused (Sec-Fetch-Site / Origin): the CSRF guard.
@@ -683,6 +687,72 @@ func scenes(cs *carts.Service) func(context.Context, string, string) ([]byte, bo
 		}
 		return pngs[i*len(gen3.SceneLooks)+j], true
 	}
+}
+
+// towns is every zone's whole map for the signed-out stage, drawn from the newest cartridge, Emerald
+// first, when first asked for and then kept in memory: ROM art is never on disk.
+type towns struct {
+	carts *carts.Service
+
+	mu    sync.Mutex
+	rom   []byte
+	drawn map[string]town
+}
+
+type town struct {
+	pngs   [][]byte    // by gen3.SceneLooks
+	ground image.Point // for a Pib whose own tile is not known
+}
+
+func (t *towns) of(ctx context.Context, zone string) (town, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if v, ok := t.drawn[zone]; ok {
+		return v, true
+	}
+	for _, g := range []carts.Game{carts.GameEmerald, carts.GameRuby, carts.GameSapphire} {
+		if t.rom != nil {
+			break
+		}
+		if c, err := t.carts.ForGame(ctx, g); err == nil {
+			t.rom, _ = t.carts.Load(ctx, c.ID)
+		}
+	}
+	imgs, ground, ok := gen3.FullScene(t.rom, zone)
+	if !ok {
+		return town{}, false
+	}
+	v := town{ground: ground}
+	for _, img := range imgs {
+		var b bytes.Buffer
+		if err := png.Encode(&b, img); err != nil {
+			return town{}, false
+		}
+		v.pngs = append(v.pngs, b.Bytes())
+	}
+	if t.drawn == nil {
+		t.drawn = map[string]town{}
+	}
+	t.drawn[zone] = v
+	return v, true
+}
+
+func (t *towns) ground(ctx context.Context, zone string) (image.Point, bool) {
+	v, ok := t.of(ctx, zone)
+	return v.ground, ok
+}
+
+// ServeHTTP serves GET /api/v1/public/scenes/{zone}?look=magma.
+func (t *towns) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	look := slices.Index(gen3.SceneLooks, r.URL.Query().Get("look"))
+	v, ok := t.of(r.Context(), r.PathValue("zone"))
+	if look < 0 || !ok {
+		web.Error(w, http.StatusNotFound, "no such picture")
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	_, _ = w.Write(v.pngs[look])
 }
 
 // cartArt is what draw cuts from the newest cartridge, Emerald first, as PNGs; ok false while no

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The launch gate's page: every route shows it while the gate is closed and you are not an admin.
-	import Splash from '#lib/Splash.svelte';
+	import FrontLine from '#lib/FrontLine.svelte';
 	import SignIn from '#lib/SignIn.svelte';
 	import { clock } from '#lib/turf.ts';
 
@@ -20,57 +20,58 @@
 	const left = $derived(launchAt ? clock(launchAt, now) : '');
 </script>
 
-<Splash>
-	<p class="lead">Magma vs Aqua: the war for Hoenn.</p>
-	<div class="soon">
-		<span class="label">Coming soon</span>
-		<b class="num" aria-live="off">{launchAt ? (left === 'now' ? 'Starting…' : left) : 'Soon'}</b>
-	</div>
-	<details>
-		<summary>Admin sign in</summary>
-		<div class="in"><SignIn /></div>
-	</details>
-</Splash>
+<svelte:head><title>Coming soon · PPPPv3</title></svelte:head>
+
+<FrontLine>
+	{#snippet children(crash)}
+		<div class="soon">
+			{#if launchAt}
+				<span>Doors open in</span>
+				<b aria-live="off">{left === 'now' ? 'Starting…' : left}</b>
+			{:else}
+				<b>Coming soon</b>
+			{/if}
+		</div>
+		<details>
+			<summary>Admin</summary>
+			<SignIn onclick={crash} />
+		</details>
+	{/snippet}
+</FrontLine>
 
 <style>
-	p {
-		margin: 0;
-	}
-	.lead {
-		max-width: 32rem;
-		font-size: 1.35rem;
-		line-height: 1.45;
-		color: #e3e1ee;
-	}
 	.soon {
 		display: flex;
 		flex-direction: column;
-		gap: 0.35rem;
+		gap: 10px;
+		padding: 18px 20px 20px;
+		border-radius: 18px;
+		background: #14090f;
+		color: #fff8ee;
+		text-align: center;
+		font: 800 14px/1 var(--font-body);
 	}
-	.soon b {
-		font-family: var(--font-pixel);
-		font-size: clamp(1.6rem, 6vw, 2.6rem);
-		color: var(--gold);
+	b {
+		font: 400 30px/1 'Dela Gothic One', var(--font-display);
+		font-variant-numeric: tabular-nums;
+		color: #ffd24a;
+	}
+	details {
+		margin-top: 8px;
+		text-align: center;
 	}
 	summary {
-		cursor: pointer;
-		font-size: 0.85rem;
-		color: var(--muted);
-		text-decoration: underline;
+		display: inline-block;
+		margin-bottom: 8px;
+		padding: 10px 14px;
+		border-radius: 10px;
+		background: #14090fcc;
+		color: #fff8ee;
+		font: 700 13px/1 var(--font-body);
 		list-style: none;
+		cursor: pointer;
 	}
 	summary::-webkit-details-marker {
 		display: none;
-	}
-	.in {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		margin-top: 0.75rem;
-	}
-	@media (max-width: 900px) {
-		.lead {
-			font-size: 1rem;
-		}
 	}
 </style>

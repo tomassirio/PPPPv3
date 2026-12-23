@@ -15,6 +15,7 @@
 		WorkerInfo
 	} from '#lib/api.ts';
 	import { ask } from '#lib/confirm.ts';
+	import { live } from '#lib/live.svelte.ts';
 	import { ago } from '#lib/alerts.ts';
 	import { gameName } from '#lib/names.ts';
 	import { scenarios, type Scenario } from '#lib/reportScenarios.ts';
@@ -291,6 +292,7 @@
 			openMenuPib = null;
 		}
 	}
+	let warPct = $state(50); // War preview's field
 </script>
 
 <svelte:window onclick={onWindowClick} onkeydown={onKeydown} />
@@ -801,6 +803,20 @@
 			{/if}
 		</section>
 
+		<section class="framed panel-card">
+			<div class="card-head"><h2>War preview</h2></div>
+			<div class="action-grid">
+				<div class="action-tile">
+					<strong>Magma's share, your screen only</strong>
+					<span class="war-preview">
+						<input type="number" min="0" max="100" bind:value={warPct} aria-label="Magma's share in percent" />
+						<button type="button" onclick={() => (live.warPreview = Math.min(100, Math.max(0, warPct || 0)))}>Show</button>
+						<button type="button" onclick={() => (live.warPreview = null)} disabled={live.warPreview === null}>Clear</button>
+					</span>
+				</div>
+			</div>
+		</section>
+
 		<section class="framed panel-card danger-zone">
 			<div class="card-head">
 				<div>
@@ -981,6 +997,13 @@
 {/if}
 
 <style>
+	.war-preview {
+		display: flex;
+		gap: 6px;
+	}
+	.war-preview input {
+		width: 5rem;
+	}
 	.tier-demo {
 		max-width: 460px;
 		margin: 14px 0;

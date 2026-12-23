@@ -172,7 +172,9 @@
 		const l = live.ink.live;
 		if (l) untrack(() => turf && (turf = { ...turf, live: l }));
 	});
-	const ms = $derived(turf ? mapShare(turf.live ?? turf.share) : null);
+	const ms = $derived(
+		turf ? mapShare(live.warPreview === null ? (turf.live ?? turf.share) : { magma: live.warPreview / 100, aqua: 1 - live.warPreview / 100 }) : null
+	);
 	const warTitle = 'Map share if the tick ran now. Zones change hands at the tick.';
 	// The Veterans tab: only for those who played PPPPv1 or have a PPPPv2 collection; asked once.
 	let vet = $state(false);

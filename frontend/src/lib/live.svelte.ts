@@ -37,6 +37,8 @@ class Live {
 	/** The war bar's push: the live map share as the brain read it after points or a tick, the sides
 	 * that just earned (they splash), n counting pushes. live is null until the first one. */
 	ink = $state<{ live: Record<Side, number> | null; sides: Side[]; n: number }>({ live: null, sides: [], n: 0 });
+	/** Admin → War preview: Magma's share in percent on this screen only (Aqua the rest), until cleared or a reload. */
+	warPreview = $state<number | null>(null);
 	/** Incremented on every message from the brain (/ws/live), used by the SP yellow activity LED. */
 	brainTick = $state(0);
 	/** Incremented when Cable Club rooms or sessions change on the brain. */

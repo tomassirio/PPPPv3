@@ -603,6 +603,19 @@ export const status = () => api<Status>('GET', '/api/v1/status');
 /** The launch gate: while closed, only admins get past the Coming soon page. launch_at: when it opens by itself. */
 export type Gate = { closed: boolean; launch_at: string | null };
 export const gate = () => api<Gate>('GET', '/api/v1/gate');
+export type PulseZone = { id: string; name: string; holder?: Side; contested?: boolean };
+/** The war in brief for the signed-out stage; zeroed while the launch gate is closed. */
+export type Pulse = { magma: number; aqua: number; zones?: PulseZone[]; players?: Partial<Record<Side, PulsePlayer[]>> };
+/** A Pib as strangers see them, on their tile of a zone. */
+export type PulsePlayer = { handle: string; game: Game; sprite: string; zone: string; x: number; y: number; party?: number[] };
+export const pulse = () => api<Pulse>('GET', '/api/v1/pulse');
+export const SCENE_MARGIN = 16;
+/** A zone's whole map as a PNG in a side's look, SCENE_MARGIN tiles of border round it; open to all. */
+export const publicScene = (id: string, look: Side | '' = '') =>
+	`/api/v1/public/scenes/${encodeURIComponent(id)}${look ? `?look=${look}` : ''}`;
+/** A character's sheet (see spriteSheet), open to all. */
+export const publicSheet = (p: PulsePlayer) => `/api/v1/public/sprites/${p.game}/${encodeURIComponent(p.sprite)}.png`;
+export const publicMon = (dex: number) => `/api/v1/public/mons/${dex}.png`;
 export const signInOptions = () => api<{ google: boolean; dev: boolean }>('GET', '/api/v1/auth/options');
 export const signOut = () => api<void>('POST', '/api/v1/auth/logout');
 /** The signed-in Pib, or null. */

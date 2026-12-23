@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -18,6 +19,21 @@ func TestLiveliest(t *testing.T) {
 	x, y := liveliest(grid, w, h)
 	if x > 20 || x+sceneCols < 23 || y > 15 || y+sceneRows < 18 {
 		t.Errorf("the screen at %d, %d misses the house", x, y)
+	}
+}
+
+func TestOpenGround(t *testing.T) {
+	cell := func(x, y int) uint16 { // all water but for a path at the bottom, blocked at x = 5
+		if y != 9 {
+			return 1 << 12
+		}
+		if x == 5 {
+			return 3<<12 | 1<<10
+		}
+		return 3 << 12
+	}
+	if p := openGround(cell, 10, 10); p.Y != 9 || p.X != 4 && p.X != 6 {
+		t.Errorf("stands at %v", p)
 	}
 }
 
@@ -42,6 +58,16 @@ func TestScenesROMs(t *testing.T) {
 			imgs, ok := Scenes(rom)
 			if !ok || len(imgs) != len(Zones)*len(SceneLooks) {
 				t.Fatalf("%v, %d pictures", ok, len(imgs))
+			}
+			for _, z := range Zones {
+				small, _ := scene(rom, r, slices.Index(eZones[0], z.ID))
+				full, at, ok := FullScene(rom, z.ID)
+				if !ok || len(full) != len(small) {
+					t.Fatalf("%s whole: %v", z.ID, ok)
+				}
+				if w, h := full[0].Rect.Dx()/16-2*SceneMargin, full[0].Rect.Dy()/16-2*SceneMargin; w < sceneCols || h < sceneRows || at.X < 0 || at.X >= w || at.Y < 0 || at.Y >= h {
+					t.Errorf("%s whole: %dx%d tiles, ground %v", z.ID, w, h, at)
+				}
 			}
 			mean := func(i int) (sum [3]int) {
 				for _, c := range imgs[i].Pix {

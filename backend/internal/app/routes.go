@@ -67,6 +67,8 @@ type handlers struct {
 	frames       http.HandlerFunc // Settings' window frames, cut from a cartridge
 	gate         gate
 	balance      balance
+	pulse        pulse
+	publicScene  http.HandlerFunc // full-city Hoenn map PNGs for the signed-out backdrop
 
 	devTools bool // PPPP_DEV_TOOLS: the /api/v1/dev routes exist (404 otherwise)
 }
@@ -82,6 +84,9 @@ func routes(h handlers) *http.ServeMux {
 	if h.audit == nil { // tests
 		h.audit = func(_ string, f http.HandlerFunc, _ ...string) http.HandlerFunc { return f }
 	}
+	if h.publicScene == nil {
+		h.publicScene = http.NotFound
+	}
 
 	// Probes and metrics: in-cluster only, nginx proxies just /api and /ws.
 	open("GET /healthz", h.system.Health)
@@ -89,7 +94,11 @@ func routes(h handlers) *http.ServeMux {
 	mux.Handle("GET /metrics", promhttp.Handler())
 
 	open("GET /api/v1/status", h.system.Status)
-	open("GET /api/v1/gate", h.gate.Status) // {closed, launch_at}: the Coming soon page
+	open("GET /api/v1/gate", h.gate.Status)                            // {closed, launch_at}: the Coming soon page
+	open("GET /api/v1/pulse", h.pulse.Pulse)                           // the war in brief: the signed-out stage
+	open("GET /api/v1/public/scenes/{zone}", h.publicScene)            // a whole town, its backdrop
+	open("GET /api/v1/public/sprites/{game}/{sheet}", h.ground.Sprite) // the characters walking on it
+	open("GET /api/v1/public/mons/{file}", h.dex.Avatar)               // their Pokémon
 
 	// Signing in and out
 	open("GET /api/v1/auth/options", h.signIn.Options)

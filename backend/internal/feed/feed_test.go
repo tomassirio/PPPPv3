@@ -44,6 +44,17 @@ func TestRecordAndProgress(t *testing.T) {
 	if err != nil || p.Trainer != "MAY" || p.Badges != 2 || p.PlaySeconds != 3724 || len(p.Party) != 1 || p.Party[0].Species != 280 {
 		t.Fatalf("progress = %+v %v", p, err)
 	}
+	snap.MapGroup, snap.MapNum, snap.X, snap.Y = 0, 10, 12, 7 // Oldale, then into a house: still at its door
+	if err := s.Record(ctx, run, snap, nil); err != nil {
+		t.Fatal(err)
+	}
+	snap.MapGroup, snap.MapNum, snap.X, snap.Y = 2, 3, 1, 1
+	if err := s.Record(ctx, run, snap, nil); err != nil {
+		t.Fatal(err)
+	}
+	if at, err := s.Spots(ctx); err != nil || at[run].Group != 2 || at[run].OutNum == nil || *at[run].OutNum != 10 || *at[run].OutX != 12 || len(at[run].Party) != 1 || *at[run].OutY != 7 {
+		t.Fatalf("spots = %+v %v", at, err)
+	}
 	if es, err := s.Events(ctx, run); err != nil || len(es) != 1 || es[0].Kind != "badge" {
 		t.Fatalf("events = %+v %v", es, err)
 	}

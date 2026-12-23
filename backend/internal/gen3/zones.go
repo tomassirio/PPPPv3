@@ -42,6 +42,9 @@ func ZoneOf(g Game, group, num int8) (string, bool) {
 	return id, id != ""
 }
 
+// Outdoors says whether the map is a town or a route itself, not a place entered from one.
+func Outdoors(group, num int8) bool { return group == 0 && num >= 0 && int(num) < len(Zones) }
+
 // BadgeTown is the town of badge n's gym (1–8), the same in all three games; "" otherwise.
 func BadgeTown(badge int) string {
 	towns := []string{"rustboro", "dewford", "mauville", "lavaridge", "petalburg", "fortree", "mossdeep", "sootopolis"}

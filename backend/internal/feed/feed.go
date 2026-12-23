@@ -51,13 +51,20 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, at time.Time, runID int6
 			return err
 		}
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO progress (run_id, trainer, badges, dex_seen, dex_owned, map_group, map_num, play_seconds, party, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	var num, x, y *int16 // indoors: the tile outside stays
+	if gen3.Outdoors(snap.MapGroup, snap.MapNum) {
+		n := int16(snap.MapNum)
+		num, x, y = &n, &snap.X, &snap.Y
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO progress (run_id, trainer, badges, dex_seen, dex_owned, map_group, map_num, play_seconds, party, updated_at, out_num, out_x, out_y)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		ON CONFLICT (run_id) DO UPDATE SET trainer = EXCLUDED.trainer, badges = EXCLUDED.badges,
 			dex_seen = EXCLUDED.dex_seen, dex_owned = EXCLUDED.dex_owned, map_group = EXCLUDED.map_group,
-			map_num = EXCLUDED.map_num, play_seconds = EXCLUDED.play_seconds, party = EXCLUDED.party, updated_at = EXCLUDED.updated_at`,
+			map_num = EXCLUDED.map_num, play_seconds = EXCLUDED.play_seconds, party = EXCLUDED.party, updated_at = EXCLUDED.updated_at,
+			out_num = coalesce(EXCLUDED.out_num, progress.out_num), out_x = coalesce(EXCLUDED.out_x, progress.out_x),
+			out_y = coalesce(EXCLUDED.out_y, progress.out_y)`,
 		runID, snap.Name, bits.OnesCount8(snap.Badges), snap.DexSeen, snap.DexOwned, snap.MapGroup, snap.MapNum,
-		int(snap.PlayHours)*3600+int(snap.PlayMinutes)*60+int(snap.PlaySeconds), party, at)
+		int(snap.PlayHours)*3600+int(snap.PlayMinutes)*60+int(snap.PlaySeconds), party, at, num, x, y)
 	return err
 }
 
@@ -93,6 +100,31 @@ func (s *Service) Progress(ctx context.Context, runID int64) (Progress, error) {
 		return p, ErrNotFound
 	}
 	return p, err
+}
+
+// Spot is where a run's game last was: its map, the last tile it stood on outdoors (nil before one), and its
+// party.
+type Spot struct {
+	Group, Num         int8
+	OutNum, OutX, OutY *int16
+	Party              []gen3.Mon
+}
+
+// Spots is every run's Spot, by run.
+func (s *Service) Spots(ctx context.Context) (map[int64]Spot, error) {
+	rows, err := s.db.Query(ctx, "SELECT run_id, map_group, map_num, out_num, out_x, out_y, party FROM progress")
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]Spot{}
+	var run int64
+	var p Spot
+	_, err = pgx.ForEachRow(rows, []any{&run, &p.Group, &p.Num, &p.OutNum, &p.OutX, &p.OutY, &p.Party}, func() error {
+		out[run] = p
+		p.Party = nil // the next row's is its own
+		return nil
+	})
+	return out, err
 }
 
 // Events lists a run's events, oldest first.

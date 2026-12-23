@@ -655,14 +655,19 @@
 		document.addEventListener('visibilitychange', onVisible);
 		addEventListener('blur', releaseAll);
 		addEventListener('online', onOnline);
-		const offKeys = listenKeyboard((b, down) => (composing && down) || press(b, down), codeToButton(prefs.keymap)); // the composer reads the keyboard itself
+		// Keys and gamepads press the pad's buttons too, so a phone with a keyboard sees what it presses.
+		const shown = (b: Button, down: boolean) => {
+			held[b] = down;
+			press(b, down);
+		};
+		const offKeys = listenKeyboard((b, down) => (composing && down) || shown(b, down), codeToButton(prefs.keymap)); // the composer reads the keyboard itself
 		const space = (e: KeyboardEvent) => {
 			if (e.code !== 'Space' || composing || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest?.('a, input, dialog, button:not(.pad button)')) return;
 			e.preventDefault();
 			if (!e.repeat) setFast(!fast);
 		};
 		addEventListener('keydown', space);
-		const offPads = listenGamepads(press, prefs.padmap);
+		const offPads = listenGamepads(shown, prefs.padmap);
 		return () => {
 			gone = true;
 			clearInterval(poll);
@@ -1297,6 +1302,16 @@
 {/if}
 
 <style>
+	/* A thumb held on the pad must never start a selection or Chrome's tap-to-search sheet (PPPPv2). */
+	:global(body:has(.pad)) {
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
+	}
+	:global(body:has(.pad) :is(input, textarea, [contenteditable])) {
+		user-select: text;
+		-webkit-user-select: text;
+	}
 	.play {
 		max-width: none;
 		margin: 0;

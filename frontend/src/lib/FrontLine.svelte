@@ -436,9 +436,7 @@
 		position: absolute;
 		top: calc(100% + 6px);
 		left: 50%;
-		translate: -50% 0;
-		rotate: -4deg;
-		transform: skewX(-8deg);
+		transform: translate(-50%, 0) rotate(-4deg) skewX(-8deg);
 		font: 400 clamp(17px, 1.6vw, 25px) / 1.1 var(--poster);
 		letter-spacing: -0.01em;
 		white-space: nowrap;
@@ -482,9 +480,8 @@
 		z-index: 1;
 		left: 50%;
 		top: 29%;
-		translate: -50% -50%;
-		rotate: -5deg;
-		transform: skewX(-8deg);
+		/* One transform: the build's minifier drops translate, rotate and scale set beside one. */
+		transform: translate(-50%, -50%) rotate(-5deg) scale(var(--zoom, 1)) skewX(-8deg);
 		font: 400 min(14.2vw, 30dvh, 214px) / 0.86 var(--poster);
 		letter-spacing: -0.045em;
 		white-space: nowrap;
@@ -494,7 +491,7 @@
 			0.045em 0.075em 0 var(--ink),
 			0.06em 0.1em 0 var(--ink);
 		transition:
-			scale 0.35s cubic-bezier(0.2, 1.6, 0.4, 1),
+			transform 0.35s cubic-bezier(0.2, 1.6, 0.4, 1),
 			opacity 0.15s;
 	}
 	.mark i {
@@ -515,9 +512,7 @@
 		z-index: 2;
 		left: 50%;
 		top: 46.5%;
-		translate: -50% -50%;
-		rotate: -5deg;
-		transform: skewX(-8deg);
+		transform: translate(-50%, -50%) rotate(-5deg) skewX(-8deg);
 		padding: 0.6em 1em 0.65em;
 		background: var(--black);
 		font: 800 clamp(13px, 1.45vw, 21px) / 1 var(--font-body);
@@ -632,7 +627,7 @@
 		translate: 70% 20%;
 	}
 	.stage:not(.arrived) .mark {
-		scale: 1.7;
+		--zoom: 1.7;
 		opacity: 0;
 	}
 	.stage:not(.arrived) :is(.tag, .act, .pib) {
@@ -651,7 +646,7 @@
 		scale: 1.12;
 	}
 	.crashing .mark {
-		scale: 1.12;
+		--zoom: 1.12;
 	}
 	.crashing .flash {
 		opacity: 1;

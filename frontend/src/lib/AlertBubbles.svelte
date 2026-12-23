@@ -47,7 +47,7 @@
 	/* A phone: slim, single-line pill anchored at the top bar so it never blocks the GBA screen. */
 	@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
 		.bubbles {
-			top: calc(48px + env(safe-area-inset-top));
+			top: calc(54px + env(safe-area-inset-top)); /* the top bar (46px under the safe area) and a gap */
 			left: 50%;
 			right: auto;
 			translate: -50% 0;
@@ -90,6 +90,12 @@
 			min-height: 32px;
 			padding: 0 10px;
 			font-size: 0.76rem;
+		}
+	}
+	/* Fullscreen: the top bar sits on the cutout instead of under it (+layout.svelte), so no inset. */
+	@media (display-mode: fullscreen) and (max-width: 767px) {
+		.bubbles {
+			top: 54px;
 		}
 	}
 	@media (pointer: coarse) and (max-height: 500px) {

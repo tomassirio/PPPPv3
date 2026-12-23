@@ -308,7 +308,7 @@
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
 			{#if turf && ms}
-				<a class="mini-war" data-lead={ms.magma >= 50 ? 'magma' : ms.aqua >= 50 ? 'aqua' : undefined} href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
+				<a class="mini-war" data-lead={ms.magma >= 50 ? 'magma' : ms.aqua >= 50 ? 'aqua' : undefined} data-fight={Math.abs(Math.max(ms.magma, ms.aqua) - 50) < 3 ? '' : undefined} href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
 					<span class="war-m num"><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
 					<span class="war-track"><WarBar magma={ms.magma} aqua={ms.aqua} splash={live.ink} /></span>
 					<span class="war-a num"><span class="pct"><Odometer value={ms.aqua} gain={false} />%</span></span>
@@ -867,6 +867,7 @@
 	}
 	.side-emb {
 		--s: 28px;
+		margin-inline: 8px; /* 44px wide like the burger: the war bar between them sits in the middle */
 	}
 	.mob-tabs {
 		display: none;
@@ -941,7 +942,7 @@
 			z-index: 20;
 			min-height: 46px;
 			box-sizing: border-box;
-			padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
+			padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
 			display: flex;
 			align-items: center;
 			gap: 6px;
@@ -1008,14 +1009,24 @@
 		/* Fullscreen puts the top bar under the front camera: a black socket at the bar's middle, the
 		   halfway line, takes it in as the bar's lens. ponytail: assumes a camera centred over the bar
 		   (punch-hole, Dynamic Island); an off-centre one just shows beside the socket. */
-		.playing .top:not(.rookie) .mini-war .war-track::after {
+		/* The bar's row centres on the camera: the cutout's height is twice the camera's middle. No cutout
+		   reported (inset 0: the camera is outside the page) keeps the whole 46px bar. */
+		.playing .top:not(.rookie) .mini-war {
+			top: 0;
+			height: clamp(22px, max(env(safe-area-inset-top), calc(46px - env(safe-area-inset-top) * 100)), 46px);
+		}
+		/* On the mini-war, the same distance from both edges; the track is pushed by the two percentages. */
+		.playing .top:not(.rookie) .mini-war::after {
 			content: '';
 			position: absolute;
 			left: 50%;
-			top: 50%;
+			/* On the camera's middle (half the cutout), or the bar's when none is reported; free to hang
+			   below the bar, as a punch-hole wider than the bar does. ponytail: --lens sized by eye for a
+			   Pixel 10; tune it if a phone's hole shows around the socket. */
+			top: max(calc(env(safe-area-inset-top) / 2), calc(23px - env(safe-area-inset-top) * 100));
 			z-index: 4;
-			width: 18px;
-			height: 18px;
+			width: var(--lens, 30px);
+			height: var(--lens, 30px);
 			translate: -50% -50%;
 			border-radius: 50%;
 			background: radial-gradient(circle at 35% 30%, #1d2533, #000 62%);
@@ -1026,7 +1037,7 @@
 			pointer-events: none;
 		}
 		/* A side at half the map or more: the lens rings in its colour. */
-		.playing .top:not(.rookie) .mini-war[data-lead] .war-track::after {
+		.playing .top:not(.rookie) .mini-war[data-lead]::after {
 			box-shadow:
 				0 0 0 2px var(--lead),
 				0 0 0 3.5px color-mix(in srgb, var(--lead) 35%, transparent),
@@ -1038,6 +1049,29 @@
 		}
 		.mini-war[data-lead='aqua'] {
 			--lead: var(--aqua);
+		}
+		/* Within 3 points of half the map: the ring swings between the two sides. */
+		.playing .top:not(.rookie) .mini-war[data-fight]::after {
+			animation: lens-fight 1.6s ease-in-out infinite alternate;
+		}
+	}
+	@keyframes lens-fight {
+		from {
+			box-shadow:
+				0 0 0 2px var(--magma),
+				0 0 0 3.5px color-mix(in srgb, var(--magma) 35%, transparent),
+				0 0 12px color-mix(in srgb, var(--magma) 70%, transparent);
+		}
+		to {
+			box-shadow:
+				0 0 0 2px var(--aqua),
+				0 0 0 3.5px color-mix(in srgb, var(--aqua) 35%, transparent),
+				0 0 12px color-mix(in srgb, var(--aqua) 70%, transparent);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mini-war[data-fight]::after {
+			animation: none !important;
 		}
 	}
 	@media (max-height: 500px) and (max-width: 960px) {

@@ -55,6 +55,7 @@
 	inert={!hold && !onpick}
 	role="group"
 	aria-label="Mobile handheld buttons"
+	oncontextmenu={(e) => e.preventDefault()}
 >
 	<!-- Atomic Clear mode only: realistic translucent GBA SP internal motherboard. -->
 	<svg class="pad-mold" viewBox="0 0 360 280" preserveAspectRatio="none" aria-hidden="true">
@@ -469,16 +470,16 @@
 			drop-shadow(0 3px 0 rgb(0 0 0 / 0.38));
 	}
 	.dpad-cross:has(.up.held) {
-		transform: perspective(180px) rotateX(8deg);
+		transform: perspective(160px) rotateX(11deg);
 	}
 	.dpad-cross:has(.down.held) {
-		transform: perspective(180px) rotateX(-8deg);
+		transform: perspective(160px) rotateX(-11deg);
 	}
 	.dpad-cross:has(.left.held) {
-		transform: perspective(180px) rotateY(-8deg);
+		transform: perspective(160px) rotateY(-11deg);
 	}
 	.dpad-cross:has(.right.held) {
-		transform: perspective(180px) rotateY(8deg);
+		transform: perspective(160px) rotateY(11deg);
 	}
 	.dpad-cross::before {
 		content: '';
@@ -500,8 +501,21 @@
 	}
 	.dpad button.held {
 		color: #fff;
-		filter: brightness(0.92);
+		filter: brightness(0.82);
 		transform: none;
+	}
+	/* The pressed arm sinks: shade falls on its inner edge, the way the cross rocks on its pivot. */
+	.dpad .up.held {
+		box-shadow: inset 0 -6px 8px -4px rgb(0 0 0 / 0.4);
+	}
+	.dpad .down.held {
+		box-shadow: inset 0 6px 8px -4px rgb(0 0 0 / 0.4);
+	}
+	.dpad .left.held {
+		box-shadow: inset -6px 0 8px -4px rgb(0 0 0 / 0.4);
+	}
+	.dpad .right.held {
+		box-shadow: inset 6px 0 8px -4px rgb(0 0 0 / 0.4);
 	}
 	.dpad .up {
 		grid-area: up;

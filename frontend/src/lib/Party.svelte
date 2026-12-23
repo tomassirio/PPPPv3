@@ -2,6 +2,7 @@
 	// A party as the Party cards show it (three by two: sprite, name, level, HP), each framed by its
 	// species' tier (app.css .tier-card): /play's own, and a watched Pib's on /watch. full: bigger, all six
 	// slots (the empty ones faint), HP in numbers, shiny. row: one row of six slots, where there is room (/play).
+	// out: the personalities of those in the battle now, lit.
 	import { flip } from 'svelte/animate';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import * as brain from '#lib/api.ts';
@@ -12,7 +13,7 @@
 
 	// species: the Pokédex list in National order (names and tiers); empty: the line with no Pokémon.
 	// onpick: each one opens something (/play: its stats); eggs do not.
-	let { party, species, empty, full = false, row = false, onpick }: { party: brain.Progress['party']; species: brain.DexEntry[]; empty: string; full?: boolean; row?: boolean; onpick?: (i: number) => void } = $props();
+	let { party, species, empty, full = false, row = false, out, onpick }: { party: brain.Progress['party']; species: brain.DexEntry[]; empty: string; full?: boolean; row?: boolean; out?: number[]; onpick?: (i: number) => void } = $props();
 
 	const keys = $derived(monKeys(party));
 </script>
@@ -21,7 +22,7 @@
 	{#each party as mon, i (keys[i])}
 		{@const sp = mon.egg ? undefined : species[mon.dex - 1]}
 		{@const nick = mon.egg ? '' : nickOf(mon.nick, sp?.name)}
-		<li class={sp?.tier ? `tier-card tier-${sp.tier}` : ''} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 400 }}>
+		<li class={sp?.tier ? `tier-card tier-${sp.tier}` : ''} class:out={mon.personality !== undefined && out?.includes(mon.personality)} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 400 }}>
 			{#if mon.egg}
 				<span class="egg" aria-hidden="true"></span><b>Egg</b>
 			{:else}
@@ -68,6 +69,15 @@
 		align-items: center;
 		gap: 6px;
 		font-size: 0.78rem;
+	}
+	/* In the battle now: lit and lifted (outline: the tier frame keeps its border and shadow). */
+	.party li.out {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+		translate: 0 -2px;
+	}
+	.party li {
+		transition: translate 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 	.party li.none {
 		grid-column: 1 / -1;

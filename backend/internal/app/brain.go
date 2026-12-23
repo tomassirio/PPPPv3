@@ -600,6 +600,7 @@ func recorder(ctx context.Context, log *gameLog, runOf func(context.Context, int
 				return
 			case u := <-q:
 				wctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				advise(wctx, u.run, u.snap) // first: the foe card is what the player waits on
 				r, err := runOf(wctx, u.run)
 				id := ""
 				switch {
@@ -615,7 +616,6 @@ func recorder(ctx context.Context, log *gameLog, runOf func(context.Context, int
 				rules(wctx, u.run, u.snap, id) // before marks: a blackout's stain reads the deaths it stored
 				marks(wctx, u.run, u.snap, u.events, u.active)
 				whatNow(wctx, u.run, u.snap)
-				advise(wctx, u.run, u.snap)
 				cancel()
 				go give(u.run)
 			}

@@ -9,10 +9,13 @@
 	// dynamic panel (desktop: no stats, "All stats" opens the window; a Rookie's advice in the moves'
 	// place); "chip" a row in the phone strip, a tap opens "window", a card over
 	// the page with Minimize (canvas PlayPhoneBattle); "own" the window's card for one of your own
-	// Pokémon (own, nick), inside MonStats' dialog. A double shows one foe at a time, with a switcher.
+	// Pokémon (own, nick), inside MonStats' dialog. A double: the chip splits in two (one per living
+	// foe), the panel shows both foes on top (lanes: a fainted one greys out in its place) and the
+	// details of the one picked; the window keeps a switcher.
 	import * as brain from '#lib/api.ts';
 	import { typeColor } from '#lib/advice.ts';
-	import { chipLine, dexBadgeMeta, hpBar, hpLine, moveFacts, natureLine, statNames, stars } from '#lib/foe.ts';
+	import { untrack } from 'svelte';
+	import { chipLine, dexBadgeMeta, hpBar, hpLine, lanes, moveFacts, natureLine, statNames, stars } from '#lib/foe.ts';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import MonVitals from '#lib/MonVitals.svelte';
 	import MoveCat from '#lib/MoveCat.svelte';
@@ -27,8 +30,26 @@
 	let keptAdvice = false;
 	const card = $derived(live.foe ? (kept = live.foe) : mode === 'card' ? kept : null);
 	const advised = $derived(live.foe ? (keptAdvice = !!live.battle?.on && !!(live.battle.mons?.length || live.battle.catch)) : keptAdvice);
-	const foes = $derived(own ? [own] : (card?.foes ?? []));
+	// The foes in their places over the battle; kept after it, for the panel's last look.
+	let lane = $state<brain.FoeMon[]>([]);
+	let ended = true;
+	$effect(() => {
+		const now = live.foe?.foes;
+		if (!now) {
+			ended = true;
+			return;
+		}
+		lane = lanes(ended ? [] : untrack(() => lane), now);
+		ended = false;
+	});
+	const foes = $derived(own ? [own] : card ? lane : []);
 	const foe = $derived(foes[Math.min(view.pick, foes.length - 1)]);
+	const alive = $derived(foes.filter((f) => f.hp > 0));
+	// A tap on one half of the split chip opens that foe.
+	function open(f: brain.FoeMon) {
+		view.pick = Math.max(0, foes.indexOf(f));
+		view.open = true;
+	}
 	$effect(() => {
 		if (!own && !card) view.open = false; // the battle ended: the next one starts folded
 	});
@@ -75,15 +96,28 @@
 	{/if}
 {/snippet}
 
-{#if foe && mode === 'chip'}
-	{@const hp = hpBar(foe)}
-	{@const badge = card?.wild ? dexBadgeMeta(foe.dexBadge) : null}
-	<button type="button" class="foe-chip" aria-expanded={view.open} aria-label="{chipLine(foe)}: the Pokémon you are fighting" onclick={() => (view.open = !view.open)}>
-		{@render sprite(foe, 32)}
-		<span class="chip-name"><b>{foe.name}</b> <span class="muted">Lv {foe.level}</span>{#if badge && badge.kind !== 'caught'}<span class="dex-pill chip-pill {badge.kind}">{badge.kind === 'team-new' ? 'Team!' : badge.label}</span>{/if}</span>
+{#if foe && mode === 'chip' && alive.length > 1}
+	<div class="foe-chip duo-chip" role="group" aria-label="The Pokémon you are fighting">
+		{#each alive as f (f.personality)}
+			{@const hp = hpBar(f)}
+			<button type="button" class="half" aria-label="{chipLine(f)}: open" onclick={() => open(f)}>
+				{@render sprite(f, 28)}
+				<span class="half-text">
+					<span class="chip-name"><b>{f.name}</b> <span class="muted">Lv {f.level}</span></span>
+					<span class="half-hp"><span class="hp chip-hp" aria-hidden="true"><span class={hp.kind} style:width="{hp.pct}%"></span></span><span class="num chip-pct">{hp.pct}%</span></span>
+				</span>
+			</button>
+		{/each}
+	</div>
+{:else if foe && mode === 'chip'}
+	{@const one = alive.length === 1 ? alive[0] : foe}
+	{@const hp = hpBar(one)}
+	{@const badge = card?.wild ? dexBadgeMeta(one.dexBadge) : null}
+	<button type="button" class="foe-chip" aria-expanded={view.open} aria-label="{chipLine(one)}: the Pokémon you are fighting" onclick={() => open(one)}>
+		{@render sprite(one, 32)}
+		<span class="chip-name"><b>{one.name}</b> <span class="muted">Lv {one.level}</span>{#if badge && badge.kind !== 'caught'}<span class="dex-pill chip-pill {badge.kind}">{badge.kind === 'team-new' ? 'Team!' : badge.label}</span>{/if}</span>
 		<span class="hp chip-hp" aria-hidden="true"><span class={hp.kind} style:width="{hp.pct}%"></span></span>
-		<span class="num chip-pct">{hp.pct}%{#if foe.status}<span class="status"> {foe.status}</span>{/if}</span>
-		{#if foes.length > 1}<span class="muted">+{foes.length - 1}</span>{/if}
+		<span class="num chip-pct">{hp.pct}%{#if one.status}<span class="status"> {one.status}</span>{/if}</span>
 	</button>
 {:else if foe && (mode === 'card' || mode === 'own' || view.open)}
 	{@const called = own ? nickOf(nick, foe.name) : ''}
@@ -93,32 +127,49 @@
 		<div class="foe-backdrop" onclick={() => (view.open = false)}></div>
 	{/if}
 	<section class="foe" class:win={mode === 'window'} class:window={mode === 'window'} class:inpanel={mode === 'card'} class:own={mode === 'own'} aria-label={own ? foe.name : 'The Pokémon you are fighting'} aria-live={own ? undefined : 'polite'}>
-		<header>
-			{@render sprite(foe, 64)}
-			<div class="who">
-				<span class="muted small who-top">
-					<span>{own ? called && foe.name : card?.wild ? 'Wild' : "Trainer's"}{#if foe.item}{own ? (called ? ' · Holds ' : 'Holds ') : ' · holds '}<b class="item">{foe.item}</b>{/if}</span>
-					{#if badge}<span class="dex-pill {badge.kind}" title={badge.title}>{badge.label}</span>{/if}
-				</span>
-				<h2>{called || foe.name}{#if foe.gender}<span class="gender" data-g={foe.gender}>{foe.gender}</span>{/if} <span class="lv">Lv {foe.level}</span>{#if foe.shiny}<i class="shiny" title="Shiny">★</i>{/if}</h2>
-				<span class="types">
-					{#each foe.types as t (t)}{@render type(t)}{/each}
-					{#if foe.tier}<span class="tier-tag tier-{foe.tier}" title="{foe.tier} tier · {tierName[foe.tier]}">{foe.tier}</span><span class="muted small">{tierName[foe.tier]}</span>{/if}
-				</span>
-			</div>
-			{#if mode === 'window'}
-				<button type="button" class="min" aria-label="Minimize" title="Minimize" onclick={() => (view.open = false)}>
-					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
-				</button>
-			{/if}
-		</header>
-
-		{#if foes.length > 1}
-			<div class="pick" role="group" aria-label="Foes">
-				{#each foes as f, i (i)}
-					<button type="button" aria-pressed={f === foe} onclick={() => (view.pick = i)}>{f.name} <span class="muted">Lv {f.level}</span></button>
+		{#if mode === 'card' && foes.length > 1}
+			<div class="duo" role="group" aria-label="Foes">
+				{#each foes as f, i (f.personality)}
+					{@const hp = hpBar(f)}
+					<button type="button" class="lane" class:fnt={f.hp === 0} aria-pressed={f === foe} onclick={() => (view.pick = i)}>
+						{@render sprite(f, 44)}
+						<span class="lane-who">
+							<b class="lane-name">{f.name}{#if f.shiny}<i class="shiny" title="Shiny">★</i>{/if} <span class="lv">Lv {f.level}</span></b>
+							<span class="types">{#each f.types as t (t)}{@render type(t)}{/each}</span>
+							{#if f.hp === 0}<span class="fnt-tag">FNT</span>
+							{:else}<span class="half-hp"><span class="hp" aria-hidden="true"><span class={hp.kind} style:width="{hp.pct}%"></span></span><span class="num small">{hpLine(f)}</span></span>{/if}
+						</span>
+					</button>
 				{/each}
 			</div>
+		{:else}
+			<header>
+				{@render sprite(foe, 64)}
+				<div class="who">
+					<span class="muted small who-top">
+						<span>{own ? called && foe.name : card?.wild ? 'Wild' : "Trainer's"}{#if foe.item}{own ? (called ? ' · Holds ' : 'Holds ') : ' · holds '}<b class="item">{foe.item}</b>{/if}</span>
+						{#if badge}<span class="dex-pill {badge.kind}" title={badge.title}>{badge.label}</span>{/if}
+					</span>
+					<h2>{called || foe.name}{#if foe.gender}<span class="gender" data-g={foe.gender}>{foe.gender}</span>{/if} <span class="lv">Lv {foe.level}</span>{#if foe.shiny}<i class="shiny" title="Shiny">★</i>{/if}</h2>
+					<span class="types">
+						{#each foe.types as t (t)}{@render type(t)}{/each}
+						{#if foe.tier}<span class="tier-tag tier-{foe.tier}" title="{foe.tier} tier · {tierName[foe.tier]}">{foe.tier}</span><span class="muted small">{tierName[foe.tier]}</span>{/if}
+					</span>
+				</div>
+				{#if mode === 'window'}
+					<button type="button" class="min" aria-label="Minimize" title="Minimize" onclick={() => (view.open = false)}>
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+					</button>
+				{/if}
+			</header>
+
+			{#if foes.length > 1}
+				<div class="pick" role="group" aria-label="Foes">
+					{#each foes as f, i (i)}
+						<button type="button" aria-pressed={f === foe} onclick={() => (view.pick = i)}>{f.name} <span class="muted">Lv {f.level}</span></button>
+					{/each}
+				</div>
+			{/if}
 		{/if}
 
 		<div class="foe-cols">
@@ -513,6 +564,102 @@
 		flex: 1;
 		min-width: 40px;
 	}
+	/* A double on the phone: one half per living foe, each opening its own card. */
+	.duo-chip {
+		padding: 0;
+		gap: 0;
+		overflow: hidden;
+	}
+	.half {
+		flex: 1;
+		min-width: 0;
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 3px 10px 3px 4px;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+	}
+	.half + .half {
+		border-left: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+	}
+	.half-text {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: 3px;
+	}
+	.half-hp {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+	.half-hp .hp {
+		flex: 1;
+		min-width: 24px;
+	}
+	/* A double in the panel: both foes on top, the picked one's details below. */
+	.duo {
+		display: grid;
+		gap: 8px;
+		align-content: start;
+	}
+	.lane {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 0;
+		padding: 6px 10px 6px 6px;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--sunk) 60%, transparent);
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		transition:
+			opacity 0.4s,
+			filter 0.4s,
+			border-color 0.2s;
+	}
+	.lane[aria-pressed='true'] {
+		border-color: var(--accent);
+		background: var(--accent-soft);
+	}
+	.lane.fnt {
+		opacity: 0.55;
+		filter: grayscale(1);
+	}
+	.lane-who {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: 4px;
+	}
+	.lane-name {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.lane .types {
+		display: flex;
+		gap: 4px;
+	}
+	.fnt-tag {
+		justify-self: start;
+		padding: 0 6px;
+		border-radius: 5px;
+		background: var(--hp-low);
+		color: #fff;
+		font-size: 0.7rem;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+	}
 	.status {
 		color: var(--hp-mid);
 		font-weight: 700;
@@ -569,7 +716,7 @@
 			gap: 10px 20px;
 			padding-block: 12px;
 		}
-		.inpanel > :is(header, .pick),
+		.inpanel > :is(header, .pick, .duo),
 		.inpanel .foe-left {
 			grid-column: 1;
 			padding-right: 0;
@@ -583,6 +730,9 @@
 		.inpanel .foe-left {
 			grid-row: 3;
 			justify-content: space-between;
+		}
+		.inpanel > .duo {
+			grid-row: 1 / 3;
 		}
 		.inpanel .foe-right {
 			grid-area: 1 / 2 / 4 / 3;

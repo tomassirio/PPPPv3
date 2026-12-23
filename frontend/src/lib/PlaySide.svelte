@@ -3,7 +3,6 @@
 	// (move learning, a battle, a link session, else where you are), your run, the chat log and the
 	// standings. Their places are calc()s in the CSS below: folding moves them with a transition and
 	// nothing is measured.
-	import { untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import * as brain from '#lib/api.ts';
@@ -12,8 +11,9 @@
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import BattleFoe from '#lib/BattleFoe.svelte';
 	import Chat from '#lib/Chat.svelte';
-	import Ball from '#lib/Ball.svelte';
-	import FoldPanel, { INK_COVERS } from '#lib/FoldPanel.svelte';
+	import DynMark from '#lib/DynMark.svelte';
+	import FoldPanel from '#lib/FoldPanel.svelte';
+	import { inkSwap } from '#lib/Ink.svelte';
 	import HereCard from '#lib/HereCard.svelte';
 	import LinkCard from '#lib/LinkCard.svelte';
 	import MoveLearning from '#lib/MoveLearning.svelte';
@@ -86,20 +86,8 @@
 	const tints: Record<Exclude<Kind, 'here'>, string> = { learn: 'var(--gold)', foe: '#8d7a6b', advice: '#8d7a6b', link: '#4f8df5' };
 	const holder = $derived(zone && !standing?.off ? holderChip(zone).side : null);
 	const tint = $derived(kind === 'here' ? (holder ? `var(--${holder})` : 'var(--border-strong)') : tints[kind]);
-	// Another kind: ink crosses the panel (FoldPanel) and the content changes while it covers it.
-	let shown = $state<Kind>(untrack(() => kind));
-	let sweep = $state(0);
-	$effect(() => {
-		const next = kind;
-		if (next === untrack(() => shown)) return;
-		if (prefersReducedMotion.current) {
-			shown = next;
-			return;
-		}
-		untrack(() => sweep++);
-		const t = setTimeout(() => (shown = next), INK_COVERS);
-		return () => clearTimeout(t);
-	});
+	// Another kind: ink crosses the panel and the content changes while it covers it.
+	const swap = inkSwap(() => kind);
 
 	// The top 7, or the top 6 and you when you are lower.
 	const board = $derived(row && row.rank > 7 ? [...scores.slice(0, 6), row] : scores.slice(0, 7));
@@ -124,18 +112,8 @@
 	<Asks bind:dock={askDock} />
 	<WhatNow />
 	<div class="stack" class:dyn={folds.dyn} class:run={folds.run} class:chat={folds.chat} class:rank={folds.rank}>
-		<FoldPanel id="dyn" label="where you are" {tint} {sweep} back={kind === 'here'}>
-			{#snippet mark()}
-				{#if kind === 'foe' || kind === 'advice'}<Ball id={4} size={84} />
-				{:else if kind === 'here' && holder}<img src="/ui/{holder}-emblem.svg" alt="" width="96" height="96" />
-				{:else}
-					<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-						{#if kind === 'learn'}<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.2 6.1L12 16.7l-5.5 3 1.2-6.1L3.2 9.4l6.1-.8Z" />
-						{:else if kind === 'link'}<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
-						{:else}<path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" />{/if}
-					</svg>
-				{/if}
-			{/snippet}
+		<FoldPanel id="dyn" label="where you are" {tint} sweep={swap.sweep} back={kind === 'here'}>
+			{#snippet mark()}<DynMark {kind} {holder} />{/snippet}
 			{#snippet summary()}
 				{#if live.learn?.newMove && live.learn.mon}<b>{learnTitle(live.learn.mon)} wants to learn {live.learn.newMove.name}</b>
 				{:else if foe}<img class="pi" src={brain.dexSprite(foe.dex)} alt="" width="32" height="32" /><b>{live.foe?.wild ? 'Wild ' : ''}{foe.name}, Lv {foe.level}</b><span class="cut num">HP {hpBar(foe).pct}%</span>
@@ -147,12 +125,12 @@
 					<b>{zone.name}</b><span class="cut">{standing?.off ? 'Not a turf zone' : nuz || `${v.short}, ${v.rest}`}</span>
 				{:else}<b>Where you are</b><span class="cut">Waiting for your game…</span>{/if}
 			{/snippet}
-			{#key shown === 'here' ? `here:${zone?.id}` : shown}
-				<div class="land" class:leaving={kind !== shown} class:back={kind === 'here'}>
-					{#if shown === 'learn'}<MoveLearning mode="card" />
-					{:else if shown === 'foe'}<BattleFoe mode="card" />
-					{:else if shown === 'advice'}<div class="alone"><BattleAdvice bare /></div>
-					{:else if shown === 'link'}
+			{#key swap.shown === 'here' ? `here:${zone?.id}` : swap.shown}
+				<div class="land" class:leaving={kind !== swap.shown} class:back={kind === 'here'}>
+					{#if swap.shown === 'learn'}<MoveLearning mode="card" />
+					{:else if swap.shown === 'foe'}<BattleFoe mode="card" />
+					{:else if swap.shown === 'advice'}<div class="alone"><BattleAdvice bare /></div>
+					{:else if swap.shown === 'link'}
 						{#if session}<LinkCard {session} me={mePib} {now} onopen={onlink} {onunplug} />{/if}
 					{:else}<HereCard {turf} {standing} {run} {share} {nuz} {nuzKind} {now} />{/if}
 				</div>

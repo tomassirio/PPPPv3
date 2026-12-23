@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chipLine, dexBadgeMeta, hpBar, hpLine, moveFacts, natureLine, stars } from './foe.ts';
+import { chipLine, dexBadgeMeta, hpBar, hpLine, lanes, moveFacts, natureLine, stars } from './foe.ts';
 import type { FoeMon } from './api.ts';
 
 const geodude = { name: 'Geodude', level: 12, hp: 15, maxHp: 33, status: 'PAR' } as FoeMon;
@@ -31,4 +31,13 @@ test('wild encounter dex badge metadata', () => {
 	assert.equal(dexBadgeMeta('new')?.label, 'New');
 	assert.equal(dexBadgeMeta('caught')?.label, 'Caught');
 	assert.equal(dexBadgeMeta(undefined), null);
+});
+
+test("a double's foes keep their places; a fainted one stays until replaced", () => {
+	const mon = (personality: number, hp = 10) => ({ personality, hp, maxHp: 10 }) as FoeMon;
+	const ids = (l: FoeMon[]) => l.map((f) => `${f.personality}:${f.hp}`);
+	assert.deepEqual(ids(lanes([], [mon(1), mon(2)])), ['1:10', '2:10']);
+	assert.deepEqual(ids(lanes([mon(1), mon(2)], [mon(2, 4)])), ['1:0', '2:4']);
+	assert.deepEqual(ids(lanes([mon(1, 0), mon(2)], [mon(3), mon(2)])), ['3:10', '2:10']);
+	assert.deepEqual(ids(lanes([mon(1)], [mon(1), mon(2)])), ['1:10', '2:10']);
 });

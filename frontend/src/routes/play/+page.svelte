@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
+	import DynMark from '#lib/DynMark.svelte';
+	import Ink, { inkSwap } from '#lib/Ink.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
@@ -240,6 +242,15 @@
 		(standing && !standing.off && zoneName) || myRow?.where.zone || (live.here?.map ? live.here.map.replace(/_/g, ' ') : 'Hoenn')
 	);
 	// After the name, as the zone sign in the game: who holds where the Pib stands.
+	// Phones: the strip under the pad changes kind under a wave of ink, as the dynamic panel does.
+	// foe2: a double's two living foes (the chip splits), its own kind so the change gets a wave.
+	const stripKind = $derived(live.learn ? 'learn' : live.foe ? ((live.foe.foes?.length ?? 0) > 1 ? 'foe2' : 'foe') : link.session ? 'link' : 'here');
+	const strip = inkSwap(() => stripKind);
+	const stripHolder = $derived(hereZone && !standing?.off ? holderChip(hereZone).side : null);
+	const stripTint = $derived(
+		({ learn: 'var(--gold)', foe: '#8d7a6b', foe2: '#8d7a6b', link: '#4f8df5' } as Record<string, string>)[stripKind] ??
+			(stripHolder ? `var(--${stripHolder})` : 'var(--border-strong)')
+	);
 	const heldHere = $derived(hereZone && !standing?.off ? heldBy(hereZone) : null);
 
 	const loadToday = () =>
@@ -1107,7 +1118,7 @@
 						{#each slots as mon, i (partyKeys[i] ?? i)}
 							{#if mon}
 								{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
-								<li class={tier ? `tier-card tier-${tier}` : ''}>
+								<li class={tier ? `tier-card tier-${tier}` : ''} class:out={mon.personality !== undefined && live.foe?.out?.includes(mon.personality)}>
 									{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
 									{:else}
 										{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
@@ -1129,7 +1140,7 @@
 
 		<!-- Desktop: the party, live from your game (phones keep it on the trainer card). -->
 		<section class="party-row" aria-label="Party">
-			<Party {party} {species} row onpick={showStats} empty={progress || live.party ? 'No Pokémon yet.' : 'Waiting for your game…'} />
+			<Party {party} {species} row out={live.foe?.out} onpick={showStats} empty={progress || live.party ? 'No Pokémon yet.' : 'Waiting for your game…'} />
 		</section>
 
 		<!-- Phones: the buttons (desktops play on the keyboard). -->
@@ -1138,26 +1149,35 @@
 		<!-- Portrait: Move learning or Enemy Pokémon encounter bar replaces the Nuzlocke/Turf zone bar below the gamepad so the pad never shifts. -->
 		{#if live.learn || live.foe || link.session || turf}
 			<div class="below-pad">
-				{#if live.learn}
-					<MoveLearning mode="chip" />
-				{:else if live.foe}
-					<BattleFoe mode="chip" />
-				{:else if link.session}
-					<button type="button" class="s-row s-nuz link-chip" onclick={() => (linkOpen = true)}>
-						<span class="nuz-badge">Linked</span>
-						<span class="s-text">{linkedWith}</span>
-					</button>
-				{:else}
-					<ZoneStrip zone={hereZone} label={locationLabel} off={standing?.off} tick={turf?.nextTick} {now} nuz={nuzText} nuzKind={nuz?.kind}>
-						{#snippet faces()}
-							{#if live.here && live.here.pibs.length > 0}
-								<span class="faces" aria-hidden="true">
-									{#each live.here.pibs.slice(0, 3) as g (g.pib)}<span class="face" data-side={g.side} style:color={inkOf(g)}>{initials(g.handle)}</span>{/each}
-								</span>
+				<div class="strip" style:--tint={stripTint}>
+					{#key strip.shown === 'here' ? `here:${hereZone?.id}` : strip.shown}
+						<div class="strip-land" class:back={stripKind === 'here'}>
+							{#if strip.shown === 'learn' && live.learn}
+								<MoveLearning mode="chip" />
+							{:else if strip.shown.startsWith('foe') && live.foe}
+								<BattleFoe mode="chip" />
+							{:else if strip.shown === 'link' && link.session}
+								<button type="button" class="s-row s-nuz link-chip" onclick={() => (linkOpen = true)}>
+									<span class="nuz-badge">Linked</span>
+									<span class="s-text">{linkedWith}</span>
+								</button>
+							{:else}
+								<ZoneStrip zone={hereZone} label={locationLabel} off={standing?.off} tick={turf?.nextTick} {now} nuz={nuzText} nuzKind={nuz?.kind}>
+									{#snippet faces()}
+										{#if live.here && live.here.pibs.length > 0}
+											<span class="faces" aria-hidden="true">
+												{#each live.here.pibs.slice(0, 3) as g (g.pib)}<span class="face" data-side={g.side} style:color={inkOf(g)}>{initials(g.handle)}</span>{/each}
+											</span>
+										{/if}
+									{/snippet}
+								</ZoneStrip>
 							{/if}
-						{/snippet}
-					</ZoneStrip>
-				{/if}
+						</div>
+					{/key}
+					<Ink sweep={strip.sweep} back={stripKind === 'here'}>
+						{#snippet mark()}<DynMark kind={stripKind === 'foe2' ? 'foe' : stripKind} holder={stripHolder} small />{/snippet}
+					</Ink>
+				</div>
 			</div>
 		{/if}
 		<!-- Phones: landscape-only recessed system micro-dock (bottom-left, balancing SELECT/START on bottom-right). -->
@@ -2276,6 +2296,31 @@
 			padding: 2px 10px max(8px, env(safe-area-inset-bottom));
 			flex-shrink: 0;
 		}
+		.strip {
+			position: relative;
+			display: grid;
+			overflow: hidden;
+			border-radius: 12px;
+		}
+		.strip-land {
+			--way: 1;
+			display: grid;
+			animation: strip-land 0.45s cubic-bezier(0.2, 1.15, 0.35, 1) backwards 80ms;
+		}
+		.strip-land.back {
+			--way: -1;
+		}
+		@keyframes strip-land {
+			from {
+				opacity: 0;
+				transform: translateX(calc(var(--way) * -24px));
+			}
+		}
+		@media (prefers-reduced-motion: reduce) {
+			.strip-land {
+				animation: none;
+			}
+		}
 		.below-pad :global(:is(.foe-chip, .learn-chip)) {
 			border-radius: 12px;
 		}
@@ -2292,7 +2337,13 @@
 			border: 1.5px solid color-mix(in srgb, var(--border-strong) 65%, transparent);
 			opacity: 0.45;
 		}
+		.s-party li.out {
+			outline: 2px solid var(--accent);
+			outline-offset: 1px;
+			translate: 0 -2px;
+		}
 		.s-party li {
+			transition: translate 0.3s cubic-bezier(0.22, 1, 0.36, 1);
 			--crit: 0.68rem;
 			--star: 74px;
 			--crit-over: visible;

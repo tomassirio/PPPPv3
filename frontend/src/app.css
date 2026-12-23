@@ -488,9 +488,34 @@ button:disabled {
 	background: none;
 	cursor: pointer;
 }
+/* Hovered: the card stays as it is (beats button:hover's fill) and its sprite hops, as in the game's party menu. */
 @media (hover: hover) {
-	.mon-hit:hover {
-		background: color-mix(in srgb, var(--accent) 12%, transparent);
+	.mon-hit:hover:not(:disabled) {
+		background: none;
+		border-color: transparent;
+	}
+	:has(> .mon-hit:hover) > img {
+		animation: mon-hop 0.56s cubic-bezier(0.3, 0, 0.5, 1) infinite;
+	}
+}
+@keyframes mon-hop {
+	0%,
+	100% {
+		transform: translateY(0) rotate(0);
+	}
+	30% {
+		transform: translateY(-5px) rotate(-6deg);
+	}
+	55% {
+		transform: translateY(0) rotate(0);
+	}
+	75% {
+		transform: translateY(-2px) rotate(4deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:has(> .mon-hit:hover) > img {
+		animation: none;
 	}
 }
 

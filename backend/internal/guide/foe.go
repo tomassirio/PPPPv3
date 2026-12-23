@@ -11,6 +11,7 @@ type FoeCard struct {
 	Wild bool      `json:"wild,omitempty"`
 	Foes []FoeInfo `json:"foes,omitempty"`
 	Crit gen3.Crit `json:"crit,omitzero"` // on a foe or one of the Pib's own
+	Out  []uint32  `json:"out,omitempty"` // the personality of each of the Pib's own in the battle
 }
 
 // FoeInfo is one foe, or one of the player's own (Own), as the card shows it.
@@ -109,6 +110,8 @@ func Foes(b gen3.Battle, n gen3.Names) FoeCard {
 	for _, m := range b.Mons {
 		if m.Foe {
 			c.Foes = append(c.Foes, foeInfo(m, n))
+		} else {
+			c.Out = append(c.Out, m.PID)
 		}
 	}
 	c.On, c.Wild = len(c.Foes) > 0, b.Wild

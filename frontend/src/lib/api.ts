@@ -36,7 +36,7 @@ export type FoeMon = {
 	friendship?: number;
 	dexBadge?: DexBadge;
 };
-export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; foes?: FoeMon[]; /** The last critical hit since the choice of action, on a foe or your own: n goes up with each. */ crit?: { personality: number; n: number } };
+export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; foes?: FoeMon[]; /** The last critical hit since the choice of action, on a foe or your own: n goes up with each. */ crit?: { personality: number; n: number }; /** The personality of each of your own in the battle. */ out?: number[] };
 /** The move-learning companion card (backend guide.LearnCard): live while teaching a move. */
 export type LearnMove = {
 	id: number;

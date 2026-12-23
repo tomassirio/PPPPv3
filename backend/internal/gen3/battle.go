@@ -75,6 +75,7 @@ func (b Battle) Equal(o Battle) bool {
 type battleRAM struct {
 	inBattle, mainFunc, typeFlags, count uint32
 	choosing                             uint32   // HandleTurnActionSelectionState (ROM, same in every revision of a family)
+	introFilled, introLast               uint32   // BattleIntroDrawTrainersOrMonsSprites (fills gBattleMons) and TryDoEventsBeforeFirstTurn: the intro runs between
 	special                              uint32   // BATTLE_TYPE_ bits of battles that are not the Rookie's to be advised on
 	scripted                             []uint32 // CB2_EndScriptedWildBattle|1: gMain.savedCallback of every scripted wild battle (BattleSetup_StartScriptedWildBattle and the legendaries')
 }
@@ -82,8 +83,8 @@ type battleRAM struct {
 var (
 	// R/S: 1.0 and 1.1/1.2 put CB2_EndScriptedWildBattle in two places; each address is mid-function
 	// in the other revision, so it can never be a callback there.
-	rsBattleRAM = battleRAM{rsMain + 0x43D, 0x030042D4, rsBattleTypeFlags, 0x02024A68, 0x08012324, rsSpecial, []uint32{0x08081CED, 0x08081D0D}}
-	eBattleRAM  = battleRAM{eMain + 0x439, 0x03005D04, eBattleTypeFlags, 0x0202406C, 0x0803BE74, eSpecial, []uint32{0x080B0B6D}}
+	rsBattleRAM = battleRAM{rsMain + 0x43D, 0x030042D4, rsBattleTypeFlags, 0x02024A68, 0x08012324, 0x08011384, 0x08011B00, rsSpecial, []uint32{0x08081CED, 0x08081D0D}}
+	eBattleRAM  = battleRAM{eMain + 0x439, 0x03005D04, eBattleTypeFlags, 0x0202406C, 0x0803BE74, 0x0803AC84, 0x0803B628, eSpecial, []uint32{0x080B0B6D}}
 )
 
 const (
@@ -108,9 +109,10 @@ const (
 )
 
 // ReadBattle reads the battle through read(addr, n). ok false means "keep the last one": the game
-// is in a battle but not at the player's choice of action (gBattleMons still holds the previous
-// battle's data during the transition, and later turns re-read at each choice), or a read came
-// back short. Out of a battle, and in link and special battles (not the Rookie's to be advised on),
+// is in a battle but neither in its intro past the fill of gBattleMons (the foe slides in: the card
+// shows then, not at the first menu) nor at the player's choice of action (gBattleMons still holds
+// the previous battle's data during the transition, and later turns re-read at each choice), or a
+// read came back short. Out of a battle, and in link and special battles (not the Rookie's to be advised on),
 // it is Battle{} and ok.
 func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 	le := binary.LittleEndian
@@ -126,7 +128,10 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 		return Battle{}, true
 	}
 	b = read(a.mainFunc, 4)
-	if len(b) != 4 || le.Uint32(b) != a.choosing|1 {
+	if len(b) != 4 {
+		return Battle{}, false
+	}
+	if fn := le.Uint32(b); fn != a.choosing|1 && (fn <= a.introFilled|1 || fn > a.introLast|1) {
 		return Battle{}, false
 	}
 	b = read(a.typeFlags, 4)

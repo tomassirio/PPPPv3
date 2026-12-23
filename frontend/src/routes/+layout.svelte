@@ -308,7 +308,7 @@
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
 			{#if turf && ms}
-				<a class="mini-war" href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
+				<a class="mini-war" data-lead={ms.magma >= 50 ? 'magma' : ms.aqua >= 50 ? 'aqua' : undefined} href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
 					<span class="war-m num"><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
 					<span class="war-track"><WarBar magma={ms.magma} aqua={ms.aqua} splash={live.ink} /></span>
 					<span class="war-a num"><span class="pct"><Odometer value={ms.aqua} gain={false} />%</span></span>
@@ -987,14 +987,57 @@
 			font-size: 12px;
 			text-decoration: none;
 		}
+		/* The whole width between the burger and the side's emblem: a camera over the middle hides the
+		   front line, not the bar (in fullscreen it sits in the lens socket below). */
 		.playing .top:not(.rookie) .mini-war {
 			position: absolute;
-			left: 50%;
-			translate: -50% 0;
+			left: 54px;
+			right: 54px;
+			justify-content: center;
 		}
 		.mini-war .war-track {
 			width: 72px;
 			--war-h: 8px;
+		}
+		.playing .top:not(.rookie) .mini-war .war-track {
+			flex: 1;
+			position: relative;
+		}
+	}
+	@media (display-mode: fullscreen) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
+		/* Fullscreen puts the top bar under the front camera: a black socket at the bar's middle, the
+		   halfway line, takes it in as the bar's lens. ponytail: assumes a camera centred over the bar
+		   (punch-hole, Dynamic Island); an off-centre one just shows beside the socket. */
+		.playing .top:not(.rookie) .mini-war .war-track::after {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: 50%;
+			z-index: 4;
+			width: 18px;
+			height: 18px;
+			translate: -50% -50%;
+			border-radius: 50%;
+			background: radial-gradient(circle at 35% 30%, #1d2533, #000 62%);
+			box-shadow:
+				0 0 0 2px color-mix(in srgb, var(--border-strong) 85%, #000),
+				0 0 0 3.5px rgb(255 255 255 / 0.08),
+				0 0 10px rgb(0 0 0 / 0.7);
+			pointer-events: none;
+		}
+		/* A side at half the map or more: the lens rings in its colour. */
+		.playing .top:not(.rookie) .mini-war[data-lead] .war-track::after {
+			box-shadow:
+				0 0 0 2px var(--lead),
+				0 0 0 3.5px color-mix(in srgb, var(--lead) 35%, transparent),
+				0 0 12px color-mix(in srgb, var(--lead) 70%, transparent);
+			transition: box-shadow 0.6s;
+		}
+		.mini-war[data-lead='magma'] {
+			--lead: var(--magma);
+		}
+		.mini-war[data-lead='aqua'] {
+			--lead: var(--aqua);
 		}
 	}
 	@media (max-height: 500px) and (max-width: 960px) {

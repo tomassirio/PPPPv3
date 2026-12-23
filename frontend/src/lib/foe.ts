@@ -44,3 +44,12 @@ export const moveFacts = (m: FoeMove) => ({
 
 /** The phone chip's words: "Geodude Lv 12 · 46%". */
 export const chipLine = (f: FoeMon) => `${f.name} Lv ${f.level} · ${hpBar(f).pct}%`;
+
+/** A double's foes in their places: each one stays where it was, a foe the game no longer lists
+ *  (fainted: it reads only the living at the choice) stays as fainted (HP 0) until a new one takes its
+ *  place. prev: the last lanes of this battle, [] for a new one. */
+export function lanes(prev: FoeMon[], now: FoeMon[]): FoeMon[] {
+	const fresh = now.filter((f) => !prev.some((p) => p.personality === f.personality));
+	const out = prev.map((p) => now.find((f) => f.personality === p.personality) ?? fresh.shift() ?? { ...p, hp: 0 });
+	return [...out, ...fresh];
+}

@@ -62,6 +62,16 @@ func TestReadBattle(t *testing.T) {
 		if _, ok := ReadBattle(g, battleMem(g, false, 0x04, 0, mudkip, geodude).read); ok {
 			t.Errorf("%s: read before the player chooses", g)
 		}
+		// The intro: stale until BattleIntroDrawTrainersOrMonsSprites has run, then read (the foe
+		// slides in) through TryDoEventsBeforeFirstTurn; after it, mid-turn, the last read again.
+		a := map[Game]battleRAM{Ruby: rsBattleRAM, Emerald: eBattleRAM}[g]
+		for fn, want := range map[uint32]bool{a.introFilled: false, a.introFilled + 0x40: true, a.introLast: true, a.introLast + 0x10: false} {
+			m := battleMem(g, false, 0x04, 0, mudkip, geodude)
+			m[a.mainFunc] = binary.LittleEndian.AppendUint32(nil, fn|1)
+			if b, ok := ReadBattle(g, m.read); ok != want || ok && !b.On {
+				t.Errorf("%s main func %#x = %+v %v, want ok %v", g, fn, b, ok, want)
+			}
+		}
 		// A link battle: off.
 		if b, ok := ReadBattle(g, battleMem(g, true, 0x02|0x08, 0, mudkip, geodude).read); !ok || b.On || !b.Link {
 			t.Errorf("%s link = %+v %v", g, b, ok)

@@ -17,9 +17,9 @@ func TestFoes(t *testing.T) {
 		PID: 13 + 25*8, // Jolly; low byte 213 ≥ 127: male
 		Info: gen3.FoeInfo{Level: 3, HP: 9, MaxHP: 12, Stats: [5]uint16{8, 7, 9, 6, 5},
 			IVs: 21 | 28<<5 | 9<<10 | 28<<15 | 14<<20 | 12<<25, Ability: 50, PP: [4]uint8{30, 40}, PPBonuses: 0b0100, Item: 139, Status: 1 << 7}}
-	mine := gen3.BattleMon{Species: 283, Moves: [4]uint16{33}}
+	mine := gen3.BattleMon{Species: 283, Moves: [4]uint16{33}, PID: 77}
 	c := Foes(gen3.Battle{On: true, Wild: true, Mons: []gen3.BattleMon{mine, poochyena}}, n)
-	if !c.On || !c.Wild || len(c.Foes) != 1 {
+	if !c.On || !c.Wild || len(c.Foes) != 1 || len(c.Out) != 1 || c.Out[0] != 77 {
 		t.Fatalf("card = %+v", c)
 	}
 	f := c.Foes[0]

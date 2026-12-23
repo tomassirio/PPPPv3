@@ -31,7 +31,7 @@
 	import { live as liveSocket } from '#lib/live.svelte.ts';
 	import { markOf, pointIn, type Point } from '#lib/help.ts';
 
-	const phone = new MediaQuery('(max-width: 767px)');
+	const phone = new MediaQuery('(max-width: 767px), (max-height: 500px) and (max-width: 960px)');
 	let tiles = $state<brain.WatchTile[] | null>(null);
 	let run = $state<brain.Run | null | undefined>(undefined);
 	let picked = $state<number | null>(null);
@@ -1121,11 +1121,16 @@
 		}
 	}
 
-	/* Phones: the strip, one screen, then the chat or the intel; all inside the viewport. */
-	@media (max-width: 767px) {
+	/* Phones (portrait & landscape): compact strip, spotlight screen, chat or intel. */
+	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
 		.watch {
+			contain: none;
+			overflow: visible;
 			padding: 0.6rem max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 			gap: 0.5rem;
+		}
+		.head {
+			padding: 0.45rem 0.75rem;
 		}
 		.head h1 {
 			position: absolute;
@@ -1146,13 +1151,16 @@
 			overflow-x: auto;
 			scrollbar-width: none;
 		}
+		.strip::-webkit-scrollbar {
+			display: none;
+		}
 		.strip button {
 			flex: none;
 			display: inline-flex;
 			align-items: center;
 			gap: 6px;
-			min-height: 40px;
-			padding: 0 12px;
+			min-height: 38px;
+			padding: 0 11px;
 			border-radius: 999px;
 			border: 1px solid var(--border);
 			background: var(--panel);
@@ -1177,11 +1185,14 @@
 		}
 		.panes {
 			flex: none;
-			align-self: flex-start;
+			width: 100%;
+		}
+		.panes button {
+			flex: 1;
 		}
 		.pane {
 			flex: 1;
-			min-height: 280px;
+			min-height: 260px;
 		}
 		.pane .where-today {
 			grid-template-columns: minmax(0, 1fr);
@@ -1192,9 +1203,6 @@
 		}
 		.pane .mini {
 			width: 120px;
-		}
-		.pane .intel {
-			gap: 8px;
 		}
 		.pane .trainer {
 			padding: 6px 10px;
@@ -1224,6 +1232,54 @@
 		/* ponytail: on a phone the intel can be taller than the pane: it scrolls inside, like the chat. */
 		.pane .intel {
 			overflow-y: auto;
+		}
+	}
+	/* Landscape phones: side-by-side spotlight screen (left) + Chat/Intel pane (right). */
+	@media (max-height: 500px) and (max-width: 960px) {
+		.watch {
+			padding: 0.45rem max(0.8rem, env(safe-area-inset-right)) max(0.65rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+		}
+		.head .seg a {
+			min-height: 30px;
+			padding: 0 0.65rem;
+			font-size: 0.76rem;
+		}
+		.phone {
+			display: grid;
+			grid-template-columns: minmax(0, 1.1fr) minmax(15rem, 0.9fr);
+			grid-template-rows: auto auto minmax(0, 1fr);
+			gap: 0.45rem 0.65rem;
+			align-items: start;
+		}
+		.strip {
+			grid-column: 1;
+			grid-row: 1;
+		}
+		.draw-bar {
+			grid-column: 1;
+			grid-row: 2;
+			font-size: 0.75rem;
+			padding: 4px 8px;
+		}
+		.one {
+			grid-column: 1;
+			grid-row: 2 / span 2;
+		}
+		.phone:has(.draw-bar) .one {
+			grid-row: 3;
+		}
+		.panes {
+			grid-column: 2;
+			grid-row: 1;
+		}
+		.panes button {
+			min-height: 32px;
+		}
+		.pane {
+			grid-column: 2;
+			grid-row: 2 / span 2;
+			height: calc(100dvh - 148px);
+			min-height: 180px;
 		}
 	}
 </style>

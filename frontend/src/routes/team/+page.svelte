@@ -447,6 +447,14 @@
 		align-items: end;
 		gap: 6px;
 	}
+	.podium:has(> :only-child) {
+		grid-template-columns: minmax(0, 11.5rem);
+		justify-content: center;
+	}
+	.podium:has(> :nth-child(2):last-child) {
+		grid-template-columns: repeat(2, minmax(0, 10.5rem));
+		justify-content: center;
+	}
 	.podium li {
 		display: grid;
 		justify-items: center;
@@ -695,18 +703,25 @@
 			flex: none;
 		}
 	}
-	/* Phones: the zones, the roster, the talk. */
-	@media (max-width: 767px) {
+	/* Phones (portrait): sleek switcher, compact inset stats, edge-to-edge swipeable zone cards, centred podium. */
+	@media (max-width: 767px) and (min-height: 501px) {
 		.room {
-			padding: 0.75rem 0.75rem max(1rem, env(safe-area-inset-bottom));
+			gap: 0.65rem;
+			padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 		}
 		header {
 			grid-template-columns: minmax(0, 1fr) auto;
-			padding: 0.75rem 0.9rem;
+			gap: 0.55rem 0.75rem;
+			padding: 0.65rem 0.85rem;
 		}
 		header .seg {
 			grid-column: 1 / -1;
-			justify-self: start;
+			width: 100%;
+		}
+		header .seg a {
+			flex: 1;
+			justify-content: center;
+			min-height: 36px;
 		}
 		.name .emb {
 			--s: 36px;
@@ -714,24 +729,162 @@
 		h1 {
 			font-size: 1.15rem;
 		}
+		.clock :global(svg) {
+			width: 30px;
+			height: 30px;
+		}
+		.clock b {
+			font-size: 1.05rem;
+		}
 		.clock .muted {
 			display: none;
 		}
+		.power p {
+			font-size: 0.76rem;
+			line-height: 1.35;
+		}
 		dl {
 			grid-row: 4;
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 0.5rem;
 		}
-		/* A row to swipe, the next card peeking in. */
+		dl div {
+			padding: 0.45rem 0.65rem;
+			border-radius: 10px;
+			background: var(--sunk);
+			border: 1px solid var(--border);
+		}
+		dd {
+			font-size: 1.1rem;
+		}
+		dt {
+			font-size: 0.72rem;
+		}
+		/* Edge-to-edge swipeable row, the next card peeking in cleanly. */
 		.needs {
-			grid-template-columns: repeat(3, 74%);
+			grid-template-columns: repeat(3, 76%);
+			margin-inline: -0.75rem;
+			padding-inline: 0.75rem;
+			scroll-padding-inline: 0.75rem;
 			overflow-x: auto;
 			scroll-snap-type: x mandatory;
 			scrollbar-width: none;
+			gap: 0.65rem;
+		}
+		.needs::-webkit-scrollbar {
+			display: none;
 		}
 		.need {
 			scroll-snap-align: start;
 		}
+		.pic {
+			height: clamp(80px, 11.5dvh, 116px);
+		}
 		.people {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		aside .seg {
+			width: 100%;
+		}
+		aside .seg button {
+			flex: 1;
+		}
+		.chat {
+			height: 24rem;
+		}
+	}
+	/* Phones (landscape): compact top strip + 2-column war room (zones & roster left, talk right). */
+	@media (max-height: 500px) and (max-width: 960px) {
+		.room {
+			gap: 0.55rem;
+			padding: 0.5rem max(0.8rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+		}
+		header {
+			grid-template-columns: auto auto minmax(0, 1fr) auto;
+			gap: 0.4rem 0.85rem;
+			padding: 0.5rem 0.8rem;
+		}
+		header .seg a {
+			min-height: 30px;
+			padding: 0 0.65rem;
+			font-size: 0.76rem;
+		}
+		.name .emb {
+			--s: 32px;
+		}
+		h1 {
+			font-size: 1.05rem;
+		}
+		.name p {
+			font-size: 0.74rem;
+		}
+		.power {
+			grid-column: auto;
+			grid-row: auto;
+		}
+		.power p {
+			display: none;
+		}
+		dl {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			gap: 1rem;
+			padding-top: 0.3rem;
+			border-top: 1px solid var(--rule);
+		}
+		dl div {
+			flex-direction: row;
+			align-items: baseline;
+			gap: 0.4rem;
+		}
+		dd {
+			font-size: 0.95rem;
+		}
+		.clock :global(svg) {
+			width: 28px;
+			height: 28px;
+		}
+		.clock b {
+			font-size: 1rem;
+		}
+		.clock .muted {
+			display: none;
+		}
+		.body {
+			grid-template-columns: minmax(0, 1.25fr) minmax(15rem, 0.85fr);
+			gap: 0.65rem;
+		}
+		.needs {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 0.5rem;
+			margin-top: 0.4rem;
+		}
+		.need {
+			padding: 0 0.6rem 0.5rem;
+			font-size: 0.75rem;
+		}
+		.pic {
+			height: 64px;
+			margin: 0 -0.6rem 0.35rem;
+		}
+		.call {
+			left: 6px;
+			top: 6px;
+			padding: 2px 7px;
+			font-size: 0.68rem;
+		}
+		.zn {
+			font-size: 0.85rem;
+		}
+		.panel {
+			padding: 0.7rem 0.85rem;
+		}
+		.people {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.chat {
+			height: 20rem;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

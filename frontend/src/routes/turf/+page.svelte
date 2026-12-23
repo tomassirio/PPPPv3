@@ -182,6 +182,9 @@
 
 			<aside>
 				{#if z && zi && v}
+					{#if picked}
+						<button type="button" class="sheet-scrim" aria-label="Close {z.name}" onclick={() => (picked = null)}></button>
+					{/if}
 					<section class="framed sheet" class:up={!!picked} aria-labelledby="zone-name" aria-live="polite" data-side={z.holder ?? undefined}>
 						<button type="button" class="grab" aria-label="Close {z.name}" onclick={() => (picked = null)} {@attach swipe(() => (picked = null), 'down')}><i></i></button>
 						<div class="zh">
@@ -618,8 +621,11 @@
 		background: color-mix(in srgb, var(--raised) 60%, transparent);
 	}
 	.list li button[aria-pressed='true'] {
-		background: var(--raised);
-		box-shadow: inset 3px 0 0 var(--text);
+		background: color-mix(in srgb, var(--raised) 90%, var(--accent-soft));
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-strong) 80%, var(--text));
+	}
+	.sheet-scrim {
+		display: none;
 	}
 	.dot {
 		width: 9px;
@@ -735,25 +741,26 @@
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
-	/* Phones: the map, its key, the list; the zone's card comes up from the bottom on a tap. */
-	@media (max-width: 767px) {
+	/* Phones (portrait): compact header, pannable map, single-row key + Rules, clean list; tap opens bottom sheet. */
+	@media (max-width: 767px) and (min-height: 501px) {
 		.turf {
-			padding: 0.75rem 0.75rem max(1rem, env(safe-area-inset-bottom));
+			gap: 0.65rem;
+			padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 		}
 		header {
 			grid-template-columns: minmax(0, 1fr) auto;
-			gap: 0.6rem 1rem;
-			padding: 0.75rem 0.9rem;
+			gap: 0.45rem 0.75rem;
+			padding: 0.65rem 0.85rem;
 		}
 		h1 {
 			font-size: 1.15rem;
 		}
 		.clock :global(svg) {
-			width: 32px;
-			height: 32px;
+			width: 30px;
+			height: 30px;
 		}
 		.clock b {
-			font-size: 1.1rem;
+			font-size: 1.05rem;
 		}
 		.clock .muted {
 			display: none;
@@ -765,15 +772,55 @@
 			order: 1;
 			flex-basis: 100%;
 			text-align: center;
-			font-size: 0.78rem;
+			font-size: 0.75rem;
 		}
 		.ends {
-			gap: 0.3rem 0.5rem;
-			font-size: 0.88rem;
+			gap: 0.25rem 0.5rem;
+			font-size: 0.85rem;
+		}
+		.bar {
+			--war-h: 13px;
+			margin-top: 4px;
+		}
+		.under {
+			gap: 0.5rem;
 		}
 		.legend {
-			gap: 0.3rem 0.8rem;
-			font-size: 0.75rem;
+			flex: 1;
+			min-width: 0;
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			gap: 0.65rem;
+			padding: 2px 14px 2px 2px;
+			font-size: 0.72rem;
+			mask-image: linear-gradient(90deg, #000 88%, transparent);
+			-webkit-mask-image: linear-gradient(90deg, #000 88%, transparent);
+		}
+		.legend::-webkit-scrollbar {
+			display: none;
+		}
+		.legend li {
+			flex-shrink: 0;
+			white-space: nowrap;
+		}
+		.rules {
+			min-height: 34px;
+			padding: 0 0.75rem;
+			font-size: 0.78rem;
+		}
+		.list .seg {
+			width: 100%;
+		}
+		.sheet-scrim {
+			display: block;
+			position: fixed;
+			inset: 0;
+			z-index: 39;
+			padding: 0;
+			border: 0;
+			border-radius: 0;
+			background: var(--scrim);
 		}
 		.sheet {
 			display: none;
@@ -807,7 +854,81 @@
 			background: var(--border-strong);
 		}
 		.list li button {
-			min-height: 46px;
+			min-height: 44px;
+		}
+	}
+	/* Phones (landscape): compact 1-row war banner + 2-column Hoenn map & zone cockpit. */
+	@media (max-height: 500px) and (max-width: 960px) {
+		.turf {
+			gap: 0.55rem;
+			padding: 0.5rem max(0.8rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+		}
+		header {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			gap: 0.4rem 0.9rem;
+			padding: 0.45rem 0.8rem;
+		}
+		.score {
+			grid-column: auto;
+			grid-row: auto;
+		}
+		.title span {
+			font-size: 0.72rem;
+		}
+		h1 {
+			font-size: 1.05rem;
+		}
+		.ends {
+			font-size: 0.8rem;
+			gap: 0.4rem;
+		}
+		.mid {
+			font-size: 0.72rem;
+		}
+		.bar {
+			--war-h: 11px;
+			margin-top: 3px;
+		}
+		.clock :global(svg) {
+			width: 28px;
+			height: 28px;
+		}
+		.clock b {
+			font-size: 1rem;
+		}
+		.clock .muted {
+			display: none;
+		}
+		.body {
+			grid-template-columns: minmax(0, 1.3fr) minmax(15.5rem, 0.9fr);
+			gap: 0.65rem;
+			align-items: start;
+		}
+		.legend {
+			gap: 0.25rem 0.65rem;
+			font-size: 0.72rem;
+		}
+		.rules {
+			min-height: 32px;
+			padding: 0 0.7rem;
+			font-size: 0.76rem;
+		}
+		.sheet {
+			padding: 0.75rem 0.85rem;
+			gap: 0.55rem;
+		}
+		.zh .emb {
+			--s: 34px;
+		}
+		.zh h2 {
+			font-size: 1.05rem;
+		}
+		.panel {
+			padding: 0.55rem;
+		}
+		.list li button {
+			min-height: 36px;
+			font-size: 0.8rem;
 		}
 	}
 	@keyframes up {

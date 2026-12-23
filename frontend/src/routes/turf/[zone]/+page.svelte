@@ -657,9 +657,10 @@
 			order: 4;
 		}
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 767px) and (min-height: 501px) {
 		.zone {
-			padding: 0.75rem 0.75rem max(1rem, env(safe-area-inset-bottom));
+			gap: 0.65rem;
+			padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 		}
 		.pair {
 			grid-template-columns: minmax(0, 1fr);
@@ -684,6 +685,40 @@
 		}
 		.nights li > :not(.col) {
 			justify-self: center;
+		}
+	}
+	@media (max-height: 500px) and (max-width: 960px) {
+		.zone {
+			grid-template-columns: minmax(14rem, 0.85fr) minmax(0, 1.25fr);
+			gap: 0.65rem;
+			padding: 0.5rem max(0.8rem, env(safe-area-inset-right)) max(0.85rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+		}
+		.side,
+		.main {
+			display: flex;
+		}
+		.tonight,
+		.do,
+		.you,
+		.pair {
+			order: 0;
+		}
+		.panel {
+			padding: 0.7rem 0.85rem;
+			gap: 0.55rem;
+		}
+		.pair {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		h1 {
+			font-size: 1.2rem;
+		}
+		.who {
+			padding: 0.6rem 0.8rem;
+			gap: 0.6rem;
+		}
+		.who .emb {
+			--s: 36px;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

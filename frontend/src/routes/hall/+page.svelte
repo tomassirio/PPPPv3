@@ -228,7 +228,7 @@
 		gap: 1rem;
 	}
 	/* Viewport-locked Hoenn Trophy Room on desktop */
-	@media (min-width: 900px) {
+	@media (min-width: 900px) and (min-height: 501px) {
 		main {
 			height: calc(100dvh - 48px);
 			overflow: hidden;
@@ -705,7 +705,18 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 767px) and (min-height: 501px) {
+		main {
+			gap: 0.7rem;
+		}
+		.hero {
+			padding: 0.7rem 0.85rem;
+			gap: 0.6rem;
+		}
+		.trophy-emblem {
+			width: 36px;
+			height: 36px;
+		}
 		.podium,
 		.firsts-grid,
 		.holders-grid {
@@ -717,12 +728,38 @@
 		}
 		.tab-bar button {
 			flex: 1;
-			padding: 0 0.5rem;
-			font-size: 0.78rem;
+			min-height: 36px;
+			padding: 0 0.45rem;
+			font-size: 0.76rem;
 		}
 		.s-n {
 			font-size: 1.15rem;
 			min-width: 2.4rem;
+		}
+	}
+	@media (max-height: 500px) and (max-width: 960px) {
+		main {
+			gap: 0.6rem;
+		}
+		.hero {
+			padding: 0.5rem 0.8rem;
+			gap: 0.5rem 0.85rem;
+		}
+		.trophy-emblem {
+			width: 32px;
+			height: 32px;
+		}
+		.hero-copy h1 {
+			font-size: 1.1rem;
+		}
+		.tab-bar button {
+			min-height: 30px;
+			padding: 0 0.6rem;
+			font-size: 0.75rem;
+		}
+		.holders-grid,
+		.firsts-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 </style>

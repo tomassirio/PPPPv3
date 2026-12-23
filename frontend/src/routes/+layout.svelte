@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '../app.css';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
@@ -38,10 +38,16 @@
 	let now = $state(Date.now());
 	let version = $state('');
 	let menu: HTMLDialogElement | undefined = $state();
+	let moreOpen = $state(false);
 	function openMenu() {
+		moreOpen = false;
 		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 		menu?.showModal();
 		menu?.focus({ preventScroll: true });
+	}
+	function toggleMore() {
+		moreOpen = !moreOpen;
+		if (moreOpen && pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 	}
 	handheld.openMenu = openMenu;
 
@@ -63,6 +69,7 @@
 	// The run changes on /start: read it again after every navigation (and close the phone menu).
 	afterNavigate(() => {
 		menu?.close();
+		moreOpen = false;
 		brain.run().then((r) => (run = r), () => {});
 	});
 
@@ -115,6 +122,7 @@
 	);
 	function loadReport(auto: boolean) {
 		menu?.close();
+		moreOpen = false;
 		if (meMenu) meMenu.open = false;
 		brain.report(preview).then(
 			(r) => {
@@ -198,8 +206,16 @@
 		{ href: '/settings', label: 'Settings', d: icons.settings },
 		...(pib?.role === 'admin' ? [{ href: '/admin', label: 'Admin', d: icons.admin }] : [])
 	]);
+	// Remaining screens under mobile's More sheet (Play, Turf, Team, Scores, Dex sit on the bottom bar; Alerts on the top bell).
+	const moreNav = $derived([
+		...(me.mode === 'nuzlocke' ? [{ href: '/nuzlocke', label: 'Nuzlocke', d: icons.nuzlocke }] : []),
+		{ href: '/hall', label: 'Hall', d: icons.hall },
+		...(vet ? [{ href: '/veterans', label: 'Veterans', d: icons.veterans }] : []),
+		...menuNav
+	]);
 	// /turf/littleroot lights Turf too.
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	const inMore = $derived(moreNav.some((it) => here(it.href)) || (!!pib && here(`/trainer/${pib.id}`)));
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
 	// Settings, the team and its watch, Nuzlocke, the turf map and its zones never scroll on desktop.
@@ -230,6 +246,69 @@
 		await brain.signOut();
 		location.href = '/';
 	}
+
+	// Android Chrome WebAPKs (display: fullscreen) occasionally drop LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+	// on activity resume, leaving a solid black cutout letterbox at the top while Blink's cached
+	// viewport-fit stays "cover". When resuming in fullscreen with a collapsed top inset, pulse
+	// viewport-fit=auto → cover across two frames so Blink re-sends NotifyViewportFitChanged(kCover).
+	onMount(() => {
+		const fs = matchMedia('(display-mode: fullscreen)');
+		const probe = document.createElement('div');
+		probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);';
+		document.body.append(probe);
+		let hadCutout = false;
+		const insets = () => {
+			const cs = getComputedStyle(probe);
+			const top = parseFloat(cs.paddingTop) || 0;
+			const side = Math.max(parseFloat(cs.paddingLeft) || 0, parseFloat(cs.paddingRight) || 0);
+			if (top > 0 || side > 0) hadCutout = true;
+			return { top, side };
+		};
+		insets();
+
+		let busy = false;
+		let timers: ReturnType<typeof setTimeout>[] = [];
+		const nudgeCover = () => {
+			if (busy || document.visibilityState !== 'visible' || !fs.matches) return;
+			const { top, side } = insets();
+			const portrait = window.innerHeight >= window.innerWidth;
+			const inset = portrait ? top : side;
+			const screenGap = portrait ? screen.height - window.innerHeight : screen.width - window.innerWidth;
+			if (inset > 0 || (!hadCutout && screenGap < 20)) return;
+			const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+			if (!meta) return;
+			const orig = meta.getAttribute('content') || 'width=device-width, initial-scale=1, viewport-fit=cover';
+			if (!/viewport-fit\s*=\s*cover/i.test(orig)) return;
+			busy = true;
+			meta.setAttribute('content', orig.replace(/viewport-fit\s*=\s*cover/i, 'viewport-fit=auto'));
+			requestAnimationFrame(() => {
+				requestAnimationFrame(() => {
+					meta.setAttribute('content', orig);
+					busy = false;
+				});
+			});
+		};
+		const schedule = () => {
+			for (const t of timers) clearTimeout(t);
+			timers = [setTimeout(nudgeCover, 60), setTimeout(nudgeCover, 320)];
+		};
+		const onVis = () => {
+			if (document.visibilityState === 'visible') schedule();
+		};
+		const onShow = (e: PageTransitionEvent) => {
+			if (e.persisted) schedule();
+		};
+		document.addEventListener('visibilitychange', onVis);
+		window.addEventListener('pageshow', onShow);
+		window.addEventListener('focus', schedule);
+		return () => {
+			for (const t of timers) clearTimeout(t);
+			document.removeEventListener('visibilitychange', onVis);
+			window.removeEventListener('pageshow', onShow);
+			window.removeEventListener('focus', schedule);
+			probe.remove();
+		};
+	});
 </script>
 
 {#snippet icon(d: string)}
@@ -253,6 +332,8 @@
 {#snippet wordmark()}
 	<span class="wordmark">PPPP<span class="v">v</span><span class="three">3</span></span>
 {/snippet}
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (moreOpen = false)} />
 
 <Confirm />
 <Look />
@@ -308,6 +389,13 @@
 		<header class="top" class:rookie={me.mode === 'rookie'}>
 			<button class="burger" aria-label="Menu" onclick={openMenu}>{@render icon(icons.menu)}</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
+			<nav class="land-tabs" aria-label="Primary navigation">
+				<a href="/play" class:on={here('/play')} aria-current={here('/play') ? 'page' : undefined}>{@render icon(icons.play)}<span>Play</span></a>
+				<a href="/turf" class:on={here('/turf')} aria-current={here('/turf') ? 'page' : undefined}>{@render icon(icons.turf)}<span>Turf</span></a>
+				<a href="/team" class:on={here('/team')} aria-current={here('/team') ? 'page' : undefined}>{@render icon(icons.team)}<span>Team</span></a>
+				<a href="/scoreboard" class:on={here('/scoreboard')} aria-current={here('/scoreboard') ? 'page' : undefined}>{@render icon(icons.scores)}<span>Scores</span></a>
+				<a href="/dex" class:on={here('/dex')} aria-current={here('/dex') ? 'page' : undefined}>{@render icon(icons.dex)}<span>Dex</span></a>
+			</nav>
 			<span class="grow"></span>
 			{#if turf && ms}
 				<a class="mini-war" data-lead={ms.magma >= 50 ? 'magma' : ms.aqua >= 50 ? 'aqua' : undefined} data-fight={Math.abs(Math.max(ms.magma, ms.aqua) - 50) < 3 ? '' : undefined} href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
@@ -418,6 +506,43 @@
 			{@render children()}
 		</div>
 		{#if !locked && !playing}
+			{#if moreOpen}
+				<button type="button" class="more-scrim" aria-label="Close more screens" onclick={() => (moreOpen = false)}></button>
+				<div class="more-sheet" role="dialog" aria-label="More screens">
+					{#if pib}
+						{@const g = run?.game ?? myCard?.game}
+						{@const s = run?.side ?? myCard?.side}
+						<a class="me more-me" href="/trainer/{pib.id}" onclick={() => (moreOpen = false)}>
+							<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
+							<span class="me-info">
+								<b class="me-name">{pib.name}</b>
+								{#if g || s || myCard}
+									<span class="me-sub">
+										{#if s}<span class="me-side ink" data-side={s}><span class="emb me-emb" data-side={s} aria-hidden="true"></span>{sideName[s]}</span>{/if}
+										{#if g}<span class="me-game" data-game={g}>{gameName[g]}</span>{/if}
+										{#if myCard?.rank}<span class="muted">#{myCard.rank}</span>{/if}
+										{#if myCard}<TierGem grade={myCard.grade} size={15} />{/if}
+									</span>
+								{/if}
+							</span>
+							<svg class="me-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+						</a>
+					{/if}
+					<nav class="more-grid" aria-label="More screens">
+						{#each moreNav as it (it.href)}
+							<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>
+								{@render icon(it.d)}<span>{it.label}</span>
+							</a>
+						{/each}
+						<button type="button" onclick={() => loadReport(false)}>{@render icon(icons.report)}<span>Report</span></button>
+						{#if import.meta.env.DEV}<button type="button" onclick={resetReport}>{@render icon(icons.report)}<span>Reset report</span></button>{/if}
+					</nav>
+					<div class="more-foot">
+						<button type="button" class="signout-btn" onclick={signOut}>{@render icon(icons.signOut)}<span>Sign out</span></button>
+						<span class="muted ver">v{version}</span>
+					</div>
+				</div>
+			{/if}
 			<nav class="mob-tabs" aria-label="Primary mobile navigation">
 				<a href="/play" class:on={here('/play')} aria-current={here('/play') ? 'page' : undefined}>
 					{@render icon(icons.play)}<span>Play</span>
@@ -431,9 +556,11 @@
 				<a href="/scoreboard" class:on={here('/scoreboard')} aria-current={here('/scoreboard') ? 'page' : undefined}>
 					{@render icon(icons.scores)}<span>Scores</span>
 				</a>
-				<button type="button" class="tab-more" aria-label="More pages{live.unread ? `, ${live.unread} unread` : ''}" onclick={openMenu}>
-					{@render icon(icons.menu)}<span>More</span>
-					{#if live.unread}<b class="tab-dot" aria-hidden="true"></b>{/if}
+				<a href="/dex" class:on={here('/dex')} aria-current={here('/dex') ? 'page' : undefined}>
+					{@render icon(icons.dex)}<span>Dex</span>
+				</a>
+				<button type="button" class="tab-more" class:on={moreOpen || inMore} aria-expanded={moreOpen} aria-label="More screens" onclick={toggleMore}>
+					{@render icon(icons.more)}<span>More</span>
 				</button>
 			</nav>
 		{/if}
@@ -836,6 +963,10 @@
 	.brand {
 		text-decoration: none;
 		font-size: 1.05rem;
+		flex-shrink: 0;
+	}
+	.land-tabs {
+		display: none;
 	}
 	.burger {
 		width: 44px;
@@ -871,7 +1002,9 @@
 		--s: 28px;
 		margin-inline: 8px; /* 44px wide like the burger: the war bar between them sits in the middle */
 	}
-	.mob-tabs {
+	.mob-tabs,
+	.more-scrim,
+	.more-sheet {
 		display: none;
 	}
 	@media (max-width: 767px) and (min-height: 501px) {
@@ -885,8 +1018,8 @@
 			bottom: 0;
 			z-index: 25;
 			display: grid;
-			grid-template-columns: repeat(5, minmax(0, 1fr));
-			padding: 4px max(4px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+			padding: 4px max(2px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
 			background: color-mix(in srgb, var(--rail) 94%, transparent);
 			backdrop-filter: blur(12px);
 			-webkit-backdrop-filter: blur(12px);
@@ -910,18 +1043,102 @@
 			font-weight: 600;
 			text-decoration: none;
 		}
-		.mob-tabs a.on {
+		.mob-tabs a.on,
+		.mob-tabs button.on {
 			color: var(--accent-tint);
 		}
-		.mob-tabs .tab-dot {
-			position: absolute;
-			top: 7px;
-			right: calc(50% - 14px);
-			width: 8px;
-			height: 8px;
-			border-radius: 50%;
-			background: var(--alert);
-			box-shadow: 0 0 6px var(--alert);
+		.more-scrim {
+			display: block;
+			position: fixed;
+			inset: 0;
+			z-index: 23;
+			padding: 0;
+			border: 0;
+			border-radius: 0;
+			background: var(--scrim);
+		}
+		.more-sheet {
+			position: fixed;
+			left: max(10px, env(safe-area-inset-left));
+			right: max(10px, env(safe-area-inset-right));
+			bottom: calc(64px + env(safe-area-inset-bottom));
+			z-index: 24;
+			display: flex;
+			flex-direction: column;
+			gap: 10px;
+			padding: 12px;
+			border-radius: 16px;
+			background: var(--bg);
+			border: 1px solid var(--border-strong);
+			box-shadow: 0 18px 48px rgb(0 0 0 / 0.65);
+			animation: more-up 160ms cubic-bezier(0.22, 1, 0.36, 1);
+		}
+		.more-me {
+			padding: 9px 10px;
+			border-radius: 12px;
+		}
+		.more-me .avatar {
+			width: 36px;
+			height: 36px;
+		}
+		.more-grid {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 6px;
+		}
+		.more-grid a,
+		.more-grid button {
+			min-height: 44px;
+			padding: 0 12px;
+			border-radius: 11px;
+			border: 1px solid var(--border);
+			background: var(--panel);
+			display: flex;
+			align-items: center;
+			justify-content: flex-start;
+			gap: 10px;
+			color: var(--text);
+			font-size: 0.85rem;
+			font-weight: 600;
+			text-decoration: none;
+		}
+		.more-grid a :global(svg),
+		.more-grid button :global(svg) {
+			width: 18px;
+			height: 18px;
+			flex-shrink: 0;
+			color: var(--text-2);
+		}
+		.more-grid a.on {
+			background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+			border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+			color: var(--accent-tint);
+		}
+		.more-grid a.on :global(svg) {
+			color: var(--accent-tint);
+		}
+		.more-foot {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding-top: 6px;
+			border-top: 1px solid var(--rule);
+		}
+		.more-foot .signout-btn {
+			min-height: 34px;
+			padding: 0 6px;
+			font-size: 0.82rem;
+		}
+	}
+	@keyframes more-up {
+		from {
+			opacity: 0;
+			transform: translateY(10px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.more-sheet {
+			animation: none;
 		}
 	}
 	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
@@ -966,6 +1183,53 @@
 			width: 64px;
 			--war-h: 8px;
 		}
+		.mini-war .war-m,
+		.mini-war .war-a {
+			min-width: 2.35em;
+		}
+		.mini-war .war-m {
+			justify-content: flex-end;
+		}
+		.mini-war .war-a {
+			justify-content: flex-start;
+		}
+	}
+
+	/* Portrait phones on non-/play screens: bottom tabs already carry More (drawer), so the top-left
+	   slots the brand cleanly while the centred war bar matches /play's camera notch pixel-for-pixel. */
+	@media (max-width: 767px) and (min-height: 501px) {
+		.shell:not(.playing) .top .burger {
+			display: none;
+		}
+		.shell:not(.playing) .top .brand {
+			padding-left: 6px;
+			font-size: 0.84rem;
+		}
+		.shell:not(.playing) .top .mob-bell {
+			width: 36px;
+			height: 42px;
+		}
+		.shell:not(.playing) .top .mob-bell .badge {
+			top: 5px;
+			right: 3px;
+		}
+		.shell:not(.playing) .top .side-emb {
+			--s: 26px;
+			margin-inline: 2px 6px;
+		}
+		.shell:not(.playing) .top:not(.rookie) .mini-war {
+			position: absolute;
+			left: 84px;
+			right: 84px;
+			justify-content: center;
+			gap: 4px;
+			font-size: 11.5px;
+		}
+		.shell:not(.playing) .top:not(.rookie) .mini-war .war-track {
+			flex: 1;
+			width: auto;
+			position: relative;
+		}
 	}
 
 	/* /play on a phone or touch tablet (UX pass chunk 2; HANDHELD in handheld.svelte.ts): one screen.
@@ -1007,18 +1271,17 @@
 			position: relative;
 		}
 	}
-	@media (display-mode: fullscreen) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
-		/* Fullscreen puts the top bar under the front camera: a black socket at the bar's middle, the
-		   halfway line, takes it in as the bar's lens. ponytail: assumes a camera centred over the bar
-		   (punch-hole, Dynamic Island); an off-centre one just shows beside the socket. */
+	/* Fullscreen portrait: every screen's top bar sits under the front camera with the exact same
+	   centred black lens socket at the halfway line — switching from /play never shifts the notch. */
+	@media (display-mode: fullscreen) and (min-height: 501px) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
 		/* The bar's row centres on the camera: the cutout's height is twice the camera's middle. No cutout
 		   reported (inset 0: the camera is outside the page) keeps the whole 46px bar. */
-		.playing .top:not(.rookie) .mini-war {
+		.top:not(.rookie) .mini-war {
 			top: 0;
 			height: clamp(22px, max(env(safe-area-inset-top), calc(46px - env(safe-area-inset-top) * 100)), 46px);
 		}
 		/* On the mini-war, the same distance from both edges; the track is pushed by the two percentages. */
-		.playing .top:not(.rookie) .mini-war::after {
+		.top:not(.rookie) .mini-war::after {
 			content: '';
 			position: absolute;
 			left: 50%;
@@ -1039,7 +1302,7 @@
 			pointer-events: none;
 		}
 		/* A side at half the map or more: the lens rings in its colour. */
-		.playing .top:not(.rookie) .mini-war[data-lead]::after {
+		.top:not(.rookie) .mini-war[data-lead]::after {
 			box-shadow:
 				0 0 0 2px var(--lead),
 				0 0 0 3.5px color-mix(in srgb, var(--lead) 35%, transparent),
@@ -1053,7 +1316,7 @@
 			--lead: var(--aqua);
 		}
 		/* Within 3 points of half the map: the ring swings between the two sides. */
-		.playing .top:not(.rookie) .mini-war[data-fight]::after {
+		.top:not(.rookie) .mini-war[data-fight]::after {
 			animation: lens-fight 1.6s ease-in-out infinite alternate;
 		}
 	}
@@ -1076,6 +1339,8 @@
 			animation: none !important;
 		}
 	}
+	/* Landscape phones: slim 40px top bar with safe-area side padding, inline quick-nav tabs (since bottom
+	   tabs hide in landscape) and a sleek inline war bar — no fake top-center camera lens (camera is on the side). */
 	@media (max-height: 500px) and (max-width: 960px) {
 		/* /play shows no What now? panel in landscape (no room beside the game): no way to open it. */
 		.whatnow-item {
@@ -1088,6 +1353,77 @@
 		.playing .rail-col,
 		.playing .top {
 			display: none;
+		}
+		.shell:not(.playing) .top {
+			min-height: 40px;
+			padding: 0 max(8px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
+			gap: 4px;
+		}
+		.shell:not(.playing) .top .burger {
+			width: 38px;
+			height: 38px;
+			min-height: 38px;
+		}
+		.shell:not(.playing) .top .brand {
+			font-size: 0.9rem;
+			margin-right: 4px;
+		}
+		.shell:not(.playing) .top .land-tabs {
+			display: inline-flex;
+			align-items: center;
+			gap: 2px;
+			padding: 2px;
+			border-radius: 9px;
+			background: var(--sunk);
+			border: 1px solid var(--border);
+		}
+		.shell:not(.playing) .top .land-tabs a {
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+			height: 30px;
+			padding: 0 8px;
+			border-radius: 7px;
+			color: var(--muted);
+			font-size: 0.74rem;
+			font-weight: 600;
+			text-decoration: none;
+			white-space: nowrap;
+		}
+		.shell:not(.playing) .top .land-tabs a :global(svg) {
+			width: 16px;
+			height: 16px;
+			flex-shrink: 0;
+		}
+		.shell:not(.playing) .top .land-tabs a.on {
+			background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+			color: var(--accent-tint);
+		}
+		.shell:not(.playing) .top .mini-war .war-track {
+			width: 78px;
+		}
+		.shell:not(.playing) .top .mob-bell {
+			width: 36px;
+			height: 36px;
+		}
+		.shell:not(.playing) .top .mob-bell .badge {
+			top: 3px;
+			right: 3px;
+		}
+		.shell:not(.playing) .top .side-emb {
+			--s: 24px;
+			margin-inline: 2px 4px;
+		}
+	}
+	@media (max-height: 500px) and (max-width: 780px) {
+		.shell:not(.playing) .top .land-tabs a {
+			padding: 0 7px;
+		}
+		.shell:not(.playing) .top .land-tabs a span {
+			display: none;
+		}
+		.shell:not(.playing) .top .mini-war .war-track {
+			width: 56px;
 		}
 	}
 

@@ -1060,9 +1060,9 @@
 			padding-right: 0;
 		}
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 767px) and (min-height: 501px) {
 		main {
-			padding: 1rem 1rem 2rem;
+			padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 		}
 		.party-grid,
 		.cat-grid {
@@ -1090,6 +1090,15 @@
 		.ach-grid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 0.45rem;
+		}
+	}
+	@media (max-height: 500px) and (max-width: 960px) {
+		main {
+			padding: 0.5rem max(0.8rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+		}
+		.body {
+			grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+			gap: 0.75rem;
 		}
 	}
 	@media (max-width: 520px) {

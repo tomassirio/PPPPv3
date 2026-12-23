@@ -358,7 +358,7 @@
 		--g: #5cc6e6;
 	}
 
-	@media (min-width: 900px) {
+	@media (min-width: 900px) and (min-height: 501px) {
 		.vet-page {
 			height: calc(100dvh - 48px);
 			overflow: hidden;
@@ -651,7 +651,7 @@
 		border: 1px solid transparent;
 		transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 	}
-	@media (min-width: 900px) {
+	@media (min-width: 900px) and (min-height: 501px) {
 		.party .slot {
 			height: 50px;
 		}
@@ -660,7 +660,7 @@
 			width: 100%;
 		}
 	}
-	@media (max-width: 899px) {
+	@media (max-width: 899px), (max-height: 500px) and (max-width: 960px) {
 		.pc {
 			height: auto;
 		}

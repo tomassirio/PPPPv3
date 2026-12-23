@@ -280,17 +280,17 @@
 			grid-template-rows: minmax(0, 1fr);
 		}
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 767px) and (min-height: 501px) {
 		.settings {
 			grid-template-columns: minmax(0, 1fr);
-			padding: 0.75rem;
+			padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 		}
 		.settings:not(.inside) .open,
 		.inside nav {
 			display: none;
 		}
 		nav a {
-			min-height: 54px;
+			min-height: 50px;
 			background: var(--panel);
 		}
 		.settings:not(.inside) nav a[aria-current] {
@@ -304,6 +304,26 @@
 			height: 44px;
 			margin: -6px 0 -6px -10px;
 			color: var(--text);
+		}
+	}
+	@media (max-height: 500px) and (max-width: 960px) {
+		.settings {
+			grid-template-columns: 13.5rem minmax(0, 1fr);
+			gap: 0.75rem;
+			padding: 0.5rem max(0.8rem, env(safe-area-inset-right)) max(0.85rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+		}
+		h1 {
+			margin: 0 0 0.4rem 0.5rem;
+			font-size: 1.2rem;
+		}
+		nav a {
+			min-height: 38px;
+			padding: 0 0.6rem;
+			font-size: 0.85rem;
+		}
+		.open {
+			padding: 0.85rem 1rem;
+			gap: 0.7rem;
 		}
 	}
 </style>

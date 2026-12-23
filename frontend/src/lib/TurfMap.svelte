@@ -109,9 +109,28 @@
 	let over = $state<string | null>(null);
 	const tip = $derived(byId.get(over ?? '') ?? byId.get(selected ?? ''));
 	const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+
+	// On portrait phones the map pans horizontally: centre on the player's zone once on load (or on
+	// an explicit zone selection) so it never lands with half-cut town names on an edge.
+	let scroller: HTMLDivElement | undefined = $state();
+	let autoCentred = false;
+	function centreOn(x: number, smooth: boolean) {
+		if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return;
+		const target = (x / W) * scroller.scrollWidth - scroller.clientWidth / 2;
+		scroller.scrollTo({ left: Math.max(0, Math.min(target, scroller.scrollWidth - scroller.clientWidth)), behavior: smooth ? 'smooth' : 'auto' });
+	}
+	$effect(() => {
+		if (!scroller) return;
+		const mine = pins.find((p) => p.people[0]?.pib === me);
+		const selC = selected ? centreOf(selected) : null;
+		if (!autoCentred && (mine || selC)) {
+			autoCentred = true;
+			centreOn((mine?.c.x ?? selC!.x) + 0.5, false);
+		}
+	});
 </script>
 
-<div class="map-scroll">
+<div class="map-scroll" bind:this={scroller}>
 <div class="map" class:pic>
 	<img class="region" src={regionMap} alt="" onload={() => (pic = true)} onerror={() => (pic = false)} />
 	<svg viewBox="0 0 {W} {H}" role="group" aria-label="Map of Hoenn. Each zone is a button: open it to see what the count will do there.">
@@ -793,14 +812,26 @@
 			opacity: 0;
 		}
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 767px) and (min-height: 501px) {
 		.map-scroll {
 			overflow-x: auto;
 			-webkit-overflow-scrolling: touch;
+			scrollbar-width: none;
 			border-radius: 8px;
 		}
+		.map-scroll::-webkit-scrollbar {
+			display: none;
+		}
 		.map {
-			min-width: 580px;
+			min-width: 560px;
+		}
+	}
+	@media (max-height: 500px) and (max-width: 960px) {
+		.map-scroll {
+			overflow-x: visible;
+		}
+		.map {
+			min-width: 0;
 		}
 	}
 	/* Reduced motion: nothing moves. The flip fades instead. */

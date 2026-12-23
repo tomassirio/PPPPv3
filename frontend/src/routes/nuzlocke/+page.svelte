@@ -312,7 +312,15 @@
 								<span class="star on-map" style:left="{(s.x / W) * 100}%" style:top="{(s.y / H) * 100}%">★</span>
 							{/each}
 							{#if youAt}
-								<span class="you" style:left="{(youAt.x / W) * 100}%" style:top="{(youAt.y / H) * 100}%" title="You are here: {youAt.name}">
+								<span
+									class="you"
+									class:edge-l={youAt.x <= 2}
+									class:edge-r={youAt.x >= W - 3}
+									class:edge-b={youAt.y >= H - 2}
+									style:left="{(youAt.x / W) * 100}%"
+									style:top="{(youAt.y / H) * 100}%"
+									title="You are here: {youAt.name}"
+								>
 									<i aria-hidden="true"></i><b>YOU</b>
 								</span>
 							{/if}
@@ -1075,6 +1083,17 @@
 		font-size: 9px;
 		letter-spacing: 0.06em;
 		line-height: 1.4;
+		white-space: nowrap;
+	}
+	.you.edge-l b {
+		left: -4px;
+	}
+	.you.edge-r b {
+		right: -4px;
+	}
+	.you.edge-b b {
+		top: auto;
+		bottom: calc(100% + 2px);
 	}
 	@keyframes you-pulse {
 		from {
@@ -1377,22 +1396,6 @@
 	}
 	.mob-sub {
 		display: none;
-	}
-	@media (max-width: 767px) {
-		.mob-sub {
-			display: inline-flex;
-			width: 100%;
-			margin-bottom: 6px;
-		}
-		.mob-sub button {
-			flex: 1;
-		}
-		.body[data-mob='map'] .dock {
-			display: none;
-		}
-		.body[data-mob='dock'] .left-col {
-			display: none;
-		}
 	}
 	.focus-note {
 		display: flex;
@@ -1996,6 +1999,185 @@
 		.tier-major,
 		.tier-clause,
 		.rule-callouts {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	@media (max-width: 767px) and (min-height: 501px) {
+		.cockpit {
+			gap: 0.6rem;
+			padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+		}
+		.top-bar {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+			gap: 0.55rem 0.65rem;
+			padding: 0.65rem 0.85rem;
+		}
+		.title {
+			min-width: 0;
+		}
+		.title p {
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-size: 0.62rem;
+		}
+		.title h1 {
+			font-size: 1.15rem;
+		}
+		.top-actions {
+			gap: 0.35rem;
+		}
+		.top-actions .chip {
+			padding: 0.15rem 0.5rem;
+			font-size: 0.7rem;
+		}
+		.rules-btn {
+			min-height: 32px;
+			padding: 0 0.65rem;
+		}
+		.vitals {
+			grid-column: 1 / -1;
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 0.35rem;
+		}
+		.vitals div {
+			flex-direction: column-reverse;
+			align-items: center;
+			gap: 1px;
+			padding: 0.35rem 0.25rem;
+			border-left: 0;
+			border-radius: 9px;
+			background: var(--sunk);
+			border: 1px solid var(--border);
+		}
+		.vitals div:first-child {
+			padding-left: 0.25rem;
+		}
+		dt {
+			font-size: 0.6rem;
+		}
+		dd {
+			font-size: 0.98rem;
+		}
+		.mob-sub {
+			display: inline-flex;
+			width: 100%;
+			margin-bottom: 0;
+		}
+		.mob-sub button {
+			flex: 1;
+			min-height: 36px;
+		}
+		.body[data-mob='map'] .dock {
+			display: none;
+		}
+		.body[data-mob='dock'] .left-col {
+			display: none;
+		}
+		.map-stage {
+			padding: 0.65rem;
+			gap: 0.5rem;
+		}
+		.map-bar {
+			flex-direction: column;
+			align-items: stretch;
+			gap: 0.35rem;
+			padding-bottom: 0.45rem;
+		}
+		.glossary {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			gap: 0.3rem;
+			padding-right: 14px;
+			mask-image: linear-gradient(90deg, #000 90%, transparent);
+			-webkit-mask-image: linear-gradient(90deg, #000 90%, transparent);
+		}
+		.glossary::-webkit-scrollbar {
+			display: none;
+		}
+		.gloss-chip,
+		.gloss-tag {
+			flex-shrink: 0;
+			white-space: nowrap;
+		}
+		.shape-key {
+			font-size: 0.66rem;
+			gap: 0.55rem;
+		}
+		.tab-dock {
+			height: auto;
+			max-height: 68dvh;
+		}
+	}
+	/* Landscape phones: 2-column survival cockpit (Hoenn map + inspector left, areas/squad dock right). */
+	@media (max-height: 500px) and (max-width: 960px) {
+		.cockpit {
+			height: auto;
+			overflow: visible;
+			gap: 0.5rem;
+			padding: 0.45rem max(0.8rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+		}
+		.top-bar {
+			flex-wrap: nowrap;
+			padding: 0.45rem 0.75rem;
+			gap: 0.5rem 0.8rem;
+		}
+		.title p {
+			display: none;
+		}
+		.title h1 {
+			font-size: 1.05rem;
+			white-space: nowrap;
+		}
+		.vitals {
+			flex-wrap: nowrap;
+		}
+		.vitals div {
+			padding: 0 0.55rem;
+		}
+		dd {
+			font-size: 0.92rem;
+		}
+		.body {
+			grid-template-columns: minmax(0, 1.15fr) minmax(15.5rem, 0.85fr);
+			gap: 0.6rem;
+			align-items: start;
+		}
+		.left-col {
+			gap: 0.5rem;
+		}
+		.map-stage,
+		.panel {
+			padding: 0.6rem;
+		}
+		.glossary {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+		.glossary::-webkit-scrollbar {
+			display: none;
+		}
+		.gloss-chip,
+		.gloss-tag {
+			flex-shrink: 0;
+			white-space: nowrap;
+		}
+		.shape-key {
+			display: none;
+		}
+		.inspector-bar {
+			padding: 0.55rem 0.7rem;
+			gap: 0.55rem;
+		}
+		.tab-dock {
+			height: 22rem;
+		}
+		.zone-grid {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}

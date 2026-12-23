@@ -28,7 +28,7 @@
 	let now = $state(Date.now());
 	let sheet: HTMLDialogElement | undefined = $state();
 	const picked = $derived(Number(page.url.searchParams.get('n')) || 0);
-	const sheetMode = () => matchMedia('(max-width: 1023px)').matches;
+	const sheetMode = () => matchMedia('(max-width: 1023px) and (min-height: 501px)').matches;
 
 	brain.run().then((r) => (myGame = r?.game ?? null), () => {});
 
@@ -311,7 +311,7 @@
 		</div>
 
 		<div class="controls">
-			<div class="seg" role="tablist" aria-label="Pokédex">
+			<div class="seg dex-seg" role="tablist" aria-label="Pokédex">
 				{#each tabs as t (t.key)}
 					<button
 						id="dex-tab-{t.key}"
@@ -326,7 +326,7 @@
 					</button>
 				{/each}
 			</div>
-			<div class="seg" role="group" aria-label="Show">
+			<div class="seg filter-seg" role="group" aria-label="Show">
 				{#each filters as f (f.key)}
 					<button aria-pressed={filter === f.key} onclick={() => (filter = f.key)}>{f.label}</button>
 				{/each}
@@ -1442,7 +1442,7 @@
 	.sheet {
 		display: none;
 	}
-	@media (max-width: 1023px) {
+	@media (max-width: 1023px) and (min-height: 501px) {
 		.layout {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -1511,11 +1511,93 @@
 			font-size: 1.5rem;
 		}
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 767px) and (min-height: 501px) {
+		main {
+			gap: 0.55rem;
+		}
+		.dex-top {
+			gap: 0.45rem;
+		}
+		.top-row {
+			gap: 0.4rem;
+		}
+		.title-block {
+			width: 100%;
+			justify-content: space-between;
+			gap: 0.4rem;
+		}
+		.title-block h1 {
+			font-size: 1.15rem;
+		}
+		.progress-meter {
+			gap: 0.4rem;
+			padding: 0.2rem 0.5rem;
+		}
+		.meter-track {
+			width: 48px;
+			height: 6px;
+		}
+		.meter-text {
+			font-size: 0.72rem;
+		}
 		.race {
 			width: 100%;
 			justify-content: space-between;
-			border-radius: 12px;
+			gap: 0.65rem;
+			padding: 0.25rem 0.65rem;
+			border-radius: 10px;
+		}
+		.race-row {
+			flex: 1;
+			grid-template-columns: auto minmax(28px, 1fr) auto;
+			font-size: 0.74rem;
+		}
+		.controls {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr);
+			gap: 0.4rem;
+		}
+		.controls .seg button {
+			min-height: 36px;
+			padding: 0 0.62rem;
+			font-size: 0.76rem;
+		}
+		.dex-seg {
+			grid-column: 1;
+			grid-row: 1;
+		}
+		.controls input[type='search'] {
+			grid-column: 2;
+			grid-row: 1;
+			min-width: 0;
+			width: 100%;
+			min-height: 40px;
+			padding: 0 0.65rem;
+			font-size: 14px;
+		}
+		.filter-seg {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			width: 100%;
+			padding-right: 16px;
+			mask-image: linear-gradient(90deg, #000 92%, transparent);
+			-webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
+		}
+		.jumps {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			padding: 0.4rem 0.55rem;
+		}
+		.jumps::-webkit-scrollbar {
+			display: none;
+		}
+		.jump-btn {
+			flex-shrink: 0;
+			white-space: nowrap;
+		}
+		.grid-scroll {
+			padding: 0.5rem 0.5rem 0.7rem;
 		}
 		.grid {
 			grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1524,6 +1606,94 @@
 		.sheet[open] {
 			width: 100%;
 			margin: auto 0 0;
+		}
+	}
+	/* Landscape phones: 2-column Pokédex workspace (scrollable sprite grid left, live species card right). */
+	@media (max-height: 500px) and (max-width: 960px) {
+		main {
+			height: calc(100dvh - 41px);
+			overflow: hidden;
+			gap: 0.4rem;
+			padding: 0.45rem max(0.75rem, env(safe-area-inset-right)) 0.45rem max(0.75rem, env(safe-area-inset-left));
+		}
+		.dex-top {
+			gap: 0.35rem;
+		}
+		.top-row {
+			gap: 0.4rem 0.75rem;
+		}
+		.title-block h1 {
+			font-size: 1.05rem;
+		}
+		.progress-meter {
+			padding: 0.16rem 0.5rem;
+		}
+		.meter-track {
+			width: 56px;
+		}
+		.race {
+			padding: 0.16rem 0.55rem;
+			gap: 0.6rem;
+		}
+		.race-row {
+			grid-template-columns: auto 44px auto;
+			font-size: 0.72rem;
+		}
+		.controls {
+			flex-wrap: nowrap;
+			gap: 0.35rem;
+		}
+		.controls .seg button {
+			min-height: 28px;
+			padding: 0 0.55rem;
+			font-size: 0.74rem;
+		}
+		.controls input[type='search'] {
+			min-height: 32px;
+			min-width: 7.5rem;
+			max-width: 12rem;
+			font-size: 0.78rem;
+			padding: 0 0.6rem;
+		}
+		.layout {
+			grid-template-columns: minmax(0, 1fr) minmax(240px, 38%);
+			gap: 0.6rem;
+		}
+		.jumps {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			padding: 0.3rem 0.5rem;
+		}
+		.jumps::-webkit-scrollbar {
+			display: none;
+		}
+		.jump-btn {
+			flex-shrink: 0;
+		}
+		.grid-scroll {
+			padding: 0.45rem 0.5rem;
+		}
+		.grid {
+			grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+			gap: 5px;
+		}
+		.device-pane {
+			gap: 0.4rem;
+		}
+		.device-tabs button {
+			min-height: 28px;
+			font-size: 0.74rem;
+		}
+		.leaders-mobile {
+			display: none;
+		}
+		.stage {
+			padding: 0.5rem;
+		}
+		.stage-sprite {
+			width: 84px;
+			height: 84px;
 		}
 	}
 	@keyframes rise {

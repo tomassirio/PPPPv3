@@ -58,9 +58,29 @@
 		{ key: 'aqua', label: 'Aqua' }
 	];
 	const phoneSorts: { key: ScoreSort; label: string }[] = [
-		{ key: 'score', label: 'Trainer Score' },
-		{ key: 'week', label: 'This week' }
+		{ key: 'score', label: 'Score' },
+		{ key: 'week', label: 'Week' }
 	];
+
+	// Track whether the viewer's own row is currently visible in the mobile list so the pinned
+	// bar only shows when scrolled away (never duplicated right under itself on short lists).
+	let mineVisible = $state(true);
+	function observeMine(el: HTMLElement, isMine: boolean) {
+		if (!isMine || typeof IntersectionObserver === 'undefined') return;
+		const io = new IntersectionObserver(
+			(entries) => {
+				mineVisible = entries[0]?.isIntersecting ?? true;
+			},
+			{ threshold: 0.2 }
+		);
+		io.observe(el);
+		return {
+			destroy() {
+				io.disconnect();
+				mineVisible = true;
+			}
+		};
+	}
 
 	const tierOrder: Record<string, number> = { M: 7, 'S+': 6, S: 5, A: 4, B: 3, C: 2, D: 1, E: 0, F: -1 };
 	function aceIndex(party: brain.ScoreRow['party']): number {
@@ -129,11 +149,11 @@
 			<h1>Scores</h1>
 		</div>
 		<div class="controls">
-			<div class="seg" role="tablist" aria-label="View">
+			<div class="seg view-seg" role="tablist" aria-label="View">
 				<button role="tab" aria-selected={view === 'score'} onclick={() => ((view = 'score'), syncUrl())}>Ranking</button>
 				<button role="tab" aria-selected={view === 'records'} onclick={() => ((view = 'records'), syncUrl())}>Records</button>
 			</div>
-			<div class="seg" role="tablist" aria-label="Filter by team">
+			<div class="seg side-seg" role="tablist" aria-label="Filter by team">
 				{#each tabs as t (t.key)}
 					<button role="tab" aria-selected={side === t.key} onclick={() => ((side = t.key), syncUrl())}>{t.label}</button>
 				{/each}
@@ -148,7 +168,7 @@
 						<button aria-pressed={sort === s.key} onclick={() => (sort = s.key)}>{s.label}</button>
 					{/each}
 				</div>
-				<div class="seg narrow" role="group" aria-label="Sort by">
+				<div class="seg narrow sort-seg" role="group" aria-label="Sort by">
 					{#each phoneSorts as s (s.key)}
 						<button aria-pressed={sort === s.key} onclick={() => (sort = s.key)}>{s.label}</button>
 					{/each}
@@ -376,17 +396,43 @@
 					</div>
 				{/if}
 
-				<!-- Phones: the compact list, your row pinned to the bottom while you scroll. -->
-				<ol class="list narrow">
+				<!-- Phones (portrait & landscape): compact weekly race strip + framed list + smart pinned self row. -->
+				{#if side === ''}
+					{@const wkTotal = magmaWeek + aquaWeek}
+					{@const mPct = wkTotal > 0 ? Math.round((magmaWeek / wkTotal) * 100) : 50}
+					<div class="mob-race narrow" aria-label="Weekly race">
+						<b class="ink num" data-side="magma">Magma +{magmaWeek}</b>
+						<span class="race-track" style:--m="{mPct}%" aria-hidden="true">
+							<i class="rt-m" style:width="{mPct}%"></i>
+							<i class="rt-spark" style:left="{mPct}%"></i>
+						</span>
+						<b class="ink num" data-side="aqua">+{aquaWeek} Aqua</b>
+					</div>
+				{/if}
+				<ol class="framed list narrow">
 					{#each rows as r (r.pib)}
-						<li data-side={r.side} class:you={r.pib === me?.id} class:top3={r.rank <= 3}>
+						{@const isMine = r.pib === me?.id}
+						<li
+							data-side={r.side}
+							class:you={isMine}
+							class:top3={r.rank <= 3}
+							class:rank-1={r.rank === 1}
+							class:rank-2={r.rank === 2}
+							class:rank-3={r.rank === 3}
+							use:observeMine={isMine}
+						>
 							<span class="num muted rank-n r{r.rank <= 3 ? r.rank : 0}">{r.rank}</span>
-							{@render who(r, r.pib === me?.id)}
-							{@render score(r, null)}
+							{@render who(r, isMine)}
+							{#if r.party.length > 0 && r.rank <= 3}
+								<span class="mob-party" aria-hidden="true">
+									{#each r.party.slice(0, 6) as m, i (i)}<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="20" height="20" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
+								</span>
+							{/if}
+							{@render score(r, isMine ? gap : null)}
 						</li>
 					{/each}
 				</ol>
-				{#if mine}
+				{#if mine && !mineVisible}
 					<div class="pinned narrow" data-side={mine.side}>
 						<span class="num rank-n">{mine.rank}</span>
 						{@render who(mine, true)}
@@ -412,7 +458,7 @@
 		gap: 0.9rem;
 	}
 	/* Viewport-locked desktop frame: header, summary, and podium anchored; #4+ table scrolls internally. */
-	@media (min-width: 900px) {
+	@media (min-width: 900px) and (min-height: 501px) {
 		main {
 			height: calc(100dvh - 48px);
 			overflow: hidden;
@@ -1178,19 +1224,40 @@
 	}
 
 	/* Mobile list + pinned self */
+	.mob-race {
+		align-items: center;
+		gap: 0.55rem;
+		padding: 0.45rem 0.75rem;
+		border-radius: 12px;
+		background: var(--panel);
+		border: 1px solid var(--border);
+		font-size: 0.76rem;
+	}
+	.mob-race .race-track {
+		flex: 1;
+		width: auto;
+		height: 7px;
+	}
 	.list {
 		list-style: none;
 		margin: 0;
 		padding: 0;
+		background: var(--panel);
+		border: 1px solid var(--border);
+		border-radius: 14px;
+		overflow: hidden;
 	}
 	.list li,
 	.pinned {
-		min-height: 60px;
+		min-height: 58px;
 		box-sizing: border-box;
 		align-items: center;
-		gap: 0.6rem;
-		padding: 0 0.75rem;
+		gap: 0.55rem;
+		padding: 0.45rem 0.75rem;
 		border-bottom: 1px solid var(--rule);
+	}
+	.list li:last-child {
+		border-bottom: 0;
 	}
 	.list .title-line,
 	.pinned .title-line {
@@ -1199,8 +1266,27 @@
 	.list li {
 		display: flex;
 	}
+	.list li.rank-1 {
+		background: linear-gradient(90deg, rgb(247 215 116 / 0.14), transparent 60%);
+	}
+	.list li.rank-2 {
+		background: linear-gradient(90deg, rgb(203 213 225 / 0.09), transparent 55%);
+	}
+	.list li.rank-3 {
+		background: linear-gradient(90deg, rgb(224 159 109 / 0.09), transparent 55%);
+	}
 	.list li.you {
 		background: var(--accent-soft);
+	}
+	.mob-party {
+		display: none;
+		align-items: center;
+		gap: 1px;
+		flex-shrink: 0;
+	}
+	.mob-party img {
+		width: 22px;
+		height: 22px;
 	}
 	.rank-n {
 		width: 1.75rem;
@@ -1230,11 +1316,12 @@
 	}
 	.pinned {
 		position: sticky;
-		bottom: 0;
-		min-height: 64px;
-		padding-bottom: env(safe-area-inset-bottom);
-		border-top: 2px solid var(--accent);
-		background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+		bottom: calc(58px + env(safe-area-inset-bottom));
+		z-index: 10;
+		min-height: 58px;
+		border: 1.5px solid var(--accent);
+		border-radius: 14px;
+		background: color-mix(in srgb, var(--accent) 18%, var(--panel));
 		box-shadow: 0 -8px 24px rgb(0 0 0 / 0.55);
 	}
 
@@ -1344,19 +1431,108 @@
 			order: -1;
 		}
 	}
-	@media (max-width: 767px) {
+	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
+		main {
+			gap: 0.65rem;
+		}
 		.wide {
 			display: none !important;
 		}
 		.list.narrow {
 			display: block !important;
 		}
+		.mob-race.narrow,
 		.seg.narrow,
 		.pinned.narrow {
 			display: flex !important;
 		}
 		select.narrow {
 			display: block !important;
+		}
+		.scores-head {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: center;
+			gap: 0.5rem 0.6rem;
+			padding: 0.6rem 0.75rem;
+		}
+		.scores-head .controls {
+			display: contents;
+		}
+		.scores-head .title h1 {
+			font-size: 1.15rem;
+		}
+		.view-seg {
+			justify-self: end;
+		}
+		.side-seg {
+			grid-column: 1 / -1;
+		}
+		.scores-head .seg button {
+			min-height: 34px;
+			padding: 0 0.65rem;
+			font-size: 0.78rem;
+		}
+		.sort-seg {
+			grid-column: 1 / -1;
+		}
+		/* Pair team filter + sort toggle cleanly on Row 2 in portrait & landscape. */
+		.scores-head:has(.sort-seg) {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.scores-head:has(.sort-seg) .side-seg {
+			grid-column: 1;
+			justify-self: start;
+		}
+		.scores-head:has(.sort-seg) .sort-seg {
+			grid-column: 2;
+			justify-self: end;
+		}
+		.rec-pick {
+			grid-column: 1 / -1;
+			width: 100%;
+			min-height: 38px;
+			font-size: 0.85rem;
+		}
+		.score {
+			min-width: 4.5rem;
+		}
+		.recs.pin {
+			bottom: calc(58px + env(safe-area-inset-bottom));
+		}
+	}
+	@media (max-width: 380px) {
+		.scores-head .seg button {
+			padding: 0 0.5rem;
+			font-size: 0.74rem;
+		}
+	}
+	/* Landscape phones: single-row header, inline party sprites on top-3, no bottom tab offset for pinned row. */
+	@media (max-height: 500px) and (max-width: 960px) {
+		.scores-head,
+		.scores-head:has(.sort-seg) {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0.45rem 0.6rem;
+			padding: 0.45rem 0.75rem;
+		}
+		.scores-head .controls {
+			display: flex;
+			flex: 1;
+			justify-content: flex-end;
+			gap: 0.4rem;
+		}
+		.rec-pick {
+			width: auto;
+			min-height: 34px;
+		}
+		.mob-party {
+			display: inline-flex;
+		}
+		.pinned,
+		.recs.pin {
+			bottom: max(6px, env(safe-area-inset-bottom));
 		}
 	}
 </style>

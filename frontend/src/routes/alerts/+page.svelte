@@ -298,7 +298,7 @@
 		gap: 0.9rem;
 	}
 	/* Viewport-locked desktop frame: header & filters anchored, alert list scrolls cleanly inside .feed-win */
-	@media (min-width: 900px) {
+	@media (min-width: 900px) and (min-height: 501px) {
 		main {
 			height: calc(100dvh - 48px);
 			overflow: hidden;
@@ -374,12 +374,64 @@
 	.group + .group h2 {
 		border-top: 1px solid var(--border);
 	}
-	@media (max-width: 899px) {
+	@media (max-width: 899px), (max-height: 500px) and (max-width: 960px) {
 		.feed-win {
 			overflow: visible;
 		}
 		.group h2 {
 			position: static;
+		}
+	}
+	@media (max-width: 767px) and (min-height: 501px) {
+		main {
+			gap: 0.65rem;
+		}
+		.head {
+			gap: 0.5rem;
+		}
+		.head-copy h1 {
+			font-size: 1.2rem;
+		}
+		.head-copy p {
+			font-size: 0.78rem;
+		}
+		.chips {
+			width: 100%;
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			padding-right: 12px;
+			mask-image: linear-gradient(90deg, #000 92%, transparent);
+			-webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
+		}
+		.chips::-webkit-scrollbar {
+			display: none;
+		}
+		.chips button {
+			flex-shrink: 0;
+			min-height: 36px;
+			padding: 0 0.75rem;
+			font-size: 0.78rem;
+		}
+	}
+	@media (max-height: 500px) and (max-width: 960px) {
+		main {
+			gap: 0.5rem;
+		}
+		.head {
+			align-items: center;
+			gap: 0.45rem 0.8rem;
+		}
+		.head-copy h1 {
+			font-size: 1.1rem;
+		}
+		.head-copy p {
+			display: none;
+		}
+		.chips button {
+			min-height: 30px;
+			padding: 0 0.65rem;
+			font-size: 0.75rem;
 		}
 	}
 	ul {

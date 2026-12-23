@@ -308,7 +308,7 @@
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<span class="grow"></span>
 			{#if turf && ms}
-				<a class="mini-war" href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
+				<a class="mini-war" data-lead={ms.magma >= 50 ? 'magma' : ms.aqua >= 50 ? 'aqua' : undefined} href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
 					<span class="war-m num"><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
 					<span class="war-track"><WarBar magma={ms.magma} aqua={ms.aqua} splash={live.ink} /></span>
 					<span class="war-a num"><span class="pct"><Odometer value={ms.aqua} gain={false} />%</span></span>
@@ -1024,6 +1024,20 @@
 				0 0 0 3.5px rgb(255 255 255 / 0.08),
 				0 0 10px rgb(0 0 0 / 0.7);
 			pointer-events: none;
+		}
+		/* A side at half the map or more: the lens rings in its colour. */
+		.playing .top:not(.rookie) .mini-war[data-lead] .war-track::after {
+			box-shadow:
+				0 0 0 2px var(--lead),
+				0 0 0 3.5px color-mix(in srgb, var(--lead) 35%, transparent),
+				0 0 12px color-mix(in srgb, var(--lead) 70%, transparent);
+			transition: box-shadow 0.6s;
+		}
+		.mini-war[data-lead='magma'] {
+			--lead: var(--magma);
+		}
+		.mini-war[data-lead='aqua'] {
+			--lead: var(--aqua);
 		}
 	}
 	@media (max-height: 500px) and (max-width: 960px) {

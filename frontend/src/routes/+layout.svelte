@@ -412,7 +412,7 @@
 			<a class="mob-bell" href="/alerts" aria-label="Alerts{live.unread ? `, ${live.unread} unread` : ''}">
 				{@render bell()}
 			</a>
-			{#if run}<span class="emb side-emb" data-side={run.side} role="img" aria-label={sideName[run.side]}></span>{/if}
+			{#if run}<a class="emb side-emb" href="/team" data-side={run.side} aria-label="{sideName[run.side]} — Team" title="{sideName[run.side]} — Team"></a>{/if}
 			{#if me.mode === 'rookie'}<span class="chip rookie">Rookie</span>{/if}
 		</header>
 

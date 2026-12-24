@@ -75,10 +75,11 @@ type Service struct {
 	// OnFirst, if set, is told each server-first catch, after it is stored.
 	OnFirst func(First)
 
-	mu      sync.Mutex
-	books   map[carts.Game]*book // once each game's cartridge is read
-	sprites map[uint16][]byte    // PNGs, from the first cartridge read
-	badges  [][]byte             // the 8 gym badges as PNGs, from the first cartridge read
+	mu           sync.Mutex
+	books        map[carts.Game]*book // once each game's cartridge is read
+	sprites      map[uint16][]byte    // PNGs, from the first cartridge read
+	shinySprites map[uint16][]byte    // shiny PNGs, from the first cartridge read
+	badges       [][]byte             // the 8 gym badges as PNGs, from the first cartridge read
 }
 
 // book is what one game's cartridge says of the species.
@@ -127,7 +128,8 @@ func (s *Service) read(ctx context.Context) map[carts.Game]*book {
 		}
 		s.books[g] = b
 		if s.sprites == nil {
-			s.sprites = sprites(rom)
+			s.sprites = sprites(rom, false)
+			s.shinySprites = sprites(rom, true)
 			s.badges = badges(rom)
 		}
 	}
@@ -140,10 +142,16 @@ func (s *Service) read(ctx context.Context) map[carts.Game]*book {
 
 // sprites draws every species' front sprite as a PNG (a few hundred KB in all). Never written to
 // disk: ROM-derived art stays out of files and the repo.
-func sprites(rom []byte) map[uint16][]byte {
+func sprites(rom []byte, shiny bool) map[uint16][]byte {
 	out := map[uint16][]byte{}
 	for dex := uint16(1); dex <= species; dex++ {
-		img, ok := gen3.FrontSprite(rom, dex)
+		var img *image.Paletted
+		var ok bool
+		if shiny {
+			img, ok = gen3.FrontSpriteShiny(rom, dex)
+		} else {
+			img, ok = gen3.FrontSprite(rom, dex)
+		}
 		if !ok {
 			continue
 		}
@@ -210,7 +218,31 @@ func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
 	if !seen {
 		return nil, ErrUnseen
 	}
-	return s.drawSprite(ctx, dex)
+	return s.drawSprite(ctx, dex, false)
+}
+
+// SpriteShiny is species dex's shiny front sprite as a PNG. Shiny Ditto (Mr. Slave, the Nuzlocke
+// HM helper) is always served even before any wild Ditto is seen.
+func (s *Service) SpriteShiny(ctx context.Context, dex uint16) ([]byte, error) {
+	if dex < 1 || dex > species {
+		return nil, ErrNoSpecies
+	}
+	if dex != gen3.DittoDex {
+		var seen bool
+		if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM dex_owners WHERE species = $1)", dex).Scan(&seen); err != nil {
+			return nil, fmt.Errorf("dex: %w", err)
+		}
+		if !seen && s.Known != nil {
+			var err error
+			if seen, err = s.Known(ctx, dex); err != nil {
+				return nil, err
+			}
+		}
+		if !seen {
+			return nil, ErrUnseen
+		}
+	}
+	return s.drawSprite(ctx, dex, true)
 }
 
 // Shadow is Sprite for a species some Pib has seen, else its silhouette: every visible pixel one
@@ -220,7 +252,7 @@ func (s *Service) Shadow(ctx context.Context, dex uint16) ([]byte, error) {
 	if !errors.Is(err, ErrUnseen) {
 		return b, err
 	}
-	if b, err = s.drawSprite(ctx, dex); err != nil {
+	if b, err = s.drawSprite(ctx, dex, false); err != nil {
 		return nil, err
 	}
 	return silhouette(b)
@@ -259,7 +291,7 @@ func (s *Service) PublicSprite(ctx context.Context, dex uint16) ([]byte, error) 
 	if !publicSprites[dex] {
 		return nil, ErrUnseen
 	}
-	return s.drawSprite(ctx, dex)
+	return s.drawSprite(ctx, dex, false)
 }
 
 // Avatar is any species' front sprite, seen or not: a Pib's picture.
@@ -267,10 +299,10 @@ func (s *Service) Avatar(ctx context.Context, dex uint16) ([]byte, error) {
 	if dex < 1 || dex > species {
 		return nil, ErrNoSpecies
 	}
-	return s.drawSprite(ctx, dex)
+	return s.drawSprite(ctx, dex, false)
 }
 
-func (s *Service) drawSprite(ctx context.Context, dex uint16) ([]byte, error) {
+func (s *Service) drawSprite(ctx context.Context, dex uint16, shiny bool) ([]byte, error) {
 	s.mu.Lock()
 	drawn := s.sprites != nil
 	s.mu.Unlock()
@@ -279,7 +311,11 @@ func (s *Service) drawSprite(ctx context.Context, dex uint16) ([]byte, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if b, ok := s.sprites[dex]; ok {
+	m := s.sprites
+	if shiny {
+		m = s.shinySprites
+	}
+	if b, ok := m[dex]; ok {
 		return b, nil
 	}
 	return nil, ErrNoSprite

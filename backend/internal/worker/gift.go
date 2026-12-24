@@ -29,6 +29,19 @@ func (f *Fleet) GiftMon(pib int64, dex uint16, level uint8) error {
 	return f.give(pib, mon(dex, level))
 }
 
+// GiftHMDitto puts a Nuzlocke run's Lv. 1 Shiny HM Ditto into PC Box 1 of the Pib's running console
+// (gen3.HMDitto), while the player stands free on the overworld: ErrNotRunning, ErrNotNow or
+// ErrBoxesFull otherwise. Idempotent if the HM Ditto is already present.
+func (f *Fleet) GiftHMDitto(pib int64) error {
+	err := f.give(pib, func(_ gen3.ROM, c *console) ([]gen3.Write, error) {
+		return gen3.HMDitto(c.cart.ROM, c.peek)
+	})
+	if err == nil {
+		f.reportSoon(pib)
+	}
+	return err
+}
+
 // GiftVet puts a veteran's Pokémon into the first empty slot of the PC boxes of the Pib's running
 // console (gen3.VetMon), as GiftMon does: ErrNotRunning, ErrNotNow or ErrBoxesFull otherwise.
 func (f *Fleet) GiftVet(pib int64, m gen3.Foreign) error {

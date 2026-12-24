@@ -65,7 +65,7 @@
 			<div class="portrait">
 				<div class="halo" aria-hidden="true"></div>
 				{#if invLead}
-					<img class="lead" src={brain.dexSprite(invLead.dex)} alt="" width="64" height="64" />
+					<img class="lead" src={brain.dexSprite(invLead.dex, invLead.shiny)} alt="" width="64" height="64" />
 				{/if}
 				<span
 					class="trainer"
@@ -82,7 +82,7 @@
 					{@const mon = invader.party[i]}
 					<li class:filled={!!mon} style:--i={i}>
 						{#if mon && !mon.egg && mon.dex > 0}
-							<img src={brain.dexSprite(mon.dex)} alt="" width="28" height="28" />
+							<img src={brain.dexSprite(mon.dex, mon.shiny)} alt="" width="28" height="28" />
 							<span class="lv">{mon.level}{#if mon.shiny}<i class="star">★</i>{/if}</span>
 						{:else if mon?.egg}
 							<span class="egg-dot" aria-hidden="true"></span>
@@ -105,7 +105,7 @@
 			<div class="portrait">
 				<div class="halo" aria-hidden="true"></div>
 				{#if tgtLead}
-					<img class="lead mirror" src={brain.dexSprite(tgtLead.dex)} alt="" width="64" height="64" />
+					<img class="lead mirror" src={brain.dexSprite(tgtLead.dex, tgtLead.shiny)} alt="" width="64" height="64" />
 				{/if}
 				<span
 					class="trainer mirror"
@@ -122,7 +122,7 @@
 					{@const mon = target.party[i]}
 					<li class:filled={!!mon} style:--i={i}>
 						{#if mon && !mon.egg && mon.dex > 0}
-							<img src={brain.dexSprite(mon.dex)} alt="" width="28" height="28" />
+							<img src={brain.dexSprite(mon.dex, mon.shiny)} alt="" width="28" height="28" />
 							<span class="lv">{mon.level}{#if mon.shiny}<i class="star">★</i>{/if}</span>
 						{:else if mon?.egg}
 							<span class="egg-dot" aria-hidden="true"></span>

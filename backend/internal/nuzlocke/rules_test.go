@@ -406,3 +406,54 @@ func TestCatchBlock(t *testing.T) {
 		t.Fatalf("Route 102's encounter: used %v, allow %X", r.Used, r.Allow)
 	}
 }
+
+func TestHMDitto(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	w := World{Game: gen3.Emerald}
+	st := NewState()
+
+	hmDitto := func(hp uint16) gen3.Mon {
+		return gen3.Mon{
+			Personality: 1, OTID: 1, Dex: gen3.DittoDex, Species: gen3.DittoDex,
+			Nick: "DITTO", Level: 1, HP: hp, MaxHP: 12,
+			Shiny: true, Met: 0xFF, MetLevel: 1,
+		}
+	}
+	starter := func(hp uint16) gen3.Mon {
+		return gen3.Mon{
+			Personality: 2, OTID: 1, Dex: 258, Species: 258,
+			Nick: "KIP", Level: 5, HP: hp, MaxHP: 20,
+			Met: 16, MetLevel: 5,
+		}
+	}
+
+	// Even before picking a starter (once named: OTID != 0), GiveDitto is requested.
+	res := Step(st, gen3.Snapshot{OTID: 1, TrainerID: 1}, w, now, false)
+	if !res.GiveDitto {
+		t.Fatalf("expected GiveDitto=true once named even before starter")
+	}
+
+	// First report with a party still asks to deliver HM Ditto if not yet seen.
+	res = Step(st, gen3.Snapshot{OTID: 1, TrainerID: 1, Party: []gen3.Mon{starter(20)}}, w, now, false)
+	if !res.GiveDitto {
+		t.Fatalf("expected GiveDitto=true before HM Ditto is seen")
+	}
+
+	// Once HM Ditto appears in PC Box 1, GiveDitto turns off and stays off.
+	res = Step(st, gen3.Snapshot{OTID: 1, TrainerID: 1, Party: []gen3.Mon{starter(20)}, Boxes: []gen3.Mon{hmDitto(12)}}, w, now, false)
+	if res.GiveDitto || !st.Ditto {
+		t.Fatalf("expected GiveDitto=false and st.Ditto=true once seen (got %v, %v)", res.GiveDitto, st.Ditto)
+	}
+
+	// HM Ditto fainting in battle is exempt from death (no grave, no toast, no removal).
+	res = Step(st, gen3.Snapshot{OTID: 1, TrainerID: 1, Party: []gen3.Mon{starter(20), hmDitto(0)}}, w, now, false)
+	if len(res.Graves) != 0 || len(res.Remove) != 0 || len(res.Toasts) != 0 {
+		t.Fatalf("HM Ditto faint should be exempt from death: graves=%v remove=%v toasts=%v", res.Graves, res.Remove, res.Toasts)
+	}
+
+	// If all real Pokémon die and only the immortal HM Ditto remains, Game Over still triggers!
+	res = Step(st, gen3.Snapshot{OTID: 1, TrainerID: 1, Party: []gen3.Mon{starter(0), hmDitto(12)}}, w, now, false)
+	if len(res.Graves) != 1 || !res.Over {
+		t.Fatalf("expected starter death + Game Over when only HM Ditto remains: graves=%d over=%v", len(res.Graves), res.Over)
+	}
+}

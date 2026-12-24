@@ -968,7 +968,7 @@
 							<li class:fainted={ailment(mon) === 'FNT'} title="{mon.egg ? 'Egg' : `${names[mon.dex - 1] || `No. ${mon.dex}`} Lv ${mon.level} (${pct}% HP)${ailment(mon) && `, ${ailment(mon)}`}`}">
 								{#if mon.egg}<span class="egg" aria-hidden="true"></span>
 								{:else}
-									{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="20" height="20" />{/key}
+									{#key `${names[mon.dex - 1]}-${mon.shiny}`}<img src={brain.dexSprite(mon.dex, mon.shiny)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="20" height="20" />{/key}
 									<span class="lp-hp"><span class={hpClass(mon)} style:width="{pct}%"></span></span>
 									<button type="button" class="mon-hit" aria-label="{names[mon.dex - 1] || `No. ${mon.dex}`}: stats" onclick={() => showStats(i)}></button>
 								{/if}
@@ -1128,7 +1128,7 @@
 									{:else}
 										{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
 										{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
-										{#key names[mon.dex - 1]}<img src={brain.dexSprite(mon.dex)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
+										{#key `${names[mon.dex - 1]}-${mon.shiny}`}<img src={brain.dexSprite(mon.dex, mon.shiny)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
 										<small class="num">Lv {mon.level}</small>
 										<MonVitals {mon} />
 										<button type="button" class="mon-hit" aria-label="{names[mon.dex - 1] || `No. ${mon.dex}`}: stats" onclick={() => showStats(i)}></button>

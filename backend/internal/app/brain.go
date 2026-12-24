@@ -257,7 +257,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	rec := record(rdb)
 	nuzBox := newMailbox[nuzlocke.Result]() // ev:game's Nuzlocke reader's results, for the hook
 	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
-		alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, endGame: consoles.End,
+		alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, giveDitto: consoles.GiftHMDitto, endGame: consoles.End,
 		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: catchBlock(consoles.CatchBlock, rec), svc: nuzSvc,
 		retry: 3 * time.Second, attempts: 10, record: rec,
 		step: func(ctx context.Context, id string) (nuzlocke.Result, bool) {
@@ -871,6 +871,13 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 	// species' name. A brain-side check (and write) if players skip names that way.
 	// ponytail: an unknown revision gets no catch block either: an illegal catch is only released
 	// afterwards (nuzlocke.Step), as on every ROM in the second before the block lands.
+	if nicknames {
+		if err := gen3.PatchHMDitto(rom); err != nil {
+			if _, seen := noHMDittoPatch.LoadOrStore(run.CartridgeID, true); !seen {
+				slog.Warn("Nuzlocke HM Ditto patch not applied", "cartridge", run.CartridgeID, "err", err)
+			}
+		}
+	}
 	if nicknames && run.ClearedAt == nil { // the rules end at the Hall of Fame
 		if err := gen3.PatchNicknames(rom); err != nil {
 			if _, seen := noNickPatch.LoadOrStore(run.CartridgeID, true); !seen {
@@ -888,7 +895,7 @@ func cartOf(ctx context.Context, rs *runs.Service, cs *carts.Service, pib int64,
 
 // noNickPatch, noCatchPatch, noRibbonPatch, noQoLPatch and noDialoguePatch: cartridges whose patch
 // failed, logged once each.
-var noNickPatch, noCatchPatch, noRibbonPatch, noQoLPatch, noDialoguePatch sync.Map
+var noNickPatch, noCatchPatch, noHMDittoPatch, noRibbonPatch, noQoLPatch, noDialoguePatch sync.Map
 
 func isAdmin(ctx context.Context) bool {
 	p, _ := auth.Current(ctx)

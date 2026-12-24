@@ -95,6 +95,8 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		err = f.Gift(pib, a.Item, a.Qty)
 	case "mon":
 		err = f.GiftMon(pib, a.Species, a.Level)
+	case "hmditto":
+		err = f.GiftHMDitto(pib)
 	case "vet":
 		if a.Vet == nil {
 			err = fmt.Errorf("missing pokémon")

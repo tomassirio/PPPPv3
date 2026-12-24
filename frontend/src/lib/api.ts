@@ -670,7 +670,7 @@ export const dex = () => api<Dex>('GET', '/api/v1/dex');
 /** One species' card by National Dex number. */
 export const dexCard = (n: number) => api<DexCard>('GET', `/api/v1/dex/${n}`);
 /** A species' front sprite (64x64 PNG), drawn from a cartridge by the brain. */
-export const dexSprite = (n: number) => `/api/v1/dex/sprite/${n}.png`;
+export const dexSprite = (n: number, shiny = false) => (shiny ? `/api/v1/dex/sprite/${n}.png?shiny=1` : `/api/v1/dex/sprite/${n}.png`);
 /** The sprite, or its silhouette while no Pib has seen the species (the note composer's grid). */
 export const dexShadow = (n: number) => `/api/v1/dex/shadow/${n}.png`;
 /** Front sprite for seasonal prize, Grand Champion pack, and cartridge cover legendaries. */

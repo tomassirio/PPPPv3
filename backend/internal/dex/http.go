@@ -42,8 +42,12 @@ func (h Handlers) Card(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, c)
 }
 
-// Sprite serves /…/dex/sprite/{file}: "359.png", a species' front sprite.
+// Sprite serves /…/dex/sprite/{file}: "359.png", a species' front sprite (?shiny=1 for shiny palette).
 func (h Handlers) Sprite(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("shiny") == "1" {
+		h.serveSprite(w, r, h.S.SpriteShiny)
+		return
+	}
 	h.serveSprite(w, r, h.S.Sprite)
 }
 

@@ -841,6 +841,9 @@ export const adminPib = (pib: number) => api<Pib>('GET', `/api/v1/admin/pibs/${p
 /** 409 into USOABDNTT: only a new run may be one. */
 export const setPibMode = (pib: number, mode: Mode) => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mode`, { mode });
 
+/** Deletes the Pib's progress: they pick a cartridge again. 404 without a run. */
+export const startPibOver = (pib: number) => api<void>('POST', `/api/v1/admin/pibs/${pib}/start-over`);
+
 /** The bell: newest first, older than before (an alert id) when given, with the unread count. */
 export const alerts = (before?: number) => api<Alerts>('GET', `/api/v1/alerts${before ? `?before=${before}` : ''}`);
 /** Marks every alert up to upTo read. */

@@ -42,7 +42,7 @@ type Run struct {
 	StartedAt   time.Time  `json:"startedAt"`
 	Tone        int        `json:"tone"`                  // the shade of the side's colour this Pib's name wears; unique per side among active runs
 	EndedAt     *time.Time `json:"endedAt,omitempty"`     // a USOABDNTT run with no living Pokémon left (game over)
-	EndReason   string     `json:"endReason,omitempty"`   // "nuzlocke"
+	EndReason   string     `json:"endReason,omitempty"`   // "nuzlocke", or "reset" (an admin's Start over)
 	ClearedAt   *time.Time `json:"clearedAt,omitempty"`   // entered the Hall of Fame
 	ClearedMode string     `json:"clearedMode,omitempty"` // the Pib's mode then: it sets the rates from then on (pibs.Rate)
 	TierSeen    string     `json:"tierSeen,omitempty"`    // the grade whose tier-up moment the Pib has seen ('' = none: F)
@@ -165,7 +165,11 @@ func (s *Service) cartFor(ctx context.Context, g carts.Game) (carts.Cartridge, e
 	return c, err
 }
 
-// CanRepick says whether r can still change cartridge: the Pib's only run ever, no mode picked yet and
+// sinceReset keeps the runs of Pib $1 started after an admin last started them over (progress_reset):
+// the older ones are not theirs to continue or to count.
+const sinceReset = "id > coalesce((SELECT max(z.id) FROM runs z WHERE z.pib_id = $1 AND z.end_reason = 'reset'), 0)"
+
+// CanRepick says whether r can still change cartridge: the Pib's only run (since a Start over), no mode picked yet and
 // nothing played. Runs from before there were modes have no mode but do have a game: those stay.
 func (s *Service) CanRepick(ctx context.Context, r Run) (bool, error) {
 	p, err := s.pibs.ByID(ctx, r.PibID)
@@ -173,7 +177,7 @@ func (s *Service) CanRepick(ctx context.Context, r Run) (bool, error) {
 		return false, err
 	}
 	var others bool
-	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1 AND id <> $2)", r.PibID, r.ID).Scan(&others); err != nil || others {
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1 AND id <> $2 AND "+sinceReset+")", r.PibID, r.ID).Scan(&others); err != nil || others {
 		return false, err
 	}
 	if s.Played == nil {
@@ -197,7 +201,7 @@ func (s *Service) Start(ctx context.Context, pibID int64, side Side, game carts.
 		return Run{}, err
 	}
 	var has bool
-	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1)", pibID).Scan(&has); err != nil {
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1 AND "+sinceReset+")", pibID).Scan(&has); err != nil {
 		return Run{}, err
 	}
 	var id int64 // 0: a new run
@@ -287,7 +291,7 @@ func (s *Service) End(ctx context.Context, runID int64, reason string) error {
 
 // Ended is the Pib's latest ended run, while they have no active one: the Game over screen's.
 func (s *Service) Ended(ctx context.Context, pibID int64) (Run, error) {
-	return scan(s.db.QueryRow(ctx, "SELECT "+cols+` FROM runs WHERE pib_id = $1 AND ended_at IS NOT NULL
+	return scan(s.db.QueryRow(ctx, "SELECT "+cols+` FROM runs WHERE pib_id = $1 AND ended_at IS NOT NULL AND `+sinceReset+`
 		AND NOT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1 AND active) ORDER BY ended_at DESC LIMIT 1`, pibID))
 }
 

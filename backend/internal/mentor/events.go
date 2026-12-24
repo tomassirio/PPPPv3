@@ -12,7 +12,8 @@ import (
 )
 
 // The mentor reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's picks, drops and
-// gifts sent; ev:delivery's gifts written into the pupils' games.
+// gifts sent; ev:delivery's gifts written into the pupils' games; ev:game's progress_reset (an admin's
+// Start over).
 
 // pairPicked is mentor_picked's data: the pair's runs and the pupil's live mentors when the handler
 // checked them (whether a pair still holds reads runs and Pibs: not the reader's).
@@ -100,6 +101,15 @@ func apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err := tx.Exec(ctx, `INSERT INTO mentor_gifts (id, mentor_id, pupil_id, gift, item, qty, sent_at) OVERRIDING SYSTEM VALUE
 			VALUES ($1, $2, $3, $4, $5, $6, $7)`, d.ID, e.Pib, d.Pupil, d.Gift, d.Item, d.Qty, e.At)
 		return err
+	case "progress_reset": // their pairs end, both ways, and the gifts on their way to the old game go
+		for _, q := range []string{"DELETE FROM mentors WHERE mentor_id = $1",
+			"UPDATE mentors SET pupil_id = NULL, pupil_run = NULL WHERE pupil_id = $1",
+			"DELETE FROM mentor_gifts WHERE pupil_id = $1 AND delivered_at IS NULL"} {
+			if _, err := tx.Exec(ctx, q, e.Pib); err != nil {
+				return err
+			}
+		}
+		return nil
 	case "delivered", "full":
 		var d struct {
 			What string

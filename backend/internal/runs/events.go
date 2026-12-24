@@ -14,7 +14,7 @@ import (
 
 // The runs reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's runs started
 // (the first and each Again) and tier-up moments seen (tier_seen), ev:game's game clear (cleared) and
-// USOABDNTT game over (game_over).
+// USOABDNTT game over (game_over) and an admin's Start over (progress_reset).
 
 // fromGenesis is a run's tier_seen before any tier_seen event: its grade when tier-ups shipped
 // (genesis_tiers, migration 0055), else none.
@@ -63,6 +63,9 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	case "game_over": // an inactive row from now on; its files go to the archive at the brain's next start
 		_, err = tx.Exec(ctx, "UPDATE runs SET active = false, ended_at = $2, end_reason = $3 WHERE id = $1 AND active",
 			e.Run, e.At, cmp.Or(d.Reason, "nuzlocke"))
+	case "progress_reset": // an admin's Start over: nothing before it counts when the Pib picks again (sinceReset)
+		_, err = tx.Exec(ctx, "UPDATE runs SET active = false, ended_at = coalesce(ended_at, $2), end_reason = 'reset' WHERE id = $1",
+			e.Run, e.At)
 	}
 	if err != nil {
 		return fmt.Errorf("runs: %s: %w", e.Kind, err)

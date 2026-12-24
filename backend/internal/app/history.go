@@ -115,6 +115,9 @@ func categoryOf(topic string, e events.Event) string {
 	case evSocial:
 		return "social"
 	case evGame:
+		if e.Kind == progressReset {
+			return "admin"
+		}
 		if isHeartbeat(topic, e) {
 			return "heartbeat"
 		}
@@ -155,7 +158,7 @@ func (h history) Events(w http.ResponseWriter, r *http.Request) {
 	} else {
 		switch category {
 		case "admin":
-			ts = []string{evAdmin}
+			ts = []string{evAdmin, evGame} // ev:game: Start over
 		case "delivery":
 			ts = []string{evDelivery}
 		case "link":
@@ -347,6 +350,8 @@ func summary(e events.Event) string {
 		if st, ok := d["stamp"].(string); ok {
 			return "Restored snapshot " + st
 		}
+	case progressReset:
+		return "Started over by an admin"
 	case "console_saved":
 		return "Manual snapshot saved"
 	case "console_restarted":

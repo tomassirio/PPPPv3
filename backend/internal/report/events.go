@@ -13,7 +13,8 @@ import (
 
 // The report reader (docs/superpowers/specs/2026-12-14-events-design.md): ev:player's claims, pack
 // picks, the Konami code's gift (8f) and the dev tools' forgotten claim; ev:delivery's gifts written into the games; ev:world's
-// season_reset (dev tools: claims and picks go with the seasons); ev:admin's Mystery Gifts.
+// season_reset (dev tools: claims and picks go with the seasons); ev:admin's Mystery Gifts; ev:game's
+// progress_reset (an admin's Start over).
 
 // parcel is a gift as a claim or pick queues it: an item, or a Pokémon (Species at Level). ID is
 // reserved by the handler: ev:delivery names it.
@@ -129,6 +130,14 @@ func apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 	case "season_reset":
 		_, err := tx.Exec(ctx, "DELETE FROM daily_claims; DELETE FROM pack_picks")
 		return err
+	case "progress_reset": // the gifts on their way were the old game's; the ones delivered stay as the record
+		for _, q := range []string{"DELETE FROM daily_claims WHERE pib_id = $1", "DELETE FROM pack_picks WHERE pib_id = $1",
+			"DELETE FROM konami WHERE pib_id = $1", "DELETE FROM gifts WHERE pib_id = $1 AND delivered_at IS NULL"} {
+			if _, err := tx.Exec(ctx, q, e.Pib); err != nil {
+				return err
+			}
+		}
+		return nil
 	case "delivered":
 		var d Outcome
 		if err := json.Unmarshal(e.Data, &d); err != nil || d.What != "gift" {

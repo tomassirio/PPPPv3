@@ -59,11 +59,12 @@ type gameLog struct {
 	last  map[int64]map[string]json.RawMessage // by run: the snapshot as last appended
 	full  map[int64]time.Time                  // by run: when its last full one was
 	trust map[int64]bool                       // by run: a Pokédex import's report may look torn (dex_import)
+	over  map[int64]bool                       // by run: an admin started its Pib over: its late reports are dropped
 	used  map[int64]string                     // by run: the ev:delivery Pokédex write a torn report was taken for
 }
 
 func newGameLog(rdb *redis.Client) *gameLog {
-	return &gameLog{rdb: rdb, last: map[int64]map[string]json.RawMessage{}, full: map[int64]time.Time{}, trust: map[int64]bool{}, used: map[int64]string{}}
+	return &gameLog{rdb: rdb, last: map[int64]map[string]json.RawMessage{}, full: map[int64]time.Time{}, trust: map[int64]bool{}, over: map[int64]bool{}, used: map[int64]string{}}
 }
 
 // written says whether ev:delivery has a Pokédex written into run's game in the 10 minutes before
@@ -140,6 +141,9 @@ func (g *gameLog) add(ctx context.Context, at time.Time, r runs.Run, snap gen3.S
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.over[r.ID] {
+		return "", nil
+	}
 	if gen3.Torn(evs) {
 		if !g.trust[r.ID] && !g.written(ctx, at, r.ID) {
 			slog.Warn("report dropped as a torn read", "run", r.ID, "events", len(evs))
@@ -203,6 +207,18 @@ func (g *gameLog) reset(ctx context.Context, at time.Time, pib, run int64) error
 	delete(g.last, run)
 	_, err := events.Append(ctx, g.rdb, evGame, events.Event{At: at, Kind: "reset", Pib: pib, Run: run})
 	return err
+}
+
+// startOver appends an admin's (by) Start over of pib, whose run is run, and drops that run's reports from
+// then on: score and dex do not ask if a run is active, and a late report would fill the tables again.
+func (g *gameLog) startOver(ctx context.Context, at time.Time, pib, run, by int64) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id, err := events.Append(ctx, g.rdb, evGame, events.Event{At: at, Kind: progressReset, Pib: pib, Run: run, Data: events.Data(map[string]int64{"by": by})})
+	if err == nil {
+		g.over[run] = true // a restart loses it: by then the run is inactive and the recorder drops them
+	}
+	return id, err
 }
 
 // snaps rebuilds each run's whole snapshot from ev:game's reports, for one reader (each is at its
@@ -461,6 +477,9 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 	}
 	sr := reader("score", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, w *score.Who) error {
 		took := scoreImports(e)
+		if e.Kind == progressReset {
+			return score.StartOver(ctx, tx, e.Pib)
+		}
 		if e.Kind != "report" {
 			return nil
 		}
@@ -499,6 +518,9 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 	}
 	dr := reader("dex", func(ctx context.Context, tx pgx.Tx, e events.Event, snap gen3.Snapshot, d gameReport, _ *score.Who) error {
 		took := dexImports(e)
+		if e.Kind == progressReset {
+			return dex.StartOver(ctx, tx, e.Pib)
+		}
 		if e.Kind != "report" {
 			return nil
 		}

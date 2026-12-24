@@ -41,6 +41,7 @@ type handlers struct {
 	pibs         pibs.AdminHandlers
 	adminPlayers adminPlayers
 	history      history
+	startOver    http.HandlerFunc
 	audit        func(kind string, f http.HandlerFunc, values ...string) http.HandlerFunc // ev:admin's record of f
 	carts        carts.Handlers
 	runs         runs.Handlers
@@ -274,6 +275,7 @@ func routes(h handlers) *http.ServeMux {
 	admin("GET /api/v1/admin/pibs", h.adminPlayers.List)                                           // enriched, sortable, filterable, paginated player directory
 	admin("GET /api/v1/admin/pibs/{pib}", h.pibs.Get)                                              // the Pib's row: mode, role, mute
 	admin("POST /api/v1/admin/pibs/{pib}/mode", h.pibs.SetMode)                                    // {"mode"}: 409 into USOABDNTT
+	admin("POST /api/v1/admin/pibs/{pib}/start-over", h.startOver)                                 // their progress deleted (startover.go); 404 without a run
 	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute)                                       // {"for": "10m" | "1h" | "24h" | "0"}
 	admin("DELETE /api/v1/admin/link/cooldowns", h.audit("cooldown_reset", h.link.ResetCooldowns)) // optional ?pib=<id>
 	admin("GET /api/v1/admin/pibs/{pib}/events", h.history.Events)                                 // ?topic=&kind=&from=&to=: one Pib's events, every topic

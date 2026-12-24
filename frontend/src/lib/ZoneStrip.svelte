@@ -23,7 +23,7 @@
 	const pct = $derived(zone ? Math.round(zone.share * 100) : 0);
 </script>
 
-<svelte:element this={zone ? 'a' : 'div'} class="zone" href={zone ? `/turf/${zone.id}` : undefined}>
+<svelte:element this={zone ? 'a' : 'div'} class="zone" data-side={!off ? (v?.side ?? undefined) : undefined} href={zone ? `/turf/${zone.id}` : undefined}>
 	{#if chip?.side}<img src="/ui/{chip.side}-emblem.svg" alt={chip.text} width="34" height="34" />{/if}
 	<span class="rows">
 		<span class="row">
@@ -31,7 +31,7 @@
 			{#if zone && !off && zone.weight > 1}<span class="weight" title="Counts as {zone.weight} zones in the map share">×{zone.weight}</span>{/if}
 			{@render faces?.()}
 			<span class="grow"></span>
-			{#if nuz}<span class="end nuz" data-kind={nuzKind}>{nuz}</span>
+			{#if nuz}<span class="end chip nuz" data-kind={nuzKind}>{nuz}</span>
 			{:else if off}<span class="end muted">Not a turf zone</span>
 			{:else if v}<b class="end ink" data-side={v.side}>{v.short}</b>{/if}
 		</span>
@@ -61,6 +61,11 @@
 		font-size: 0.78rem;
 		text-decoration: none;
 		white-space: nowrap;
+	}
+	/* The side ahead here colours the whole card. */
+	.zone[data-side] {
+		background: color-mix(in srgb, var(--accent) 24%, var(--panel));
+		border-color: color-mix(in srgb, var(--accent) 60%, transparent);
 	}
 	.rows {
 		flex: 1;
@@ -97,9 +102,18 @@
 		--war-h: 10px;
 		min-width: 40px;
 	}
-	.left,
-	.nuz {
+	.left {
 		color: var(--text-2);
+	}
+	.nuz {
+		flex-shrink: 20; /* the place's name stays whole */
+		display: block; /* a flex chip cuts its text without the … */
+		padding: 0.1rem 0.5rem;
+		font-size: 0.7rem;
+	}
+	.nuz[data-kind='free'] {
+		border-color: color-mix(in srgb, var(--ok) 55%, transparent);
+		color: var(--ok);
 	}
 	.nuz[data-kind='used'],
 	.nuz[data-kind='encounter'],
@@ -108,6 +122,7 @@
 		color: var(--muted);
 	}
 	.nuz[data-kind='shiny'] {
+		border-color: color-mix(in srgb, var(--gold) 55%, transparent);
 		color: var(--gold);
 	}
 	.weight {

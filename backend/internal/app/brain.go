@@ -392,9 +392,15 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		signIn:       auth.Handlers{Auth: a, Pibs: pibsSvc, Google: google, DevLogin: cfg.DevLogin, Closed: gateOf(cfg).isClosed},
 		pibs:         pibs.AdminHandlers{S: pibsSvc, PibOf: pibOf},
 		adminPlayers: adminPlayers{db: db, online: hub.Online, devTools: cfg.DevTools},
-		audit:        audited(rdb),
-		history:      history{db: db, rdb: rdb, cfg: cfg},
-		carts:        carts.Handlers{S: cartsSvc},
+		startOver: startOver{runs: runsSvc, log: glog, forget: nuzSvc.Forget, send: hub.Send,
+			wait: func(ctx context.Context, reader, id string) error { return events.Wait(ctx, db, reader, evGame, id) },
+			end: func(pib int64) error {
+				consoles.LinkStopPib(pib)
+				return consoles.End(pib)
+			}}.ServeHTTP,
+		audit:   audited(rdb),
+		history: history{db: db, rdb: rdb, cfg: cfg},
+		carts:   carts.Handlers{S: cartsSvc},
 		runs: runs.Handlers{S: runsSvc, PibOf: pibOf, OnStart: func(t runs.Tone) {
 			hub.Broadcast(map[string]any{"t": "tone", "pib": t.Pib, "handle": t.Handle, "name": t.Name, "side": t.Side, "tone": t.Tone})
 		}},

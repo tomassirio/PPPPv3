@@ -72,6 +72,8 @@ class Live {
 	/** Counts deaths since the tab opened: the Graveyard reads itself again when it moves. */
 	/** The USOABDNTT run just ended: the layout goes to the Game over screen. */
 	gameOver = $state(false);
+	/** An admin deleted this Pib's progress: the layout sends the tab to /start. */
+	startOver = $state(false);
 	/** Help me: your side's open requests, pib to when each ends; one leaves at its end by itself. */
 	help = $state<Record<number, string>>({});
 	#helpEnds = new Map<number, ReturnType<typeof setTimeout>>();
@@ -252,6 +254,8 @@ class Live {
 			} else if (m?.t === 'gameover') {
 				this.nuzlocke = null;
 				this.gameOver = true;
+			} else if (m?.t === 'startover') {
+				this.startOver = true;
 			} else if (m?.t === 'help') {
 				this.asking(m.pib, m.open ? m.until : null);
 			} else if (m?.t === 'mark') {

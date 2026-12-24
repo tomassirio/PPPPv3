@@ -68,11 +68,15 @@
 	brain.gate().then((g) => (gate = g), () => (gate = { closed: false, launch_at: null }));
 	const gated = $derived(!!gate?.closed && pib !== undefined && pib?.role !== 'admin');
 	brain.status().then((s) => (version = s.version), () => {});
-	// The run changes on /start: read it again after every navigation (and close the phone menu).
+	// The run changes on /start: read it again on every page. An effect, not afterNavigate, which stays
+	// silent when a hot reload mounts this layout again: the side's emblem was gone until the next page.
+	$effect(() => {
+		void page.url.pathname;
+		brain.run().then((r) => (run = r), () => {});
+	});
 	afterNavigate(() => {
 		menu?.close();
 		moreOpen = false;
-		brain.run().then((r) => (run = r), () => {});
 	});
 
 	// Sign-in and the waiting page stand alone; every other page wears the shell.
@@ -96,6 +100,17 @@
 		live.gameOver = false;
 		me.mode = '';
 		me.ended = true;
+	});
+	// An admin started this Pib over: a whole new load of /start, so nothing of the old game stays in memory.
+	// An admin on an admin page (their own progress, say) stays there.
+	$effect(() => {
+		if (!live.startOver) return;
+		live.startOver = false;
+		clearPendingStart();
+		me.mode = '';
+		me.ended = false;
+		run = null;
+		if (!pinned) location.replace('/start');
 	});
 	// One live socket per tab while signed in, plus the live Turf Broadcast bar.
 	$effect(() => {
@@ -230,8 +245,11 @@
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
 	// Settings, the team and its watch, Nuzlocke, the turf map and its zones never scroll on desktop.
+	// The admin screens never scroll anywhere, phones included.
+	const pinned = $derived(here('/admin'));
 	const fixed = $derived(
-		page.url.pathname === '/settings' ||
+		pinned ||
+			page.url.pathname === '/settings' ||
 			page.url.pathname === '/team' ||
 			page.url.pathname === '/team/watch' ||
 			page.url.pathname === '/nuzlocke' ||
@@ -361,7 +379,7 @@
 {:else if bare}
 	{@render children()}
 {:else}
-	<div class="shell" class:playing class:fixed class:locked data-side={run?.side}>
+	<div class="shell" class:playing class:fixed class:pinned class:locked data-side={run?.side}>
 		{#if !locked}
 		<!-- The rail's column runs the page's full height; the rail itself sticks to the viewport. -->
 		<div class="rail-col">
@@ -696,6 +714,11 @@
 		.shell.fixed {
 			height: auto;
 			overflow: visible;
+		}
+		.shell.fixed.pinned {
+			height: 100svh;
+			height: 100dvh;
+			overflow: hidden;
 		}
 	}
 

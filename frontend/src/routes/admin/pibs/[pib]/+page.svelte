@@ -1,378 +1,340 @@
 <script lang="ts">
-	// One Pib in the Admin Control Center: live read-only screen, header actions, and 5 focused tabs
-	// (Overview, Party, Turf, Activity, Game Boy — snapshots always available even when parked).
+	// One Pib for the admin: their screen (read only) beside Help (everything an admin can do for them),
+	// Player (who they are, their party) and History. One screen, phones too; nothing scrolls.
 	import '#lib/admin/admin.css';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
-	import type { Console, Intel, Mode, Person, Pib, Snapshot, TrainerCard } from '#lib/api.ts';
+	import type { Console, Intel, Mode, Pib, TrainerCard } from '#lib/api.ts';
 	import { ask } from '#lib/confirm.ts';
-	import { gameName, initials, played } from '#lib/names.ts';
-	import { modes } from '#lib/modes.ts';
-	import TierGem from '#lib/TierGem.svelte';
+	import { icons } from '#lib/icons.ts';
 	import { ago } from '#lib/alerts.ts';
+	import { gameName, played, sideName } from '#lib/names.ts';
+	import { modes } from '#lib/modes.ts';
 	import Party from '#lib/Party.svelte';
 	import WatchScreen from '#lib/WatchScreen.svelte';
-	import PibHistory from '#lib/admin/PibHistory.svelte';
-	import ConsoleCard from '#lib/admin/ConsoleCard.svelte';
-	import SnapshotsPanel from '#lib/admin/SnapshotsPanel.svelte';
+	import History from '#lib/admin/History.svelte';
 	import MysteryGift from '#lib/admin/MysteryGift.svelte';
+	import Saves from '#lib/admin/Saves.svelte';
+	import Sheet from '#lib/admin/Sheet.svelte';
 
-	type Tab = 'overview' | 'party' | 'turf' | 'activity' | 'gameboy';
+	type Tab = 'help' | 'player' | 'history';
 	const tabs: { id: Tab; name: string }[] = [
-		{ id: 'overview', name: 'Overview' },
-		{ id: 'party', name: 'Party' },
-		{ id: 'turf', name: 'Turf' },
-		{ id: 'activity', name: 'Activity' },
-		{ id: 'gameboy', name: 'Game Boy' }
+		{ id: 'help', name: 'Help' },
+		{ id: 'player', name: 'Player' },
+		{ id: 'history', name: 'History' }
 	];
 
 	const id = $derived(Number(page.params.pib));
-	let tab = $state<Tab>('overview');
+	let tab = $state<Tab>('help');
+	let sheet = $state<'saves' | 'gift' | 'mute' | 'mode' | null>(null);
 	let pib = $state<Pib | null>(null);
-	let person = $state<Person | null>(null);
-	let people = $state<Person[]>([]);
 	let card = $state<TrainerCard | null>(null);
 	let intel = $state<Intel | null>(null);
 	let c = $state<Console | null>(null);
-	let parkedSnaps = $state<Snapshot[] | null>(null);
-	let loadingSnaps = $state(false);
+	let hasRun = $state(false);
 	let species = $state<brain.DexEntry[]>([]);
 	const names = $derived(species.map((e) => e.name));
 	let now = $state(Date.now());
-	let error = $state('');
-	let note = $state('');
-	let gifting = $state(false);
 	let mode = $state<Mode>('experienced');
 
+	let said = $state<{ text: string; bad: boolean } | null>(null);
+	let quiet: ReturnType<typeof setTimeout> | undefined;
+	function say(text: string, bad = false) {
+		said = { text, bad };
+		clearTimeout(quiet);
+		if (!bad) quiet = setTimeout(() => (said = null), 5000);
+	}
 	const fail = (e: unknown) => {
-		error = (e as Error).message || 'Request failed';
-		note = '';
+		sheet = null; // over the page: under a dialog nobody reads it
+		say((e as Error).message || 'That did not work.', true);
 	};
-	const ok = (m: string) => {
-		note = m;
-		error = '';
+	const done = (m: string) => {
+		sheet = null;
+		say(m);
+		loadConsole();
 	};
 
-	const handle = $derived(pib?.handle ?? person?.handle ?? `Pib ${id}`);
-	const side = $derived(person?.side ?? card?.side);
+	const who = $derived(`@${pib?.handle ?? card?.handle ?? id}`);
 	const playing = $derived((c?.viewers ?? 0) > 0);
+	const running = $derived(!!c && c.state !== 'starting');
 	const lastSeen = $derived(card?.where.at ?? null);
+	const muted = $derived(!!pib?.mutedUntil && Date.parse(pib.mutedUntil) > now);
 
 	const loadConsole = () => brain.consoles().then((cs) => (c = cs.find((x) => x.pibId === id) ?? null), fail);
-	const loadIntel = () => brain.watchIntel(id).then((i) => (intel = i), () => (intel = null));
-	const loadPib = () =>
+	const loadPlayer = () => {
+		brain.trainer(id).then((t) => (card = t), () => (card = null));
+		brain.watchIntel(id).then((i) => (intel = i), () => (intel = null));
+	};
+	// Which side and game they play: the players' list knows, before their first report too.
+	const loadRun = (p: Pib) =>
+		brain.adminPibs({ q: p.handle, pageSize: 200 }).then((r) => (hasRun = !!r.items.find((x) => x.pib === id)?.side), fail);
+
+	onMount(() => {
 		brain.adminPib(id).then((p) => {
 			pib = p;
 			if (p.mode) mode = p.mode;
+			loadRun(p);
 		}, fail);
-
-	async function loadParkedSnaps() {
-		loadingSnaps = true;
-		try {
-			parkedSnaps = await brain.snapshots(id);
-		} catch {
-			parkedSnaps = [];
-		} finally {
-			loadingSnaps = false;
-		}
-	}
-
-	$effect(() => {
-		if (tab === 'gameboy' && !c && parkedSnaps === null && !loadingSnaps) {
-			loadParkedSnaps();
-		}
-	});
-
-	onMount(() => {
-		loadPib();
-		brain.people().then((ps) => ((people = ps), (person = ps.find((p) => p.pib === id) ?? null)), fail);
-		brain.trainer(id).then((t) => (card = t), () => (card = null));
 		brain.dex().then((d) => (species = d.species), () => {});
 		loadConsole();
-		loadIntel();
+		loadPlayer();
 		const poll = setInterval(() => {
 			now = Date.now();
 			loadConsole();
-			loadIntel();
+			loadPlayer();
 		}, 15_000);
-		return () => clearInterval(poll);
+		return () => (clearInterval(poll), clearTimeout(quiet));
 	});
 
-	async function setMode() {
+	let busy = $state(false);
+	async function act(text: string, fn: () => Promise<unknown>) {
+		busy = true;
 		try {
-			pib = await brain.setPibMode(id, mode);
-			ok(`@${handle} plays ${modes.find((m) => m.id === mode)?.short ?? mode} now.`);
+			await fn();
+			done(text);
 		} catch (e) {
 			fail(e);
+		} finally {
+			busy = false;
 		}
 	}
+	const mute = (length: '10m' | '1h' | '24h' | '0') =>
+		act(length === '0' ? `${who} can chat again.` : `${who} is muted for ${length}.`, async () => (pib = await brain.mutePib(id, length)));
 
-	async function mute(length: '10m' | '1h' | '24h' | '0') {
-		try {
-			pib = await brain.mutePib(id, length);
-			ok(length === '0' ? `Unmuted @${handle}.` : `Muted @${handle} for ${length}.`);
-		} catch (e) {
-			fail(e);
-		}
+	async function stop() {
+		if (await ask({ title: `Stop ${who}'s game?`, body: 'It is saved first. They leave the game and can come back to it.', ok: 'Stop it', danger: true }))
+			act(`${who}'s game is stopped.`, () => brain.closeConsole(id));
 	}
-
-	async function closeGameBoy() {
-		if (!(await ask({ title: `Close @${handle}'s Game Boy?`, body: 'A state is written first; they are dropped and play again from it.', ok: 'Close it', danger: true }))) return;
-		try {
-			await brain.closeConsole(id);
-			ok(`Closed @${handle}'s Game Boy.`);
-			await loadConsole();
-			loadParkedSnaps();
-		} catch (e) {
-			fail(e);
-		}
+	async function restart() {
+		if (await ask({ title: `Restart ${who}'s game?`, body: 'It starts again from its latest save.', ok: 'Restart it' })) act(`${who}'s game restarted.`, () => brain.restartConsole(id));
+	}
+	async function startOver() {
+		const sure = await ask({
+			title: `Delete ${who}'s progress?`,
+			body: "Their game, Trainer Score, Points, Pokédex, achievements and rewards go, and they pick a cartridge again. Turf they won stays. This can't be undone.",
+			ok: 'Delete and start over',
+			danger: true
+		});
+		if (!sure) return;
+		await act(`${who} starts over.`, () => brain.startPibOver(id));
+		pib = await brain.adminPib(id).catch(() => pib);
+		if (pib) loadRun(pib);
+		loadPlayer();
 	}
 </script>
 
-<main class="admin player">
-	<header class="framed head panel-card" data-side={side}>
-		<a href="/admin">Admin</a><span class="muted" aria-hidden="true">/</span>
-		<span class="avatar" aria-hidden="true">{initials(handle)}</span>
-		<h1>@{handle}</h1>
-		{#if pib?.origin === 'seed'}<span class="origin-tag bot">BOT</span>{/if}
-		{#if pib?.origin === 'dev'}<span class="origin-tag dev">DEV</span>{/if}
-		{#if pib?.role === 'admin'}<span class="origin-tag admin-role">ADMIN</span>{/if}
-		{#if c}
-			<span class="status-tag" class:ok={c.state === 'running'} class:warn={c.state === 'paused'}>
-				{c.state}{c.worker ? ` · ${c.worker}` : ''}
-			</span>
-		{:else}
-			<span class="status-tag">Game Boy parked</span>
-		{/if}
-		{#if side}<span class="side-tag" data-side={side}>{side === 'magma' ? 'Magma' : 'Aqua'}{card ? ` · ${gameName[card.game]}` : ''}</span>{/if}
-		{#if lastSeen && !playing}{@const seen = ago(lastSeen, now)}<span class="status-tag">seen {seen === 'now' ? 'just now' : `${seen} ago`}</span>{/if}
+{#snippet icon(d: string)}
+	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
+{/snippet}
+
+<main class="admin player" data-tab={tab}>
+	<header class="head">
+		<a class="button" href="/admin" aria-label="Back to the players">‹</a>
+		<h1>{who}</h1>
+		{#if card}<span class="tag" data-side={card.side}>{sideName[card.side]} · {gameName[card.game]}</span>{/if}
+		{#if muted}<span class="tag bad">Muted</span>{/if}
 		<span class="grow"></span>
-		<div class="row-actions">
-			<a class="button" href="/trainer/{id}">Profile</a>
-			<button type="button" aria-pressed={gifting} onclick={() => (gifting = !gifting)}>Gift</button>
-			<a class="button" href={brain.savUrl(id)} download>Download .sav</a>
-			<button type="button" class="btn-danger" disabled={!c} onclick={closeGameBoy}>Close Game Boy</button>
-		</div>
+		<span class="tag" class:ok={playing}>{playing ? 'Playing' : lastSeen ? `Seen ${ago(lastSeen, now) === 'now' ? 'just now' : `${ago(lastSeen, now)} ago`}` : 'Not playing'}</span>
 	</header>
 
-	{#if error}
-		<div class="banner err" role="alert">
-			<span>{error}</span>
-			<button type="button" class="x" aria-label="Dismiss error" onclick={() => (error = '')}>×</button>
-		</div>
-	{/if}
-	{#if note}
-		<div class="banner ok" role="status">
-			<span>{note}</span>
-			<button type="button" class="x" aria-label="Dismiss notice" onclick={() => (note = '')}>×</button>
-		</div>
-	{/if}
-	{#if gifting}
-		<section class="framed panel-card">
-			<h2>Mystery Gift for @{handle}</h2>
-			<MysteryGift {people} pib={id} {names} onnote={(m) => (ok(m), (gifting = false))} onerror={fail} />
-		</section>
-	{/if}
-
 	<div class="split">
-		<section class="screen-col">
-			<div class="framed edge frame" data-side={side}>
-				<WatchScreen pib={id} online={playing} {lastSeen} {now} />
-			</div>
-			<p class="muted hint">Read only: what @{handle} sees.{playing ? '' : ' Nobody is at the keys.'}</p>
-		</section>
+		<div class="screen-box"><div class="screen-fit"><WatchScreen pib={id} online={playing} {lastSeen} {now} /></div></div>
 
-		<section class="framed panel-card tabs-col">
-			<div class="tabs" role="tablist" aria-label="@{handle}">
+		<section class="panel">
+			<div role="tablist" aria-label={who}>
 				{#each tabs as t (t.id)}
-					<button type="button" role="tab" class="tab" class:active={tab === t.id} aria-selected={tab === t.id} onclick={() => (tab = t.id)}>{t.name}</button>
+					<button type="button" role="tab" aria-selected={tab === t.id} onclick={() => (tab = t.id)}>{t.name}</button>
 				{/each}
 			</div>
 
-			{#if tab === 'overview'}
-				<dl class="facts">
-					<dt>Trainer Score</dt>
-					<dd>{#if card}<span class="tiered"><TierGem grade={card.grade} size={20} />{card.score} · {card.title} · #{card.rank}</span>{:else}None yet{/if}</dd>
-					<dt>Badges · Pokédex</dt>
-					<dd>{card ? `${card.badges} · ${card.dex}` : '—'}</dd>
-					<dt>Turf</dt>
-					<dd>{card ? Math.round(card.turf) : '—'}</dd>
-					<dt>Play time</dt>
-					<dd>{card ? played(card.playSeconds) : '—'}</dd>
-					<dt>Signed in as</dt>
-					<dd>{pib?.email ?? '—'}{pib?.role === 'admin' ? ' · admin' : ''}</dd>
-				</dl>
-				<form class="history-filters" onsubmit={(e) => (e.preventDefault(), setMode())}>
-					<label>
-						Mode {pib?.mode ? '' : '(none picked yet)'}
-						<select bind:value={mode}>
-							{#each modes as m (m.id)}
-								<option value={m.id} disabled={m.id === 'nuzlocke' && pib?.mode !== 'nuzlocke'}>{m.short}</option>
-							{/each}
-						</select>
-					</label>
-					<button type="submit" class="btn-ok" disabled={!pib || mode === pib.mode}>Set mode</button>
-				</form>
-				<p class="hint">Rookie and Experienced either way, and out of USOABDNTT. Only a new run can be USOABDNTT: its rules judge the game from its start.</p>
-				<div class="row-actions">
-					{#if pib?.mutedUntil}
-						<span class="status-tag danger">Muted until {new Date(pib.mutedUntil).toLocaleString()}</span>
-						<button type="button" class="btn-ok" onclick={() => mute('0')}>Unmute</button>
-					{:else}
-						<span class="muted">Mute:</span>
-						<button type="button" onclick={() => mute('10m')}>10m</button>
-						<button type="button" onclick={() => mute('1h')}>1h</button>
-						<button type="button" onclick={() => mute('24h')}>24h</button>
-					{/if}
+			{#if tab === 'help'}
+				<!-- By row: the game running now, what goes in and out of it, the player. -->
+				<div class="actions">
+					<button type="button" disabled={busy || !running} onclick={() => act(`${who}'s game is saved.`, () => brain.saveConsole(id))}>{@render icon(icons.save)}Save now</button>
+					<button type="button" disabled={busy || !running} onclick={restart}>{@render icon(icons.restart)}Restart game</button>
+					<button type="button" disabled={busy || !c} onclick={stop}>{@render icon(icons.stop)}Stop game</button>
+					<button type="button" disabled={busy || !hasRun} onclick={() => (sheet = 'saves')}>{@render icon(icons.rewind)}Go back to a save</button>
+					{#if hasRun}<a class="button" href={brain.savUrl(id)} download>{@render icon(icons.download)}Download save</a>
+					{:else}<button type="button" disabled>{@render icon(icons.download)}Download save</button>{/if}
+					<button type="button" disabled={busy || !hasRun} onclick={() => (sheet = 'gift')}>{@render icon(icons.gift)}Gift</button>
+					<button type="button" disabled={busy || !pib?.mode} onclick={() => (sheet = 'mode')}>{@render icon(icons.mode)}Change mode</button>
+					<button type="button" disabled={busy} onclick={() => act(`${who} can invade again.`, () => brain.resetInvasionCooldown(id))}>{@render icon(icons.wait)}Clear invasion wait</button>
+					<button type="button" disabled={busy || !pib} onclick={() => (muted ? mute('0') : (sheet = 'mute'))}>{@render icon(muted ? icons.sound : icons.soundOff)}{muted ? 'Unmute' : 'Mute'}</button>
 				</div>
-			{:else if tab === 'party'}
-				<Party party={intel?.progress?.party ?? []} {species} empty={intel ? 'No Pokémon yet.' : 'No run, or nothing reported yet.'} full />
-				{#if intel?.zone}<p class="hint">In {intel.zone.name}{intel.zone.holder ? `, held by ${intel.zone.holder === 'magma' ? 'Magma' : 'Aqua'}` : ''}{intel.zone.contested ? ' (contested)' : ''}.</p>{/if}
-			{:else if tab === 'turf'}
-				<dl class="facts">
-					<dt>Turf points</dt>
-					<dd>{card ? Math.round(card.turf) : '—'}</dd>
-					<dt>Where now</dt>
-					<dd>{intel?.zone ? `${intel.zone.name}${intel.zone.holder ? ` · ${intel.zone.holder === 'magma' ? 'Magma' : 'Aqua'}'s` : ' · nobody holds it'}` : (card?.where.zone ?? '—')}</dd>
-					<dt>Tipped since the tick</dt>
-					<dd>{intel?.today.tipped.length ? intel.today.tipped.join(', ') : 'None'}</dd>
-					<dt>Caught since the tick</dt>
-					<dd>{intel ? intel.today.catches.length : '—'}</dd>
-				</dl>
-				<a href="/turf">The turf map</a>
-			{:else if tab === 'activity'}
-				<PibHistory pib={id} onerror={fail} />
-			{:else if c}
-				<ul class="list">
-					<ConsoleCard {c} open onchange={loadConsole} onnote={ok} onerror={fail} />
-				</ul>
+				<button type="button" class="danger over" disabled={busy || !pib} onclick={startOver}>Start over</button>
+			{:else if tab === 'player'}
+				<div class="about">
+					<dl>
+						<dt>Name</dt><dd><a href="/trainer/{id}">{pib?.name ?? '—'}</a></dd>
+						<dt>Email</dt><dd>{pib?.email ?? '—'}</dd>
+						<dt>Mode</dt><dd>{modes.find((m) => m.id === pib?.mode)?.short ?? '—'}</dd>
+						<dt>Score</dt><dd>{card ? `${card.score} · ${card.title} · #${card.rank}` : '—'}</dd>
+						<dt>Badges</dt><dd>{card?.badges ?? '—'}</dd>
+						<dt>Pokédex</dt><dd>{card?.dex ?? '—'}</dd>
+						<dt>Played</dt><dd>{card ? played(card.playSeconds) : '—'}</dd>
+						<dt>Turf</dt><dd>{card ? Math.round(card.turf) : '—'}</dd>
+						<dt>Is in</dt><dd>{intel?.zone?.name ?? card?.where.zone ?? '—'}</dd>
+					</dl>
+					<Party party={intel?.progress?.party ?? []} {species} empty="No Pokémon yet." />
+				</div>
 			{:else}
-				<div class="parked-box">
-					<div class="card-head">
-						<div>
-							<h3>Game Boy is parked</h3>
-							<p class="hint">Starts automatically when @{handle} opens /play. You can still inspect and restore snapshots or download their battery save below.</p>
-						</div>
-						<div class="row-actions">
-							<a class="button" href={brain.savUrl(id)} download>Download .sav</a>
-							<button type="button" class="ghost-btn" onclick={loadParkedSnaps}>Refresh</button>
-						</div>
-					</div>
-					<SnapshotsPanel
-						pib={id}
-						who={`@${handle}`}
-						snaps={parkedSnaps}
-						loading={loadingSnaps}
-						onrestored={() => {
-							loadConsole();
-							loadParkedSnaps();
-						}}
-						onnote={ok}
-						onerror={fail}
-					/>
-				</div>
+				{#key id}<History pib={id} onerror={fail} />{/key}
 			{/if}
 		</section>
 	</div>
+
+	{#if said}<button type="button" class={['said', said.bad && 'bad']} role={said.bad ? 'alert' : 'status'} onclick={() => (said = null)}>{said.text}</button>{/if}
 </main>
 
+{#if sheet === 'saves'}
+	<Sheet title="Go back to a save" tall onclose={() => (sheet = null)}><Saves pib={id} {who} ondone={done} onerror={fail} /></Sheet>
+{:else if sheet === 'gift'}
+	<Sheet title="Gift for {who}" onclose={() => (sheet = null)}><MysteryGift pib={id} {who} {names} ondone={done} onerror={fail} /></Sheet>
+{:else if sheet === 'mute'}
+	<Sheet title="Mute {who}" onclose={() => (sheet = null)}>
+		<div class="fields">
+			<button type="button" disabled={busy} onclick={() => mute('10m')}>10 minutes</button>
+			<button type="button" disabled={busy} onclick={() => mute('1h')}>1 hour</button>
+			<button type="button" disabled={busy} onclick={() => mute('24h')}>24 hours</button>
+		</div>
+	</Sheet>
+{:else if sheet === 'mode'}
+	<Sheet title="Change {who}'s mode" onclose={() => (sheet = null)}>
+		<form
+			class="fields"
+			onsubmit={(e) => (e.preventDefault(), act(`${who} plays ${modes.find((m) => m.id === mode)?.short} now.`, async () => (pib = await brain.setPibMode(id, mode))))}
+		>
+			<select aria-label="Mode" bind:value={mode}>
+				{#each modes as m (m.id)}<option value={m.id} disabled={m.id === 'nuzlocke'}>{m.short}</option>{/each}
+			</select>
+			<button type="submit" class="primary" disabled={busy || mode === pib?.mode}>Change</button>
+		</form>
+	</Sheet>
+{/if}
+
 <style>
-	.player {
-		max-width: 90rem;
-	}
-	.head {
-		flex-direction: row;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.75rem 1rem;
-	}
-	.head h1 {
-		margin: 0;
-		font-family: var(--font-display, inherit);
-		font-size: 1.25rem;
-	}
-	.grow {
-		flex: 1;
-	}
-	.avatar {
-		display: grid;
-		place-items: center;
-		width: 40px;
-		height: 40px;
-		border-radius: 50%;
-		background: var(--sunk);
-		font-weight: 700;
-		font-size: 0.85rem;
-	}
-	.head[data-side='magma'] .avatar {
-		background: var(--magma);
-		color: #1a0a05;
-	}
-	.head[data-side='aqua'] .avatar {
-		background: var(--aqua);
-		color: #04161e;
+	.head > a {
+		flex: none;
+		width: 44px;
+		padding: 0;
+		font-size: 1.3rem;
 	}
 	.split {
+		flex: 1;
+		min-height: 0;
 		display: grid;
-		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.25fr);
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
 		gap: 1rem;
-		align-items: start;
 	}
-	@media (max-width: 60rem) {
-		.split {
-			grid-template-columns: 1fr;
-		}
+	/* The screen: 3:2, as big as its box allows both ways. */
+	.screen-box {
+		container-type: size;
+		min-height: 0;
 	}
-	.frame {
-		padding: 14px;
-		border-radius: 24px;
-		background: var(--panel);
-		box-shadow: inset 0 0 0 2px var(--border-strong);
+	.screen-fit {
+		width: min(100cqw, 150cqh);
+		margin: 0 auto;
 	}
-	.frame[data-side='magma'] {
-		box-shadow: inset 0 0 0 2px var(--magma);
+	.actions {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
-	.frame[data-side='aqua'] {
-		box-shadow: inset 0 0 0 2px var(--aqua);
-	}
-	.screen-col .hint {
-		margin-top: 0.5rem;
-	}
-	.tabs-col {
-		min-width: 0;
-	}
-	.facts {
-		display: grid;
-		grid-template-columns: max-content 1fr;
-		gap: 0.4rem 1rem;
-		margin: 0;
-		font-size: 0.88rem;
-	}
-	.facts dt {
-		color: var(--muted);
-	}
-	.tiered {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.facts dd {
-		margin: 0;
-	}
-	.tabs-col :global(.panel-card) {
-		padding: 0;
-		border: 0;
-		background: transparent;
-	}
-	.parked-box {
+	.actions > * {
+		min-height: 88px;
 		display: flex;
 		flex-direction: column;
-		gap: 0.8rem;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
 	}
-	.parked-box h3 {
+	.actions svg {
+		flex: none;
+		width: 24px;
+		height: 24px;
+		color: var(--text-2);
+	}
+	/* Away from the rest: the one that can't be undone. */
+	.over {
+		min-height: 44px;
+	}
+	/* Help is as tall as its buttons; Player and History fill the page. */
+	.player[data-tab='help'] .panel {
+		align-self: start;
+	}
+	.about {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+	dl {
 		margin: 0;
-		font-size: 0.96rem;
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		gap: 0.35rem 1rem;
+		font-size: 0.875rem;
+	}
+	dt {
+		color: var(--muted);
+	}
+	dd {
+		margin: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	@media (max-width: 767px), (max-height: 500px) {
+		.actions > * {
+			min-height: 54px;
+			gap: 3px;
+		}
+		.actions svg {
+			width: 18px;
+			height: 18px;
+		}
+	}
+	@media (max-width: 767px) and (min-height: 501px) {
+		.split {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: minmax(0, 1fr) auto;
+			gap: 0.5rem;
+		}
+		/* Player and History take the screen's room. */
+		.player:not([data-tab='help']) .split {
+			grid-template-rows: minmax(0, 1fr);
+		}
+		.player:not([data-tab='help']) .screen-box {
+			display: none;
+		}
+	}
+	@media (max-height: 500px) {
+		.actions > * {
+			min-height: 48px;
+			gap: 1px;
+		}
+		.player[data-tab='help'] .panel {
+			padding-block: 0.35rem;
+			gap: 0.3rem;
+		}
+		.actions {
+			gap: 4px;
+		}
+		.player:not([data-tab='help']) .split {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.player:not([data-tab='help']) .screen-box {
+			display: none;
+		}
+		.about {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			align-items: start;
+		}
+		dl {
+			gap: 0.1rem 0.8rem;
+			font-size: 0.8rem;
+		}
 	}
 </style>

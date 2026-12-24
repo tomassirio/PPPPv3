@@ -67,13 +67,13 @@ func playerReaders() []events.Reader {
 		return func(t string, e events.Event) bool { return t == topic && !slices.Contains(kinds, e.Kind) }
 	}
 	return []events.Reader{
-		{Name: "pibs", Topics: []string{evGame, evPlayer, evAdmin}, Apply: apply(pibs.Apply), Reset: pibs.Reset, Skip: only(evGame, "cleared", "game_over")},
-		{Name: "runs", Topics: []string{evGame, evPlayer}, Apply: apply(runs.Apply), Reset: runs.Reset, Skip: only(evGame, "cleared", "game_over")},
-		{Name: "report", Topics: []string{evWorld, evPlayer, evDelivery, evAdmin}, Apply: apply(report.Apply), Reset: report.Reset,
+		{Name: "pibs", Topics: []string{evGame, evPlayer, evAdmin}, Apply: apply(pibs.Apply), Reset: pibs.Reset, Skip: only(evGame, "cleared", "game_over", progressReset)},
+		{Name: "runs", Topics: []string{evGame, evPlayer}, Apply: apply(runs.Apply), Reset: runs.Reset, Skip: only(evGame, "cleared", "game_over", progressReset)},
+		{Name: "report", Topics: []string{evGame, evWorld, evPlayer, evDelivery, evAdmin}, Apply: apply(report.Apply), Reset: report.Reset,
 			Skip: func(t string, e events.Event) bool {
-				return only(evWorld, "season_reset")(t, e) || only(evAdmin, "mystery_gift")(t, e)
+				return only(evGame, progressReset)(t, e) || only(evWorld, "season_reset")(t, e) || only(evAdmin, "mystery_gift")(t, e)
 			}},
-		{Name: "mentor", Topics: []string{evPlayer, evDelivery}, Apply: apply(mentor.Apply), Reset: mentor.Reset},
+		{Name: "mentor", Topics: []string{evGame, evPlayer, evDelivery}, Apply: apply(mentor.Apply), Reset: mentor.Reset, Skip: only(evGame, progressReset)},
 	}
 }
 

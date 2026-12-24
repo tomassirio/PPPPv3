@@ -9,7 +9,7 @@ import { centreOf } from './marks.ts';
 export function areaLine(s: AreaStatus): string {
 	switch (s.kind) {
 		case 'free':
-			return 'First encounter available';
+			return 'Encounter available';
 		case 'encounter':
 			return `Encounter used: ${s.species}`;
 		case 'used':

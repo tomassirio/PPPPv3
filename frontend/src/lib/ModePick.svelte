@@ -30,12 +30,12 @@
 			<img src="/modes/{m.id}.webp" alt="" width="1200" height="904" />
 			<div class="text">
 				<h3>{m.name}</h3>
-				<p class="muted">{m.tag}</p>
+				<p class="muted">{#if m.subtitle}<b>{m.subtitle}.</b> {/if}{m.tag}</p>
 				{#if !run?.clearedAt}<p class="rates"><b>×{m.turf}</b> turf <b>×{m.points}</b> weekly points</p>{/if}
-				<ul>{#each [...(m.rules ?? []), ...m.perks] as p (p)}<li>{p}</li>{/each}</ul>
+				<ul>{#each m.features as f (f.title)}<li><b>{f.title}:</b> {f.text}</li>{/each}</ul>
 				{#if mine}<p class="foot now">You play this</p>
 				{:else if locked}<p class="foot muted">Locked: modes only go down</p>
-				{:else}<button type="button" onclick={() => pick(m.id)}>Switch to {m.name}</button>{/if}
+				{:else}<button type="button" onclick={() => pick(m.id)}>Switch to {m.short}</button>{/if}
 			</div>
 		</article>
 	{/each}

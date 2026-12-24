@@ -89,6 +89,8 @@ type Service struct {
 	// Strength gives each side's team strength, at least 1 each; app wires it to turf. Nil: active
 	// Pibs per side.
 	Strength func(ctx context.Context) (map[Side]float64, error)
+	// Played says whether the run's game has reported anything (app wires it to feed); nil: no.
+	Played func(ctx context.Context, run int64) (bool, error)
 	// Player and Game append an ev:player (a run started) or ev:game (cleared, game over) event and
 	// wait for the runs reader to apply it (app wires them); nil: applied at once (tests, tools).
 	Player, Game func(context.Context, events.Event) error
@@ -163,7 +165,26 @@ func (s *Service) cartFor(ctx context.Context, g carts.Game) (carts.Cartridge, e
 	return c, err
 }
 
+// CanRepick says whether r can still change cartridge: the Pib's only run ever, no mode picked yet and
+// nothing played. Runs from before there were modes have no mode but do have a game: those stay.
+func (s *Service) CanRepick(ctx context.Context, r Run) (bool, error) {
+	p, err := s.pibs.ByID(ctx, r.PibID)
+	if err != nil || p.Mode != "" || !r.Active || r.ClearedAt != nil {
+		return false, err
+	}
+	var others bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1 AND id <> $2)", r.PibID, r.ID).Scan(&others); err != nil || others {
+		return false, err
+	}
+	if s.Played == nil {
+		return true, nil
+	}
+	played, err := s.Played(ctx, r.ID)
+	return !played && err == nil, err
+}
+
 // Start gives a Pib with no run their first, on the newest cartridge of game, for SideOf(game, side).
+// A run that CanRepick changes to that game and side instead, keeping its id.
 //
 // ponytail: the guard reads strength outside the insert, so two Pibs starting in the same instant
 // can both join a side that is just closing; one new Pib barely moves team strength.
@@ -175,6 +196,29 @@ func (s *Service) Start(ctx context.Context, pibID int64, side Side, game carts.
 	if err != nil {
 		return Run{}, err
 	}
+	var has bool
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1)", pibID).Scan(&has); err != nil {
+		return Run{}, err
+	}
+	var id int64 // 0: a new run
+	if has {
+		cur, err := s.Current(ctx, pibID)
+		if errors.Is(err, ErrNoRun) {
+			return Run{}, ErrHasRun // an ended one: Again
+		}
+		if err != nil {
+			return Run{}, err
+		}
+		if ok, err := s.CanRepick(ctx, cur); err != nil {
+			return Run{}, err
+		} else if !ok {
+			return Run{}, ErrHasRun
+		}
+		if cur.Game == game && cur.Side == side {
+			return cur, nil
+		}
+		id = cur.ID
+	}
 	st, err := s.strength(ctx)
 	if err != nil {
 		return Run{}, err
@@ -182,22 +226,16 @@ func (s *Service) Start(ctx context.Context, pibID int64, side Side, game carts.
 	if Closed(st[side], st[other(side)]) {
 		return Run{}, ErrSideClosed
 	}
-	var has bool
-	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM runs WHERE pib_id = $1)", pibID).Scan(&has); err != nil {
-		return Run{}, err
-	}
-	if has {
-		return Run{}, ErrHasRun
-	}
-	return s.start(ctx, pibID, c.ID, game, side)
+	return s.start(ctx, id, pibID, c.ID, game, side)
 }
 
-// start reserves the run's id and appends run_started; the run, once applied. ErrHasRun when the
+// start appends run_started for run id (0: reserves a new one); the run, once applied. ErrHasRun when the
 // Pib had an active run by then (a second click): the event changed nothing.
-func (s *Service) start(ctx context.Context, pib, cart int64, game carts.Game, side Side) (Run, error) {
-	var id int64
-	if err := s.db.QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('runs', 'id'))").Scan(&id); err != nil {
-		return Run{}, err
+func (s *Service) start(ctx context.Context, id, pib, cart int64, game carts.Game, side Side) (Run, error) {
+	if id == 0 {
+		if err := s.db.QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('runs', 'id'))").Scan(&id); err != nil {
+			return Run{}, err
+		}
 	}
 	d := started{Run: id, Cartridge: cart, Game: game, Side: side}
 	if err := events.Do(ctx, s.db, s.Player, Apply, events.Event{Kind: "run_started", Pib: pib, Run: id, Data: events.Data(d)}); err != nil {
@@ -270,7 +308,7 @@ func (s *Service) Again(ctx context.Context, pibID int64) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
-	return s.start(ctx, pibID, c.ID, last.Game, last.Side)
+	return s.start(ctx, 0, pibID, c.ID, last.Game, last.Side)
 }
 
 // Clear records that the run entered the Hall of Fame, with the Pib's mode then; once: false when

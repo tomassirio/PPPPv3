@@ -135,7 +135,7 @@
 		{ key: 'open' as const, label: 'Open', count: openCount }
 	]);
 
-	const fullModeName = modes.find((m) => m.id === 'nuzlocke')?.subtitle ?? 'Ultra Super Omega Archi Big-D Never Taxi Trainer';
+	const fullModeName = modes.find((m) => m.id === 'nuzlocke')?.name ?? 'Ultra Super Omega Archi Big-D Never Taxi Trainer';
 
 	type RuleItem = { id: string; item: string; tone: 'dead' | 'away' | 'ok' | 'gold' | 'info'; tag?: string; title: string; desc: string };
 

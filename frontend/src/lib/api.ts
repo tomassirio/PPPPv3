@@ -114,6 +114,8 @@ export type Run = {
 	clearedMode?: Mode;
 	/** The grade whose tier-up moment this run has shown (absent: none, F). */
 	tierSeen?: string;
+	/** GET /run only: no mode picked and nothing played, so startRun may still change the cartridge. */
+	repick?: boolean;
 };
 /** A USOABDNTT Pokémon key: personality and original trainer. */
 export type MonKey = { personality: number; otid: number };

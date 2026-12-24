@@ -112,7 +112,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/sides", h.runs.Sides)
 	signedIn("GET /api/v1/games", h.carts.Games)
 	signedIn("GET /api/v1/run", h.runs.Current)
-	signedIn("POST /api/v1/run", h.runs.Start)              // {"side": "magma", "game": "emerald"}: once, when joining
+	signedIn("POST /api/v1/run", h.runs.Start)              // {"side": "magma", "game": "emerald"}: when joining; again until a mode is picked
 	signedIn("GET /api/v1/run/ended", h.runs.Ended)         // the run that ended (USOABDNTT game over), while there is no other
 	signedIn("POST /api/v1/run/again", h.runs.Again)        // after a game over: a new run, same game and side, fresh save
 	signedIn("POST /api/v1/run/tier-seen", h.runs.SeenTier) // {"grade": "B"}: the tier-up moment shown up to it; only raises

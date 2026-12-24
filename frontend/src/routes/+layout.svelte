@@ -30,6 +30,7 @@
 	import Konami from '#lib/Konami.svelte';
 	import WarBar from '#lib/WarBar.svelte';
 	import Odometer from '#lib/Odometer.svelte';
+	import { clearPendingStart } from '#lib/sides.ts';
 
 	let { children } = $props();
 	let pib = $state<brain.Pib | null>(); // undefined while loading: keep the shell, no flash
@@ -243,6 +244,7 @@
 
 	async function signOut() {
 		await brain.signOut();
+		clearPendingStart(); // the next Pib on this tab picks their own
 		location.href = '/';
 	}
 
@@ -489,10 +491,10 @@
 
 		<div class="content">
 			{#if locked}
-				<header class="locked-bar">
+				<header class="locked-bar" class:poster={page.url.pathname !== '/gameover'}>
 					{@render wordmark()}
 					<span class="grow"></span>
-					{#if pib}<button class="link" onclick={signOut}>Sign out</button>{/if}
+					{#if pib}<button class="locked-out" onclick={signOut}>{@render icon(icons.signOut)}<span>Sign out</span></button>{/if}
 				</header>
 			{:else if turf && ms}
 				<div class="war-strip" class:own={page.url.pathname === '/turf'}>
@@ -624,12 +626,43 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left));
+		min-height: 44px;
+		box-sizing: border-box;
+		padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
 		border-bottom: 1px solid var(--rule);
-		font-size: 1.05rem;
+		font-size: 1rem;
 	}
-	.locked-bar .link {
-		font-size: 0.875rem;
+	/* /start's and /mode's posters run up behind the bar, on any screen and in either theme. */
+	.locked-bar.poster {
+		position: relative;
+		z-index: 1;
+		border-bottom-color: transparent;
+		color: #fff8ee;
+	}
+	.locked-bar.poster .locked-out {
+		border-color: transparent;
+		background: #14090f;
+		color: #fff8ee;
+	}
+	.locked-out {
+		min-height: 30px;
+		padding: 0 10px;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--sunk);
+		color: var(--muted);
+		font-size: 0.76rem;
+		font-weight: 600;
+		gap: 6px;
+	}
+	.locked-out :global(svg) {
+		width: 14px;
+		height: 14px;
+	}
+	.locked-out:hover {
+		color: var(--text);
+		border-color: var(--border-strong);
+		background: var(--panel);
 	}
 	.shell.fixed {
 		height: 100svh;
@@ -1734,12 +1767,5 @@
 			min-height: 34px;
 			font-size: 13px;
 		}
-	}
-	.link {
-		padding: 0;
-		border: 0;
-		background: transparent;
-		color: var(--text-2);
-		text-decoration: underline;
 	}
 </style>

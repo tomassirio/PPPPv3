@@ -118,6 +118,13 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	prometheus.MustRegister(events.Collector(db, rdb))
 	turfSvc.Weather = cfg.TurfWeather
 	feedSvc := feed.New(db)
+	runsSvc.Played = func(ctx context.Context, run int64) (bool, error) {
+		_, err := feedSvc.Progress(ctx, run)
+		if errors.Is(err, feed.ErrNotFound) {
+			return false, nil
+		}
+		return err == nil, err
+	}
 	dexSvc := dex.New(db, runsSvc, pibsSvc, cartsSvc)
 	dexSvc.Tiers = func(ctx context.Context) (t [387]dex.Tier) {
 		for i, x := range scoreSvc.Tiers(ctx) {

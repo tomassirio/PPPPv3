@@ -1,7 +1,7 @@
 // node --test (npm test): the moments' pure logic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flipped, flipNews, gainText, newRecords, odoText, states, swings, zoneState } from './motion.ts';
+import { flipped, flipNews, gainText, newRecords, odoText, states, swings, warMoment, zoneState } from './motion.ts';
 import type { PibRecord, Zone } from './api.ts';
 
 const zone = (id: string, holder: Zone['holder'], contested = false): Zone => ({ id, name: id, sea: false, magma: 1, aqua: 1, share: 0.5, holder, contested, weight: 1, baseWeight: 1 });
@@ -49,4 +49,19 @@ test('odoText and gainText', () => {
 	assert.equal(gainText(0.30000000000000004), '+0.3');
 	assert.equal(gainText(0), '');
 	assert.equal(gainText(-2), '');
+});
+
+test('warMoment', () => {
+	const at = (magma: number, aqua: number) => ({ magma, aqua });
+	assert.equal(warMoment(at(44, 42), at(44, 42), 'magma'), null);
+	assert.equal(warMoment(at(44, 42), at(45, 43), 'magma'), null); // both took unheld land
+	assert.deepEqual(warMoment(at(44, 42), at(46, 40), 'magma'), { kind: 'gain', lead: false, on: 'magma', delta: 2 });
+	assert.deepEqual(warMoment(at(44, 42), at(46, 40), 'aqua'), { kind: 'loss', lead: false, on: 'aqua', delta: -2 });
+	// they took land nobody held: your number stands, your margin does not
+	assert.deepEqual(warMoment(at(44, 40), at(44, 42), 'magma'), { kind: 'loss', lead: false, on: 'aqua', delta: 2 });
+	// the lead, both ways and through a tie
+	assert.deepEqual(warMoment(at(44, 42), at(42, 44), 'magma'), { kind: 'loss', lead: true, on: 'magma', delta: -2 });
+	assert.deepEqual(warMoment(at(44, 42), at(42, 44), 'aqua'), { kind: 'gain', lead: true, on: 'aqua', delta: 2 });
+	assert.equal(warMoment(at(43, 43), at(44, 43), 'magma')?.lead, true);
+	assert.equal(warMoment(at(44, 43), at(43, 43), 'magma')?.lead, false);
 });

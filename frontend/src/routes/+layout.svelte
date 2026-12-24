@@ -28,8 +28,9 @@
 	import { steps } from '#lib/tour.ts';
 	import Look from '#lib/Look.svelte';
 	import Konami from '#lib/Konami.svelte';
-	import WarBar from '#lib/WarBar.svelte';
-	import Odometer from '#lib/Odometer.svelte';
+	import WarInk from '#lib/WarInk.svelte';
+	import WarNum from '#lib/WarNum.svelte';
+	import { war } from '#lib/war.svelte.ts';
 	import { clearPendingStart } from '#lib/sides.ts';
 
 	let { children } = $props();
@@ -184,6 +185,16 @@
 	const ms = $derived(
 		turf ? mapShare(live.warPreview === null ? (turf.live ?? turf.share) : { magma: live.warPreview / 100, aqua: 1 - live.warPreview / 100 }) : null
 	);
+	// The bar shows war.pct: the same numbers, with a moment when they move (and none lost to a hidden tab).
+	$effect(() => {
+		const [next, side] = [ms, run?.side ?? null];
+		if (next) untrack(() => war.see({ magma: next.magma, aqua: next.aqua }, side));
+	});
+	$effect(() => {
+		document.addEventListener('visibilitychange', war.seen);
+		return () => document.removeEventListener('visibilitychange', war.seen);
+	});
+	const shown = $derived(war.pct ?? ms);
 	const warTitle = 'Map share if the tick ran now. Zones change hands at the tick.';
 	// The Veterans tab: only for those who played PPPPv1 or have a PPPPv2 collection; asked once.
 	let vet = $state(false);
@@ -325,6 +336,10 @@
 {/snippet}
 
 <!-- The bell (canvas MotionDesk): the badge pops with each live alert, the bell swings for a team one. -->
+<!-- A war moment on the page's top edge, behind the bar: your colour spilling, or the light going out. -->
+{#snippet wash()}
+	{#if war.moment}{#key war.moment.n}<span class="wash" class:big={war.moment.lead} data-kind={war.moment.kind} data-mine={war.moment.side} aria-hidden="true"></span>{/key}{/if}
+{/snippet}
 {#snippet bell()}
 	{#key live.swing}<span class="bell" class:swing={live.swing > 0}>{@render icon(icons.bell)}</span>{/key}
 	{#if live.unread}{#key live.ring}<b class="badge" class:pop={live.ring > 0}>{badge(live.unread)}</b>{/key}{/if}
@@ -388,6 +403,7 @@
 		</div>
 
 		<header class="top" class:rookie={me.mode === 'rookie'}>
+			{@render wash()}
 			<button class="burger" aria-label="Menu" onclick={openMenu}>{@render icon(icons.menu)}</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<nav class="land-tabs" class:nuz={me.mode === 'nuzlocke'} aria-label="Primary navigation">
@@ -401,11 +417,11 @@
 				<a href="/dex" class:on={here('/dex')} aria-current={here('/dex') ? 'page' : undefined}>{@render icon(icons.dex)}<span>Dex</span></a>
 			</nav>
 			<span class="grow"></span>
-			{#if turf && ms}
-				<a class="mini-war" data-lead={ms.magma >= 50 ? 'magma' : ms.aqua >= 50 ? 'aqua' : undefined} data-fight={Math.abs(Math.max(ms.magma, ms.aqua) - 50) < 3 ? '' : undefined} href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
-					<span class="war-m num"><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
-					<span class="war-track"><WarBar magma={ms.magma} aqua={ms.aqua} splash={live.ink} /></span>
-					<span class="war-a num"><span class="pct"><Odometer value={ms.aqua} gain={false} />%</span></span>
+			{#if turf && ms && shown}
+				<a class="mini-war" data-kind={war.moment?.kind} data-big={war.moment?.lead || undefined} data-mine={war.moment?.side} data-lead={shown.magma >= 50 ? 'magma' : shown.aqua >= 50 ? 'aqua' : undefined} data-fight={Math.abs(Math.max(shown.magma, shown.aqua) - 50) < 3 ? '' : undefined} href="/turf" title={warTitle} aria-label="Hoenn war, map share if the tick ran now: {ms.text}">
+					<span class="war-m num"><WarNum side="magma" value={shown.magma} pixel /></span>
+					<span class="war-track"><WarInk edge={4} cell={2} /></span>
+					<span class="war-a num"><WarNum side="aqua" value={shown.aqua} pixel /></span>
 				</a>
 				<span class="grow"></span>
 			{/if}
@@ -496,14 +512,16 @@
 					<span class="grow"></span>
 					{#if pib}<button class="locked-out" onclick={signOut}>{@render icon(icons.signOut)}<span>Sign out</span></button>{/if}
 				</header>
-			{:else if turf && ms}
+			{:else if turf && ms && shown}
 				<div class="war-strip" class:own={page.url.pathname === '/turf'}>
-					<a class="war-pill" href="/turf" title={warTitle} aria-label="Hoenn Turf War, map share if the tick ran now: {ms.text}">
-						<span class="war-label label" class:season={!!turf.season}>{turf.season ? seasonBanner(turf.season, now) : 'Hoenn War'}</span>
-						<span class="war-m num"><span class="emb war-emb" data-side="magma" aria-hidden="true"></span><span class="pct"><Odometer value={ms.magma} gain={false} />%</span></span>
-						<span class="war-track"><WarBar magma={ms.magma} aqua={ms.aqua} splash={live.ink} /></span>
-						<span class="war-a num"><span class="pct"><Odometer value={ms.aqua} gain={false} />%</span><span class="emb war-emb" data-side="aqua" aria-hidden="true"></span></span>
-						<span class="war-tick">{countdown(turf.nextTick, now)}</span>
+					{@render wash()}
+					<a class="war-field" data-kind={war.moment?.kind} data-big={war.moment?.lead || undefined} data-mine={war.moment?.side} href="/turf" title={warTitle} aria-label="Hoenn Turf War, map share if the tick ran now: {ms.text}">
+						<span class="war-ink"><WarInk edge={10} cell={3} /></span>
+						<span class="war-side num"><WarNum side="magma" value={shown.magma} emblem pixel /></span>
+						<span class="war-label label season">{turf.season ? seasonBanner(turf.season, now) : 'Hoenn War'}</span>
+						<span class="grow"></span>
+						<span class="war-label label">{countdown(turf.nextTick, now)}</span>
+						<span class="war-side num"><WarNum side="aqua" value={shown.aqua} emblem pixel /></span>
 					</a>
 				</div>
 			{/if}
@@ -930,37 +948,88 @@
 		position: sticky;
 		top: 0;
 		z-index: 15;
+		height: 47px;
+		box-sizing: border-box;
+		padding: 7px 16px 0;
+	}
+	.war-field {
+		position: relative;
 		display: flex;
-		justify-content: center;
-		padding: 8px 16px;
-		background: color-mix(in srgb, var(--bg) 86%, transparent);
-		backdrop-filter: blur(8px);
-		border-bottom: 1px solid var(--rule);
+		align-items: center;
+		gap: 14px;
+		height: 100%;
+		padding: 0 12px;
+		border-radius: 12px;
+		text-decoration: none;
+		--emb: 28px;
+	}
+	.war-ink {
+		--war-h: 40px; /* the plain bar's, without WebGL */
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: inherit;
+		box-shadow:
+			0 0 0 1px var(--border-strong),
+			0 4px 14px rgb(0 0 0 / 0.45);
+	}
+	.war-side {
+		filter: drop-shadow(0 0 1px rgb(13 17 23 / 0.9)); /* the emblem off its own colour */
+		display: inline-flex;
+		font-size: 24px;
+	}
+	.war-side :global(.wn) {
+		color: #fff;
+	}
+	/* The change leaps along the bar, towards the front. */
+	.war-side :global(.wn[data-side='magma']) {
+		--fx: 100px;
+		--fy: 0px;
+	}
+	.war-side :global(.wn[data-side='aqua']) {
+		--fx: -100px;
+		--fy: 0px;
+	}
+	.war-label {
+		padding: 3px 8px 4px;
+		border-radius: 5px;
+		background: rgb(13 17 23 / 0.82); /* the turf map's name tags */
+		color: #e9edf3;
+		white-space: nowrap;
+		transition: opacity 0.25s;
+	}
+	.war-field[data-kind] .war-label {
+		opacity: 0; /* the change leaps through here */
+	}
+	@media (max-width: 1000px) {
+		.war-label.season {
+			display: none;
+		}
+	}
+	.war-field[data-kind='gain'] {
+		animation: field-hit 620ms cubic-bezier(0.2, 0.9, 0.2, 1) 180ms both;
+	}
+	@keyframes field-hit {
+		0%,
+		100% {
+			transform: translate(0, 0);
+		}
+		14% {
+			transform: translate(5px, 2px);
+		}
+		30% {
+			transform: translate(-4px, -1px);
+		}
+		48% {
+			transform: translate(3px, 0);
+		}
+		70% {
+			transform: translate(-2px, 0);
+		}
 	}
 	/* The turf map has its own, bigger bar. */
 	.war-strip.own {
 		display: none;
-	}
-	.war-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.65rem;
-		height: 30px;
-		padding: 0 0.85rem;
-		border-radius: 999px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		text-decoration: none;
-		font-size: 0.78rem;
-		transition: border-color 120ms ease, background 120ms ease;
-	}
-	.war-pill:hover {
-		border-color: var(--border-strong);
-		background: var(--panel);
-	}
-	.war-label {
-		padding-right: 0.5rem;
-		border-right: 1px solid var(--border);
 	}
 	.war-m {
 		color: var(--magma-tint);
@@ -968,16 +1037,12 @@
 	.war-a {
 		color: var(--aqua-tint);
 	}
-	.war-emb {
-		--s: 16px;
-	}
 	.war-track {
 		display: block;
 		width: 132px;
 	}
 	.war-m,
-	.war-a,
-	.pct {
+	.war-a {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.3em;
@@ -985,15 +1050,91 @@
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 	}
-	.pct {
-		gap: 0;
+
+	/* War moments round the bar (war.svelte.ts): the pill, the phone's lens, the page's top edge. */
+	[data-mine='magma'] {
+		--mine: var(--magma);
 	}
-	.war-tick {
-		font-family: var(--font-label);
-		font-size: 11px;
-		color: var(--muted);
-		padding-left: 0.5rem;
-		border-left: 1px solid var(--border);
+	[data-mine='aqua'] {
+		--mine: var(--aqua);
+	}
+	.wash {
+		position: absolute;
+		inset: 0 0 auto;
+		z-index: -2; /* in the bar, under its content and its ink */
+		height: 110px;
+		mask: linear-gradient(90deg, transparent, #000 22% 78%, transparent);
+		pointer-events: none;
+	}
+	.wash[data-kind='gain'] {
+		background:
+			radial-gradient(ellipse 50% 100% at 50% 0%, color-mix(in srgb, var(--mine) 85%, #fff) 0%, transparent 100%),
+			linear-gradient(180deg, color-mix(in srgb, var(--mine) 60%, transparent), transparent 85%);
+		animation: spill 1.5s cubic-bezier(0.15, 0.8, 0.3, 1) 220ms both;
+	}
+	.wash.big[data-kind='gain'] {
+		animation-name: spill-big;
+	}
+	.wash[data-kind='loss'] {
+		background: linear-gradient(180deg, rgb(0 0 0 / 0.92), rgb(0 0 0 / 0.5) 45%, transparent);
+		animation: gloom 2.7s ease-in-out both;
+	}
+	@keyframes spill {
+		0% {
+			opacity: 0;
+			transform: scaleX(0.12);
+		}
+		18% {
+			opacity: 0.8;
+		}
+		100% {
+			opacity: 0;
+			transform: scaleX(1);
+		}
+	}
+	@keyframes spill-big {
+		0% {
+			opacity: 0;
+			transform: scaleX(0.12);
+		}
+		14%,
+		45% {
+			opacity: 1;
+		}
+		30% {
+			opacity: 0.55;
+			transform: scaleX(1);
+		}
+		100% {
+			opacity: 0;
+			transform: scaleX(1);
+		}
+	}
+	@keyframes gloom {
+		0%,
+		100% {
+			opacity: 0;
+		}
+		25%,
+		65% {
+			opacity: 1;
+		}
+	}
+	@keyframes pill-out {
+		0%,
+		100% {
+			filter: brightness(1);
+		}
+		20%,
+		30%,
+		62% {
+			filter: brightness(0.6) saturate(0.5);
+		}
+		25%,
+		36%,
+		50% {
+			filter: brightness(0.12) saturate(0);
+		}
 	}
 
 	/* Mobile top bar & drawer */
@@ -1235,7 +1376,11 @@
 		}
 		.mini-war .war-track {
 			width: 64px;
-			--war-h: 8px;
+			height: 14px;
+			--war-h: 14px;
+			border-radius: 999px;
+			overflow: hidden;
+			position: relative;
 		}
 		.mini-war .war-m,
 		.mini-war .war-a {
@@ -1275,14 +1420,6 @@
 			position: absolute;
 			left: 84px;
 			right: 84px;
-			justify-content: center;
-			gap: 4px;
-			font-size: 11.5px;
-		}
-		.shell:not(.playing) .top:not(.rookie) .mini-war .war-track {
-			flex: 1;
-			width: auto;
-			position: relative;
 		}
 	}
 
@@ -1295,6 +1432,9 @@
 			grid-template-rows: auto minmax(0, 1fr);
 			overflow: hidden;
 			overscroll-behavior: none;
+		}
+		.playing .wash {
+			height: 100%; /* the game starts right under the bar */
 		}
 		.playing .war-strip,
 		.playing .mob-bell,
@@ -1314,15 +1454,50 @@
 			position: absolute;
 			left: 54px;
 			right: 54px;
-			justify-content: center;
 		}
 		.mini-war .war-track {
 			width: 72px;
-			--war-h: 8px;
-		}
-		.playing .top:not(.rookie) .mini-war .war-track {
-			flex: 1;
+			height: 14px;
+			--war-h: 14px;
+			border-radius: 999px;
+			overflow: hidden;
 			position: relative;
+		}
+	}
+	/* Upright: the desktop's bar in small. It takes the whole width, the numbers stand in its ends and the
+	   change flies along it. (A Rookie's bar has the chip beside it and stays small.) */
+	@media (min-height: 501px) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
+		.shell .top:not(.rookie) .mini-war {
+			isolation: isolate;
+			justify-content: space-between;
+			padding: 0 9px;
+			font-size: 16px;
+		}
+		.top:not(.rookie) .mini-war .war-track {
+			position: absolute;
+			inset: calc(50% - 11px) 0 auto;
+			z-index: -1;
+			width: auto;
+			height: 22px;
+			--war-h: 22px;
+			box-shadow:
+				0 0 0 1px var(--border-strong),
+				0 2px 8px rgb(0 0 0 / 0.45);
+		}
+		.top:not(.rookie) .mini-war :global(.wn) {
+			--fx: clamp(40px, 12vw - 3px, 48px); /* between the number and the lens */
+			--fy: 0px;
+			--punch: 1.1;
+			color: #fff;
+		}
+		.top:not(.rookie) .mini-war :global(.wn[data-side='aqua']) {
+			--fx: clamp(-48px, 3px - 12vw, -40px);
+		}
+		.top:not(.rookie) .mini-war .war-m {
+			justify-content: flex-start;
+		}
+		.top:not(.rookie) .mini-war .war-a {
+			justify-content: flex-end;
 		}
 	}
 	/* Fullscreen portrait: every screen's top bar sits under the front camera with the exact same
@@ -1374,6 +1549,79 @@
 			animation: lens-fight 1.6s ease-in-out infinite alternate;
 		}
 	}
+	/* War moments on the lens: a gain bursts a ring out of it (two for the lead), a loss puts it out. */
+	@media (display-mode: fullscreen) and (min-height: 501px) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
+		.top:not(.rookie) .mini-war[data-kind='gain']::before {
+			content: '';
+			position: absolute;
+			left: 50%;
+			top: max(calc(env(safe-area-inset-top) / 2), calc(23px - env(safe-area-inset-top) * 100));
+			z-index: 3;
+			width: var(--lens, 30px);
+			height: var(--lens, 30px);
+			translate: -50% -50%;
+			border-radius: 50%;
+			box-shadow:
+				0 0 0 3px var(--mine),
+				0 0 16px 5px var(--mine);
+			pointer-events: none;
+			animation: lens-burst 750ms cubic-bezier(0.1, 0.7, 0.3, 1) 230ms both;
+		}
+		/* The game starts right under the bar there: the ring stays in it. */
+		.playing .top:not(.rookie) .mini-war[data-kind='gain']::before {
+			--burst: 1.4;
+			box-shadow:
+				0 0 0 3px var(--mine),
+				0 0 7px 3px var(--mine);
+		}
+		.top:not(.rookie) .mini-war[data-kind='gain'][data-big]::before {
+			animation-iteration-count: 2;
+		}
+		.top:not(.rookie) .mini-war[data-kind='gain']::after {
+			animation: lens-hit 800ms cubic-bezier(0.2, 0.9, 0.2, 1) 200ms both;
+		}
+		.top:not(.rookie) .mini-war[data-kind='loss']::after {
+			animation: lens-cold 2.7s ease-in-out both;
+		}
+		.top:not(.rookie) .mini-war[data-kind='loss'][data-big]::after {
+			animation-name: pill-out;
+		}
+	}
+	@keyframes lens-burst {
+		from {
+			opacity: 1;
+			scale: 1;
+		}
+		to {
+			opacity: 0;
+			scale: var(--burst, 2.3);
+		}
+	}
+	@keyframes lens-hit {
+		0%,
+		100% {
+			scale: 1;
+		}
+		16% {
+			scale: 1.28;
+		}
+		38% {
+			scale: 0.93;
+		}
+		60% {
+			scale: 1.06;
+		}
+	}
+	@keyframes lens-cold {
+		0%,
+		100% {
+			filter: brightness(1);
+		}
+		25%,
+		65% {
+			filter: brightness(0.15) saturate(0);
+		}
+	}
 	@keyframes lens-fight {
 		from {
 			box-shadow:
@@ -1389,8 +1637,17 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.mini-war[data-fight]::after {
+		.mini-war[data-fight]::after,
+		.mini-war[data-kind]::before,
+		.mini-war[data-kind]::after,
+		.war-field[data-kind] {
 			animation: none !important;
+		}
+		.mini-war[data-kind]::before {
+			opacity: 0;
+		}
+		.wash[data-kind] {
+			animation: gloom 2s linear both !important;
 		}
 	}
 	/* Landscape phones: slim 40px top bar with safe-area side padding, inline quick-nav tabs (since bottom

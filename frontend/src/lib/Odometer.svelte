@@ -47,23 +47,23 @@
 	}
 	.cols {
 		display: inline-flex;
-		height: 1.2em;
-		line-height: 1.2em;
+		height: var(--line, 1.2em);
+		line-height: var(--line, 1.2em);
 		overflow: hidden;
 	}
 	.col {
 		display: inline-block;
-		height: 1.2em;
+		height: var(--line, 1.2em);
 	}
 	.strip {
 		display: flex;
 		flex-direction: column;
-		transform: translateY(calc(var(--d) * -1.2em));
+		transform: translateY(calc(var(--d) * -1 * var(--line, 1.2em)));
 		/* fast in, slow out; the higher digits follow the units a beat later */
 		transition: transform 700ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 60ms);
 	}
 	.strip span {
-		height: 1.2em;
+		height: var(--line, 1.2em);
 	}
 	.gain {
 		position: absolute;

@@ -60,3 +60,19 @@ export function remember(key: string, v: unknown) {
 		// private mode or full: the moment just plays again next time
 	}
 }
+
+export type War = Record<Side, number>;
+/** A moment of the war bar as your side lives it: delta is what flies off side on's number. */
+export type WarMoment = { kind: 'gain' | 'loss'; lead: boolean; on: Side; delta: number };
+
+/** What the bar's move means to side: its margin (yours minus theirs) up is a gain, down a loss; lead
+ * when it takes or loses the front. null when the margin stands. */
+export function warMoment(before: War, after: War, side: Side): WarMoment | null {
+	const foe: Side = side === 'magma' ? 'aqua' : 'magma';
+	const was = before[side] - before[foe];
+	const is = after[side] - after[foe];
+	if (is === was) return null;
+	const gain = is > was;
+	const on = after[side] !== before[side] ? side : foe;
+	return { kind: gain ? 'gain' : 'loss', lead: gain ? was <= 0 && is > 0 : was >= 0 && is < 0, on, delta: after[on] - before[on] };
+}

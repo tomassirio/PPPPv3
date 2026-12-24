@@ -206,9 +206,8 @@
 		{ href: '/settings', label: 'Settings', d: icons.settings },
 		...(pib?.role === 'admin' ? [{ href: '/admin', label: 'Admin', d: icons.admin }] : [])
 	]);
-	// Remaining screens under mobile's More sheet (Play, Turf, Team, Scores, Dex sit on the bottom bar; Alerts on the top bell).
+	// Remaining screens under mobile's More sheet (Play, Nuzlocke when active, Turf, Team, Scores, Dex sit on the bottom bar; Alerts on the top bell).
 	const moreNav = $derived([
-		...(me.mode === 'nuzlocke' ? [{ href: '/nuzlocke', label: 'Nuzlocke', d: icons.nuzlocke }] : []),
 		{ href: '/hall', label: 'Hall', d: icons.hall },
 		...(vet ? [{ href: '/veterans', label: 'Veterans', d: icons.veterans }] : []),
 		...menuNav
@@ -389,8 +388,11 @@
 		<header class="top" class:rookie={me.mode === 'rookie'}>
 			<button class="burger" aria-label="Menu" onclick={openMenu}>{@render icon(icons.menu)}</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
-			<nav class="land-tabs" aria-label="Primary navigation">
+			<nav class="land-tabs" class:nuz={me.mode === 'nuzlocke'} aria-label="Primary navigation">
 				<a href="/play" class:on={here('/play')} aria-current={here('/play') ? 'page' : undefined}>{@render icon(icons.play)}<span>Play</span></a>
+				{#if me.mode === 'nuzlocke'}
+					<a href="/nuzlocke" class:on={here('/nuzlocke')} aria-current={here('/nuzlocke') ? 'page' : undefined}>{@render icon(icons.nuzlocke)}<span>Nuzlocke</span></a>
+				{/if}
 				<a href="/turf" class:on={here('/turf')} aria-current={here('/turf') ? 'page' : undefined}>{@render icon(icons.turf)}<span>Turf</span></a>
 				<a href="/team" class:on={here('/team')} aria-current={here('/team') ? 'page' : undefined}>{@render icon(icons.team)}<span>Team</span></a>
 				<a href="/scoreboard" class:on={here('/scoreboard')} aria-current={here('/scoreboard') ? 'page' : undefined}>{@render icon(icons.scores)}<span>Scores</span></a>
@@ -543,10 +545,15 @@
 					</div>
 				</div>
 			{/if}
-			<nav class="mob-tabs" aria-label="Primary mobile navigation">
+			<nav class="mob-tabs" class:nuz={me.mode === 'nuzlocke'} aria-label="Primary mobile navigation">
 				<a href="/play" class:on={here('/play')} aria-current={here('/play') ? 'page' : undefined}>
 					{@render icon(icons.play)}<span>Play</span>
 				</a>
+				{#if me.mode === 'nuzlocke'}
+					<a href="/nuzlocke" class:on={here('/nuzlocke')} aria-current={here('/nuzlocke') ? 'page' : undefined}>
+						{@render icon(icons.nuzlocke)}<span>Nuzlocke</span>
+					</a>
+				{/if}
 				<a href="/turf" class:on={here('/turf')} aria-current={here('/turf') ? 'page' : undefined}>
 					{@render icon(icons.turf)}<span>Turf</span>
 				</a>
@@ -1018,7 +1025,8 @@
 			bottom: 0;
 			z-index: 25;
 			display: grid;
-			grid-template-columns: repeat(6, minmax(0, 1fr));
+			grid-auto-flow: column;
+			grid-auto-columns: minmax(0, 1fr);
 			padding: 4px max(2px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
 			background: color-mix(in srgb, var(--rail) 94%, transparent);
 			backdrop-filter: blur(12px);
@@ -1042,6 +1050,19 @@
 			font-size: 10px;
 			font-weight: 600;
 			text-decoration: none;
+		}
+		.mob-tabs a span,
+		.mob-tabs button span {
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.mob-tabs.nuz a,
+		.mob-tabs.nuz button {
+			padding: 4px 1px;
+			font-size: 9.5px;
+			letter-spacing: -0.01em;
 		}
 		.mob-tabs a.on,
 		.mob-tabs button.on {
@@ -1413,6 +1434,14 @@
 		.shell:not(.playing) .top .side-emb {
 			--s: 24px;
 			margin-inline: 2px 4px;
+		}
+	}
+	@media (max-height: 500px) and (max-width: 860px) {
+		.shell:not(.playing) .top .land-tabs.nuz a {
+			padding: 0 7px;
+		}
+		.shell:not(.playing) .top .land-tabs.nuz a span {
+			display: none;
 		}
 	}
 	@media (max-height: 500px) and (max-width: 780px) {

@@ -3,16 +3,18 @@ import assert from 'node:assert/strict';
 import type { Mode } from './api.ts';
 import { place, steps } from './tour.ts';
 
-test('the tour walks /play first, then the map and the team', () => {
+test('the tour walks /play first, then alerts, the map and the team', () => {
 	const s = steps('aqua', 'sapphire', 'experienced');
 	assert.deepEqual(
 		s.map((x) => x.href),
-		['/play', '/play', '/play', '/play', '/turf', '/team']
+		['/play', '/play', '/play', '/alerts', '/turf', '/team']
 	);
 	assert.match(s[0].text, /Sapphire/);
 	assert.match(s.at(-1)!.text, /Team Aqua/);
 	assert.ok(s.every((x) => x.spot.length > 0));
 	assert.equal(s.filter((x) => x.whatNow).length, 1);
+	const chat = s.find((x) => x.title === 'Chat')!;
+	assert.ok(chat.spot.includes('.mb-chat') && chat.spot.includes('.x-chat'));
 });
 
 test('each mode hears its own tour, each cartridge its own screen', () => {

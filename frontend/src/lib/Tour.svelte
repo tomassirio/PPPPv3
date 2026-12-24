@@ -60,7 +60,11 @@
 		for (const el of selectors.flatMap((sel) => [...document.querySelectorAll(sel)])) {
 			const r = el.getBoundingClientRect();
 			if (r.width && r.height && r.bottom > 0 && r.top < innerHeight && el.checkVisibility({ visibilityProperty: true })) {
-				return { x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 };
+				const x = Math.max(4, r.left - 6);
+				const y = Math.max(4, r.top - 6);
+				const w = Math.min(innerWidth - 4, r.right + 6) - x;
+				const h = Math.min(innerHeight - 4, r.bottom + 6) - y;
+				return { x, y, w, h };
 			}
 		}
 		return null;

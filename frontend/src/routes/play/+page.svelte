@@ -1105,7 +1105,7 @@
 				>
 					{@render icon(icons.link, 16)}{#if !link.session && !link.room && roomsOpen}<b class="mb-dot">{roomsOpen}</b>{/if}
 				</button>
-				<button type="button" class="mb-ico" aria-label="Chat{chatUnread ? `, ${chatUnread} unread` : ''}" onclick={openChat}>
+				<button type="button" class="mb-ico mb-chat" aria-label="Chat{chatUnread ? `, ${chatUnread} unread` : ''}" onclick={openChat}>
 					{@render icon(icons.chat, 16)}{#if chatUnread}<b class="mb-dot">{countBadge(chatUnread)}</b>{/if}
 				</button>
 				<button type="button" class="mb-ico" class:on={!prefs.muted} aria-pressed={!prefs.muted} aria-label="Sound" onclick={toggleMute}>

@@ -92,6 +92,9 @@ func TestStart(t *testing.T) {
 	if err != nil || r.Side != runs.Magma || r.Game != carts.GameSapphire || !r.Active {
 		t.Fatalf("start: %+v %v", r, err)
 	}
+	if _, err := ps.SetMode(ctx, a.ID, "rookie"); err != nil { // no repick from here
+		t.Fatal(err)
+	}
 	if _, err := s.Start(ctx, a.ID, runs.Magma, carts.GameEmerald); !errors.Is(err, runs.ErrHasRun) {
 		t.Fatalf("second start: %v", err)
 	}
@@ -114,6 +117,64 @@ func TestStart(t *testing.T) {
 	}
 	if _, err := s.ByID(ctx, 999); !errors.Is(err, runs.ErrNoRun) {
 		t.Fatalf("by id 999: %v", err)
+	}
+}
+
+// A run with no mode picked and never played may still change cartridge: the same run, not a second one.
+func TestStartRepicks(t *testing.T) {
+	ctx := context.Background()
+	s, ps, db := newService(t, "ruby", "sapphire", "emerald")
+	strength := fixed(s, 100, 100)
+	p, _ := ps.Ensure(ctx, "a@x.io", "a")
+	first, err := s.Start(ctx, p.ID, "", carts.GameRuby)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.CanRepick(ctx, first); err != nil || !ok {
+		t.Fatalf("fresh run: %v %v", ok, err)
+	}
+	got, err := s.Start(ctx, p.ID, "", carts.GameSapphire)
+	if err != nil || got.ID != first.ID || got.Game != carts.GameSapphire || got.Side != runs.Magma || got.CartridgeID == first.CartridgeID || !got.Active {
+		t.Fatalf("repick: %+v %v", got, err)
+	}
+	strength[runs.Magma] = 200 // their own side closed behind them: the same pick stands, the other side is open
+	if same, err := s.Start(ctx, p.ID, "", carts.GameSapphire); err != nil || same.ID != first.ID {
+		t.Fatalf("same pick: %+v %v", same, err)
+	}
+	strength[runs.Aqua] = 400
+	if _, err := s.Start(ctx, p.ID, "", carts.GameRuby); !errors.Is(err, runs.ErrSideClosed) {
+		t.Fatalf("repick into a closed side: %v", err)
+	}
+	strength[runs.Magma], strength[runs.Aqua] = 100, 100
+
+	played := true
+	s.Played = func(context.Context, int64) (bool, error) { return played, nil }
+	if _, err := s.Start(ctx, p.ID, "", carts.GameRuby); !errors.Is(err, runs.ErrHasRun) {
+		t.Fatalf("a played run: %v", err)
+	}
+	played = false
+	if _, err := ps.SetMode(ctx, p.ID, "rookie"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Start(ctx, p.ID, "", carts.GameRuby); !errors.Is(err, runs.ErrHasRun) {
+		t.Fatalf("a mode picked: %v", err)
+	}
+
+	// After a game over the mode is empty again, but the next run keeps its game and side.
+	if err := s.End(ctx, first.ID, "nuzlocke"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE pibs SET mode = NULL WHERE id = $1", p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Start(ctx, p.ID, "", carts.GameRuby); !errors.Is(err, runs.ErrHasRun) {
+		t.Fatalf("an ended run: %v", err)
+	}
+	if _, err := s.Again(ctx, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Start(ctx, p.ID, "", carts.GameRuby); !errors.Is(err, runs.ErrHasRun) {
+		t.Fatalf("a run after a game over: %v", err)
 	}
 }
 

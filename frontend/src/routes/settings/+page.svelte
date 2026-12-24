@@ -31,7 +31,7 @@
 
 	const volume = $derived(`${Math.round(prefs.volume * 100)}%`);
 	const sections = $derived([
-		{ id: 'mode', label: 'Mode', now: modes.find((m) => m.id === pib?.mode)?.name ?? '', d: icons.mode },
+		{ id: 'mode', label: 'Mode', now: modes.find((m) => m.id === pib?.mode)?.short ?? '', d: icons.mode },
 		{ id: 'handheld', label: 'Handheld', now: SHELLS.find((s) => s.id === prefs.shell)?.label ?? '', d: icons.shell },
 		{ id: 'controls', label: 'Controls', now: '', d: icons.keys },
 		{ id: 'look', label: 'Look', now: { auto: 'Auto', light: 'Light', dark: 'Dark' }[prefs.theme] + (prefs.frame ? `, frame ${prefs.frame}` : ''), d: icons.look },

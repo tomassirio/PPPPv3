@@ -56,6 +56,15 @@ func TestHandlers(t *testing.T) {
 	if w := do(h.Tones, ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"side":"magma","tone":0`) {
 		t.Fatalf("tones = %d %s", w.Code, w.Body)
 	}
+	if w := do(h.Current, ""); !strings.Contains(w.Body.String(), `"repick":true`) {
+		t.Fatalf("no mode yet = %s", w.Body)
+	}
+	if _, err := pibs.New(db).SetMode(ctx, p.ID, "rookie"); err != nil {
+		t.Fatal(err)
+	}
+	if w := do(h.Current, ""); strings.Contains(w.Body.String(), "repick") {
+		t.Fatalf("a mode picked = %s", w.Body)
+	}
 	if w := do(h.Start, `{"side":"aqua","game":"emerald"}`); w.Code != http.StatusConflict {
 		t.Fatalf("again = %d %s", w.Code, w.Body)
 	}

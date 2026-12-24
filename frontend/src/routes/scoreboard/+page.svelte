@@ -12,6 +12,7 @@
 	import { sideName } from '#lib/names.ts';
 	import VetTag from '#lib/VetTag.svelte';
 	import TierGem from '#lib/TierGem.svelte';
+	import { icons } from '#lib/icons.ts';
 	import { gapAbove, recordChips, recordValue, sorts, whereLine } from '#lib/score.ts';
 
 	const validRecord = (v: string | null): RecordId => (recordChips.some((r) => r.id === v) ? (v as RecordId) : 'owned');
@@ -145,7 +146,11 @@
 
 <main>
 	<header class="win scores-head">
+		<svg class="scores-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.scores} /></svg>
 		<div class="title">
+			<span class="trophy-badge" aria-hidden="true">
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={icons.scores} /></svg>
+			</span>
 			<h1>Scores</h1>
 		</div>
 		<div class="controls">
@@ -466,19 +471,61 @@
 		}
 	}
 	.scores-head {
+		position: relative;
+		overflow: hidden;
 		flex-shrink: 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem 1rem;
-		padding: 0.65rem 1rem;
+		padding: 0.74rem 1rem 0.65rem;
+		border-color: color-mix(in srgb, var(--gold) 36%, var(--border));
+		background:
+			radial-gradient(ellipse 56% 155% at 6% 0%, rgb(247 215 116 / 0.2), transparent 68%),
+			radial-gradient(ellipse 36% 110% at 96% 100%, rgb(227 162 107 / 0.12), transparent 65%),
+			var(--panel);
+	}
+	.scores-head::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto 0;
+		height: 2.5px;
+		background: linear-gradient(90deg, #f7d774 0%, #e3e8ec 54%, #e3a26b 100%);
+		pointer-events: none;
+	}
+	.scores-head > :not(.scores-mark) {
+		position: relative;
+		z-index: 1;
+	}
+	.scores-mark {
+		position: absolute;
+		right: -6px;
+		top: -12px;
+		width: 88px;
+		height: 88px;
+		color: var(--gold);
+		opacity: 0.08;
+		pointer-events: none;
+		transform: rotate(10deg);
 	}
 	.title {
 		display: flex;
-		align-items: baseline;
-		gap: 0.75rem;
+		align-items: center;
+		gap: 0.55rem;
 		flex-wrap: wrap;
+	}
+	.trophy-badge {
+		width: 28px;
+		height: 28px;
+		flex: none;
+		border-radius: 8px;
+		display: grid;
+		place-items: center;
+		color: var(--gold);
+		background: color-mix(in srgb, var(--gold) 16%, var(--sunk));
+		border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+		box-shadow: 0 2px 10px -3px rgb(247 200 80 / 0.45);
 	}
 	.title h1 {
 		margin: 0;

@@ -66,7 +66,7 @@ function modeLines(mode: Mode | ''): [Mood, string, Mood, string] | null {
 	if (mode === 'experienced')
 		return [
 			'smug',
-			'Experienced mode — no training wheels! Just you and the game. What now? and battle advice wait in the menu if you ever want them.',
+			'Experienced mode — no training wheels! Just you and the game. What now? waits in the menu if you ever want it.',
 			'happy',
 			'You can mentor a Rookie on your side too. Beat the Champion and your turf counts ×1.2 from then on!'
 		];

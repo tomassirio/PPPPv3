@@ -102,7 +102,7 @@
 	async function setMode() {
 		try {
 			pib = await brain.setPibMode(id, mode);
-			ok(`@${handle} plays ${modes.find((m) => m.id === mode)?.name ?? mode} now.`);
+			ok(`@${handle} plays ${modes.find((m) => m.id === mode)?.short ?? mode} now.`);
 		} catch (e) {
 			fail(e);
 		}
@@ -208,7 +208,7 @@
 						Mode {pib?.mode ? '' : '(none picked yet)'}
 						<select bind:value={mode}>
 							{#each modes as m (m.id)}
-								<option value={m.id} disabled={m.id === 'nuzlocke' && pib?.mode !== 'nuzlocke'}>{m.name}</option>
+								<option value={m.id} disabled={m.id === 'nuzlocke' && pib?.mode !== 'nuzlocke'}>{m.short}</option>
 							{/each}
 						</select>
 					</label>

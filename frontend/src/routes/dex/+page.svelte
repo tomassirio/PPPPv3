@@ -283,9 +283,16 @@
 
 <main>
 	<header class="dex-top">
+		<svg class="dex-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<circle cx="12" cy="12" r="9" /><path d="M3 12h6.5M14.5 12H21" /><circle cx="12" cy="12" r="2.5" />
+		</svg>
 		<div class="top-row">
 			<div class="title-block">
-				<h1>Pibs' Pokédex</h1>
+				<div class="dex-brand">
+					<span class="dex-lens" aria-hidden="true"></span>
+					<span class="dex-leds" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+					<h1>Pibs' Pokédex</h1>
+				</div>
 				<div class="progress-meter" aria-label="Pokédex progress: {sum.caught} caught, {sum.seen} seen of {sum.of}">
 					<div class="meter-track" aria-hidden="true">
 						<span class="meter-seen" style:width="{seenPct}%"></span>
@@ -455,12 +462,83 @@
 		margin: 0;
 	}
 
-	/* Compact top bar */
+	/* Distinctive Gen 3 Pokédex Scanner Bezel */
 	.dex-top {
+		position: relative;
+		overflow: hidden;
 		flex: none;
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
+		padding: 0.78rem 1rem 0.72rem;
+		border-radius: 14px;
+		border: 1px solid color-mix(in srgb, #e04248 34%, var(--border));
+		background:
+			radial-gradient(ellipse 52% 140% at 4% 0%, rgb(224 66 72 / 0.2), transparent 65%),
+			radial-gradient(ellipse 35% 110% at 22% 0%, rgb(56 182 255 / 0.1), transparent 60%),
+			var(--panel);
+	}
+	.dex-top::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto 0;
+		height: 3px;
+		background: linear-gradient(90deg, #e04248 0%, #f59e0b 48%, #38b6ff 100%);
+		pointer-events: none;
+	}
+	.dex-top > :not(.dex-mark) {
+		position: relative;
+		z-index: 1;
+	}
+	.dex-mark {
+		position: absolute;
+		right: -10px;
+		top: -14px;
+		width: 96px;
+		height: 96px;
+		color: #e04248;
+		opacity: 0.08;
+		pointer-events: none;
+		transform: rotate(14deg);
+	}
+	.dex-brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.dex-lens {
+		width: 22px;
+		height: 22px;
+		flex: none;
+		border-radius: 50%;
+		background: radial-gradient(circle at 32% 30%, #d8f6ff 0%, #38b6ff 42%, #0d5e96 100%);
+		border: 2px solid color-mix(in srgb, #fff 82%, var(--border));
+		box-shadow: 0 0 10px rgb(56 182 255 / 0.55);
+	}
+	.dex-leds {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		align-self: flex-start;
+		margin-top: 2px;
+	}
+	.dex-leds i {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		box-shadow: 0 0 4px currentColor;
+	}
+	.dex-leds .r {
+		background: #ef4444;
+		color: #ef4444;
+	}
+	.dex-leds .y {
+		background: #facc15;
+		color: #facc15;
+	}
+	.dex-leds .g {
+		background: #4ade80;
+		color: #4ade80;
 	}
 	.top-row {
 		display: flex;
@@ -1517,6 +1595,15 @@
 		}
 		.dex-top {
 			gap: 0.45rem;
+			padding: 0.68rem 0.75rem 0.65rem;
+		}
+		.dex-lens {
+			width: 18px;
+			height: 18px;
+		}
+		.dex-leds i {
+			width: 5px;
+			height: 5px;
 		}
 		.top-row {
 			gap: 0.4rem;

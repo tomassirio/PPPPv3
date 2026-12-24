@@ -79,6 +79,7 @@
 		{@const rate = t.handicap[t.side]}
 		{@const mentoring = mv?.can === ''}
 		<header class="win" data-side={t.side}>
+			<span class="emb hero-crest" data-side={t.side} aria-hidden="true"></span>
 			<nav class="seg" aria-label="Team">
 				<a href="/team" aria-current="page">Members</a>
 				<a href="/team/watch">Watch</a>
@@ -242,11 +243,38 @@
 		font-size: 1.05rem;
 	}
 	header {
+		position: relative;
+		overflow: hidden;
 		display: grid;
 		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 0.6rem 1.75rem;
-		padding: 0.75rem 1.2rem;
+		padding: 0.82rem 1.2rem 0.75rem;
+		border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+		background:
+			radial-gradient(ellipse 62% 145% at 8% 12%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 68%),
+			linear-gradient(180deg, color-mix(in srgb, var(--accent) 8%, var(--panel)), var(--panel) 65%);
+	}
+	header::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto 0;
+		height: 3px;
+		background: linear-gradient(90deg, var(--accent) 0%, color-mix(in srgb, var(--accent-tint) 65%, transparent) 68%, transparent 100%);
+		pointer-events: none;
+	}
+	header > :not(.hero-crest) {
+		position: relative;
+		z-index: 1;
+	}
+	.hero-crest {
+		--s: 112px;
+		position: absolute;
+		right: -14px;
+		bottom: -24px;
+		opacity: 0.08;
+		pointer-events: none;
+		filter: saturate(1.2);
 	}
 	.name,
 	.clock {

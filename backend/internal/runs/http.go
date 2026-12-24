@@ -29,13 +29,22 @@ func (h Handlers) Tones(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, t)
 }
 
+// Current serves the Pib's run, with whether Start may still change its cartridge (repick).
 func (h Handlers) Current(w http.ResponseWriter, r *http.Request) {
 	run, err := h.S.Current(r.Context(), h.PibOf(r.Context()))
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	web.JSON(w, http.StatusOK, run)
+	repick, err := h.S.CanRepick(r.Context(), run)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, struct {
+		Run
+		Repick bool `json:"repick,omitempty"`
+	}{run, repick})
 }
 
 func (h Handlers) Sides(w http.ResponseWriter, r *http.Request) {

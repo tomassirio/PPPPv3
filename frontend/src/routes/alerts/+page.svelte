@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import * as brain from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { tour } from '#lib/tour.svelte.ts';
 	import { ago, card, group } from '#lib/alerts.ts';
 	import { icons } from '#lib/icons.ts';
 	import Empty from '#lib/Empty.svelte';
@@ -159,7 +160,7 @@
 			const seen = new Set(list.map((a) => a.id));
 			list = [...list, ...p.alerts.filter((a) => !seen.has(a.id))];
 			more = p.alerts.length === 50;
-			if (!before && p.unread > 0 && p.alerts.length) {
+			if (!before && p.unread > 0 && p.alerts.length && tour.phase !== 'tour') {
 				await brain.readAlerts(p.alerts[0].id);
 				live.unread = 0;
 			}

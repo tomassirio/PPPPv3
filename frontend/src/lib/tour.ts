@@ -43,9 +43,9 @@ const digs = new Set<StopKey>(['alerts', 'turf']);
 
 const rail = (href: string) => `.rail > a:not(.p3)[href="${href}"]`;
 
-/** The tour for a Pib of side playing game in mode: /play's stops first, then the map and the team,
- * so it leaves /play only twice; a Nuzlocke Pib skips What now? (unavailable in Nuzlocke) and gets
- * the Nuzlocke page instead. */
+/** The tour for a Pib of side playing game in mode: /play's stops first, then alerts, the map and
+ * the team; a Nuzlocke Pib skips What now? (unavailable in Nuzlocke) and gets the Nuzlocke page
+ * instead. */
 export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 	const team = sideName[side];
 	const rookie = mode === 'rookie';
@@ -84,14 +84,14 @@ export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 			screen: 'Play',
 			text: 'What you type goes to your side. Start with /all for the whole server or /dm @handle for one trainer; @handle pings someone.',
 			href: '/play',
-			spot: ['.fp.chat-panel', '.x-chat']
+			spot: ['.fp.chat-panel', '.mb-chat', '.x-chat']
 		},
 		{
 			key: 'alerts',
 			title: 'Alerts',
 			screen: 'Alerts',
 			text: 'Zones your side lost, mentions, messages and achievements land on the bell.',
-			href: '/play',
+			href: '/alerts',
 			spot: [rail('/alerts'), '.top .mob-bell']
 		},
 		{

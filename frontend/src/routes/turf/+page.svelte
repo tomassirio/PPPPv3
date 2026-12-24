@@ -6,6 +6,9 @@
 	import * as brain from '#lib/api.ts';
 	import TurfMap from '#lib/TurfMap.svelte';
 	import WarBar from '#lib/WarBar.svelte';
+	import WarInk from '#lib/WarInk.svelte';
+	import WarNum from '#lib/WarNum.svelte';
+	import { war } from '#lib/war.svelte.ts';
 	import ZoneActs from '#lib/ZoneActs.svelte';
 	import Avatar from '#lib/Avatar.svelte';
 	import CountRing from '#lib/CountRing.svelte';
@@ -79,6 +82,8 @@
 	const v = $derived(z ? atCount(z) : null);
 	const held = $derived(turf ? mapShare(turf.share) : { magma: 0, aqua: 0 });
 	const counted = $derived(shareAtCount(zones, rules?.mapWeight ?? 82));
+	// The main war bar again, so its numbers: with its moments, and Admin's War preview.
+	const shown = $derived(war.pct ?? counted);
 	const night = $derived(turf && rules?.seasons ? nightOf(turf.season, turf.nextTick, rules.seasonTicks) : '');
 	const weekNo = $derived(turf ? turf.weeks.magma + turf.weeks.aqua + turf.weeks.draw + 1 : 0);
 	const when = $derived(turf ? (turf.season ? `Season ${turf.season.n}${night ? ` · ${night}` : ''}` : `Week ${weekNo}`) : '');
@@ -100,7 +105,7 @@
 	};
 	// What the count would change against what is held now, in map share.
 	const change = $derived.by(() => {
-		const d = (['magma', 'aqua'] as const).map((s) => [s, counted[s] - held[s]] as const).filter(([, n]) => n);
+		const d = (['magma', 'aqua'] as const).map((s) => [s, shown[s] - held[s]] as const).filter(([, n]) => n);
 		return d.length ? d.map(([s, n]) => `${name(s)} ${n > 0 ? '+' : '−'}${Math.abs(n)}%`).join(', ') : 'no change';
 	});
 	const look = (x: brain.Zone) => {
@@ -125,21 +130,21 @@
 <main class="turf">
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	{#if turf}
-		<header class="win">
+		<header class="win" data-kind={war.moment?.kind} data-mine={war.moment?.side}>
 			<div class="title">
 				<span class="muted">{when}</span>
 				<h1>Hoenn Turf War</h1>
 			</div>
 			<div class="score">
 				<div class="ends">
-					<b class="ink num" data-side="magma"><span class="emb" data-side="magma" aria-hidden="true"></span>Magma {counted.magma}%</b>
+					<b class="ink num" data-side="magma"><span class="emb" data-side="magma" aria-hidden="true"></span>Magma <WarNum side="magma" value={shown.magma} /></b>
 					<span class="mid muted">Tonight's count: <b>{change}</b></span>
-					<b class="ink num" data-side="aqua">{counted.aqua}% Aqua<span class="emb" data-side="aqua" aria-hidden="true"></span></b>
+					<b class="ink num" data-side="aqua"><WarNum side="aqua" value={shown.aqua} /> Aqua<span class="emb" data-side="aqua" aria-hidden="true"></span></b>
 				</div>
-				<div class="bar" role="img" aria-label="Map share at tonight's count: Magma {counted.magma}%, Aqua {counted.aqua}%. Held now: Magma {held.magma}%, Aqua {held.aqua}%.">
-					<WarBar magma={counted.magma} aqua={counted.aqua} splash={live.ink} />
-					{#if counted.magma !== held.magma}<i class="now" data-side="magma" style:left="{held.magma}%" title="Magma holds {held.magma}% now"></i>{/if}
-					{#if counted.aqua !== held.aqua}<i class="now" data-side="aqua" style:left="{100 - held.aqua}%" title="Aqua holds {held.aqua}% now"></i>{/if}
+				<div class="bar" role="img" aria-label="Map share at tonight's count: Magma {shown.magma}%, Aqua {shown.aqua}%. Held now: Magma {held.magma}%, Aqua {held.aqua}%.">
+					<span class="war"><WarInk edge={7} cell={3} /></span>
+					{#if shown.magma !== held.magma}<i class="now" data-side="magma" style:left="{held.magma}%" title="Magma holds {held.magma}% now"></i>{/if}
+					{#if shown.aqua !== held.aqua}<i class="now" data-side="aqua" style:left="{100 - held.aqua}%" title="Aqua holds {held.aqua}% now"></i>{/if}
 				</div>
 			</div>
 			<div class="clock">
@@ -277,6 +282,7 @@
 	}
 	header {
 		position: relative;
+		flex: none;
 		overflow: hidden;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -301,6 +307,38 @@
 	header > * {
 		position: relative;
 		z-index: 1;
+	}
+	/* A war moment on the header: your colour washes over it, or the light goes out. */
+	.win::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.win[data-kind='gain']::after {
+		background: radial-gradient(ellipse 60% 160% at 50% 50%, color-mix(in srgb, var(--mine) 55%, transparent), transparent 75%);
+		animation: win-wash 1.4s ease-out 180ms both;
+	}
+	.win[data-kind='loss']::after {
+		background: rgb(4 6 10 / 0.6);
+		animation: win-wash 2.6s ease-in-out both;
+	}
+	.win[data-mine='magma'] {
+		--mine: var(--magma);
+	}
+	.win[data-mine='aqua'] {
+		--mine: var(--aqua);
+	}
+	@keyframes win-wash {
+		0%,
+		100% {
+			opacity: 0;
+		}
+		20%,
+		45% {
+			opacity: 1;
+		}
 	}
 	:global(:root[data-frame]) header {
 		padding-bottom: 1rem; /* the war bar clear of the frame */
@@ -336,9 +374,25 @@
 		color: var(--text);
 	}
 	.bar {
-		--war-h: 16px;
+		--war-h: 26px;
 		position: relative;
+		height: var(--war-h); /* app.css's .bar is 8px */
 		margin-top: 6px;
+	}
+	.bar .war {
+		position: relative;
+		display: block;
+		height: var(--war-h);
+		border-radius: 8px;
+		box-shadow: 0 0 0 1px var(--border-strong);
+	}
+	/* The change leaps along the row, towards the middle. */
+	.ends :global(.wn) {
+		--fx: 58px;
+		--fy: 0px;
+	}
+	.ends :global(.wn[data-side='aqua']) {
+		--fx: -58px;
 	}
 	/* What the side holds now, where the count would move it. */
 	.now {
@@ -799,7 +853,7 @@
 			font-size: 0.85rem;
 		}
 		.bar {
-			--war-h: 13px;
+			--war-h: 16px;
 			margin-top: 4px;
 		}
 		.under {
@@ -906,7 +960,7 @@
 			font-size: 0.72rem;
 		}
 		.bar {
-			--war-h: 11px;
+			--war-h: 14px;
 			margin-top: 3px;
 		}
 		.clock :global(svg) {

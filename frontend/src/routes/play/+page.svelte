@@ -16,6 +16,9 @@
 	import { codeToButton, loadPrefs, resolveShell, savePrefs, SHELLS, shellVars, type Plastic, type Prefs, type ShellGroup, type ShellId } from '#lib/prefs.ts';
 	import Casing from '#lib/Casing.svelte';
 	import LensLogo from '#lib/LensLogo.svelte';
+	import WarInk from '#lib/WarInk.svelte';
+	import WarNum from '#lib/WarNum.svelte';
+	import { war } from '#lib/war.svelte.ts';
 	import Pad from '#lib/Pad.svelte';
 	import { gameName, initials, sideName } from '#lib/names.ts';
 	import Asks from '#lib/Asks.svelte';
@@ -941,6 +944,11 @@
 		</header>
 
 		<div class="monitor-card" class:framed={!phone.current} class:composing>
+			<!-- Landscape: the whole bezel is the war bar, its front running behind the screen. -->
+			<div class="land-war" aria-hidden="true">
+				<WarInk edge={9} cell={3} quiet />
+				{#if war.moment}{#key war.moment.n}<span class="land-glow" data-kind={war.moment.kind} data-mine={war.moment.side} class:big={war.moment.lead}></span>{/key}{/if}
+			</div>
 			<!-- Landscape-only slim HUD bar integrated into the top of the dark GBA lens bezel: dynamic encounter/nuzlocke left, live party right -->
 			<div class="land-hud">
 				<span class="lh-mid">
@@ -1059,9 +1067,12 @@
 					<b class="info-place" data-side={heldHere?.side ?? undefined}>{locationLabel}</b>
 					{#if heldHere?.side}<span class="emb lh-emb" data-side={heldHere.side} role="img" aria-label={heldHere.text}></span>{/if}
 				</span>
-				<span class="gba-lens-logo" aria-hidden="true">
-					<LensLogo />
-				</span>
+				<!-- The war, either side of the logo; its bar is the tube in the rim below. -->
+				<a class="lh-war num" class:hit={war.moment} href="/turf" aria-label="Hoenn war{war.pct ? `: Magma ${war.pct.magma}%, Aqua ${war.pct.aqua}%` : ''}">
+					{#if war.pct}<WarNum side="magma" value={war.pct.magma} pixel />{/if}
+					<span class="gba-lens-logo" aria-hidden="true"><LensLogo /></span>
+					{#if war.pct}<WarNum side="aqua" value={war.pct.aqua} pixel />{/if}
+				</a>
 				{#if today}
 					<span class="lh-turf turf-today" class:pulsing={!!turfPulse}>
 						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>+{turfPulse.sum.toFixed(1)}</span>{/key}{/if}
@@ -2090,6 +2101,7 @@
 	.strip,
 	.below-pad,
 	.land-hud,
+	.land-war,
 	.land-foot,
 	.extras,
 	.chat-sheet {
@@ -2538,6 +2550,35 @@
 			width: min(100%, 33dvh * 1.5);
 		}
 	}
+	@container (max-width: 400px) {
+		.lh-war .gba-lens-logo {
+			display: none;
+		}
+		.land-foot .lh-war {
+			gap: 44px;
+		}
+	}
+	@keyframes land-glow {
+		0%,
+		100% {
+			opacity: 0;
+		}
+		18%,
+		45% {
+			opacity: 1;
+		}
+	}
+	@keyframes land-gloom {
+		0%,
+		100% {
+			opacity: 0;
+		}
+		25%,
+		65% {
+			opacity: 0.9;
+		}
+	}
+
 	@keyframes rise {
 		from {
 			transform: translateY(100%);
@@ -2603,6 +2644,7 @@
 			z-index: 40;
 		}
 		.land-hud {
+			margin-bottom: auto;
 			width: min(100cqw, (100cqh - 52px) * 1.5);
 			height: 22px;
 			flex-shrink: 0;
@@ -2666,6 +2708,7 @@
 			color: var(--text);
 		}
 		.land-foot {
+			margin-top: auto; /* on the rim, however tall the lens is */
 			width: min(100cqw, (100cqh - 52px) * 1.5);
 			height: 22px;
 			flex-shrink: 0;
@@ -2679,8 +2722,94 @@
 			color: var(--text-2);
 			white-space: nowrap;
 		}
-		.gba-lens-logo {
+		.lh-war {
 			justify-self: center;
+			display: flex;
+			align-items: center;
+			gap: 9px;
+			font-size: 16px;
+			text-decoration: none;
+		}
+		/* The change leaps inwards, over the logo, which gives it room. */
+		.lh-war :global(.wn) {
+			--fx: 42px;
+			--punch: 1.12;
+			--fy: 0px;
+		}
+		.lh-war :global(.wn[data-side='aqua']) {
+			--fx: -42px;
+		}
+		/* No logo to fly over: up, into the bezel. */
+		@container (max-width: 400px) {
+			.lh-war :global(.wn[data-side]) {
+				--fx: 0px;
+				--fy: -22px;
+			}
+		}
+		.lh-war .gba-lens-logo {
+			transition: opacity 0.2s;
+		}
+		.lh-war.hit .gba-lens-logo {
+			opacity: 0.12;
+		}
+		/* The bezel is the bar; a moment spills on the shell, never on the game. */
+		.land-war {
+			display: block;
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+		}
+		.land-war::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			box-shadow:
+				inset 0 0 0 1.5px rgb(0 0 0 / 0.55),
+				inset 0 2px 7px rgb(0 0 0 / 0.6);
+		}
+		.land-glow {
+			position: absolute;
+			inset: 0;
+			border-radius: inherit;
+			--mine: #ffd08a; /* hotter than the sides' own colours: a Magma shell is Magma orange */
+			box-shadow: 0 0 26px 8px var(--mine);
+			animation: land-glow 1.4s ease-out 180ms both;
+		}
+		.land-glow[data-mine='aqua'] {
+			--mine: #b8f3ff;
+		}
+		.land-glow.big {
+			box-shadow: 0 0 42px 16px var(--mine);
+		}
+		.land-glow[data-kind='loss'] {
+			box-shadow: 0 0 34px 12px #000;
+			animation: land-gloom 2.7s ease-in-out both;
+		}
+		/* On ink, everything the bezel says stands on its own dark plate. */
+		.lh-mid > :global(*),
+		.land-party,
+		.lh-loc,
+		.lh-turf,
+		.lh-war {
+			padding: 1px 7px;
+			border-radius: 6px;
+			background: rgb(5 8 13 / 0.68);
+		}
+		.lh-mid > :global(*) {
+			box-sizing: border-box;
+		}
+		.lh-loc {
+			justify-self: start;
+		}
+		.screen {
+			border-radius: 3px;
+			box-shadow:
+				0 0 0 2px #05070b,
+				0 0 12px 3px rgb(0 0 0 / 0.75);
+		}
+		.gba-lens-logo {
 			display: flex;
 			align-items: center;
 			justify-content: center;

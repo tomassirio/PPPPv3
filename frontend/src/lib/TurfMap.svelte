@@ -12,6 +12,7 @@
 	import { centreOf } from './marks.ts';
 	import { ink, pts, shapes, weightMark } from './turf.ts';
 	import { flipNews, flipped, remember, remembered, states, type ZoneState } from './motion.ts';
+	import { MapZoom } from './mapZoom.svelte.ts';
 
 	let {
 		zones,
@@ -110,28 +111,28 @@
 	const tip = $derived(byId.get(over ?? '') ?? byId.get(selected ?? ''));
 	const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
-	// On portrait phones the map pans horizontally: centre on the player's zone once on load (or on
-	// an explicit zone selection) so it never lands with half-cut town names on an edge.
-	let scroller: HTMLDivElement | undefined = $state();
-	let autoCentred = false;
-	function centreOn(x: number, smooth: boolean) {
-		if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return;
-		const target = (x / W) * scroller.scrollWidth - scroller.clientWidth / 2;
-		scroller.scrollTo({ left: Math.max(0, Math.min(target, scroller.scrollWidth - scroller.clientWidth)), behavior: smooth ? 'smooth' : 'auto' });
+	// Portrait phones: 1× whole-Hoenn overview by default (compact labels), with 2× toggle and
+	// pinch-to-zoom for detailed inspection and panning.
+	const zoom = new MapZoom();
+	const myPin = $derived(pins.find((p) => p.people[0]?.pib === me));
+	function focusPoint(): { x: number; y: number } {
+		if (selected) {
+			const c = centreOf(selected);
+			if (c) return { x: (c.x + 0.5) / W, y: (c.y + 0.5) / H };
+		}
+		if (myPin) return { x: (myPin.c.x + 0.5) / W, y: (myPin.c.y + 0.5) / H };
+		return { x: 0.5, y: 0.5 };
 	}
 	$effect(() => {
-		if (!scroller) return;
-		const mine = pins.find((p) => p.people[0]?.pib === me);
-		const selC = selected ? centreOf(selected) : null;
-		if (!autoCentred && (mine || selC)) {
-			autoCentred = true;
-			centreOn((mine?.c.x ?? selC!.x) + 0.5, false);
-		}
+		if (!zoom.zoomed || !selected) return;
+		const c = centreOf(selected);
+		if (c) zoom.centre((c.x + 0.5) / W, (c.y + 0.5) / H, true);
 	});
 </script>
 
-<div class="map-scroll" bind:this={scroller}>
-<div class="map" class:pic>
+<div class="map-wrap">
+<div class="map-scroll" class:zoomed={zoom.zoomed} {@attach zoom.pinch}>
+<div class="map" class:pic class:overview={zoom.level <= 1.25} style:--zoom={zoom.level}>
 	<img class="region" src={regionMap} alt="" onload={() => (pic = true)} onerror={() => (pic = false)} />
 	<svg viewBox="0 0 {W} {H}" role="group" aria-label="Map of Hoenn. Each zone is a button: open it to see what the count will do there.">
 		<defs>
@@ -292,6 +293,41 @@
 	{/key}
 </div>
 </div>
+<div class="map-controls">
+	{#if zoom.zoomed && myPin}
+		<button
+			type="button"
+			class="map-ctrl"
+			aria-label="Center on your location"
+			onclick={() => zoom.centre((myPin.c.x + 0.5) / W, (myPin.c.y + 0.5) / H, true)}
+		>
+			<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+			</svg>
+		</button>
+	{/if}
+	<button
+		type="button"
+		class="map-ctrl zoom-btn"
+		aria-pressed={zoom.zoomed}
+		aria-label={zoom.zoomed ? 'Zoom out to full Hoenn map' : 'Zoom in on map'}
+		onclick={() => {
+			const pt = focusPoint();
+			zoom.toggle(pt.x, pt.y);
+		}}
+	>
+		<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" />
+			{#if zoom.zoomed}
+				<path d="M8 11h6" />
+			{:else}
+				<path d="M11 8v6M8 11h6" />
+			{/if}
+		</svg>
+		<span>{zoom.zoomed ? '1×' : '2×'}</span>
+	</button>
+</div>
+</div>
 {#if news}
 	{#key flipN}
 		<p class="news" role="status" style:--d="{Math.max(0, ...flips.map((f) => f.end)) + 600}ms">
@@ -302,6 +338,13 @@
 {/if}
 
 <style>
+	.map-wrap {
+		position: relative;
+		width: 100%;
+	}
+	.map-controls {
+		display: none;
+	}
 	.map-scroll {
 		width: 100%;
 	}
@@ -328,7 +371,7 @@
 		filter: saturate(0.55) brightness(0.62);
 		pointer-events: none;
 	}
-	svg {
+	.map > svg {
 		position: absolute;
 		inset: 0;
 		width: 100%;
@@ -814,24 +857,68 @@
 	}
 	@media (max-width: 767px) and (min-height: 501px) {
 		.map-scroll {
-			overflow-x: auto;
+			aspect-ratio: 28 / 15;
+			overflow: hidden;
+			border-radius: 8px;
+		}
+		.map-scroll.zoomed {
+			overflow: auto;
 			-webkit-overflow-scrolling: touch;
 			scrollbar-width: none;
-			border-radius: 8px;
 		}
 		.map-scroll::-webkit-scrollbar {
 			display: none;
 		}
 		.map {
-			min-width: 560px;
+			min-width: 0;
+			width: calc(100% * var(--zoom, 1));
+			height: auto;
+			max-height: none;
+		}
+		.town {
+			transition: opacity 160ms ease;
+		}
+		.map.overview .town {
+			opacity: 0;
+		}
+		.map.overview .pins {
+			--pin: clamp(14px, 4.2cqw, 20px);
+		}
+		.map-controls {
+			position: absolute;
+			right: 6px;
+			bottom: 6px;
+			z-index: 8;
+			display: flex;
+			align-items: center;
+			gap: 5px;
+		}
+		.map-ctrl {
+			min-height: 30px;
+			padding: 0 8px;
+			border-radius: 999px;
+			border: 1px solid rgb(255 255 255 / 0.22);
+			background: rgb(11 16 24 / 0.86);
+			backdrop-filter: blur(8px);
+			-webkit-backdrop-filter: blur(8px);
+			color: var(--text);
+			font-size: 0.72rem;
+			font-weight: 700;
+			gap: 4px;
+			box-shadow: 0 4px 14px rgb(0 0 0 / 0.55);
+		}
+		.map-ctrl.zoom-btn[aria-pressed='true'] {
+			border-color: color-mix(in srgb, var(--accent) 65%, #fff);
+			color: var(--accent-tint);
 		}
 	}
 	@media (max-height: 500px) and (max-width: 960px) {
 		.map-scroll {
-			overflow-x: visible;
+			overflow: visible;
 		}
 		.map {
 			min-width: 0;
+			width: 100%;
 		}
 	}
 	/* Reduced motion: nothing moves. The flip fades instead. */

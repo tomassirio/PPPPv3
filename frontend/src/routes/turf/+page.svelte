@@ -276,11 +276,31 @@
 		margin: 0;
 	}
 	header {
+		position: relative;
+		overflow: hidden;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 1.75rem;
-		padding: 0.7rem 1.25rem;
+		padding: 0.76rem 1.25rem 0.7rem;
+		border-color: color-mix(in srgb, var(--contested) 24%, var(--border-strong));
+		background:
+			radial-gradient(ellipse 52% 155% at 0% 50%, color-mix(in srgb, var(--magma) 20%, transparent), transparent 68%),
+			radial-gradient(ellipse 52% 155% at 100% 50%, color-mix(in srgb, var(--aqua) 20%, transparent), transparent 68%),
+			repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.014) 0 1px, transparent 1px 14px),
+			var(--panel);
+	}
+	header::before {
+		content: '';
+		position: absolute;
+		inset: 0 0 auto 0;
+		height: 2.5px;
+		background: linear-gradient(90deg, var(--magma) 0%, var(--contested) 50%, var(--aqua) 100%);
+		pointer-events: none;
+	}
+	header > * {
+		position: relative;
+		z-index: 1;
 	}
 	:global(:root[data-frame]) header {
 		padding-bottom: 1rem; /* the war bar clear of the frame */

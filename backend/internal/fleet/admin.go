@@ -299,6 +299,18 @@ func (f *Fleet) GiftMon(pib int64, dex uint16, level uint8) error {
 	return c.l.ask(pib, worker.AdminAsk{Op: "mon", Species: dex, Level: level}, nil)
 }
 
+// GiftHMDitto puts a Nuzlocke run's Lv. 1 Shiny HM Ditto into PC Box 1 of the Pib's console on its
+// worker (worker.Fleet.GiftHMDitto): ErrNotRunning, ErrNotNow or ErrBoxesFull.
+func (f *Fleet) GiftHMDitto(pib int64) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "hmditto"}, nil)
+}
+
 // GiftVet puts a veteran's Pokémon into the PC boxes of the Pib's console on its worker
 // (worker.Fleet.GiftVet), as GiftMon. It waits for the worker's answer: never call it on a link's read loop.
 func (f *Fleet) GiftVet(pib int64, m gen3.Foreign) error {

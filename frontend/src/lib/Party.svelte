@@ -28,7 +28,7 @@
 			{:else}
 				{#if sp?.tier === 'S+' || sp?.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
 				{#if sp?.tier}<span class="tier-tag tier-{sp.tier}" title="{sp.tier} tier · {tierName[sp.tier]}">{sp.tier}</span>{/if}
-				{#key sp?.name}<img class="pi" src={brain.dexSprite(mon.dex)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
+				{#key `${sp?.name}-${mon.shiny}`}<img class="pi" src={brain.dexSprite(mon.dex, mon.shiny)} alt="" width="40" height="40" />{/key}<!-- the sprite again once the name comes -->
 				<span class="mon">
 					<b class="name"><Ball id={mon.ball} /><span>{nick || sp?.name || `No. ${mon.dex}`}</span>{#if mon.shiny}<i class="shiny" title="Shiny">★</i>{/if}</b>
 					<small class="muted">{#if nick}{sp?.name}{' · '}{/if}Lv {mon.level}{#if row}<span class="num">{mon.hp}/{mon.maxHp}</span>{/if}</small>

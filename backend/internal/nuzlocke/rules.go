@@ -72,6 +72,7 @@ type State struct {
 	Areas   map[uint8]Area
 	Gone    map[gen3.Key]Grave
 	Balls   bool              // the run has had a Poké Ball: its wild battles use areas from then on, for good
+	Ditto   bool              // the run's Lv. 1 Shiny HM Ditto has been seen (delivered once per run/new game)
 	Trainer uint32            // the game's trainer (gen3.Snapshot.OTID), stored; 0 before the first report with one
 	known   map[gen3.Key]bool // every Pokémon seen in the run since this State was made; nil until the first report
 	foe     struct {
@@ -94,6 +95,7 @@ type memoJSON struct {
 	LinkUntil time.Time  `json:"linkUntil,omitzero"`
 	Spared    []gen3.Key `json:"spared,omitempty"`
 	Allow     uint32     `json:"allow,omitempty"`
+	Ditto     bool       `json:"ditto,omitempty"`
 }
 
 func sortedKeys(m map[gen3.Key]bool) []gen3.Key {
@@ -124,7 +126,7 @@ func keySet(ks []gen3.Key) map[gen3.Key]bool {
 // memo is st's memory as JSON.
 func (st *State) memo() ([]byte, error) {
 	return json.Marshal(memoJSON{Known: sortedKeys(st.known), FoeDex: st.foe.dex, FoeFree: st.foe.free, WasLink: st.wasLink,
-		LinkUntil: st.linkUntil.UTC(), Spared: sortedKeys(st.spared), Allow: st.allow})
+		LinkUntil: st.linkUntil.UTC(), Spared: sortedKeys(st.spared), Allow: st.allow, Ditto: st.Ditto})
 }
 
 // recall puts memo m into st.
@@ -133,7 +135,7 @@ func (st *State) recall(m []byte) error {
 	if err := json.Unmarshal(m, &j); err != nil {
 		return err
 	}
-	st.known, st.foe.dex, st.foe.free, st.wasLink, st.linkUntil, st.allow = keySet(j.Known), j.FoeDex, j.FoeFree, j.WasLink, j.LinkUntil, j.Allow
+	st.known, st.foe.dex, st.foe.free, st.wasLink, st.linkUntil, st.allow, st.Ditto = keySet(j.Known), j.FoeDex, j.FoeFree, j.WasLink, j.LinkUntil, j.Allow, j.Ditto
 	if st.spared = keySet(j.Spared); st.spared == nil {
 		st.spared = map[gen3.Key]bool{}
 	}
@@ -147,16 +149,17 @@ func NewState() *State {
 
 // Result is what one report changed and what the game needs done.
 type Result struct {
-	Areas   []Area     // new or changed rows
-	Graves  []Grave    // new rows
-	Toasts  []string   // for the player
-	Remove  []gen3.Key // gone Pokémon still in the party or the boxes
-	Refill  bool       // no living Pokémon in the party, some in the boxes
-	Over    bool       // no living Pokémon left, after at least one death
-	Balls   bool       // the run's first Poké Ball: to store
-	NewGame bool       // a new game in the cartridge: the run's Nuzlocke started over (Service.Report)
-	Status  Status
-	Mons    []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
+	Areas     []Area     // new or changed rows
+	Graves    []Grave    // new rows
+	Toasts    []string   // for the player
+	Remove    []gen3.Key // gone Pokémon still in the party or the boxes
+	Refill    bool       // no living Pokémon in the party, some in the boxes
+	Over      bool       // no living Pokémon left, after at least one death
+	Balls     bool       // the run's first Poké Ball: to store
+	GiveDitto bool       // deliver the run's Lv. 1 Shiny HM Ditto into PC Box 1
+	NewGame   bool       // a new game in the cartridge: the run's Nuzlocke started over (Service.Report)
+	Status    Status
+	Mons      []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
 	// The catch block in the patched game (gen3.CatchBlockWrite): the areas whose encounter is used,
 	// and the personality of the wild Pokémon that is an area's encounter (its ball is still thrown).
 	Used  []uint8
@@ -196,6 +199,12 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		res := Result{Used: slices.Sorted(maps.Keys(st.Areas)), Allow: st.allow}
 		if snap.OTID != 0 { // named: the map is real (in the intro it reads Petalburg)
 			res.Status.Here = Here(w, snap.MapGroup, snap.MapNum)
+			for _, m := range snap.Boxes {
+				if gen3.IsHMDitto(m) {
+					st.Ditto = true
+				}
+			}
+			res.GiveDitto = !st.Ditto
 		}
 		return res
 	}
@@ -220,7 +229,7 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 	for _, m := range snap.Party {
 		k := m.Key()
 		switch {
-		case m.Egg || m.MaxHP == 0:
+		case m.Egg || m.MaxHP == 0 || gen3.IsHMDitto(m):
 		case m.HP > 0:
 			delete(st.spared, k)
 		case notReal:
@@ -310,9 +319,12 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 	}
 
 	// What the game must lose, the party wipe, game over, the living Pokémon.
-	partyLiving, boxLiving, dead := 0, 0, false
+	partyLiving, boxLiving, realLiving, dead := 0, 0, 0, false
 	res.Mons = []Mon{}
 	for i, m := range all {
+		if gen3.IsHMDitto(m) {
+			st.Ditto = true
+		}
 		if _, gone := st.Gone[m.Key()]; gone {
 			res.Remove = append(res.Remove, m.Key())
 			continue
@@ -327,12 +339,19 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		} else {
 			boxLiving++
 		}
+		if !gen3.IsHMDitto(m) {
+			realLiving++
+		}
 		res.Mons = append(res.Mons, living(m, where, snap.TrainerID))
 	}
-	daycare := 0
 	for _, m := range snap.Daycare {
+		if gen3.IsHMDitto(m) {
+			st.Ditto = true
+		}
 		if _, gone := st.Gone[m.Key()]; !gone && !m.Egg {
-			daycare++
+			if !gen3.IsHMDitto(m) {
+				realLiving++
+			}
 			res.Mons = append(res.Mons, living(m, "daycare", snap.TrainerID))
 		}
 	}
@@ -340,7 +359,8 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		dead = dead || g.Cause == "fainted"
 	}
 	res.Refill = partyLiving == 0 && boxLiving > 0
-	res.Over = dead && partyLiving+boxLiving+daycare == 0
+	res.Over = dead && realLiving == 0
+	res.GiveDitto = !st.Ditto && !res.Over
 
 	if here {
 		res.Status.Here = sec

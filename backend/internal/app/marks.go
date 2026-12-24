@@ -67,7 +67,7 @@ func wipeOf(graveyard func(context.Context, int64) ([]nuzlocke.Grave, error)) fu
 		}
 		w := &ground.Wipe{Over: r.EndReason == "nuzlocke"}
 		for _, m := range snap.Party {
-			if m.Egg {
+			if m.Egg || gen3.IsHMDitto(m) {
 				continue
 			}
 			g, ok := dead[m.Key()]

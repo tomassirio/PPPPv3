@@ -76,7 +76,7 @@
 {#snippet sprite(f: brain.FoeMon, size: number)}
 	<span class="sprite {f.tier ? `tier-card tier-${f.tier}` : ''}" style:--s="{size}px">
 		{#if f.tier === 'S+' || f.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
-		{#key `${f.dex}-${tries}`}<img class="pi" src={brain.dexSprite(f.dex)} alt="" width="64" height="64" onerror={retry} />{/key}
+		{#key `${f.dex}-${f.shiny}-${tries}`}<img class="pi" src={brain.dexSprite(f.dex, f.shiny)} alt="" width="64" height="64" onerror={retry} />{/key}
 	</span>
 {/snippet}
 

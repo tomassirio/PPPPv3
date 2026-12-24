@@ -52,7 +52,7 @@
 				<div class="tabs" role="group" aria-label="Your party">
 					{#each hatched as m, i (keys[i])}
 						<button type="button" class:fainted={ailment(m) === 'FNT'} aria-pressed={i === at} aria-label={m.nick || `No. ${m.dex}`} onclick={() => (pick = keys[i])}>
-							<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="40" height="40" />
+							<img class="pi" src={brain.dexSprite(m.dex, m.shiny)} alt="" width="40" height="40" />
 						</button>
 					{/each}
 				</div>

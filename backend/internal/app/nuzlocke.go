@@ -21,22 +21,23 @@ import (
 
 // rules is what the Nuzlocke hook needs from the other modules; brain.go fills it, tests fake it.
 type rules struct {
-	run      func(context.Context, int64) (runs.Run, error)
-	pib      func(context.Context, int64) (pibs.Pib, error)
-	clear    func(ctx context.Context, run int64, mode string) (bool, error) // ev:game's cleared (runs.Clear): the Pibs' reader makes a Rookie Experienced
-	end      func(ctx context.Context, run int64, reason string) error       // ev:game's game_over (runs.End): the Pibs' reader clears the mode
-	alert    func(ctx context.Context, pib int64, kind alerts.Kind, text, ref string) (alerts.Alert, error)
-	world    func(ctx context.Context, cart int64) (nuzlocke.World, bool)
-	write    func(pib int64, gone []gen3.Key) (int, error)     // fleet.Nuzlocke
-	endGame  func(pib int64) error                             // fleet.End: the console of an ended run goes
-	toast    func(pib int64, text string)                      // on the game screen (fleet.Notify)
-	send     func(pib int64, v any)                            // the live socket
-	invaded  func(pib int64) bool                              // link.Battling: an invasion or live PvP battle is on
-	block    func(pib int64, used []uint8, allow uint32) error // fleet.CatchBlock: the patched game's catch block
-	svc      *nuzlocke.Service
-	retry    time.Duration                                       // between tries of a write while the player is not free; 3 s
-	attempts int                                                 // tries per delivery; 10
-	record   func(kind string, pib, run int64, d map[string]any) // ev:delivery: the writes asked and how they went; nil: none
+	run       func(context.Context, int64) (runs.Run, error)
+	pib       func(context.Context, int64) (pibs.Pib, error)
+	clear     func(ctx context.Context, run int64, mode string) (bool, error) // ev:game's cleared (runs.Clear): the Pibs' reader makes a Rookie Experienced
+	end       func(ctx context.Context, run int64, reason string) error       // ev:game's game_over (runs.End): the Pibs' reader clears the mode
+	alert     func(ctx context.Context, pib int64, kind alerts.Kind, text, ref string) (alerts.Alert, error)
+	world     func(ctx context.Context, cart int64) (nuzlocke.World, bool)
+	write     func(pib int64, gone []gen3.Key) (int, error)     // fleet.Nuzlocke
+	giveDitto func(pib int64) error                             // fleet.GiftHMDitto: Lv. 1 Shiny HM Ditto into PC Box 1
+	endGame   func(pib int64) error                             // fleet.End: the console of an ended run goes
+	toast     func(pib int64, text string)                      // on the game screen (fleet.Notify)
+	send      func(pib int64, v any)                            // the live socket
+	invaded   func(pib int64) bool                              // link.Battling: an invasion or live PvP battle is on
+	block     func(pib int64, used []uint8, allow uint32) error // fleet.CatchBlock: the patched game's catch block
+	svc       *nuzlocke.Service
+	retry     time.Duration                                       // between tries of a write while the player is not free; 3 s
+	attempts  int                                                 // tries per delivery; 10
+	record    func(kind string, pib, run int64, d map[string]any) // ev:delivery: the writes asked and how they went; nil: none
 	// step is the rules' result for the report appended as id (ev:game's Nuzlocke reader applied it):
 	// false when there is none (not appended, not the reader's, too late). Nil (tests): the hook runs
 	// the rules itself (svc.Report).
@@ -94,7 +95,33 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot, str
 				return
 			}
 			res, ok := x.svc.Last(run)
-			if !ok || res.Over || len(res.Remove) == 0 && !res.Refill {
+			needTidy := len(res.Remove) > 0 || res.Refill
+			needDitto := res.GiveDitto && x.giveDitto != nil
+			if !ok || res.Over || !needTidy && !needDitto {
+				return
+			}
+			if needDitto {
+				err = x.giveDitto(pib)
+				switch {
+				case err == nil:
+					if x.record != nil {
+						x.record("delivered", pib, run, map[string]any{"what": "hmditto"})
+					}
+					x.toast(pib, "Mr. Slave (Lv. 1 Shiny Ditto) was placed in your PC to handle HMs!")
+					if !needTidy {
+						return
+					}
+				case errors.Is(err, fleet.ErrNotNow):
+					time.Sleep(x.retry)
+					continue
+				default:
+					slog.Warn("nuzlocke: give hm ditto failed", "pib", pib, "run", run, "err", err)
+					if !needTidy {
+						return
+					}
+				}
+			}
+			if !needTidy {
 				return
 			}
 			if !asked {
@@ -197,7 +224,7 @@ func nuzlockeHook(x rules) (hook func(context.Context, int64, gen3.Snapshot, str
 			pn.Died, pn.NewGame = false, false
 			last[r.PibID] = pn
 		}
-		if len(res.Remove) > 0 || res.Refill {
+		if len(res.Remove) > 0 || res.Refill || (res.GiveDitto && x.giveDitto != nil) {
 			go deliver(r.PibID, run)
 		}
 	}

@@ -155,7 +155,8 @@
 	const clauseRules: RuleItem[] = [
 		{ id: 'ball', item: 'Poké Ball', tone: 'info', title: 'Poké Balls first', desc: 'Starts once you get Poké Balls.' },
 		{ id: 'dupe', item: 'Repeat Ball', tone: 'ok', title: 'Dupe clause', desc: 'Skip families you already caught.' },
-		{ id: 'shiny', item: 'Star Piece', tone: 'gold', title: 'Shiny clause', desc: 'Shinies are always free.' }
+		{ id: 'shiny', item: 'Star Piece', tone: 'gold', title: 'Shiny clause', desc: 'Shinies are always free.' },
+		{ id: 'hmditto', item: 'HM01', tone: 'gold', title: 'Mr. Slave (HM Ditto)', desc: 'A Lv. 1 Shiny Ditto in PC Box 1 uses unlocked HMs while in your party, gains no EXP, and cannot die.' }
 	];
 
 	function toggleLegend(key: 'caught' | 'dead' | 'away' | 'open') {

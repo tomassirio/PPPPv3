@@ -22,6 +22,7 @@ const (
 	hasSpecies  = 1 << 1  // BoxPokemon +0x13: isBadEgg, hasSpecies, isEgg
 	fatefulMet  = 0xFF    // METLOC_FATEFUL_ENCOUNTER: "met in a fateful encounter"
 	pokeBall    = 4       // ITEM_POKE_BALL
+	luxuryBall  = 11      // ITEM_LUXURY_BALL (for Mr. Slave, the Nuzlocke HM Ditto)
 	fatefulFlag = 1 << 31 // the ribbons word's top bit (pokeruby eventLegal, pokeemerald modernFatefulEncounter): Mew and Deoxys obey
 	maxLevel    = 100
 
@@ -73,6 +74,68 @@ func BoxMon(rom []byte, read func(addr, n uint32) []byte, dex uint16, level uint
 		return nil, err
 	}
 	return b.place(read, slot, dex, mon)
+}
+
+// DittoDex is Ditto's National Dex (and internal Gen 3 species) number.
+const DittoDex uint16 = 132
+
+// IsHMDitto reports whether m is a Nuzlocke run's Lv. 1 Shiny HM Ditto helper: Shiny Ditto met in
+// a fateful encounter at level 1.
+func IsHMDitto(m Mon) bool {
+	return !m.Egg && m.Dex == DittoDex && m.Shiny && m.Met == fatefulMet && m.MetLevel == 1
+}
+
+// HMDitto is the write that puts a Nuzlocke run's Lv. 1 Shiny Ditto (Transform only, fateful
+// encounter at level 1, player as OT, Poké Ball) into the first empty slot of PC Box 1 (box 1 slot
+// 1 first). It does not mark Ditto seen or caught in the Pokédex. If an HM Ditto is already present
+// in the party or PC boxes, it returns nil, nil (idempotent).
+func HMDitto(rom []byte, read func(addr, n uint32) []byte) ([]Write, error) {
+	r, ok := Identify(rom)
+	if !ok {
+		return nil, ErrNoGame
+	}
+	b, err := blocksOf(r, read)
+	if err != nil {
+		return nil, err
+	}
+	if hasHMDitto(r.Game, b, read) {
+		return nil, nil
+	}
+	slot, err := b.free(read, false)
+	if err != nil {
+		return nil, err
+	}
+	pidLo := rand.Uint32() & 0xFFFF
+	pidHi := uint32(uint16(b.t.id>>16) ^ uint16(b.t.id) ^ uint16(pidLo) ^ uint16(rand.IntN(8)))
+	pid := (pidHi << 16) | pidLo
+	mon, err := newMonBall(r, rom, DittoDex, 1, pid, rand.Uint32(), b.t, luxuryBall)
+	if err != nil {
+		return nil, err
+	}
+	copy(mon[8:8+nameLen], encodeQoLText("Mr. Slave"))
+	return []Write{{slot, mon}}, nil
+}
+
+// hasHMDitto reports whether the live party or PC boxes already contain an HM Ditto.
+func hasHMDitto(g Game, b blocks, read func(addr, n uint32) []byte) bool {
+	countAt, partyAt := party(g)
+	if c := read(countAt, 1); len(c) == 1 && c[0] <= partyMax {
+		if p := read(partyAt, partyLen*uint32(c[0])); len(p) == partyLen*int(c[0]) {
+			for i := range int(c[0]) {
+				if m, ok := mon(p[partyLen*i : partyLen*(i+1)]); ok && IsHMDitto(m) {
+					return true
+				}
+			}
+		}
+	}
+	if boxes := read(b.storage+4, boxesLen); len(boxes) == boxesLen {
+		for i := 0; i < boxesLen; i += boxMonLen {
+			if m, ok := box(boxes[i : i+boxMonLen]); ok && IsHMDitto(m) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // blocks is where a new Pokémon goes in the running game: SaveBlock1 and 2, the PC boxes, the two
@@ -157,6 +220,10 @@ func shiny(otid, pid uint32) bool {
 // sets (GetSubstruct), its checksum (the u16 sum of the 48 plain bytes) and then encrypted, every
 // u32 XORed with personality ^ otId (EncryptBoxMon). ivs' low 30 bits are the six IVs.
 func newMon(r ROM, rom []byte, dex uint16, level uint8, pid, ivs uint32, t trainer) ([]byte, error) {
+	return newMonBall(r, rom, dex, level, pid, ivs, t, pokeBall)
+}
+
+func newMonBall(r ROM, rom []byte, dex uint16, level uint8, pid, ivs uint32, t trainer, ball uint16) ([]byte, error) {
 	le := binary.LittleEndian
 	sp := internal(dex)
 	if sp == 0 || level < 1 || level > maxLevel {
@@ -199,7 +266,7 @@ func newMon(r ROM, rom []byte, dex uint16, level uint8, pid, ivs uint32, t train
 	if r.Game == Emerald {
 		otGender ^= 1
 	}
-	le.PutUint16(misc[2:], uint16(level)|origin[r.Game]<<7|pokeBall<<11|otGender<<15)
+	le.PutUint16(misc[2:], uint16(level)|origin[r.Game]<<7|ball<<11|otGender<<15)
 	le.PutUint32(misc[4:], ivs&(1<<30-1)) // not an egg, the first ability
 	le.PutUint32(misc[8:], fatefulFlag)
 	return seal(pid, t.id, name, t.name[:], data), nil

@@ -117,13 +117,27 @@ func bgr555(c uint16) color.NRGBA {
 // transparent: gMonFrontPicTable and gMonPaletteTable (pret src/data/pokemon_graphics/, 8 bytes per
 // internal species: an LZ77 pointer first). ok is false for an unknown revision, species or a short ROM.
 func FrontSprite(rom []byte, dex uint16) (*image.Paletted, bool) {
+	return frontSprite(rom, dex, false)
+}
+
+// FrontSpriteShiny is FrontSprite in the species' shiny palette (gMonShinyPaletteTable, directly
+// after gMonPaletteTable at +0xDC0 = 440*8 bytes in every Gen 3 revision).
+func FrontSpriteShiny(rom []byte, dex uint16) (*image.Paletted, bool) {
+	return frontSprite(rom, dex, true)
+}
+
+func frontSprite(rom []byte, dex uint16, shiny bool) (*image.Paletted, bool) {
 	r, ok := Identify(rom)
 	sp := internal(dex)
 	if !ok || sp == 0 {
 		return nil, false
 	}
+	palTable := r.palettes
+	if shiny {
+		palTable += 0xDC0 // gMonShinyPaletteTable: 440 * 8 bytes after gMonPaletteTable
+	}
 	picAt, ok1 := pointer(rom, r.frontPics, 2*int(sp))
-	palAt, ok2 := pointer(rom, r.palettes, 2*int(sp))
+	palAt, ok2 := pointer(rom, palTable, 2*int(sp))
 	picZ, ok3 := from(rom, picAt)
 	palZ, ok4 := from(rom, palAt)
 	if !ok1 || !ok2 || !ok3 || !ok4 {

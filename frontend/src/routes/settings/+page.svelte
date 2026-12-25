@@ -108,6 +108,7 @@
 					<input type="range" min="0" max="100" aria-label="Volume" value={Math.round(prefs.volume * 100)} oninput={(e) => update({ ...prefs, muted: false, volume: Number(e.currentTarget.value) / 100 })} />
 					<b class="num">{prefs.muted ? 'Muted' : volume}</b>
 				</div>
+				<div class="ruled"><Switch label="1× music in fast mode" checked={prefs.fastMusic} onchange={(on) => update({ ...prefs, fastMusic: on })} /></div>
 				<div class="ruled"><Switch label="Cinder and Reef's voices" checked={voicesOn()} onchange={setVoices} /></div>
 			{:else if open.id === 'alerts'}
 				{#if pib}

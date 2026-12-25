@@ -325,7 +325,7 @@ func (f *Fleet) serve(ctx context.Context, ws *websocket.Conn) error {
 			return err
 		}
 		switch k {
-		case wire.Video, wire.Audio, wire.Restarting:
+		case wire.Video, wire.Audio, wire.Music, wire.Restarting:
 			f.broadcast(l, pib, wire.Msg{Kind: k, Payload: p})
 		case wire.Dropped:
 			f.mu.Lock()

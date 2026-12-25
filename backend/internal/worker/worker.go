@@ -465,6 +465,8 @@ func (c *console) run() error {
 		case wire.Video, wire.Audio:
 			streamBytes.WithLabelValues(map[wire.Kind]string{wire.Video: "video", wire.Audio: "audio"}[k]).Add(float64(len(p)))
 			c.broadcast(wire.Msg{Kind: k, Payload: p})
+		case wire.Music:
+			c.broadcast(wire.Msg{Kind: k, Payload: p})
 		case wire.State:
 			select {
 			case c.states <- p:

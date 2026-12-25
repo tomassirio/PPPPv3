@@ -75,6 +75,8 @@ export interface Prefs {
 	keymap: KeyMap;
 	muted: boolean;
 	volume: number;
+	/** Play 1×-speed music rendered from the cartridge while in 4× fast mode (mutes choppy 4× PCM). */
+	fastMusic: boolean;
 	/** Window frame 1–20 on every page's panels (app.css), 0 for none. */
 	frame: number;
 	theme: Theme;
@@ -228,6 +230,7 @@ export function defaultPrefs(): Prefs {
 		keymap: { ...DEFAULT_KEYMAP },
 		muted: false,
 		volume: 0.85,
+		fastMusic: true,
 		frame: 0,
 		theme: 'dark',
 		padmap: { ...DEFAULT_PADMAP }
@@ -255,6 +258,7 @@ export function loadPrefs(): Prefs {
 			typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
 				? Math.min(1, Math.max(0, parsed.volume))
 				: base.volume;
+		const fastMusic = typeof parsed.fastMusic === 'boolean' ? parsed.fastMusic : base.fastMusic;
 		const frame = Number.isInteger(parsed.frame) && parsed.frame! >= 0 && parsed.frame! <= FRAMES ? parsed.frame! : base.frame;
 		const theme = THEMES.includes(parsed.theme as Theme) ? (parsed.theme as Theme) : base.theme;
 		const padmap: PadMap = { ...DEFAULT_PADMAP };
@@ -262,7 +266,7 @@ export function loadPrefs(): Prefs {
 			const i = parsed.padmap?.[b];
 			if (Number.isInteger(i) && i! >= 0) padmap[b] = i!;
 		}
-		return { shell, plastic, keymap, muted, volume, frame, theme, padmap };
+		return { shell, plastic, keymap, muted, volume, fastMusic, frame, theme, padmap };
 	} catch {
 		return base;
 	}

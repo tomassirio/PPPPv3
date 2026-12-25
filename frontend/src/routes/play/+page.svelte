@@ -531,6 +531,9 @@
 		speaker.start();
 		send('fast', on);
 	}
+	$effect(() => {
+		speaker.setFastMusic(fast && !inInvasionBattle && prefs.fastMusic);
+	});
 
 	function connect() {
 		fast = wantFast();
@@ -557,6 +560,7 @@
 				pulseBrain();
 				if (m.status === 'restarting') status = 'restarting';
 				if (m.toast) toast(m.toast);
+				if (typeof m.music === 'number' && run) speaker.setSong(run.game, m.music);
 				// The zone message ({"zone","name","look"}): where the Pib stands. The look itself is drawn
 				// by the game (the turf tint in its palettes), no overlay here.
 				if (typeof m.zone === 'string' && tintOf(m) !== undefined) {
@@ -588,6 +592,7 @@
 		};
 		ws.onclose = (e) => {
 			fast = false;
+			speaker.setSong('', 0);
 			live.cam = null;
 			status = 'closed';
 			closed =

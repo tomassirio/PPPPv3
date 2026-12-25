@@ -71,11 +71,12 @@
 		if (!live.gameOver) return;
 		live.gameOver = false;
 		dying = true;
+		releaseAll();
 	});
 	let status = $state<Status>('connecting');
 	let lastData = Date.now(); // the last video or audio from the console
 	let quiet = $state(0); // ms since then, every second
-	const badge = $derived(streamBadge(status, quiet));
+	const badge = $derived(dying ? null : streamBadge(status, quiet));
 	// Yellow SP LED: blinks briefly on every ping / packet exchanged with the brain.
 	let brainPing = $state(false);
 	let pingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -500,6 +501,7 @@
 			holdA.press(b, false);
 			return send(b, false); // a release always reaches the game: nothing stays held behind the box or the composer
 		}
+		if (dying) return;
 		if (composing) return void composer?.button(b);
 		// A modal over the game (the daily report, the menu) takes no game keys: the keyboard's skip
 		// it in input.ts; the pads come here.
@@ -525,7 +527,7 @@
 	const wantFast = () => globalThis.localStorage?.getItem(FAST_KEY) === '1';
 	let fast = $state(false);
 	function setFast(on: boolean) {
-		if (on && inInvasionBattle) return;
+		if (dying || (on && inInvasionBattle)) return;
 		fast = on;
 		globalThis.localStorage?.setItem(FAST_KEY, on ? '1' : '0');
 		speaker.start();
@@ -589,6 +591,7 @@
 		ws.onclose = (e) => {
 			fast = false;
 			live.cam = null;
+			if (dying || live.gameOver) return;
 			status = 'closed';
 			closed =
 				e.code === 1006
@@ -650,10 +653,10 @@
 				return;
 			}
 			requestWake();
-			if (status === 'closed' && run) connect();
+			if (status === 'closed' && run && !dying) connect();
 		};
 		const onOnline = () => {
-			if (!document.hidden && status === 'closed' && run) connect();
+			if (!document.hidden && status === 'closed' && run && !dying) connect();
 		};
 		document.addEventListener('visibilitychange', onVisible);
 		addEventListener('blur', releaseAll);
@@ -1049,7 +1052,7 @@
 				{#if invasionIntro}
 					<InvasionIntro invader={invasionIntro.invader} target={invasionIntro.target} mode={invasionIntro.mode} />
 				{/if}
-				{#if status !== 'playing'}
+				{#if status !== 'playing' && !dying}
 					<div class="overlay">
 						{#if status === 'connecting'}<p class="t">Turning it on…</p>
 						{:else if status === 'restarting'}<p class="t">Restarting…</p>
@@ -1129,28 +1132,26 @@
 				<BattleAdvice />
 				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 				{#if guide.open}<WhatNow />{/if}
-				{#if party.length}
-					<ul class="s-party" aria-label="Party">
-						{#each slots as mon, i (partyKeys[i] ?? i)}
-							{#if mon}
-								{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
-								<li class={tier ? `tier-card tier-${tier}` : ''} class:out={mon.personality !== undefined && live.foe?.out?.includes(mon.personality)}>
-									{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
-									{:else}
-										{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
-										{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
-										{#key `${names[mon.dex - 1]}-${mon.shiny}`}<img src={brain.dexSprite(mon.dex, mon.shiny)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
-										<small class="num">Lv {mon.level}</small>
-										<MonVitals {mon} />
-										<button type="button" class="mon-hit" aria-label="{names[mon.dex - 1] || `No. ${mon.dex}`}: stats" onclick={() => showStats(i)}></button>
-									{/if}
-								</li>
-							{:else}
-								<li class="s-empty" aria-hidden="true"><i></i></li>
-							{/if}
-						{/each}
-					</ul>
-				{/if}
+				<ul class="s-party" aria-label="Party">
+					{#each slots as mon, i (partyKeys[i] ?? i)}
+						{#if mon}
+							{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
+							<li class={tier ? `tier-card tier-${tier}` : ''} class:out={mon.personality !== undefined && live.foe?.out?.includes(mon.personality)}>
+								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
+								{:else}
+									{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
+									{#if tier}<span class="tier-tag tier-{tier}" title="{tier} tier">{tier}</span>{/if}
+									{#key `${names[mon.dex - 1]}-${mon.shiny}`}<img src={brain.dexSprite(mon.dex, mon.shiny)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="40" height="40" />{/key}
+									<small class="num">Lv {mon.level}</small>
+									<MonVitals {mon} />
+									<button type="button" class="mon-hit" aria-label="{names[mon.dex - 1] || `No. ${mon.dex}`}: stats" onclick={() => showStats(i)}></button>
+								{/if}
+							</li>
+						{:else}
+							<li class="s-empty" aria-hidden="true"><i></i></li>
+						{/if}
+					{/each}
+				</ul>
 			</div>
 		</div>
 

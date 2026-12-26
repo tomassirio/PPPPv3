@@ -45,6 +45,7 @@
 	let version = $state('');
 	let menu: HTMLDialogElement | undefined = $state();
 	let moreOpen = $state(false);
+	let railOpen = $state(false);
 	function openMenu() {
 		moreOpen = false;
 		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
@@ -52,10 +53,72 @@
 		menu?.focus({ preventScroll: true });
 	}
 	function toggleMore() {
+		if (typeof matchMedia === 'function' && matchMedia('(max-height: 500px) and (max-width: 960px)').matches) {
+			openMenu();
+			return;
+		}
 		moreOpen = !moreOpen;
 		if (moreOpen && pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 	}
 	handheld.openMenu = openMenu;
+
+	// Mobile swipe on /play (and swipe-left to dismiss the poster menu): never interferes with D-pad or buttons.
+	let swipe: { x: number; y: number; t: number; forMore: boolean } | null = null;
+	function onTouchStart(e: TouchEvent) {
+		if (locked || e.touches.length !== 1) {
+			swipe = null;
+			return;
+		}
+		const touch = e.touches[0];
+		if (moreOpen) {
+			swipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), forMore: true };
+			return;
+		}
+		if (!playing) {
+			swipe = null;
+			return;
+		}
+		const target = e.target as Element | null;
+		const edge = touch.clientX <= 24 || touch.clientX >= window.innerWidth - 24;
+		if (target?.closest('.dpad, [role="dialog"], input, textarea')) {
+			swipe = null;
+			return;
+		}
+		if (!edge && target?.closest('button, a, .shell-picker')) {
+			swipe = null;
+			return;
+		}
+		swipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), forMore: false };
+	}
+	function onTouchEnd(e: TouchEvent) {
+		const s = swipe;
+		swipe = null;
+		if (!s || e.changedTouches.length !== 1) return;
+		const dt = Date.now() - s.t;
+		if (dt > 600) return;
+		const touch = e.changedTouches[0];
+		const dx = touch.clientX - s.x;
+		const dy = touch.clientY - s.y;
+		if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+		if (s.forMore) {
+			if (dx < 0) moreOpen = false;
+			return;
+		}
+		if (!playing) return;
+		if (dx < 0) {
+			const next = tabs.find((it) => it.href !== '/play')?.href ?? '/turf';
+			goto(next);
+		} else {
+			toggleMore();
+		}
+	}
+	function closeRailOutside(el: HTMLElement) {
+		const off = (e: PointerEvent) => {
+			if (railOpen && !el.contains(e.target as Node)) railOpen = false;
+		};
+		window.addEventListener('pointerdown', off);
+		return () => window.removeEventListener('pointerdown', off);
+	}
 
 	brain.me().then(
 		(p) => {
@@ -81,6 +144,7 @@
 	afterNavigate(() => {
 		menu?.close();
 		moreOpen = false;
+		railOpen = false;
 	});
 
 	// Sign-in and the waiting page stand alone; every other page wears the shell.
@@ -377,7 +441,11 @@
 	<span class="wordmark">PPPP<span class="v">v</span><span class="three">3</span></span>
 {/snippet}
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (moreOpen = false)} />
+<svelte:window
+	onkeydown={(e) => { if (e.key === 'Escape') { moreOpen = false; railOpen = false; } }}
+	ontouchstart={onTouchStart}
+	ontouchend={onTouchEnd}
+/>
 
 <Confirm />
 <Look />
@@ -391,48 +459,62 @@
 {:else}
 	<div class="shell" class:playing class:fixed class:pinned class:locked data-side={run?.side}>
 		{#if !locked}
-		<!-- The rail's column runs the page's full height; the rail itself sticks to the viewport. -->
-		<div class="rail-col">
-			<nav class="rail" aria-label="Main">
-				<a class="p3" href="/play" aria-label="PPPPv3">P3</a>
-				{@render railLinks(mainNav)}
-				<!-- ponytail: Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
-				<span class="grow"></span>
-				{@render railLinks([alertsNav, menuNav[0]])}
+		<!-- Left-edge hover handle & slide-out torn-black poster sidebar (zero layout width at rest). -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="rail-col" class:open={railOpen || tour.phase === 'tour'} {@attach closeRailOutside} onmouseleave={() => (railOpen = false)}>
+			<button
+				type="button"
+				class="rail-cue"
+				aria-label="Open navigation menu"
+				aria-expanded={railOpen}
+				onclick={() => (railOpen = !railOpen)}
+			>
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+				{#if live.unread}<i class="cue-dot" aria-hidden="true"></i>{/if}
+			</button>
+			<div class="rail-pop">
+				<nav class="rail" aria-label="Main">
+					<a class="p3" href="/play" aria-label="PPPPv3">P3</a>
+					{@render railLinks([...mainNav, alertsNav, menuNav[0]])}
+				</nav>
 				{#if pib}
-					<!-- The avatar menu: who you are, your card, Settings, Admin, sign out. Esc closes it. -->
-					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-					<details class="me-menu" bind:this={meMenu} {@attach closeOutside} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
-						<summary class="avatar" class:on={menuNav.some((it) => here(it.href)) || (pib && here(`/trainer/${pib.id}`))} aria-label="Your menu"><Avatar name={pib.name} picture={live.picture || pib.picture} /></summary>
-						<div class="framed edge menu">
-							<div class="menu-head">
-								<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
-								<span><b>{pib.name}</b>{#if myCard}<small class="muted tiered"><TierGem grade={myCard.grade} size={16} />{myCard.title} · {myCard.score}</small>{#if myCard.veteran}<small class="vet-line"><VetTag tag={myCard.veteran} /></small>{/if}{/if}</span>
+					<div class="rail-foot">
+						<!-- The avatar menu: who you are, your card, Settings, Admin, sign out. Esc closes it. -->
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+						<details class="me-menu" bind:this={meMenu} {@attach closeOutside} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
+							<summary class="avatar" class:on={menuNav.some((it) => here(it.href)) || (pib && here(`/trainer/${pib.id}`))} aria-label="Your menu"><Avatar name={pib.name} picture={live.picture || pib.picture} /></summary>
+							<div class="framed edge menu">
+								<div class="menu-head">
+									<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
+									<span><b>{pib.name}</b>{#if myCard}<small class="muted tiered"><TierGem grade={myCard.grade} size={16} />{myCard.title} · {myCard.score}</small>{#if myCard.veteran}<small class="vet-line"><VetTag tag={myCard.veteran} /></small>{/if}{/if}</span>
+								</div>
+								<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
+								{#each menuNav as it (it.href)}<a href={it.href} aria-current={here(it.href) ? 'page' : undefined}>{@render icon(it.d)}{it.label}</a>{/each}
+								<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
+								{#if handheld.play && me.mode !== 'rookie'}
+									<button
+										class="whatnow-item"
+										onclick={() => {
+											guide.open = true;
+											if (meMenu) meMenu.open = false;
+										}}>{@render icon(icons.help)}What now?</button
+									>
+								{/if}
+								{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
+								<hr />
+								<button onclick={signOut}>{@render icon(icons.signOut)}Sign out</button>
 							</div>
-							<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
-							{#each menuNav as it (it.href)}<a href={it.href} aria-current={here(it.href) ? 'page' : undefined}>{@render icon(it.d)}{it.label}</a>{/each}
-							<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
-							{#if handheld.play && me.mode !== 'rookie'}
-								<button
-									class="whatnow-item"
-									onclick={() => {
-										guide.open = true;
-										if (meMenu) meMenu.open = false;
-									}}>{@render icon(icons.help)}What now?</button
-								>
-							{/if}
-							{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
-							<hr />
-							<button onclick={signOut}>{@render icon(icons.signOut)}Sign out</button>
-						</div>
-					</details>
+						</details>
+					</div>
 				{/if}
-			</nav>
+			</div>
 		</div>
 
 		<header class="top">
 			{@render wash()}
-			<button class="burger" aria-label="Menu" onclick={openMenu}>{@render icon(icons.menu)}</button>
+			<button type="button" class="top-team" aria-label="Menu" aria-expanded={moreOpen} onclick={toggleMore}>
+				{#if run}<span class="emb side-emb" data-side={run.side} aria-hidden="true"></span>{:else}<span class="top-p3" aria-hidden="true">P3</span>{/if}
+			</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
 			<nav class="land-tabs" class:nuz={me.mode === 'nuzlocke'} aria-label="Primary navigation">
 				<a href="/play" class:on={here('/play')} aria-current={here('/play') ? 'page' : undefined}>{@render icon(icons.play)}<span>Play</span></a>
@@ -456,7 +538,6 @@
 			<a class="mob-bell" href="/alerts" aria-label="Alerts{live.unread ? `, ${live.unread} unread` : ''}">
 				{@render bell()}
 			</a>
-			{#if run}<a class="emb side-emb" href="/team" data-side={run.side} aria-label="{sideName[run.side]} — Team" title="{sideName[run.side]} — Team"></a>{/if}
 		</header>
 
 		<!-- Esc and the backdrop close it (native dialog); a click on the backdrop lands on the dialog itself. -->
@@ -557,31 +638,53 @@
 			{/if}
 			{@render children()}
 		</div>
-		{#if !locked && !playing}
-			{#if moreOpen}
-				<button type="button" class="more-scrim" aria-label="Close more screens" onclick={() => (moreOpen = false)}></button>
-				<div class="more-sheet" role="dialog" aria-label="Menu">
-					<nav class="more-list" aria-label="All screens">
-						{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}
-							<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>{it.label}{#if it.href === '/alerts' && live.unread}<b class="more-n">{badge(live.unread)}</b>{/if}</a>
-						{/each}
-					</nav>
-					{#if run}<div class="more-host" aria-hidden="true"><HostFullBody host={run.side === 'magma' ? 'cinder' : 'reef'} active /></div>{/if}
-					<div class="more-foot">
-						{#if pib}
-							<a class="more-me" href="/trainer/{pib.id}" onclick={() => (moreOpen = false)}>
-								<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
-								<b>{pib.name}</b>
-								{#if myCard}<TierGem grade={myCard.grade} size={15} />{/if}
-							</a>
+		{#if !locked && moreOpen}
+			<button type="button" class="more-scrim" aria-label="Close menu" onclick={() => (moreOpen = false)}></button>
+			<div class="more-sheet" role="dialog" aria-label="Menu">
+				<nav class="more-list" aria-label="All screens">
+					{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}
+						<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>{it.label}{#if it.href === '/alerts' && live.unread}<b class="more-n">{badge(live.unread)}</b>{/if}</a>
+					{/each}
+				</nav>
+				{#if run}<div class="more-host" aria-hidden="true"><HostFullBody host={run.side === 'magma' ? 'cinder' : 'reef'} active /></div>{/if}
+				{#if handheld.play}
+					<div class="more-play">
+						{#if me.mode !== 'rookie'}
+							<button
+								type="button"
+								class="whatnow-item"
+								onclick={() => {
+									guide.open = true;
+									moreOpen = false;
+								}}>{@render icon(icons.help)}<span>What now?</span></button
+							>
 						{/if}
-						<button type="button" onclick={() => loadReport(false)}>Report</button>
-						{#if import.meta.env.DEV}<button type="button" onclick={resetReport}>Reset report</button>{/if}
-						<button type="button" onclick={signOut}>Sign out</button>
-						<span class="ver">v{version}</span>
+						<button
+							type="button"
+							disabled={!handheld.play.canReset()}
+							onclick={() => {
+								moreOpen = false;
+								handheld.play?.reset();
+							}}>{@render icon(icons.restart)}<span>Restart</span></button
+						>
 					</div>
+				{/if}
+				<div class="more-foot">
+					{#if pib}
+						<a class="more-me" href="/trainer/{pib.id}" onclick={() => (moreOpen = false)}>
+							<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
+							<b>{pib.name}</b>
+							{#if myCard}<TierGem grade={myCard.grade} size={15} />{/if}
+						</a>
+					{/if}
+					<button type="button" onclick={() => loadReport(false)}>Report</button>
+					{#if import.meta.env.DEV}<button type="button" onclick={resetReport}>Reset report</button>{/if}
+					<button type="button" onclick={signOut}>Sign out</button>
+					<span class="ver">v{version}</span>
 				</div>
-			{/if}
+			</div>
+		{/if}
+		{#if !locked && !playing}
 			<nav class="mob-tabs" class:nuz={me.mode === 'nuzlocke'} style:--n={tabs.length + 1} style:--at={tabAt} aria-label="Primary mobile navigation">
 				{#if tabAt >= 0}<i class="mark" aria-hidden="true"></i>{/if}
 				{#each tabs as it (it.href)}
@@ -627,8 +730,7 @@
 		min-height: 100dvh;
 		display: grid;
 		--bar: 47px;
-		--rail-w: 72px;
-		grid-template-columns: var(--rail-w) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto minmax(0, 1fr);
 		background-image: radial-gradient(
 			ellipse 70% 35% at 50% 0%,
@@ -637,7 +739,6 @@
 		);
 	}
 	/* Row 1 is the war bar (the phone's top bar), and empty without one. */
-	.rail-col,
 	.content {
 		grid-row: 2;
 	}
@@ -738,13 +839,92 @@
 		}
 	}
 
-	/* Sleek 72px left icon rail: its column painted the page's full height, the rail sticky in it */
+	/* Left-edge hover handle at rest (zero layout width); hovering slides out the torn-black poster sidebar. */
 	.rail-col {
-		position: relative;
-		z-index: 14; /* its torn edge lies over the page, under the war bar */
-		background: var(--black);
+		position: fixed;
+		top: var(--bar);
+		left: 0;
+		bottom: 0;
+		width: 22px;
+		z-index: 25; /* hover drawer and account menu lie over the page, under the war bar and modals */
 	}
-	.rail-col::after {
+	/* Thin poster ribbon along the left edge so users immediately see the hoverable sidebar affordance. */
+	.rail-col::before {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 0;
+		width: 5px;
+		background: var(--black);
+		border-right: 2px solid color-mix(in srgb, var(--accent) 82%, transparent);
+		pointer-events: none;
+		transition: opacity 180ms ease;
+	}
+	.rail-cue {
+		position: absolute;
+		top: 50%;
+		left: 0;
+		z-index: 1;
+		translate: 0 -50%;
+		width: 22px;
+		height: 76px;
+		padding: 0 3px 0 0;
+		border: 0;
+		border-radius: 0;
+		background: var(--accent);
+		color: var(--cream);
+		display: grid;
+		place-items: center;
+		cursor: pointer;
+		clip-path: polygon(0 0, 100% 12%, 100% 88%, 0 100%);
+		transition: opacity 180ms ease, width 160ms ease;
+	}
+	.rail-cue::before {
+		content: '';
+		position: absolute;
+		inset: 0 2px 0 0;
+		background: var(--black);
+		clip-path: polygon(0 0, 100% 12%, 100% 88%, 0 100%);
+		pointer-events: none;
+	}
+	.rail-cue :global(svg) {
+		position: relative;
+		z-index: 1;
+	}
+	.cue-dot {
+		position: absolute;
+		top: 13px;
+		right: 5px;
+		z-index: 1;
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--alert);
+	}
+	.rail-col:hover::before,
+	.rail-col.open::before,
+	.rail-col:has(.me-menu[open])::before,
+	.rail-col:hover .rail-cue,
+	.rail-col.open .rail-cue,
+	.rail-col:has(.me-menu[open]) .rail-cue {
+		opacity: 0;
+		pointer-events: none;
+	}
+	.rail-pop {
+		position: fixed;
+		top: var(--bar);
+		left: 0;
+		bottom: 0;
+		z-index: 2;
+		width: 268px;
+		background: var(--black);
+		display: flex;
+		flex-direction: column;
+		translate: -115% 0;
+		visibility: hidden;
+		pointer-events: none;
+		transition: translate var(--go), visibility 0s linear 440ms;
+	}
+	.rail-pop::after {
 		content: '';
 		position: absolute;
 		inset: 0 -14px 0 auto;
@@ -753,20 +933,23 @@
 		clip-path: polygon(0 0, 45% 0, 10% 12%, 90% 25%, 5% 41%, 70% 54%, 0 69%, 60% 83%, 15% 100%, 0 100%);
 		pointer-events: none;
 	}
-	/* Sticky makes the rail a stacking context: its z-index lifts the account menu it opens over the
-	   page (positioned content after it in the page, like the tier-framed party). */
+	.rail-col:hover .rail-pop,
+	.rail-col.open .rail-pop,
+	.rail-col:has(.me-menu[open]) .rail-pop {
+		translate: 0 0;
+		visibility: visible;
+		pointer-events: auto;
+		transition: translate var(--go), visibility 0s;
+	}
 	.rail {
-		position: sticky;
-		top: var(--bar);
-		z-index: 30;
-		height: calc(100svh - var(--bar));
-		height: calc(100dvh - var(--bar));
+		flex: 1;
+		min-height: 0;
 		box-sizing: border-box;
-		padding: 12px 6px 18px; /* the avatar's 4px ring clear of the edge */
+		padding: 14px 8px 10px 14px;
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		gap: 2px;
+		align-items: flex-start;
+		gap: clamp(2px, 0.6dvh, 8px);
 		overflow-y: auto;
 		scrollbar-width: none;
 	}
@@ -776,7 +959,8 @@
 	.p3 {
 		width: 44px;
 		height: 44px;
-		margin-bottom: 12px;
+		flex-shrink: 0;
+		margin-bottom: 10px;
 		border-radius: 12px;
 		display: grid;
 		place-items: center;
@@ -794,73 +978,50 @@
 	}
 	.rail > a:not(.p3) {
 		position: relative;
-		width: 58px;
-		min-height: 0;
-		padding: 5px 0 4px;
-		border: 0;
-		border-radius: 0;
-		background: transparent;
+		flex: none;
 		display: flex;
-		flex-direction: column;
+		flex-direction: row;
 		align-items: center;
-		gap: 3px;
+		gap: 10px;
+		width: auto;
+		padding: 0.16em 0.6em 0.26em 0.4em;
 		color: var(--cream);
-		font-size: 10px;
-		font-weight: 600;
+		font: 400 clamp(1.2rem, 3.1dvh, 1.8rem) / 1.1 var(--poster);
+		letter-spacing: -0.03em;
 		text-decoration: none;
+		rotate: -5deg;
+		transform-origin: left center;
 		transition: color 120ms ease, background 120ms ease;
+	}
+	.rail > a:not(.p3) :global(svg) {
+		width: clamp(18px, 2.5dvh, 22px);
+		height: clamp(18px, 2.5dvh, 22px);
+		flex-shrink: 0;
+		stroke-width: 2.1;
 	}
 	.rail > a:not(.p3):hover {
 		color: var(--cream);
 		background: rgb(255 248 238 / 0.12);
 	}
+	.rail > a:nth-child(3n) {
+		margin-left: 12px;
+	}
+	.rail > a:nth-child(3n + 1):not(.p3) {
+		margin-left: 5px;
+	}
 	.rail > a.on:not(.p3) {
 		color: var(--black);
 		background: var(--cream);
 		clip-path: polygon(0 6%, 100% 0, 95% 94%, 4% 100%);
+		font-size: clamp(1.32rem, 3.4dvh, 1.92rem);
 	}
-	/* Room for the words: the poster's menu. /play keeps the icons, its columns need the width. */
-	@media (min-width: 1280px) and (min-height: 700px) {
-		.shell:not(.playing) {
-			--rail-w: 232px;
-		}
-		.shell:not(.playing) .rail {
-			align-items: flex-start;
-			gap: clamp(0px, 0.6dvh, 8px);
-			padding-left: 14px;
-		}
-		.shell:not(.playing) .rail > .grow {
-			display: none;
-		}
-		.shell:not(.playing) .rail > a:not(.p3) {
-			flex: none;
-			flex-direction: row;
-			width: auto;
-			padding: 0.16em 0.6em 0.28em 0.35em;
-			font: 400 clamp(1.3rem, 3.4dvh, 2rem) / 1.1 var(--poster);
-			letter-spacing: -0.03em;
-			rotate: -5deg;
-			transform-origin: left center;
-		}
-		.shell:not(.playing) .rail > a:nth-child(3n) {
-			margin-left: 12px;
-		}
-		.shell:not(.playing) .rail > a:nth-child(3n + 1):not(.p3) {
-			margin-left: 5px;
-		}
-		.shell:not(.playing) .rail > a.on:not(.p3) {
-			font-size: clamp(1.45rem, 3.8dvh, 2.1rem); /* Nuzlocke, the longest, just fits */
-		}
-		.shell:not(.playing) .rail > a:not(.p3) :global(svg) {
-			display: none;
-		}
-		.shell:not(.playing) .rail > a .badge {
-			position: static;
-			order: 1;
-		}
-		.shell:not(.playing) .me-menu {
-			margin-top: auto;
-		}
+	.rail > a .badge {
+		position: static;
+		order: 1;
+	}
+	.rail-foot {
+		flex-shrink: 0;
+		padding: 8px 14px 18px 17px;
 	}
 	.avatar {
 		width: 38px;
@@ -878,9 +1039,6 @@
 	.me-menu {
 		position: relative;
 	}
-	.rail .me-menu {
-		margin-top: 10px; /* the avatar's 4px ring clear of the active item above it */
-	}
 	.me-menu summary {
 		list-style: none;
 		cursor: pointer;
@@ -890,9 +1048,9 @@
 	}
 	.menu {
 		position: fixed;
-		left: calc(var(--rail-w) + 16px); /* past the rail's torn edge */
+		left: 284px; /* past the hover drawer's 268px + 15px torn edge */
 		bottom: 14px;
-		z-index: 40;
+		z-index: 4;
 		width: 220px;
 		padding: 6px;
 		border-radius: 12px;
@@ -954,11 +1112,11 @@
 		border-top: 1px solid var(--rule);
 	}
 	/* On your card, Settings or Admin: its place on the rail. */
-	.rail summary.avatar.on {
+	.rail-col summary.avatar.on {
 		outline: 2px solid var(--accent-tint);
 		outline-offset: 4px;
 	}
-	.rail .avatar {
+	.rail-col .avatar {
 		box-shadow:
 			0 0 0 2px var(--rail),
 			0 0 0 4px color-mix(in srgb, var(--accent) 75%, transparent);
@@ -1040,7 +1198,7 @@
 	.war-strip {
 		position: sticky;
 		top: 0;
-		z-index: 15;
+		z-index: 30;
 		grid-column: 1 / -1;
 		height: var(--bar);
 		box-sizing: border-box;
@@ -1239,7 +1397,8 @@
 	.land-tabs {
 		display: none;
 	}
-	.burger {
+	.burger,
+	.top-team {
 		width: 44px;
 		height: 44px;
 		min-height: 44px;
@@ -1247,6 +1406,21 @@
 		border: 0;
 		background: transparent;
 		color: var(--text-2);
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+	}
+	.top-p3 {
+		width: 28px;
+		height: 28px;
+		border-radius: 8px;
+		display: grid;
+		place-items: center;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-family: var(--font-pixel);
+		font-size: 10px;
+		font-weight: 700;
 	}
 	.mob-bell {
 		position: relative;
@@ -1255,18 +1429,14 @@
 		display: grid;
 		place-items: center;
 		color: var(--text-2);
+		flex-shrink: 0;
 	}
 	.mini-war {
 		display: none;
 		min-width: 0;
 	}
-	.top .burger,
-	.mob-bell {
-		flex-shrink: 0;
-	}
 	.side-emb {
 		--s: 28px;
-		margin-inline: 8px; /* 44px wide like the burger: the war bar between them sits in the middle */
 	}
 	.mob-tabs,
 	.more-scrim,
@@ -1435,6 +1605,40 @@
 			bottom: 52px;
 			width: min(58vw, 42dvh);
 		}
+		.more-play {
+			position: relative;
+			z-index: 1;
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			padding: 2px 10px 4px;
+		}
+		.more-play button {
+			min-height: 36px;
+			padding: 0 10px;
+			border: 1px solid rgb(255 248 238 / 0.22);
+			border-radius: 999px;
+			background: rgb(255 248 238 / 0.08);
+			color: var(--cream);
+			font-size: 0.78rem;
+			font-weight: 600;
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+		}
+		.more-play button:disabled {
+			opacity: 0.4;
+		}
+		.more-play button :global(svg) {
+			width: 14px;
+			height: 14px;
+		}
+		.shell.playing .more-sheet {
+			bottom: 0;
+		}
+		.shell.playing .more-foot {
+			padding-bottom: max(8px, env(safe-area-inset-bottom));
+		}
 		.more-foot {
 			position: relative;
 			z-index: 1;
@@ -1482,10 +1686,15 @@
 	}
 	@keyframes more-in {
 		from {
-			translate: 100% 0;
+			translate: -100% 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
+		.rail-pop,
+		.rail-cue,
+		.rail-col::before {
+			transition: none;
+		}
 		.more-sheet {
 			animation: none;
 		}
@@ -1513,7 +1722,7 @@
 		.top {
 			position: sticky;
 			top: 0;
-			z-index: 20;
+			z-index: 25;
 			min-height: 46px;
 			box-sizing: border-box;
 			padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
@@ -1554,37 +1763,25 @@
 		}
 	}
 
-	/* Portrait phones on non-/play screens: bottom tabs already carry More (drawer), so the top-left
-	   slots the brand cleanly while the centred war bar matches /play's camera notch pixel-for-pixel. */
+	/* Portrait phones (all screens, including /play): Team emblem on left opens the poster menu,
+	   full-width Hoenn war bar spans the middle, and notification bell sits on the right. */
 	@media (max-width: 767px) and (min-height: 501px) {
-		.shell:not(.playing) .top .burger {
+		.top .brand {
 			display: none;
 		}
-		.shell:not(.playing) .top .brand {
-			padding-left: 6px;
-			font-size: 0.84rem;
-		}
-		.shell:not(.playing) .top .mob-bell {
-			width: 36px;
-			height: 42px;
-		}
-		.shell:not(.playing) .top .mob-bell .badge {
+		.top .mob-bell .badge {
 			top: 5px;
-			right: 3px;
+			right: 4px;
 		}
-		.shell:not(.playing) .top .side-emb {
-			--s: 26px;
-			margin-inline: 2px 6px;
-		}
-		.shell:not(.playing) .top .mini-war {
+		.top .mini-war {
 			position: absolute;
-			left: 84px;
-			right: 84px;
+			left: 50px;
+			right: 50px;
 		}
 	}
 
 	/* /play on a phone or touch tablet (UX pass chunk 2; HANDHELD in handheld.svelte.ts): one screen.
-	   Portrait: the war in the slim top bar, no strip, no bell. Landscape: no rail, no top bar; the pad has the menu. */
+	   Portrait: Team emblem (menu), full war bar, bell. Landscape: no rail, no top bar; the pad has the menu. */
 	@media (max-width: 767px), (pointer: coarse) and (max-width: 1024px), (max-height: 500px) and (max-width: 960px) {
 		.shell.playing {
 			height: 100svh;
@@ -1593,11 +1790,27 @@
 			overflow: hidden;
 			overscroll-behavior: none;
 		}
+		.playing .rail-col {
+			display: none;
+		}
+		.playing .top {
+			position: sticky;
+			top: 0;
+			z-index: 25;
+			min-height: 46px;
+			box-sizing: border-box;
+			padding: env(safe-area-inset-top) max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			background: color-mix(in srgb, var(--bg) 86%, transparent);
+			backdrop-filter: blur(8px);
+			border-bottom: 1px solid var(--border);
+		}
 		.playing .wash {
 			height: 100%; /* the game starts right under the bar */
 		}
 		.playing .war-strip,
-		.playing .mob-bell,
 		.playing .top .brand {
 			display: none;
 		}
@@ -1608,12 +1821,12 @@
 			font-size: 12px;
 			text-decoration: none;
 		}
-		/* The whole width between the burger and the side's emblem: a camera over the middle hides the
+		/* The whole width between the team button and the bell: a camera over the middle hides the
 		   front line, not the bar (in fullscreen it sits in the lens socket below). */
 		.playing .top .mini-war {
 			position: absolute;
-			left: 54px;
-			right: 54px;
+			left: 50px;
+			right: 50px;
 		}
 		.mini-war .war-track {
 			width: 72px;
@@ -1622,6 +1835,40 @@
 			border-radius: 999px;
 			overflow: hidden;
 			position: relative;
+		}
+	}
+	/* Portrait touch tablets on /play: also enable the poster menu sheet. */
+	@media (pointer: coarse) and (min-width: 768px) and (max-width: 1024px) and (min-height: 501px) {
+		.playing .more-scrim {
+			display: block;
+			position: fixed;
+			inset: 0;
+			z-index: 23;
+			padding: 0;
+			border: 0;
+			border-radius: 0;
+			background: var(--scrim);
+		}
+		.playing .more-sheet {
+			position: fixed;
+			inset: calc(46px + env(safe-area-inset-top)) 0 0;
+			z-index: 24;
+			display: flex;
+			flex-direction: column;
+			overflow: hidden;
+			color: var(--cream);
+			pointer-events: none;
+			animation: more-in var(--go);
+		}
+		.playing .more-sheet :is(a, button) {
+			pointer-events: auto;
+		}
+		.playing .more-sheet::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: var(--black);
+			clip-path: polygon(0 0, 44% 0, 40% 13%, 46% 27%, 38% 44%, 44% 58%, 37% 73%, 42% 86%, 100% 88%, 100% 100%, 0 100%);
 		}
 	}
 	/* Upright: the desktop's bar in small. It takes the whole width, the numbers stand in its ends and the
@@ -1830,10 +2077,13 @@
 			padding: 0 max(8px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
 			gap: 4px;
 		}
-		.shell:not(.playing) .top .burger {
+		.shell:not(.playing) .top .top-team {
 			width: 38px;
 			height: 38px;
 			min-height: 38px;
+		}
+		.shell:not(.playing) .top .side-emb {
+			--s: 24px;
 		}
 		.shell:not(.playing) .top .brand {
 			font-size: 0.9rem;

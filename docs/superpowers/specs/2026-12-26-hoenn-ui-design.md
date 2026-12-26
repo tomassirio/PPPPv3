@@ -31,12 +31,9 @@ The sign-in poster never ends: every screen is a place in Hoenn, not a page of c
 
 ## The shell
 
-- Desktop from 1280x700: the rail is the poster's menu, the screens' names in big slanted letters on torn black,
-  the open one on cream. Smaller windows and /play keep the icons (its columns need the width), in the same
-  black and cream. Going to or from /play, one rail leaves as the other comes, in the same move.
+- Desktop: no permanent sidebar column; content uses the full width. A subtle torn-black edge ribbon and slanted accent pull-tab (`›`) sit along the left edge at rest so players know to hover there. Hovering the left edge (or clicking the tab / opening the avatar menu) slides out the 268 px torn-black poster sidebar over the page with zero layout shift (big slanted Dela Gothic One names paired with crisp icons, the open one on cream, avatar at the bottom).
 - The war bar lies over the rail and the page, edge to edge, on every screen, Turf too.
-- Phones: More opens the same list over most of the screen, with your host. It has every screen, not only the
-  ones the tabs lack; the tabs stay as they are.
+- Phones: the top bar replaces the hamburger button and brand wordmark with the Team emblem on the left (tapping it opens the torn-black poster menu with your host), the full Hoenn war bar across the middle, and the notification bell on the right — on `/play` too. Swiping left on `/play`'s gamepad opens the next screen (`Nuzlocke` or `Turf`), and swiping right opens the poster menu. On non-`/play` screens, More opens the same poster menu and the bottom tabs stay as they are.
 - `ground` in `place.ts` gives each screen its zone. Its scene stands still behind the page. A screen with a
   ground wears the poster's look (`poster.css`); /play, /start and admin have none.
 - Dark or Light, the place behind is dark. Slabs are black in Dark and cream in Light.

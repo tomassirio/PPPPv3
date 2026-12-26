@@ -107,7 +107,7 @@ func readOSTFile(path string) (musicBlob, bool) {
 // server's cartridge via headless mGBA, pre-gzipped and cached under <dataDir>/ost/v2/<game>/<song>.ost.
 // A low-priority background goroutine pre-warms all BGM tracks on startup so players hit disk cache.
 func musicHandler(ctx context.Context, cs *carts.Service, dataDir string) http.HandlerFunc {
-	cacheRoot := filepath.Join(dataDir, "ost", "v3")
+	cacheRoot := filepath.Join(dataDir, "ost", "v4")
 	var mu sync.Mutex
 	inflight := make(map[musicKey]*musicCall)
 	// Cap concurrent headless renders so uncached spikes never starve the brain on a Pi.

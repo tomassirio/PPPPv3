@@ -23,7 +23,7 @@
 	const pct = $derived(zone ? Math.round(zone.share * 100) : 0);
 </script>
 
-<svelte:element this={zone ? 'a' : 'div'} class="zone" data-side={!off ? (v?.side ?? undefined) : undefined} href={zone ? `/turf/${zone.id}` : undefined}>
+<svelte:element this={zone ? 'a' : 'div'} class="zone paper" data-side={!off ? (v?.side ?? undefined) : undefined} href={zone ? `/turf/${zone.id}` : undefined}>
 	{#if chip?.side}<img src="/ui/{chip.side}-emblem.svg" alt={chip.text} width="34" height="34" />{/if}
 	<span class="rows">
 		<span class="row">
@@ -54,9 +54,9 @@
 		align-items: center;
 		gap: 10px;
 		padding: 7px 12px;
-		border-radius: 12px;
+		clip-path: polygon(0 4px, 100% 0, 98.5% 97%, 1% 100%);
 		background: var(--panel);
-		border: 1px solid var(--border);
+		border: 0;
 		color: var(--text);
 		font-size: 0.78rem;
 		text-decoration: none;
@@ -65,7 +65,6 @@
 	/* The side ahead here colours the whole card. */
 	.zone[data-side] {
 		background: color-mix(in srgb, var(--accent) 24%, var(--panel));
-		border-color: color-mix(in srgb, var(--accent) 60%, transparent);
 	}
 	.rows {
 		flex: 1;

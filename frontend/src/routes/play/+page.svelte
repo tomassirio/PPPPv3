@@ -2966,4 +2966,24 @@
 			font-size: 10px;
 		}
 	}
+	/* The poster round the handheld: the tool bar and its open button. The pad and its casing stay. */
+	.mob-bar {
+		background: var(--black);
+		border-bottom: 0;
+		color: var(--cream);
+	}
+	.mob-bar :is(.mb-ico, .mb-turf, .mb-turf b) {
+		color: var(--cream);
+	}
+	.mob-bar .mb-pill {
+		border: 0;
+		border-radius: 0;
+		background: #2b1d28;
+		color: var(--cream);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+	}
+	.mob-bar .mb-pill.on {
+		background: var(--cream);
+		color: var(--black);
+	}
 </style>

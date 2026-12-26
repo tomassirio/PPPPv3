@@ -16,6 +16,7 @@
 	import { ago } from '#lib/alerts.ts';
 	import { call, claimed, clock, ink, needs, oneMore, painted, said } from '#lib/turf.ts';
 	import Empty from '#lib/Empty.svelte';
+	import HostFullBody from '#lib/HostFullBody.svelte';
 	import { icons } from '#lib/icons.ts';
 	import { whereLine } from '#lib/score.ts';
 	import MentorPanel from '#lib/MentorPanel.svelte';
@@ -78,8 +79,10 @@
 		{@const magma = power ? Math.round((t.strength.magma / power) * 100) : 50}
 		{@const rate = t.handicap[t.side]}
 		{@const mentoring = mv?.can === ''}
-		<header class="win" data-side={t.side}>
-			<span class="emb hero-crest" data-side={t.side} aria-hidden="true"></span>
+		{@const front = needs(turf.zones, t.side, here)}
+		{#if front[0]}<div class="scene" style:background-image="url({brain.zoneScene(front[0].zone.id, painted(front[0].zone))})" aria-hidden="true"></div>{/if}
+		<header data-side={t.side}>
+			<div class="host" aria-hidden="true"><HostFullBody host={t.side === 'magma' ? 'cinder' : 'reef'} mood={front.some((f) => call(f.zone, t.side, rules?.contested).urgent) ? 'salty' : 'happy'} active /></div>
 			<nav class="seg" aria-label="Team">
 				<a href="/team" aria-current="page">Members</a>
 				<a href="/team/watch">Watch</a>
@@ -115,7 +118,7 @@
 				<section aria-labelledby="needs-h">
 					<h2 id="needs-h">Where {short[t.side]} needs you</h2>
 					<div class="needs">
-						{#each needs(turf.zones, t.side, here) as { zone: z } (z.id)}
+						{#each front as { zone: z } (z.id)}
 							{@const i = ink(z, rules?.contested)}
 							{@const c = call(z, t.side, rules?.contested)}
 							{@const one = rules ? oneMore(z, rules, t.side)[0] : null}
@@ -223,6 +226,8 @@
 
 <style>
 	.room {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		gap: 0.85rem;
@@ -250,31 +255,41 @@
 		align-items: center;
 		gap: 0.6rem 1.75rem;
 		padding: 0.82rem 1.2rem 0.75rem;
-		border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
-		background:
-			radial-gradient(ellipse 62% 145% at 8% 12%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 68%),
-			linear-gradient(180deg, color-mix(in srgb, var(--accent) 8%, var(--panel)), var(--panel) 65%);
+		color: var(--cream);
 	}
-	header::before {
+	/* The place that needs you most, under everything. */
+	.scene {
+		position: absolute;
+		z-index: -1;
+		inset: 0;
+		background: center top / cover no-repeat;
+		image-rendering: pixelated;
+		mask-image: linear-gradient(#000 40%, transparent);
+	}
+	.scene::after {
 		content: '';
 		position: absolute;
-		inset: 0 0 auto 0;
-		height: 3px;
-		background: linear-gradient(90deg, var(--accent) 0%, color-mix(in srgb, var(--accent-tint) 65%, transparent) 68%, transparent 100%);
-		pointer-events: none;
+		inset: 0;
+		background: color-mix(in srgb, var(--black) 62%, transparent);
 	}
-	header > :not(.hero-crest) {
+	header > :not(.host) {
 		position: relative;
 		z-index: 1;
 	}
-	.hero-crest {
-		--s: 112px;
+	header .muted,
+	header dt {
+		color: color-mix(in srgb, var(--cream) 80%, transparent);
+	}
+	header .clock b,
+	header .power p b {
+		color: var(--cream);
+	}
+	.host {
 		position: absolute;
-		right: -14px;
-		bottom: -24px;
-		opacity: 0.08;
+		right: 0;
+		top: 0;
+		width: 150px;
 		pointer-events: none;
-		filter: saturate(1.2);
 	}
 	.name,
 	.clock {
@@ -289,8 +304,12 @@
 		font-size: 0.85rem;
 	}
 	h1 {
-		font-size: 1.4rem;
-		line-height: 1.2;
+		font: 400 clamp(1.7rem, 7.5vw, 2.6rem) / 1.1 var(--poster);
+		color: var(--cream);
+		-webkit-text-stroke: 0.2em var(--black);
+		paint-order: stroke fill;
+		text-transform: uppercase;
+		rotate: -3deg;
 		white-space: nowrap;
 	}
 	.ends {
@@ -363,23 +382,17 @@
 		display: grid;
 		gap: 2px;
 		padding: 0 0.9rem 0.75rem;
-		border-radius: 14px;
-		border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
-		background: var(--panel);
-		color: var(--text);
+		border: 0;
+		clip-path: polygon(0 1.5%, 100% 0, 98.5% 99%, 1% 100%);
+		background: var(--black);
+		color: var(--cream);
 		font-size: 0.85rem;
 		text-decoration: none;
 		overflow: hidden;
-		transition:
-			transform 160ms ease,
-			border-color 160ms ease;
-	}
-	.need:not([data-side]) {
-		border-color: var(--border);
+		transition: transform 160ms ease;
 	}
 	.need:hover {
 		transform: translateY(-2px);
-		border-color: var(--accent);
 	}
 	.pic {
 		height: clamp(84px, 15dvh, 170px);
@@ -399,9 +412,9 @@
 		left: 10px;
 		top: 10px;
 		padding: 3px 11px;
-		border-radius: 999px;
-		background: rgb(8 13 22 / 0.9);
-		color: #fff;
+		rotate: -3deg;
+		background: var(--cream);
+		color: var(--black);
 	}
 	.call.urgent {
 		background: var(--contested);
@@ -416,11 +429,12 @@
 	.need .bar {
 		--war-h: 10px;
 	}
+	.need .muted,
 	.one {
-		color: var(--text-2);
+		color: color-mix(in srgb, var(--cream) 80%, transparent);
 	}
 	.one b {
-		color: var(--text);
+		color: var(--cream);
 	}
 
 	.panel {
@@ -754,8 +768,9 @@
 		.name .emb {
 			--s: 36px;
 		}
-		h1 {
-			font-size: 1.15rem;
+		.host {
+			top: 40px;
+			width: 118px;
 		}
 		.clock :global(svg) {
 			width: 30px;

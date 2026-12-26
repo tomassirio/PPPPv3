@@ -253,8 +253,19 @@ class Live {
 				}
 			} else if (m?.t === 'gameover') {
 				this.nuzlocke = null;
+				this.foe = null;
+				this.battle = null;
+				this.learn = null;
+				this.whatNow = null;
+				this.party = null;
 				this.gameOver = true;
 			} else if (m?.t === 'startover') {
+				this.nuzlocke = null;
+				this.foe = null;
+				this.battle = null;
+				this.learn = null;
+				this.whatNow = null;
+				this.party = null;
 				this.startOver = true;
 			} else if (m?.t === 'help') {
 				this.asking(m.pib, m.open ? m.until : null);

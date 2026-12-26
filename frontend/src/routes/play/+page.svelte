@@ -2329,7 +2329,7 @@
 			padding: 2px 10px max(8px, env(safe-area-inset-bottom));
 			flex-shrink: 0;
 		}
-		.strip {
+		.below-pad .strip {
 			position: relative;
 			display: grid;
 			overflow: hidden;

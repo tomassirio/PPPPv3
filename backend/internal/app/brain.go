@@ -256,18 +256,6 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	nuzSvc, nuzWorld := nuzlocke.New(db), nuzlockeWorld(cartsSvc)
 	rec := record(rdb)
 	nuzBox := newMailbox[nuzlocke.Result]() // ev:game's Nuzlocke reader's results, for the hook
-	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
-		alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, giveDitto: consoles.GiftHMDitto, endGame: consoles.End,
-		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: catchBlock(consoles.CatchBlock, rec), svc: nuzSvc,
-		retry: 3 * time.Second, attempts: 10, record: rec,
-		step: func(ctx context.Context, id string) (nuzlocke.Result, bool) {
-			if id == "" {
-				return nuzlocke.Result{}, false
-			}
-			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			defer cancel()
-			return nuzBox.take(ctx, id)
-		}})
 	// Reports go to ev:game; feed, turf, score, the Pokédex and the veterans' milestones are its
 	// projections; veterans' rewards are delivered with the gifts.
 	glog := newGameLog(rdb)
@@ -339,7 +327,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		t := scoreSvc.Tiers(ctx)
 		return t.Of(d).Letter
 	}
-	battle, battleUp := battleLive(runsSvc.ByID, pibsSvc.ByID, names, tierOf, func(ctx context.Context, side runs.Side, d uint16) bool {
+	battle, battleUp, clearBattle := battleLive(runsSvc.ByID, pibsSvc.ByID, names, tierOf, func(ctx context.Context, side runs.Side, d uint16) bool {
 		c, err := dexSvc.SideCaught(ctx, side, d)
 		return err != nil || c
 	}, hub.Send)
@@ -347,6 +335,23 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	onLearn := learnQueue(ctx, learnHook)
 	consoles.OnLearn = onLearn
 	pushParty, clearParty := partyLive(hub.Send)
+	nuzHook, _ := nuzlockeHook(rules{run: runsSvc.ByID, pib: pibsSvc.ByID, clear: runsSvc.Clear, end: runsSvc.End,
+		alert: alertsSvc.Add, world: nuzWorld, write: consoles.Nuzlocke, giveDitto: consoles.GiftHMDitto,
+		endGame: func(pib int64) error {
+			clearBattle(pib)
+			onLearn(pib, 0, gen3.MoveLearn{})
+			return consoles.End(pib)
+		},
+		toast: consoles.Notify, send: hub.Send, invaded: linkSvc.Battling, block: catchBlock(consoles.CatchBlock, rec), svc: nuzSvc,
+		retry: 3 * time.Second, attempts: 10, record: rec,
+		step: func(ctx context.Context, id string) (nuzlocke.Result, bool) {
+			if id == "" {
+				return nuzlocke.Result{}, false
+			}
+			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			defer cancel()
+			return nuzBox.take(ctx, id)
+		}})
 	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), both(whatNow(guideSvc, runsSvc.ByID, hub.Send), linkReady(runsSvc.ByID, linkSvc.Observe)),
 		battle, pushParty, nuzHook, giveAll)
 	go groundSvc.Loop(ctx)
@@ -395,6 +400,8 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		startOver: startOver{runs: runsSvc, log: glog, forget: nuzSvc.Forget, send: hub.Send,
 			wait: func(ctx context.Context, reader, id string) error { return events.Wait(ctx, db, reader, evGame, id) },
 			end: func(pib int64) error {
+				clearBattle(pib)
+				onLearn(pib, 0, gen3.MoveLearn{})
 				consoles.LinkStopPib(pib)
 				return consoles.End(pib)
 			}}.ServeHTTP,
@@ -438,6 +445,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				slog.Error("reset: party not cleared", "run", c.RunID, "err", err)
 			}
 			clearParty(c.RunID)
+			clearBattle(c.PibID)
 			onLearn(c.PibID, 0, gen3.MoveLearn{})
 			hub.Send(c.PibID, map[string]any{"t": "party"})
 		}},

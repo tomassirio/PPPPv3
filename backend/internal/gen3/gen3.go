@@ -85,8 +85,8 @@ type Snapshot struct {
 	Tower       [2]uint16 // record Battle Tower streaks: level 50, open level (Emerald: the best of its battle modes)
 	SecretBase  bool      // the player has a secret base
 	Berries     []byte    // each of the 128 berry trees' stage (0 none, 1 planted .. 5 berries)
-	Held        [52]byte  // bit n-1 = national dex n is in the party or a PC box (eggs excluded)
-	Shinies     []uint32  // personalities of the shiny Pokémon in the party and PC boxes (eggs excluded)
+	Held        [52]byte  // bit n-1 = national dex n is in the party or a PC box (eggs and HM Ditto excluded)
+	Shinies     []uint32  // personalities of the shiny Pokémon in the party and PC boxes (eggs and HM Ditto excluded)
 	Contest     int       // contest ribbons over the party and PC boxes
 	Battle      Battle    // the worker's ReadBattle, not Read's: the battle on screen
 	Boxes       []Mon     // the PC boxes' Pokémon, box 1 slot 1 first (no level, HP: a box keeps none)
@@ -291,7 +291,7 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 		}
 	}
 	for _, m := range held {
-		if m.Egg || m.Dex == 0 {
+		if m.Egg || m.Dex == 0 || IsHMDitto(m) {
 			continue
 		}
 		s.Held[(m.Dex-1)/8] |= 1 << ((m.Dex - 1) % 8)

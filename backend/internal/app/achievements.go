@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/alerts"
 	"github.com/tomassirio/PPPPv3/backend/internal/chat"
@@ -66,7 +67,11 @@ func unlocks(ps *pibs.Service, as *alerts.Service, cs *chat.Service) func(contex
 			}
 			p, err := ps.ByID(ctx, pib)
 			if err == nil {
-				err = cs.Announce(ctx, pib, p.Handle+" unlocked "+e.Name+"!")
+				bang := "!"
+				if strings.HasSuffix(e.Name, "!") {
+					bang = ""
+				}
+				err = cs.Announce(ctx, pib, p.Handle+" unlocked "+e.Name+bang)
 			}
 			if err != nil {
 				slog.Error("achievement line", "pib", pib, "id", e.ID, "err", err)

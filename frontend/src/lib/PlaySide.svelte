@@ -28,6 +28,7 @@
 	import { whereLine } from '#lib/score.ts';
 	import { inkOf } from '#lib/tones.svelte.ts';
 	import { holderChip, verdict } from '#lib/turf.ts';
+	import { guide } from '#lib/whatnow.svelte.ts';
 
 	let {
 		turf,
@@ -78,12 +79,12 @@
 	const zone = $derived(turf && standing ? (turf.zones.find((z) => z.id === standing.zone) ?? null) : null);
 	const foe = $derived(live.foe?.foes?.[0]);
 
-	// The dynamic panel's kind: move learning, a battle's foe, advice alone, a link session, else here.
-	type Kind = 'learn' | 'foe' | 'advice' | 'link' | 'here';
+	// The dynamic panel's kind: What now?, move learning, a battle's foe, advice alone, a link session, else here.
+	type Kind = 'whatnow' | 'learn' | 'foe' | 'advice' | 'link' | 'here';
 	const kind = $derived<Kind>(
-		live.learn ? 'learn' : foe ? 'foe' : live.battle?.on && (live.battle.mons?.length || live.battle.catch) ? 'advice' : session ? 'link' : 'here'
+		guide.open ? 'whatnow' : live.learn ? 'learn' : foe ? 'foe' : live.battle?.on && (live.battle.mons?.length || live.battle.catch) ? 'advice' : session ? 'link' : 'here'
 	);
-	const tints: Record<Exclude<Kind, 'here'>, string> = { learn: 'var(--gold)', foe: '#8d7a6b', advice: '#8d7a6b', link: '#4f8df5' };
+	const tints: Record<Exclude<Kind, 'here'>, string> = { whatnow: 'var(--accent)', learn: 'var(--gold)', foe: '#8d7a6b', advice: '#8d7a6b', link: '#4f8df5' };
 	const holder = $derived(zone && !standing?.off ? holderChip(zone).side : null);
 	const tint = $derived(kind === 'here' ? (holder ? `var(--${holder})` : 'var(--border-strong)') : tints[kind]);
 	// Another kind: ink crosses the panel and the content changes while it covers it.
@@ -110,12 +111,12 @@
 
 <section class="side frame-room" aria-label="Your panels">
 	<Asks bind:dock={askDock} />
-	<WhatNow />
 	<div class="stack" class:dyn={folds.dyn} class:run={folds.run} class:chat={folds.chat} class:rank={folds.rank}>
 		<FoldPanel id="dyn" label="where you are" {tint} sweep={swap.sweep} back={kind === 'here'}>
 			{#snippet mark()}<DynMark {kind} {holder} />{/snippet}
 			{#snippet summary()}
-				{#if live.learn?.newMove && live.learn.mon}<b>{learnTitle(live.learn.mon)} wants to learn {live.learn.newMove.name}</b>
+				{#if kind === 'whatnow'}<b>What now?</b><span class="cut">{live.whatNow?.text || 'Play a little and I will tell you where to head next.'}</span>
+				{:else if live.learn?.newMove && live.learn.mon}<b>{learnTitle(live.learn.mon)} wants to learn {live.learn.newMove.name}</b>
 				{:else if foe}<img class="pi" src={brain.dexSprite(foe.dex)} alt="" width="32" height="32" /><b>{live.foe?.wild ? 'Wild ' : ''}{foe.name}, Lv {foe.level}</b><span class="cut num">HP {hpBar(foe).pct}%</span>
 				{:else if kind === 'advice'}<b>Battle advice</b>
 				{:else if session}<b>Linked</b><span class="cut">with {linkedWith}</span>
@@ -127,7 +128,8 @@
 			{/snippet}
 			{#key swap.shown === 'here' ? `here:${zone?.id}` : swap.shown}
 				<div class="land" class:leaving={kind !== swap.shown} class:back={kind === 'here'}>
-					{#if swap.shown === 'learn'}<MoveLearning mode="card" />
+					{#if swap.shown === 'whatnow'}<div class="alone"><WhatNow bare /></div>
+					{:else if swap.shown === 'learn'}<MoveLearning mode="card" />
 					{:else if swap.shown === 'foe'}<BattleFoe mode="card" />
 					{:else if swap.shown === 'advice'}<div class="alone"><BattleAdvice bare /></div>
 					{:else if swap.shown === 'link'}
@@ -187,10 +189,6 @@
 		display: flex;
 		flex-direction: column;
 		overflow: hidden auto; /* a shaking panel is no reason to scroll sideways */
-	}
-	.side > :global(.whatnow) {
-		flex-shrink: 0;
-		margin-bottom: 12px;
 	}
 	/* Heights of the top two, then chat and standings share the rest: side by side while both are open
 	   and there is room, else the standings over the chat. .dyn, .run, .chat, .rank: that one is folded. */

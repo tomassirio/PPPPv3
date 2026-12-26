@@ -397,7 +397,7 @@
 						<div class="framed edge menu">
 							<div class="menu-head">
 								<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
-								<span><b>{pib.name}</b>{#if myCard}<small class="muted tiered"><TierGem grade={myCard.grade} size={16} />{myCard.title} · {myCard.score}</small>{#if myCard.veteran}<small class="vet-line"><VetTag tag={myCard.veteran} /></small>{/if}{/if}{#if me.mode === 'rookie'}<small class="muted">Rookie mode</small>{/if}</span>
+								<span><b>{pib.name}</b>{#if myCard}<small class="muted tiered"><TierGem grade={myCard.grade} size={16} />{myCard.title} · {myCard.score}</small>{#if myCard.veteran}<small class="vet-line"><VetTag tag={myCard.veteran} /></small>{/if}{/if}</span>
 							</div>
 							<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
 							{#each menuNav as it (it.href)}<a href={it.href} aria-current={here(it.href) ? 'page' : undefined}>{@render icon(it.d)}{it.label}</a>{/each}
@@ -420,7 +420,7 @@
 			</nav>
 		</div>
 
-		<header class="top" class:rookie={me.mode === 'rookie'}>
+		<header class="top">
 			{@render wash()}
 			<button class="burger" aria-label="Menu" onclick={openMenu}>{@render icon(icons.menu)}</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
@@ -447,7 +447,6 @@
 				{@render bell()}
 			</a>
 			{#if run}<a class="emb side-emb" href="/team" data-side={run.side} aria-label="{sideName[run.side]} — Team" title="{sideName[run.side]} — Team"></a>{/if}
-			{#if me.mode === 'rookie'}<span class="chip rookie">Rookie</span>{/if}
 		</header>
 
 		<!-- Esc and the backdrop close it (native dialog); a click on the backdrop lands on the dialog itself. -->
@@ -470,7 +469,6 @@
 									{#if s}<span class="me-side ink" data-side={s}><span class="emb me-emb" data-side={s} aria-hidden="true"></span>{sideName[s]}</span>{/if}
 									{#if g}<span class="me-game" data-game={g}>{gameName[g]}</span>{/if}
 									{#if myCard?.rank}<span class="muted">#{myCard.rank}</span>{/if}
-									{#if me.mode === 'rookie'}<span class="muted">· Rookie</span>{/if}
 								</span>
 							{/if}
 							{#if myCard}
@@ -1191,12 +1189,7 @@
 	}
 	.mini-war {
 		display: none;
-		min-width: 0; /* the war bar gives way first when the Rookie chip joins the side chip */
-	}
-	@media (max-width: 429px) {
-		.top.rookie .mini-war .num {
-			display: none;
-		}
+		min-width: 0;
 	}
 	.top .burger,
 	.mob-bell {
@@ -1439,7 +1432,7 @@
 			--s: 26px;
 			margin-inline: 2px 6px;
 		}
-		.shell:not(.playing) .top:not(.rookie) .mini-war {
+		.shell:not(.playing) .top .mini-war {
 			position: absolute;
 			left: 84px;
 			right: 84px;
@@ -1473,7 +1466,7 @@
 		}
 		/* The whole width between the burger and the side's emblem: a camera over the middle hides the
 		   front line, not the bar (in fullscreen it sits in the lens socket below). */
-		.playing .top:not(.rookie) .mini-war {
+		.playing .top .mini-war {
 			position: absolute;
 			left: 54px;
 			right: 54px;
@@ -1488,15 +1481,15 @@
 		}
 	}
 	/* Upright: the desktop's bar in small. It takes the whole width, the numbers stand in its ends and the
-	   change flies along it. (A Rookie's bar has the chip beside it and stays small.) */
+	   change flies along it. */
 	@media (min-height: 501px) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
-		.shell .top:not(.rookie) .mini-war {
+		.shell .top .mini-war {
 			isolation: isolate;
 			justify-content: space-between;
 			padding: 0 9px;
 			font-size: 16px;
 		}
-		.top:not(.rookie) .mini-war .war-track {
+		.top .mini-war .war-track {
 			position: absolute;
 			inset: calc(50% - 11px) 0 auto;
 			z-index: -1;
@@ -1507,19 +1500,19 @@
 				0 0 0 1px var(--border-strong),
 				0 2px 8px rgb(0 0 0 / 0.45);
 		}
-		.top:not(.rookie) .mini-war :global(.wn) {
+		.top .mini-war :global(.wn) {
 			--fx: clamp(40px, 12vw - 3px, 48px); /* between the number and the lens */
 			--fy: 0px;
 			--punch: 1.1;
 			color: #fff;
 		}
-		.top:not(.rookie) .mini-war :global(.wn[data-side='aqua']) {
+		.top .mini-war :global(.wn[data-side='aqua']) {
 			--fx: clamp(-48px, 3px - 12vw, -40px);
 		}
-		.top:not(.rookie) .mini-war .war-m {
+		.top .mini-war .war-m {
 			justify-content: flex-start;
 		}
-		.top:not(.rookie) .mini-war .war-a {
+		.top .mini-war .war-a {
 			justify-content: flex-end;
 		}
 	}
@@ -1528,12 +1521,12 @@
 	@media (display-mode: fullscreen) and (min-height: 501px) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
 		/* The bar's row centres on the camera: the cutout's height is twice the camera's middle. No cutout
 		   reported (inset 0: the camera is outside the page) keeps the whole 46px bar. */
-		.top:not(.rookie) .mini-war {
+		.top .mini-war {
 			top: 0;
 			height: clamp(22px, max(env(safe-area-inset-top), calc(46px - env(safe-area-inset-top) * 100)), 46px);
 		}
 		/* On the mini-war, the same distance from both edges; the track is pushed by the two percentages. */
-		.top:not(.rookie) .mini-war::after {
+		.top .mini-war::after {
 			content: '';
 			position: absolute;
 			left: 50%;
@@ -1554,7 +1547,7 @@
 			pointer-events: none;
 		}
 		/* A side at half the map or more: the lens rings in its colour. */
-		.top:not(.rookie) .mini-war[data-lead]::after {
+		.top .mini-war[data-lead]::after {
 			box-shadow:
 				0 0 0 2px var(--lead),
 				0 0 0 3.5px color-mix(in srgb, var(--lead) 35%, transparent),
@@ -1568,13 +1561,13 @@
 			--lead: var(--aqua);
 		}
 		/* Within 3 points of half the map: the ring swings between the two sides. */
-		.top:not(.rookie) .mini-war[data-fight]::after {
+		.top .mini-war[data-fight]::after {
 			animation: lens-fight 1.6s ease-in-out infinite alternate;
 		}
 	}
 	/* War moments on the lens: a gain bursts a ring out of it (two for the lead), a loss puts it out. */
 	@media (display-mode: fullscreen) and (min-height: 501px) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
-		.top:not(.rookie) .mini-war[data-kind='gain']::before {
+		.top .mini-war[data-kind='gain']::before {
 			content: '';
 			position: absolute;
 			left: 50%;
@@ -1591,22 +1584,22 @@
 			animation: lens-burst 750ms cubic-bezier(0.1, 0.7, 0.3, 1) 230ms both;
 		}
 		/* The game starts right under the bar there: the ring stays in it. */
-		.playing .top:not(.rookie) .mini-war[data-kind='gain']::before {
+		.playing .top .mini-war[data-kind='gain']::before {
 			--burst: 1.4;
 			box-shadow:
 				0 0 0 3px var(--mine),
 				0 0 7px 3px var(--mine);
 		}
-		.top:not(.rookie) .mini-war[data-kind='gain'][data-big]::before {
+		.top .mini-war[data-kind='gain'][data-big]::before {
 			animation-iteration-count: 2;
 		}
-		.top:not(.rookie) .mini-war[data-kind='gain']::after {
+		.top .mini-war[data-kind='gain']::after {
 			animation: lens-hit 800ms cubic-bezier(0.2, 0.9, 0.2, 1) 200ms both;
 		}
-		.top:not(.rookie) .mini-war[data-kind='loss']::after {
+		.top .mini-war[data-kind='loss']::after {
 			animation: lens-cold 2.7s ease-in-out both;
 		}
-		.top:not(.rookie) .mini-war[data-kind='loss'][data-big]::after {
+		.top .mini-war[data-kind='loss'][data-big]::after {
 			animation-name: pill-out;
 		}
 	}

@@ -10,15 +10,15 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 )
 
-// MusicSampleRate is the output rate of RenderSong WAVs: exact 2:1 decimation of mGBA's 32768 Hz
-// (Gen 3's internal m4a mixer runs at 13379 Hz), halving file size and browser decode time.
-const MusicSampleRate = SampleRate / 2
+// MusicSampleRate is the output rate of RenderSong WAVs (native mGBA 32768 Hz, matching 1x live
+// gameplay bit-for-bit with full PSG high-frequency bandwidth).
+const MusicSampleRate = SampleRate
 
 // MusicMeta describes a rendered song's loop points (stored inside the WAV's custom "pppp" chunk).
 type MusicMeta struct {
 	LoopStart  uint32 // sample index at SampleRate where the loop begins
 	LoopEnd    uint32 // sample index at SampleRate where the loop ends (<= total samples)
-	SampleRate uint32 // Hz (MusicSampleRate = 16384)
+	SampleRate uint32 // Hz (MusicSampleRate = 32768)
 	Loops      bool   // false for one-shot fanfares / jingles
 }
 
@@ -81,12 +81,11 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 	meta.SampleRate = MusicSampleRate
 	trackBytes := uint32(d.BGMTrackCount) * gen3.MPlayTrackSize
 
-	finish := func(raw []int16, loops bool, loopStart32k, loopEnd32k uint32) ([]byte, MusicMeta, error) {
-		dec := decimate2(raw)
+	finish := func(raw []int16, loops bool, loopStart, loopEnd uint32) ([]byte, MusicMeta, error) {
 		meta.Loops = loops
-		meta.LoopStart = loopStart32k / 2
-		meta.LoopEnd = min(loopEnd32k/2, uint32(len(dec)))
-		return encodeMusicWAV(dec, meta), meta, nil
+		meta.LoopStart = loopStart
+		meta.LoopEnd = min(loopEnd, uint32(len(raw)))
+		return encodeMusicWAV(raw, meta), meta, nil
 	}
 
 	stoppedAt := -1
@@ -135,16 +134,6 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 
 	// Fallback if a track exceeds musicMaxFrames without repeating: loop the whole recording.
 	return finish(samples, true, 0, uint32(len(samples)))
-}
-
-// decimate2 halves the sample rate (32768 -> 16384 Hz) with a 2-tap box filter.
-func decimate2(in []int16) []int16 {
-	n := len(in) / 2
-	out := make([]int16, n)
-	for i := 0; i < n; i++ {
-		out[i] = int16((int32(in[i*2]) + int32(in[i*2+1])) >> 1)
-	}
-	return out
 }
 
 // hashBGMTracks hashes the sequence cursor (cmdPtr + pattern call stack + wait/flags) of every
@@ -220,6 +209,16 @@ func writeMusicStub(rom []byte, stubOff int, d *gen3.SoundDriver, songID uint16)
 	ldrPool(0, d.SoundInit|1)
 	emit(0xE1A0E00F) // mov lr, pc
 	emit(0xE12FFF10) // bx r0
+
+	// Match Gen 3's default in-game MONO mode (gSoundInfo.mode = 1, REG_SOUNDCNT_H = 0x3302) so
+	// PSG channels 1-4 output on both L & R at full volume (1:1 PSG/DirectSound balance with live 1x).
+	ldrPool(0, 0x03007FF0) // SOUND_INFO_PTR
+	emit(0xE5900000)       // ldr r0, [r0]       (r0 = &gSoundInfo)
+	emit(0xE3A01001)       // mov r1, #1
+	emit(0xE5C01009)       // strb r1, [r0, #9]  (gSoundInfo.mode = 1)
+	emit(0xE3A00301)       // mov r0, #0x04000000
+	ldrPool(1, 0x3302)     // REG_SOUNDCNT_H = 0x3302 (DS A/B 50% L+R, PSG 100%)
+	emit(0xE1C018B2)       // strh r1, [r0, #0x82]
 
 	// Install VBlank ISR pointer at 0x03007FFC (patched once isrIdx is known).
 	ldrPool(0, 0x03007FFC)

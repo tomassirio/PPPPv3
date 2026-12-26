@@ -21,6 +21,7 @@ type SoundDriver struct {
 
 	byHeader map[uint32]uint16
 	valid    []bool
+	bgmIDs   []uint16
 }
 
 // MusicPlayerTrack layout in m4a_internal.h (sizeof == 0x50).
@@ -98,6 +99,7 @@ func FindSoundDriver(rom []byte) (*SoundDriver, bool) {
 		if ok && ms == 0 {
 			if _, exists := d.byHeader[hdr]; !exists {
 				d.byHeader[hdr] = uint16(id)
+				d.bgmIDs = append(d.bgmIDs, uint16(id))
 			}
 		}
 	}
@@ -111,6 +113,16 @@ func FindSoundDriver(rom []byte) (*SoundDriver, bool) {
 // ValidSong reports whether id is a playable non-empty song in gSongTable.
 func (d *SoundDriver) ValidSong(id uint16) bool {
 	return d != nil && int(id) < len(d.valid) && d.valid[id]
+}
+
+// BGMSongs returns all unique BGM (music player 0) song IDs in gSongTable, in table order.
+func (d *SoundDriver) BGMSongs() []uint16 {
+	if d == nil {
+		return nil
+	}
+	out := make([]uint16, len(d.bgmIDs))
+	copy(out, d.bgmIDs)
+	return out
 }
 
 // SongID maps a gMPlayInfo_BGM.songHeader ROM pointer back to its song ID.

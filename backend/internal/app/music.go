@@ -1,10 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -12,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/carts"
 	"github.com/tomassirio/PPPPv3/backend/internal/emu"
@@ -24,30 +28,119 @@ type musicKey struct {
 	song uint16
 }
 
+type musicBlob struct {
+	meta emu.MusicMeta
+	gz   []byte // gzipped 16384 Hz WAV
+}
+
 type musicCall struct {
 	done chan struct{}
-	wav  []byte
-	meta emu.MusicMeta
+	blob musicBlob
 	err  error
 }
 
-// musicHandler serves GET /api/v1/music/{game}/{song}: a 1x-speed WAV rendered on demand from the
-// server's cartridge via headless mGBA and cached on disk under <dataDir>/ost/<game>/<song>.wav.
-// Response headers carry exact loop points (X-Music-Loop, X-Music-Loop-Start, X-Music-Loop-End)
-// for Web Audio's AudioBufferSourceNode.
-func musicHandler(cs *carts.Service, dataDir string) http.HandlerFunc {
-	cacheRoot := filepath.Join(dataDir, "ost")
+const (
+	ostHeaderLen = 20
+	ostMagic     = "OST2"
+)
+
+func encodeOST(wav []byte, meta emu.MusicMeta) (musicBlob, error) {
+	var buf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&buf, gzip.DefaultCompression)
+	if err != nil {
+		return musicBlob{}, err
+	}
+	if _, err := zw.Write(wav); err != nil {
+		return musicBlob{}, err
+	}
+	if err := zw.Close(); err != nil {
+		return musicBlob{}, err
+	}
+	return musicBlob{meta: meta, gz: buf.Bytes()}, nil
+}
+
+func writeOSTFile(path string, b musicBlob) {
+	dir := filepath.Dir(path)
+	if os.MkdirAll(dir, 0o755) != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(dir, ".ost-*")
+	if err != nil {
+		return
+	}
+	var hdr [ostHeaderLen]byte
+	copy(hdr[0:4], ostMagic)
+	binary.LittleEndian.PutUint32(hdr[4:8], b.meta.LoopStart)
+	binary.LittleEndian.PutUint32(hdr[8:12], b.meta.LoopEnd)
+	binary.LittleEndian.PutUint32(hdr[12:16], b.meta.SampleRate)
+	if b.meta.Loops {
+		binary.LittleEndian.PutUint32(hdr[16:20], 1)
+	}
+	_, err1 := tmp.Write(hdr[:])
+	_, err2 := tmp.Write(b.gz)
+	err3 := tmp.Close()
+	if err1 == nil && err2 == nil && err3 == nil {
+		if os.Rename(tmp.Name(), path) == nil {
+			return
+		}
+	}
+	_ = os.Remove(tmp.Name())
+}
+
+func readOSTFile(path string) (musicBlob, bool) {
+	raw, err := os.ReadFile(path)
+	if err != nil || len(raw) <= ostHeaderLen || string(raw[0:4]) != ostMagic {
+		return musicBlob{}, false
+	}
+	return musicBlob{
+		meta: emu.MusicMeta{
+			LoopStart:  binary.LittleEndian.Uint32(raw[4:8]),
+			LoopEnd:    binary.LittleEndian.Uint32(raw[8:12]),
+			SampleRate: binary.LittleEndian.Uint32(raw[12:16]),
+			Loops:      binary.LittleEndian.Uint32(raw[16:20])&1 != 0,
+		},
+		gz: raw[ostHeaderLen:],
+	}, true
+}
+
+// musicHandler serves GET /api/v1/music/{game}/{song}: a 1x-speed 16384 Hz WAV rendered from the
+// server's cartridge via headless mGBA, pre-gzipped and cached under <dataDir>/ost/v2/<game>/<song>.ost.
+// A low-priority background goroutine pre-warms all BGM tracks on startup so players hit disk cache.
+func musicHandler(ctx context.Context, cs *carts.Service, dataDir string) http.HandlerFunc {
+	cacheRoot := filepath.Join(dataDir, "ost", "v2")
 	var mu sync.Mutex
 	inflight := make(map[musicKey]*musicCall)
 	// Cap concurrent headless renders so uncached spikes never starve the brain on a Pi.
 	sem := make(chan struct{}, 2)
 
-	loadOrRender := func(ctx context.Context, key musicKey) ([]byte, emu.MusicMeta, error) {
-		p := filepath.Join(cacheRoot, string(key.game), strconv.Itoa(int(key.song))+".wav")
-		if wav, err := os.ReadFile(p); err == nil {
-			if meta, ok := emu.ParseMusicMeta(wav); ok {
-				return wav, meta, nil
-			}
+	cachePath := func(k musicKey) string {
+		return filepath.Join(cacheRoot, string(k.game), strconv.Itoa(int(k.song))+".ost")
+	}
+
+	renderWith := func(key musicKey, rom []byte, driver *gen3.SoundDriver) (musicBlob, error) {
+		p := cachePath(key)
+		if b, ok := readOSTFile(p); ok {
+			return b, nil
+		}
+		if !driver.ValidSong(key.song) {
+			return musicBlob{}, carts.ErrNotFound
+		}
+		wav, meta, err := emu.RenderSong(rom, driver, key.song)
+		if err != nil {
+			return musicBlob{}, err
+		}
+		blob, err := encodeOST(wav, meta)
+		if err != nil {
+			return musicBlob{}, err
+		}
+		writeOSTFile(p, blob)
+		return blob, nil
+	}
+
+	loadOrRender := func(reqCtx context.Context, key musicKey) (musicBlob, error) {
+		p := cachePath(key)
+		if b, ok := readOSTFile(p); ok {
+			return b, nil
 		}
 
 		// Single-flight per (game, song) so concurrent players share one render.
@@ -56,9 +149,9 @@ func musicHandler(cs *carts.Service, dataDir string) http.HandlerFunc {
 			mu.Unlock()
 			select {
 			case <-c.done:
-				return c.wav, c.meta, c.err
-			case <-ctx.Done():
-				return nil, emu.MusicMeta{}, ctx.Err()
+				return c.blob, c.err
+			case <-reqCtx.Done():
+				return musicBlob{}, reqCtx.Err()
 			}
 		}
 		c := &musicCall{done: make(chan struct{})}
@@ -75,14 +168,10 @@ func musicHandler(cs *carts.Service, dataDir string) http.HandlerFunc {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			// Re-check disk in case another call just finished writing it.
-			if wav, err := os.ReadFile(p); err == nil {
-				if meta, ok := emu.ParseMusicMeta(wav); ok {
-					c.wav, c.meta = wav, meta
-					return
-				}
+			if b, ok := readOSTFile(p); ok {
+				c.blob = b
+				return
 			}
-
 			cart, err := cs.ForGame(context.Background(), key.game)
 			if err != nil {
 				c.err = err
@@ -98,40 +187,72 @@ func musicHandler(cs *carts.Service, dataDir string) http.HandlerFunc {
 				c.err = errors.New("sound driver not found in cartridge")
 				return
 			}
-			if !driver.ValidSong(key.song) {
-				c.err = carts.ErrNotFound
-				return
-			}
-			wav, meta, err := emu.RenderSong(rom, driver, key.song)
-			if err != nil {
-				c.err = err
-				return
-			}
-
-			// Cache atomically on disk; best-effort (still serve the rendered audio on write error).
-			if dir := filepath.Dir(p); os.MkdirAll(dir, 0o755) == nil {
-				if tmp, err := os.CreateTemp(dir, ".ost-*"); err == nil {
-					_, werr := tmp.Write(wav)
-					cerr := tmp.Close()
-					if werr == nil && cerr == nil {
-						if err := os.Rename(tmp.Name(), p); err != nil {
-							_ = os.Remove(tmp.Name())
-						}
-					} else {
-						_ = os.Remove(tmp.Name())
-					}
-				}
-			}
-			c.wav, c.meta = wav, meta
+			c.blob, c.err = renderWith(key, rom, driver)
 		}()
 
 		select {
 		case <-c.done:
-			return c.wav, c.meta, c.err
-		case <-ctx.Done():
-			return nil, emu.MusicMeta{}, ctx.Err()
+			return c.blob, c.err
+		case <-reqCtx.Done():
+			return musicBlob{}, reqCtx.Err()
 		}
 	}
+
+	// Low-priority background pre-warmer: renders every BGM track for uploaded cartridges once ever
+	// (persisted on <dataDir>/ost/v2) so route/battle transitions hit disk cache with zero render wait.
+	go func() {
+		select {
+		case <-time.After(5 * time.Second):
+		case <-ctx.Done():
+			return
+		}
+		for _, g := range []carts.Game{carts.GameEmerald, carts.GameRuby, carts.GameSapphire} {
+			if ctx.Err() != nil {
+				return
+			}
+			cart, err := cs.ForGame(ctx, g)
+			if err != nil {
+				continue
+			}
+			rom, err := cs.Load(ctx, cart.ID)
+			if err != nil {
+				continue
+			}
+			driver, ok := gen3.FindSoundDriver(rom)
+			if !ok {
+				continue
+			}
+			rendered := 0
+			for _, id := range driver.BGMSongs() {
+				if ctx.Err() != nil {
+					return
+				}
+				key := musicKey{game: g, song: id}
+				if _, err := os.Stat(cachePath(key)); err == nil {
+					continue
+				}
+				// Acquire 1 semaphore slot only when idle so live player requests take priority.
+				select {
+				case sem <- struct{}{}:
+				case <-ctx.Done():
+					return
+				}
+				_, err := renderWith(key, rom, driver)
+				<-sem
+				if err == nil {
+					rendered++
+				}
+				select {
+				case <-time.After(150 * time.Millisecond):
+				case <-ctx.Done():
+					return
+				}
+			}
+			if rendered > 0 {
+				slog.Info("music cache warmed", "game", g, "rendered", rendered)
+			}
+		}
+	}()
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		g := carts.Game(r.PathValue("game"))
@@ -146,7 +267,7 @@ func musicHandler(cs *carts.Service, dataDir string) http.HandlerFunc {
 			web.Error(w, http.StatusNotFound, "invalid song id")
 			return
 		}
-		wav, meta, err := loadOrRender(r.Context(), musicKey{game: g, song: uint16(n)})
+		blob, err := loadOrRender(r.Context(), musicKey{game: g, song: uint16(n)})
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
 				return
@@ -163,21 +284,26 @@ func musicHandler(cs *carts.Service, dataDir string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "audio/wav")
 		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 		w.Header().Set("Vary", "Accept-Encoding")
-		if meta.Loops {
+		if blob.meta.Loops {
 			w.Header().Set("X-Music-Loop", "1")
 		} else {
 			w.Header().Set("X-Music-Loop", "0")
 		}
-		w.Header().Set("X-Music-Loop-Start", fmt.Sprintf("%.6f", meta.LoopStartSeconds()))
-		w.Header().Set("X-Music-Loop-End", fmt.Sprintf("%.6f", meta.LoopEndSeconds()))
+		w.Header().Set("X-Music-Loop-Start", fmt.Sprintf("%.6f", blob.meta.LoopStartSeconds()))
+		w.Header().Set("X-Music-Loop-End", fmt.Sprintf("%.6f", blob.meta.LoopEndSeconds()))
 
 		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
 			w.Header().Set("Content-Encoding", "gzip")
-			zw, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
-			_, _ = zw.Write(wav)
-			_ = zw.Close()
+			w.Header().Set("Content-Length", strconv.Itoa(len(blob.gz)))
+			_, _ = w.Write(blob.gz)
 			return
 		}
-		_, _ = w.Write(wav)
+		zr, err := gzip.NewReader(bytes.NewReader(blob.gz))
+		if err != nil {
+			web.Error(w, http.StatusInternalServerError, "corrupt music cache")
+			return
+		}
+		defer zr.Close()
+		_, _ = io.Copy(w, zr)
 	}
 }

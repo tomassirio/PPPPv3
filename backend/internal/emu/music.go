@@ -10,11 +10,15 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
 )
 
+// MusicSampleRate is the output rate of RenderSong WAVs: exact 2:1 decimation of mGBA's 32768 Hz
+// (Gen 3's internal m4a mixer runs at 13379 Hz), halving file size and browser decode time.
+const MusicSampleRate = SampleRate / 2
+
 // MusicMeta describes a rendered song's loop points (stored inside the WAV's custom "pppp" chunk).
 type MusicMeta struct {
-	LoopStart  uint32 // sample index where the loop begins
-	LoopEnd    uint32 // sample index where the loop ends (<= total samples)
-	SampleRate uint32 // Hz (SampleRate = 32768)
+	LoopStart  uint32 // sample index at SampleRate where the loop begins
+	LoopEnd    uint32 // sample index at SampleRate where the loop ends (<= total samples)
+	SampleRate uint32 // Hz (MusicSampleRate = 16384)
 	Loops      bool   // false for one-shot fanfares / jingles
 }
 
@@ -74,8 +78,16 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 	seen := make(map[uint64]uint32, 4096)
 	var prevHash uint64
 	var meta MusicMeta
-	meta.SampleRate = SampleRate
+	meta.SampleRate = MusicSampleRate
 	trackBytes := uint32(d.BGMTrackCount) * gen3.MPlayTrackSize
+
+	finish := func(raw []int16, loops bool, loopStart32k, loopEnd32k uint32) ([]byte, MusicMeta, error) {
+		dec := decimate2(raw)
+		meta.Loops = loops
+		meta.LoopStart = loopStart32k / 2
+		meta.LoopEnd = min(loopEnd32k/2, uint32(len(dec)))
+		return encodeMusicWAV(dec, meta), meta, nil
+	}
 
 	stoppedAt := -1
 	for f := 0; f < musicMaxFrames; f++ {
@@ -92,9 +104,7 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 		// If we already saw the song stop (one-shot fanfare), record a short decay tail and finish.
 		if stoppedAt >= 0 {
 			if f-stoppedAt >= musicTailFrames {
-				meta.Loops = false
-				meta.LoopEnd = uint32(len(samples))
-				return encodeMusicWAV(samples, meta), meta, nil
+				return finish(samples, false, 0, uint32(len(samples)))
 			}
 			continue
 		}
@@ -116,11 +126,7 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 
 		if startSample, ok := seen[h]; ok && curSample-startSample >= musicMinLoopSamps {
 			// Exact loop detected: [0..startSample) is the intro, [startSample..curSample) is one full loop.
-			samples = samples[:curSample]
-			meta.Loops = true
-			meta.LoopStart = startSample
-			meta.LoopEnd = curSample
-			return encodeMusicWAV(samples, meta), meta, nil
+			return finish(samples[:curSample], true, startSample, curSample)
 		}
 		if _, exists := seen[h]; !exists {
 			seen[h] = curSample
@@ -128,10 +134,17 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 	}
 
 	// Fallback if a track exceeds musicMaxFrames without repeating: loop the whole recording.
-	meta.Loops = true
-	meta.LoopStart = 0
-	meta.LoopEnd = uint32(len(samples))
-	return encodeMusicWAV(samples, meta), meta, nil
+	return finish(samples, true, 0, uint32(len(samples)))
+}
+
+// decimate2 halves the sample rate (32768 -> 16384 Hz) with a 2-tap box filter.
+func decimate2(in []int16) []int16 {
+	n := len(in) / 2
+	out := make([]int16, n)
+	for i := 0; i < n; i++ {
+		out[i] = int16((int32(in[i*2]) + int32(in[i*2+1])) >> 1)
+	}
+	return out
 }
 
 // hashBGMTracks hashes the sequence cursor (cmdPtr + pattern call stack + wait/flags) of every

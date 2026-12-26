@@ -74,6 +74,9 @@ func Run(conn io.ReadWriteCloser) error {
 	}()
 
 	game, known := gen3.Identify(boot[0])
+	sound, _ := gen3.FindSoundDriver(boot[0])
+	var lastSong uint16
+	var songSent bool
 	var looks map[string]string // the zones' looks (wire.Looks), for the turf tint and the zone sign
 	var tint gen3.Tinter
 	var sign gen3.Signer
@@ -123,6 +126,18 @@ func Run(conn io.ReadWriteCloser) error {
 		if err := wire.Write(w, wire.Audio, pcm); err != nil {
 			return err
 		}
+		if sound != nil {
+			songID, playing := sound.ReadBGM(core.Peek)
+			if !playing {
+				songID = 0
+			}
+			if !songSent || songID != lastSong {
+				lastSong, songSent = songID, true
+				if err := wire.Write(w, wire.Music, binary.LittleEndian.AppendUint16(nil, songID)); err != nil {
+					return err
+				}
+			}
+		}
 		if err := w.Flush(); err != nil {
 			if errors.Is(err, io.ErrClosedPipe) {
 				return nil
@@ -151,6 +166,7 @@ func Run(conn io.ReadWriteCloser) error {
 			}
 		case wire.KeyFrame:
 			key = true
+			songSent = false // re-announce current BGM to newly attached viewers
 		case wire.Looks:
 			var l map[string]string
 			if json.Unmarshal(m.Payload, &l) == nil {

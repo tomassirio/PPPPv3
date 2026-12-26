@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -136,6 +137,11 @@ func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 				err = ws.Write(wctx, websocket.MessageText, restarting)
 			case wire.Toast:
 				err = ws.Write(wctx, websocket.MessageText, m.Payload)
+			case wire.Music:
+				if len(m.Payload) == 2 {
+					id := binary.LittleEndian.Uint16(m.Payload)
+					err = ws.Write(wctx, websocket.MessageText, fmt.Appendf(nil, `{"music":%d}`, id))
+				}
 			default:
 				err = ws.Write(wctx, websocket.MessageBinary, append([]byte{byte(m.Kind)}, m.Payload...))
 			}

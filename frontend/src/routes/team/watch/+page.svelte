@@ -442,7 +442,7 @@
 	}
 	.head h1 {
 		margin: 0;
-		font-size: 1.15rem;
+		font: 400 1.15rem/1.2 var(--poster);
 	}
 	.live-counter {
 		display: inline-flex;
@@ -502,7 +502,6 @@
 		width: 100%;
 		box-sizing: border-box;
 		padding: 0.6rem 0.8rem;
-		border-radius: 10px;
 		border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
 		background: color-mix(in srgb, var(--accent) 10%, var(--sunk));
 		color: var(--text);
@@ -570,7 +569,6 @@
 		gap: 0.7rem;
 		padding: 0 0.4rem;
 		border: 0;
-		border-radius: 8px;
 		border-bottom: 1px solid var(--rule);
 		background: none;
 		color: var(--text);
@@ -601,7 +599,6 @@
 	.zap {
 		position: absolute;
 		inset: 0;
-		border-radius: 8px;
 		pointer-events: none;
 		opacity: 0;
 		background:
@@ -640,7 +637,6 @@
 	}
 	.tile {
 		position: relative;
-		border-radius: 10px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
 		overflow: hidden;
@@ -727,7 +723,6 @@
 	}
 	.bezel {
 		padding: 5px;
-		border-radius: 12px;
 		background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 60%, #1c283b), #0a0f18);
 		border: 1px solid var(--border-strong);
 		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
@@ -827,7 +822,6 @@
 		flex: none;
 		margin: 0;
 		padding: 6px 12px;
-		border-radius: 8px;
 		border: 1px solid var(--gold);
 		background: color-mix(in srgb, var(--gold) 12%, var(--panel));
 		font-size: 14px;
@@ -843,7 +837,6 @@
 	.draw.on {
 		cursor: crosshair;
 		touch-action: none;
-		border-radius: 8px;
 		outline: 2px solid var(--gold);
 	}
 	.preview {
@@ -988,7 +981,6 @@
 		align-items: center;
 		gap: 6px 16px;
 		padding: 8px 12px;
-		border-radius: 10px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
 	}
@@ -1020,7 +1012,6 @@
 		flex: none;
 		width: clamp(120px, 45%, 200px);
 		aspect-ratio: var(--w) / var(--h);
-		border-radius: 8px;
 		overflow: hidden;
 		background: var(--sunk);
 	}
@@ -1161,7 +1152,7 @@
 			gap: 6px;
 			min-height: 38px;
 			padding: 0 11px;
-			border-radius: 999px;
+			border-radius: 0;
 			border: 1px solid var(--border);
 			background: var(--panel);
 			color: var(--text);
@@ -1181,7 +1172,6 @@
 		.one {
 			position: relative;
 			flex: none;
-			border-radius: 10px;
 		}
 		.panes {
 			flex: none;

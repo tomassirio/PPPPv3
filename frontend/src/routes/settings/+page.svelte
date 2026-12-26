@@ -158,7 +158,6 @@
 		gap: 0.75rem;
 		min-height: 46px;
 		padding: 0 0.75rem;
-		border-radius: 10px;
 		color: var(--text-2);
 		font-weight: 500;
 		text-decoration: none;

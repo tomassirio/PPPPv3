@@ -229,7 +229,7 @@
 		<div class="head-copy">
 			<h1 class="poster-title">Alerts</h1>
 		</div>
-		<div class="chips" role="group" aria-label="Filter alerts">
+		<div class="seg chips" role="group" aria-label="Filter alerts">
 			{#each filters as f (f.id)}
 				<button type="button" aria-pressed={filter === f.id} onclick={() => (filter = f.id)}>{f.label}</button>
 			{/each}
@@ -320,17 +320,9 @@
 	}
 	.chips button {
 		min-height: 32px;
-		padding: 0 0.75rem;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		background: var(--panel);
-		color: var(--text-2);
+		padding: 0 0.85rem;
+		border: 0;
 		font-size: 0.8rem;
-	}
-	.chips button[aria-pressed='true'] {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: var(--accent-ink);
 	}
 	@media (pointer: coarse) {
 		.chips button {
@@ -462,7 +454,6 @@
 		width: 36px;
 		height: 36px;
 		box-sizing: border-box;
-		border-radius: 10px;
 		background: var(--accent-deep);
 		border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
 		color: var(--accent-tint);

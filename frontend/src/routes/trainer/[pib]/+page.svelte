@@ -523,7 +523,10 @@
 	}
 	.name h1 {
 		margin: 0;
+		font-family: var(--poster);
+		font-weight: 400;
 		line-height: 1.1;
+		overflow-wrap: anywhere;
 	}
 	.edit-sprite {
 		font: inherit;
@@ -595,7 +598,6 @@
 		border: 0;
 		background: none;
 		cursor: pointer;
-		border-radius: 8px;
 	}
 	.ladder-btn:hover .ladder {
 		filter: brightness(1.18);
@@ -647,7 +649,6 @@
 	.badge-tray li {
 		width: 40px;
 		height: 40px;
-		border-radius: 10px;
 		display: grid;
 		place-items: center;
 		background: var(--sunk);
@@ -764,7 +765,6 @@
 		align-items: center;
 		gap: 0.55rem;
 		padding: 0.55rem 0.65rem;
-		border-radius: 12px;
 		border: 1px solid var(--border);
 		background: var(--sunk);
 		color: var(--text);
@@ -814,7 +814,6 @@
 		flex-direction: column;
 		gap: 6px;
 		padding: 0.65rem 0.75rem;
-		border-radius: 10px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
 	}
@@ -877,7 +876,6 @@
 	}
 	.advice div {
 		padding: 0.65rem 0.85rem;
-		border-radius: 10px;
 		background: color-mix(in srgb, var(--accent) 6%, var(--sunk));
 		border: 1px solid var(--border);
 		display: flex;
@@ -928,7 +926,7 @@
 		padding: 0.1rem 0.6rem;
 		border-radius: 999px;
 		border: 1px solid var(--tier);
-		color: var(--tier);
+		color: color-mix(in srgb, var(--tier) 50%, var(--text));
 		font-size: 0.76rem;
 		font-weight: 600;
 	}
@@ -949,7 +947,6 @@
 		flex-direction: column;
 		gap: 2px;
 		padding: 0.6rem 0.75rem;
-		border-radius: 10px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
 		min-width: 0;
@@ -983,7 +980,6 @@
 		gap: 0.65rem;
 		align-items: flex-start;
 		padding: 0.65rem 0.75rem;
-		border-radius: 10px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
 	}

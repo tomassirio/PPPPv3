@@ -1732,7 +1732,7 @@
 		border-radius: 4px;
 		background: rgb(250 204 21 / 0.16);
 		border: 1px solid rgb(250 204 21 / 0.45);
-		color: #fde047;
+		color: var(--contested);
 		font-family: var(--font-label);
 		font-size: 0.56rem;
 		font-weight: 800;

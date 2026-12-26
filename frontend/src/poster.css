@@ -59,6 +59,10 @@
 .poster :is(.win, .framed, .panel):not(.poster-head) {
 	background: var(--panel);
 }
+/* A picked frame goes all the way round: no slant or tear through it. */
+:root[data-frame] .poster :is(.win, .framed) {
+	clip-path: none;
+}
 
 /* A screen's header: straight on the place, no slab, its name as the poster's title. */
 :root .poster .poster-head.poster-head {
@@ -124,4 +128,33 @@
 }
 .poster .seg :is([aria-selected='true'], [aria-pressed='true'], [aria-current='page']) :is(.num, .muted, .tab-n) {
 	color: inherit;
+}
+
+/* The phone's top bar on a place: the tabs' black, in both themes. */
+.top.poster.poster {
+	--bg: var(--black);
+	background: var(--black);
+	border-bottom-color: transparent;
+}
+/* A heading straight on the place: its own black, or the scene swallows it. */
+.poster .on-place {
+	justify-self: start;
+	width: fit-content;
+	padding: 3px 9px;
+	background: var(--black);
+	color: var(--cream);
+}
+/* The rules' chapters are tabs too. */
+.poster .chapters button {
+	border: 0;
+	border-radius: 0;
+	background: var(--black);
+	color: var(--cream);
+	font-style: italic;
+	font-weight: 800;
+	clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+.poster .chapters button[aria-current='step'] {
+	background: var(--cream);
+	color: var(--black);
 }

@@ -269,14 +269,12 @@
 		flex-direction: column;
 		gap: 0.7rem;
 		padding: 0.95rem 1.1rem;
-		border-radius: 14px;
 		background: var(--panel);
 		border: 1px solid var(--border);
 	}
 
 	/* The place: a game screen of it, its corner of Hoenn, whose it is. */
 	.place {
-		border-radius: 16px;
 		border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--border));
 		background: linear-gradient(0deg, var(--panel), color-mix(in srgb, var(--accent) 26%, var(--panel)));
 		overflow: hidden;
@@ -332,7 +330,6 @@
 		bottom: 10px;
 		width: 34%;
 		aspect-ratio: 28 / 15;
-		border-radius: 8px;
 		overflow: hidden;
 		border: 2px solid rgb(8 13 22 / 0.9);
 		box-shadow: 0 4px 14px rgb(0 0 0 / 0.5);
@@ -377,8 +374,7 @@
 		white-space: nowrap;
 	}
 	h1 {
-		font-size: 1.55rem;
-		line-height: 1.2;
+		font: 400 1.55rem/1.1 var(--poster);
 	}
 	.weight {
 		font-family: inherit;
@@ -505,7 +501,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		border-radius: 7px;
 		overflow: hidden;
 		background: var(--sunk);
 	}

@@ -53,7 +53,7 @@ Run a brain and Vite beside the user's own, never on :8080 or :5173; an isolated
 
 ### Task 0: The branch
 
-- [ ] Ask the user whether step 1 (`feat/hoenn-move`) is merged. If it is: `git fetch origin && git switch -c feat/hoenn-rest origin/main`. If not: `git switch -c feat/hoenn-rest feat/hoenn-move`.
+- [x] Ask the user whether step 1 (`feat/hoenn-move`) is merged. If it is: `git fetch origin && git switch -c feat/hoenn-rest origin/main`. If not: `git switch -c feat/hoenn-rest feat/hoenn-move`.
 
 ---
 
@@ -61,7 +61,7 @@ Run a brain and Vite beside the user's own, never on :8080 or :5173; an isolated
 
 **Files:** create `frontend/src/poster.css`; modify `frontend/src/lib/place.ts` and its test, `frontend/src/lib/Seam.svelte`, `frontend/src/routes/+layout.svelte`, and the headers of `hall`, `alerts` and `settings`
 
-- [ ] **Step 1: Apply**
+- [x] **Step 1: Apply**
 
 ```bash
 git apply --check docs/superpowers/plans/2026-12-26-hoenn-ui-2/1-shell.patch && git apply docs/superpowers/plans/2026-12-26-hoenn-ui-2/1-shell.patch
@@ -69,12 +69,12 @@ git apply --check docs/superpowers/plans/2026-12-26-hoenn-ui-2/1-shell.patch && 
 
 If it no longer applies because the files moved on, use `git apply --3way` and settle the conflicts by the patch's intent. Read the patch before going on: it is the code of this task.
 
-- [ ] **Step 2: Check**
+- [x] **Step 2: Check**
 
 Run: `cd frontend && (npm run check & npm test & npx vite build & wait)`
 Expected: 0 errors, 0 warnings; 0 fail; built.
 
-- [ ] **Step 3: Look** (how: "Seeing it", below)
+- [x] **Step 3: Look** (how: "Seeing it", below)
 
 - Sidebar at 1440x900 and at 1280x700: every name fits, also with Veterans in a Nuzlocke run (ten names) as Settings is open; the avatar's menu opens beside the torn edge; the Alerts count shows.
 - Below 1280 wide, and on /play: icons. Going to /play and back, the two rails swap without a jump.
@@ -86,7 +86,7 @@ Expected: 0 errors, 0 warnings; 0 fail; built.
 - The first day tour still points at the right things, on desktop and phone.
 - Light: every text on a slab and on the place reads; the open tab can be told apart.
 
-- [ ] **Step 4: Fix what fails, check again, commit**
+- [x] **Step 4: Fix what fails, check again, commit**
 
 ```bash
 git add frontend/src/poster.css frontend/src/lib/place.ts frontend/src/lib/place.test.ts frontend/src/lib/Seam.svelte frontend/src/routes/+layout.svelte frontend/src/routes/hall/+page.svelte frontend/src/routes/alerts/+page.svelte frontend/src/routes/settings/+page.svelte docs/superpowers
@@ -103,7 +103,7 @@ git commit -m "The shell in the poster's look: sidebar, menu, a place behind eve
 
 **Files:** modify `frontend/src/routes/team/+page.svelte`, `frontend/src/routes/turf/+page.svelte`, `frontend/src/lib/TurfMap.svelte`, `frontend/src/lib/ZoneActs.svelte`
 
-- [ ] **Step 1: Apply**
+- [x] **Step 1: Apply**
 
 ```bash
 git apply --check docs/superpowers/plans/2026-12-26-hoenn-ui-2/2-team-turf.patch && git apply docs/superpowers/plans/2026-12-26-hoenn-ui-2/2-team-turf.patch
@@ -111,19 +111,19 @@ git apply --check docs/superpowers/plans/2026-12-26-hoenn-ui-2/2-team-turf.patch
 
 If it no longer applies because the files moved on, use `git apply --3way` and settle the conflicts by the patch's intent. Read the patch before going on: it is the code of this task.
 
-- [ ] **Step 2: Check**
+- [x] **Step 2: Check**
 
 Run: `cd frontend && (npm run check & npm test & npx vite build & wait)`
 Expected: 0 errors, 0 warnings; 0 fail; built.
 
-- [ ] **Step 3: Look** (how: "Seeing it", below)
+- [x] **Step 3: Look** (how: "Seeing it", below)
 
 - Team at 1151, 1440 and 1920 wide: one screen, the host clear of the clock, the list and the chat; with one or two zones the list still looks right. At 390: a long zone name and ×3 fit on their slab.
 - Turf: the numbers fit at 390 and at 1151; the war moments still play on the header; its Catch, Trainer and Ghost tiles read on the cream panel.
 - Turf on a phone: a tap on the map changes the panel under it; a tap in the list scrolls back up to the map. No sheet or scrim is left.
 - With no flip, one and several: one tag at most, inside the map at every edge, also zoomed 2×, never catching a tap.
 
-- [ ] **Step 4: Fix what fails, check again, commit**
+- [x] **Step 4: Fix what fails, check again, commit**
 
 ```bash
 git add frontend/src/routes/team/+page.svelte frontend/src/routes/turf/+page.svelte frontend/src/lib/TurfMap.svelte frontend/src/lib/ZoneActs.svelte
@@ -136,7 +136,7 @@ git commit -m "Team and Turf like the canvas"
 
 **Files:** modify `frontend/src/routes/scoreboard/+page.svelte`, `frontend/src/routes/nuzlocke/+page.svelte`, `frontend/src/routes/dex/+page.svelte`
 
-- [ ] **Step 1: Apply**
+- [x] **Step 1: Apply**
 
 ```bash
 git apply --check docs/superpowers/plans/2026-12-26-hoenn-ui-2/3-scores-nuzlocke-dex.patch && git apply docs/superpowers/plans/2026-12-26-hoenn-ui-2/3-scores-nuzlocke-dex.patch
@@ -144,18 +144,18 @@ git apply --check docs/superpowers/plans/2026-12-26-hoenn-ui-2/3-scores-nuzlocke
 
 If it no longer applies because the files moved on, use `git apply --3way` and settle the conflicts by the patch's intent. Read the patch before going on: it is the code of this task.
 
-- [ ] **Step 2: Check**
+- [x] **Step 2: Check**
 
 Run: `cd frontend && (npm run check & npm test & npx vite build & wait)`
 Expected: 0 errors, 0 warnings; 0 fail; built.
 
-- [ ] **Step 3: Look** (how: "Seeing it", below)
+- [x] **Step 3: Look** (how: "Seeing it", below)
 
 - Scores on a phone with one, two, three and eight trainers; your pinned row appears only when you are below the podium and off screen; Records and the week filter still work.
 - Nuzlocke with no, one and three fallen; a long nickname does not break a stone. With an empty party, an egg and six Pokémon. The slab for where you stand is cream only while its catch is open; tapping a zone on the map changes it; the four counts still filter the map.
 - Dex with real sprites: the sprite, the number and the tier's frame all read on the grass; the focus ring, the chosen tile's ring and the hover number show; the entry slides up and closes.
 
-- [ ] **Step 4: Fix what fails, check again, commit**
+- [x] **Step 4: Fix what fails, check again, commit**
 
 ```bash
 git add frontend/src/routes/scoreboard/+page.svelte frontend/src/routes/nuzlocke/+page.svelte frontend/src/routes/dex/+page.svelte
@@ -168,7 +168,7 @@ git commit -m "Scores, Nuzlocke and Dex like the canvas"
 
 **Files:** modify `frontend/src/routes/play/+page.svelte`, `frontend/src/lib/ZoneStrip.svelte`
 
-- [ ] **Step 1: Apply**
+- [x] **Step 1: Apply**
 
 ```bash
 git apply --check docs/superpowers/plans/2026-12-26-hoenn-ui-2/4-play.patch && git apply docs/superpowers/plans/2026-12-26-hoenn-ui-2/4-play.patch
@@ -176,17 +176,17 @@ git apply --check docs/superpowers/plans/2026-12-26-hoenn-ui-2/4-play.patch && g
 
 If it no longer applies because the files moved on, use `git apply --3way` and settle the conflicts by the patch's intent. Read the patch before going on: it is the code of this task.
 
-- [ ] **Step 2: Check**
+- [x] **Step 2: Check**
 
 Run: `cd frontend && (npm run check & npm test & npx vite build & wait)`
 Expected: 0 errors, 0 warnings; 0 fail; built.
 
-- [ ] **Step 3: Look** (how: "Seeing it", below)
+- [x] **Step 3: Look** (how: "Seeing it", below)
 
 - `git diff --stat` names neither `Pad.svelte` nor `Casing.svelte`.
 - On a phone the pad has not moved by a pixel (compare screenshots before and after); the zone strip reads for Magma, Aqua, nobody and "Not a turf zone"; the strip's changes (enemy, move learning, linked) still look right next to it; Rookie's extra buttons fit.
 
-- [ ] **Step 4: Fix what fails, check again, commit**
+- [x] **Step 4: Fix what fails, check again, commit**
 
 ```bash
 git add frontend/src/routes/play/+page.svelte frontend/src/lib/ZoneStrip.svelte
@@ -195,10 +195,64 @@ git commit -m "Play: the poster's slabs round the handheld"
 
 ---
 
+**State on 2026-12-26:** Tasks 0 to 4 are built, the shell is on `main` (#129), and Task 5 is done with invented data. The sidebar became a slide-out one (see the spec), so Task 1's sidebar checks no longer describe it. Tasks 6 and 7 are open.
+
+---
+
 ### Task 5: The pages nobody has seen
 
-- [ ] **Step 1:** Open Hall with seasons, Trainer (own and another's), Veterans, a zone's page, Team Watch and Rules, in the four sizes and both themes. `poster.css` restyles their panels already. Look for text that lost its contrast, a panel that needs its own ground, and rounded leftovers.
-- [ ] **Step 2:** Settings, Look: pick a window frame. It must draw on the slabs, with its own corners, and never on a poster header.
-- [ ] **Step 3:** Fix in `poster.css` when more than one page has it, else in the page. Check, then commit by file name: `git commit -m "Poster look: the remaining pages"`.
-- [ ] **Step 4:** Delete the used patches and commit: `git rm -r docs/superpowers/plans/2026-12-26-hoenn-ui-2 && git commit -m "Drop the applied patches"`.
-- [ ] **Step 5:** Show the user screenshots and let them try it on their phone. Only then push and open the PR.
+- [x] **Step 1:** Open Hall with seasons, Trainer (own and another's), Veterans, a zone's page, Team Watch and Rules, in the four sizes and both themes. `poster.css` restyles their panels already. Look for text that lost its contrast, a panel that needs its own ground, and rounded leftovers.
+- [x] **Step 2:** Settings, Look: pick a window frame. It must draw on the slabs, with its own corners, and never on a poster header.
+- [x] **Step 3:** Fix in `poster.css` when more than one page has it, else in the page. Check, then commit by file name: `git commit -m "Poster look: the remaining pages"`.
+- [x] **Step 4:** Delete the used patches and commit: `git rm -r docs/superpowers/plans/2026-12-26-hoenn-ui-2 && git commit -m "Drop the applied patches"`.
+
+---
+
+### Task 6: Nuzlocke, the map is the graveyard
+
+**The idea.** The gravestones and the map are one thing. A small stone stands on the map where each Pokémon fell (a grave already has its place, so no backend change). At the map's foot lies the yard: a big stone for every one of them, latest first, to swipe through. Tap a stone in the yard and its stone on the map lights up; tap one on the map and the yard slides to it. One slab tells about whatever you picked: a grave, or an area. Several who fell in one place share a stone with their number on it.
+
+**What goes:** the row of three stones in the header, and the Fallen tab (the yard has them all). **What stays:** the area colours, the counts that filter the map, the Areas and Squad tabs, the party strip (now under the yard), 2x zoom.
+
+**Files:** modify `frontend/src/routes/nuzlocke/+page.svelte`, `frontend/src/lib/nuzlocke.ts` and `frontend/src/lib/nuzlocke.test.ts`
+
+**Interfaces:** `stonesAt(graves: Grave[], rows: AreaRow[]): { x: number; y: number; graves: Grave[] }[]` in `nuzlocke.ts`: the stones in map cells, one a place; a place the map does not have gets none, and its Pokémon are in the yard only.
+
+- [ ] **Step 1: Apply**
+
+```bash
+git apply --check docs/superpowers/plans/2026-12-26-hoenn-ui-2/6-nuzlocke-yard.patch && git apply docs/superpowers/plans/2026-12-26-hoenn-ui-2/6-nuzlocke-yard.patch
+```
+
+If the files moved on, use `git apply --3way` and settle conflicts by the patch's intent. Read the patch first: it is the code of this task.
+
+- [ ] **Step 2: Check**
+
+Run: `cd frontend && (npm run check & npm test & npx vite build & wait)`
+Expected: 0 errors, 0 warnings; 237 pass, 0 fail; built.
+
+- [ ] **Step 3: Look** (how: "Seeing it", above)
+
+- With no graves there is no yard; with one, eight and thirty the yard scrolls sideways and the page does not.
+- A stone where you stand: the You pin lies over it, so check that both can be told apart and the stone can still be tapped.
+- Two stones next to each other on a phone: each can be tapped (use 2x zoom where they are too close), and the area under a stone can still be picked.
+- Pokémon that fell in a cave, a gym or a place off the map: in the yard, and no stone in a wrong place.
+- A picked stone, then a tap on an area, and the same area again: the slab follows each time.
+- Phone in landscape: the yard is below the map, and the map still fits the screen.
+- With reduced motion the yard jumps to the stone instead of sliding.
+- Light, Dark, and with a window frame.
+
+- [ ] **Step 4: Fix what fails, check again, commit**
+
+```bash
+git add frontend/src/routes/nuzlocke/+page.svelte frontend/src/lib/nuzlocke.ts frontend/src/lib/nuzlocke.test.ts
+git commit -m "Nuzlocke: the map is the graveyard"
+git rm -r docs/superpowers/plans/2026-12-26-hoenn-ui-2 && git commit -m "Drop the applied patch"
+```
+
+---
+
+### Task 7: On the phone, then the PR
+
+- [ ] **Step 1:** The user tries every screen on their phone, with real scenes and sprites: the moves, the menu, both themes.
+- [ ] **Step 2:** Fix what they find. Only when they say so: push, and open the PR.

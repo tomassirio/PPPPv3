@@ -1963,7 +1963,7 @@
 			height: var(--bar);
 			min-height: 0;
 		}
-		.top .mini-war {
+		.shell .top .mini-war {
 			top: 0;
 			bottom: auto;
 			height: var(--bar);

@@ -227,7 +227,7 @@
 	{#if me.mode !== undefined && me.mode !== 'nuzlocke'}
 		<p class="muted only">Only for Nuzlocke players.</p>
 	{:else if view}
-		<header class="win top-bar" class:long-state={!ruled} data-tone={view.run.endedAt ? 'over' : view.run.clearedAt ? 'champ' : view.graves.length > 0 ? 'scarred' : 'live'}>
+		<header class="win top-bar poster-head" class:long-state={!ruled} data-tone={view.run.endedAt ? 'over' : view.run.clearedAt ? 'champ' : view.graves.length > 0 ? 'scarred' : 'live'}>
 			<svg class="hero-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.nuzlocke} /></svg>
 			<div class="title">
 				<div class="eyebrow">
@@ -238,7 +238,7 @@
 						{#if ruled}<i class="live-dot" aria-hidden="true"></i>{/if}{stateLine}
 					</span>
 				</div>
-				<h1>Your Nuzlocke</h1>
+				<h1 class="poster-title">Nuzlocke</h1>
 			</div>
 
 			<div class="progress-block" aria-label="Encounter progress: {usedCount} of {rows.length} areas used">
@@ -288,6 +288,20 @@
 				</svg>
 				<span>Rules</span>
 			</button>
+			{#if view.graves.length}
+				<ol class="stones" aria-label="Last fallen">
+					{#each view.graves.slice(0, 3) as g (g.key.personality + ':' + g.key.otid)}
+						<li><img src={brain.dexSprite(g.species)} alt="" width="56" height="56" /><b>{g.nickname}</b><span>Lv {g.level}</span><span>{g.area}</span></li>
+					{/each}
+				</ol>
+			{/if}
+			{#if progress?.party.length}
+				<ul class="alive" aria-label="Party">
+					{#each Array.from({ length: 6 }, (_, i) => progress?.party[i]) as m, i (i)}
+						<li>{#if m && !m.egg}<img src={brain.dexSprite(m.dex)} alt={m.nick || dexNames[m.dex - 1] || `No. ${m.dex}`} width="44" height="44" />{:else}<i class:egg={m?.egg}></i>{/if}</li>
+					{/each}
+				</ul>
+			{/if}
 		</header>
 
 		<div class="body">
@@ -413,7 +427,7 @@
 					</div>
 				</section>
 
-				<section class="framed inspector-bar" class:idle={!picked && !(here && cur === here.id)} data-state={picked ? areaState(picked) : 'safe'} aria-live="polite">
+				<section class="framed inspector-bar" class:paper={!!picked && areaState(picked) === 'open'} class:idle={!picked && !(here && cur === here.id)} data-state={picked ? areaState(picked) : 'safe'} aria-live="polite">
 					{#if picked}
 						{@const pill = statusPill(picked)}
 						<div class="mon" data-state={areaState(picked)}>
@@ -2619,6 +2633,136 @@
 		}
 		.top-bar {
 			grid-template-columns: auto minmax(0, 1fr) auto;
+		}
+	}
+	.stones,
+	.alive {
+		display: none;
+	}
+	.vitals div {
+		padding: 0.35rem 0.8rem;
+		background: var(--black);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+	}
+	/* Phones: the last three fallen, as stones on the hill. */
+	@media (max-width: 767px) and (min-height: 501px) {
+		.cockpit {
+			--title: clamp(1.5rem, 7.4vw, 2.6rem); /* clear of Rules */
+		}
+		.stones {
+			grid-column: 1 / -1;
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			gap: 8px;
+			margin: 0;
+			padding: 0;
+			list-style: none;
+		}
+		.stones li {
+			display: grid;
+			justify-items: center;
+			gap: 2px;
+			padding: 0 6px 10px;
+			border: 3px solid var(--black);
+			border-radius: 3rem 3rem 0 0;
+			background: #a99fc6;
+			color: var(--black);
+			font-size: 0.72rem;
+			text-align: center;
+		}
+		.stones li:nth-child(2) {
+			margin-top: -8px;
+		}
+		.stones img {
+			filter: grayscale(1);
+			image-rendering: pixelated;
+		}
+		.stones b {
+			max-width: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			font: 400 0.95rem/1.2 var(--poster);
+		}
+		.alive {
+			grid-column: 1 / -1;
+			display: grid;
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+			align-items: center;
+			justify-items: center;
+			margin: 0;
+			padding: 4px 12px;
+			list-style: none;
+			background: var(--black);
+			clip-path: polygon(0 4px, 100% 0, 98.5% 97%, 1% 100%);
+		}
+		.alive img {
+			display: block;
+			image-rendering: pixelated;
+		}
+		.alive i {
+			display: block;
+			width: 24px;
+			height: 24px;
+			border: 2px dashed var(--border-strong);
+			border-radius: 50%;
+		}
+		.alive i.egg {
+			border-style: solid;
+			background: var(--cream);
+		}
+		/* Where you stand comes before the map. */
+		.inspector-bar {
+			order: -1;
+			clip-path: polygon(0 5px, 100% 0, 98.5% 98%, 1% 100%);
+		}
+		/* The map's key is the count, a block a state. */
+		.glossary {
+			flex-wrap: wrap;
+			overflow: visible;
+			mask-image: none;
+			-webkit-mask-image: none;
+		}
+		.gloss-chip {
+			flex: 1 1 21%;
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr);
+			align-items: center;
+			gap: 0 6px;
+			min-height: 52px;
+			padding: 5px 10px;
+			border: 0;
+			border-radius: 0;
+			background: var(--cream);
+			color: var(--black);
+			font-size: 0.7rem;
+			clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+		}
+		.gloss-chip b {
+			grid-row: 1;
+			grid-column: 1 / -1;
+			justify-self: start;
+			padding: 0;
+			background: none;
+			color: inherit;
+			font: 400 1.3rem/1 var(--poster);
+		}
+		.gloss-chip span {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		.gloss-chip[data-state='caught'] {
+			background: #8fd06a;
+		}
+		.gloss-chip[data-state='dead'] {
+			background: #e98b7a;
+		}
+		.gloss-chip[data-state='away'] {
+			background: #a99fc6;
+		}
+		.gloss-chip[data-state='open'] {
+			background: #ffd24a;
 		}
 	}
 </style>

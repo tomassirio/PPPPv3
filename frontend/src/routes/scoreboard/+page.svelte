@@ -145,13 +145,10 @@
 {/snippet}
 
 <main>
-	<header class="win scores-head">
+	<header class="win scores-head poster-head">
 		<svg class="scores-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.scores} /></svg>
 		<div class="title">
-			<span class="trophy-badge" aria-hidden="true">
-				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={icons.scores} /></svg>
-			</span>
-			<h1>Scores</h1>
+			<h1 class="poster-title">Scores</h1>
 		</div>
 		<div class="controls">
 			<div class="seg view-seg" role="tablist" aria-label="View">
@@ -414,12 +411,25 @@
 						<b class="ink num" data-side="aqua">+{aquaWeek} Aqua</b>
 					</div>
 				{/if}
-				<ol class="framed list narrow">
-					{#each rows as r (r.pib)}
+				<ol class="steps narrow" aria-label="Top three">
+					{#each podiumSlots as { row: r, place } (r.pib)}
+						<li class="s{place}" data-side={r.side}>
+							<a href="/trainer/{r.pib}">
+								<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
+								<b class="s-name">{r.pib === me?.id ? 'You' : r.name}</b>
+								<span class="block"><b>{place}</b><span class="num">{r.score}</span></span>
+							</a>
+						</li>
+					{/each}
+				</ol>
+				{#if rows.length > 3}
+				<ol class="list narrow">
+					{#each rows.slice(3) as r (r.pib)}
 						{@const isMine = r.pib === me?.id}
 						<li
 							data-side={r.side}
 							class:you={isMine}
+							class:paper={isMine}
 							class:top3={r.rank <= 3}
 							class:rank-1={r.rank === 1}
 							class:rank-2={r.rank === 2}
@@ -428,16 +438,12 @@
 						>
 							<span class="num muted rank-n r{r.rank <= 3 ? r.rank : 0}">{r.rank}</span>
 							{@render who(r, isMine)}
-							{#if r.party.length > 0 && r.rank <= 3}
-								<span class="mob-party" aria-hidden="true">
-									{#each r.party.slice(0, 6) as m, i (i)}<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="20" height="20" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
-								</span>
-							{/if}
 							{@render score(r, isMine ? gap : null)}
 						</li>
 					{/each}
 				</ol>
-				{#if mine && !mineVisible}
+				{/if}
+				{#if mine && !mineVisible && rows.indexOf(mine) > 2}
 					<div class="pinned narrow" data-side={mine.side}>
 						<span class="num rank-n">{mine.rank}</span>
 						{@render who(mine, true)}
@@ -514,18 +520,6 @@
 		align-items: center;
 		gap: 0.55rem;
 		flex-wrap: wrap;
-	}
-	.trophy-badge {
-		width: 28px;
-		height: 28px;
-		flex: none;
-		border-radius: 8px;
-		display: grid;
-		place-items: center;
-		color: var(--gold);
-		background: color-mix(in srgb, var(--gold) 16%, var(--sunk));
-		border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
-		box-shadow: 0 2px 10px -3px rgb(247 200 80 / 0.45);
 	}
 	.title h1 {
 		margin: 0;
@@ -1363,7 +1357,7 @@
 	}
 	.pinned {
 		position: sticky;
-		bottom: calc(58px + env(safe-area-inset-bottom));
+		bottom: calc(68px + env(safe-area-inset-bottom));
 		z-index: 10;
 		min-height: 58px;
 		border: 1.5px solid var(--accent);
@@ -1580,6 +1574,89 @@
 		.pinned,
 		.recs.pin {
 			bottom: max(6px, env(safe-area-inset-bottom));
+		}
+	}
+	/* Phones: the podium's three blocks, then a slab a trainer, yours cream. */
+	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
+		.scores-head .title {
+			grid-column: 1 / -1;
+		}
+		.steps.narrow {
+			display: grid !important;
+		}
+		.steps {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			align-items: end;
+			gap: 0 4px;
+			margin: 0;
+			padding: 0 0.4rem;
+			list-style: none;
+		}
+		.steps a {
+			display: grid;
+			justify-items: center;
+			gap: 6px;
+			color: var(--cream);
+			text-decoration: none;
+		}
+		.steps .avatar {
+			width: 52px;
+			height: 52px;
+			border: 3px solid var(--cream);
+			border-radius: 50%;
+			outline: 3px solid var(--black);
+		}
+		.s-name {
+			box-sizing: border-box;
+			max-width: 100%;
+			padding: 4px 8px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			background: var(--black);
+			font-size: 0.8rem;
+		}
+		.block {
+			display: grid;
+			align-content: center;
+			justify-items: center;
+			width: 100%;
+			height: 5.6rem;
+			background: var(--accent);
+			color: var(--black);
+			border: 3px solid var(--black);
+			box-sizing: border-box;
+		}
+		.block b {
+			font: 400 2.2rem/1 var(--poster);
+		}
+		.s1 .block {
+			height: 8rem;
+		}
+		.s1 .block b {
+			font-size: 3.2rem;
+		}
+		.s3 .block {
+			height: 4.6rem;
+		}
+		.list {
+			border: 0;
+			background: none;
+		}
+		.list li {
+			border: 0;
+			border-radius: 0;
+			background: var(--black);
+			clip-path: polygon(0 4px, 100% 0, 98.5% 97%, 1% 100%);
+		}
+		.list li + li {
+			margin-top: 6px;
+		}
+		.list li.you {
+			background: var(--cream);
+		}
+		.list li.you .who b {
+			color: inherit !important; /* over the name's own tone, made for the dark */
 		}
 	}
 </style>

@@ -13,8 +13,16 @@ interface CachedTrack {
 	loopEnd: number;
 }
 
-const MAX_CACHE = 20;
-const FADE_SEC = 0.12;
+interface RawTrack {
+	raw: ArrayBuffer;
+	loops: boolean;
+	loopStart: number;
+	loopEnd: number;
+}
+
+const MAX_CACHE = 40;
+const MAX_RAW_CACHE = 8;
+const FADE_SEC = 0.1;
 
 export class Speaker {
 	private ctx?: AudioContext;
@@ -34,6 +42,8 @@ export class Speaker {
 	private bgmGain?: GainNode;
 	private musicSeq = 0;
 	private cache = new Map<string, CachedTrack>();
+	private rawCache = new Map<string, RawTrack>();
+	private inflight = new Map<string, Promise<RawTrack | null>>();
 
 	private onVisibility = () => {
 		if (!document.hidden && this.ctx && this.ctx.state !== 'running') {
@@ -108,6 +118,11 @@ export class Speaker {
 		if (this.game === game && this.song === song) return;
 		this.game = game;
 		this.song = song;
+		// Eagerly fetch the track even before AudioContext is unlocked or 4×/unmute is toggled,
+		// so enabling sound or fast mode starts playing immediately.
+		if (game && song > 0) {
+			void this.fetchRaw(`${game}:${song}`, game, song);
+		}
 		if (this.fastMusicMode) this.syncBGM();
 	}
 
@@ -197,23 +212,56 @@ export class Speaker {
 		});
 	}
 
+	private fetchRaw(key: string, game: Game, song: number): Promise<RawTrack | null> {
+		if (this.cache.has(key)) return Promise.resolve(null);
+		const existing = this.rawCache.get(key);
+		if (existing) return Promise.resolve(existing);
+		const pending = this.inflight.get(key);
+		if (pending) return pending;
+
+		const p = (async (): Promise<RawTrack | null> => {
+			try {
+				const res = await fetch(musicURL(game, song), { credentials: 'same-origin' });
+				if (!res.ok) return null;
+				const loops = res.headers.get('X-Music-Loop') !== '0';
+				const loopStart = Number(res.headers.get('X-Music-Loop-Start') ?? '0') || 0;
+				const loopEnd = Number(res.headers.get('X-Music-Loop-End') ?? '0') || 0;
+				const raw = await res.arrayBuffer();
+				const entry: RawTrack = { raw, loops, loopStart, loopEnd };
+				this.rawCache.set(key, entry);
+				if (this.rawCache.size > MAX_RAW_CACHE) {
+					const oldest = this.rawCache.keys().next().value;
+					if (oldest !== undefined) this.rawCache.delete(oldest);
+				}
+				return entry;
+			} catch {
+				return null;
+			} finally {
+				this.inflight.delete(key);
+			}
+		})();
+		this.inflight.set(key, p);
+		return p;
+	}
+
 	private async loadTrack(ctx: AudioContext, key: string, game: Game, song: number): Promise<CachedTrack | null> {
 		const cached = this.cache.get(key);
 		if (cached) {
-			// Refresh LRU position
 			this.cache.delete(key);
 			this.cache.set(key, cached);
 			return cached;
 		}
 		try {
-			const res = await fetch(musicURL(game, song), { credentials: 'same-origin' });
-			if (!res.ok) return null;
-			const loops = res.headers.get('X-Music-Loop') !== '0';
-			const loopStart = Number(res.headers.get('X-Music-Loop-Start') ?? '0') || 0;
-			const loopEnd = Number(res.headers.get('X-Music-Loop-End') ?? '0') || 0;
-			const raw = await res.arrayBuffer();
-			const buffer = await ctx.decodeAudioData(raw);
-			const track: CachedTrack = { buffer, loops, loopStart, loopEnd };
+			const rawTrack = await this.fetchRaw(key, game, song);
+			if (!rawTrack) return this.cache.get(key) ?? null;
+			this.rawCache.delete(key);
+			const buffer = await ctx.decodeAudioData(rawTrack.raw.slice(0));
+			const track: CachedTrack = {
+				buffer,
+				loops: rawTrack.loops,
+				loopStart: rawTrack.loopStart,
+				loopEnd: rawTrack.loopEnd
+			};
 			this.cache.set(key, track);
 			if (this.cache.size > MAX_CACHE) {
 				const oldest = this.cache.keys().next().value;
@@ -234,6 +282,8 @@ export class Speaker {
 		++this.musicSeq;
 		this.stopBGM(false);
 		this.cache.clear();
+		this.rawCache.clear();
+		this.inflight.clear();
 		if (typeof document !== 'undefined') {
 			document.removeEventListener('visibilitychange', this.onVisibility);
 		}

@@ -46,6 +46,20 @@
 	let menu: HTMLDialogElement | undefined = $state();
 	let moreOpen = $state(false);
 	let railOpen = $state(false);
+	let railHover = $state(false);
+	function onPointerMove(e: PointerEvent) {
+		if (locked || e.pointerType !== 'mouse') return;
+		if (window.innerWidth <= 767 || (window.innerHeight <= 500 && window.innerWidth <= 960)) return;
+		if (e.clientX <= 24) {
+			railHover = true;
+		} else if (railHover && !meMenu?.open && e.clientX > 292) {
+			railHover = false;
+		}
+	}
+	function onMouseLeaveWindow(e: MouseEvent) {
+		// Leaving off the right/top/bottom closes; flicking straight off the left edge (x <= 4) keeps it open.
+		if (railHover && !meMenu?.open && e.clientX > 4) railHover = false;
+	}
 	function openMenu() {
 		moreOpen = false;
 		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
@@ -160,6 +174,7 @@
 		menu?.close();
 		moreOpen = false;
 		railOpen = false;
+		railHover = false;
 	});
 
 	// Sign-in and the waiting page stand alone; every other page wears the shell.
@@ -457,11 +472,13 @@
 {/snippet}
 
 <svelte:window
-	onkeydown={(e) => { if (e.key === 'Escape') { moreOpen = false; railOpen = false; } }}
+	onkeydown={(e) => { if (e.key === 'Escape') { moreOpen = false; railOpen = false; railHover = false; } }}
+	onpointermove={onPointerMove}
 	ontouchstart={onTouchStart}
 	ontouchend={onTouchEnd}
 	ontouchcancel={onTouchCancel}
 />
+<svelte:document onmouseleave={onMouseLeaveWindow} />
 
 <Confirm />
 <Look />
@@ -475,17 +492,31 @@
 {:else}
 	<div class="shell" class:playing class:fixed class:pinned class:locked data-side={run?.side}>
 		{#if !locked}
-		<!-- Left-edge hover handle & slide-out torn-black poster sidebar (zero layout width at rest). -->
+		<!-- Left-edge Poké Ball cue & slide-out themed poster sidebar (opens from any left-edge height/angle). -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="rail-col" class:open={railOpen || tour.phase === 'tour'} {@attach closeRailOutside} onmouseleave={() => (railOpen = false)}>
+		<div class="rail-col" class:open={railOpen || railHover || tour.phase === 'tour'} {@attach closeRailOutside} onmouseleave={() => (railOpen = false)}>
 			<button
 				type="button"
 				class="rail-cue"
 				aria-label="Open navigation menu"
-				aria-expanded={railOpen}
+				aria-expanded={railOpen || railHover}
 				onclick={() => (railOpen = !railOpen)}
 			>
-				<span class="cue-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+				<svg class="pokeball-cue" width="26" height="44" viewBox="17 2 29 44" aria-hidden="true">
+					<defs>
+						<clipPath id="pb-cue-clip"><circle cx="24" cy="24" r="20" /></clipPath>
+					</defs>
+					<g clip-path="url(#pb-cue-clip)">
+						<rect x="0" y="0" width="48" height="24" fill="#e63946" />
+						<rect x="0" y="24" width="48" height="24" fill="#fff8ee" />
+						<path d="M27 9 A15 15 0 0 1 39 19" fill="none" stroke="rgb(255 255 255 / 0.42)" stroke-width="2.6" stroke-linecap="round" />
+						<rect x="0" y="21.5" width="48" height="5" fill="#14090f" />
+					</g>
+					<circle cx="24" cy="24" r="20" fill="none" stroke="#14090f" stroke-width="2.2" />
+					<circle cx="24" cy="24" r="6.8" fill="#14090f" />
+					<circle cx="24" cy="24" r="4.6" fill="#fff8ee" />
+					<circle cx="24" cy="24" r="2.2" fill="var(--accent)" />
+				</svg>
 				{#if live.unread}<i class="cue-dot" aria-hidden="true"></i>{/if}
 			</button>
 			<div class="rail-pop">
@@ -757,24 +788,27 @@
 	/* Row 1 is the war bar (the phone's top bar), and empty without one. */
 	.content {
 		grid-row: 2;
+		min-width: 0;
+		box-sizing: border-box;
+		padding-left: var(--edge, 26px);
+		display: flex;
+		flex-direction: column;
 	}
 	.locked .content {
 		grid-row: auto;
-	}
-	.content {
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
+		padding-left: 0;
 	}
 	.grow {
 		flex: 1;
 	}
 	/* The place: behind the page, still while it scrolls. No z-index: .content must not become a stacking
-	   context, or a page's bottom sheet would end up under the tabs. */
+	   context, or a page's bottom sheet would end up under the tabs. Full-bleed across the left edge gutter. */
 	.place {
 		position: sticky;
 		top: var(--bar);
 		flex: none;
+		width: calc(100% + var(--edge, 26px));
+		margin-left: calc(-1 * var(--edge, 26px));
 		height: calc(100dvh - var(--bar));
 		margin-bottom: calc(var(--bar) - 100dvh);
 		background: center / cover no-repeat;
@@ -855,16 +889,15 @@
 		}
 	}
 
-	/* Left-edge hover trigger (zero layout width); hovering opens the themed poster sidebar over the page. */
+	/* Left-edge hover trigger: opens from any height/angle along the left edge; Poké Ball sits clear of page bezels. */
 	.rail-col {
 		position: fixed;
 		top: var(--bar);
 		left: 0;
 		bottom: 0;
-		width: 18px;
+		width: 24px;
 		z-index: 25; /* hover drawer and account menu lie over the page, under the war bar and modals */
 	}
-	/* Compact frosted edge pill matching the game's Dark/Light + Team theme — no full-height edge stripe. */
 	.rail-cue {
 		position: absolute;
 		top: 50%;
@@ -872,62 +905,31 @@
 		z-index: 1;
 		translate: 0 -50%;
 		width: 26px;
-		height: 54px;
-		padding: 0 4px 0 6px;
-		border: 1px solid var(--border-strong);
-		border-left: 0;
-		border-radius: 0 15px 15px 0;
-		background: color-mix(in srgb, var(--panel) 84%, transparent);
-		backdrop-filter: blur(12px);
-		color: var(--text-2);
-		box-shadow: 0 4px 18px rgb(0 0 0 / 0.28);
+		height: 44px;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
 		display: grid;
-		place-items: center;
+		place-items: center start;
 		cursor: pointer;
-		transition: opacity 180ms ease, background 160ms ease, border-color 160ms ease;
+		filter: drop-shadow(2px 3px 8px rgb(0 0 0 / 0.42));
+		transition: opacity 180ms ease, translate 180ms ease;
 	}
-	.rail-cue::before {
-		content: '';
-		position: absolute;
-		top: 10px;
-		bottom: 10px;
-		left: 0;
-		width: 3px;
-		border-radius: 0 3px 3px 0;
-		background: var(--accent);
-		pointer-events: none;
-	}
-	.cue-bars {
-		display: flex;
-		flex-direction: column;
-		gap: 3.5px;
-		rotate: -6deg;
-	}
-	.cue-bars i {
+	.pokeball-cue {
 		display: block;
-		height: 2px;
-		border-radius: 2px;
-		background: currentColor;
-	}
-	.cue-bars i:nth-child(1) {
-		width: 11px;
-	}
-	.cue-bars i:nth-child(2) {
-		width: 8px;
-		background: var(--accent-tint);
-	}
-	.cue-bars i:nth-child(3) {
-		width: 10px;
+		overflow: visible;
 	}
 	.cue-dot {
 		position: absolute;
-		top: 7px;
-		right: 5px;
+		top: 1px;
+		right: 1px;
 		z-index: 1;
-		width: 6px;
-		height: 6px;
+		width: 8px;
+		height: 8px;
 		border-radius: 50%;
 		background: var(--alert);
+		box-shadow: 0 0 0 1.5px var(--black);
 	}
 	.rail-col:hover .rail-cue,
 	.rail-col.open .rail-cue,
@@ -1755,6 +1757,7 @@
 	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
 		.shell {
 			--bar: calc(46px + env(safe-area-inset-top));
+			--edge: 0px;
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: auto 1fr;
 		}
@@ -1832,6 +1835,7 @@
 	   Portrait: Team emblem (menu), full war bar, bell. Landscape: no rail, no top bar; the pad has the menu. */
 	@media (max-width: 767px), (pointer: coarse) and (max-width: 1024px), (max-height: 500px) and (max-width: 960px) {
 		.shell.playing {
+			--edge: 0px;
 			height: 100svh;
 			height: 100dvh;
 			grid-template-rows: auto minmax(0, 1fr);

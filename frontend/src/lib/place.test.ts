@@ -9,7 +9,8 @@ test('way: as the tabs lie', () => {
 	assert.equal(way('/scoreboard', '/team'), 'l');
 	assert.equal(way('/play', '/dex'), 'r');
 	assert.equal(way('/dex', '/nuzlocke'), 'l');
-	assert.equal(way('/dex', '/hall'), 'r');
+	assert.equal(way('/hall', '/dex'), 'r');
+	assert.equal(way('/dex', '/hall'), 'l');
 });
 
 test('way: a page inside a place counts as that place', () => {

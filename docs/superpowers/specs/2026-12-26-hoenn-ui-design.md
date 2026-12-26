@@ -7,8 +7,7 @@ The sign-in poster never ends: every screen is a place in Hoenn, not a page of c
 
 ## The move
 
-- Screens are neighbours, left to right as the tabs lie: Play, Nuzlocke, Turf, Team, Scores, Dex, then Hall,
-  Veterans, Alerts, Settings, Trainer. Going right, the next one comes from the right; going back, from the left.
+- Screens are neighbours in menu order: Play, Nuzlocke, Turf, Team, Scores, Hall, Dex, Veterans, Alerts, Settings, Trainer. Going forward slides from the right; going back slides from the left.
 - The next place slides in with the war seam (black, cream, the side's colour, black; torn) as its edge. The
   last one drifts the same way behind it, a third as far. Both are seen; nothing covers the screen.
 - One time and one curve for all of it: 440 ms, `cubic-bezier(0.32, 0.02, 0.12, 1)`. No other entrance
@@ -31,9 +30,9 @@ The sign-in poster never ends: every screen is a place in Hoenn, not a page of c
 
 ## The shell
 
-- Desktop: no permanent sidebar column; content uses the full width. A subtle torn-black edge ribbon and slanted accent pull-tab (`›`) sit along the left edge at rest so players know to hover there. Hovering the left edge (or clicking the tab / opening the avatar menu) slides out the 268 px torn-black poster sidebar over the page with zero layout shift (big slanted Dela Gothic One names paired with crisp icons, the open one on cream, avatar at the bottom).
+- Desktop: no permanent sidebar column; content uses the full width. A compact frosted-glass edge pill with staggered poster bars and a subtle team-accent stripe sits on the left edge at rest (no full-height vertical line). Hovering the left edge (or clicking the pill / opening the avatar menu) slides out the 268 px themed poster sidebar over the page with zero layout shift — matching the game's Dark/Light and Magma/Aqua theme with a two-layer accent torn right edge, slanted Dela Gothic One names paired with crisp icons, and the avatar at the bottom.
 - The war bar lies over the rail and the page, edge to edge, on every screen, Turf too.
-- Phones: the top bar replaces the hamburger button and brand wordmark with the Team emblem on the left (tapping it opens the torn-black poster menu with your host), the full Hoenn war bar across the middle, and the notification bell on the right — on `/play` too. Swiping left on `/play`'s gamepad opens the next screen (`Nuzlocke` or `Turf`), and swiping right opens the poster menu. On non-`/play` screens, More opens the same poster menu and the bottom tabs stay as they are.
+- Phones: the top bar replaces the hamburger button and brand wordmark with the Team emblem on the left (tapping it opens the torn-black poster menu with your host), the full Hoenn war bar across the middle, and the notification bell on the right — on `/play` too. Swiping left/right walks smoothly across all tabs (including `/play` and opening/closing the poster menu) without interfering with the D-pad, zoomed maps, or horizontal scrollers. On non-`/play` screens, More opens the same poster menu and the bottom tabs stay as they are.
 - `ground` in `place.ts` gives each screen its zone. Its scene stands still behind the page. A screen with a
   ground wears the poster's look (`poster.css`); /play, /start and admin have none.
 - Dark or Light, the place behind is dark. Slabs are black in Dark and cream in Light.

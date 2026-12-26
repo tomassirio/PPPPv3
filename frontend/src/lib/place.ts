@@ -1,5 +1,5 @@
-/** The screens left to right, as the tabs lie. Not here (sign-in, /start, admin): no move. */
-const places = ['play', 'nuzlocke', 'turf', 'team', 'scoreboard', 'dex', 'hall', 'veterans', 'alerts', 'settings', 'trainer'];
+/** The screens in menu order (and left to right along the tabs). Not here (sign-in, /start, admin): no move. */
+const places = ['play', 'nuzlocke', 'turf', 'team', 'scoreboard', 'hall', 'dex', 'veterans', 'alerts', 'settings', 'trainer'];
 const at = (path: string) => places.indexOf(path.split('/')[1]);
 
 /** Which side the next screen comes from, or null: the same place, or one that is not in Hoenn. */

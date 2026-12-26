@@ -62,10 +62,20 @@
 	}
 	handheld.openMenu = openMenu;
 
-	// Mobile swipe on /play (and swipe-left to dismiss the poster menu): never interferes with D-pad or buttons.
+	// Mobile horizontal swipe: walks left/right across the tabs (including /play) and opens/closes the poster menu,
+	// without interfering with the D-pad, zoomed maps, horizontal scrollers, inputs, or dialogs.
 	let swipe: { x: number; y: number; t: number; forMore: boolean } | null = null;
+	function hasHorizontalScroll(el: Element | null): boolean {
+		for (let cur = el; cur && cur !== document.body; cur = cur.parentElement) {
+			if (cur.scrollWidth > cur.clientWidth + 4) {
+				const ov = getComputedStyle(cur).overflowX;
+				if (ov === 'auto' || ov === 'scroll') return true;
+			}
+		}
+		return false;
+	}
 	function onTouchStart(e: TouchEvent) {
-		if (locked || e.touches.length !== 1) {
+		if (locked || e.touches.length !== 1 || window.innerWidth > 1024) {
 			swipe = null;
 			return;
 		}
@@ -74,17 +84,14 @@
 			swipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), forMore: true };
 			return;
 		}
-		if (!playing) {
-			swipe = null;
-			return;
-		}
-		const target = e.target as Element | null;
+		const raw = e.target;
+		const target = raw instanceof Element ? raw : raw instanceof Node ? raw.parentElement : null;
 		const edge = touch.clientX <= 24 || touch.clientX >= window.innerWidth - 24;
-		if (target?.closest('.dpad, [role="dialog"], input, textarea')) {
+		if (target?.closest('.dpad, .zoomed, [role="dialog"], dialog, input, textarea, select')) {
 			swipe = null;
 			return;
 		}
-		if (!edge && target?.closest('button, a, .shell-picker')) {
+		if (!edge && (playing ? target?.closest('button, a, .shell-picker') : hasHorizontalScroll(target))) {
 			swipe = null;
 			return;
 		}
@@ -95,22 +102,30 @@
 		swipe = null;
 		if (!s || e.changedTouches.length !== 1) return;
 		const dt = Date.now() - s.t;
-		if (dt > 600) return;
+		if (dt > 550) return;
 		const touch = e.changedTouches[0];
 		const dx = touch.clientX - s.x;
 		const dy = touch.clientY - s.y;
-		if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+		if (Math.abs(dx) < 72 || Math.abs(dy) > 80 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
 		if (s.forMore) {
 			if (dx < 0) moreOpen = false;
 			return;
 		}
-		if (!playing) return;
-		if (dx < 0) {
-			const next = tabs.find((it) => it.href !== '/play')?.href ?? '/turf';
-			goto(next);
-		} else {
-			toggleMore();
+		const idx = tabs.findIndex((it) => here(it.href));
+		if (idx < 0) {
+			if (dx > 0) toggleMore();
+			return;
 		}
+		if (dx < 0) {
+			if (idx < tabs.length - 1) goto(tabs[idx + 1].href);
+			else toggleMore();
+		} else {
+			if (idx > 0) goto(tabs[idx - 1].href);
+			else toggleMore();
+		}
+	}
+	function onTouchCancel() {
+		swipe = null;
 	}
 	function closeRailOutside(el: HTMLElement) {
 		const off = (e: PointerEvent) => {
@@ -445,6 +460,7 @@
 	onkeydown={(e) => { if (e.key === 'Escape') { moreOpen = false; railOpen = false; } }}
 	ontouchstart={onTouchStart}
 	ontouchend={onTouchEnd}
+	ontouchcancel={onTouchCancel}
 />
 
 <Confirm />
@@ -469,7 +485,7 @@
 				aria-expanded={railOpen}
 				onclick={() => (railOpen = !railOpen)}
 			>
-				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+				<span class="cue-bars" aria-hidden="true"><i></i><i></i><i></i></span>
 				{#if live.unread}<i class="cue-dot" aria-hidden="true"></i>{/if}
 			</button>
 			<div class="rail-pop">
@@ -839,60 +855,73 @@
 		}
 	}
 
-	/* Left-edge hover handle at rest (zero layout width); hovering slides out the torn-black poster sidebar. */
+	/* Left-edge hover trigger (zero layout width); hovering opens the themed poster sidebar over the page. */
 	.rail-col {
 		position: fixed;
 		top: var(--bar);
 		left: 0;
 		bottom: 0;
-		width: 22px;
+		width: 18px;
 		z-index: 25; /* hover drawer and account menu lie over the page, under the war bar and modals */
 	}
-	/* Thin poster ribbon along the left edge so users immediately see the hoverable sidebar affordance. */
-	.rail-col::before {
-		content: '';
-		position: absolute;
-		inset: 0 auto 0 0;
-		width: 5px;
-		background: var(--black);
-		border-right: 2px solid color-mix(in srgb, var(--accent) 82%, transparent);
-		pointer-events: none;
-		transition: opacity 180ms ease;
-	}
+	/* Compact frosted edge pill matching the game's Dark/Light + Team theme — no full-height edge stripe. */
 	.rail-cue {
 		position: absolute;
 		top: 50%;
 		left: 0;
 		z-index: 1;
 		translate: 0 -50%;
-		width: 22px;
-		height: 76px;
-		padding: 0 3px 0 0;
-		border: 0;
-		border-radius: 0;
-		background: var(--accent);
-		color: var(--cream);
+		width: 26px;
+		height: 54px;
+		padding: 0 4px 0 6px;
+		border: 1px solid var(--border-strong);
+		border-left: 0;
+		border-radius: 0 15px 15px 0;
+		background: color-mix(in srgb, var(--panel) 84%, transparent);
+		backdrop-filter: blur(12px);
+		color: var(--text-2);
+		box-shadow: 0 4px 18px rgb(0 0 0 / 0.28);
 		display: grid;
 		place-items: center;
 		cursor: pointer;
-		clip-path: polygon(0 0, 100% 12%, 100% 88%, 0 100%);
-		transition: opacity 180ms ease, width 160ms ease;
+		transition: opacity 180ms ease, background 160ms ease, border-color 160ms ease;
 	}
 	.rail-cue::before {
 		content: '';
 		position: absolute;
-		inset: 0 2px 0 0;
-		background: var(--black);
-		clip-path: polygon(0 0, 100% 12%, 100% 88%, 0 100%);
+		top: 10px;
+		bottom: 10px;
+		left: 0;
+		width: 3px;
+		border-radius: 0 3px 3px 0;
+		background: var(--accent);
 		pointer-events: none;
 	}
-	.rail-cue :global(svg) {
-		position: relative;
-		z-index: 1;
+	.cue-bars {
+		display: flex;
+		flex-direction: column;
+		gap: 3.5px;
+		rotate: -6deg;
+	}
+	.cue-bars i {
+		display: block;
+		height: 2px;
+		border-radius: 2px;
+		background: currentColor;
+	}
+	.cue-bars i:nth-child(1) {
+		width: 11px;
+	}
+	.cue-bars i:nth-child(2) {
+		width: 8px;
+		background: var(--accent-tint);
+	}
+	.cue-bars i:nth-child(3) {
+		width: 10px;
 	}
 	.cue-dot {
 		position: absolute;
-		top: 13px;
+		top: 7px;
 		right: 5px;
 		z-index: 1;
 		width: 6px;
@@ -900,38 +929,58 @@
 		border-radius: 50%;
 		background: var(--alert);
 	}
-	.rail-col:hover::before,
-	.rail-col.open::before,
-	.rail-col:has(.me-menu[open])::before,
 	.rail-col:hover .rail-cue,
 	.rail-col.open .rail-cue,
 	.rail-col:has(.me-menu[open]) .rail-cue {
 		opacity: 0;
 		pointer-events: none;
 	}
+	/* Hoverable poster sidebar: adapts to the game's Dark/Light + Magma/Aqua theme with a two-layer torn edge. */
 	.rail-pop {
+		--sb-bg: color-mix(in srgb, var(--rail) 78%, var(--accent-deep));
+		--sb-ink: var(--cream);
+		--sb-hover: color-mix(in srgb, var(--accent) 18%, transparent);
+		--sb-on-bg: var(--cream);
+		--sb-on-ink: var(--black);
 		position: fixed;
 		top: var(--bar);
 		left: 0;
 		bottom: 0;
 		z-index: 2;
 		width: 268px;
-		background: var(--black);
+		background:
+			radial-gradient(ellipse 140% 26% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%),
+			var(--sb-bg);
+		filter: drop-shadow(6px 0 22px rgb(0 0 0 / 0.36));
 		display: flex;
 		flex-direction: column;
-		translate: -115% 0;
+		translate: -118% 0;
 		visibility: hidden;
 		pointer-events: none;
 		transition: translate var(--go), visibility 0s linear 440ms;
 	}
+	:global(:root[data-theme='light']) .rail-pop {
+		--sb-bg: color-mix(in srgb, var(--panel) 88%, var(--accent-deep));
+		--sb-ink: var(--black);
+		--sb-hover: color-mix(in srgb, var(--accent) 16%, transparent);
+		--sb-on-bg: var(--black);
+		--sb-on-ink: var(--cream);
+		filter: drop-shadow(6px 0 22px rgb(20 9 15 / 0.18));
+	}
+	.rail-pop::before,
 	.rail-pop::after {
 		content: '';
 		position: absolute;
-		inset: 0 -14px 0 auto;
-		width: 15px;
-		background: var(--black);
+		inset: 0 -18px 0 auto;
+		width: 19px;
+		background: var(--accent);
 		clip-path: polygon(0 0, 45% 0, 10% 12%, 90% 25%, 5% 41%, 70% 54%, 0 69%, 60% 83%, 15% 100%, 0 100%);
 		pointer-events: none;
+	}
+	.rail-pop::after {
+		inset: 0 -14px 0 auto;
+		width: 15px;
+		background: var(--sb-bg);
 	}
 	.rail-col:hover .rail-pop,
 	.rail-col.open .rail-pop,
@@ -985,7 +1034,7 @@
 		gap: 10px;
 		width: auto;
 		padding: 0.16em 0.6em 0.26em 0.4em;
-		color: var(--cream);
+		color: var(--sb-ink);
 		font: 400 clamp(1.2rem, 3.1dvh, 1.8rem) / 1.1 var(--poster);
 		letter-spacing: -0.03em;
 		text-decoration: none;
@@ -1000,8 +1049,8 @@
 		stroke-width: 2.1;
 	}
 	.rail > a:not(.p3):hover {
-		color: var(--cream);
-		background: rgb(255 248 238 / 0.12);
+		color: var(--sb-ink);
+		background: var(--sb-hover);
 	}
 	.rail > a:nth-child(3n) {
 		margin-left: 12px;
@@ -1010,8 +1059,8 @@
 		margin-left: 5px;
 	}
 	.rail > a.on:not(.p3) {
-		color: var(--black);
-		background: var(--cream);
+		color: var(--sb-on-ink);
+		background: var(--sb-on-bg);
 		clip-path: polygon(0 6%, 100% 0, 95% 94%, 4% 100%);
 		font-size: clamp(1.32rem, 3.4dvh, 1.92rem);
 	}
@@ -1048,7 +1097,7 @@
 	}
 	.menu {
 		position: fixed;
-		left: 284px; /* past the hover drawer's 268px + 15px torn edge */
+		left: 288px; /* past the hover drawer's 268px + 18px torn edge */
 		bottom: 14px;
 		z-index: 4;
 		width: 220px;
@@ -1118,7 +1167,7 @@
 	}
 	.rail-col .avatar {
 		box-shadow:
-			0 0 0 2px var(--rail),
+			0 0 0 2px var(--sb-bg, var(--rail)),
 			0 0 0 4px color-mix(in srgb, var(--accent) 75%, transparent);
 	}
 	.badge {
@@ -1691,8 +1740,7 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.rail-pop,
-		.rail-cue,
-		.rail-col::before {
+		.rail-cue {
 			transition: none;
 		}
 		.more-sheet {

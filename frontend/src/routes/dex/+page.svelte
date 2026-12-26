@@ -282,7 +282,7 @@
 {/snippet}
 
 <main>
-	<header class="dex-top">
+	<header class="dex-top poster-head">
 		<svg class="dex-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 			<circle cx="12" cy="12" r="9" /><path d="M3 12h6.5M14.5 12H21" /><circle cx="12" cy="12" r="2.5" />
 		</svg>
@@ -291,16 +291,15 @@
 				<div class="dex-brand">
 					<span class="dex-lens" aria-hidden="true"></span>
 					<span class="dex-leds" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>
-					<h1>Pibs' Pokédex</h1>
+					<h1 class="poster-title">Dex</h1>
 				</div>
+				<p class="tally" aria-hidden="true"><b>{sum.caught}</b><span>of {sum.of} caught</span></p>
 				<div class="progress-meter" aria-label="Pokédex progress: {sum.caught} caught, {sum.seen} seen of {sum.of}">
 					<div class="meter-track" aria-hidden="true">
 						<span class="meter-seen" style:width="{seenPct}%"></span>
 						<span class="meter-caught" style:width="{caughtPct}%"></span>
 					</div>
 					<span class="meter-text num">
-						<b class="caught-num">{sum.caught}</b><span class="muted">/{sum.of} caught</span>
-						<span class="sep">·</span>
 						<span class="muted">{sum.seen} seen</span>
 					</span>
 				</div>
@@ -372,12 +371,12 @@
 									onclick={() => open(e.n)}
 								>
 									{#if s !== 'missing' && (e.tier === 'S+' || e.tier === 'M')}<i class="tier-ring" aria-hidden="true"></i>{/if}
-									{#if e.firstCaught}<i class="flag" data-side={e.firstCaught.side} aria-hidden="true"></i>{/if}
 									{#if s === 'missing'}
 										<span class="q-mark" aria-hidden="true">?</span>
 										<span class="no num" aria-hidden="true">{no}</span>
 									{:else}
 										<img class="pi" class:sil={s === 'seen'} src={brain.dexSprite(e.n)} alt="" width="64" height="64" loading="lazy" />
+										<span class="tag num" data-side={e.firstCaught?.side} aria-hidden="true">{no}</span>
 									{/if}
 								</button>
 							</li>
@@ -590,13 +589,6 @@
 		font-size: 0.78rem;
 		font-weight: 600;
 		white-space: nowrap;
-	}
-	.caught-num {
-		color: var(--text);
-	}
-	.sep {
-		margin: 0 0.2rem;
-		color: var(--border-strong);
 	}
 
 	.race {
@@ -817,18 +809,6 @@
 		animation-play-state: running;
 	}
 	/* First catcher faction indicator dot */
-	.flag {
-		position: absolute;
-		top: 4px;
-		left: 4px;
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--accent);
-		box-shadow:
-			0 0 0 1.5px var(--frame-bg),
-			0 0 6px color-mix(in srgb, var(--accent) 70%, transparent);
-	}
 	.tile img {
 		width: 88%;
 		max-width: 56px;
@@ -1786,6 +1766,79 @@
 	@keyframes rise {
 		from {
 			transform: translateY(100%);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.sheet[open] {
+			animation: none;
+		}
+	}
+	/* The grass: caught stands in light grass, seen is a shape in the dark, missing a question. */
+	.grid-pane {
+		background: none;
+	}
+	.tile {
+		border-radius: 0;
+	}
+	.tile:not(.tier-card) {
+		border: 0;
+	}
+	/* The tier's frame stays; the grass is what it holds. */
+	.tile.caught {
+		--frame-bg: #9bd977;
+		background: #9bd977;
+	}
+	.tile.seen {
+		--frame-bg: #1c5a35;
+		background: #1c5a35;
+	}
+	.tile.missing {
+		background: #123f26;
+	}
+	.tile .no {
+		color: #7fc293;
+	}
+	.tile .tag {
+		position: absolute;
+		bottom: 2px;
+		left: 50%;
+		translate: -50% 0;
+		padding: 0 4px;
+		background: var(--black);
+		color: var(--cream);
+		font-size: 0.62rem;
+		font-weight: 700;
+		line-height: 1.35;
+	}
+	.tile .tag[data-side] {
+		background: var(--accent);
+		color: var(--black);
+	}
+	.tally {
+		display: grid;
+		justify-items: end;
+		gap: 5px;
+		margin: 0;
+		rotate: -3deg;
+	}
+	.tally b {
+		font: 400 clamp(2rem, 9vw, 3rem) / 1 var(--poster);
+		letter-spacing: -0.03em;
+		-webkit-text-stroke: 0.2em var(--black);
+		paint-order: stroke fill;
+	}
+	.tally span {
+		padding: 3px 8px;
+		background: var(--black);
+		font-size: 0.74rem;
+		font-weight: 800;
+	}
+	.sheet[open] {
+		animation: entry 440ms cubic-bezier(0.32, 0.02, 0.12, 1);
+	}
+	@keyframes entry {
+		from {
+			translate: 0 100%;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

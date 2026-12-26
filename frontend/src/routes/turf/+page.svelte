@@ -12,7 +12,6 @@
 	import ZoneActs from '#lib/ZoneActs.svelte';
 	import Avatar from '#lib/Avatar.svelte';
 	import CountRing from '#lib/CountRing.svelte';
-	import { swipe } from '#lib/swipe.ts';
 	import { atCount, canSeeEnemies, clock, closest, ink, mapShare, nightOf, oneMore, painted, pts, shareAtCount } from '#lib/turf.ts';
 	import { ago } from '#lib/ground.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -121,6 +120,12 @@
 		brain.zone(id).then((d) => (days = { id, days: d.days.slice(-6) }), () => {});
 	});
 	const pick = (id: string) => (picked = id);
+	/** From the list, below the map on a phone: back up to the zone it picked. */
+	function pickRow(id: string) {
+		pick(id);
+		if (matchMedia('(max-width: 767px) and (min-height: 501px)').matches) mapcol?.scrollIntoView({ block: 'nearest' });
+	}
+	let mapcol: HTMLElement | undefined = $state();
 </script>
 
 <svelte:head><title>Turf · PPPPv3</title></svelte:head>
@@ -130,10 +135,10 @@
 <main class="turf">
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	{#if turf}
-		<header class="win" data-kind={war.moment?.kind} data-mine={war.moment?.side}>
+		<header class="win poster-head" data-kind={war.moment?.kind} data-mine={war.moment?.side}>
 			<div class="title">
 				<span class="muted">{when}</span>
-				<h1>Hoenn Turf War</h1>
+				<h1 class="poster-title">Hoenn</h1>
 			</div>
 			<div class="score">
 				<div class="ends">
@@ -164,7 +169,7 @@
 		</header>
 
 		<div class="body">
-			<section class="mapcol" aria-label="Map">
+			<section class="mapcol" aria-label="Map" bind:this={mapcol}>
 				<div class="frame">
 					<div class="framed edge fit"><TurfMap {zones} selected={selId} onpick={pick} {band} {mates} enemies={visibleFoes} me={myId} /></div>
 				</div>
@@ -187,11 +192,7 @@
 
 			<aside>
 				{#if z && zi && v}
-					{#if picked}
-						<button type="button" class="sheet-scrim" aria-label="Close {z.name}" onclick={() => (picked = null)}></button>
-					{/if}
-					<section class="framed sheet" class:up={!!picked} aria-labelledby="zone-name" aria-live="polite" data-side={z.holder ?? undefined}>
-						<button type="button" class="grab" aria-label="Close {z.name}" onclick={() => (picked = null)} {@attach swipe(() => (picked = null), 'down')}><i></i></button>
+					<section class="framed sheet paper" aria-labelledby="zone-name" aria-live="polite" data-side={z.holder ?? undefined}>
 						<div class="zh">
 							{#if z.holder}<span class="emb" data-side={z.holder} aria-hidden="true"></span>{/if}
 							<div>
@@ -246,7 +247,7 @@
 						{#each lists[tab] as f (f.id)}
 							{@const i = ink(f, band)}
 							<li>
-								<button type="button" aria-pressed={f.id === selId} onclick={() => pick(f.id)}>
+								<button type="button" aria-pressed={f.id === selId} onclick={() => pickRow(f.id)}>
 									<span class="dot" data-side={f.holder ?? undefined} title={f.holder ? `${name(f.holder)} holds it` : 'Nobody holds it'}></span>
 									<b class="fn">{f.name}</b>
 									{#if f.weight > 1 || f.jackpot}<span class="weight" class:jackpot={f.jackpot}>×{f.weight}</span>{/if}
@@ -542,9 +543,6 @@
 	.sheet:not([data-side]) {
 		background: var(--panel);
 	}
-	.grab {
-		display: none;
-	}
 	.zh {
 		display: flex;
 		align-items: center;
@@ -665,6 +663,9 @@
 		gap: 0.5rem;
 		min-height: 0;
 	}
+	.list .seg {
+		flex: none;
+	}
 	.list .seg button {
 		flex: 1 0 auto;
 		padding: 0 0.6rem;
@@ -697,9 +698,6 @@
 	.list li button[aria-pressed='true'] {
 		background: color-mix(in srgb, var(--raised) 90%, var(--accent-soft));
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-strong) 80%, var(--text));
-	}
-	.sheet-scrim {
-		display: none;
 	}
 	.dot {
 		width: 9px;
@@ -886,47 +884,6 @@
 		.list .seg {
 			width: 100%;
 		}
-		.sheet-scrim {
-			display: block;
-			position: fixed;
-			inset: 0;
-			z-index: 39;
-			padding: 0;
-			border: 0;
-			border-radius: 0;
-			background: var(--scrim);
-		}
-		.sheet {
-			display: none;
-		}
-		.sheet.up {
-			display: flex;
-			position: fixed;
-			z-index: 40;
-			inset: auto 0 0;
-			max-height: 75dvh;
-			overflow-y: auto;
-			padding: 0 1rem max(1rem, env(safe-area-inset-bottom));
-			border-width: 1px 0 0;
-			border-radius: 18px 18px 0 0;
-			box-shadow: 0 -18px 50px rgb(0 0 0 / 0.6);
-			animation: up 260ms cubic-bezier(0.2, 0.8, 0.3, 1);
-		}
-		.grab {
-			display: grid;
-			place-items: center;
-			min-height: 30px;
-			margin: 0 -1rem -0.6rem;
-			padding: 0;
-			border: 0;
-			background: none;
-		}
-		.grab i {
-			width: 44px;
-			height: 5px;
-			border-radius: 999px;
-			background: var(--border-strong);
-		}
 		.list li button {
 			min-height: 44px;
 		}
@@ -1005,14 +962,23 @@
 			font-size: 0.8rem;
 		}
 	}
-	@keyframes up {
-		from {
-			transform: translateY(100%);
-		}
+	/* The poster: the two shares as its big numbers. */
+	.score .ends > .ink {
+		font: 400 1.7rem/1 var(--poster);
+		letter-spacing: -0.03em;
+		-webkit-text-stroke: 0.2em var(--black);
+		paint-order: stroke fill;
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.sheet.up {
-			animation: none;
+	/* Phones: the zone's panel is torn paper right under the map, always there. */
+	@media (max-width: 767px) and (min-height: 501px) {
+		.sheet {
+			border: 0;
+			border-radius: 0;
+			padding: 1.3rem 1rem 1rem;
+			clip-path: polygon(0 12px, 9% 2px, 21% 14px, 34% 4px, 47% 15px, 58% 0, 71% 12px, 83% 3px, 92% 14px, 100% 6px, 100% 100%, 0 100%);
+		}
+		.mapcol {
+			scroll-margin-top: 60px;
 		}
 	}
 </style>

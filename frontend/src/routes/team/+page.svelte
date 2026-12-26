@@ -80,8 +80,7 @@
 		{@const rate = t.handicap[t.side]}
 		{@const mentoring = mv?.can === ''}
 		{@const front = needs(turf.zones, t.side, here)}
-		{#if front[0]}<div class="scene" style:background-image="url({brain.zoneScene(front[0].zone.id, painted(front[0].zone))})" aria-hidden="true"></div>{/if}
-		<header data-side={t.side}>
+		<header class="poster-head" data-side={t.side}>
 			<div class="host" aria-hidden="true"><HostFullBody host={t.side === 'magma' ? 'cinder' : 'reef'} mood={front.some((f) => call(f.zone, t.side, rules?.contested).urgent) ? 'salty' : 'happy'} active /></div>
 			<nav class="seg" aria-label="Team">
 				<a href="/team" aria-current="page">Members</a>
@@ -90,7 +89,7 @@
 			<div class="name">
 				<span class="emb" data-side={t.side} aria-hidden="true"></span>
 				<div>
-					<h1>{sideName[t.side]}</h1>
+					<h1 class="poster-title">{short[t.side]}</h1>
 					<p class="muted">{t.roster.length} Pib{t.roster.length === 1 ? '' : 's'}{#if t.roster.length}, {games(t)}{/if}</p>
 				</div>
 			</div>
@@ -259,21 +258,6 @@
 		--magma-tint: #ff957a;
 		--aqua-tint: #82d4ff;
 		--contested: #f2c14e;
-	}
-	/* The place that needs you most, under everything. */
-	.scene {
-		position: absolute;
-		z-index: -1;
-		inset: 0;
-		background: center top / cover no-repeat;
-		image-rendering: pixelated;
-		mask-image: linear-gradient(#000 40%, transparent);
-	}
-	.scene::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		background: color-mix(in srgb, var(--black) 62%, transparent);
 	}
 	header > :not(.host) {
 		position: relative;
@@ -964,6 +948,137 @@
 	@media (prefers-reduced-motion: reduce) {
 		.need {
 			transition: none;
+		}
+	}
+	/* Desktop: the zones as the poster's list, the first one cream, your host standing beside it. */
+	@media (min-width: 1151px) and (min-height: 700px) {
+		header {
+			padding-right: 1.2rem;
+		}
+		.host {
+			top: clamp(6.6rem, 10dvh, 7.6rem);
+			right: calc(clamp(21rem, 26vw, 28rem) + 1.2rem);
+			width: clamp(11rem, 15vw, 15rem);
+		}
+		.needs {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.45rem;
+			margin-right: clamp(11.5rem, 15.5vw, 15.5rem);
+		}
+		.need {
+			grid-template-columns: clamp(5.5rem, 7vw, 7rem) minmax(0, 1fr) auto;
+			align-items: center;
+			column-gap: 0.85rem;
+			padding: 0 1.35rem 0 0;
+		}
+		.need:nth-child(2) {
+			margin-left: clamp(0.8rem, 1.4vw, 1.6rem);
+		}
+		.need:nth-child(3) {
+			margin-left: 0.5rem;
+		}
+		.need:first-child {
+			background: var(--cream);
+			color: var(--black);
+			--magma-tint: #b83a1d;
+			--aqua-tint: #0f6ea3;
+		}
+		.need:first-child :is(.muted, .one, .one b) {
+			color: inherit;
+		}
+		.pic {
+			grid-row: 1 / span 2;
+			height: clamp(3.9rem, 7.8dvh, 5rem);
+			margin: 0;
+		}
+		.call {
+			font-size: clamp(0.62rem, 0.72vw, 0.74rem);
+			padding: 0.12rem 0.36rem;
+		}
+		.zn {
+			grid-column: 2;
+			grid-row: 1;
+			align-self: end;
+			justify-content: flex-start;
+			gap: 0.5rem;
+			font: 400 clamp(1.05rem, 1.4vw, 1.35rem) / 1.1 var(--poster);
+			white-space: nowrap;
+		}
+		.need .bar,
+		.need > .muted {
+			grid-column: 2;
+			grid-row: 2;
+			align-self: start;
+		}
+		.need .ends {
+			display: none;
+		}
+		.one {
+			grid-column: 3;
+			grid-row: 1 / span 2;
+			white-space: nowrap;
+		}
+	}
+	/* Phones: the same list, a slab a zone, the first one cream. */
+	@media (max-width: 767px) and (min-height: 501px) {
+		.needs {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.45rem;
+			margin-inline: 0;
+			padding-inline: 0;
+			overflow: visible;
+		}
+		.need {
+			grid-template-columns: 5rem minmax(0, 1fr);
+			column-gap: 0.8rem;
+			padding: 0 1.1rem 0 0;
+		}
+		.need:nth-child(2) {
+			margin-left: 0.9rem;
+		}
+		.need:nth-child(3) {
+			margin-left: 0.3rem;
+		}
+		.need:first-child {
+			background: var(--cream);
+			color: var(--black);
+			--magma-tint: #b83a1d;
+			--aqua-tint: #0f6ea3;
+			--contested: #8a6200;
+		}
+		.need:first-child :is(.muted, .one, .one b) {
+			color: inherit;
+		}
+		.pic {
+			grid-row: 1 / span 4;
+			height: 100%;
+			min-height: 5.6rem;
+			margin: 0;
+		}
+		.need > :not(.pic) {
+			grid-column: 2;
+		}
+		.call,
+		.call.urgent {
+			position: static;
+			padding: 0.5rem 0 0;
+			rotate: none;
+			background: none;
+			color: var(--accent-tint);
+			font-size: 0.78rem;
+		}
+		.call.urgent {
+			color: var(--contested);
+		}
+		.zn {
+			font: 400 1.2rem/1.1 var(--poster);
+		}
+		.need .ends {
+			display: none;
+		}
+		.one {
+			padding-bottom: 0.5rem;
+			font-size: 0.78rem;
 		}
 	}
 </style>

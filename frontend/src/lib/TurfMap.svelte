@@ -66,6 +66,12 @@
 	// ripple to the winner, the emblem lands, the news types out. The first read only remembers.
 	const SEEN = 'pppp.turf.seen';
 	type Flip = { z: Zone; from: ZoneState; c: { x: number; y: number }; end: number };
+	/** The heaviest zone that flips at the count gets the words; the others keep their "!". */
+	const tag = $derived.by(() => {
+		if (!labels) return null;
+		const z = zones.filter((z) => ink(z, band).flips && centreOf(z.id)).toSorted((a, b) => b.weight - a.weight)[0];
+		return z ? { z, c: centreOf(z.id)! } : null;
+	});
 	let flips = $state<Flip[]>([]);
 	let flipN = $state(0);
 	let news = $state('');
@@ -286,6 +292,9 @@
 			{/if}
 		{/each}
 	</svg>
+	{#if tag}
+		<span class="flip-tag" class:low={tag.c.y < 2} style:left={pct(tag.c.x + 0.5, W)} style:top={pct(tag.c.y + 0.5, H)} style:--x={(tag.c.x + 0.5) / W} aria-hidden="true">{tag.z.name} flips!</span>
+	{/if}
 	{#key flipN}
 		{#each flips as f (f.z.id)}
 			<img class="landed" src="/ui/{f.z.holder}.png" alt="" style:left={pct(f.c.x + 0.5, W)} style:top={pct(f.c.y + 0.5, H)} style:--d="{f.end + 250}ms" />
@@ -901,7 +910,7 @@
 			background: rgb(11 16 24 / 0.86);
 			backdrop-filter: blur(8px);
 			-webkit-backdrop-filter: blur(8px);
-			color: var(--text);
+			color: var(--cream, #fff8ee);
 			font-size: 0.72rem;
 			font-weight: 700;
 			gap: 4px;
@@ -971,5 +980,21 @@
 		80% {
 			opacity: 1;
 		}
+	}
+	/* Leans to the middle by where it stands, so it never leaves the map. */
+	.flip-tag {
+		position: absolute;
+		z-index: 3;
+		padding: 4px 9px;
+		background: var(--cream, #fff8ee);
+		color: var(--black, #14090f);
+		font: 800 12px/1.2 var(--font-body);
+		white-space: nowrap;
+		pointer-events: none;
+		translate: calc(var(--x) * -100%) -170%;
+		rotate: -3deg;
+	}
+	.flip-tag.low {
+		translate: calc(var(--x) * -100%) 70%;
 	}
 </style>

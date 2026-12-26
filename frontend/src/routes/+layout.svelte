@@ -16,6 +16,7 @@
 	import RecordBroken from '#lib/RecordBroken.svelte';
 	import Report from '#lib/Report.svelte';
 	import Confirm from '#lib/Confirm.svelte';
+	import Seam from '#lib/Seam.svelte';
 	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
@@ -607,6 +608,7 @@
 				</button>
 			</nav>
 		{/if}
+		<Seam />
 		<AlertBubbles />
 		{#if pib}<RecordBroken pib={pib.id} />{/if}
 		<Konami />

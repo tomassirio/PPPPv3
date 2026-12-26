@@ -41,6 +41,10 @@
 	--accent-deep: #221f16;
 	--accent-ink: #1b180e;
 	--accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+	/* The poster's own colours and letters (sign-in, the seam, titles): the same in light and dark. */
+	--cream: #fff8ee;
+	--black: #14090f;
+	--poster: 'Dela Gothic One', var(--font-display);
 	--font-display: 'Inter', system-ui, sans-serif;
 	--font-pixel: 'Silkscreen', monospace;
 	--font-body: 'Inter', system-ui, sans-serif;

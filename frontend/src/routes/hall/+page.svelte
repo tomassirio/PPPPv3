@@ -55,7 +55,7 @@
 
 		{#await data then h}
 			{#if h.seasons.length || h.grands.length || h.firsts.length || h.holders.length}
-				<div class="tab-bar" role="tablist" aria-label="Hall of Fame sections">
+				<div class="seg tab-bar" role="tablist" aria-label="Hall of Fame sections">
 					<button type="button" role="tab" aria-selected={tab === 'seasons'} onclick={() => (tab = 'seasons')}>
 						<span>Seasons</span>
 						<span class="tab-count num">{h.seasons.length}</span>
@@ -86,7 +86,7 @@
 					<div class="seasons-stack">
 						{#if h.grands.length}
 							<div class="sub-block">
-								<h2 class="pixel sub-h">Grand Champions</h2>
+								<h2 class="pixel sub-h on-place">Grand Champions</h2>
 								<div class="grand-grid">
 									{#each h.grands as g (g.season)}
 										<article class="grand win" data-side={g.side === 'both' ? undefined : g.side}>
@@ -114,7 +114,7 @@
 						{/if}
 
 						<div class="sub-block">
-							{#if h.grands.length}<h2 class="pixel sub-h">Closed Seasons</h2>{/if}
+							{#if h.grands.length}<h2 class="pixel sub-h on-place">Closed Seasons</h2>{/if}
 							{#each h.seasons as x (x.n)}
 								<article class="season win" data-side={x.winner || undefined} class:draw={!x.winner}>
 									<div class="s-head">
@@ -249,7 +249,6 @@
 		justify-content: space-between;
 		gap: 0.85rem 1.25rem;
 		padding: 0.9rem 1.15rem;
-		border-radius: 16px;
 		background:
 			radial-gradient(ellipse 65% 110% at 0% 0%, color-mix(in srgb, var(--gold) 16%, transparent), transparent 65%),
 			var(--panel);
@@ -265,7 +264,6 @@
 		flex-shrink: 0;
 		width: 44px;
 		height: 44px;
-		border-radius: 12px;
 		display: grid;
 		place-items: center;
 		background: linear-gradient(145deg, color-mix(in srgb, var(--gold) 26%, var(--sunk)), var(--sunk));
@@ -285,43 +283,16 @@
 
 	.tab-bar {
 		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		padding: 4px;
-		border-radius: 12px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
 	}
 	.tab-bar button {
 		min-height: 34px;
 		padding: 0 0.8rem;
 		border: 0;
-		border-radius: 8px;
-		background: transparent;
-		color: var(--muted);
 		font-size: 0.82rem;
-		font-weight: 600;
 		gap: 0.45rem;
 	}
-	.tab-bar button:hover {
-		color: var(--text);
-		background: color-mix(in srgb, var(--raised) 60%, transparent);
-	}
-	.tab-bar button[aria-selected='true'] {
-		background: var(--panel);
-		color: var(--gold);
-		box-shadow: 0 1px 4px rgb(0 0 0 / 0.35), inset 0 0 0 1px color-mix(in srgb, var(--gold) 35%, transparent);
-	}
 	.tab-count {
-		padding: 1px 6px;
-		border-radius: 999px;
 		font-size: 0.72rem;
-		background: var(--sunk);
-		color: var(--text-2);
-	}
-	.tab-bar button[aria-selected='true'] .tab-count {
-		background: color-mix(in srgb, var(--gold) 18%, var(--sunk));
-		color: var(--gold);
 	}
 
 	/* Scrollable active tab panel */
@@ -399,7 +370,6 @@
 		min-width: 3rem;
 		text-align: center;
 		padding: 0.25rem 0.5rem;
-		border-radius: 10px;
 		background: var(--sunk);
 		border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
 	}
@@ -486,7 +456,6 @@
 		align-items: center;
 		gap: 0.5rem;
 		padding: 0.5rem 0.65rem;
-		border-radius: 10px;
 		background: var(--sunk);
 		border: 1px solid var(--rule);
 		min-width: 0;
@@ -573,7 +542,6 @@
 		flex: none;
 		width: 34px;
 		height: 34px;
-		border-radius: 10px;
 		display: grid;
 		place-items: center;
 		background: linear-gradient(145deg, #ffe28a, #c98f18);

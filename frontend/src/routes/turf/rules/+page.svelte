@@ -137,8 +137,8 @@
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	<header>
 		<div>
-			<p class="crumb"><a href="/turf">Turf</a> › Rules</p>
-			<h1>How the turf war works</h1>
+			<p class="crumb"><a href="/turf">‹ Turf</a></p>
+			<h1 class="poster-title">Rules</h1>
 		</div>
 		{#if r}
 			<div class="seg tabs" role="tablist" aria-label="Turf rules" tabindex="-1" onkeydown={tabKey}>
@@ -384,10 +384,6 @@
 	.crumb a {
 		color: var(--text-2);
 	}
-	h1 {
-		margin: 0;
-		font-size: 1.7rem;
-	}
 	.today {
 		margin: 0 0 6px auto;
 		font-size: 0.9rem;
@@ -399,9 +395,6 @@
 		}
 		header {
 			margin-bottom: 0.6rem;
-		}
-		header h1 {
-			font-size: 1.25rem;
 		}
 		.crumb,
 		.today {

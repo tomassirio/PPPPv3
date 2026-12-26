@@ -547,7 +547,7 @@
 			</div>
 		</div>
 
-		<header class="top">
+		<header class="top" class:poster={!!place}>
 			{@render wash()}
 			<button type="button" class="top-team" aria-label="Menu" aria-expanded={moreOpen} onclick={toggleMore}>
 				{#if run}<span class="emb side-emb" data-side={run.side} aria-hidden="true"></span>{:else}<span class="top-p3" aria-hidden="true">P3</span>{/if}
@@ -1963,7 +1963,7 @@
 			height: var(--bar);
 			min-height: 0;
 		}
-		.top .mini-war {
+		.shell .top .mini-war {
 			top: 0;
 			bottom: auto;
 			height: var(--bar);

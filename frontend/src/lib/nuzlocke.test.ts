@@ -1,7 +1,7 @@
 // node --test (npm test): USOABDNTT's words and the rates after the game clear.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { areaLine, areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, playTime, ratesOf } from './nuzlocke.ts';
+import { areaLine, areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, playTime, ratesOf, stonesAt } from './nuzlocke.ts';
 import type { AreaRow } from './api.ts';
 
 test('areaLine', () => {
@@ -81,4 +81,12 @@ test('hereAt', () => {
 	// Neither a row nor a zone: its box's middle; no box, no pin.
 	assert.deepEqual(hereAt({ id: 70, name: 'Battle Frontier', x: 22, y: 12, w: 2, h: 1 }, rows), { x: 23, y: 12.5, name: 'Battle Frontier' });
 	assert.equal(hereAt({ id: 90, name: 'Secret Base', x: 0, y: 0, w: 0, h: 0 }, rows), undefined);
+});
+
+test('the fallen lie where they fell, one stone a place', () => {
+	const g = (area: string, personality: number) => ({ area, key: { personality, otid: 1 } }) as Parameters<typeof stonesAt>[0][number];
+	const cave = { id: 9, name: 'Granite Cave', x: 4, y: 10, w: 2, h: 1 };
+	const at = stonesAt([g('Route 116', 1), g('Granite Cave', 2), g('Route 116', 3), g('Nowhere', 4)], [cave]);
+	assert.deepEqual(at.map((s) => s.graves.length), [2, 1]);
+	assert.deepEqual([at[1].x, at[1].y], [5, 10.5]);
 });

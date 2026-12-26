@@ -1,4 +1,4 @@
-import type { AreaRow, AreaStatus, Mode, Run, Section } from './api.ts';
+import type { AreaRow, AreaStatus, Mode, Run, Section, Grave } from './api.ts';
 import { zoneIds } from './hoenn.ts';
 import { centreOf } from './marks.ts';
 
@@ -109,4 +109,16 @@ export function hereAt(here: Section | undefined, rows: AreaRow[]): { x: number;
 	const p = r && pins(rows).find((o) => o.row === r);
 	if (p) return { x: p.x, y: p.y, name };
 	return here.w > 0 ? { x: here.x + here.w / 2, y: here.y + here.h / 2, name } : undefined;
+}
+
+/** Where the fallen lie on the map, in cells, a stone a place: a town's or route's square, else its area's pin. A place the map lacks has none. */
+export function stonesAt(graves: Grave[], rows: AreaRow[]): { x: number; y: number; graves: Grave[] }[] {
+	const pin = pins(rows);
+	return [...Map.groupBy(graves, (g) => g.area)].flatMap(([area, graves]) => {
+		const z = areaZone(area);
+		const c = z ? centreOf(z) : undefined;
+		if (c) return [{ x: c.x + 0.5, y: c.y + 0.5, graves }];
+		const p = pin.find((o) => o.row.name === area);
+		return p ? [{ x: p.x, y: p.y, graves }] : [];
+	});
 }

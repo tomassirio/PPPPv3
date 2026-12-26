@@ -95,26 +95,26 @@
 
 <main class="vet-page" data-game={src?.game}>
 	{#if view === undefined}
-		<header class="framed vet-bar empty-bar">
-			<span class="vet-title">VETERANS</span>
+		<header class="framed poster-head vet-bar empty-bar">
+			<h1 class="poster-title">Veterans</h1>
 			<span class="muted">Loading your old saves…</span>
 		</header>
 	{:else if view === null}
-		<header class="framed vet-bar empty-bar">
-			<span class="vet-title">VETERANS</span>
+		<header class="framed poster-head vet-bar empty-bar">
+			<h1 class="poster-title">Veterans</h1>
 			<span class="down">The Veterans page did not load.</span>
 		</header>
 	{:else if view && view.sources.length === 0}
-		<header class="framed vet-bar empty-bar">
-			<span class="vet-title">VETERANS</span>
+		<header class="framed poster-head vet-bar empty-bar">
+			<h1 class="poster-title">Veterans</h1>
 			<span class="muted">Nothing from the old games waits for you here.</span>
 		</header>
 	{:else if view && src}
 		<!-- Merged compact top bar: Title + Save Switcher + Inline Save Stats + Unlock Status Pill -->
-		<header class="framed vet-bar">
+		<header class="framed poster-head vet-bar">
 			<div class="bar-left">
 				<div class="bar-brand">
-					<h1 class="vet-title">VETERANS</h1>
+					<h1 class="poster-title">Veterans</h1>
 					{#if view.sources.length > 1}
 						<div class="seg save-tabs" role="tablist" aria-label="Old saves">
 							{#each view.sources as s, i (s.id)}
@@ -376,12 +376,6 @@
 		justify-content: space-between;
 		gap: 0.6rem 1.25rem;
 		padding: 0.65rem 1rem;
-		border-radius: 14px;
-		border: 1px solid color-mix(in srgb, var(--g) 40%, var(--border));
-		background:
-			linear-gradient(100deg, color-mix(in srgb, var(--g) 15%, transparent), transparent 48%),
-			var(--panel);
-		box-shadow: inset 4px 0 0 var(--g);
 	}
 	.empty-bar {
 		justify-content: flex-start;
@@ -397,13 +391,6 @@
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
-	}
-	.vet-title {
-		margin: 0;
-		font-family: var(--font-pixel);
-		font-size: 0.95rem;
-		letter-spacing: 0.06em;
-		color: color-mix(in srgb, var(--g) 65%, #fff);
 	}
 	.save-tabs {
 		max-width: 100%;
@@ -444,7 +431,6 @@
 		align-items: center;
 		gap: 0.55rem;
 		padding: 0.38rem 0.75rem;
-		border-radius: 12px;
 		background: var(--sunk);
 		border: 1px solid var(--border-strong);
 		max-width: 100%;
@@ -540,7 +526,6 @@
 		flex-direction: column;
 		gap: 0.55rem;
 		padding: 0.7rem;
-		border-radius: 14px;
 		border: 2px solid color-mix(in srgb, var(--g) 55%, var(--border));
 		background: var(--sunk);
 		box-shadow: 0 10px 30px -18px color-mix(in srgb, var(--g) 60%, transparent);
@@ -578,7 +563,6 @@
 		align-items: center;
 		gap: 0.6rem;
 		padding: 0.35rem 0.5rem;
-		border-radius: 10px;
 		background: var(--panel);
 		border: 1px solid var(--border);
 	}
@@ -611,7 +595,6 @@
 		gap: 0.6rem;
 		flex: 1;
 		padding: 0.32rem 0.6rem;
-		border-radius: 9px;
 		background: color-mix(in srgb, var(--g) 16%, var(--panel));
 		border: 1px solid color-mix(in srgb, var(--g) 35%, transparent);
 	}
@@ -632,7 +615,6 @@
 		grid-template-rows: repeat(4, minmax(0, 1fr));
 		gap: 0.35rem;
 		padding: 0.45rem;
-		border-radius: 10px;
 		background:
 			repeating-linear-gradient(0deg, transparent 0 15px, color-mix(in srgb, var(--g) 7%, transparent) 15px 16px),
 			repeating-linear-gradient(90deg, transparent 0 15px, color-mix(in srgb, var(--g) 7%, transparent) 15px 16px),
@@ -646,7 +628,6 @@
 		min-height: 0;
 		min-width: 0;
 		padding: 0;
-		border-radius: 9px;
 		background: rgb(0 0 0 / 0.2);
 		border: 1px solid transparent;
 		transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
@@ -733,7 +714,6 @@
 		flex-direction: column;
 		gap: 0.65rem;
 		padding: 0.9rem;
-		border-radius: 14px;
 		background: var(--raised);
 		border: 1px solid color-mix(in srgb, var(--g) 30%, var(--border));
 		overflow-y: auto;
@@ -753,7 +733,6 @@
 		display: grid;
 		place-items: center;
 		height: 118px;
-		border-radius: 12px;
 		border: 1px solid color-mix(in srgb, var(--g) 25%, var(--border));
 		background:
 			radial-gradient(circle at 50% 56%, color-mix(in srgb, var(--g) 32%, transparent), transparent 64%),
@@ -860,7 +839,6 @@
 	}
 	.moves li {
 		padding: 0.25rem 0.5rem;
-		border-radius: 7px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
 		font-size: 0.78rem;
@@ -878,7 +856,6 @@
 	}
 	.meta-row div {
 		padding: 0.35rem 0.5rem;
-		border-radius: 8px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
 		min-width: 0;
@@ -903,7 +880,6 @@
 		align-items: center;
 		gap: 0.7rem;
 		padding: 0.5rem 0.7rem;
-		border-radius: 11px;
 		background: linear-gradient(100deg, color-mix(in srgb, var(--g) 15%, var(--sunk)), var(--sunk));
 		border: 1px solid color-mix(in srgb, var(--g) 32%, var(--border));
 	}
@@ -939,7 +915,6 @@
 	.stats span {
 		display: grid;
 		padding: 0.22rem 0;
-		border-radius: 6px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
 	}
@@ -969,7 +944,6 @@
 	}
 	.unlock {
 		padding: 0.65rem 0.8rem;
-		border-radius: 11px;
 		background: var(--sunk);
 		border: 1px solid var(--border);
 		border-left: 3px solid var(--g);
@@ -1017,7 +991,6 @@
 	.state-badge {
 		margin: 0;
 		padding: 0.5rem;
-		border-radius: 10px;
 		text-align: center;
 		font-weight: 600;
 		font-size: 0.85rem;

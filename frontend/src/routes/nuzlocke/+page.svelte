@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
-	import Graveyard from '#lib/Graveyard.svelte';
 	import { grid, W, H } from '#lib/hoenn.ts';
 	import { centreOf } from '#lib/marks.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -9,7 +8,7 @@
 	import { modes } from '#lib/modes.ts';
 	import { gameName } from '#lib/names.ts';
 	import { icons } from '#lib/icons.ts';
-	import { areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, ratesOf } from '#lib/nuzlocke.ts';
+	import { areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, ratesOf, stonesAt } from '#lib/nuzlocke.ts';
 	import { MapZoom } from '#lib/mapZoom.svelte.ts';
 
 	// Modern Nuzlocke cockpit matching /turf and /team: side-tinted survival header with integrated
@@ -20,7 +19,7 @@
 	let dexNames = $state<string[]>([]);
 	let pic = $state(false);
 	let sel = $state<number | null>(null);
-	let dockTab = $state<'areas' | 'squad' | 'graves'>('areas');
+	let dockTab = $state<'areas' | 'squad'>('areas');
 	let filter = $state<'used' | 'open' | 'lost' | 'all' | null>(null);
 	let mapFocus = $state<'caught' | 'dead' | 'away' | 'open' | null>(null);
 	let expanded = $state<Record<string, boolean>>({});
@@ -60,6 +59,32 @@
 	const youAt = $derived(hereAt(here, rows));
 	const cur = $derived(sel ?? here?.id ?? null);
 	const picked = $derived(rows.find((r) => r.id === cur));
+	/** The stone picked, on the map or in the yard: the slab tells who lies there. */
+	let stone = $state<string | null>(null);
+	const graveKey = (g: brain.Grave) => `${g.key.personality}:${g.key.otid}`;
+	const fallen = $derived(view?.graves.find((g) => graveKey(g) === stone));
+	const fallenArea = $derived(fallen ? rows.find((r) => r.name === fallen.area) : undefined);
+	const stones = $derived(stonesAt(view?.graves ?? [], rows));
+	const sameSpot = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) < 0.6;
+	const youOnStone = $derived(!!youAt && stones.some((s) => sameSpot(s, youAt)));
+	let yard: HTMLElement | undefined = $state();
+	function pickStone(g: brain.Grave, onMap = false) {
+		sel = null; // so that any area tapped next is a change
+		stone = graveKey(g);
+		if (onMap) yard?.children[view!.graves.indexOf(g)]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+		else {
+			const at = stones.find((p) => p.graves.includes(g));
+			if (at && zoom.zoomed) zoom.centre(at.x / W, at.y / H, true);
+		}
+	}
+	function pickMapStone(graves: brain.Grave[]) {
+		const i = graves.findIndex((g) => graveKey(g) === stone);
+		pickStone(graves[(i + 1) % graves.length], true);
+	}
+	const fellOn = (at: string) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+	$effect(() => {
+		if (sel !== null) stone = null; // an area picked: the slab is the area's again
+	});
 	const isViewingHere = $derived(sel === null || (here !== undefined && sel === here.id));
 
 	const caughtCount = $derived(rows.filter((r) => areaState(r) === 'caught').length);
@@ -201,6 +226,10 @@
 	}
 
 	function focusPoint(): { x: number; y: number } {
+		if (fallen) {
+			const at = stones.find((p) => p.graves.includes(fallen));
+			if (at) return { x: at.x / W, y: at.y / H };
+		}
 		if (picked) {
 			const p = areaPoint(picked);
 			if (p) return p;
@@ -288,20 +317,6 @@
 				</svg>
 				<span>Rules</span>
 			</button>
-			{#if view.graves.length}
-				<ol class="stones" aria-label="Last fallen">
-					{#each view.graves.slice(0, 3) as g (g.key.personality + ':' + g.key.otid)}
-						<li><img src={brain.dexSprite(g.species)} alt="" width="56" height="56" /><b>{g.nickname}</b><span>Lv {g.level}</span><span>{g.area}</span></li>
-					{/each}
-				</ol>
-			{/if}
-			{#if progress?.party.length}
-				<ul class="alive" aria-label="Party">
-					{#each Array.from({ length: 6 }, (_, i) => progress?.party[i]) as m, i (i)}
-						<li>{#if m && !m.egg}<img src={brain.dexSprite(m.dex)} alt={m.nick || dexNames[m.dex - 1] || `No. ${m.dex}`} width="44" height="44" />{:else}<i class:egg={m?.egg}></i>{/if}</li>
-					{/each}
-				</ul>
-			{/if}
 		</header>
 
 		<div class="body">
@@ -320,7 +335,7 @@
 												<button
 													class="cell"
 													data-state={st}
-													class:sel={cur === r.id}
+													class:sel={!fallen && cur === r.id}
 													class:faded={mapFocus !== null && st !== mapFocus}
 													title="{r.name}: {areaWords(r)}"
 													tabindex="-1"
@@ -336,7 +351,7 @@
 										<button
 											class="pin"
 											data-state={st}
-											class:sel={cur === p.row.id}
+											class:sel={!fallen && cur === p.row.id}
 											class:faded={mapFocus !== null && st !== mapFocus}
 											style:left="{(p.x / W) * 100}%"
 											style:top="{(p.y / H) * 100}%"
@@ -348,9 +363,20 @@
 									{#each shinyAt as s (s.r.id)}
 										<span class="star on-map" style:left="{(s.x / W) * 100}%" style:top="{(s.y / H) * 100}%">★</span>
 									{/each}
+									{#each stones as p (p.graves[0].area)}
+										<button
+											class="stone"
+											class:sel={p.graves.some((g) => graveKey(g) === stone)}
+											class:at-you={!!youAt && sameSpot(p, youAt)}
+											style:left="{(p.x / W) * 100}%"
+											style:top="{(p.y / H) * 100}%"
+											aria-label="Fallen at {p.graves[0].area}: {p.graves.map((g) => g.nickname).join(', ')}"
+											onclick={() => pickMapStone(p.graves)}>{p.graves.length > 1 ? p.graves.length : ''}</button>
+									{/each}
 									{#if youAt}
 										<span
 											class="you"
+											class:on-stone={youOnStone}
 											class:edge-l={youAt.x <= 2}
 											class:edge-r={youAt.x >= W - 3}
 											class:edge-b={youAt.y >= H - 2}
@@ -400,6 +426,24 @@
 						</div>
 					</div>
 
+					{#if view.graves.length}
+						<ol class="yard" aria-label="Fallen" bind:this={yard}>
+							{#each view.graves as g (graveKey(g))}
+								<li>
+									<button type="button" aria-pressed={graveKey(g) === stone} onclick={() => pickStone(g)}>
+										<img src={brain.dexSprite(g.species)} alt="" width="56" height="56" loading="lazy" /><b>{g.nickname}</b><span>Lv {g.level}</span>
+									</button>
+								</li>
+							{/each}
+						</ol>
+					{/if}
+			{#if progress?.party.length}
+				<ul class="alive" aria-label="Party">
+					{#each Array.from({ length: 6 }, (_, i) => progress?.party[i]) as m, i (i)}
+						<li>{#if m && !m.egg}<img src={brain.dexSprite(m.dex)} alt={m.nick || dexNames[m.dex - 1] || `No. ${m.dex}`} width="44" height="44" />{:else}<i class:egg={m?.egg}></i>{/if}</li>
+					{/each}
+				</ul>
+			{/if}
 					<div class="under">
 						<div class="glossary" role="group" aria-label="Filter map by encounter status">
 							{#each legendItems as item (item.key)}
@@ -427,8 +471,23 @@
 					</div>
 				</section>
 
-				<section class="framed inspector-bar" class:paper={!!picked && areaState(picked) === 'open'} class:idle={!picked && !(here && cur === here.id)} data-state={picked ? areaState(picked) : 'safe'} aria-live="polite">
-					{#if picked}
+				<section class="framed inspector-bar" class:paper={!fallen && !!picked && areaState(picked) === 'open'} class:idle={!fallen && !picked && !(here && cur === here.id)} data-state={fallen ? 'dead' : picked ? areaState(picked) : 'safe'} aria-live="polite">
+					{#if fallen}
+						<div class="mon" data-state="dead">
+							<span class="mon-well"><img src={brain.dexSprite(fallen.species)} alt="" width="52" height="52" /></span>
+							<div class="mon-meta">
+								<div class="mon-top">
+									<h2>{fallen.nickname}</h2>
+									<span class="status-pill" data-state="dead">Fallen</span>
+									{#if fallenArea}
+										<button type="button" class="jump-here" onclick={() => pickArea(fallenArea)}>{fallen.area}</button>
+									{/if}
+								</div>
+								<p class="enc-line">{fallen.speciesName}, Lv {fallen.level}</p>
+								<small class="muted">{fallen.area}, {fellOn(fallen.at)}</small>
+							</div>
+						</div>
+					{:else if picked}
 						{@const pill = statusPill(picked)}
 						<div class="mon" data-state={areaState(picked)}>
 							<span class="mon-well">
@@ -489,9 +548,6 @@
 						</button>
 						<button type="button" role="tab" aria-selected={dockTab === 'squad'} onclick={() => (dockTab = 'squad')}>
 							Squad <span class="tab-n">{progress?.party.length ?? 0}/6</span>
-						</button>
-						<button type="button" role="tab" aria-selected={dockTab === 'graves'} onclick={() => (dockTab = 'graves')}>
-							Fallen <span class="tab-n" class:dead-n={view.graves.length > 0}>{view.graves.length}</span>
 						</button>
 					</div>
 
@@ -589,7 +645,7 @@
 								<p class="muted empty-areas">No areas match this filter.</p>
 							{/if}
 						</div>
-					{:else if dockTab === 'squad'}
+					{:else}
 						<div class="dock-scroll squad-pane">
 							{#if progress?.party.length}
 								<ul class="squad-grid">
@@ -613,14 +669,6 @@
 								</ul>
 							{:else}
 								<p class="muted empty-areas">Your living squad will appear here once you start your adventure.</p>
-							{/if}
-						</div>
-					{:else}
-						<div class="dock-scroll graves-pane">
-							{#if view.graves.length > 0}
-								<Graveyard graves={view.graves} />
-							{:else}
-								<p class="muted zero-graves">0 fallen so far — keep them safe.</p>
 							{/if}
 						</div>
 					{/if}
@@ -1254,11 +1302,14 @@
 	}
 	.you {
 		position: absolute;
-		z-index: 5;
+		z-index: 7;
 		translate: -50% -50%;
 		display: grid;
 		place-items: center;
 		pointer-events: none;
+	}
+	.you.on-stone {
+		translate: -14% -32%;
 	}
 	.you i,
 	.you-dot {
@@ -1479,7 +1530,7 @@
 	.dock-tabs {
 		width: 100%;
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 	.dock-tabs button {
 		min-height: 32px;
@@ -1495,12 +1546,9 @@
 		font-variant-numeric: tabular-nums;
 		padding: 1px 5px;
 		border-radius: 999px;
-		background: rgb(255 255 255 / 0.06);
-		color: var(--text-2);
-	}
-	.tab-n.dead-n {
-		color: var(--hp-low);
-		background: color-mix(in srgb, var(--hp-low) 18%, transparent);
+		background: rgb(255 255 255 / 0.08);
+		color: inherit;
+		opacity: 0.8;
 	}
 
 	.areas-pane {
@@ -1732,7 +1780,7 @@
 		border-radius: 4px;
 		background: rgb(250 204 21 / 0.16);
 		border: 1px solid rgb(250 204 21 / 0.45);
-		color: #fde047;
+		color: var(--contested);
 		font-family: var(--font-label);
 		font-size: 0.56rem;
 		font-weight: 800;
@@ -1762,10 +1810,6 @@
 		color: var(--gold);
 	}
 	.empty-areas,
-	.zero-graves {
-		font-size: 0.85rem;
-		padding: 0.75rem 0.25rem;
-	}
 
 	/* Living Squad inside Dock */
 	.squad-grid {
@@ -2294,7 +2338,7 @@
 			background: rgb(11 16 24 / 0.86);
 			backdrop-filter: blur(8px);
 			-webkit-backdrop-filter: blur(8px);
-			color: var(--text);
+			color: var(--cream);
 			font-size: 0.72rem;
 			font-weight: 700;
 			gap: 4px;
@@ -2553,7 +2597,7 @@
 			gap: 0.45rem;
 		}
 		.dock-tabs {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr);
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		.dock-tabs button {
 			min-height: 28px;
@@ -2635,7 +2679,6 @@
 			grid-template-columns: auto minmax(0, 1fr) auto;
 		}
 	}
-	.stones,
 	.alive {
 		display: none;
 	}
@@ -2644,45 +2687,10 @@
 		background: var(--black);
 		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 	}
-	/* Phones: the last three fallen, as stones on the hill. */
+	/* Phones. */
 	@media (max-width: 767px) and (min-height: 501px) {
 		.cockpit {
 			--title: clamp(1.5rem, 7.4vw, 2.6rem); /* clear of Rules */
-		}
-		.stones {
-			grid-column: 1 / -1;
-			display: grid;
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			gap: 8px;
-			margin: 0;
-			padding: 0;
-			list-style: none;
-		}
-		.stones li {
-			display: grid;
-			justify-items: center;
-			gap: 2px;
-			padding: 0 6px 10px;
-			border: 3px solid var(--black);
-			border-radius: 3rem 3rem 0 0;
-			background: #a99fc6;
-			color: var(--black);
-			font-size: 0.72rem;
-			text-align: center;
-		}
-		.stones li:nth-child(2) {
-			margin-top: -8px;
-		}
-		.stones img {
-			filter: grayscale(1);
-			image-rendering: pixelated;
-		}
-		.stones b {
-			max-width: 100%;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-			font: 400 0.95rem/1.2 var(--poster);
 		}
 		.alive {
 			grid-column: 1 / -1;
@@ -2763,6 +2771,120 @@
 		}
 		.gloss-chip[data-state='open'] {
 			background: #ffd24a;
+		}
+	}
+	/* The map is the graveyard: a small stone where each one fell, and the yard at its foot has them all. */
+	.stone {
+		position: absolute;
+		z-index: 5;
+		width: max(12px, calc(76% / var(--w)));
+		min-height: 0;
+		aspect-ratio: 5 / 6;
+		padding: 0;
+		border: 2px solid #14090f;
+		border-radius: 50% 50% 0 0 / 42% 42% 0 0;
+		background: #cfc6e8;
+		color: #14090f;
+		font: 800 9px/1 var(--font-body);
+		translate: -50% -66%;
+	}
+	.stone.at-you {
+		translate: -74% -66%;
+	}
+	.stone::after {
+		content: '';
+		position: absolute;
+		inset: -2px;
+	}
+	.map.overview .stone::after {
+		inset: 0;
+	}
+	.stone.sel {
+		z-index: 6;
+		background: var(--cream);
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.yard {
+		display: flex;
+		align-items: flex-end;
+		gap: 8px;
+		min-width: 0;
+		margin: -0.55rem 0 0;
+		padding: 14px 12px 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+		scroll-padding-inline: 12px;
+		list-style: none;
+		background: linear-gradient(#14090f 0 0) bottom / 100% 14px no-repeat, #2b2440;
+	}
+	:global(:root[data-frame]) .yard {
+		margin-top: 0;
+	}
+	:global(:root[data-frame]) .left-col {
+		gap: 1rem;
+	}
+	.yard li {
+		flex: 0 0 auto;
+		width: 6.8rem;
+		padding-bottom: 8px;
+	}
+	.yard li:nth-child(3n + 2) {
+		padding-bottom: 14px;
+	}
+	.yard button {
+		display: grid;
+		justify-items: center;
+		gap: 1px;
+		width: 100%;
+		min-height: 0;
+		padding: 2px 6px 8px;
+		border: 3px solid #14090f;
+		border-radius: 3rem 3rem 0 0;
+		background: #a99fc6;
+		color: #14090f;
+		font-size: 0.72rem;
+	}
+	.yard button:hover:not(:disabled) {
+		background: #c3badb;
+	}
+	.yard button[aria-pressed='true'] {
+		background: var(--cream);
+	}
+	.yard img {
+		filter: grayscale(1);
+		image-rendering: pixelated;
+	}
+	.yard b {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font: 400 0.82rem/1.2 var(--poster);
+	}
+	@media (min-width: 768px) and (min-height: 501px) {
+		.map-col {
+			grid-template-rows: minmax(0, 1fr) auto auto;
+		}
+	}
+	@media (max-width: 767px) and (min-height: 501px) {
+		.yard {
+			margin-top: -0.5rem;
+		}
+		:global(:root[data-frame]) .yard {
+			margin-top: 0;
+		}
+	}
+	@media (max-height: 500px) {
+		.yard {
+			margin-top: -0.4rem;
+		}
+		:global(:root[data-frame]) .yard {
+			margin-top: 0;
+		}
+		.yard img {
+			width: 40px;
+			height: 40px;
 		}
 	}
 </style>

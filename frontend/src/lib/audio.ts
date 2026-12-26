@@ -37,6 +37,7 @@ export class Speaker {
 	private fastMusicMode = false;
 	private game: Game | '' = '';
 	private song = 0;
+	private songStartedAt = 0; // performance.now() anchor for seamless 1× ↔ 4× continuity
 	private playingKey = '';
 	private bgmSource?: AudioBufferSourceNode;
 	private bgmGain?: GainNode;
@@ -118,6 +119,10 @@ export class Speaker {
 		if (this.game === game && this.song === song) return;
 		this.game = game;
 		this.song = song;
+		// Anchor playback clock when a new song starts in 1× so switching 1× → 4× continues from
+		// the current position instead of restarting from 0:00. In 4×, anchor when audio actually
+		// begins so a brand-new zone's intro is never clipped while fetching.
+		this.songStartedAt = game && song > 0 && !this.fastMusicMode ? performance.now() : 0;
 		// Eagerly fetch the track even before AudioContext is unlocked or 4×/unmute is toggled,
 		// so enabling sound or fast mode starts playing immediately.
 		if (game && song > 0) {
@@ -167,6 +172,20 @@ export class Speaker {
 		}
 	}
 
+	private currentOffset(track: CachedTrack): number {
+		if (!this.songStartedAt) return 0;
+		let elapsed = (performance.now() - this.songStartedAt) / 1000;
+		if (elapsed <= 0) return 0;
+		if (track.loops && track.loopEnd > track.loopStart) {
+			if (elapsed >= track.loopEnd) {
+				const loopLen = track.loopEnd - track.loopStart;
+				elapsed = track.loopStart + ((elapsed - track.loopStart) % loopLen);
+			}
+			return elapsed;
+		}
+		return elapsed;
+	}
+
 	private syncBGM() {
 		const req = ++this.musicSeq;
 		if (!this.fastMusicMode || !this.game || this.song <= 0) {
@@ -184,6 +203,11 @@ export class Speaker {
 		const song = this.song;
 		this.loadTrack(ctx, key, game, song).then((track) => {
 			if (!track || req !== this.musicSeq || !this.fastMusicMode || this.ctx !== ctx || !this.gain) return;
+			const offset = this.currentOffset(track);
+			if (!track.loops && offset >= Math.max(0, track.buffer.duration - 0.05)) {
+				this.stopBGM(true);
+				return;
+			}
 			this.stopBGM(true);
 			const src = ctx.createBufferSource();
 			src.buffer = track.buffer;
@@ -205,7 +229,8 @@ export class Speaker {
 					this.playingKey = '';
 				}
 			};
-			src.start(0);
+			if (!this.songStartedAt) this.songStartedAt = performance.now();
+			src.start(0, offset);
 			this.bgmSource = src;
 			this.bgmGain = g;
 			this.playingKey = key;

@@ -1,0 +1,518 @@
+diff --git a/frontend/src/routes/dex/+page.svelte b/frontend/src/routes/dex/+page.svelte
+index 7c054f3..176e4d9 100644
+--- a/frontend/src/routes/dex/+page.svelte
++++ b/frontend/src/routes/dex/+page.svelte
+@@ -282,7 +282,7 @@
+ {/snippet}
+ 
+ <main>
+-	<header class="dex-top">
++	<header class="dex-top poster-head">
+ 		<svg class="dex-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+ 			<circle cx="12" cy="12" r="9" /><path d="M3 12h6.5M14.5 12H21" /><circle cx="12" cy="12" r="2.5" />
+ 		</svg>
+@@ -291,16 +291,15 @@
+ 				<div class="dex-brand">
+ 					<span class="dex-lens" aria-hidden="true"></span>
+ 					<span class="dex-leds" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+-					<h1>Pibs' Pokédex</h1>
++					<h1 class="poster-title">Dex</h1>
+ 				</div>
++				<p class="tally" aria-hidden="true"><b>{sum.caught}</b><span>of {sum.of} caught</span></p>
+ 				<div class="progress-meter" aria-label="Pokédex progress: {sum.caught} caught, {sum.seen} seen of {sum.of}">
+ 					<div class="meter-track" aria-hidden="true">
+ 						<span class="meter-seen" style:width="{seenPct}%"></span>
+ 						<span class="meter-caught" style:width="{caughtPct}%"></span>
+ 					</div>
+ 					<span class="meter-text num">
+-						<b class="caught-num">{sum.caught}</b><span class="muted">/{sum.of} caught</span>
+-						<span class="sep">·</span>
+ 						<span class="muted">{sum.seen} seen</span>
+ 					</span>
+ 				</div>
+@@ -372,12 +371,12 @@
+ 									onclick={() => open(e.n)}
+ 								>
+ 									{#if s !== 'missing' && (e.tier === 'S+' || e.tier === 'M')}<i class="tier-ring" aria-hidden="true"></i>{/if}
+-									{#if e.firstCaught}<i class="flag" data-side={e.firstCaught.side} aria-hidden="true"></i>{/if}
+ 									{#if s === 'missing'}
+ 										<span class="q-mark" aria-hidden="true">?</span>
+ 										<span class="no num" aria-hidden="true">{no}</span>
+ 									{:else}
+ 										<img class="pi" class:sil={s === 'seen'} src={brain.dexSprite(e.n)} alt="" width="64" height="64" loading="lazy" />
++										<span class="tag num" data-side={e.firstCaught?.side} aria-hidden="true">{no}</span>
+ 									{/if}
+ 								</button>
+ 							</li>
+@@ -591,13 +590,6 @@
+ 		font-weight: 600;
+ 		white-space: nowrap;
+ 	}
+-	.caught-num {
+-		color: var(--text);
+-	}
+-	.sep {
+-		margin: 0 0.2rem;
+-		color: var(--border-strong);
+-	}
+ 
+ 	.race {
+ 		box-sizing: border-box;
+@@ -817,18 +809,6 @@
+ 		animation-play-state: running;
+ 	}
+ 	/* First catcher faction indicator dot */
+-	.flag {
+-		position: absolute;
+-		top: 4px;
+-		left: 4px;
+-		width: 7px;
+-		height: 7px;
+-		border-radius: 50%;
+-		background: var(--accent);
+-		box-shadow:
+-			0 0 0 1.5px var(--frame-bg),
+-			0 0 6px color-mix(in srgb, var(--accent) 70%, transparent);
+-	}
+ 	.tile img {
+ 		width: 88%;
+ 		max-width: 56px;
+@@ -1793,4 +1773,77 @@
+ 			animation: none;
+ 		}
+ 	}
++	/* The grass: caught stands in light grass, seen is a shape in the dark, missing a question. */
++	.grid-pane {
++		background: none;
++	}
++	.tile {
++		border-radius: 0;
++	}
++	.tile:not(.tier-card) {
++		border: 0;
++	}
++	/* The tier's frame stays; the grass is what it holds. */
++	.tile.caught {
++		--frame-bg: #9bd977;
++		background: #9bd977;
++	}
++	.tile.seen {
++		--frame-bg: #1c5a35;
++		background: #1c5a35;
++	}
++	.tile.missing {
++		background: #123f26;
++	}
++	.tile .no {
++		color: #7fc293;
++	}
++	.tile .tag {
++		position: absolute;
++		bottom: 2px;
++		left: 50%;
++		translate: -50% 0;
++		padding: 0 4px;
++		background: var(--black);
++		color: var(--cream);
++		font-size: 0.62rem;
++		font-weight: 700;
++		line-height: 1.35;
++	}
++	.tile .tag[data-side] {
++		background: var(--accent);
++		color: var(--black);
++	}
++	.tally {
++		display: grid;
++		justify-items: end;
++		gap: 5px;
++		margin: 0;
++		rotate: -3deg;
++	}
++	.tally b {
++		font: 400 clamp(2rem, 9vw, 3rem) / 1 var(--poster);
++		letter-spacing: -0.03em;
++		-webkit-text-stroke: 0.2em var(--black);
++		paint-order: stroke fill;
++	}
++	.tally span {
++		padding: 3px 8px;
++		background: var(--black);
++		font-size: 0.74rem;
++		font-weight: 800;
++	}
++	.sheet[open] {
++		animation: entry 440ms cubic-bezier(0.32, 0.02, 0.12, 1);
++	}
++	@keyframes entry {
++		from {
++			translate: 0 100%;
++		}
++	}
++	@media (prefers-reduced-motion: reduce) {
++		.sheet[open] {
++			animation: none;
++		}
++	}
+ </style>
+diff --git a/frontend/src/routes/nuzlocke/+page.svelte b/frontend/src/routes/nuzlocke/+page.svelte
+index 65b9f48..bee788f 100644
+--- a/frontend/src/routes/nuzlocke/+page.svelte
++++ b/frontend/src/routes/nuzlocke/+page.svelte
+@@ -227,7 +227,7 @@
+ 	{#if me.mode !== undefined && me.mode !== 'nuzlocke'}
+ 		<p class="muted only">Only for Nuzlocke players.</p>
+ 	{:else if view}
+-		<header class="win top-bar" class:long-state={!ruled} data-tone={view.run.endedAt ? 'over' : view.run.clearedAt ? 'champ' : view.graves.length > 0 ? 'scarred' : 'live'}>
++		<header class="win top-bar poster-head" class:long-state={!ruled} data-tone={view.run.endedAt ? 'over' : view.run.clearedAt ? 'champ' : view.graves.length > 0 ? 'scarred' : 'live'}>
+ 			<svg class="hero-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.nuzlocke} /></svg>
+ 			<div class="title">
+ 				<div class="eyebrow">
+@@ -238,7 +238,7 @@
+ 						{#if ruled}<i class="live-dot" aria-hidden="true"></i>{/if}{stateLine}
+ 					</span>
+ 				</div>
+-				<h1>Your Nuzlocke</h1>
++				<h1 class="poster-title">Nuzlocke</h1>
+ 			</div>
+ 
+ 			<div class="progress-block" aria-label="Encounter progress: {usedCount} of {rows.length} areas used">
+@@ -288,6 +288,20 @@
+ 				</svg>
+ 				<span>Rules</span>
+ 			</button>
++			{#if view.graves.length}
++				<ol class="stones" aria-label="Last fallen">
++					{#each view.graves.slice(0, 3) as g (g.key.personality + ':' + g.key.otid)}
++						<li><img src={brain.dexSprite(g.species)} alt="" width="56" height="56" /><b>{g.nickname}</b><span>Lv {g.level}</span><span>{g.area}</span></li>
++					{/each}
++				</ol>
++			{/if}
++			{#if progress?.party.length}
++				<ul class="alive" aria-label="Party">
++					{#each Array.from({ length: 6 }, (_, i) => progress?.party[i]) as m, i (i)}
++						<li>{#if m && !m.egg}<img src={brain.dexSprite(m.dex)} alt={m.nick || dexNames[m.dex - 1] || `No. ${m.dex}`} width="44" height="44" />{:else}<i class:egg={m?.egg}></i>{/if}</li>
++					{/each}
++				</ul>
++			{/if}
+ 		</header>
+ 
+ 		<div class="body">
+@@ -413,7 +427,7 @@
+ 					</div>
+ 				</section>
+ 
+-				<section class="framed inspector-bar" class:idle={!picked && !(here && cur === here.id)} data-state={picked ? areaState(picked) : 'safe'} aria-live="polite">
++				<section class="framed inspector-bar" class:paper={!!picked && areaState(picked) === 'open'} class:idle={!picked && !(here && cur === here.id)} data-state={picked ? areaState(picked) : 'safe'} aria-live="polite">
+ 					{#if picked}
+ 						{@const pill = statusPill(picked)}
+ 						<div class="mon" data-state={areaState(picked)}>
+@@ -2621,4 +2635,134 @@
+ 			grid-template-columns: auto minmax(0, 1fr) auto;
+ 		}
+ 	}
++	.stones,
++	.alive {
++		display: none;
++	}
++	.vitals div {
++		padding: 0.35rem 0.8rem;
++		background: var(--black);
++		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
++	}
++	/* Phones: the last three fallen, as stones on the hill. */
++	@media (max-width: 767px) and (min-height: 501px) {
++		.cockpit {
++			--title: clamp(1.5rem, 7.4vw, 2.6rem); /* clear of Rules */
++		}
++		.stones {
++			grid-column: 1 / -1;
++			display: grid;
++			grid-template-columns: repeat(3, minmax(0, 1fr));
++			gap: 8px;
++			margin: 0;
++			padding: 0;
++			list-style: none;
++		}
++		.stones li {
++			display: grid;
++			justify-items: center;
++			gap: 2px;
++			padding: 0 6px 10px;
++			border: 3px solid var(--black);
++			border-radius: 3rem 3rem 0 0;
++			background: #a99fc6;
++			color: var(--black);
++			font-size: 0.72rem;
++			text-align: center;
++		}
++		.stones li:nth-child(2) {
++			margin-top: -8px;
++		}
++		.stones img {
++			filter: grayscale(1);
++			image-rendering: pixelated;
++		}
++		.stones b {
++			max-width: 100%;
++			overflow: hidden;
++			text-overflow: ellipsis;
++			white-space: nowrap;
++			font: 400 0.95rem/1.2 var(--poster);
++		}
++		.alive {
++			grid-column: 1 / -1;
++			display: grid;
++			grid-template-columns: repeat(6, minmax(0, 1fr));
++			align-items: center;
++			justify-items: center;
++			margin: 0;
++			padding: 4px 12px;
++			list-style: none;
++			background: var(--black);
++			clip-path: polygon(0 4px, 100% 0, 98.5% 97%, 1% 100%);
++		}
++		.alive img {
++			display: block;
++			image-rendering: pixelated;
++		}
++		.alive i {
++			display: block;
++			width: 24px;
++			height: 24px;
++			border: 2px dashed var(--border-strong);
++			border-radius: 50%;
++		}
++		.alive i.egg {
++			border-style: solid;
++			background: var(--cream);
++		}
++		/* Where you stand comes before the map. */
++		.inspector-bar {
++			order: -1;
++			clip-path: polygon(0 5px, 100% 0, 98.5% 98%, 1% 100%);
++		}
++		/* The map's key is the count, a block a state. */
++		.glossary {
++			flex-wrap: wrap;
++			overflow: visible;
++			mask-image: none;
++			-webkit-mask-image: none;
++		}
++		.gloss-chip {
++			flex: 1 1 21%;
++			display: grid;
++			grid-template-columns: auto minmax(0, 1fr);
++			align-items: center;
++			gap: 0 6px;
++			min-height: 52px;
++			padding: 5px 10px;
++			border: 0;
++			border-radius: 0;
++			background: var(--cream);
++			color: var(--black);
++			font-size: 0.7rem;
++			clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
++		}
++		.gloss-chip b {
++			grid-row: 1;
++			grid-column: 1 / -1;
++			justify-self: start;
++			padding: 0;
++			background: none;
++			color: inherit;
++			font: 400 1.3rem/1 var(--poster);
++		}
++		.gloss-chip span {
++			overflow: hidden;
++			text-overflow: ellipsis;
++			white-space: nowrap;
++		}
++		.gloss-chip[data-state='caught'] {
++			background: #8fd06a;
++		}
++		.gloss-chip[data-state='dead'] {
++			background: #e98b7a;
++		}
++		.gloss-chip[data-state='away'] {
++			background: #a99fc6;
++		}
++		.gloss-chip[data-state='open'] {
++			background: #ffd24a;
++		}
++	}
+ </style>
+diff --git a/frontend/src/routes/scoreboard/+page.svelte b/frontend/src/routes/scoreboard/+page.svelte
+index 2366226..7838064 100644
+--- a/frontend/src/routes/scoreboard/+page.svelte
++++ b/frontend/src/routes/scoreboard/+page.svelte
+@@ -145,13 +145,10 @@
+ {/snippet}
+ 
+ <main>
+-	<header class="win scores-head">
++	<header class="win scores-head poster-head">
+ 		<svg class="scores-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.scores} /></svg>
+ 		<div class="title">
+-			<span class="trophy-badge" aria-hidden="true">
+-				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={icons.scores} /></svg>
+-			</span>
+-			<h1>Scores</h1>
++			<h1 class="poster-title">Scores</h1>
+ 		</div>
+ 		<div class="controls">
+ 			<div class="seg view-seg" role="tablist" aria-label="View">
+@@ -414,12 +411,25 @@
+ 						<b class="ink num" data-side="aqua">+{aquaWeek} Aqua</b>
+ 					</div>
+ 				{/if}
+-				<ol class="framed list narrow">
+-					{#each rows as r (r.pib)}
++				<ol class="steps narrow" aria-label="Top three">
++					{#each podiumSlots as { row: r, place } (r.pib)}
++						<li class="s{place}" data-side={r.side}>
++							<a href="/trainer/{r.pib}">
++								<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
++								<b class="s-name">{r.pib === me?.id ? 'You' : r.name}</b>
++								<span class="block"><b>{place}</b><span class="num">{r.score}</span></span>
++							</a>
++						</li>
++					{/each}
++				</ol>
++				{#if rows.length > 3}
++				<ol class="list narrow">
++					{#each rows.slice(3) as r (r.pib)}
+ 						{@const isMine = r.pib === me?.id}
+ 						<li
+ 							data-side={r.side}
+ 							class:you={isMine}
++							class:paper={isMine}
+ 							class:top3={r.rank <= 3}
+ 							class:rank-1={r.rank === 1}
+ 							class:rank-2={r.rank === 2}
+@@ -428,16 +438,12 @@
+ 						>
+ 							<span class="num muted rank-n r{r.rank <= 3 ? r.rank : 0}">{r.rank}</span>
+ 							{@render who(r, isMine)}
+-							{#if r.party.length > 0 && r.rank <= 3}
+-								<span class="mob-party" aria-hidden="true">
+-									{#each r.party.slice(0, 6) as m, i (i)}<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="20" height="20" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
+-								</span>
+-							{/if}
+ 							{@render score(r, isMine ? gap : null)}
+ 						</li>
+ 					{/each}
+ 				</ol>
+-				{#if mine && !mineVisible}
++				{/if}
++				{#if mine && !mineVisible && rows.indexOf(mine) > 2}
+ 					<div class="pinned narrow" data-side={mine.side}>
+ 						<span class="num rank-n">{mine.rank}</span>
+ 						{@render who(mine, true)}
+@@ -515,18 +521,6 @@
+ 		gap: 0.55rem;
+ 		flex-wrap: wrap;
+ 	}
+-	.trophy-badge {
+-		width: 28px;
+-		height: 28px;
+-		flex: none;
+-		border-radius: 8px;
+-		display: grid;
+-		place-items: center;
+-		color: var(--gold);
+-		background: color-mix(in srgb, var(--gold) 16%, var(--sunk));
+-		border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
+-		box-shadow: 0 2px 10px -3px rgb(247 200 80 / 0.45);
+-	}
+ 	.title h1 {
+ 		margin: 0;
+ 		font-size: 1.3rem;
+@@ -1582,4 +1576,87 @@
+ 			bottom: max(6px, env(safe-area-inset-bottom));
+ 		}
+ 	}
++	/* Phones: the podium's three blocks, then a slab a trainer, yours cream. */
++	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
++		.scores-head .title {
++			grid-column: 1 / -1;
++		}
++		.steps.narrow {
++			display: grid !important;
++		}
++		.steps {
++			grid-template-columns: repeat(3, minmax(0, 1fr));
++			align-items: end;
++			gap: 0 4px;
++			margin: 0;
++			padding: 0 0.4rem;
++			list-style: none;
++		}
++		.steps a {
++			display: grid;
++			justify-items: center;
++			gap: 6px;
++			color: var(--cream);
++			text-decoration: none;
++		}
++		.steps .avatar {
++			width: 52px;
++			height: 52px;
++			border: 3px solid var(--cream);
++			border-radius: 50%;
++			outline: 3px solid var(--black);
++		}
++		.s-name {
++			box-sizing: border-box;
++			max-width: 100%;
++			padding: 4px 8px;
++			overflow: hidden;
++			text-overflow: ellipsis;
++			white-space: nowrap;
++			background: var(--black);
++			font-size: 0.8rem;
++		}
++		.block {
++			display: grid;
++			align-content: center;
++			justify-items: center;
++			width: 100%;
++			height: 5.6rem;
++			background: var(--accent);
++			color: var(--black);
++			border: 3px solid var(--black);
++			box-sizing: border-box;
++		}
++		.block b {
++			font: 400 2.2rem/1 var(--poster);
++		}
++		.s1 .block {
++			height: 8rem;
++		}
++		.s1 .block b {
++			font-size: 3.2rem;
++		}
++		.s3 .block {
++			height: 4.6rem;
++		}
++		.list {
++			border: 0;
++			background: none;
++		}
++		.list li {
++			border: 0;
++			border-radius: 0;
++			background: var(--black);
++			clip-path: polygon(0 4px, 100% 0, 98.5% 97%, 1% 100%);
++		}
++		.list li + li {
++			margin-top: 6px;
++		}
++		.list li.you {
++			background: var(--cream);
++		}
++		.list li.you .who b {
++			color: inherit !important; /* over the name's own tone, made for the dark */
++		}
++	}
+ </style>

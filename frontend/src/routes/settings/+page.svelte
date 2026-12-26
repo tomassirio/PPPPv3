@@ -67,7 +67,7 @@
 
 <main class="settings" class:inside={!!asked}>
 	<nav aria-label="Settings">
-		<h1>Settings</h1>
+		<h1 class="poster-title">Settings</h1>
 		{#each sections as s (s.id)}
 			<a href="/settings?s={s.id}" aria-current={open.id === s.id ? 'page' : undefined}>
 				{@render icon(s.d)}<span>{s.label}</span><small class="muted">{s.now}</small>
@@ -136,6 +136,7 @@
 
 <style>
 	.settings {
+		--title: 1.9rem;
 		display: grid;
 		grid-template-columns: 16rem minmax(0, 1fr);
 		gap: 1.25rem;

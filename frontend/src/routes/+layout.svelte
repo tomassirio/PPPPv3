@@ -60,21 +60,11 @@
 		// Leaving off the right/top/bottom closes; flicking straight off the left edge (x <= 4) keeps it open.
 		if (railHover && !meMenu?.open && e.clientX > 4) railHover = false;
 	}
-	function openMenu() {
-		moreOpen = false;
-		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
-		menu?.showModal();
-		menu?.focus({ preventScroll: true });
-	}
 	function toggleMore() {
-		if (typeof matchMedia === 'function' && matchMedia('(max-height: 500px) and (max-width: 960px)').matches) {
-			openMenu();
-			return;
-		}
 		moreOpen = !moreOpen;
 		if (moreOpen && pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 	}
-	handheld.openMenu = openMenu;
+	handheld.openMenu = toggleMore;
 
 	// Mobile horizontal swipe: walks left/right across the tabs (including /play) and opens/closes the poster menu,
 	// without interfering with the D-pad, zoomed maps, horizontal scrollers, inputs, or dialogs.
@@ -916,6 +906,11 @@
 		filter: drop-shadow(2px 3px 8px rgb(0 0 0 / 0.42));
 		transition: opacity 180ms ease, translate 180ms ease;
 	}
+	.rail-cue:hover:not(:disabled),
+	.rail-cue:active:not(:disabled) {
+		background: transparent;
+		border-color: transparent;
+	}
 	.pokeball-cue {
 		display: block;
 		overflow: visible;
@@ -1455,11 +1450,18 @@
 		min-height: 44px;
 		padding: 0;
 		border: 0;
+		border-radius: 0;
 		background: transparent;
 		color: var(--text-2);
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.top-team:hover:not(:disabled),
+	.top-team:active:not(:disabled) {
+		background: transparent;
+		border-color: transparent;
 	}
 	.top-p3 {
 		width: 28px;
@@ -1575,10 +1577,18 @@
 			font-size: 9.5px;
 			letter-spacing: -0.01em;
 		}
+		.mob-tabs button:hover:not(:disabled),
+		.mob-tabs button:active:not(:disabled) {
+			background: transparent;
+			border-color: transparent;
+		}
 		.mob-tabs a.on,
 		.mob-tabs button.on {
 			color: var(--black);
 		}
+	}
+	/* Mobile poster menu: works in portrait, landscape, and coarse touch tablets (including /play). */
+	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px), (pointer: coarse) and (max-width: 1024px) {
 		.more-scrim {
 			display: block;
 			position: fixed;
@@ -1591,7 +1601,7 @@
 		}
 		.more-sheet {
 			position: fixed;
-			inset: calc(46px + env(safe-area-inset-top)) 0 calc(58px + env(safe-area-inset-bottom));
+			inset: var(--bar) 0 calc(58px + env(safe-area-inset-bottom));
 			z-index: 24;
 			display: flex;
 			flex-direction: column;
@@ -1826,6 +1836,8 @@
 		}
 		.top .mini-war {
 			position: absolute;
+			top: env(safe-area-inset-top);
+			bottom: 0;
 			left: 50px;
 			right: 50px;
 		}
@@ -1877,6 +1889,8 @@
 		   front line, not the bar (in fullscreen it sits in the lens socket below). */
 		.playing .top .mini-war {
 			position: absolute;
+			top: env(safe-area-inset-top);
+			bottom: 0;
 			left: 50px;
 			right: 50px;
 		}
@@ -1889,37 +1903,9 @@
 			position: relative;
 		}
 	}
-	/* Portrait touch tablets on /play: also enable the poster menu sheet. */
+	/* Portrait touch tablets on /play: narrower torn menu width on wide tablets. */
 	@media (pointer: coarse) and (min-width: 768px) and (max-width: 1024px) and (min-height: 501px) {
-		.playing .more-scrim {
-			display: block;
-			position: fixed;
-			inset: 0;
-			z-index: 23;
-			padding: 0;
-			border: 0;
-			border-radius: 0;
-			background: var(--scrim);
-		}
-		.playing .more-sheet {
-			position: fixed;
-			inset: calc(46px + env(safe-area-inset-top)) 0 0;
-			z-index: 24;
-			display: flex;
-			flex-direction: column;
-			overflow: hidden;
-			color: var(--cream);
-			pointer-events: none;
-			animation: more-in var(--go);
-		}
-		.playing .more-sheet :is(a, button) {
-			pointer-events: auto;
-		}
 		.playing .more-sheet::before {
-			content: '';
-			position: absolute;
-			inset: 0;
-			background: var(--black);
 			clip-path: polygon(0 0, 44% 0, 40% 13%, 46% 27%, 38% 44%, 44% 58%, 37% 73%, 42% 86%, 100% 88%, 100% 100%, 0 100%);
 		}
 	}
@@ -1964,9 +1950,23 @@
 	@media (display-mode: fullscreen) and (min-height: 501px) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
 		/* The bar's row centres on the camera: the cutout's height is twice the camera's middle. No cutout
 		   reported (inset 0: the camera is outside the page) keeps the whole 46px bar. */
+		.shell {
+			--bar: clamp(32px, max(env(safe-area-inset-top), calc(46px - env(safe-area-inset-top) * 100)), 46px);
+		}
+		.shell .top {
+			padding-top: 0;
+			min-height: var(--bar);
+			height: var(--bar);
+		}
+		.shell .top .top-team,
+		.shell .top .mob-bell {
+			height: var(--bar);
+			min-height: 0;
+		}
 		.top .mini-war {
 			top: 0;
-			height: clamp(22px, max(env(safe-area-inset-top), calc(46px - env(safe-area-inset-top) * 100)), 46px);
+			bottom: auto;
+			height: var(--bar);
 		}
 		/* On the mini-war, the same distance from both edges; the track is pushed by the two percentages. */
 		.top .mini-war::after {
@@ -2113,16 +2113,57 @@
 	   tabs hide in landscape) and a sleek inline war bar — no fake top-center camera lens (camera is on the side). */
 	@media (max-height: 500px) and (max-width: 960px) {
 		/* /play shows no What now? panel in landscape (no room beside the game): no way to open it. */
-		.whatnow-item {
+		.whatnow-item,
+		.more-play .whatnow-item {
 			display: none;
 		}
 		.shell.playing {
+			--bar: 0px;
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: minmax(0, 1fr);
+		}
+		.playing .content {
+			grid-row: 1;
 		}
 		.playing .rail-col,
 		.playing .top {
 			display: none;
+		}
+		.shell:not(.playing) {
+			--bar: 40px;
+		}
+		.more-sheet {
+			inset: var(--bar) 0 0;
+		}
+		.more-sheet::before {
+			clip-path: polygon(0 0, 72% 0, 68% 16%, 75% 34%, 67% 52%, 74% 70%, 66% 84%, 100% 84%, 100% 100%, 0 100%);
+		}
+		.more-list {
+			display: grid;
+			grid-template-columns: repeat(2, max-content);
+			align-content: center;
+			justify-content: start;
+			gap: 2px 24px;
+			padding: 8px 0 4px max(20px, env(safe-area-inset-left));
+		}
+		.more-list a {
+			padding: 0.14em 0.55em 0.22em 0.35em;
+			font: 400 clamp(1.05rem, 6dvh, 1.6rem) / 1.1 var(--poster);
+		}
+		.more-host {
+			right: max(12px, env(safe-area-inset-right));
+			bottom: 42px;
+			width: min(26vw, 54dvh);
+		}
+		.more-play {
+			padding: 0 max(12px, env(safe-area-inset-right)) 2px max(16px, env(safe-area-inset-left));
+		}
+		.more-foot {
+			padding: 2px max(12px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+		}
+		.more-foot button,
+		.more-me {
+			min-height: 36px;
 		}
 		.shell:not(.playing) .top {
 			min-height: 40px;

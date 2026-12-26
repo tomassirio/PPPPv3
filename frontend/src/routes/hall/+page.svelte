@@ -36,7 +36,7 @@
 {/snippet}
 
 <main>
-	<header class="framed hero">
+	<header class="framed hero poster-head">
 		<div class="hero-left">
 			<span class="trophy-emblem" aria-hidden="true">
 				<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -49,7 +49,7 @@
 				</svg>
 			</span>
 			<div class="hero-copy">
-				<h1 class="pixel">Hall of Fame</h1>
+				<h1 class="poster-title">Hall</h1>
 			</div>
 		</div>
 

@@ -227,8 +227,7 @@
 <main>
 	<header class="head">
 		<div class="head-copy">
-			<h1>Alerts</h1>
-			<p class="muted">DMs, turf flips, achievements, and gifts — newest first.</p>
+			<h1 class="poster-title">Alerts</h1>
 		</div>
 		<div class="chips" role="group" aria-label="Filter alerts">
 			{#each filters as f (f.id)}
@@ -314,10 +313,6 @@
 		justify-content: space-between;
 		gap: 0.75rem 1rem;
 	}
-	.head-copy p {
-		margin: 0.2rem 0 0;
-		font-size: 0.85rem;
-	}
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
@@ -393,9 +388,6 @@
 		.head-copy h1 {
 			font-size: 1.2rem;
 		}
-		.head-copy p {
-			font-size: 0.78rem;
-		}
 		.chips {
 			width: 100%;
 			flex-wrap: nowrap;
@@ -425,9 +417,6 @@
 		}
 		.head-copy h1 {
 			font-size: 1.1rem;
-		}
-		.head-copy p {
-			display: none;
 		}
 		.chips button {
 			min-height: 30px;

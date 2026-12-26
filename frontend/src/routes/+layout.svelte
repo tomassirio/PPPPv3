@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '../app.css';
+	import '../poster.css';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
@@ -17,6 +18,8 @@
 	import Report from '#lib/Report.svelte';
 	import Confirm from '#lib/Confirm.svelte';
 	import Seam from '#lib/Seam.svelte';
+	import HostFullBody from '#lib/HostFullBody.svelte';
+	import { ground } from '#lib/place.ts';
 	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
@@ -249,6 +252,8 @@
 	const tabAt = $derived(moreOpen || inMore ? tabs.length : tabs.findIndex((it) => here(it.href)));
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
+	/** The zone this screen stands in: its scene goes behind it, and it wears the poster's look. */
+	const place = $derived(locked ? null : ground(page.url.pathname));
 	// Settings, the team and its watch, Nuzlocke, the turf map and its zones never scroll on desktop.
 	// The admin screens never scroll anywhere, phones included.
 	const pinned = $derived(here('/admin'));
@@ -393,7 +398,7 @@
 				{@render railLinks(mainNav)}
 				<!-- ponytail: Club and Live get their slots with their items; no empty buttons until then. Chat lives on /play. -->
 				<span class="grow"></span>
-				{@render railLinks([alertsNav])}
+				{@render railLinks([alertsNav, menuNav[0]])}
 				{#if pib}
 					<!-- The avatar menu: who you are, your card, Settings, Admin, sign out. Esc closes it. -->
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -526,63 +531,54 @@
 		</dialog>
 		{/if}
 
-		<div class="content">
+		<!-- Over the rail and the page: it never moves. -->
+		{#if !locked && turf && ms && shown}
+			<div class="war-strip">
+				{@render wash()}
+				<a class="war-field" data-kind={war.moment?.kind} data-big={war.moment?.lead || undefined} data-mine={war.moment?.side} href="/turf" title={warTitle} aria-label="Hoenn Turf War, map share if the tick ran now: {ms.text}">
+					<span class="war-ink"><WarInk edge={10} cell={3} /></span>
+					<span class="war-side num"><WarNum side="magma" value={shown.magma} emblem pixel /></span>
+					<span class="war-label label season">{turf.season ? seasonBanner(turf.season, now) : 'Hoenn War'}</span>
+					<span class="grow"></span>
+					<span class="war-label label">{countdown(turf.nextTick, now)}</span>
+					<span class="war-side num"><WarNum side="aqua" value={shown.aqua} emblem pixel /></span>
+				</a>
+			</div>
+		{/if}
+
+		<div class="content" class:poster={!!place}>
+			{#if place}<div class="place" style:background-image="url({brain.zoneScene(place, run?.side ?? null)})" aria-hidden="true"></div>{/if}
 			{#if locked}
 				<header class="locked-bar" class:poster={page.url.pathname !== '/gameover'}>
 					{@render wordmark()}
 					<span class="grow"></span>
 					{#if pib}<button class="locked-out" onclick={signOut}>{@render icon(icons.signOut)}<span>Sign out</span></button>{/if}
 				</header>
-			{:else if turf && ms && shown}
-				<div class="war-strip" class:own={page.url.pathname === '/turf'}>
-					{@render wash()}
-					<a class="war-field" data-kind={war.moment?.kind} data-big={war.moment?.lead || undefined} data-mine={war.moment?.side} href="/turf" title={warTitle} aria-label="Hoenn Turf War, map share if the tick ran now: {ms.text}">
-						<span class="war-ink"><WarInk edge={10} cell={3} /></span>
-						<span class="war-side num"><WarNum side="magma" value={shown.magma} emblem pixel /></span>
-						<span class="war-label label season">{turf.season ? seasonBanner(turf.season, now) : 'Hoenn War'}</span>
-						<span class="grow"></span>
-						<span class="war-label label">{countdown(turf.nextTick, now)}</span>
-						<span class="war-side num"><WarNum side="aqua" value={shown.aqua} emblem pixel /></span>
-					</a>
-				</div>
 			{/if}
 			{@render children()}
 		</div>
 		{#if !locked && !playing}
 			{#if moreOpen}
 				<button type="button" class="more-scrim" aria-label="Close more screens" onclick={() => (moreOpen = false)}></button>
-				<div class="more-sheet" role="dialog" aria-label="More screens">
-					{#if pib}
-						{@const g = run?.game ?? myCard?.game}
-						{@const s = run?.side ?? myCard?.side}
-						<a class="me more-me" href="/trainer/{pib.id}" onclick={() => (moreOpen = false)}>
-							<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
-							<span class="me-info">
-								<b class="me-name">{pib.name}</b>
-								{#if g || s || myCard}
-									<span class="me-sub">
-										{#if s}<span class="me-side ink" data-side={s}><span class="emb me-emb" data-side={s} aria-hidden="true"></span>{sideName[s]}</span>{/if}
-										{#if g}<span class="me-game" data-game={g}>{gameName[g]}</span>{/if}
-										{#if myCard?.rank}<span class="muted">#{myCard.rank}</span>{/if}
-										{#if myCard}<TierGem grade={myCard.grade} size={15} />{/if}
-									</span>
-								{/if}
-							</span>
-							<svg class="me-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-						</a>
-					{/if}
-					<nav class="more-grid" aria-label="More screens">
-						{#each moreNav as it (it.href)}
-							<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>
-								{@render icon(it.d)}<span>{it.label}</span>
-							</a>
+				<div class="more-sheet" role="dialog" aria-label="Menu">
+					<nav class="more-list" aria-label="All screens">
+						{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}
+							<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>{it.label}{#if it.href === '/alerts' && live.unread}<b class="more-n">{badge(live.unread)}</b>{/if}</a>
 						{/each}
-						<button type="button" onclick={() => loadReport(false)}>{@render icon(icons.report)}<span>Report</span></button>
-						{#if import.meta.env.DEV}<button type="button" onclick={resetReport}>{@render icon(icons.report)}<span>Reset report</span></button>{/if}
 					</nav>
+					{#if run}<div class="more-host" aria-hidden="true"><HostFullBody host={run.side === 'magma' ? 'cinder' : 'reef'} active /></div>{/if}
 					<div class="more-foot">
-						<button type="button" class="signout-btn" onclick={signOut}>{@render icon(icons.signOut)}<span>Sign out</span></button>
-						<span class="muted ver">v{version}</span>
+						{#if pib}
+							<a class="more-me" href="/trainer/{pib.id}" onclick={() => (moreOpen = false)}>
+								<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
+								<b>{pib.name}</b>
+								{#if myCard}<TierGem grade={myCard.grade} size={15} />{/if}
+							</a>
+						{/if}
+						<button type="button" onclick={() => loadReport(false)}>Report</button>
+						{#if import.meta.env.DEV}<button type="button" onclick={resetReport}>Reset report</button>{/if}
+						<button type="button" onclick={signOut}>Sign out</button>
+						<span class="ver">v{version}</span>
 					</div>
 				</div>
 			{/if}
@@ -630,12 +626,23 @@
 		min-height: 100svh;
 		min-height: 100dvh;
 		display: grid;
-		grid-template-columns: 72px minmax(0, 1fr);
+		--bar: 47px;
+		--rail-w: 72px;
+		grid-template-columns: var(--rail-w) minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
 		background-image: radial-gradient(
 			ellipse 70% 35% at 50% 0%,
 			color-mix(in srgb, var(--accent) 6%, transparent),
 			transparent 70%
 		);
+	}
+	/* Row 1 is the war bar (the phone's top bar), and empty without one. */
+	.rail-col,
+	.content {
+		grid-row: 2;
+	}
+	.locked .content {
+		grid-row: auto;
 	}
 	.content {
 		min-width: 0;
@@ -644,6 +651,26 @@
 	}
 	.grow {
 		flex: 1;
+	}
+	/* The place: behind the page, still while it scrolls. No z-index: .content must not become a stacking
+	   context, or a page's bottom sheet would end up under the tabs. */
+	.place {
+		position: sticky;
+		top: var(--bar);
+		flex: none;
+		height: calc(100dvh - var(--bar));
+		margin-bottom: calc(var(--bar) - 100dvh);
+		background: center / cover no-repeat;
+		image-rendering: pixelated;
+	}
+	.place::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: color-mix(in srgb, var(--black) 66%, transparent);
+	}
+	.place + :global(main) {
+		position: relative;
 	}
 	.shell.locked {
 		grid-template-columns: minmax(0, 1fr);
@@ -693,7 +720,6 @@
 	.shell.fixed {
 		height: 100svh;
 		height: 100dvh;
-		grid-template-rows: minmax(0, 1fr);
 		overflow: hidden;
 	}
 	.fixed .content {
@@ -714,17 +740,27 @@
 
 	/* Sleek 72px left icon rail: its column painted the page's full height, the rail sticky in it */
 	.rail-col {
-		background: var(--rail);
-		border-right: 1px solid var(--border);
+		position: relative;
+		z-index: 14; /* its torn edge lies over the page, under the war bar */
+		background: var(--black);
+	}
+	.rail-col::after {
+		content: '';
+		position: absolute;
+		inset: 0 -14px 0 auto;
+		width: 15px;
+		background: var(--black);
+		clip-path: polygon(0 0, 45% 0, 10% 12%, 90% 25%, 5% 41%, 70% 54%, 0 69%, 60% 83%, 15% 100%, 0 100%);
+		pointer-events: none;
 	}
 	/* Sticky makes the rail a stacking context: its z-index lifts the account menu it opens over the
 	   page (positioned content after it in the page, like the tier-framed party). */
 	.rail {
 		position: sticky;
-		top: 0;
+		top: var(--bar);
 		z-index: 30;
-		height: 100svh;
-		height: 100dvh;
+		height: calc(100svh - var(--bar));
+		height: calc(100dvh - var(--bar));
 		box-sizing: border-box;
 		padding: 12px 6px 18px; /* the avatar's 4px ring clear of the edge */
 		display: flex;
@@ -762,25 +798,69 @@
 		min-height: 0;
 		padding: 5px 0 4px;
 		border: 0;
-		border-radius: 11px;
+		border-radius: 0;
 		background: transparent;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		gap: 3px;
-		color: var(--muted);
+		color: var(--cream);
 		font-size: 10px;
 		font-weight: 600;
 		text-decoration: none;
 		transition: color 120ms ease, background 120ms ease;
 	}
 	.rail > a:not(.p3):hover {
-		color: var(--text);
-		background: rgb(255 255 255 / 0.04);
+		color: var(--cream);
+		background: rgb(255 248 238 / 0.12);
 	}
-	.rail a.on {
-		color: var(--accent-tint);
-		background: color-mix(in srgb, var(--accent) 16%, transparent);
+	.rail > a.on:not(.p3) {
+		color: var(--black);
+		background: var(--cream);
+		clip-path: polygon(0 6%, 100% 0, 95% 94%, 4% 100%);
+	}
+	/* Room for the words: the poster's menu. /play keeps the icons, its columns need the width. */
+	@media (min-width: 1280px) and (min-height: 700px) {
+		.shell:not(.playing) {
+			--rail-w: 232px;
+		}
+		.shell:not(.playing) .rail {
+			align-items: flex-start;
+			gap: clamp(0px, 0.6dvh, 8px);
+			padding-left: 14px;
+		}
+		.shell:not(.playing) .rail > .grow {
+			display: none;
+		}
+		.shell:not(.playing) .rail > a:not(.p3) {
+			flex: none;
+			flex-direction: row;
+			width: auto;
+			padding: 0.16em 0.6em 0.28em 0.35em;
+			font: 400 clamp(1.3rem, 3.4dvh, 2rem) / 1.1 var(--poster);
+			letter-spacing: -0.03em;
+			rotate: -5deg;
+			transform-origin: left center;
+		}
+		.shell:not(.playing) .rail > a:nth-child(3n) {
+			margin-left: 12px;
+		}
+		.shell:not(.playing) .rail > a:nth-child(3n + 1):not(.p3) {
+			margin-left: 5px;
+		}
+		.shell:not(.playing) .rail > a.on:not(.p3) {
+			font-size: clamp(1.45rem, 3.8dvh, 2.1rem); /* Nuzlocke, the longest, just fits */
+		}
+		.shell:not(.playing) .rail > a:not(.p3) :global(svg) {
+			display: none;
+		}
+		.shell:not(.playing) .rail > a .badge {
+			position: static;
+			order: 1;
+		}
+		.shell:not(.playing) .me-menu {
+			margin-top: auto;
+		}
 	}
 	.avatar {
 		width: 38px;
@@ -810,7 +890,7 @@
 	}
 	.menu {
 		position: fixed;
-		left: 82px; /* past the 72px rail's edge */
+		left: calc(var(--rail-w) + 16px); /* past the rail's torn edge */
 		bottom: 14px;
 		z-index: 40;
 		width: 220px;
@@ -961,9 +1041,11 @@
 		position: sticky;
 		top: 0;
 		z-index: 15;
-		height: 47px;
+		grid-column: 1 / -1;
+		height: var(--bar);
 		box-sizing: border-box;
-		padding: 7px 16px 0;
+		border-bottom: 4px solid var(--black);
+		background: var(--black);
 	}
 	.war-field {
 		position: relative;
@@ -972,7 +1054,6 @@
 		gap: 14px;
 		height: 100%;
 		padding: 0 12px;
-		border-radius: 12px;
 		text-decoration: none;
 		--emb: 28px;
 	}
@@ -1039,10 +1120,6 @@
 		70% {
 			transform: translate(-2px, 0);
 		}
-	}
-	/* The turf map has its own, bigger bar. */
-	.war-strip.own {
-		display: none;
 	}
 	.war-m {
 		color: var(--magma-tint);
@@ -1293,81 +1370,119 @@
 		}
 		.more-sheet {
 			position: fixed;
-			left: max(10px, env(safe-area-inset-left));
-			right: max(10px, env(safe-area-inset-right));
-			bottom: calc(64px + env(safe-area-inset-bottom));
+			inset: calc(46px + env(safe-area-inset-top)) 0 calc(58px + env(safe-area-inset-bottom));
 			z-index: 24;
 			display: flex;
 			flex-direction: column;
-			gap: 10px;
-			padding: 12px;
-			border-radius: 16px;
-			background: var(--bg);
-			border: 1px solid var(--border-strong);
-			box-shadow: 0 18px 48px rgb(0 0 0 / 0.65);
-			animation: more-up 160ms cubic-bezier(0.22, 1, 0.36, 1);
+			overflow: hidden;
+			color: var(--cream);
+			pointer-events: none; /* beside the words is the page: a tap there closes it */
+			animation: more-in var(--go);
 		}
-		.more-me {
-			padding: 9px 10px;
-			border-radius: 12px;
+		.more-sheet :is(a, button) {
+			pointer-events: auto;
 		}
-		.more-me .avatar {
-			width: 36px;
-			height: 36px;
+		.more-sheet::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: var(--black);
+			clip-path: polygon(0 0, 66% 0, 60% 13%, 69% 27%, 58% 44%, 66% 58%, 55% 73%, 62% 86%, 100% 88%, 100% 100%, 0 100%);
 		}
-		.more-grid {
-			display: grid;
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 6px;
-		}
-		.more-grid a,
-		.more-grid button {
-			min-height: 44px;
-			padding: 0 12px;
-			border-radius: 11px;
-			border: 1px solid var(--border);
-			background: var(--panel);
+		.more-list {
+			position: relative;
+			z-index: 1;
+			flex: 1;
+			min-height: 0;
 			display: flex;
-			align-items: center;
-			justify-content: flex-start;
-			gap: 10px;
-			color: var(--text);
-			font-size: 0.85rem;
-			font-weight: 600;
+			flex-direction: column;
+			align-items: flex-start;
+			justify-content: safe center;
+			overflow-y: auto;
+			padding: 6px 0 6px max(10px, env(safe-area-inset-left));
+		}
+		.more-list a {
+			padding: 0.18em 0.6em 0.28em 0.4em;
+			font: 400 clamp(1.15rem, 4.1dvh, 2.1rem) / 1.1 var(--poster);
+			letter-spacing: -0.03em;
+			color: var(--cream);
 			text-decoration: none;
+			rotate: -5deg;
+			transform-origin: left center;
 		}
-		.more-grid a :global(svg),
-		.more-grid button :global(svg) {
-			width: 18px;
-			height: 18px;
-			flex-shrink: 0;
-			color: var(--text-2);
+		.more-list a:nth-child(3n + 2) {
+			margin-left: 12px;
 		}
-		.more-grid a.on {
-			background: color-mix(in srgb, var(--accent) 16%, var(--panel));
-			border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-			color: var(--accent-tint);
+		.more-list a:nth-child(3n) {
+			margin-left: 5px;
 		}
-		.more-grid a.on :global(svg) {
-			color: var(--accent-tint);
+		.more-list a.on {
+			background: var(--cream);
+			color: var(--black);
+			clip-path: polygon(0 8%, 100% 0, 95% 92%, 2% 100%);
+		}
+		.more-n {
+			margin-left: 0.4em;
+			padding: 0 0.4em;
+			background: var(--alert);
+			color: #fff;
+			font: 700 0.8rem/1.4 var(--font-body);
+			vertical-align: middle;
+		}
+		.more-host {
+			position: absolute;
+			right: -34px;
+			bottom: 52px;
+			width: min(58vw, 42dvh);
 		}
 		.more-foot {
+			position: relative;
+			z-index: 1;
 			display: flex;
 			align-items: center;
-			justify-content: space-between;
-			padding-top: 6px;
-			border-top: 1px solid var(--rule);
+			gap: 4px;
+			padding: 4px 10px;
 		}
-		.more-foot .signout-btn {
-			min-height: 34px;
-			padding: 0 6px;
+		.more-foot button {
+			flex-shrink: 0;
+			min-height: 44px;
+			padding: 0 8px;
+			border: 0;
+			background: none;
+			color: var(--cream);
 			font-size: 0.82rem;
+			white-space: nowrap;
+		}
+		.more-foot .ver {
+			margin-left: auto;
+			font-size: 0.7rem;
+			opacity: 0.6;
+		}
+		.more-me {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			min-width: 0;
+			overflow: hidden;
+			min-height: 44px;
+			color: var(--cream);
+			text-decoration: none;
+		}
+		.more-me b {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			max-width: 7rem;
+		}
+		.more-me .avatar {
+			flex-shrink: 0;
+			width: 32px;
+			height: 32px;
 		}
 	}
-	@keyframes more-up {
+	@keyframes more-in {
 		from {
-			opacity: 0;
-			transform: translateY(10px);
+			translate: 100% 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
@@ -1382,6 +1497,7 @@
 	}
 	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
 		.shell {
+			--bar: calc(46px + env(safe-area-inset-top));
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: auto 1fr;
 		}

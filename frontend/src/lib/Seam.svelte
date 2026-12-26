@@ -95,6 +95,9 @@
 			.rail-col {
 				view-transition-name: rail;
 			}
+			.playing .rail-col {
+				view-transition-name: rail-slim; /* two rails: one leaves, the other comes */
+			}
 			.top {
 				view-transition-name: top;
 			}
@@ -150,6 +153,15 @@
 		:root[data-go]::view-transition-new(tabs):only-child {
 			animation: tabs-in var(--go) both;
 		}
+		:root[data-go]::view-transition-old(rail):only-child,
+		:root[data-go]::view-transition-old(rail-slim):only-child {
+			opacity: 1;
+			animation: rail-out var(--go) both;
+		}
+		:root[data-go]::view-transition-new(rail):only-child,
+		:root[data-go]::view-transition-new(rail-slim):only-child {
+			animation: rail-in var(--go) both;
+		}
 		:root {
 			--go: 440ms cubic-bezier(0.32, 0.02, 0.12, 1);
 			--go-in: calc(var(--go-w) + 58px);
@@ -182,6 +194,16 @@
 			}
 			to {
 				translate: var(--seam-to) 0;
+			}
+		}
+		@keyframes rail-out {
+			to {
+				translate: -110% 0;
+			}
+		}
+		@keyframes rail-in {
+			from {
+				translate: -110% 0;
 			}
 		}
 		@keyframes tabs-out {

@@ -29,10 +29,33 @@ The sign-in poster never ends: every screen is a place in Hoenn, not a page of c
 - The phone's gamepad (`Pad.svelte`) stays as it is. No helper text.
 - A window frame picked in Settings still works on `.win` and `.framed` panels.
 
+## The shell
+
+- Desktop from 1280x700: the rail is the poster's menu, the screens' names in big slanted letters on torn black,
+  the open one on cream. Smaller windows and /play keep the icons (its columns need the width), in the same
+  black and cream. Going to or from /play, one rail leaves as the other comes, in the same move.
+- The war bar lies over the rail and the page, edge to edge, on every screen, Turf too.
+- Phones: More opens the same list over most of the screen, with your host. It has every screen, not only the
+  ones the tabs lack; the tabs stay as they are.
+- `ground` in `place.ts` gives each screen its zone. Its scene stands still behind the page. A screen with a
+  ground wears the poster's look (`poster.css`); /play, /start and admin have none.
+- Dark or Light, the place behind is dark. Slabs are black in Dark and cream in Light.
+
+## Screens
+
+- Team: the zones that need you as a list, the first one cream; on desktop your host stands beside it.
+- Turf: "Hoenn", the two shares as its big numbers. The zone's panel is torn cream paper, on phones always
+  there under the map (no sheet over the page any more). The heaviest zone that flips at the count says so on
+  the map.
+- Scores, phones: three podium blocks, then a slab a trainer, yours cream.
+- Nuzlocke, phones: the last three fallen as gravestones, the party under them, then where you stand (cream while
+  its catch is open), the map, and the map's key as four coloured counts.
+- Dex: the caught count as a big number. Caught stands in light grass inside its tier's frame, seen is a shape in
+  the dark, missing a question; each has its number, in the colour of the side that caught it first. An entry
+  slides up.
+- /play: only what lies round the handheld (tool bar, zone strip); the party tray stays, it shows levels and HP. `Pad.svelte` and `Casing.svelte` stay.
+
 ## Order
 
-One plan and one PR each; each needs a go on the phone before the next.
-
-1. The move, the tabs, and Team as the first screen (`plans/2026-12-26-hoenn-ui-1-move-and-team.md`).
-2. Turf and Scores. 3. Nuzlocke and Dex (an entry slides up over the Dex). 4. Around the gamepad on /play.
-5. The menu (More becomes the big slanted list), then Hall, Alerts, Settings, Trainer.
+1. The move, the tabs, and Team's first look (`plans/2026-12-26-hoenn-ui-1-move-and-team.md`).
+2. Everything else (`plans/2026-12-26-hoenn-ui-2-the-rest.md`).

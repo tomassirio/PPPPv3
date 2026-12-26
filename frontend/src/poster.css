@@ -1,0 +1,127 @@
+/* The poster's look (hoenn-ui spec) for a whole screen: .poster is on the layout's .content when the
+   screen is a place (place.ts ground), so /play, /start and the admin screens keep their own look. Dark or
+   Light, the place behind is dark: what stands on it is cream, and only the slabs follow the theme. */
+.poster {
+	--text: var(--cream);
+	--text-2: color-mix(in srgb, var(--cream) 88%, transparent);
+	--muted: color-mix(in srgb, var(--cream) 74%, transparent);
+	--panel: var(--black);
+	--raised: #2b1d28;
+	--sunk: #22151d;
+	--border: color-mix(in srgb, var(--cream) 16%, transparent);
+	--border-strong: color-mix(in srgb, var(--cream) 34%, transparent);
+	--rule: color-mix(in srgb, var(--cream) 12%, transparent);
+	--magma-tint: #ff957a;
+	--aqua-tint: #82d4ff;
+	--contested: #f2c14e;
+	--gold: #f2c14e;
+	color: var(--text);
+}
+/* Black on cream: a slab in Light, and any .paper in both themes. */
+:root[data-theme='light'] .poster :is(.win, .framed, .panel):not(.poster-head),
+.paper {
+	--text: var(--black);
+	--text-2: #3b2f38;
+	--muted: #6b5c66;
+	--panel: var(--cream);
+	--raised: #f1e6d6;
+	--sunk: #efe3d2;
+	--border: rgb(20 9 15 / 0.2);
+	--border-strong: rgb(20 9 15 / 0.42);
+	--rule: rgb(20 9 15 / 0.14);
+	--magma-tint: #b83a1d;
+	--aqua-tint: #0f6ea3;
+	--contested: #8a6200;
+	--gold: #8a6200;
+	color: var(--text);
+}
+/* Tints are resolved where data-side is set (including on .shell above .poster): again on these grounds. */
+[data-side='magma'] .poster,
+.poster [data-side='magma'],
+[data-side='magma'] .poster :is(.win, .framed, .panel):not(.poster-head),
+.paper[data-side='magma'],
+.paper [data-side='magma'] {
+	--accent-tint: var(--magma-tint);
+}
+[data-side='aqua'] .poster,
+.poster [data-side='aqua'],
+[data-side='aqua'] .poster :is(.win, .framed, .panel):not(.poster-head),
+.paper[data-side='aqua'],
+.paper [data-side='aqua'] {
+	--accent-tint: var(--aqua-tint);
+}
+
+/* Slabs, not cards. A picked window frame draws its own border and corners (app.css). */
+:root:not([data-frame]) .poster :is(.win, .framed, .panel) {
+	border-color: transparent;
+	border-radius: 0;
+}
+.poster :is(.win, .framed, .panel):not(.poster-head) {
+	background: var(--panel);
+}
+
+/* A screen's header: straight on the place, no slab, its name as the poster's title. */
+:root .poster .poster-head.poster-head {
+	border: 0;
+	border-image: none;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	overflow: visible;
+}
+:root .poster .poster-head.poster-head::before {
+	content: none;
+}
+:root .poster h1.poster-title.poster-title {
+	margin: 0.35em 0 0.2em 0.1em; /* the tilt and the outline need the room */
+	font: 400 var(--title, clamp(1.9rem, 9vw, 3.2rem)) / 1 var(--poster);
+	letter-spacing: -0.03em;
+	color: var(--cream);
+	-webkit-text-stroke: 0.2em var(--black);
+	paint-order: stroke fill;
+	text-transform: uppercase;
+	white-space: nowrap;
+	rotate: -4deg;
+	transform-origin: left center;
+}
+
+@media (max-height: 500px) {
+	.poster {
+		--title: 1.4rem;
+	}
+}
+
+/* Tabs: slanted, the open one cream. */
+.poster .seg {
+	gap: 3px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+}
+.poster .seg :is(button, a) {
+	border-radius: 0;
+	background: var(--black);
+	color: var(--cream);
+	font-weight: 800;
+	font-style: italic;
+	clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+.poster .seg :is(button, a):focus-visible {
+	outline-offset: -4px; /* the slant would cut it */
+}
+.poster .seg button:hover:not(:disabled) {
+	background: var(--raised);
+}
+.poster .seg :is(button[aria-selected='true'], button[aria-pressed='true'], a[aria-current='page']) {
+	background: var(--cream);
+	color: var(--black);
+	box-shadow: none;
+}
+/* Cream on a cream slab would not show: the side's colour there. */
+:root[data-theme='light'] .poster :is(.win, .framed, .panel):not(.poster-head) .seg :is([aria-selected='true'], [aria-pressed='true'], [aria-current='page']) {
+	background: var(--accent);
+}
+.poster .seg :is([aria-selected='true'], [aria-pressed='true'], [aria-current='page']) :is(.num, .muted, .tab-n) {
+	color: inherit;
+}

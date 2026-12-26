@@ -9,3 +9,15 @@ export function way(from: string, to: string): 'l' | 'r' | null {
 	if (a < 0 || b < 0 || a === b) return null;
 	return b > a ? 'r' : 'l';
 }
+
+/** The zone each screen stands in (gen3.Zones' ids): the grass for the Dex, the water round Mt Pyre for Nuzlocke. */
+const grounds: Record<string, string> = {
+	turf: 'mossdeep', nuzlocke: 'route-122', scoreboard: 'ever-grande', dex: 'route-119', hall: 'ever-grande',
+	veterans: 'oldale', alerts: 'slateport', settings: 'littleroot', trainer: 'littleroot', team: 'lavaridge'
+};
+/** The zone behind a screen, or null where the poster's look stops: /play, /start, admin. A zone's page stands in it. */
+export function ground(path: string): string | null {
+	const [, first, second] = path.split('/');
+	if (first === 'turf' && second && second !== 'rules') return second;
+	return grounds[first] ?? null;
+}

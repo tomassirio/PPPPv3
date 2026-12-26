@@ -35,10 +35,15 @@ static void pppp_frame(struct mCore* c) { c->runFrame(c); }
 static void pppp_reset(struct mCore* c) { c->reset(c); }
 static void pppp_keys(struct mCore* c, uint32_t k) { c->setKeys(c, k); }
 static int pppp_audio(struct mCore* c, short* out, int max) {
-	// Left channel as mono; the right one is read off and dropped so it never fills up.
-	int n = blip_read_samples(c->getAudioChannel(c, 0), out, max, 0);
-	static short drop[2048];
-	blip_read_samples(c->getAudioChannel(c, 1), drop, max < 2048 ? max : 2048, 0);
+	// Mix left and right channels into mono so stereo-panned instruments are never dropped.
+	short right[2048];
+	int cap = max < 2048 ? max : 2048;
+	int n = blip_read_samples(c->getAudioChannel(c, 0), out, cap, 0);
+	int nr = blip_read_samples(c->getAudioChannel(c, 1), right, cap, 0);
+	int m = n < nr ? n : nr;
+	for (int i = 0; i < m; i++) {
+		out[i] = (short)(((int)out[i] + (int)right[i]) >> 1);
+	}
 	return n;
 }
 static size_t pppp_state_size(struct mCore* c) { return c->stateSize(c); }

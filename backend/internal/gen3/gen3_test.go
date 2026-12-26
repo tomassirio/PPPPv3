@@ -222,6 +222,44 @@ func TestBadMonSkipped(t *testing.T) {
 	}
 }
 
+func TestHMDittoExcludedFromHeldAndShinies(t *testing.T) {
+	m, _, _ := game(Ruby)
+	// Put a Lv. 1 Shiny HM Ditto (met at fatefulMet=0xFF, metLevel=1) in PC box slot 3.
+	le := binary.LittleEndian
+	pid, otid := uint32(0x00020002), uint32(0) // shiny: (pidHi^pidLo^otidHi^otidLo) == 0 < 8
+	b := make([]byte, boxMonLen)
+	le.PutUint32(b, pid)
+	le.PutUint32(b[4:], otid)
+	var data [48]byte
+	o := orders[pid%24]
+	le.PutUint16(data[12*o[0]:], DittoDex)
+	data[12*o[3]+1] = fatefulMet      // metLocation
+	le.PutUint16(data[12*o[3]+2:], 1) // origins: metLevel = 1
+	var sum uint16
+	for i := 0; i < 48; i += 2 {
+		sum += le.Uint16(data[i:])
+	}
+	le.PutUint16(b[0x1C:], sum)
+	for i := 0; i < 48; i += 4 {
+		le.PutUint32(b[0x20+i:], le.Uint32(data[i:])^pid^otid)
+	}
+	copy(m[rsFamily.storage][4+3*boxMonLen:], b)
+
+	s, ok := Read(Ruby, m.read)
+	if !ok {
+		t.Fatal("Read failed")
+	}
+	if !slices.ContainsFunc(s.Boxes, IsHMDitto) {
+		t.Fatalf("HM Ditto missing from s.Boxes: %+v", s.Boxes)
+	}
+	if s.Held[(DittoDex-1)/8]>>((DittoDex-1)%8)&1 != 0 {
+		t.Fatalf("HM Ditto should not set Held bit for Ditto")
+	}
+	if slices.Contains(s.Shinies, pid) {
+		t.Fatalf("HM Ditto should not appear in Shinies: %x", s.Shinies)
+	}
+}
+
 func TestNotAGame(t *testing.T) {
 	if _, ok := Read(Emerald, memory{}.read); ok {
 		t.Fatal("zero pointers read as a game")

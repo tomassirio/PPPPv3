@@ -248,11 +248,11 @@
 	// After the name, as the zone sign in the game: who holds where the Pib stands.
 	// Phones: the strip under the pad changes kind under a wave of ink, as the dynamic panel does.
 	// foe2: a double's two living foes (the chip splits), its own kind so the change gets a wave.
-	const stripKind = $derived(live.learn ? 'learn' : live.foe ? ((live.foe.foes?.length ?? 0) > 1 ? 'foe2' : 'foe') : link.session ? 'link' : 'here');
+	const stripKind = $derived(guide.open ? 'whatnow' : live.learn ? 'learn' : live.foe ? ((live.foe.foes?.length ?? 0) > 1 ? 'foe2' : 'foe') : link.session ? 'link' : 'here');
 	const strip = inkSwap(() => stripKind);
 	const stripHolder = $derived(hereZone && !standing?.off ? holderChip(hereZone).side : null);
 	const stripTint = $derived(
-		({ learn: 'var(--gold)', foe: '#8d7a6b', foe2: '#8d7a6b', link: '#4f8df5' } as Record<string, string>)[stripKind] ??
+		({ whatnow: 'var(--accent)', learn: 'var(--gold)', foe: '#8d7a6b', foe2: '#8d7a6b', link: '#4f8df5' } as Record<string, string>)[stripKind] ??
 			(stripHolder ? `var(--${stripHolder})` : 'var(--border-strong)')
 	);
 	const heldHere = $derived(hereZone && !standing?.off ? heldBy(hereZone) : null);
@@ -1132,11 +1132,10 @@
 				</button>
 			</div>
 
-			<!-- Phones in portrait: 6-slot Party tray above the pad (plus Rookie advice / WhatNow when open). -->
+			<!-- Phones in portrait: 6-slot Party tray above the pad (plus Rookie advice when open). -->
 			<div class="strip">
 				<BattleAdvice />
 				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
-				{#if guide.open}<WhatNow />{/if}
 				<ul class="s-party" aria-label="Party">
 					{#each slots as mon, i (partyKeys[i] ?? i)}
 						{#if mon}
@@ -1168,13 +1167,15 @@
 		<!-- Phones: the buttons (desktops play on the keyboard). -->
 		{#if phone.current}<Pad shell={shellStyle} gba={land.current} {held} {hold} dpad={dpadTouch} live={status === 'playing' && !badge} state={badge ?? undefined} ping={brainPing} picking={shellPicker} onlight={toggleShellPicker} />{/if}
 
-		<!-- Portrait: Move learning or Enemy Pokémon encounter bar replaces the Nuzlocke/Turf zone bar below the gamepad so the pad never shifts. -->
-		{#if live.learn || live.foe || link.session || turf}
+		<!-- Portrait: What now?, Move learning or Enemy Pokémon encounter bar replaces the Nuzlocke/Turf zone bar below the gamepad so the pad never shifts. -->
+		{#if guide.open || live.learn || live.foe || link.session || turf}
 			<div class="below-pad">
 				<div class="strip" style:--tint={stripTint}>
 					{#key strip.shown === 'here' ? `here:${hereZone?.id}` : strip.shown}
 						<div class="strip-land" class:back={stripKind === 'here'}>
-							{#if strip.shown === 'learn' && live.learn}
+							{#if strip.shown === 'whatnow'}
+								<WhatNow />
+							{:else if strip.shown === 'learn' && live.learn}
 								<MoveLearning mode="chip" />
 							{:else if strip.shown.startsWith('foe') && live.foe}
 								<BattleFoe mode="chip" />

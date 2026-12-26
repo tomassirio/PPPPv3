@@ -240,9 +240,13 @@
 		...(vet ? [{ href: '/veterans', label: 'Veterans', d: icons.veterans }] : []),
 		...menuNav
 	]);
+	/** The phone's bottom bar: what More does not have. */
+	const tabs = $derived(mainNav.filter((it) => !moreNav.some((m) => m.href === it.href)));
 	// /turf/littleroot lights Turf too.
 	const here = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	const inMore = $derived(moreNav.some((it) => here(it.href)) || (!!pib && here(`/trainer/${pib.id}`)));
+	/** The tab the marker is on (More is the last one); -1 on a screen no tab leads to. */
+	const tabAt = $derived(moreOpen || inMore ? tabs.length : tabs.findIndex((it) => here(it.href)));
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
 	// Settings, the team and its watch, Nuzlocke, the turf map and its zones never scroll on desktop.
@@ -582,27 +586,13 @@
 					</div>
 				</div>
 			{/if}
-			<nav class="mob-tabs" class:nuz={me.mode === 'nuzlocke'} aria-label="Primary mobile navigation">
-				<a href="/play" class:on={here('/play')} aria-current={here('/play') ? 'page' : undefined}>
-					{@render icon(icons.play)}<span>Play</span>
-				</a>
-				{#if me.mode === 'nuzlocke'}
-					<a href="/nuzlocke" class:on={here('/nuzlocke')} aria-current={here('/nuzlocke') ? 'page' : undefined}>
-						{@render icon(icons.nuzlocke)}<span>Nuzlocke</span>
+			<nav class="mob-tabs" class:nuz={me.mode === 'nuzlocke'} style:--n={tabs.length + 1} style:--at={tabAt} aria-label="Primary mobile navigation">
+				{#if tabAt >= 0}<i class="mark" aria-hidden="true"></i>{/if}
+				{#each tabs as it (it.href)}
+					<a href={it.href} class:on={tabAt < tabs.length && here(it.href)} aria-current={here(it.href) ? 'page' : undefined}>
+						{@render icon(it.d)}<span>{it.label}</span>
 					</a>
-				{/if}
-				<a href="/turf" class:on={here('/turf')} aria-current={here('/turf') ? 'page' : undefined}>
-					{@render icon(icons.turf)}<span>Turf</span>
-				</a>
-				<a href="/team" class:on={here('/team')} aria-current={here('/team') ? 'page' : undefined}>
-					{@render icon(icons.team)}<span>Team</span>
-				</a>
-				<a href="/scoreboard" class:on={here('/scoreboard')} aria-current={here('/scoreboard') ? 'page' : undefined}>
-					{@render icon(icons.scores)}<span>Scores</span>
-				</a>
-				<a href="/dex" class:on={here('/dex')} aria-current={here('/dex') ? 'page' : undefined}>
-					{@render icon(icons.dex)}<span>Dex</span>
-				</a>
+				{/each}
 				<button type="button" class="tab-more" class:on={moreOpen || inMore} aria-expanded={moreOpen} aria-label="More screens" onclick={toggleMore}>
 					{@render icon(icons.more)}<span>More</span>
 				</button>
@@ -1220,10 +1210,40 @@
 			grid-auto-flow: column;
 			grid-auto-columns: minmax(0, 1fr);
 			padding: 4px max(2px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
-			background: color-mix(in srgb, var(--rail) 94%, transparent);
-			backdrop-filter: blur(12px);
-			-webkit-backdrop-filter: blur(12px);
-			border-top: 1px solid var(--border);
+			background: var(--black);
+		}
+		/* The bar's torn edge: the side's colour, then the bar's black over it. */
+		.mob-tabs::before,
+		.mob-tabs::after {
+			content: '';
+			position: absolute;
+			z-index: -1;
+			inset: -9px 0 auto;
+			height: 10px;
+			background: var(--accent);
+			clip-path: polygon(0 60%, 9% 10%, 21% 70%, 34% 20%, 47% 80%, 58% 0, 71% 60%, 83% 15%, 92% 70%, 100% 30%, 100% 100%, 0 100%);
+		}
+		.mob-tabs::after {
+			inset-block-start: -6px;
+			height: 7px;
+			background: var(--black);
+		}
+		.mark {
+			--w: calc((100% - 4px) / var(--n));
+			position: absolute;
+			top: 4px;
+			left: 2px;
+			width: var(--w);
+			height: 48px;
+			translate: calc(100% * var(--at)) 0;
+			transition: translate var(--go);
+		}
+		.mark::before {
+			content: '';
+			position: absolute;
+			inset: 0 2px;
+			background: var(--cream);
+			rotate: -3deg;
 		}
 		.mob-tabs a,
 		.mob-tabs button {
@@ -1238,10 +1258,11 @@
 			align-items: center;
 			justify-content: center;
 			gap: 2px;
-			color: var(--muted);
+			color: var(--cream);
 			font-size: 10px;
 			font-weight: 600;
 			text-decoration: none;
+			transition: color var(--go);
 		}
 		.mob-tabs a span,
 		.mob-tabs button span {
@@ -1258,7 +1279,7 @@
 		}
 		.mob-tabs a.on,
 		.mob-tabs button.on {
-			color: var(--accent-tint);
+			color: var(--black);
 		}
 		.more-scrim {
 			display: block;
@@ -1352,6 +1373,11 @@
 	@media (prefers-reduced-motion: reduce) {
 		.more-sheet {
 			animation: none;
+		}
+		.mark,
+		.mob-tabs a,
+		.mob-tabs button {
+			transition: none;
 		}
 	}
 	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {

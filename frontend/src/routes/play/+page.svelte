@@ -2761,10 +2761,14 @@
 		}
 		/* The bezel is the bar; a moment spills on the shell, never on the game. */
 		.land-war {
+			--war-h: 100%;
 			display: block;
 			position: absolute;
 			inset: 0;
 			z-index: -1;
+			border-radius: inherit;
+		}
+		.land-war :global(.track) {
 			border-radius: inherit;
 		}
 		.land-war::after {

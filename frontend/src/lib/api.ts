@@ -859,7 +859,7 @@ export const setAvatar = (avatar: Pib['avatar']) => api<Pib>('PUT', '/api/v1/me/
 export const frameURL = (n: number) => `/api/v1/frames/${n}?v=2`;
 
 /** 1×-speed BGM WAV rendered from the server's cartridge for 4× fast-forward mode. */
-export const musicURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}?v=2`;
+export const musicURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}?v=3`;
 /** The Konami code's gift into the PC: once ever (409 after, 404 without a run). */
 export const konami = () => api<{ item: number; name: string; qty: number }>('POST', '/api/v1/konami');
 

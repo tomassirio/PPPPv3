@@ -64,4 +64,18 @@
 		color: var(--accent-tint);
 		font-weight: 700;
 	}
+	:global(.paper) .acts li {
+		border: 0;
+		border-radius: 0;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+	}
+	:global(.paper) .acts :is(b, small) {
+		color: inherit;
+	}
+	:global(.paper) .acts .good {
+		background: var(--accent);
+		color: var(--black);
+	}
 </style>

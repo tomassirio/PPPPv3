@@ -196,7 +196,7 @@
 		}
 	}
 	const reader = $derived(to.ch === 'dm' ? `To ${to.to}` : to.ch === 'all' ? 'Everyone' : to.ch === 'say' ? 'Nearby' : me?.side ? short[me.side] : 'Team');
-	const placeholder = $derived(thread ? `Message @${thread.handle}` : me?.side ? 'Message your team, or /all, /dm' : 'Message everyone, or /dm');
+	const placeholder = $derived(thread ? `Message @${thread.handle}` : me?.side ? 'Message team, /all, /dm' : 'Message all, or /dm');
 
 	/** A line's time: the hour today, else the day too. */
 	function when(iso: string) {

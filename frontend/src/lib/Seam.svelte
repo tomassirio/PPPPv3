@@ -49,7 +49,7 @@
 		display: block;
 		view-transition-name: seam;
 	}
-	:global(:root[data-go='l']) .seam {
+	:global(:root[data-go='l']) .seam i {
 		scale: -1 1;
 	}
 	i {

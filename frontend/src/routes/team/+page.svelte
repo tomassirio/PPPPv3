@@ -254,8 +254,11 @@
 		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 0.6rem 1.75rem;
-		padding: 0.82rem 1.2rem 0.75rem;
+		padding: 0.82rem 10rem 0.75rem 1.2rem;
 		color: var(--cream);
+		--magma-tint: #ff957a;
+		--aqua-tint: #82d4ff;
+		--contested: #f2c14e;
 	}
 	/* The place that needs you most, under everything. */
 	.scene {
@@ -288,7 +291,7 @@
 		position: absolute;
 		right: 0;
 		top: 0;
-		width: 150px;
+		width: 144px;
 		pointer-events: none;
 	}
 	.name,
@@ -310,6 +313,7 @@
 		paint-order: stroke fill;
 		text-transform: uppercase;
 		rotate: -3deg;
+		margin-bottom: 4px;
 		white-space: nowrap;
 	}
 	.ends {
@@ -370,6 +374,10 @@
 		min-width: 0;
 		min-height: 0;
 	}
+	#needs-h {
+		color: var(--cream);
+		text-shadow: 0 1px 4px rgb(0 0 0 / 0.65);
+	}
 	/* The three zones: a screen of each place, what to do there on it. */
 	.needs {
 		display: grid;
@@ -386,6 +394,9 @@
 		clip-path: polygon(0 1.5%, 100% 0, 98.5% 99%, 1% 100%);
 		background: var(--black);
 		color: var(--cream);
+		--magma-tint: #ff957a;
+		--aqua-tint: #82d4ff;
+		--contested: #f2c14e;
 		font-size: 0.85rem;
 		text-decoration: none;
 		overflow: hidden;
@@ -752,8 +763,8 @@
 			padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 		}
 		header {
-			grid-template-columns: minmax(0, 1fr) auto;
-			gap: 0.55rem 0.75rem;
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.5rem 0.75rem;
 			padding: 0.65rem 0.85rem;
 		}
 		header .seg {
@@ -765,16 +776,26 @@
 			justify-content: center;
 			min-height: 36px;
 		}
+		.name,
+		.clock {
+			padding-right: 96px;
+		}
 		.name .emb {
-			--s: 36px;
+			--s: 34px;
+		}
+		h1 {
+			font-size: clamp(1.25rem, 5.8vw, 1.65rem);
 		}
 		.host {
-			top: 40px;
-			width: 118px;
+			top: 50px;
+			right: 0;
+			width: 90px;
+			height: 98px;
+			overflow: hidden;
 		}
 		.clock :global(svg) {
-			width: 30px;
-			height: 30px;
+			width: 28px;
+			height: 28px;
 		}
 		.clock b {
 			font-size: 1.05rem;
@@ -782,12 +803,17 @@
 		.clock .muted {
 			display: none;
 		}
+		.power {
+			grid-column: 1 / -1;
+			grid-row: 4;
+		}
 		.power p {
 			font-size: 0.76rem;
 			line-height: 1.35;
 		}
 		dl {
-			grid-row: 4;
+			grid-column: 1 / -1;
+			grid-row: 5;
 			display: grid;
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: 0.5rem;
@@ -795,8 +821,8 @@
 		dl div {
 			padding: 0.45rem 0.65rem;
 			border-radius: 10px;
-			background: var(--sunk);
-			border: 1px solid var(--border);
+			background: color-mix(in srgb, var(--black) 72%, transparent);
+			border: 1px solid color-mix(in srgb, var(--cream) 16%, transparent);
 		}
 		dd {
 			font-size: 1.1rem;
@@ -846,7 +872,12 @@
 		header {
 			grid-template-columns: auto auto minmax(0, 1fr) auto;
 			gap: 0.4rem 0.85rem;
-			padding: 0.5rem 0.8rem;
+			padding: 0.5rem 6.5rem 0.5rem 0.8rem;
+		}
+		.host {
+			top: 0;
+			right: 0;
+			width: 96px;
 		}
 		header .seg a {
 			min-height: 30px;

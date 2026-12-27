@@ -41,9 +41,10 @@
 		box-sizing: border-box;
 		overflow: hidden;
 		isolation: isolate;
-		border-radius: 14px;
+		border-radius: 0;
 		background: var(--panel);
-		border: 1px solid var(--border);
+		border: 2px solid var(--black);
+		border-top: 4px solid var(--tint, var(--accent));
 		transition:
 			top 0.36s var(--slide),
 			left 0.36s var(--slide),
@@ -52,8 +53,11 @@
 			--tint 0.5s;
 		--slide: cubic-bezier(0.22, 1, 0.36, 1);
 	}
+	:global(:root[data-frame]) .fp {
+		border-top-width: 0;
+	}
 	.tinted {
-		background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 24%, var(--panel)), var(--panel) 11rem);
+		background: linear-gradient(180deg, color-mix(in srgb, var(--tint) 16%, var(--panel)), var(--panel) 9rem);
 	}
 	.body {
 		position: absolute;
@@ -89,7 +93,7 @@
 		min-height: 32px;
 		padding: 0;
 		border: 0;
-		border-radius: 8px;
+		border-radius: 0;
 		background: none;
 		color: var(--muted);
 	}
@@ -132,6 +136,9 @@
 	}
 	.sum :global(b) {
 		flex: none;
+		font-family: var(--poster);
+		font-weight: 400;
+		font-size: 0.92rem;
 		color: var(--text);
 	}
 	.sum :global(.cut) {

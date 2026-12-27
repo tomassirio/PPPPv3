@@ -342,6 +342,10 @@
 			0 0 0 1px var(--border-strong),
 			0 10px 40px -10px rgb(0 0 0 / 0.8);
 		background: radial-gradient(ellipse at 50% 30%, #1c2733, #0c1219);
+		color: var(--cream);
+		--text: var(--cream);
+		--text-2: color-mix(in srgb, var(--cream) 88%, transparent);
+		--muted: color-mix(in srgb, var(--cream) 74%, transparent);
 		overflow: hidden;
 	}
 	.head {
@@ -352,6 +356,7 @@
 		padding: 3px 12px;
 		border-radius: 999px;
 		background: rgb(8 13 20 / 0.82);
+		color: var(--cream);
 		font-size: 0.95rem;
 	}
 	.pic {

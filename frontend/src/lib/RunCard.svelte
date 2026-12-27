@@ -81,9 +81,7 @@
 		white-space: nowrap;
 	}
 	.big {
-		font-size: 2rem;
-		font-weight: 800;
-		line-height: 1;
+		font: 400 2.05rem/1 var(--poster);
 		color: var(--accent-tint);
 	}
 	.score small {
@@ -111,16 +109,14 @@
 	.track {
 		grid-column: 1 / -1;
 		height: 8px;
-		border-radius: 999px;
 		background: var(--bg);
-		box-shadow: inset 0 0 0 1px var(--border);
+		border: 2px solid var(--black);
 		overflow: hidden;
 	}
 	.track span {
 		display: block;
 		height: 100%;
-		border-radius: inherit;
-		background: linear-gradient(90deg, var(--accent-shade), var(--accent) 70%, var(--accent-tint));
+		background: var(--accent);
 		transform-origin: left;
 		transition: transform 0.8s ease-out;
 	}

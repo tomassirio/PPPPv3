@@ -630,7 +630,21 @@
 	}
 	.facts a {
 		margin-left: auto;
-		font-weight: 600;
+		display: inline-flex;
+		align-items: center;
+		min-height: 36px;
+		padding: 0 0.85rem;
+		background: var(--accent);
+		color: var(--black);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+		font-weight: 800;
+		text-decoration: none;
+	}
+	@media (pointer: coarse), (max-width: 767px) {
+		.facts a {
+			min-height: 44px;
+			padding: 0 1rem;
+		}
 	}
 	/* Who led at each of the last counts, tonight's ringed. */
 	.hist {

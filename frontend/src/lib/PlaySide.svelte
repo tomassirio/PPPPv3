@@ -330,12 +330,12 @@
 	}
 	.count {
 		margin-left: auto;
-		padding: 0 7px;
-		border-radius: 999px;
+		padding: 1px 8px;
 		background: var(--accent);
-		color: var(--accent-ink);
-		font-size: 0.75rem;
-		font-weight: 700;
+		color: var(--black);
+		clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+		font-size: 0.74rem;
+		font-weight: 800;
 	}
 
 	/* The chat fills its panel, which is its frame. */
@@ -349,8 +349,9 @@
 	}
 
 	h2 {
-		padding: 14px 14px 8px;
-		font-size: 0.9rem;
+		padding: 12px 14px 8px;
+		font: 400 1.08rem/1 var(--poster);
+		letter-spacing: -0.02em;
 	}
 	.board {
 		flex: 1;
@@ -361,6 +362,7 @@
 		padding: 0 6px;
 		display: flex;
 		flex-direction: column;
+		gap: 3px;
 	}
 	/* The rows share the panel's height; under their own they scroll. */
 	.board li {
@@ -370,11 +372,11 @@
 	}
 	.board a {
 		display: grid;
-		grid-template-columns: 1.25rem 38px minmax(0, 1fr) auto;
+		grid-template-columns: 1.35rem 38px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 10px;
 		padding: 4px 8px;
-		border-radius: 10px;
+		border-radius: 0;
 		color: var(--text);
 		text-decoration: none;
 	}
@@ -382,7 +384,20 @@
 		background: var(--raised);
 	}
 	.board a.me {
-		background: color-mix(in srgb, var(--accent) 14%, transparent);
+		background: var(--cream);
+		color: var(--black);
+		--text: var(--black);
+		--muted: #5b4853;
+		--magma-tint: #b83a1d;
+		--aqua-tint: #0f6ea3;
+		clip-path: polygon(0 2px, 100% 0, 99% 98%, 0.5% 100%);
+	}
+	.board a.me .who b {
+		color: var(--black) !important;
+	}
+	.board a.me .pos,
+	.board a.me .pts {
+		color: var(--black);
 	}
 	.after {
 		margin-top: 6px;
@@ -394,8 +409,7 @@
 		font-size: 0.82rem;
 	}
 	.pos {
-		font-weight: 800;
-		font-size: 0.95rem;
+		font: 400 1rem/1 var(--poster);
 		color: var(--muted);
 	}
 	.face {
@@ -455,20 +469,18 @@
 	.bar {
 		height: 5px;
 		margin-top: 2px;
-		border-radius: 999px;
 		background: var(--bg);
 		overflow: hidden;
 	}
 	.bar span {
 		display: block;
 		height: 100%;
-		border-radius: inherit;
 		background: var(--accent);
 		transform-origin: left;
 		transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 	.pts {
-		font-size: 1.2rem;
+		font: 400 1.25rem/1 var(--poster);
 	}
 	/* A narrow column: the names and places before the pictures and times (side by side only). */
 	@container (max-width: 559px) and (min-width: 480px) {

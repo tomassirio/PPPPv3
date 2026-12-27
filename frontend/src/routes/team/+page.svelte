@@ -250,14 +250,37 @@
 		position: relative;
 		overflow: hidden;
 		display: grid;
-		grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+		grid-template-columns: auto minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 0.6rem 1.75rem;
-		padding: 0.82rem 10rem 0.75rem 1.2rem;
+		gap: 0.5rem 1.5rem;
+		padding: 0.75rem 1.2rem 0.65rem;
 		color: var(--cream);
 		--magma-tint: #ff957a;
 		--aqua-tint: #82d4ff;
 		--contested: #f2c14e;
+	}
+	header .name {
+		grid-column: 1;
+		grid-row: 1;
+	}
+	header .seg {
+		grid-column: 2;
+		grid-row: 1;
+		justify-self: start;
+	}
+	header .clock {
+		grid-column: 3;
+		grid-row: 1;
+		justify-self: end;
+	}
+	header .power {
+		grid-column: 1 / 3;
+		grid-row: 2;
+	}
+	header dl {
+		grid-column: 3;
+		grid-row: 2;
+		justify-self: end;
 	}
 	header > :not(.host) {
 		position: relative;
@@ -558,27 +581,44 @@
 	}
 	.step {
 		width: 100%;
+		box-sizing: border-box;
 		display: grid;
-		align-content: start;
-		padding-top: 6px;
-		border-radius: 8px 8px 0 0;
-		background: linear-gradient(var(--raised), var(--panel));
-		border-top: 3px solid var(--border-strong);
-		line-height: 1.2;
-		color: var(--muted);
-		--top: 88px;
-		height: calc(var(--top) * 0.6);
+		align-content: center;
+		justify-items: center;
+		gap: 2px;
+		padding: 8px 4px;
+		border-radius: 0;
+		background: var(--raised);
+		border: 3px solid var(--black);
+		border-top: 4px solid var(--border-strong);
+		line-height: 1.1;
+		color: var(--text-2);
+		--top: 96px;
+		height: calc(var(--top) * 0.62);
 	}
 	.step b {
-		font-size: 1.1rem;
+		font: 400 1.2rem/1 var(--poster);
 		color: var(--text);
+	}
+	.step > span {
+		font: 400 1.4rem/1 var(--poster);
+		opacity: 0.72;
 	}
 	.p1 .step {
 		height: var(--top);
-		border-color: var(--gold);
+		background: var(--accent);
+		border-color: var(--black);
+		color: var(--black);
+	}
+	.p1 .step b,
+	.p1 .step b.zero,
+	.p1 .step > span {
+		color: var(--black);
+		opacity: 1;
 	}
 	.p2 .step {
 		height: calc(var(--top) * 0.8);
+		border-top-color: var(--accent);
 	}
 	.rest {
 		display: grid;
@@ -751,8 +791,17 @@
 			gap: 0.5rem 0.75rem;
 			padding: 0.65rem 0.85rem;
 		}
-		header .seg {
+		header .name,
+		header .clock,
+		header .seg,
+		header .power,
+		header dl {
 			grid-column: 1 / -1;
+			grid-row: auto;
+			justify-self: stretch;
+		}
+		header .seg {
+			grid-row: 1;
 			width: 100%;
 		}
 		header .seg a {
@@ -858,6 +907,17 @@
 			gap: 0.4rem 0.85rem;
 			padding: 0.5rem 6.5rem 0.5rem 0.8rem;
 		}
+		header .seg,
+		header .name,
+		header .power,
+		header .clock {
+			grid-column: auto;
+			grid-row: 1;
+			justify-self: auto;
+		}
+		header .clock {
+			justify-self: end;
+		}
 		.host {
 			top: 0;
 			right: 0;
@@ -956,9 +1016,9 @@
 			padding-right: 1.2rem;
 		}
 		.host {
-			top: clamp(6.6rem, 10dvh, 7.6rem);
+			top: clamp(8.5rem, 13.5dvh, 9.6rem);
 			right: calc(clamp(21rem, 26vw, 28rem) + 1.2rem);
-			width: clamp(11rem, 15vw, 15rem);
+			width: clamp(10.5rem, 14vw, 14rem);
 		}
 		.needs {
 			grid-template-columns: minmax(0, 1fr);

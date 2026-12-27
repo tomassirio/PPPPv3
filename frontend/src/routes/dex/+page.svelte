@@ -1646,21 +1646,29 @@
 			grid-column: 1 / -1;
 			grid-row: 2;
 			width: 100%;
-			padding-right: 16px;
-			mask-image: linear-gradient(90deg, #000 92%, transparent);
-			-webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
+			flex-wrap: wrap;
+			overflow: visible;
+			gap: 4px;
+			padding-right: 0;
+		}
+		.filter-seg button {
+			padding: 0 0.56rem;
+			font-size: 0.74rem;
 		}
 		.jumps {
 			flex-wrap: nowrap;
 			overflow-x: auto;
 			scrollbar-width: none;
-			padding: 0.4rem 0.55rem;
+			padding: 0.35rem 0.55rem;
 		}
 		.jumps::-webkit-scrollbar {
 			display: none;
 		}
 		.jump-btn {
 			flex-shrink: 0;
+			min-height: 40px;
+			padding: 0 0.7rem;
+			font-size: 0.76rem;
 			white-space: nowrap;
 		}
 		.grid-scroll {

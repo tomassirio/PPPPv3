@@ -1202,4 +1202,64 @@
 			font-size: 0.95rem;
 		}
 	}
+	/* Landscape phone: compact header strip so the Game Boy PC & card fill the first screen. */
+	@media (max-height: 500px) and (max-width: 960px) {
+		.vet-page {
+			gap: 0.45rem;
+			padding-bottom: 1rem;
+		}
+		.vet-bar {
+			flex-wrap: nowrap;
+			align-items: center;
+			gap: 0.4rem 0.9rem;
+			padding: 0;
+		}
+		.bar-left {
+			flex-basis: auto;
+			display: flex;
+			align-items: center;
+			gap: 0.65rem;
+		}
+		.vet-page h1 {
+			--title: 1.45rem;
+			margin: 0.1rem 0;
+		}
+		.save-stats {
+			padding: 0.2rem 0.5rem;
+			font-size: 0.72rem;
+			rotate: -2deg;
+		}
+		.carts {
+			gap: 0.5rem;
+			padding: 2px;
+		}
+		.cart {
+			width: auto;
+			height: auto;
+			flex-direction: row;
+			align-items: center;
+			padding: 0.25rem 0.45rem;
+			border-width: 2px;
+			rotate: -2deg;
+		}
+		.cart::before {
+			display: none;
+		}
+		.cart span {
+			flex-direction: row;
+			align-items: baseline;
+			gap: 0.35rem;
+			padding: 0.2rem 0.4rem;
+		}
+		.cart b {
+			font-size: 0.85rem;
+		}
+		.unlock-pill {
+			padding: 0.25rem 0.5rem;
+		}
+		.body {
+			grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+			gap: 0.65rem;
+		}
+	}
 </style>

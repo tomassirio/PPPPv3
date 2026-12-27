@@ -115,24 +115,36 @@
 	}
 	.reset {
 		margin-left: auto;
+		border: 0;
+		border-radius: 0;
+		padding: 0 1.3rem;
+		background: var(--black);
+		color: var(--cream);
+		font-weight: 800;
+		clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
 	}
-	.seg button[aria-selected='true'] {
+	.reset:hover:not(:disabled) {
 		background: var(--raised);
-		color: var(--text);
+	}
+	.reset:focus-visible {
+		outline-offset: -4px;
 	}
 	.stage {
 		width: min(100%, 56rem, (100dvh - 17rem) * 2.164); /* the GBA's 844:390 in the height there is */
 		align-self: center;
 	}
 	.line {
-		font-size: 1.25rem;
-		line-height: 1.35;
+		font: 400 1.35rem/1.25 var(--poster);
 	}
 	.hot {
 		color: #f2c14e;
 	}
 	p {
 		margin: 0;
+		padding: 0.6rem 1rem;
+		background: var(--black);
+		color: var(--cream);
+		font-weight: 700;
 		text-align: center;
 	}
 	@media (max-width: 767px) {

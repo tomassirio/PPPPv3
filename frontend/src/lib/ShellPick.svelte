@@ -53,6 +53,10 @@
 		width: clamp(20rem, 32vw, 34rem);
 		align-self: start;
 	}
+	.stage {
+		rotate: -3deg;
+		margin: 0.6rem 0.8rem;
+	}
 	.side {
 		display: flex;
 		flex-direction: column;
@@ -64,10 +68,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.6rem;
-	}
-	.seg button:is([aria-pressed='true'], [aria-selected='true']) {
-		background: var(--raised);
-		color: var(--text);
 	}
 	.shells {
 		display: grid;
@@ -88,13 +88,28 @@
 		min-width: 0;
 		height: auto;
 		padding: 0.6rem 0.6rem 0.5rem;
-		background: var(--sunk);
-		font-size: 0.8rem;
+		border: 0;
+		border-radius: 0;
+		background: var(--black);
+		color: var(--cream);
+		font: 400 0.95rem/1.15 var(--poster);
 		text-align: center;
 	}
+	.shells button:nth-child(odd) {
+		clip-path: polygon(0 5px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
+	}
+	.shells button:nth-child(even) {
+		clip-path: polygon(1% 0, 99% 4px, 100% calc(100% - 4px), 0 100%);
+	}
+	.shells button:hover {
+		background: var(--raised);
+	}
+	.shells button:focus-visible {
+		outline-offset: -4px;
+	}
 	.shells button[aria-checked='true'] {
-		border-color: var(--accent);
-		box-shadow: 0 0 0 1px var(--accent);
+		background: var(--cream);
+		color: var(--black);
 	}
 	@media (max-width: 1150px) {
 		.shells {
@@ -112,6 +127,7 @@
 		}
 		.stage.gba {
 			width: 100%;
+			margin-inline: 0;
 		}
 		.shells {
 			grid-template-columns: repeat(2, minmax(0, 1fr));

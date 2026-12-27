@@ -356,6 +356,14 @@
 	const meToggled = () => {
 		if (meMenu?.open && pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 	};
+	$effect(() => {
+		const id = pib?.id;
+		if (!id) {
+			myCard = null;
+			return;
+		}
+		if (railOpen || railHover || pinned) brain.trainer(id).then((c) => (myCard = c), () => {});
+	});
 	function closeOutside(el: HTMLElement) {
 		const off = (e: PointerEvent) => {
 			if (!el.contains(e.target as Node)) el.removeAttribute('open');
@@ -511,12 +519,12 @@
 			</button>
 			<div class="rail-pop">
 				<nav class="rail" aria-label="Main">
-					<a class="p3" href="/play" aria-label="PPPPv3">P3</a>
+					<a class="p3" href="/play" aria-label="PPPPv3">{@render wordmark()}</a>
 					{@render railLinks([...mainNav, alertsNav, menuNav[0]])}
 				</nav>
 				{#if pib}
 					<div class="rail-foot">
-						<!-- The avatar menu: who you are, your card, Settings, Admin, sign out. Esc closes it. -->
+						<!-- The avatar menu: who you are, your card, Settings, Admin; sign out is beside it. Esc closes it. -->
 						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 						<details class="me-menu" bind:this={meMenu} {@attach closeOutside} ontoggle={meToggled} onkeydown={(e) => e.key === 'Escape' && meMenu && (meMenu.open = false)}>
 							<summary class="avatar" class:on={menuNav.some((it) => here(it.href)) || (pib && here(`/trainer/${pib.id}`))} aria-label="Your menu"><Avatar name={pib.name} picture={live.picture || pib.picture} /></summary>
@@ -538,10 +546,10 @@
 									>
 								{/if}
 								{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
-								<hr />
-								<button onclick={signOut}>{@render icon(icons.signOut)}Sign out</button>
 							</div>
 						</details>
+						<a class="foot-me" href="/trainer/{pib.id}"><b>{pib.name}</b>{#if myCard}<small>{myCard.title} · {myCard.score}</small>{/if}</a>
+						<button type="button" class="foot-out" aria-label="Sign out" title="Sign out" onclick={signOut}>{@render icon(icons.signOut)}</button>
 					</div>
 				{/if}
 			</div>
@@ -1002,22 +1010,28 @@
 	.rail::-webkit-scrollbar {
 		display: none;
 	}
+	/* The sign-in screen's lettering (FrontLine .mark). */
 	.p3 {
-		width: 44px;
-		height: 44px;
-		flex-shrink: 0;
-		margin-bottom: 10px;
-		border-radius: 12px;
-		display: grid;
-		place-items: center;
-		background: var(--accent);
-		color: var(--accent-ink);
-		font-family: var(--font-pixel);
-		font-size: 14px;
-		font-weight: 700;
+		flex: none;
+		margin: 8px 0 16px 6px;
+		color: var(--cream);
 		text-decoration: none;
-		box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--accent) 60%, transparent);
-		transition: filter 120ms ease, transform var(--in);
+	}
+	.p3 .wordmark {
+		display: inline-block;
+		transform: rotate(-5deg) skewX(-8deg);
+		font: 400 clamp(2.1rem, 6dvh, 2.9rem) / 0.9 var(--poster);
+		letter-spacing: -0.045em;
+		white-space: nowrap;
+		paint-order: stroke fill;
+		-webkit-text-stroke: 0.13em var(--black);
+		text-shadow: 0.05em 0.09em 0 var(--black);
+	}
+	.p3 .v {
+		color: #ff6a35;
+	}
+	.p3 .three {
+		color: #35c4ff;
 	}
 	.p3:hover {
 		filter: brightness(1.08);
@@ -1067,6 +1081,9 @@
 	}
 	.rail-foot {
 		flex-shrink: 0;
+		display: flex;
+		align-items: center;
+		gap: 12px;
 		padding: 8px 14px 18px 17px;
 	}
 	.avatar {
@@ -1081,6 +1098,44 @@
 		font-weight: 700;
 		font-size: 12px;
 		text-decoration: none;
+	}
+	.foot-me {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: 2px;
+		color: var(--sb-ink);
+		text-decoration: none;
+	}
+	.foot-me > * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.foot-me b {
+		font: 400 1.15rem/1.2 var(--poster);
+		letter-spacing: -0.02em;
+	}
+	.foot-me small {
+		font-size: 0.75rem;
+	}
+	.foot-out {
+		flex: none;
+		width: 44px;
+		min-height: 44px;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: var(--sb-on-bg);
+		color: var(--sb-on-ink);
+		clip-path: polygon(6px 0, 100% 3px, calc(100% - 5px) 100%, 0 calc(100% - 3px));
+	}
+	.foot-out:hover:not(:disabled) {
+		background: var(--accent);
+		color: var(--accent-ink);
+	}
+	.foot-out:focus-visible {
+		outline-offset: -4px;
 	}
 	.me-menu {
 		position: relative;
@@ -1150,12 +1205,6 @@
 	.menu a[aria-current] {
 		background: color-mix(in srgb, var(--accent) 16%, transparent);
 		color: var(--accent-tint);
-	}
-	.menu hr {
-		width: 100%;
-		margin: 4px 0;
-		border: 0;
-		border-top: 1px solid var(--rule);
 	}
 	/* On your card, Settings or Admin: its place on the rail. */
 	.rail-col summary.avatar.on {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Settings' Mode: the three modes as cards, yours marked. Only a step down is open, and it asks first:
+	// Settings' Mode: the three modes as posters, yours the big cream one. Only a step down is open, and it asks first:
 	// the brain never lets a Pib back up (pibs.SetMode).
 	import * as brain from './api.ts';
 	import { ask } from './confirm.ts';
@@ -29,13 +29,16 @@
 		<article class:mine class:locked aria-label={m.name}>
 			<img src="/modes/{m.id}.webp" alt="" width="1200" height="904" />
 			<div class="text">
-				<h3>{m.name}</h3>
-				<p class="muted">{#if m.subtitle}<b>{m.subtitle}.</b> {/if}{m.tag}</p>
-				{#if !run?.clearedAt}<p class="rates"><b>×{m.turf}</b> turf <b>×{m.points}</b> weekly points</p>{/if}
-				<ul>{#each m.features as f (f.title)}<li><b>{f.title}:</b> {f.text}</li>{/each}</ul>
+				<h3 title={m.name}>{m.subtitle ?? m.short}</h3>
+				{#if !run?.clearedAt}<p class="rates"><span><b>×{m.turf}</b>turf</span><span><b>×{m.points}</b>weekly points</span></p>{/if}
+				<ul>
+					{#each m.features as f (f.title)}
+						<li><details name="feature-{m.id}"><summary>{f.title}</summary>{f.text}</details></li>
+					{/each}
+				</ul>
 				{#if mine}<p class="foot now">You play this</p>
-				{:else if locked}<p class="foot muted">Locked: modes only go down</p>
-				{:else}<button type="button" onclick={() => pick(m.id)}>Switch to {m.short}</button>{/if}
+				{:else if locked}<p class="foot">Locked: modes only go down</p>
+				{:else}<button type="button" onclick={() => pick(m.id)}>Switch</button>{/if}
 			</div>
 		</article>
 	{/each}
@@ -48,29 +51,37 @@
 		margin: 0;
 	}
 	.champion {
-		color: var(--gold);
+		width: fit-content;
+		padding: 0.5rem 0.8rem;
+		background: var(--black);
+		color: #ffd24a;
+		font-weight: 700;
 	}
 	.modes {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 1rem;
+		align-items: start;
+		gap: 0.9rem;
 	}
 	article {
 		display: flex;
 		flex-direction: column;
-		border: 1px solid var(--border);
-		border-radius: 14px;
-		background: var(--sunk);
-		overflow: hidden;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(1% 0, 99% 5px, 100% calc(100% - 5px), 0 100%);
+	}
+	article:not(.mine) {
+		margin-top: 2.4rem;
 	}
 	.mine {
-		border-color: var(--accent);
-		box-shadow: 0 0 0 1px var(--accent);
+		background: var(--cream);
+		color: var(--black);
+		clip-path: polygon(0 6px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
 	}
 	img {
 		width: 100%;
 		height: auto;
-		aspect-ratio: 16 / 9;
+		aspect-ratio: 16 / 11;
 		object-fit: cover;
 	}
 	.locked img {
@@ -80,40 +91,97 @@
 		flex: 1;
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
-		padding: 0.9rem 1rem 1rem;
-		font-size: 0.88rem;
-		line-height: 1.4;
+		gap: 0.9rem;
+		padding: 1.1rem 1.4rem 1.6rem;
 	}
 	h3 {
-		font-size: 1.15rem;
+		font: 400 clamp(1.35rem, 2vw, 2.1rem) / 1.05 var(--poster);
+		letter-spacing: -0.03em;
+	}
+	.rates {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 1.1rem;
+		font-weight: 800;
+		font-size: 0.86rem;
+	}
+	.rates span {
+		display: grid;
+		gap: 2px;
 	}
 	.rates b {
-		font-size: 1.05rem;
+		font: 400 clamp(1.35rem, 2.2vw, 2rem) / 1 var(--poster);
+		letter-spacing: -0.03em;
+		color: #ffd24a;
 	}
-	.rates b + :global(b),
-	.rates b:last-of-type {
-		margin-left: 0.6rem;
+	.mine .rates b {
+		color: #b3260f;
 	}
+	/* The rules by name; one opens to say what it does. */
 	ul {
-		padding-left: 1.1rem;
-		color: var(--text-2);
-		font-size: 0.84rem;
+		display: grid;
+		gap: 6px;
+		padding: 0;
+		list-style: none;
+	}
+	details {
+		padding: 0.5rem 0.9rem;
+		background: #33232d;
+		color: var(--cream);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+		font-size: 0.86rem;
+		line-height: 1.35;
+	}
+	.mine details {
+		background: var(--black);
+	}
+	summary {
+		font-weight: 800;
+		font-size: 0.94rem;
+		list-style: none;
+		cursor: pointer;
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary:focus-visible {
+		outline-offset: -2px;
 	}
 	.foot,
 	button {
 		margin-top: auto;
 	}
 	.foot {
-		padding-top: 0.5rem;
-		font-weight: 600;
+		font-weight: 700;
 	}
 	.now {
-		color: var(--accent-tint);
+		width: fit-content;
+		padding: 0.6rem 1rem;
+		rotate: -3deg;
+		background: var(--accent);
+		font: 400 1.3rem/1 var(--poster);
+	}
+	button {
+		min-height: 52px;
+		border: 0;
+		border-radius: 0;
+		background: var(--accent);
+		color: var(--black);
+		font: 400 1.3rem/1 var(--poster);
+		clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+	}
+	button:hover:not(:disabled) {
+		background: var(--cream);
+	}
+	button:focus-visible {
+		outline-offset: -4px;
 	}
 	@media (max-width: 767px) {
 		.modes {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		article:not(.mine) {
+			margin-top: 0;
 		}
 		.mine {
 			order: -1;

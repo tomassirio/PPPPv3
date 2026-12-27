@@ -2,12 +2,11 @@
 	// Settings' What's new (8e): the running version and the newest changes from
 	// whatsnew.ts, New until seen here; older entries behind "Earlier".
 	import { onMount } from 'svelte';
-	import { markSeen, unseen, whatsNew, type News } from './whatsnew.ts';
+	import { markSeen, newsDay, unseen, whatsNew, type News } from './whatsnew.ts';
 
 	let { version = '' }: { version?: string } = $props();
 	const fresh = unseen();
 	onMount(markSeen);
-	const day = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' });
 </script>
 
 <div class="head">
@@ -15,7 +14,7 @@
 	{#if fresh}<span class="new">New</span>{/if}
 </div>
 {#snippet news(n: News)}
-	<small class="label muted">{day(n.date)}</small>
+	<small class="label muted">{newsDay(n.date)}</small>
 	<ul>{#each n.lines as l (l)}<li>{l}</li>{/each}</ul>
 {/snippet}
 {#if whatsNew[0]}{@render news(whatsNew[0])}{/if}

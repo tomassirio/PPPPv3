@@ -52,6 +52,9 @@ export const whatsNew: News[] = [
 	}
 ];
 
+/** An entry's date, short: "22 Dec". */
+export const newsDay = (date: string) => new Date(date + 'T12:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' });
+
 const SEEN = 'ppppv3:news-seen';
 
 /** Whether the newest entry is new to this browser. */

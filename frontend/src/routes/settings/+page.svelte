@@ -1,9 +1,9 @@
 <script lang="ts">
 	// Settings (spec 2026-12-22-settings): the sections in a list, one open beside it (?s=…, so an alert
-	// can lead to one and Back works). Who you are is on your trainer card (EditYou). Phones: the list, then the section. Desktop never scrolls the page.
+	// can lead to one and Back works), straight on the place: no panel round it. Who you are is on your trainer card (EditYou). Phones: the list, then the section. Desktop never scrolls the page.
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
-	import AlertKinds from '#lib/AlertKinds.svelte';
+	import AlertKinds, { KINDS } from '#lib/AlertKinds.svelte';
 	import ControlsPick from '#lib/ControlsPick.svelte';
 	import LookPanel from '#lib/LookPanel.svelte';
 	import ModePick from '#lib/ModePick.svelte';
@@ -17,6 +17,7 @@
 	import { SHELLS, loadPrefs, savePrefs, type Prefs } from '#lib/prefs.ts';
 	import { startWelcome } from '#lib/tour.svelte.ts';
 	import { setVoices, voicesOn } from '#lib/voice.ts';
+	import { newsDay, whatsNew } from '#lib/whatsnew.ts';
 
 	let pib = $state<brain.Pib | null>(null);
 	let run = $state<brain.Run | null>(null);
@@ -36,8 +37,8 @@
 		{ id: 'controls', label: 'Controls', now: '', d: icons.keys },
 		{ id: 'look', label: 'Look', now: { auto: 'Auto', light: 'Light', dark: 'Dark' }[prefs.theme] + (prefs.frame ? `, frame ${prefs.frame}` : ''), d: icons.look },
 		{ id: 'sound', label: 'Sound', now: prefs.muted ? 'Muted' : volume, d: prefs.muted ? icons.soundOff : icons.sound },
-		{ id: 'alerts', label: 'Alerts', now: '', d: icons.bell },
-		{ id: 'news', label: "What's new", now: '', d: icons.news }
+		{ id: 'alerts', label: 'Alerts', now: pib ? `${KINDS - (pib.alertsOff?.length ?? 0)} of ${KINDS}` : '', d: icons.bell },
+		{ id: 'news', label: "What's new", now: whatsNew[0] ? newsDay(whatsNew[0].date) : '', d: icons.news }
 	]);
 	const asked = $derived(sections.find((s) => s.id === page.url.searchParams.get('s')));
 	const open = $derived(asked ?? sections[0]);
@@ -70,12 +71,12 @@
 		<h1 class="poster-title">Settings</h1>
 		{#each sections as s (s.id)}
 			<a href="/settings?s={s.id}" aria-current={open.id === s.id ? 'page' : undefined}>
-				{@render icon(s.d)}<span>{s.label}</span><small class="muted">{s.now}</small>
+				<span>{s.label}</span><small>{s.now}</small>
 			</a>
 		{/each}
 	</nav>
 
-	<section class="win open {open.id}" aria-labelledby="open-h">
+	<section class="open {open.id}" aria-labelledby="open-h">
 		<header>
 			<a class="back" href="/settings" aria-label="All settings">{@render icon(icons.back)}</a>
 			<h2 id="open-h">{open.label}</h2>
@@ -86,7 +87,7 @@
 				{#if pib}
 					<ModePick {pib} {run} onerror={(m) => (error = m)} />
 					{#if pib.mode === 'rookie'}
-						<div class="ruled">
+						<div>
 							<Switch
 								label="Battle advice"
 								checked={pib.advice}
@@ -136,85 +137,92 @@
 
 <style>
 	.settings {
-		--title: 1.9rem;
 		display: grid;
-		grid-template-columns: 16rem minmax(0, 1fr);
-		gap: 1.25rem;
-		max-width: 1500px;
-		padding: 1.25rem 1.5rem 1.5rem;
+		grid-template-columns: 22rem minmax(0, 1fr);
+		gap: 1rem 3rem;
+		max-width: 1640px;
+		padding: 1rem 1.6rem 1.4rem 2.4rem;
 	}
 	nav {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
+		display: grid;
+		grid-template-columns: 100%;
+		align-content: start;
+		gap: 10px;
 	}
-	h1 {
-		margin: 0 0 0.75rem 0.75rem;
-		font-size: 1.6rem;
+	.settings h1.poster-title {
+		--title: clamp(2.4rem, 4vw, 3.6rem);
+		margin-bottom: 0.5em;
 	}
+	/* The sections as slabs, each with what it is set to; the open one cream. */
 	nav a {
 		display: flex;
-		align-items: center;
+		align-items: baseline;
+		justify-content: space-between;
 		gap: 0.75rem;
-		min-height: 46px;
-		padding: 0 0.75rem;
-		color: var(--text-2);
-		font-weight: 500;
+		width: 91%;
+		box-sizing: border-box;
+		padding: 0.6rem 1.5rem 0.75rem 1.1rem;
+		rotate: -2.5deg;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(0 6px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
 		text-decoration: none;
 	}
-	nav svg {
-		flex: none;
+	nav a:nth-of-type(even) {
+		margin-left: 12px;
+		clip-path: polygon(1% 0, 99% 5px, 100% calc(100% - 5px), 0 100%);
+	}
+	nav a:nth-of-type(3n) {
+		margin-left: 5px;
+	}
+	nav span {
+		font: 400 1.6rem/1.1 var(--poster);
+		letter-spacing: -0.03em;
+		white-space: nowrap;
 	}
 	nav small {
 		min-width: 0;
-		margin-left: auto;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		color: var(--accent-tint);
+		font-weight: 800;
+		font-size: 0.86rem;
 	}
 	nav a:hover {
 		background: var(--raised);
 	}
+	nav a:focus-visible {
+		outline-offset: -4px;
+	}
 	nav a[aria-current] {
-		background: color-mix(in srgb, var(--accent) 14%, transparent);
-		color: var(--text);
+		width: 100%;
+		background: var(--cream);
+		color: var(--black);
 	}
-	nav a[aria-current] svg {
-		color: var(--accent-tint);
+	nav a[aria-current] span {
+		font-size: 2rem;
 	}
-	.open {
+	nav a[aria-current] small {
+		color: #3b2f38;
+	}
+	.open,
+	.inner {
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
 		min-width: 0;
 	}
+	/* The open section's name: the list says it, but on a phone, where the list is gone. */
 	.open header {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1.3rem;
-	}
-	.back {
 		display: none;
-	}
-	.inner {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
 	}
 	.inner > p {
 		margin: 0;
 	}
-	/* Forms read best narrow; the pictures take the room. */
+	/* Slabs read best narrow; the pictures take the room. */
 	:is(.sound, .alerts, .news) .inner {
-		max-width: 44rem;
-	}
-	.ruled {
-		padding-top: 1rem;
-		border-top: 1px solid var(--rule);
+		max-width: 54rem;
 	}
 	.volume {
 		display: flex;
@@ -243,14 +251,7 @@
 		display: grid;
 		gap: 1rem;
 	}
-	.tour {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-	}
-	/* Desktop: one screen; a long section scrolls inside its panel. */
+	/* Desktop: one screen; a long section scrolls in its own column. */
 	@media (min-width: 1151px) {
 		.settings {
 			flex: 1;
@@ -258,12 +259,8 @@
 			grid-template-rows: minmax(0, 1fr);
 		}
 		.open {
-			align-self: start;
-			max-height: 100%;
-			box-sizing: border-box;
-		}
-		.open.handheld {
-			align-self: stretch;
+			min-height: 0;
+			padding-top: 1rem;
 		}
 		.inner {
 			flex: 1 1 auto;
@@ -271,14 +268,20 @@
 			overflow-y: auto;
 			scrollbar-width: thin;
 			scrollbar-color: var(--border-strong) transparent;
-			padding: 2px;
+			padding: 6px;
 		}
-		.handheld .inner {
-			overflow: hidden;
+	}
+	@media (max-width: 1150px) and (min-width: 768px) {
+		.settings {
+			grid-template-columns: 16rem minmax(0, 1fr);
+			gap: 1.5rem;
 		}
-		.handheld .inner > :global(*) {
-			flex: 1;
-			grid-template-rows: minmax(0, 1fr);
+		.settings h1.poster-title {
+			--title: 2.2rem;
+		}
+		nav span,
+		nav a[aria-current] span {
+			font-size: 1.25rem;
 		}
 	}
 	@media (max-width: 767px) and (min-height: 501px) {
@@ -290,41 +293,67 @@
 		.inside nav {
 			display: none;
 		}
-		nav a {
-			min-height: 50px;
-			background: var(--panel);
+		nav a,
+		nav a[aria-current] {
+			width: 97%;
+			align-items: center;
+			min-height: 66px;
+			rotate: none;
+			background: var(--black);
+			color: var(--cream);
 		}
-		.settings:not(.inside) nav a[aria-current] {
-			background: var(--panel);
-			color: var(--text-2);
+		nav span,
+		nav a[aria-current] span {
+			font-size: 1.7rem;
+		}
+		nav a[aria-current] small {
+			color: var(--accent-tint);
+		}
+		.open header {
+			display: flex;
+			align-items: center;
+			gap: 0.9rem;
+		}
+		h2 {
+			margin: 0;
+			rotate: -4deg;
+			font: 400 2.5rem/1.2 var(--poster);
+			letter-spacing: -0.03em;
+			text-transform: uppercase;
+			white-space: nowrap;
+			-webkit-text-stroke: 0.2em var(--black);
+			paint-order: stroke fill;
 		}
 		.back {
 			display: grid;
 			place-items: center;
 			width: 44px;
 			height: 44px;
-			margin: -6px 0 -6px -10px;
-			color: var(--text);
+			background: var(--black);
+			color: var(--cream);
 		}
 	}
 	@media (max-height: 500px) and (max-width: 960px) {
 		.settings {
 			grid-template-columns: 13.5rem minmax(0, 1fr);
-			gap: 0.75rem;
+			gap: 1rem;
 			padding: 0.5rem max(0.8rem, env(safe-area-inset-right)) max(0.85rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
 		}
-		h1 {
-			margin: 0 0 0.4rem 0.5rem;
-			font-size: 1.2rem;
+		.settings h1.poster-title {
+			--title: 1.7rem;
+		}
+		nav {
+			gap: 5px;
 		}
 		nav a {
+			align-items: center;
 			min-height: 38px;
-			padding: 0 0.6rem;
-			font-size: 0.85rem;
+			padding: 0 1rem;
+			rotate: none;
 		}
-		.open {
-			padding: 0.85rem 1rem;
-			gap: 0.7rem;
+		nav span,
+		nav a[aria-current] span {
+			font-size: 1.1rem;
 		}
 	}
 </style>

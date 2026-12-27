@@ -1,10 +1,4 @@
-<script lang="ts">
-	// Settings' alert kinds (8e): each kind on or off for the
-	// bell, its bubbles and the email digest. The Pib's, on every device (ev:player).
-	import * as brain from './api.ts';
-	import Switch from './Switch.svelte';
-
-	let { pib, onerror }: { pib: brain.Pib; onerror: (message: string) => void } = $props();
+<script module lang="ts">
 	const groups: [string, [string, string][]][] = [
 		['The war', [['flip', 'Zones your side lost']]],
 		[
@@ -24,6 +18,17 @@
 			]
 		]
 	];
+	/** How many kinds there are (Settings shows how many are on). */
+	export const KINDS = groups.reduce((n, [, kinds]) => n + kinds.length, 0);
+</script>
+
+<script lang="ts">
+	// Settings' alert kinds (8e): each kind on or off for the
+	// bell, its bubbles and the email digest. The Pib's, on every device (ev:player).
+	import * as brain from './api.ts';
+	import Switch from './Switch.svelte';
+
+	let { pib, onerror }: { pib: brain.Pib; onerror: (message: string) => void } = $props();
 	let off = $derived(pib.alertsOff ?? []); // written over while a change is on its way
 
 	async function toggle(kind: string, on: boolean) {

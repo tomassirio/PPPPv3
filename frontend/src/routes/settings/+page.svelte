@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
 	import AlertKinds, { KINDS } from '#lib/AlertKinds.svelte';
+	import HostFullBody from '#lib/HostFullBody.svelte';
 	import ControlsPick from '#lib/ControlsPick.svelte';
 	import LookPanel from '#lib/LookPanel.svelte';
 	import ModePick from '#lib/ModePick.svelte';
@@ -104,17 +105,18 @@
 			{:else if open.id === 'look'}
 				<LookPanel {prefs} onchange={update} />
 			{:else if open.id === 'sound'}
+				<b class="loud" aria-hidden="true">{prefs.muted ? 'Muted' : Math.round(prefs.volume * 100)}</b>
 				<div class="volume" class:muted-now={prefs.muted}>
 					<button type="button" aria-pressed={prefs.muted} aria-label="Mute" title={prefs.muted ? 'Unmute' : 'Mute'} onclick={() => update({ ...prefs, muted: !prefs.muted })}>{@render icon(prefs.muted ? icons.soundOff : icons.sound)}</button>
-					<input type="range" min="0" max="100" aria-label="Volume" value={Math.round(prefs.volume * 100)} oninput={(e) => update({ ...prefs, muted: false, volume: Number(e.currentTarget.value) / 100 })} />
-					<b class="num">{prefs.muted ? 'Muted' : volume}</b>
+					<input type="range" min="0" max="100" aria-label="Volume" value={Math.round(prefs.volume * 100)} style:--v="{Math.round(prefs.volume * 100)}%" oninput={(e) => update({ ...prefs, muted: false, volume: Number(e.currentTarget.value) / 100 })} />
 				</div>
-				<div class="ruled"><Switch label="1× music in fast mode" checked={prefs.fastMusic} onchange={(on) => update({ ...prefs, fastMusic: on })} /></div>
-				<div class="ruled"><Switch label="Cinder and Reef's voices" checked={voicesOn()} onchange={setVoices} /></div>
+				<Switch label="1× music in fast mode" checked={prefs.fastMusic} onchange={(on) => update({ ...prefs, fastMusic: on })} />
+				<Switch label="Cinder and Reef's voices" checked={voicesOn()} onchange={setVoices} />
+				<div class="host"><HostFullBody host={run?.side === 'magma' ? 'cinder' : 'reef'} mood="hyped" active /></div>
 			{:else if open.id === 'alerts'}
 				{#if pib}
 					<div class="groups"><AlertKinds {pib} onerror={(m) => (error = m)} /></div>
-					<div class="ruled">
+					<div class="mail">
 						<Switch
 							label="Email me my unread alerts"
 							checked={pib.emailAlerts}
@@ -125,11 +127,9 @@
 			{:else}
 				<WhatsNew {version} />
 				{#if run}
-					<div class="ruled tour">
-						<span>Need a refresher on how the game works?</span>
-						<button type="button" onclick={() => startWelcome(true)}>Show the tour again</button>
-					</div>
+					<button type="button" class="tour" onclick={() => startWelcome(true)}>Show the tour again</button>
 				{/if}
+				<div class="host"><HostFullBody host={run?.side === 'magma' ? 'reef' : 'cinder'} active /></div>
 			{/if}
 		</div>
 	</section>
@@ -150,7 +150,7 @@
 		gap: 10px;
 	}
 	.settings h1.poster-title {
-		--title: clamp(2.4rem, 4vw, 3.6rem);
+		--title: clamp(2.4rem, 3.7vw, 3.3rem);
 		margin-bottom: 0.5em;
 	}
 	/* The sections as slabs, each with what it is set to; the open one cream. */
@@ -224,32 +224,114 @@
 	:is(.sound, .alerts, .news) .inner {
 		max-width: 54rem;
 	}
+	/* How loud, across the place; the slider is the staircase of bars itself. */
+	.loud {
+		align-self: flex-start;
+		margin: 0.1em 0 0 0.1em;
+		rotate: -4deg;
+		font: 400 clamp(6rem, min(17vw, 30dvh), 15rem) / 0.9 var(--poster);
+		letter-spacing: -0.03em;
+		margin-bottom: 0.12em;
+		-webkit-text-stroke: 0.16em var(--black);
+		paint-order: stroke fill;
+	}
+	.sound:has(.muted-now) .loud {
+		font-size: clamp(3.4rem, 9vw, 7rem);
+	}
 	.volume {
 		display: flex;
-		align-items: center;
-		gap: 1rem;
+		align-items: flex-end;
+		gap: 1.4rem;
+		padding: 1.4rem 2rem;
+		background: var(--black);
+		clip-path: polygon(0 6px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
 	}
 	.volume button {
-		width: 46px;
-		min-height: 46px;
+		flex: none;
+		width: 58px;
+		min-height: 58px;
 		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: var(--cream);
+		color: var(--black);
+		clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+	}
+	.volume button:focus-visible {
+		outline-offset: -4px;
 	}
 	.volume input {
+		appearance: none;
 		flex: 1;
 		min-width: 0;
-		height: 44px;
-		accent-color: var(--accent);
+		height: 104px;
+		margin: 0;
+		background: linear-gradient(90deg, var(--accent) var(--v), #4a3d45 0);
+		clip-path: polygon(0 80%, 100% 0, 100% 100%, 0 100%);
+		mask: repeating-linear-gradient(100deg, #000 0 14px, transparent 14px 20px);
+		cursor: pointer;
 	}
-	.volume b {
-		min-width: 4rem;
-		text-align: right;
+	.volume input::-webkit-slider-thumb {
+		appearance: none;
+		width: 20px;
+		height: 104px;
+		background: none;
+	}
+	.volume input::-moz-range-thumb {
+		width: 20px;
+		height: 104px;
+		border: 0;
+		background: none;
+	}
+	.volume:has(input:focus-visible) {
+		outline: 3px solid var(--accent-tint);
+		outline-offset: -4px;
 	}
 	.muted-now input {
-		opacity: 0.45;
+		background: #4a3d45;
 	}
 	.groups {
 		display: grid;
-		gap: 1rem;
+		gap: 1.6rem;
+	}
+	.mail > :global(label) {
+		background: var(--cream);
+		color: var(--black);
+	}
+	.tour {
+		min-height: 70px;
+		justify-content: flex-start;
+		padding: 0 2rem;
+		border: 0;
+		border-radius: 0;
+		background: var(--accent);
+		color: var(--black);
+		font: 400 1.6rem/1 var(--poster);
+		clip-path: polygon(0 0, 98.8% 4px, 100% 100%, 1.2% calc(100% - 5px));
+	}
+	.tour:hover:not(:disabled) {
+		background: var(--cream);
+	}
+	/* The host stands beside the open section, where there is room. */
+	.host {
+		display: none;
+	}
+	@media (min-width: 1151px) and (min-height: 601px) {
+		.open {
+			position: relative;
+		}
+		:is(.sound, .news) .inner {
+			max-width: min(36rem, calc(100% - min(22vw, 52dvh) - 1.5rem));
+		}
+		.host {
+			display: block;
+			position: absolute;
+			right: 0;
+			bottom: 0.5rem;
+			width: min(22vw, 52dvh);
+			rotate: 3deg;
+			pointer-events: none;
+		}
 	}
 	/* Desktop: one screen; a long section scrolls in its own column. */
 	@media (min-width: 1151px) {

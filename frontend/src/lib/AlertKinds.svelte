@@ -51,9 +51,30 @@
 {/each}
 
 <style>
+	section {
+		display: grid;
+		grid-template-columns: 9.5rem minmax(0, 1fr);
+		gap: 7px 1rem;
+	}
 	h3 {
-		margin: 0;
-		font-size: 0.95rem;
-		color: var(--text-2);
+		margin: 0.35em 0 0 0.1em;
+		rotate: -3deg;
+		transform-origin: left center;
+		font: 400 1.9rem/1.1 var(--poster);
+		letter-spacing: -0.03em;
+		-webkit-text-stroke: 0.2em var(--black);
+		paint-order: stroke fill;
+		white-space: nowrap;
+	}
+	section > :global(label) {
+		grid-column: 2;
+	}
+	@media (max-width: 767px) {
+		section {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		section > :global(label) {
+			grid-column: 1;
+		}
 	}
 </style>

@@ -673,7 +673,7 @@
 		{/if}
 
 		<div class="content" class:poster={!!place}>
-			{#if place}<div class="place" style:background-image="url({brain.zoneScene(place, run?.side ?? null)})" aria-hidden="true"></div>{/if}
+			{#if place}<div class="place" class:gb={here('/veterans')} style:background-image="url({brain.zoneScene(place, run?.side ?? null)})" aria-hidden="true"></div>{/if}
 			{#if locked}
 				<header class="locked-bar" class:poster={page.url.pathname !== '/gameover'}>
 					{@render wordmark()}
@@ -817,6 +817,10 @@
 		position: absolute;
 		inset: 0;
 		background: color-mix(in srgb, var(--black) 66%, transparent);
+	}
+	/* Veterans stands in the old games: their four greens. */
+	.place.gb {
+		filter: grayscale(1) sepia(1) hue-rotate(40deg) saturate(2.4) brightness(1.1);
 	}
 	.place + :global(main) {
 		position: relative;

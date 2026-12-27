@@ -1,0 +1,20 @@
+diff --git a/frontend/src/lib/whatsnew.ts b/frontend/src/lib/whatsnew.ts
+index b31e38c..50a24e2 100644
+--- a/frontend/src/lib/whatsnew.ts
++++ b/frontend/src/lib/whatsnew.ts
+@@ -5,6 +5,15 @@
+ export type News = { date: string; lines: string[] };
+ 
+ export const whatsNew: News[] = [
++	{
++		date: '2026-12-27',
++		lines: [
++			'On a phone, screens and the menu follow your finger.',
++			'Nuzlocke: the graves stand on the map of Hoenn.',
++			'Scores: a real podium, in Dark and in Light.',
++			'Veterans is in the menu for everyone.'
++		]
++	},
+ 	{
+ 		date: '2026-12-27',
+ 		lines: [

@@ -1,0 +1,673 @@
+diff --git a/frontend/src/lib/Seam.svelte b/frontend/src/lib/Seam.svelte
+index e16e798..ab55d79 100644
+--- a/frontend/src/lib/Seam.svelte
++++ b/frontend/src/lib/Seam.svelte
+@@ -2,27 +2,95 @@
+ 	// Moving between screens: one land, the war seam is the edge of the next place. The browser's view
+ 	// transition holds the last screen; this picks the way, measures, and lends it the seam. The bars
+ 	// have names of their own (view-transition-name), so they stay put.
+-	import { onNavigate } from '$app/navigation';
+-	import { way } from './place.ts';
++	import { goto, onNavigate } from '$app/navigation';
++	import * as brain from './api.ts';
++	import { ground, way } from './place.ts';
++
++	let { side = null }: { side?: brain.Side | null } = $props();
++
++	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
++	const waitAtMost = (ms: number, p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
++
++	// The drag: the next place comes in behind the seam under the finger, and the screen you leave gives way
++	// a third as fast. Letting go hands both, where they are, to the move below; or they go back.
++	let seam: HTMLElement;
++	let peek: HTMLElement;
++	let next = $state<string | null>(null); // the screen the finger pulls in
++	let dx = 0;
++	let back: ReturnType<typeof setTimeout> | undefined;
++	const nextPlace = $derived(next && ground(next));
++	const leaving = () => [...document.querySelectorAll<HTMLElement>('.content > .place, .content > main')];
++	const SEAM = 58;
++	const AWAY = 0.34;
++	function put(x: number, w: number, ease = '') {
++		const right = next !== null && way(location.pathname, next) === 'r';
++		for (const el of leaving()) {
++			el.style.transition = ease;
++			el.style.translate = `${x * AWAY}px`;
++		}
++		seam.style.transition = peek.style.transition = ease;
++		seam.style.translate = `${right ? w + x : x - SEAM}px`;
++		peek.style.translate = `${right ? w + x + SEAM : x - w - SEAM}px`;
++	}
++	function clear() {
++		clearTimeout(back);
++		back = undefined;
++		dx = 0;
++		next = null;
++		delete document.documentElement.dataset.drag;
++		for (const el of [...leaving(), seam, peek]) el.style.translate = el.style.transition = '';
++	}
++	/** The finger is x px along on its way to the screen at to. */
++	export function drag(to: string, x: number) {
++		if (back) clear();
++		next = to;
++		dx = x;
++		document.documentElement.dataset.drag = way(location.pathname, to) ?? 'r';
++		put(x, innerWidth);
++	}
++	/** The finger let go: on to the next screen, or back. */
++	export function drop(go: boolean) {
++		if (!next) return;
++		if (go) return void goto(next).catch(() => drop(false));
++		put(0, innerWidth, still() ? '' : 'translate 280ms cubic-bezier(0.2, 0.7, 0.2, 1)');
++		back = setTimeout(clear, 290);
++	}
+ 
+ 	let moves = 0;
+ 	onNavigate((nav) => {
+ 		const dir = nav.from && nav.to && way(nav.from.url.pathname, nav.to.url.pathname);
+-		if (!dir || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+-		if (nav.type === 'popstate' && nav.event.hasUAVisualTransition) return; // the phone's own back swipe already moved it
+-		const root = document.documentElement;
+ 		const box = document.querySelector('.content')?.getBoundingClientRect();
+-		if (!box) return;
++		const plain =
++			!dir ||
++			!box ||
++			!document.startViewTransition ||
++			still() ||
++			(nav.type === 'popstate' && nav.event.hasUAVisualTransition); // the phone's own back swipe already moved it
++		if (plain) return void nav.complete.finally(clear);
++		const root = document.documentElement;
+ 		const n = ++moves;
+ 		const y = scrollY;
++		const x = Math.abs(dx);
++		const w = box.width;
++		const s = dir === 'r' ? 1 : -1;
+ 		root.dataset.go = dir;
+-		root.style.setProperty('--go-x', `${box.left}px`);
+-		root.style.setProperty('--go-w', `${box.width}px`);
++		const set = (name: string, v: string) => root.style.setProperty(name, v);
++		set('--go-x', `${box.left}px`);
++		set('--go-in', `${s * (w + SEAM - x)}px`);
++		set('--go-out', `${-s * AWAY * (w - x)}px`);
++		set('--seam-from', `${dir === 'r' ? w - x : x - SEAM}px`);
++		set('--seam-to', `${dir === 'r' ? -SEAM : w}px`);
++		// From under a finger it is already on its way: no slow start, and only the time the rest takes.
++		if (x) set('--go', `${Math.round(200 + 200 * (1 - x / w))}ms cubic-bezier(0.2, 0.7, 0.2, 1)`);
+ 		return new Promise<void>((resolve) => {
+ 			const move = document.startViewTransition(async () => {
+ 				resolve();
+ 				await nav.complete.catch(() => {});
+-				root.style.setProperty('--go-y', `${scrollY - y}px`); // the last screen stays where it was scrolled to
++				// The next screen comes in full: its answers were asked for when the finger landed (ahead.ts).
++				await waitAtMost(250, brain.landed());
++				await new Promise((r) => setTimeout(r)); // and are on the page
++				clear();
++				set('--go-y', `${scrollY - y}px`); // the last screen stays where it was scrolled to
+ 				root.dataset.seam = '';
+ 			});
+ 			move.ready.catch(() => {}); // skipped: a newer move, or a hidden page
+@@ -30,12 +98,19 @@
+ 				if (n !== moves) return;
+ 				delete root.dataset.go;
+ 				delete root.dataset.seam;
++				root.style.removeProperty('--go');
+ 			});
+ 		});
+ 	});
+ </script>
+ 
+-<div class="seam" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
++<div
++	class="peek"
++	bind:this={peek}
++	style:background-image={nextPlace ? `linear-gradient(rgb(20 9 15 / 0.66) 0 0), url(${brain.zoneScene(nextPlace, side)})` : null}
++	aria-hidden="true"
++></div>
++<div class="seam" bind:this={seam} aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+ 
+ <style>
+ 	.seam {
+@@ -45,6 +120,25 @@
+ 		width: 58px;
+ 		pointer-events: none;
+ 	}
++	/* Under the bars, over the page. */
++	:global(:root[data-drag]) :is(.seam, .peek) {
++		display: block;
++		z-index: 20;
++	}
++	:global(:root[data-drag]) .seam {
++		inset: 0 auto 0 0;
++	}
++	:global(:root[data-drag='l']) .seam i {
++		scale: -1 1;
++	}
++	.peek {
++		display: none;
++		position: fixed;
++		inset: var(--bar) 0 0;
++		background: var(--bg) center / cover no-repeat;
++		image-rendering: pixelated;
++		pointer-events: none;
++	}
+ 	:global(:root[data-seam]) .seam {
+ 		display: block;
+ 		view-transition-name: seam;
+@@ -107,6 +201,12 @@
+ 			.mob-tabs {
+ 				view-transition-name: tabs;
+ 			}
++			.more-sheet {
++				view-transition-name: more;
++			}
++			.more-scrim {
++				view-transition-name: more-scrim;
++			}
+ 		}
+ 		:root[data-go]::view-transition {
+ 			pointer-events: none;
+@@ -125,6 +225,13 @@
+ 		:root[data-go]::view-transition-group(seam) {
+ 			z-index: 2;
+ 		}
++		/* The menu, sliding away over the move it started. */
++		:root[data-go]::view-transition-group(more-scrim) {
++			z-index: 2;
++		}
++		:root[data-go]::view-transition-group(more) {
++			z-index: 4;
++		}
+ 		/* What stays put is simply the new one. */
+ 		:root[data-go]::view-transition-old(*) {
+ 			animation: none;
+@@ -155,16 +262,6 @@
+ 		}
+ 		:root {
+ 			--go: 440ms cubic-bezier(0.32, 0.02, 0.12, 1);
+-			--go-in: calc(var(--go-w) + 58px);
+-			--go-out: -34%;
+-			--seam-from: var(--go-w);
+-			--seam-to: -58px;
+-		}
+-		:root[data-go='l'] {
+-			--go-in: calc(var(--go-w) * -1 - 58px);
+-			--go-out: 34%;
+-			--seam-from: -58px;
+-			--seam-to: var(--go-w);
+ 		}
+ 		@keyframes place-in {
+ 			from {
+diff --git a/frontend/src/lib/ahead.ts b/frontend/src/lib/ahead.ts
+new file mode 100644
+index 0000000..242d192
+--- /dev/null
++++ b/frontend/src/lib/ahead.ts
+@@ -0,0 +1,19 @@
++import * as brain from './api.ts';
++
++/** What each screen asks for first. Asked for when a finger lands on the way there, so the screen arrives full. */
++const needs: Record<string, (side: brain.Side | null) => void> = {
++	nuzlocke: () => void [brain.nuzlocke(), brain.progress(), brain.dex()],
++	turf: (side) => void [brain.turf(), brain.rules(), brain.footprints(), side && brain.scoreboard(side, 'score')],
++	team: (side) => void [brain.team(), brain.turf(), brain.me(), brain.rules(), brain.teamFeed(), side && brain.scoreboard(side, 'week')],
++	scoreboard: () => void [brain.scoreboard('', 'score'), brain.me()],
++	hall: () => void brain.hall(),
++	dex: () => void brain.dex(),
++	veterans: () => void brain.veterans(),
++	alerts: () => void brain.alerts(),
++	settings: () => void [brain.me(), brain.run()]
++};
++/** Asks for a screen's first answers early. A page inside a place (/turf/route-113) asks for itself. */
++export function ahead(path: string, side: brain.Side | null) {
++	const [, first, more] = path.split('/');
++	if (!more && needs[first]) brain.early(() => needs[first](side));
++}
+diff --git a/frontend/src/lib/api.early.test.ts b/frontend/src/lib/api.early.test.ts
+new file mode 100644
+index 0000000..b0b0c5a
+--- /dev/null
++++ b/frontend/src/lib/api.early.test.ts
+@@ -0,0 +1,24 @@
++// node --test: answers asked for ahead of a move are taken once, by the screen they were for.
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { early, hall, landed, readAlerts } from './api.ts';
++
++test('early: one answer for the next call, then the brain again', async () => {
++	let calls = 0;
++	globalThis.fetch = (async () => new Response(JSON.stringify({ n: ++calls }))) as typeof fetch;
++	early(() => void [hall(), hall()]);
++	assert.equal(calls, 1);
++	await landed();
++	assert.deepEqual(await hall(), { n: 1 });
++	assert.deepEqual(await hall(), { n: 2 });
++	early(() => void hall());
++	await readAlerts(1); // a change: what was asked before it is dropped
++	assert.deepEqual(await hall(), { n: 5 });
++});
++
++test('early: a failure reaches whoever takes it, and nobody else', async () => {
++	globalThis.fetch = (async () => new Response('{"error":"down"}', { status: 500 })) as typeof fetch;
++	early(() => void hall());
++	await landed();
++	await assert.rejects(hall(), /down/);
++});
+diff --git a/frontend/src/lib/api.ts b/frontend/src/lib/api.ts
+index e0e56de..940f9f0 100644
+--- a/frontend/src/lib/api.ts
++++ b/frontend/src/lib/api.ts
+@@ -443,12 +443,12 @@ export type Person = { pib: number; handle: string; name: string; picture?: stri
+ export type Conversation = { with: Person; last: Line };
+ /** A refusal that ends: muted (403) or too fast (429). */
+ export class WaitError extends Error {
+-	constructor(
+-		message: string,
+-		readonly status: number,
+-		readonly until: string
+-	) {
++	readonly status: number;
++	readonly until: string;
++	constructor(message: string, status: number, until: string) {
+ 		super(message);
++		this.status = status;
++		this.until = until;
+ 	}
+ }
+ /** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain, an achievement
+@@ -570,17 +570,49 @@ export type NoteDraft = {
+ 	scope: 'public' | 'team';
+ };
+ export class ApiError extends Error {
+-	constructor(
+-		message: string,
+-		readonly status: number
+-	) {
++	readonly status: number;
++	constructor(message: string, status: number) {
+ 		super(message);
++		this.status = status;
+ 	}
+ }
+ 
++/** Answers asked for ahead of a move (ahead.ts). The next screen's first call takes its one, once, and only while
++ * it is new: any later call goes to the brain. */
++const kept = new Map<string, { at: number; answer: Promise<unknown> }>();
++const flying = new Set<Promise<unknown>>();
++let keeping = false;
++/** Every GET that ask makes is kept for the screen about to open. */
++export function early(ask: () => void) {
++	keeping = true;
++	ask();
++	keeping = false;
++}
++/** When everything asked for early is here (or has failed). */
++export const landed = () => Promise.allSettled(flying);
++
++async function api<T>(method: string, path: string, body?: unknown, nullOn: number[] = []): Promise<T> {
++	if (method !== 'GET') {
++		kept.clear(); // what was asked before a change may be wrong after it
++		return call(method, path, body, nullOn);
++	}
++	const had = kept.get(path);
++	const fresh = had && Date.now() - had.at < 5000;
++	if (!keeping) {
++		kept.delete(path);
++		return fresh ? (had.answer as Promise<T>) : call(method, path, body, nullOn);
++	}
++	if (fresh) return undefined as T;
++	const answer = call<T>(method, path, body, nullOn);
++	kept.set(path, { at: Date.now(), answer });
++	flying.add(answer);
++	answer.catch(() => {}).finally(() => flying.delete(answer)); // whoever takes it hears of the failure
++	return undefined as T;
++}
++
+ /** Calls the brain; throws the server's {"error"} message on a non-2xx answer, or gives null for
+  * the statuses in nullOn. A Blob body is sent as is, anything else as JSON. */
+-async function api<T>(method: string, path: string, body?: unknown, nullOn: number[] = []): Promise<T> {
++async function call<T>(method: string, path: string, body?: unknown, nullOn: number[] = []): Promise<T> {
+ 	const init: RequestInit = { method };
+ 	if (body instanceof Blob) init.body = body;
+ 	else if (body !== undefined) {
+diff --git a/frontend/src/lib/place.test.ts b/frontend/src/lib/place.test.ts
+index 4d9527d..8f1bac1 100644
+--- a/frontend/src/lib/place.test.ts
++++ b/frontend/src/lib/place.test.ts
+@@ -1,7 +1,7 @@
+ // node --test (npm test): which way the land moves between screens.
+ import { test } from 'node:test';
+ import assert from 'node:assert/strict';
+-import { ground, way } from './place.ts';
++import { goes, ground, way } from './place.ts';
+ import { zoneIds } from './hoenn.ts';
+ 
+ test('way: as the tabs lie', () => {
+@@ -31,3 +31,12 @@ test('ground: a real zone behind every place, none on /play, /start and admin',
+ 	assert.equal(ground('/turf/route-118'), 'route-118');
+ 	for (const p of ['/', '/play', '/start', '/mode', '/admin']) assert.equal(ground(p), null);
+ });
++
++test('goes: far enough or flicked, never when flicked back', () => {
++	assert.equal(goes(-200, 390, 0), true);
++	assert.equal(goes(-100, 390, 0), false);
++	assert.equal(goes(-60, 390, -0.8), true);
++	assert.equal(goes(60, 390, 0.8), true);
++	assert.equal(goes(-10, 390, -2), false);
++	assert.equal(goes(-250, 390, 0.6), false);
++});
+diff --git a/frontend/src/lib/place.ts b/frontend/src/lib/place.ts
+index 9975e64..0b0ecc4 100644
+--- a/frontend/src/lib/place.ts
++++ b/frontend/src/lib/place.ts
+@@ -21,3 +21,9 @@ export function ground(path: string): string | null {
+ 	if (first === 'turf' && second && second !== 'rules') return second;
+ 	return grounds[first] ?? null;
+ }
++
++/** Whether a drag let go at dx (of w, at v px a ms) goes through: far enough, or a flick the same way. */
++export function goes(dx: number, w: number, v: number): boolean {
++	if (v * dx < 0 && Math.abs(v) > 0.3) return false; // flicked back
++	return Math.abs(dx) > w * 0.4 || (Math.abs(dx) > 24 && Math.abs(v) > 0.4);
++}
+diff --git a/frontend/src/routes/+layout.svelte b/frontend/src/routes/+layout.svelte
+index fb7a923..2587287 100644
+--- a/frontend/src/routes/+layout.svelte
++++ b/frontend/src/routes/+layout.svelte
+@@ -19,7 +19,9 @@
+ 	import Confirm from '#lib/Confirm.svelte';
+ 	import Seam from '#lib/Seam.svelte';
+ 	import HostFullBody from '#lib/HostFullBody.svelte';
+-	import { ground } from '#lib/place.ts';
++	import { ahead } from '#lib/ahead.ts';
++	import { goes, ground } from '#lib/place.ts';
++	import { cubicOut } from 'svelte/easing';
+ 	import ComingSoon from '#lib/ComingSoon.svelte';
+ 	import { handheld } from '#lib/handheld.svelte.ts';
+ 	import { me } from '#lib/mode.svelte.ts';
+@@ -46,6 +48,26 @@
+ 	let menu: HTMLDialogElement | undefined = $state();
+ 	let moreOpen = $state(false);
+ 	let moreSide = $state<'left' | 'right'>('left');
++	/** Where the finger holds the menu, px from open (null: nobody holds it), and where it last let go. */
++	let moreX = $state<number | null>(null);
++	let moreFrom = 0;
++	/** The menu and its scrim come and go from the menu's side; from under a finger, from where it let go. */
++	function slide(el: HTMLElement, what: 'sheet' | 'scrim', { direction }: { direction?: 'in' | 'out' | 'both' } = {}) {
++		const w = innerWidth;
++		const end = moreSide === 'right' ? w : -w;
++		const from = direction === 'out' ? moreFrom : 0;
++		const held = direction === 'in' && moreX !== null;
++		moreFrom = what === 'sheet' ? 0 : moreFrom;
++		const quiet = held || matchMedia('(prefers-reduced-motion: reduce)').matches;
++		return {
++			duration: quiet ? 0 : 160 + 240 * (1 - Math.abs(from) / w),
++			easing: direction === 'in' ? cubicOut : (t: number) => 1 - cubicOut(1 - t),
++			css: (_: number, u: number) => {
++				const x = from + (end - from) * u;
++				return what === 'sheet' ? `translate: ${x}px 0` : `opacity: ${1 - Math.abs(x) / w}`;
++			}
++		};
++	}
+ 	let railOpen = $state(false);
+ 	let railHover = $state(false);
+ 	function onPointerMove(e: PointerEvent) {
+@@ -66,77 +88,93 @@
+ 			moreOpen = false;
+ 			return;
+ 		}
++		openMore(side);
++	}
++	function openMore(side: 'left' | 'right') {
+ 		moreSide = side;
+ 		moreOpen = true;
+ 		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
+ 	}
+ 	handheld.openMenu = () => toggleMore('left');
+ 
+-	// Mobile horizontal swipe: walks left/right across the tabs (including /play) and opens/closes the poster menu,
+-	// without interfering with the D-pad, zoomed maps, horizontal scrollers, inputs, or dialogs.
+-	let swipe: { x: number; y: number; t: number; forMore: boolean } | null = null;
+-	function hasHorizontalScroll(el: Element | null): boolean {
++	// The phone's sideways drag: the next tab's place, or the menu past either end, follows the finger, and the
++	// open menu goes back the way it came. Not over the D-pad, zoomed maps, sideways scrollers, inputs or dialogs.
++	type Aim = { to: string } | { menu: 'open' | 'close' };
++	let swipe: { x: number; y: number; aim: Aim | null; dir: number; last: { x: number; t: number }[] } | null = null;
++	let seam: ReturnType<typeof Seam> | undefined = $state();
++	/** Something under the finger that wants the drag itself. */
++	function taken(el: Element | null): boolean {
+ 		for (let cur = el; cur && cur !== document.body; cur = cur.parentElement) {
+-			if (cur.scrollWidth > cur.clientWidth + 4) {
+-				const ov = getComputedStyle(cur).overflowX;
+-				if (ov === 'auto' || ov === 'scroll') return true;
+-			}
++			const css = getComputedStyle(cur);
++			if (css.touchAction === 'none' || css.touchAction === 'pan-y') return true;
++			if (cur.scrollWidth > cur.clientWidth + 4 && (css.overflowX === 'auto' || css.overflowX === 'scroll')) return true;
+ 		}
+ 		return false;
+ 	}
+ 	function onTouchStart(e: TouchEvent) {
+-		if (locked || e.touches.length !== 1 || window.innerWidth > 1024) {
+-			swipe = null;
+-			return;
+-		}
+-		const touch = e.touches[0];
+-		if (moreOpen) {
+-			swipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), forMore: true };
+-			return;
+-		}
++		if (swipe?.aim) letGo(false); // a second finger
++		swipe = null;
++		if (locked || e.touches.length !== 1 || innerWidth > 1024) return;
++		const { clientX: x, clientY: y } = e.touches[0];
+ 		const raw = e.target;
+ 		const target = raw instanceof Element ? raw : raw instanceof Node ? raw.parentElement : null;
+-		const edge = touch.clientX <= 24 || touch.clientX >= window.innerWidth - 24;
+-		if (target?.closest('.dpad, .zoomed, [role="dialog"], dialog, input, textarea, select')) {
+-			swipe = null;
++		if (!moreOpen) {
++			if (target?.closest('.dpad, .zoomed, [role="dialog"], dialog, input, textarea, select')) return;
++			const edge = x <= 24 || x >= innerWidth - 24;
++			if (!edge && (playing ? target?.closest('button, a, .shell-picker') : taken(target))) return;
++		}
++		swipe = { x, y, aim: null, dir: 0, last: [{ x, t: e.timeStamp }] };
++	}
++	/** What lies that way: dir 1 pulls in from the left, -1 from the right. */
++	function aimAt(dir: number): Aim | null {
++		if (moreOpen) return (moreSide === 'right') === dir > 0 ? { menu: 'close' } : null;
++		const i = tabs.findIndex((it) => here(it.href));
++		const to = i < 0 ? undefined : tabs[i - dir];
++		return to ? { to: to.href } : { menu: 'open' };
++	}
++	function onTouchMove(e: TouchEvent) {
++		if (!swipe) return;
++		const { clientX, clientY } = e.touches[0];
++		const dx = clientX - swipe.x;
++		if (!swipe.aim) {
++			const dy = Math.abs(clientY - swipe.y);
++			if (Math.max(Math.abs(dx), dy) < 10) return;
++			swipe.dir = Math.sign(dx);
++			swipe.aim = Math.abs(dx) > dy * 1.3 ? aimAt(swipe.dir) : null;
++			if (!swipe.aim) return void (swipe = null);
++			swipe.x = clientX; // from here on it is under the finger
++			if ('to' in swipe.aim) ahead(swipe.aim.to, run?.side ?? null);
++			else if (swipe.aim.menu === 'open') {
++				moreX = swipe.dir > 0 ? -innerWidth : innerWidth;
++				openMore(swipe.dir > 0 ? 'left' : 'right');
++			}
+ 			return;
+ 		}
+-		if (!edge && (playing ? target?.closest('button, a, .shell-picker') : hasHorizontalScroll(target))) {
+-			swipe = null;
+-			return;
+-		}
+-		swipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), forMore: false };
++		swipe.last = [...swipe.last.filter((p) => e.timeStamp - p.t < 100), { x: clientX, t: e.timeStamp }];
++		const x = swipe.dir > 0 ? Math.max(0, dx) : Math.min(0, dx);
++		if ('to' in swipe.aim) seam?.drag(swipe.aim.to, x);
++		else moreX = swipe.aim.menu === 'close' ? x : x - swipe.dir * innerWidth;
++	}
++	function letGo(go: boolean) {
++		const aim = swipe?.aim;
++		swipe = null;
++		if (!aim) return;
++		if ('to' in aim) return seam?.drop(go);
++		moreFrom = moreX ?? 0;
++		moreOpen = (aim.menu === 'open') === go;
++		moreX = null;
+ 	}
+ 	function onTouchEnd(e: TouchEvent) {
+-		const s = swipe;
+-		swipe = null;
+-		if (!s || e.changedTouches.length !== 1) return;
+-		const dt = Date.now() - s.t;
+-		if (dt > 550) return;
+-		const touch = e.changedTouches[0];
+-		const dx = touch.clientX - s.x;
+-		const dy = touch.clientY - s.y;
+-		if (Math.abs(dx) < 72 || Math.abs(dy) > 80 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+-		if (s.forMore) {
+-			if (moreSide === 'right' ? dx > 0 : dx < 0) moreOpen = false;
+-			return;
+-		}
+-		const idx = tabs.findIndex((it) => here(it.href));
+-		if (idx < 0) {
+-			if (dx > 0) toggleMore('left');
+-			else toggleMore('right');
+-			return;
+-		}
+-		if (dx < 0) {
+-			if (idx < tabs.length - 1) goto(tabs[idx + 1].href);
+-			else toggleMore('right');
+-		} else {
+-			if (idx > 0) goto(tabs[idx - 1].href);
+-			else toggleMore('left');
+-		}
++		if (!swipe?.aim) return void (swipe = null);
++		const { clientX } = e.changedTouches[0];
++		const first = swipe.last.find((p) => e.timeStamp - p.t < 100);
++		const w = 'to' in swipe.aim ? innerWidth : innerWidth * 0.6; // the menu is only that wide
++		letGo(goes(clientX - swipe.x, w, first ? (clientX - first.x) / Math.max(1, e.timeStamp - first.t) : 0));
+ 	}
+-	function onTouchCancel() {
+-		swipe = null;
++	/** A finger or the mouse going down on a link: the screen it leads to can start now. */
++	function onLinkDown(e: PointerEvent) {
++		const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href^="/"]') : null;
++		if (a && !here(a.pathname)) ahead(a.pathname, run?.side ?? null);
+ 	}
+ 	function closeRailOutside(el: HTMLElement) {
+ 		const off = (e: PointerEvent) => {
+@@ -480,8 +518,10 @@
+ 	onkeydown={(e) => { if (e.key === 'Escape') { moreOpen = false; railOpen = false; railHover = false; } }}
+ 	onpointermove={onPointerMove}
+ 	ontouchstart={onTouchStart}
++	ontouchmove={onTouchMove}
+ 	ontouchend={onTouchEnd}
+-	ontouchcancel={onTouchCancel}
++	ontouchcancel={() => letGo(false)}
++	onpointerdown={onLinkDown}
+ />
+ <svelte:document onmouseleave={onMouseLeaveWindow} />
+ 
+@@ -691,8 +731,9 @@
+ 			{@render children()}
+ 		</div>
+ 		{#if !locked && moreOpen}
+-			<button type="button" class="more-scrim" aria-label="Close menu" onclick={() => (moreOpen = false)}></button>
+-			<div class="more-sheet" class:right={moreSide === 'right'} role="dialog" aria-label="Menu">
++			<button type="button" class="more-scrim" aria-label="Close menu" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / innerWidth} in:slide={'scrim'} out:slide={'scrim'} onclick={() => (moreOpen = false)}></button>
++			<div class="more-sheet" class:right={moreSide === 'right'} class:held={moreX !== null} style:translate={moreX === null ? null : `${moreX}px 0`} in:slide={'sheet'} out:slide={'sheet'} role="dialog" aria-label="Menu">
++				<a class="more-logo" href="/play" aria-label="PPPPv3" onclick={() => (moreOpen = false)}>{@render wordmark()}</a>
+ 				<nav class="more-list" aria-label="All screens">
+ 					{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}
+ 						<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>
+@@ -751,7 +792,7 @@
+ 				</button>
+ 			</nav>
+ 		{/if}
+-		<Seam />
++		<Seam bind:this={seam} side={run?.side ?? null} />
+ 		<AlertBubbles />
+ 		{#if pib}<RecordBroken pib={pib.id} />{/if}
+ 		<Konami />
+@@ -802,6 +843,12 @@
+ 		display: flex;
+ 		flex-direction: column;
+ 	}
++	/* Sideways is the drag between screens; a sideways scroller inside still scrolls. */
++	@media (pointer: coarse) {
++		.shell:not(.locked) .content {
++			touch-action: pan-y pinch-zoom;
++		}
++	}
+ 	.locked .content {
+ 		grid-row: auto;
+ 		padding-left: 0;
+@@ -1671,10 +1718,35 @@
+ 			overflow: hidden;
+ 			color: var(--cream);
+ 			pointer-events: none; /* beside the words is the page: a tap there closes it */
+-			animation: more-in var(--go);
++			touch-action: pan-y;
++			transition: translate 280ms cubic-bezier(0.2, 0.7, 0.2, 1);
+ 		}
+-		.more-sheet.right {
+-			animation-name: more-in-right;
++		.more-sheet.held {
++			transition: none;
++		}
++		.more-scrim {
++			transition: opacity 280ms;
++		}
++		.more-scrim:is(:hover, :active):not(:disabled) {
++			background: var(--scrim);
++		}
++		.more-logo {
++			position: relative;
++			z-index: 1;
++			align-self: flex-start;
++			margin: 14px 0 0 max(16px, env(safe-area-inset-left));
++			text-decoration: none;
++		}
++		.more-logo .wordmark {
++			display: block;
++			font: 400 clamp(1.7rem, 5dvh, 2.4rem) / 1 var(--poster);
++			letter-spacing: -0.045em;
++			color: var(--cream);
++			rotate: -5deg;
++		}
++		.more-sheet.right .more-logo {
++			align-self: flex-end;
++			margin: 14px max(16px, env(safe-area-inset-right)) 0 0;
+ 		}
+ 		.more-sheet :is(a, button) {
+ 			pointer-events: auto;
+@@ -1855,24 +1927,13 @@
+ 			height: 32px;
+ 		}
+ 	}
+-	@keyframes more-in {
+-		from {
+-			translate: -100% 0;
+-		}
+-	}
+-	@keyframes more-in-right {
+-		from {
+-			translate: 100% 0;
+-		}
+-	}
+ 	@media (prefers-reduced-motion: reduce) {
+ 		.rail-pop,
+ 		.rail-cue {
+ 			transition: none;
+ 		}
+-		.more-sheet {
+-			animation: none;
+-		}
++		.more-sheet,
++		.more-scrim,
+ 		.mark,
+ 		.mob-tabs a,
+ 		.mob-tabs button {

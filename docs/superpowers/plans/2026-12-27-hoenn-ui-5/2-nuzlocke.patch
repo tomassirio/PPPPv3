@@ -1,0 +1,1812 @@
+diff --git a/frontend/src/routes/nuzlocke/+page.svelte b/frontend/src/routes/nuzlocke/+page.svelte
+index b74e9d2..bba6ccd 100644
+--- a/frontend/src/routes/nuzlocke/+page.svelte
++++ b/frontend/src/routes/nuzlocke/+page.svelte
+@@ -11,9 +11,9 @@
+ 	import { areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, ratesOf, stonesAt } from '#lib/nuzlocke.ts';
+ 	import { MapZoom } from '#lib/mapZoom.svelte.ts';
+ 
+-	// Modern Nuzlocke cockpit matching /turf and /team: side-tinted survival header with integrated
+-	// Hoenn progress bar, frameless Hoenn map (with 1× overview + 2×/pinch zoom on portrait phones)
+-	// + legend underneath, tinted encounter inspector, and a full-height Areas/Squad/Fallen dock.
++	// Mt. Pyre at night: the fallen's stones on the ridge, or the living party while nobody has fallen, and
++	// Hoenn right under them with a small stone where each one fell. Beside it (a phone: below) the slab of
++	// what is picked, the counts, which filter the map, the party, and the Areas/Squad lists.
+ 	let view = $state<brain.NuzlockeView | null>();
+ 	let progress = $state<brain.Progress | null>(null);
+ 	let dexNames = $state<string[]>([]);
+@@ -94,7 +94,7 @@
+ 	const openCount = $derived(rows.filter((r) => areaState(r) === 'open').length);
+ 	const lostCount = $derived(awayCount + deadCount);
+ 	const shinies = $derived(rows.reduce((n, r) => n + (r.shinies?.length ?? 0), 0));
+-	const usedPct = $derived(rows.length ? Math.round((usedCount / rows.length) * 100) : 0);
++	const living = $derived(view?.alive ? view.alive.party + view.alive.pc + view.alive.daycare : 0);
+ 
+ 	const activeFilter = $derived(filter ?? (usedCount > 0 ? 'used' : 'all'));
+ 	const filteredRows = $derived.by(() => {
+@@ -139,11 +139,11 @@
+ 
+ 	function isGroupOpen(id: string): boolean {
+ 		if (query.trim().length > 0) return true;
+-		return !!expanded[id];
++		return expanded[id] ?? matchMedia('(min-width: 1000px) and (min-height: 501px)').matches; // beside the map there is room
+ 	}
+ 
+ 	function toggleGroup(id: string) {
+-		expanded[id] = !expanded[id];
++		expanded[id] = !isGroupOpen(id);
+ 	}
+ 
+ 	const shortBadge: Record<string, string> = {
+@@ -256,72 +256,42 @@
+ 	{#if me.mode !== undefined && me.mode !== 'nuzlocke'}
+ 		<p class="muted only">Only for Nuzlocke players.</p>
+ 	{:else if view}
+-		<header class="win top-bar poster-head" class:long-state={!ruled} data-tone={view.run.endedAt ? 'over' : view.run.clearedAt ? 'champ' : view.graves.length > 0 ? 'scarred' : 'live'}>
+-			<svg class="hero-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.nuzlocke} /></svg>
+-			<div class="title">
+-				<div class="eyebrow">
+-					<span class="game-tag" data-game={view.run.game}>{gameName[view.run.game]}</span>
+-					<span class="sep" aria-hidden="true">·</span>
+-					<span class="rate-tag">×{rates.turf} Turf{rates.points > 1 ? ` & Pts` : ''}</span>
+-					<span class="chip state" class:on={ruled} class:over={!!view.run.endedAt} class:contested={!!view.run.clearedAt}>
+-						{#if ruled}<i class="live-dot" aria-hidden="true"></i>{/if}{stateLine}
+-					</span>
+-				</div>
+-				<h1 class="poster-title">Nuzlocke</h1>
+-			</div>
+-
+-			<div class="progress-block" aria-label="Encounter progress: {usedCount} of {rows.length} areas used">
+-				<div class="prog-ends">
+-					<span class="prog-k">
+-						<b class="ok-txt num">{caughtCount}</b> caught
+-						<span class="muted">· {openCount} open</span>
+-						{#if lostCount > 0}<span class="muted">·</span> <b class="lost-txt num">{lostCount}</b> <span class="lost-txt">lost</span>{/if}
+-					</span>
+-					<b class="prog-n num">{usedCount}<span class="muted">/{rows.length}</span> <small class="muted">({usedPct}%)</small></b>
+-				</div>
+-				<div class="prog-track">
+-					<span class="prog-seg caught" style:width="{rows.length ? (caughtCount / rows.length) * 100 : 0}%"></span>
+-					<span class="prog-seg away" style:width="{rows.length ? (awayCount / rows.length) * 100 : 0}%"></span>
+-					<span class="prog-seg dead" style:width="{rows.length ? (deadCount / rows.length) * 100 : 0}%"></span>
+-				</div>
+-			</div>
+-
+-			{#if view.alive || view.graves.length > 0 || shinies > 0}
+-				<dl class="vitals">
+-					{#if view.alive}
+-						<div>
+-							<dd class="num ok-txt">{view.alive.party}</dd>
+-							<dt>Party</dt>
+-						</div>
+-						<div>
+-							<dd class="num">{view.alive.pc + view.alive.daycare}</dd>
+-							<dt>PC</dt>
+-						</div>
+-					{/if}
+-					<div>
+-						<dd class="num" class:dead={view.graves.length > 0}>{view.graves.length}</dd>
+-						<dt>Fallen</dt>
+-					</div>
+-					{#if shinies}
+-						<div>
+-							<dd class="num gold">★ {shinies}</dd>
+-							<dt>Shinies</dt>
+-						</div>
+-					{/if}
+-				</dl>
+-			{/if}
+-
+-			<button type="button" class="button rules-btn" onclick={() => rulesDialog?.showModal()}>
+-				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
++		<header class="win top-bar poster-head">
++			<h1 class="poster-title">Nuzlocke</h1>
++			<p class="tags">
++				<b class="tag">{view.alive ? `${living} alive, ` : ''}{view.graves.length || 'none'} fallen</b>
++				<b class="tag gold num">×{rates.turf}</b>
++				{#if shinies}<b class="tag num">★ {shinies}</b>{/if}
++				{#if !ruled}<b class="tag">{stateLine}</b>{/if}
++			</p>
++			<button type="button" class="rules-btn" aria-label="Rules" onclick={() => rulesDialog?.showModal()}>
++				<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+ 					<path d="M12 6.5C10 5 7 4.5 3 4.5V18c4 0 7 .5 9 2 2-1.5 5-2 9-2V4.5c-4 0-7 .5-9 2ZM12 6.5V20" />
+ 				</svg>
+-				<span>Rules</span>
+ 			</button>
+ 		</header>
+ 
+ 		<div class="body">
+-			<div class="left-col">
+-				<section class="map-col" aria-label="Your encounters on the map">
++				<section class="grave" aria-label="Your encounters on the map">
++					{#if view.graves.length}
++						<ol class="yard" aria-label="Fallen" bind:this={yard}>
++							{#each view.graves as g (graveKey(g))}
++								<li>
++									<button type="button" aria-pressed={graveKey(g) === stone} onclick={() => pickStone(g)}>
++										<img src={brain.dexSprite(g.species)} alt="" width="64" height="64" loading="lazy" /><span><b>{g.nickname}</b><small>Lv {g.level}</small></span>
++									</button>
++								</li>
++							{/each}
++						</ol>
++						<div class="ridge" aria-hidden="true"></div>
++					{:else if progress?.party.length}
++						<ul class="yard hill" aria-label="Party">
++							{#each progress.party.filter((m) => !m.egg) as m, i (i)}
++								<li><img src={brain.dexSprite(m.dex)} alt={m.nick || dexNames[m.dex - 1] || `No. ${m.dex}`} width="96" height="96" /></li>
++							{/each}
++						</ul>
++						<div class="ridge" aria-hidden="true"></div>
++					{/if}
+ 					<div class="framed edge map-frame">
+ 						<div class="map-wrap">
+ 							<div class="map-fit" class:zoomed={zoom.zoomed} {@attach zoom.pinch}>
+@@ -426,52 +396,11 @@
+ 						</div>
+ 					</div>
+ 
+-					{#if view.graves.length}
+-						<ol class="yard" aria-label="Fallen" bind:this={yard}>
+-							{#each view.graves as g (graveKey(g))}
+-								<li>
+-									<button type="button" aria-pressed={graveKey(g) === stone} onclick={() => pickStone(g)}>
+-										<img src={brain.dexSprite(g.species)} alt="" width="56" height="56" loading="lazy" /><b>{g.nickname}</b><span>Lv {g.level}</span>
+-									</button>
+-								</li>
+-							{/each}
+-						</ol>
+-					{/if}
+-			{#if progress?.party.length}
+-				<ul class="alive" aria-label="Party">
+-					{#each Array.from({ length: 6 }, (_, i) => progress?.party[i]) as m, i (i)}
+-						<li>{#if m && !m.egg}<img src={brain.dexSprite(m.dex)} alt={m.nick || dexNames[m.dex - 1] || `No. ${m.dex}`} width="44" height="44" />{:else}<i class:egg={m?.egg}></i>{/if}</li>
+-					{/each}
+-				</ul>
+-			{/if}
+-					<div class="under">
+-						<div class="glossary" role="group" aria-label="Filter map by encounter status">
+-							{#each legendItems as item (item.key)}
+-								<button
+-									type="button"
+-									class="gloss-chip"
+-									class:active={mapFocus === item.key}
+-									class:dim={mapFocus !== null && mapFocus !== item.key}
+-									data-state={item.key}
+-									aria-pressed={mapFocus === item.key}
+-									onclick={() => toggleLegend(item.key)}
+-								>
+-									<i class="cell" data-state={item.key}></i>
+-									<span>{item.label}</span>
+-									<b class="num">{item.count}</b>
+-								</button>
+-							{/each}
+-							<span class="gloss-tag"><i class="star">★</i>Shiny</span>
+-							<span class="gloss-tag"><i class="you-dot"></i>You</span>
+-						</div>
+-						<div class="shape-key" aria-label="Map shapes">
+-							<span><i class="sq"></i>Towns &amp; routes</span>
+-							<span><i class="dot"></i>Caves &amp; landmarks</span>
+-						</div>
+-					</div>
+ 				</section>
+ 
+-				<section class="framed inspector-bar" class:paper={!fallen && !!picked && areaState(picked) === 'open'} class:idle={!fallen && !picked && !(here && cur === here.id)} data-state={fallen ? 'dead' : picked ? areaState(picked) : 'safe'} aria-live="polite">
++				<aside class="side">
++
++				<section class="framed paper inspector-bar" class:idle={!fallen && !picked && !(here && cur === here.id)} data-state={fallen ? 'dead' : picked ? areaState(picked) : 'safe'} aria-live="polite">
+ 					{#if fallen}
+ 						<div class="mon" data-state="dead">
+ 							<span class="mon-well"><img src={brain.dexSprite(fallen.species)} alt="" width="52" height="52" /></span>
+@@ -538,10 +467,21 @@
+ 						</div>
+ 					{/if}
+ 				</section>
+-			</div>
+-
+-			<aside class="dock">
+-				<section class="framed panel tab-dock">
++				<div class="flags" role="group" aria-label="Filter map by encounter status">
++					{#each legendItems as item (item.key)}
++						<button type="button" class="flag" class:dim={mapFocus !== null && mapFocus !== item.key} data-state={item.key} aria-pressed={mapFocus === item.key} onclick={() => toggleLegend(item.key)}>
++							<b class="num">{item.count}</b><span>{item.label}</span>
++						</button>
++					{/each}
++				</div>
++				{#if view.graves.length && progress?.party.length}
++					<ul class="alive" aria-label="Party">
++						{#each Array.from({ length: 6 }, (_, i) => progress?.party[i]) as m, i (i)}
++							<li>{#if m && !m.egg}<img src={brain.dexSprite(m.dex)} alt={m.nick || dexNames[m.dex - 1] || `No. ${m.dex}`} width="48" height="48" />{:else}<i class:egg={m?.egg}></i>{/if}</li>
++						{/each}
++					</ul>
++				{/if}
++				<section class="tab-dock">
+ 					<div class="seg dock-tabs" role="tablist" aria-label="Nuzlocke panels">
+ 						<button type="button" role="tab" aria-selected={dockTab === 'areas'} onclick={() => (dockTab = 'areas')}>
+ 							Areas <span class="tab-n">{rows.length}</span>
+@@ -584,7 +524,7 @@
+ 										<div class="area-group">
+ 											<button
+ 												type="button"
+-												class="group-bar"
++												class="win group-bar"
+ 												aria-expanded={open}
+ 												onclick={() => toggleGroup(group.id)}
+ 											>
+@@ -602,7 +542,7 @@
+ 														<li>
+ 															<button
+ 																type="button"
+-																class="zone-card"
++																class="win zone-card"
+ 																class:sel={cur === r.id}
+ 																class:here={isHere}
+ 																data-state={st}
+@@ -651,7 +591,7 @@
+ 								<ul class="squad-grid">
+ 									{#each progress.party as m, i (i)}
+ 										{@const pct = m.maxHp > 0 ? Math.max(0, Math.min(100, (m.hp / m.maxHp) * 100)) : 100}
+-										<li>
++										<li class="win">
+ 											<span class="sq-ico"><img src={brain.dexSprite(m.dex)} alt="" width="40" height="40" loading="lazy" /></span>
+ 											<div class="sq-meta">
+ 												<span class="sq-name">
+@@ -765,258 +705,11 @@
+ </main>
+ 
+ <style>
+-	.cockpit {
+-		height: 100%;
+-		min-height: 0;
+-		min-width: 0;
+-		box-sizing: border-box;
+-		display: grid;
+-		grid-template-columns: minmax(0, 1fr);
+-		grid-template-rows: auto minmax(0, 1fr);
+-		gap: 0.85rem;
+-		padding: 1rem 1.25rem 1.1rem;
+-		overflow: hidden;
+-		max-width: 1840px;
+-		width: 100%;
+-		margin: 0 auto;
+-	}
+-	.only {
+-		margin: 3rem 0;
+-		text-align: center;
+-	}
+-	p,
+-	dl,
+-	dd {
++
++	p {
+ 		margin: 0;
+ 	}
+ 
+-	/* Distinctive Survival Ledger Header: emerald/crimson atmospheric glow, top accent hairline & skull watermark */
+-	.top-bar {
+-		--nuz-c: var(--ok);
+-		position: relative;
+-		overflow: hidden;
+-		display: grid;
+-		grid-template-columns: auto minmax(0, 1fr) auto auto;
+-		align-items: center;
+-		gap: 1.5rem;
+-		padding: 0.78rem 1.15rem 0.72rem;
+-		border-color: color-mix(in srgb, var(--nuz-c) 34%, var(--border));
+-		background:
+-			radial-gradient(ellipse 58% 150% at 4% 0%, color-mix(in srgb, var(--nuz-c) 22%, transparent), transparent 68%),
+-			repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.014) 0 2px, transparent 2px 12px),
+-			var(--panel);
+-	}
+-	.top-bar::before {
+-		content: '';
+-		position: absolute;
+-		inset: 0 0 auto 0;
+-		height: 2.5px;
+-		background: linear-gradient(90deg, var(--nuz-c) 0%, color-mix(in srgb, var(--gold) 75%, var(--nuz-c)) 62%, transparent 100%);
+-		pointer-events: none;
+-	}
+-	.top-bar[data-tone='scarred'] {
+-		--nuz-c: var(--hp-low);
+-		background:
+-			radial-gradient(ellipse 46% 145% at 4% 0%, color-mix(in srgb, var(--ok) 18%, transparent), transparent 65%),
+-			radial-gradient(ellipse 46% 145% at 96% 100%, color-mix(in srgb, var(--hp-low) 18%, transparent), transparent 65%),
+-			repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.014) 0 2px, transparent 2px 12px),
+-			var(--panel);
+-	}
+-	.top-bar[data-tone='over'] {
+-		--nuz-c: var(--hp-low);
+-	}
+-	.top-bar[data-tone='champ'] {
+-		--nuz-c: var(--gold);
+-	}
+-	.top-bar > :not(.hero-mark) {
+-		position: relative;
+-		z-index: 1;
+-	}
+-	.hero-mark {
+-		position: absolute;
+-		right: -6px;
+-		top: -10px;
+-		width: 92px;
+-		height: 92px;
+-		color: var(--nuz-c);
+-		opacity: 0.08;
+-		pointer-events: none;
+-		transform: rotate(-12deg);
+-	}
+-	.title {
+-		display: grid;
+-		gap: 2px;
+-		min-width: 0;
+-	}
+-	.eyebrow {
+-		display: flex;
+-		align-items: center;
+-		flex-wrap: wrap;
+-		gap: 0.35rem;
+-		font-size: 0.75rem;
+-	}
+-	.game-tag {
+-		font-weight: 700;
+-	}
+-	.game-tag[data-game='ruby'] {
+-		color: #f87171;
+-	}
+-	.game-tag[data-game='sapphire'] {
+-		color: #38bdf8;
+-	}
+-	.game-tag[data-game='emerald'] {
+-		color: #4ade80;
+-	}
+-	.sep {
+-		color: var(--border-strong);
+-	}
+-	.rate-tag {
+-		color: var(--gold);
+-		font-weight: 700;
+-	}
+-	.title h1 {
+-		margin: 0;
+-		font-size: 1.38rem;
+-		line-height: 1.15;
+-	}
+-	.state {
+-		padding: 0.1rem 0.5rem;
+-		font-size: 0.7rem;
+-		gap: 0.32rem;
+-	}
+-	.state.on {
+-		color: var(--ok);
+-		border-color: color-mix(in srgb, var(--ok) 45%, transparent);
+-		background: color-mix(in srgb, var(--ok) 12%, var(--sunk));
+-	}
+-	.state.over {
+-		color: var(--alert);
+-		border-color: color-mix(in srgb, var(--alert) 45%, transparent);
+-		background: color-mix(in srgb, var(--alert) 12%, var(--sunk));
+-	}
+-	.live-dot {
+-		width: 6px;
+-		height: 6px;
+-		border-radius: 50%;
+-		background: var(--ok);
+-		box-shadow: 0 0 6px var(--ok);
+-	}
+-
+-	/* Integrated Hoenn Progress Bar in Header */
+-	.progress-block {
+-		display: grid;
+-		gap: 6px;
+-		min-width: 0;
+-	}
+-	.prog-ends {
+-		display: flex;
+-		align-items: baseline;
+-		justify-content: space-between;
+-		gap: 0.75rem;
+-		font-size: 0.84rem;
+-		white-space: nowrap;
+-	}
+-	.prog-k {
+-		color: var(--text-2);
+-	}
+-	.prog-n {
+-		font-size: 0.9rem;
+-	}
+-	.prog-n small {
+-		font-weight: 500;
+-	}
+-	.ok-txt {
+-		color: var(--ok);
+-	}
+-	.lost-txt {
+-		color: var(--hp-low);
+-	}
+-	.prog-track {
+-		height: 12px;
+-		border-radius: 999px;
+-		background: var(--sunk);
+-		border: 1px solid var(--border);
+-		overflow: hidden;
+-		display: flex;
+-		box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.35);
+-	}
+-	.prog-seg.caught {
+-		background: linear-gradient(90deg, #2e993a, #4ade80);
+-	}
+-	.prog-seg.away {
+-		background: linear-gradient(90deg, #e0720e, #ff9c40);
+-	}
+-	.prog-seg.dead {
+-		background: linear-gradient(90deg, #b83220, #f05a42);
+-	}
+-
+-	/* Header Vitals */
+-	.vitals {
+-		display: flex;
+-		align-items: center;
+-		gap: 1.1rem;
+-		padding-left: 1.25rem;
+-		border-left: 1px solid var(--rule);
+-	}
+-	.vitals div {
+-		display: flex;
+-		flex-direction: column;
+-		align-items: center;
+-		gap: 1px;
+-	}
+-	dt {
+-		color: var(--muted);
+-		font-size: 0.68rem;
+-		text-transform: uppercase;
+-		letter-spacing: 0.05em;
+-	}
+-	dd {
+-		font-size: 1.15rem;
+-		font-weight: 700;
+-		line-height: 1.15;
+-		font-variant-numeric: tabular-nums;
+-	}
+-	dd.dead {
+-		color: var(--hp-low);
+-	}
+-	dd.gold {
+-		color: var(--gold);
+-	}
+-	.rules-btn {
+-		border-radius: 999px;
+-		min-height: 36px;
+-		padding: 0 0.85rem;
+-		font-size: 0.82rem;
+-		flex: none;
+-	}
+-
+-	/* 2-Column Cockpit matching /turf */
+-	.body {
+-		min-height: 0;
+-		min-width: 0;
+-		height: 100%;
+-		display: grid;
+-		grid-template-columns: minmax(0, 1fr) 26rem;
+-		gap: 0.85rem;
+-		align-items: stretch;
+-	}
+-	.left-col {
+-		min-height: 0;
+-		min-width: 0;
+-		height: 100%;
+-		display: grid;
+-		grid-template-columns: minmax(0, 1fr);
+-		grid-template-rows: minmax(0, 1fr) auto;
+-		gap: 0.75rem;
+-	}
+-	.panel {
+-		padding: 0.75rem;
+-		border-radius: 14px;
+-		background: var(--panel);
+-		border: 1px solid var(--border);
+-		box-sizing: border-box;
+-	}
+-
+ 	/* Area state colours */
+ 	[data-state='caught'] {
+ 		--c: var(--ok);
+@@ -1030,50 +723,6 @@
+ 	[data-state='open'] {
+ 		--c: transparent;
+ 	}
+-
+-	/* Frameless Map Column (matches /turf: map directly in .framed.edge, legend cleanly underneath) */
+-	.map-col {
+-		min-height: 0;
+-		min-width: 0;
+-		height: 100%;
+-		display: grid;
+-		grid-template-columns: minmax(0, 1fr);
+-		grid-template-rows: minmax(0, 1fr) auto;
+-		gap: 0.55rem;
+-	}
+-	.map-frame {
+-		min-height: 0;
+-		min-width: 0;
+-		width: 100%;
+-		height: 100%;
+-		border-radius: 14px;
+-		background:
+-			radial-gradient(circle at 50% 50%, rgb(16 34 54 / 0.55), rgb(7 12 20 / 0.9));
+-		border: 1px solid var(--border);
+-		overflow: hidden;
+-		box-sizing: border-box;
+-	}
+-	.map-wrap {
+-		position: relative;
+-		min-height: 0;
+-		min-width: 0;
+-		width: 100%;
+-		height: 100%;
+-	}
+-	.map-controls {
+-		display: none;
+-	}
+-	.map-fit {
+-		min-height: 0;
+-		min-width: 0;
+-		width: 100%;
+-		height: 100%;
+-		display: grid;
+-		place-items: center;
+-		overflow: hidden;
+-		padding: 6px;
+-		box-sizing: border-box;
+-	}
+ 	.map {
+ 		position: relative;
+ 		display: grid;
+@@ -1085,101 +734,11 @@
+ 		box-shadow: 0 12px 32px -10px rgb(0 0 0 / 0.75);
+ 	}
+ 	@supports (container-type: size) {
+-		.map-fit {
+-			container-type: size;
+-		}
+ 		.map {
+ 			width: min(100cqw, calc(100cqh * var(--w) / var(--h)));
+ 			height: auto;
+ 		}
+ 	}
+-
+-	/* Legend Row Under the Map (matches /turf .under) */
+-	.under {
+-		display: flex;
+-		flex-wrap: wrap;
+-		align-items: center;
+-		justify-content: space-between;
+-		gap: 0.4rem 0.85rem;
+-		min-width: 0;
+-	}
+-	.glossary {
+-		display: flex;
+-		flex-wrap: wrap;
+-		align-items: center;
+-		gap: 0.35rem;
+-		min-width: 0;
+-	}
+-	.gloss-chip {
+-		display: inline-flex;
+-		align-items: center;
+-		gap: 0.35rem;
+-		min-height: 27px;
+-		padding: 0 0.55rem;
+-		border-radius: 999px;
+-		border: 1px solid var(--border);
+-		background: var(--panel);
+-		color: var(--text-2);
+-		font: inherit;
+-		font-size: 0.74rem;
+-		cursor: pointer;
+-		transition: border-color 140ms ease, background 140ms ease, opacity 140ms ease;
+-	}
+-	.gloss-chip:hover {
+-		border-color: var(--border-strong);
+-		color: var(--text);
+-	}
+-	.gloss-chip.active {
+-		border-color: color-mix(in srgb, var(--c, var(--gold)) 80%, #fff);
+-		background: color-mix(in srgb, var(--c, var(--gold)) 18%, var(--panel));
+-		color: var(--text);
+-	}
+-	.gloss-chip[data-state='open'].active {
+-		border-color: var(--text-2);
+-		background: rgb(255 255 255 / 0.1);
+-	}
+-	.gloss-chip.dim {
+-		opacity: 0.45;
+-	}
+-	.gloss-chip b {
+-		font-size: 0.72rem;
+-		color: var(--text);
+-	}
+-	.gloss-tag {
+-		display: inline-flex;
+-		align-items: center;
+-		gap: 0.28rem;
+-		padding: 0 0.35rem;
+-		font-size: 0.74rem;
+-		color: var(--text-2);
+-	}
+-	.shape-key {
+-		display: inline-flex;
+-		align-items: center;
+-		gap: 0.7rem;
+-		font-size: 0.72rem;
+-		color: var(--muted);
+-	}
+-	.shape-key span {
+-		display: inline-flex;
+-		align-items: center;
+-		gap: 0.3rem;
+-	}
+-	.shape-key .sq {
+-		width: 8px;
+-		height: 8px;
+-		border-radius: 2px;
+-		border: 1.5px solid var(--text-2);
+-		opacity: 0.75;
+-	}
+-	.shape-key .dot {
+-		width: 8px;
+-		height: 8px;
+-		border-radius: 50%;
+-		border: 1.5px solid var(--text-2);
+-		opacity: 0.75;
+-	}
+-	.glossary .cell,
+ 	.areas-pane .cell {
+ 		width: 10px;
+ 		height: 10px;
+@@ -1311,18 +870,13 @@
+ 	.you.on-stone {
+ 		translate: -14% -32%;
+ 	}
+-	.you i,
+-	.you-dot {
++	.you i {
+ 		width: 14px;
+ 		height: 14px;
+ 		border-radius: 50%;
+ 		background: #facc15;
+ 		box-shadow: 0 0 0 2px var(--bg), 0 2px 6px rgb(0 0 0 / 0.8);
+ 	}
+-	.you-dot {
+-		width: 9px;
+-		height: 9px;
+-	}
+ 	.you i::after {
+ 		content: '';
+ 		position: absolute;
+@@ -1367,35 +921,6 @@
+ 			scale: 2.6;
+ 		}
+ 	}
+-
+-	/* Modern State-Tinted Encounter Inspector Card (matches /turf .sheet) */
+-	.inspector-bar {
+-		--insp-c: var(--accent);
+-		display: flex;
+-		flex-wrap: wrap;
+-		align-items: center;
+-		justify-content: space-between;
+-		gap: 0.75rem;
+-		padding: 0.85rem 1.05rem;
+-		border-radius: 14px;
+-		border: 1px solid var(--border);
+-		background: linear-gradient(color-mix(in srgb, var(--insp-c) 18%, var(--panel)), var(--panel) 5.5rem);
+-		min-width: 0;
+-		box-sizing: border-box;
+-	}
+-	.inspector-bar[data-state='safe'] {
+-		background: var(--panel);
+-	}
+-	.inspector-bar[data-state='caught'],
+-	.inspector-bar[data-state='open'] {
+-		--insp-c: var(--ok);
+-	}
+-	.inspector-bar[data-state='away'] {
+-		--insp-c: #ff8a1c;
+-	}
+-	.inspector-bar[data-state='dead'] {
+-		--insp-c: var(--hp-low);
+-	}
+ 	.mon {
+ 		display: flex;
+ 		align-items: center;
+@@ -1508,38 +1033,6 @@
+ 	.insp-empty p {
+ 		font-size: 0.85rem;
+ 	}
+-
+-	/* Right Full-Height Tabbed Dock */
+-	.dock {
+-		min-height: 0;
+-		min-width: 0;
+-		height: 100%;
+-		display: flex;
+-		flex-direction: column;
+-	}
+-	.tab-dock {
+-		min-height: 0;
+-		min-width: 0;
+-		height: 100%;
+-		display: grid;
+-		grid-template-columns: minmax(0, 1fr);
+-		grid-template-rows: auto minmax(0, 1fr);
+-		gap: 0.65rem;
+-		overflow: hidden;
+-	}
+-	.dock-tabs {
+-		width: 100%;
+-		display: grid;
+-		grid-template-columns: repeat(2, minmax(0, 1fr));
+-	}
+-	.dock-tabs button {
+-		min-height: 32px;
+-		padding: 0 0.35rem;
+-		gap: 5px;
+-		font-size: 0.8rem;
+-		font-weight: 600;
+-		white-space: nowrap;
+-	}
+ 	.tab-n {
+ 		font-family: var(--font-label);
+ 		font-size: 0.64rem;
+@@ -1589,13 +1082,6 @@
+ 		gap: 4px;
+ 		white-space: nowrap;
+ 	}
+-	.mini-filters button .num {
+-		color: var(--muted);
+-		font-size: 0.7rem;
+-	}
+-	.mini-filters button[aria-selected='true'] .num {
+-		color: var(--accent-tint);
+-	}
+ 	@media (pointer: coarse) {
+ 		.search {
+ 			min-height: 44px;
+@@ -2156,46 +1642,9 @@
+ 	}
+ 
+ 	@media (max-width: 1120px) {
+-		.cockpit {
+-			height: auto;
+-			overflow: visible;
+-			padding: 0.85rem;
+-		}
+-		.top-bar {
+-			grid-template-columns: minmax(0, 1fr) auto;
+-			gap: 0.65rem 1rem;
+-		}
+-		.progress-block {
+-			grid-column: 1 / -1;
+-			grid-row: 2;
+-		}
+-		.vitals {
+-			grid-column: 1 / -1;
+-			grid-row: 3;
+-			padding-left: 0;
+-			border-left: 0;
+-			padding-top: 0.45rem;
+-			border-top: 1px solid var(--rule);
+-		}
+-		.body {
+-			grid-template-columns: minmax(0, 1fr);
+-			height: auto;
+-		}
+-		.left-col,
+-		.map-col,
+-		.map-frame,
+-		.dock {
+-			height: auto;
+-		}
+-		.map-fit {
+-			container-type: normal;
+-		}
+ 		.map {
+ 			width: 100%;
+ 		}
+-		.tab-dock {
+-			height: 28rem;
+-		}
+ 	}
+ 
+ 	@media (max-width: 640px) {
+@@ -2210,101 +1659,6 @@
+ 
+ 	/* Portrait phones: sleek /turf-aligned header, frameless 1×/2× no-stretch map, clean legend & inspector */
+ 	@media (max-width: 767px) and (min-height: 501px) {
+-		.cockpit {
+-			gap: 0.6rem;
+-			padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+-			overflow-x: clip;
+-		}
+-		.top-bar {
+-			grid-template-columns: minmax(0, 1fr) auto;
+-			gap: 0.5rem 0.65rem;
+-			padding: 0.65rem 0.85rem;
+-		}
+-		.title {
+-			grid-column: 1;
+-			grid-row: 1;
+-		}
+-		.eyebrow {
+-			font-size: 0.7rem;
+-			gap: 0.28rem;
+-		}
+-		.title h1 {
+-			font-size: 1.15rem;
+-		}
+-		.rules-btn {
+-			grid-column: 2;
+-			grid-row: 1;
+-			min-height: 32px;
+-			padding: 0 0.72rem;
+-			font-size: 0.76rem;
+-		}
+-		.progress-block {
+-			grid-column: 1 / -1;
+-			grid-row: 2;
+-			gap: 5px;
+-		}
+-		.prog-ends {
+-			font-size: 0.76rem;
+-		}
+-		.prog-n {
+-			font-size: 0.8rem;
+-		}
+-		.prog-track {
+-			height: 10px;
+-		}
+-		.vitals {
+-			grid-column: 1 / -1;
+-			grid-row: 3;
+-			display: grid;
+-			grid-auto-flow: column;
+-			grid-auto-columns: minmax(0, 1fr);
+-			gap: 0.35rem;
+-			padding-top: 0;
+-			border-top: 0;
+-		}
+-		.vitals div {
+-			padding: 0.32rem 0.25rem;
+-			border-radius: 9px;
+-			background: var(--sunk);
+-			border: 1px solid var(--border);
+-		}
+-		dt {
+-			font-size: 0.58rem;
+-		}
+-		dd {
+-			font-size: 0.96rem;
+-		}
+-		.inspector-bar.idle {
+-			display: none;
+-		}
+-		.map-col {
+-			gap: 0.5rem;
+-		}
+-		.map-frame {
+-			border-radius: 12px;
+-		}
+-		.map-wrap {
+-			height: auto;
+-		}
+-		.map-fit {
+-			display: block;
+-			place-items: normal;
+-			justify-items: start;
+-			width: 100%;
+-			aspect-ratio: 28 / 15;
+-			height: auto;
+-			overflow: hidden;
+-			padding: 0;
+-			border-radius: 11px;
+-		}
+-		.map-fit.zoomed {
+-			overflow: auto;
+-			-webkit-overflow-scrolling: touch;
+-			scrollbar-width: none;
+-		}
+-		.map-fit::-webkit-scrollbar {
+-			display: none;
+-		}
+ 		.map {
+ 			min-width: 0;
+ 			width: calc(100% * var(--zoom, 1));
+@@ -2321,15 +1675,6 @@
+ 			font-size: 8px;
+ 			padding: 0 3px;
+ 		}
+-		.map-controls {
+-			position: absolute;
+-			right: 6px;
+-			bottom: 6px;
+-			z-index: 8;
+-			display: flex;
+-			align-items: center;
+-			gap: 5px;
+-		}
+ 		.map-ctrl {
+ 			min-height: 30px;
+ 			padding: 0 8px;
+@@ -2348,41 +1693,6 @@
+ 			border-color: color-mix(in srgb, var(--accent) 65%, #fff);
+ 			color: var(--accent-tint);
+ 		}
+-		.under {
+-			display: grid;
+-			grid-template-columns: minmax(0, 1fr);
+-			gap: 0.3rem;
+-		}
+-		.glossary {
+-			width: 100%;
+-			max-width: 100%;
+-			box-sizing: border-box;
+-			flex-wrap: nowrap;
+-			overflow-x: auto;
+-			scrollbar-width: none;
+-			gap: 0.3rem;
+-			padding-right: 18px;
+-			mask-image: linear-gradient(90deg, #000 88%, transparent);
+-			-webkit-mask-image: linear-gradient(90deg, #000 88%, transparent);
+-		}
+-		.glossary::-webkit-scrollbar {
+-			display: none;
+-		}
+-		.gloss-chip {
+-			min-height: 30px;
+-		}
+-		.gloss-chip,
+-		.gloss-tag {
+-			flex-shrink: 0;
+-			white-space: nowrap;
+-		}
+-		.shape-key {
+-			display: none;
+-		}
+-		.inspector-bar {
+-			padding: 0.75rem 0.85rem;
+-			gap: 0.55rem;
+-		}
+ 		.mon-well {
+ 			width: 48px;
+ 			height: 48px;
+@@ -2397,12 +1707,6 @@
+ 		.enc-line {
+ 			font-size: 0.84rem;
+ 		}
+-		.tab-dock {
+-			height: auto;
+-			max-height: none;
+-			overflow: visible;
+-			padding: 0.65rem;
+-		}
+ 		.areas-pane,
+ 		.dock-scroll {
+ 			height: auto;
+@@ -2441,131 +1745,12 @@
+ 
+ 	/* Landscape phones: sleek 1-row survival header + 2-column Hoenn map & sticky dock */
+ 	@media (max-height: 500px) and (max-width: 960px) {
+-		.cockpit {
+-			height: auto;
+-			overflow-x: clip;
+-			overflow-y: visible;
+-			gap: 0.5rem;
+-			padding: 0.45rem max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+-		}
+-		.top-bar {
+-			grid-template-columns: auto minmax(0, 1fr) auto auto;
+-			gap: 0.4rem 0.75rem;
+-			padding: 0.42rem 0.75rem;
+-		}
+-		.progress-block {
+-			grid-column: auto;
+-			grid-row: auto;
+-			gap: 3px;
+-		}
+-		.eyebrow {
+-			font-size: 0.66rem;
+-			gap: 0.25rem;
+-		}
+-		.rate-tag,
+-		.sep {
+-			display: none;
+-		}
+-		.state {
+-			padding: 0.06rem 0.4rem;
+-			font-size: 0.64rem;
+-			max-width: 16ch;
+-			overflow: hidden;
+-			text-overflow: ellipsis;
+-			white-space: nowrap;
+-		}
+-		.title h1 {
+-			font-size: 1rem;
+-			white-space: nowrap;
+-		}
+-		.prog-ends {
+-			font-size: 0.72rem;
+-		}
+-		.prog-n {
+-			font-size: 0.74rem;
+-		}
+-		.prog-track {
+-			height: 9px;
+-		}
+-		.vitals {
+-			grid-column: auto;
+-			grid-row: auto;
+-			gap: 0.7rem;
+-			padding: 0 0 0 0.75rem;
+-			border-top: 0;
+-			border-left: 1px solid var(--rule);
+-		}
+-		dt {
+-			font-size: 0.56rem;
+-		}
+-		dd {
+-			font-size: 0.9rem;
+-		}
+-		.rules-btn {
+-			min-height: 30px;
+-			padding: 0 0.65rem;
+-			font-size: 0.74rem;
+-		}
+-		.body {
+-			grid-template-columns: minmax(0, 1.25fr) minmax(15rem, 0.85fr);
+-			gap: 0.6rem;
+-			align-items: start;
+-		}
+-		.left-col {
+-			gap: 0.45rem;
+-		}
+-		.map-col {
+-			gap: 0.4rem;
+-		}
+-		.map-fit {
+-			display: grid;
+-			place-items: center;
+-			aspect-ratio: 28 / 15;
+-			overflow: hidden;
+-			padding: 0;
+-		}
+ 		.map {
+ 			min-width: 0;
+ 			width: 100%;
+ 			max-height: none;
+ 			border-radius: 0;
+ 		}
+-		.under {
+-			display: grid;
+-			grid-template-columns: minmax(0, 1fr);
+-		}
+-		.glossary {
+-			width: 100%;
+-			max-width: 100%;
+-			box-sizing: border-box;
+-			flex-wrap: nowrap;
+-			overflow-x: auto;
+-			scrollbar-width: none;
+-			gap: 0.25rem;
+-			padding-right: 14px;
+-			mask-image: linear-gradient(90deg, #000 90%, transparent);
+-			-webkit-mask-image: linear-gradient(90deg, #000 90%, transparent);
+-		}
+-		.glossary::-webkit-scrollbar {
+-			display: none;
+-		}
+-		.gloss-chip {
+-			min-height: 25px;
+-			padding: 0 0.45rem;
+-			font-size: 0.68rem;
+-		}
+-		.gloss-chip,
+-		.gloss-tag {
+-			flex-shrink: 0;
+-			white-space: nowrap;
+-		}
+-		.shape-key {
+-			display: none;
+-		}
+-		.inspector-bar {
+-			padding: 0.55rem 0.75rem;
+-			gap: 0.5rem;
+-		}
+ 		.mon {
+ 			gap: 0.6rem;
+ 		}
+@@ -2587,29 +1772,6 @@
+ 		.insp-empty p {
+ 			font-size: 0.74rem;
+ 		}
+-		.dock {
+-			position: sticky;
+-			top: 46px;
+-		}
+-		.tab-dock {
+-			height: clamp(15.5rem, calc(100dvh - 96px), 23rem);
+-			padding: 0.55rem;
+-			gap: 0.45rem;
+-		}
+-		.dock-tabs {
+-			grid-template-columns: repeat(2, minmax(0, 1fr));
+-		}
+-		.dock-tabs button {
+-			min-height: 28px;
+-			min-width: 0;
+-			padding: 0 0.2rem;
+-			font-size: 0.72rem;
+-			gap: 3px;
+-		}
+-		.dock-tabs .tab-n {
+-			font-size: 0.6rem;
+-			padding: 1px 4px;
+-		}
+ 		.areas-pane {
+ 			gap: 0.4rem;
+ 		}
+@@ -2671,108 +1833,6 @@
+ 			height: 34px;
+ 		}
+ 	}
+-	@media (max-height: 500px) and (max-width: 720px) {
+-		.vitals {
+-			display: none;
+-		}
+-		.top-bar {
+-			grid-template-columns: auto minmax(0, 1fr) auto;
+-		}
+-	}
+-	.alive {
+-		display: none;
+-	}
+-	.vitals div {
+-		padding: 0.35rem 0.8rem;
+-		background: var(--black);
+-		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+-	}
+-	/* Phones. */
+-	@media (max-width: 767px) and (min-height: 501px) {
+-		.cockpit {
+-			--title: clamp(1.5rem, 7.4vw, 2.6rem); /* clear of Rules */
+-		}
+-		.alive {
+-			grid-column: 1 / -1;
+-			display: grid;
+-			grid-template-columns: repeat(6, minmax(0, 1fr));
+-			align-items: center;
+-			justify-items: center;
+-			margin: 0;
+-			padding: 4px 12px;
+-			list-style: none;
+-			background: var(--black);
+-			clip-path: polygon(0 4px, 100% 0, 98.5% 97%, 1% 100%);
+-		}
+-		.alive img {
+-			display: block;
+-			image-rendering: pixelated;
+-		}
+-		.alive i {
+-			display: block;
+-			width: 24px;
+-			height: 24px;
+-			border: 2px dashed var(--border-strong);
+-			border-radius: 50%;
+-		}
+-		.alive i.egg {
+-			border-style: solid;
+-			background: var(--cream);
+-		}
+-		/* Where you stand comes before the map. */
+-		.inspector-bar {
+-			order: -1;
+-			clip-path: polygon(0 5px, 100% 0, 98.5% 98%, 1% 100%);
+-		}
+-		/* The map's key is the count, a block a state. */
+-		.glossary {
+-			flex-wrap: wrap;
+-			overflow: visible;
+-			mask-image: none;
+-			-webkit-mask-image: none;
+-		}
+-		.gloss-chip {
+-			flex: 1 1 21%;
+-			display: grid;
+-			grid-template-columns: auto minmax(0, 1fr);
+-			align-items: center;
+-			gap: 0 6px;
+-			min-height: 52px;
+-			padding: 5px 10px;
+-			border: 0;
+-			border-radius: 0;
+-			background: var(--cream);
+-			color: var(--black);
+-			font-size: 0.7rem;
+-			clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+-		}
+-		.gloss-chip b {
+-			grid-row: 1;
+-			grid-column: 1 / -1;
+-			justify-self: start;
+-			padding: 0;
+-			background: none;
+-			color: inherit;
+-			font: 400 1.3rem/1 var(--poster);
+-		}
+-		.gloss-chip span {
+-			overflow: hidden;
+-			text-overflow: ellipsis;
+-			white-space: nowrap;
+-		}
+-		.gloss-chip[data-state='caught'] {
+-			background: #8fd06a;
+-		}
+-		.gloss-chip[data-state='dead'] {
+-			background: #e98b7a;
+-		}
+-		.gloss-chip[data-state='away'] {
+-			background: #a99fc6;
+-		}
+-		.gloss-chip[data-state='open'] {
+-			background: #ffd24a;
+-		}
+-	}
+ 	/* The map is the graveyard: a small stone where each one fell, and the yard at its foot has them all. */
+ 	.stone {
+ 		position: absolute;
+@@ -2805,86 +1865,502 @@
+ 		outline: 2px solid var(--accent);
+ 		outline-offset: 1px;
+ 	}
++
++	/* The page: title, then the graveyard beside its slabs. */
++	.cockpit {
++		--ground: var(--black);
++		box-sizing: border-box;
++		display: grid;
++		grid-template-columns: minmax(0, 1fr);
++		align-content: start;
++		gap: 0.6rem;
++		width: 100%;
++		max-width: 1840px;
++		margin: 0 auto;
++		padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
++		overflow-x: clip;
++	}
++	.only {
++		margin: 3rem 0;
++		text-align: center;
++	}
++	.top-bar {
++		--title: clamp(2rem, 11vw, 3.4rem);
++		position: relative;
++		display: grid;
++		grid-template-columns: minmax(0, 1fr) auto;
++		align-items: center;
++		padding: 0;
++	}
++	.top-bar h1 {
++		grid-column: 1 / -1;
++	}
++	.tags {
++		position: relative;
++		z-index: 1; /* over the moon */
++		display: flex;
++		flex-wrap: wrap;
++		gap: 8px 12px;
++		rotate: -3deg;
++	}
++	.tag {
++		padding: 6px 12px;
++		background: var(--black);
++		color: var(--cream);
++		font-size: 0.86rem;
++		font-weight: 800;
++	}
++	.tag.gold {
++		background: #ffd24a;
++		color: var(--black);
++	}
++	.rules-btn {
++		display: grid;
++		place-items: center;
++		width: 46px;
++		height: 46px;
++		padding: 0;
++		border: 0;
++		border-radius: 0;
++		background: var(--black);
++		color: var(--cream);
++		clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%);
++	}
++
++	/* The ridge: big stones with who lies there sitting on top, or the living in colour. */
++	.grave {
++		display: grid;
++		grid-template-columns: minmax(0, 1fr);
++		min-width: 0;
++	}
+ 	.yard {
++		--stone: 6.7rem;
+ 		display: flex;
+ 		align-items: flex-end;
+-		gap: 8px;
++		gap: 10px;
+ 		min-width: 0;
+-		margin: -0.55rem 0 0;
+-		padding: 14px 12px 0;
++		margin: 0;
++		padding: 0 10px;
+ 		overflow-x: auto;
++		overscroll-behavior-x: contain;
+ 		scrollbar-width: none;
+-		scroll-padding-inline: 12px;
+ 		list-style: none;
+-		background: linear-gradient(#14090f 0 0) bottom / 100% 14px no-repeat, #2b2440;
+-	}
+-	:global(:root[data-frame]) .yard {
+-		margin-top: 0;
+-	}
+-	:global(:root[data-frame]) .left-col {
+-		gap: 1rem;
+ 	}
+ 	.yard li {
+-		flex: 0 0 auto;
+-		width: 6.8rem;
+-		padding-bottom: 8px;
++		flex: 0 1 var(--stone);
++		min-width: min(var(--stone), 5.8rem);
+ 	}
+-	.yard li:nth-child(3n + 2) {
+-		padding-bottom: 14px;
++	.yard li:nth-child(odd) {
++		rotate: -2deg;
++	}
++	.yard li:nth-child(3n) {
++		rotate: 2deg;
+ 	}
+ 	.yard button {
+ 		display: grid;
++		grid-template-columns: minmax(0, 1fr);
+ 		justify-items: center;
+-		gap: 1px;
+ 		width: 100%;
+ 		min-height: 0;
+-		padding: 2px 6px 8px;
+-		border: 3px solid #14090f;
+-		border-radius: 3rem 3rem 0 0;
+-		background: #a99fc6;
+-		color: #14090f;
+-		font-size: 0.72rem;
++		padding: 0;
++		border: 0;
++		border-radius: 0;
++		background: none;
++		color: var(--black);
+ 	}
+-	.yard button:hover:not(:disabled) {
+-		background: #c3badb;
+-	}
+-	.yard button[aria-pressed='true'] {
+-		background: var(--cream);
++	.yard button img {
++		width: 56%;
++		height: auto;
++		margin-bottom: -14%;
++		filter: grayscale(1);
+ 	}
+ 	.yard img {
+-		filter: grayscale(1);
++		position: relative;
++		z-index: 1;
+ 		image-rendering: pixelated;
+ 	}
++	.yard button span {
++		box-sizing: border-box;
++		display: grid;
++		align-content: center;
++		justify-items: center;
++		width: 100%;
++		height: calc(var(--stone) * 0.86);
++		padding: 8px 6px 12px;
++		border: 4px solid var(--black);
++		border-bottom: 0;
++		border-radius: 48% 48% 0 0 / 56% 56% 0 0;
++		background: #a99fc6;
++	}
++	.yard button:hover span {
++		background: #c3badb;
++	}
++	.yard button[aria-pressed='true'] span {
++		background: var(--cream);
++	}
+ 	.yard b {
+ 		max-width: 100%;
+ 		overflow: hidden;
+ 		text-overflow: ellipsis;
+ 		white-space: nowrap;
+-		font: 400 0.82rem/1.2 var(--poster);
++		font: 400 clamp(0.8rem, calc(var(--stone) * 0.15), 1.05rem) / 1.3 var(--poster);
+ 	}
+-	@media (min-width: 768px) and (min-height: 501px) {
+-		.map-col {
+-			grid-template-rows: minmax(0, 1fr) auto auto;
++	.yard small {
++		font-size: 0.74rem;
++		font-weight: 700;
++	}
++	.hill {
++		justify-content: center;
++		gap: 0;
++	}
++	.hill li,
++	.hill li:nth-child(n) {
++		flex: 0 1 var(--stone);
++		rotate: none;
++	}
++	.hill img {
++		display: block;
++		width: 100%;
++		height: auto;
++	}
++	.ridge {
++		position: relative;
++		z-index: 2;
++		height: 22px;
++		margin: -10px -6px 0;
++		background: var(--ground);
++		clip-path: polygon(0 42%, 9% 20%, 19% 48%, 31% 12%, 44% 40%, 57% 8%, 69% 44%, 80% 16%, 91% 38%, 100% 14%, 100% 100%, 0 100%);
++	}
++	main .grave .map-frame {
++		min-width: 0;
++		padding: 0;
++		border: 0 solid var(--black);
++		border-width: 0 3px 3px;
++		background: rgb(20 9 15 / 0.5);
++		overflow: hidden;
++	}
++	/* On the map the states wear their flags' colours. */
++	.map,
++	.flags {
++		--c-caught: #8fd06a;
++		--c-dead: #e98b7a;
++		--c-away: #a99fc6;
++		--c-open: #ffd24a;
++	}
++	.map [data-state='caught'],
++	.flag[data-state='caught'] {
++		--c: var(--c-caught);
++	}
++	.map [data-state='dead'],
++	.flag[data-state='dead'] {
++		--c: var(--c-dead);
++	}
++	.map [data-state='away'],
++	.flag[data-state='away'] {
++		--c: var(--c-away);
++	}
++	.flag[data-state='open'] {
++		--c: var(--c-open);
++	}
++	.map .cell[data-state='away'],
++	.map .pin[data-state='away'] {
++		background: color-mix(in srgb, var(--c) 78%, transparent) padding-box;
++	}
++	.map .cell[data-state='open'],
++	.map .pin[data-state='open'] {
++		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-open) 62%, transparent);
++	}
++	.map-wrap {
++		position: relative;
++		min-width: 0;
++	}
++	.map-fit {
++		aspect-ratio: 28 / 15;
++		overflow: hidden;
++	}
++	.map-controls {
++		display: none;
++	}
++
++	/* What is picked, the counts, the party, the lists. */
++	.side {
++		display: flex;
++		flex-direction: column;
++		gap: 0.6rem;
++		min-width: 0;
++		min-height: 0;
++	}
++	.body {
++		display: grid;
++		grid-template-columns: minmax(0, 1fr);
++		gap: 0.6rem;
++		min-width: 0;
++		min-height: 0;
++	}
++	.inspector-bar {
++		flex-shrink: 0;
++		box-sizing: border-box;
++		min-width: 0;
++		padding: 0.8rem 1.1rem 0.85rem;
++		clip-path: polygon(0 5px, 100% 0, 98.5% 98%, 1% 100%);
++	}
++	.flags {
++		flex-shrink: 0;
++		display: grid;
++		grid-template-columns: repeat(4, minmax(0, 1fr));
++		gap: 6px;
++	}
++	.flag {
++		display: grid;
++		grid-template-columns: minmax(0, 1fr);
++		justify-items: start;
++		align-content: center;
++		min-width: 0;
++		min-height: 62px;
++		padding: 6px 6px 7px 13px;
++		border: 0;
++		border-radius: 0;
++		background: var(--c);
++		color: var(--black);
++		clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
++	}
++	.flag:hover:not(:disabled) {
++		background: color-mix(in srgb, var(--c) 80%, #fff);
++	}
++	.flag.dim {
++		opacity: 0.5;
++	}
++	.flag b {
++		font: 400 1.55rem/1 var(--poster);
++	}
++	.flag span {
++		max-width: 100%;
++		overflow: hidden;
++		white-space: nowrap;
++		font-size: 0.72rem;
++		font-style: italic;
++		font-weight: 800;
++	}
++	.alive {
++		flex-shrink: 0;
++		display: grid;
++		grid-template-columns: repeat(6, minmax(0, 1fr));
++		align-items: center;
++		justify-items: center;
++		margin: 0;
++		padding: 7px 14px;
++		list-style: none;
++		background: var(--black);
++		clip-path: polygon(0 4px, 100% 0, 98.5% 97%, 1% 100%);
++	}
++	.alive img {
++		display: block;
++		image-rendering: pixelated;
++	}
++	.alive i {
++		display: block;
++		width: 26px;
++		height: 26px;
++		border: 2px dashed var(--border-strong);
++		border-radius: 50%;
++	}
++	.alive i.egg {
++		border-style: solid;
++		background: var(--cream);
++	}
++	.tab-dock {
++		display: grid;
++		grid-template-columns: minmax(0, 1fr);
++		gap: 0.6rem;
++		min-width: 0;
++		min-height: 0;
++	}
++	.dock-tabs {
++		display: flex;
++	}
++	.dock-tabs button {
++		min-height: 40px;
++		padding: 0 1.1rem;
++		gap: 6px;
++	}
++	/* The lists are slabs of their own, straight on the place. */
++	.search {
++		border-radius: 0;
++		background: var(--black);
++	}
++	.win.group-bar,
++	.win.zone-card,
++	.squad-grid li.win {
++		border: 0;
++		border-radius: 0;
++	}
++	.win.group-bar {
++		min-height: 42px;
++		padding: 0.3rem 1rem;
++		color: var(--text);
++		clip-path: polygon(0 3px, 100% 0, 99% 97%, 0.6% 100%);
++	}
++	.win.zone-card.sel {
++		box-shadow: inset 5px 0 0 var(--accent);
++	}
++
++	/* Beside each other, the page as high as the screen. */
++	@media (min-width: 1000px) and (min-height: 501px) {
++		.cockpit {
++			height: 100%;
++			min-height: 0;
++			grid-template-rows: auto minmax(0, 1fr);
++			gap: 0.4rem;
++			padding: 0.5rem 2rem 1.25rem;
++			overflow: hidden;
++		}
++		.top-bar {
++			--title: clamp(3rem, min(6.6vw, 12dvh), 6.2rem);
++			grid-template-columns: auto minmax(0, 1fr) auto;
++			gap: 0 1.6rem;
++		}
++		.top-bar h1 {
++			grid-column: 1;
++		}
++		/* The moon over Mt. Pyre. */
++		.top-bar::after {
++			content: '';
++			position: absolute;
++			right: 21%;
++			top: 14px;
++			width: clamp(70px, 13dvh, 120px);
++			aspect-ratio: 1;
++			border-radius: 50%;
++			background: #efe3c2;
++			box-shadow: inset -12px -8px 0 #d8c898;
++		}
++		.rules-btn {
++			grid-column: 3;
++			grid-row: 1;
++			align-self: start;
++			margin-top: 1rem;
++		}
++		.tags {
++			grid-column: 2;
++			grid-row: 1;
++			align-self: end;
++			padding-bottom: 1.1rem;
++		}
++		.body {
++			grid-template-columns: minmax(0, 1fr) clamp(20rem, 27vw, 27rem);
++			gap: 2rem;
++		}
++		.grave {
++			grid-template-rows: auto auto minmax(0, 1fr);
++			min-height: 0;
++		}
++		.grave .map-frame:first-child {
++			grid-row: 1 / -1;
++		}
++		.yard {
++			--stone: clamp(6rem, min(7.6vw, 15dvh), 8.6rem);
++		}
++		main .grave .map-frame {
++			border: 0;
++			background: none;
++			overflow: visible;
++		}
++		.map-wrap {
++			height: 100%;
++		}
++		.map-fit {
++			container-type: size;
++			display: grid;
++			place-items: start center;
++			height: 100%;
++			aspect-ratio: auto;
++			overflow: visible;
++			padding-top: 6px;
++			box-sizing: border-box;
++		}
++		.map {
++			width: min(100cqw, 100cqh * 28 / 15);
++			box-shadow: 0 0 0 4px var(--black);
++			background: rgb(20 9 15 / 0.5);
++		}
++		.zone-grid {
++			grid-template-columns: minmax(0, 1fr);
++		}
++		.tab-dock {
++			flex: 1;
++			grid-template-rows: auto minmax(0, 1fr);
++		}
++	}
++	@media (min-width: 600px) and (max-width: 999px) and (min-height: 501px) {
++		.yard {
++			--stone: 8rem;
+ 		}
+ 	}
+ 	@media (max-width: 767px) and (min-height: 501px) {
+-		.yard {
+-			margin-top: -0.5rem;
++		.map-controls {
++			position: absolute;
++			right: 6px;
++			bottom: 6px;
++			z-index: 8;
++			display: flex;
++			align-items: center;
++			gap: 5px;
+ 		}
+-		:global(:root[data-frame]) .yard {
+-			margin-top: 0;
++		.map-fit.zoomed {
++			overflow: auto;
++			scrollbar-width: none;
++		}
++		/* Edge to edge, as the board has it. */
++		.grave {
++			margin: 0 -0.75rem;
++		}
++		.tab-dock .dock-scroll,
++		.areas-pane {
++			height: auto;
++			overflow: visible;
+ 		}
+ 	}
+ 	@media (max-height: 500px) {
++		.cockpit {
++			gap: 0.3rem;
++			padding-top: 0.3rem;
++		}
++		.top-bar {
++			--title: 1.6rem;
++			grid-template-columns: auto minmax(0, 1fr) auto;
++			gap: 0 1rem;
++		}
++		.top-bar h1 {
++			grid-column: 1;
++		}
++		.tags {
++			rotate: none;
++		}
++		.tag {
++			padding: 3px 9px;
++			font-size: 0.76rem;
++		}
++		.rules-btn {
++			width: 38px;
++			height: 34px;
++		}
++		.body {
++			grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
++			align-items: start;
++			gap: 0.8rem;
++		}
+ 		.yard {
+-			margin-top: -0.4rem;
++			--stone: 4.9rem;
++			gap: 6px;
+ 		}
+-		:global(:root[data-frame]) .yard {
+-			margin-top: 0;
++		.yard small {
++			display: none;
+ 		}
+-		.yard img {
+-			width: 40px;
+-			height: 40px;
++		.flag {
++			min-height: 48px;
++		}
++		.flag b {
++			font-size: 1.15rem;
+ 		}
+ 	}
+ </style>

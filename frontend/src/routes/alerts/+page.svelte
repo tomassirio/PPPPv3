@@ -249,7 +249,7 @@
 			{/if}
 		{/if}
 	{:else}
-		<div class="feed-win win edge">
+		<div class="feed-win">
 			{#each groups as g (g.name)}
 				<section class="group">
 					<h2 class="label">{g.name}</h2>
@@ -338,29 +338,35 @@
 		margin: 0;
 	}
 
-	/* Scrollable .win container */
+	/* Poster alert feed straight on Slateport's place */
 	.feed-win {
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
-		padding: 0;
+		padding: 0 2px 0.5rem 0;
 		display: flex;
 		flex-direction: column;
+		gap: 0.9rem;
+		scrollbar-width: thin;
+	}
+	.group {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
 	}
 	.group h2 {
 		position: sticky;
 		top: 0;
 		z-index: 2;
+		width: fit-content;
 		margin: 0;
-		padding: 0.55rem 1rem;
-		font-weight: 400;
-		font-size: 0.7rem;
+		padding: 0.35rem 0.95rem;
+		font: 400 0.95rem/1 var(--poster);
+		letter-spacing: -0.02em;
 		text-transform: uppercase;
-		background: var(--sunk);
-		border-bottom: 1px solid var(--border);
-	}
-	.group + .group h2 {
-		border-top: 1px solid var(--border);
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 	}
 	@media (max-width: 899px), (max-height: 500px) and (max-width: 960px) {
 		.feed-win {
@@ -382,21 +388,15 @@
 		}
 		.chips {
 			width: 100%;
-			flex-wrap: nowrap;
-			overflow-x: auto;
-			scrollbar-width: none;
-			padding-right: 12px;
-			mask-image: linear-gradient(90deg, #000 92%, transparent);
-			-webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
-		}
-		.chips::-webkit-scrollbar {
-			display: none;
+			flex-wrap: wrap;
+			overflow: visible;
+			gap: 4px;
 		}
 		.chips button {
 			flex-shrink: 0;
 			min-height: 36px;
-			padding: 0 0.75rem;
-			font-size: 0.78rem;
+			padding: 0 0.7rem;
+			font-size: 0.76rem;
 		}
 	}
 	@media (max-height: 500px) and (max-width: 960px) {
@@ -420,73 +420,69 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
 	}
 	li {
 		display: flex;
 		align-items: center;
 		gap: 12px;
 		padding: 11px 16px;
-		transition: background 120ms ease;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(0 3px, 100% 0, 99.2% 98%, 0.5% 100%);
+		transition: transform 120ms ease;
 	}
 	li:hover {
-		background: color-mix(in srgb, var(--raised) 50%, transparent);
-	}
-	li + li {
-		border-top: 1px solid var(--rule);
+		transform: translateX(2px);
 	}
 	li.unread {
-		background: color-mix(in srgb, var(--accent) 6%, transparent);
+		background: var(--cream);
+		color: var(--black);
+		--text: var(--black);
+		--muted: #5b4853;
 	}
 	.dot {
 		flex-shrink: 0;
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
+		width: 8px;
+		height: 8px;
 	}
 	li.unread .dot {
 		background: var(--alert);
-		box-shadow: 0 0 8px color-mix(in srgb, var(--alert) 75%, transparent);
 	}
 
-	/* Distinct event icons & accent colors */
+	/* Distinct event icons & sharp poster badges */
 	.mark {
 		flex-shrink: 0;
-		width: 36px;
-		height: 36px;
+		width: 38px;
+		height: 38px;
 		box-sizing: border-box;
-		background: var(--accent-deep);
-		border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
-		color: var(--accent-tint);
+		background: var(--accent);
+		color: var(--black);
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+		rotate: -3deg;
 	}
 	.mark.tone-achievement,
 	.mark.tone-tier {
-		background: color-mix(in srgb, var(--gold) 16%, var(--sunk));
-		border-color: color-mix(in srgb, var(--gold) 55%, transparent);
-		color: var(--gold);
+		background: var(--gold);
+		color: var(--black);
 	}
 	.mark.tone-gift {
-		background: color-mix(in srgb, #3fae4a 18%, var(--sunk));
-		border-color: color-mix(in srgb, #3fae4a 55%, transparent);
-		color: #6ee787;
+		background: #6ee787;
+		color: var(--black);
 	}
 	.mark.tone-help {
-		background: color-mix(in srgb, #e76f51 20%, var(--sunk));
-		border-color: color-mix(in srgb, #f2a64e 65%, transparent);
-		color: #ffb85c;
+		background: #ffb85c;
+		color: var(--black);
 	}
 	.mark.tone-chat,
-	.mark.tone-mention {
-		background: color-mix(in srgb, var(--accent) 16%, var(--sunk));
-		border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-		color: var(--accent-tint);
-	}
+	.mark.tone-mention,
 	.mark.tone-turf {
-		background: color-mix(in srgb, var(--accent) 18%, var(--sunk));
-		border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-		color: var(--accent-tint);
+		background: var(--accent);
+		color: var(--black);
 	}
 
 	.words {
@@ -504,32 +500,36 @@
 		gap: 0.45rem;
 	}
 	.title-row b {
-		font-size: 0.92rem;
-		line-height: 1.3;
+		font-size: 0.94rem;
+		font-weight: 800;
+		line-height: 1.25;
 	}
 	.count-badge {
 		display: inline-flex;
 		align-items: center;
-		padding: 1px 7px;
-		border-radius: 999px;
+		padding: 1px 8px;
 		font-size: 0.72rem;
-		background: var(--raised);
-		border: 1px solid var(--border-strong);
-		color: var(--text);
+		font-weight: 800;
+		background: var(--accent);
+		color: var(--black);
+		clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
 	}
 	.sub {
 		font-size: 0.82rem;
-		color: var(--muted);
+		color: color-mix(in srgb, var(--cream) 74%, transparent);
 		line-height: 1.3;
+	}
+	li.unread .sub {
+		color: #5b4853;
 	}
 	.pts-pill {
 		flex-shrink: 0;
-		padding: 0.2rem 0.6rem;
-		border-radius: 999px;
+		padding: 0.22rem 0.65rem;
 		font-size: 0.76rem;
-		background: color-mix(in srgb, var(--gold) 16%, var(--sunk));
-		border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
-		color: var(--gold);
+		font-weight: 800;
+		background: var(--gold);
+		color: var(--black);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 		white-space: nowrap;
 	}
 	time {
@@ -537,18 +537,32 @@
 		width: 48px;
 		text-align: right;
 		font-size: 0.76rem;
-		color: var(--muted);
+		color: color-mix(in srgb, var(--cream) 68%, transparent);
+	}
+	li.unread time {
+		color: #5b4853;
 	}
 	.act {
 		flex-shrink: 0;
-		min-width: 104px;
+		min-width: 96px;
+	}
+	a.act {
 		font-size: 0.8rem;
-		min-height: 32px;
-		padding: 0 0.75rem;
+		font-weight: 800;
+		min-height: 34px;
+		padding: 0 0.85rem;
+		border: 0;
+		border-radius: 0;
+		background: var(--cream);
+		color: var(--black);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+	}
+	li.unread a.act {
+		background: var(--black);
+		color: var(--cream);
 	}
 	.older-wrap {
-		padding: 0.9rem 1rem;
-		border-top: 1px solid var(--rule);
+		padding: 0.5rem 0;
 		display: flex;
 		justify-content: center;
 	}

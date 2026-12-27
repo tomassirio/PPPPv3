@@ -413,9 +413,8 @@
 	}
 	.word p {
 		margin: 0;
-		padding: 0.55rem 0.9rem;
-		border-radius: 12px;
-		border: 1.5px solid color-mix(in srgb, var(--accent) 65%, var(--border));
+		padding: 0.6rem 1rem;
+		border-left: 4px solid var(--accent);
 		background: var(--sunk);
 	}
 	.word b {
@@ -434,10 +433,14 @@
 		flex-direction: column;
 		gap: 0.85rem;
 		min-width: 0;
+		border-radius: 0;
+		border-left: 5px solid var(--accent);
+		clip-path: polygon(0 4px, 100% 0, 99.4% 99%, 0.4% 100%);
 	}
 	.win h2 {
 		margin: 0;
-		font-size: 1.1rem;
+		font: 400 1.25rem/1.1 var(--poster);
+		letter-spacing: -0.02em;
 	}
 	.note {
 		margin: auto 0 0;
@@ -463,8 +466,24 @@
 		min-width: 0;
 	}
 	.field select {
-		min-height: 36px;
+		appearance: none;
+		-webkit-appearance: none;
+		min-height: 38px;
 		max-width: 100%;
+		padding: 0 2.1rem 0 0.8rem;
+		border: 2px solid var(--border-strong);
+		border-radius: 0;
+		background-color: var(--sunk);
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23999' stroke-width='2' stroke-linecap='square'/%3E%3C/svg%3E");
+		background-repeat: no-repeat;
+		background-position: right 0.7rem center;
+		color: var(--text);
+		font: 700 0.88rem/1.2 var(--font-body);
+		cursor: pointer;
+	}
+	.field select:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
 	}
 	.level {
 		flex: 1 1 180px;
@@ -532,10 +551,9 @@
 		max-width: 70ch;
 	}
 	.why {
-		padding: 0.5rem 0.75rem;
-		border-left: 3px solid var(--accent);
+		padding: 0.55rem 0.85rem;
+		border-left: 4px solid var(--accent);
 		background: var(--sunk);
-		border-radius: 0 8px 8px 0;
 		font-size: 0.9rem;
 	}
 	.reading {
@@ -551,11 +569,12 @@
 		white-space: nowrap;
 	}
 	.box {
-		padding: 0.45rem 0.75rem;
-		border-radius: 8px;
+		padding: 0.45rem 0.85rem;
+		border-radius: 0;
 		background: var(--sunk);
-		border: 1px solid var(--border);
-		font-weight: 700;
+		border: 2px solid var(--border-strong);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+		font-weight: 800;
 		font-size: 0.95rem;
 		white-space: nowrap;
 		min-height: 2.4rem;
@@ -579,18 +598,18 @@
 	}
 	.op {
 		color: var(--accent-tint);
-		font-weight: 700;
+		font-weight: 800;
 		animation: land 320ms var(--in) both;
 		animation-delay: calc(var(--i, 0) * 110ms - 50ms);
 	}
 	.total {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.3em;
+		gap: 0.35em;
 		background: var(--accent);
-		border-color: transparent;
-		color: var(--accent-ink);
-		font-size: 1.15rem;
+		border: 0;
+		color: var(--black);
+		font: 400 1.25rem/1 var(--poster);
 	}
 	@keyframes land {
 		from {
@@ -604,7 +623,7 @@
 		position: relative;
 		height: 18px;
 		margin: 6px 0;
-		border-radius: 999px;
+		border: 2px solid var(--black);
 		background: linear-gradient(90deg, var(--magma) calc(var(--m) * 1%), var(--aqua) 0);
 	}
 	.rope.none {
@@ -615,16 +634,14 @@
 		top: -5px;
 		bottom: -5px;
 		border: 2px dashed var(--contested);
-		border-radius: 6px;
 	}
 	.knot {
 		position: absolute;
 		top: 50%;
 		width: 12px;
 		height: 28px;
-		border-radius: 4px;
-		background: var(--text);
-		border: 2px solid var(--bg);
+		background: var(--cream);
+		border: 2px solid var(--black);
 		transform: translate(-50%, -50%);
 		transition: left 200ms var(--in);
 	}
@@ -669,8 +686,7 @@
 	.nights i {
 		width: 100%;
 		max-height: calc(100% - 18px);
-		border-radius: 4px 4px 0 0;
-		background: color-mix(in srgb, var(--accent) 40%, var(--sunk));
+		background: color-mix(in srgb, var(--accent) 42%, var(--sunk));
 		transition: height 300ms var(--in);
 	}
 	.nights li.later i {

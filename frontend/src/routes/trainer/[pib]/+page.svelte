@@ -212,7 +212,7 @@
 					</ul>
 				{/if}
 			{:else if tab === 'records' && c.records?.length}
-				<section class="win edge recs tab-panel" id="records">
+				<section class="recs tab-panel" id="records">
 					<h2>Records <a class="label" href="/scoreboard?view=records">BOARDS</a></h2>
 					<ul class="rec-grid">
 						{#each c.records as r (r.id)}
@@ -225,7 +225,7 @@
 					</ul>
 				</section>
 			{:else if tab === 'achievements' && achs.length}
-				<section class="win edge achs tab-panel" id="achievements">
+				<section class="achs tab-panel" id="achievements">
 					<h2>Achievements <small class="label">{got} OF {achs.length}</small></h2>
 					{#each achievementGroups(achs) as g (g.group)}
 						<h3 class="label">{g.group.toUpperCase()} <span class="muted">{g.got}/{g.items.length}</span></h3>
@@ -247,7 +247,7 @@
 					{/each}
 				</section>
 			{:else if tab === 'graveyard' && graves.length}
-				<section class="win edge graves-col tab-panel" id="graveyard">
+				<section class="graves-col tab-panel" id="graveyard">
 					<h2>Graveyard <small class="label">{graves.length} FAINTED</small></h2>
 					<Graveyard {graves} />
 				</section>
@@ -817,78 +817,121 @@
 		font-size: 0.72rem;
 	}
 
-	/* Records & Achievements */
+	/* Records, Achievements & Graveyard tabs as poster slabs */
+	.recs,
+	.achs,
+	.graves-col {
+		background: none;
+		padding: 0;
+		border: 0;
+	}
+	:is(.recs, .achs, .graves-col) h2 {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin: 0 0 0.65rem;
+		padding: 0.55rem 1rem;
+		background: var(--black);
+		color: var(--cream);
+		font: 400 1.25rem/1 var(--poster);
+		clip-path: var(--slant);
+	}
 	.recs h2 a {
-		margin-left: 0.5rem;
-		color: var(--accent-tint);
+		padding: 0.25rem 0.65rem;
+		background: var(--accent);
+		color: var(--black);
+		font-size: 0.72rem;
+		font-weight: 800;
 		text-decoration: none;
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 	}
 	.rec-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-		gap: 0.6rem;
+		grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+		gap: 7px;
 	}
 	.rec-grid li {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
-		padding: 0.6rem 0.75rem;
-		background: var(--sunk);
-		border: 1px solid var(--border);
+		gap: 3px;
+		padding: 0.75rem 0.9rem;
+		background: var(--black);
+		color: var(--cream);
+		border-left: 4px solid var(--border-strong);
+		clip-path: polygon(0 4px, 100% 0, 98.5% 98%, 1% 100%);
 		min-width: 0;
 	}
+	.rec-grid li.set {
+		border-left-color: var(--accent);
+	}
 	.rec-grid b {
-		font-size: 1.2rem;
-		color: var(--text-2);
+		font: 400 1.55rem/1.05 var(--poster);
+		color: color-mix(in srgb, var(--cream) 72%, transparent);
 	}
 	.rec-grid .set b {
 		color: var(--accent-tint);
 	}
 	.rec-grid .top {
-		border-color: var(--gold);
+		background: var(--cream);
+		color: var(--black);
+		border-left-color: var(--gold);
+	}
+	.rec-grid .top b {
+		color: var(--black);
+	}
+	.rec-grid .top small {
+		color: #5b4853;
 	}
 	.rec-grid small {
-		font-size: 0.75rem;
+		font-size: 0.74rem;
+		color: color-mix(in srgb, var(--cream) 72%, transparent);
 	}
 	.achs h3 {
-		margin-top: 1rem;
+		width: fit-content;
+		margin: 0.9rem 0 0.45rem;
+		padding: 0.25rem 0.75rem;
+		background: var(--black);
+		color: var(--cream);
+		font-size: 0.72rem;
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 	}
 	.achs h3:first-of-type {
 		margin-top: 0;
 	}
 	.ach-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-		gap: 0.6rem;
+		grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+		gap: 7px;
 	}
 	.ach-grid li {
 		display: flex;
-		gap: 0.65rem;
-		align-items: flex-start;
-		padding: 0.65rem 0.75rem;
-		background: var(--sunk);
-		border: 1px solid var(--border);
+		gap: 0.7rem;
+		align-items: stretch;
+		padding: 0;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(0 4px, 100% 0, 98.5% 98%, 1% 100%);
+		overflow: hidden;
 	}
 	.ach-grid li.got {
-		border-color: var(--tier);
+		border-right: 4px solid var(--tier);
 	}
 	.ach-grid .medal {
 		flex: none;
-		width: 32px;
-		height: 32px;
-		border-radius: 50%;
+		width: 40px;
 		display: grid;
 		place-items: center;
-		background: var(--surface);
-		color: var(--muted);
-		font-size: 0.75rem;
+		background: color-mix(in srgb, var(--cream) 10%, var(--black));
+		color: color-mix(in srgb, var(--cream) 45%, transparent);
+		font-size: 1rem;
 	}
 	.ach-grid .got .medal {
 		background: var(--tier);
-		color: var(--bg);
+		color: var(--black);
 	}
 	.ach-grid li:not(.got) b {
-		color: var(--text-2);
+		color: color-mix(in srgb, var(--cream) 76%, transparent);
 	}
 	.ach-text {
 		flex: 1;
@@ -896,22 +939,28 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
+		padding: 0.6rem 0.85rem 0.65rem 0;
+	}
+	.ach-text b {
+		font-weight: 800;
+	}
+	.ach-text small {
+		color: color-mix(in srgb, var(--cream) 72%, transparent);
 	}
 	.ach-text small:last-of-type {
 		text-transform: capitalize;
-		font-size: 0.75rem;
+		font-size: 0.74rem;
 	}
 	.bar {
-		height: 4px;
-		margin-top: 4px;
-		border-radius: 999px;
-		background: var(--surface);
+		height: 5px;
+		margin-top: 5px;
+		background: rgb(255 255 255 / 0.14);
 		overflow: hidden;
 	}
 	.bar i {
 		display: block;
 		height: 100%;
-		background: var(--text-2);
+		background: var(--tier, var(--accent));
 	}
 
 	@media (max-width: 1150px) {
@@ -986,9 +1035,16 @@
 		.grade > :global(:first-child) {
 			zoom: 0.62;
 		}
+		.tab-bar {
+			width: 100%;
+			flex-wrap: wrap;
+			overflow: visible;
+			gap: 4px;
+		}
 		.tab-bar button {
-			padding: 0 0.85rem;
-			font-size: 0.84rem;
+			min-height: 38px;
+			padding: 0 0.65rem;
+			font-size: 0.78rem;
 		}
 		.party,
 		.parts {
@@ -1005,14 +1061,69 @@
 			padding-inline: 1rem;
 		}
 	}
-	/* A phone on its side. */
+	/* A phone on its side: compact single-row hero so the party & tabs appear on the first screen. */
 	@media (max-height: 500px) and (max-width: 960px) {
 		main {
-			padding: 0.5rem max(0.8rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+			gap: 0.55rem;
+			padding: 0.45rem max(0.8rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+		}
+		.card {
+			gap: 0.6rem;
+		}
+		.hero {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			align-items: center;
+			gap: 0.4rem 0.9rem;
+		}
+		.portrait {
+			width: 5.2rem;
+		}
+		.sprite-figure {
+			width: 24px;
+			height: 48px;
+		}
+		.name h1 {
+			--title: 1.55rem;
+			margin: 0.1rem 0;
+		}
+		.tag {
+			padding: 0.22rem 0.5rem;
+			font-size: 0.72rem;
+		}
+		.total {
+			grid-column: auto;
+			flex-direction: column;
+			align-items: flex-end;
+			gap: 0.25rem;
+		}
+		.grade {
+			gap: 0.45rem;
+		}
+		.grade > :global(:first-child) {
+			zoom: 0.48;
+		}
+		.grade b {
+			font-size: 2rem;
+		}
+		.ladder,
+		.ladder-btn,
+		.total .flat {
+			display: none;
 		}
 		.deck {
 			grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-			gap: 0.9rem;
+			gap: 0.75rem;
+		}
+		.tab-bar {
+			width: 100%;
+			flex-wrap: wrap;
+			overflow: visible;
+			gap: 4px;
+		}
+		.tab-bar button {
+			min-height: 34px;
+			padding: 0 0.6rem;
+			font-size: 0.76rem;
 		}
 		.party {
 			grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -549,45 +549,21 @@
 		margin: 0;
 	}
 
-	/* Championship Arena Stage with radiant overhead golden spotlight & slow rotating rays */
+	/* Championship Arena Stage straight on Ever Grande's place */
 	.arena-stage {
 		position: relative;
 		flex-shrink: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
-		padding: 0.7rem 0.95rem 0.95rem;
-		border-radius: 18px;
-		overflow: hidden;
-		border: 1px solid color-mix(in srgb, var(--gold) 32%, var(--border));
-		background:
-			radial-gradient(ellipse 52% 95% at 50% 0%, rgb(255 215 95 / 0.22), transparent 72%),
-			radial-gradient(ellipse 35% 65% at 15% 100%, rgb(180 205 235 / 0.06), transparent 70%),
-			radial-gradient(ellipse 35% 65% at 85% 100%, rgb(220 140 85 / 0.06), transparent 70%),
-			color-mix(in srgb, var(--sunk) 72%, var(--panel));
+		gap: 0.65rem;
+		padding: 0;
+		border-radius: 0;
+		border: 0;
+		background: none;
 	}
-	.arena-rays {
-		position: absolute;
-		left: 50%;
-		top: 38%;
-		width: 680px;
-		height: 680px;
-		margin: -340px 0 0 -340px;
-		pointer-events: none;
-		opacity: 0.16;
-		background: repeating-conic-gradient(
-			from 0deg,
-			rgb(255 224 120 / 0.45) 0deg 10deg,
-			transparent 10deg 30deg
-		);
-		mask-image: radial-gradient(circle, #000 0%, transparent 66%);
-		-webkit-mask-image: radial-gradient(circle, #000 0%, transparent 66%);
-		animation: arena-spin 42s linear infinite;
-	}
-	@keyframes arena-spin {
-		to {
-			transform: rotate(360deg);
-		}
+	.arena-rays,
+	.champ-spark {
+		display: none;
 	}
 	.stage-bar,
 	.podium {
@@ -598,10 +574,15 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem 1rem;
-		font-size: 0.78rem;
-		padding-bottom: 0.55rem;
-		border-bottom: 1px solid var(--rule);
+		gap: 0.5rem 0.85rem;
+		font-size: 0.8rem;
+		padding: 0.45rem 0.85rem;
+		background: var(--black);
+		color: var(--cream);
+		--text: var(--cream);
+		--magma-tint: #ff957a;
+		--aqua-tint: #82d4ff;
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 	}
 	.race-pill,
 	.mover-pill {
@@ -616,32 +597,30 @@
 	.race-pill .label,
 	.mover-pill .label {
 		font-size: 0.62rem;
-		color: var(--muted);
+		color: color-mix(in srgb, var(--cream) 70%, transparent);
 	}
 	.race-track {
 		position: relative;
 		width: 112px;
 		height: 9px;
-		border-radius: 999px;
-		background: linear-gradient(180deg, #6ee7ff, var(--aqua) 60%, #1d6fc2);
+		background: var(--aqua);
 		overflow: hidden;
 		display: block;
-		box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45), 0 0 8px rgb(56 189 248 / 0.25);
+		border: 1px solid var(--black);
 	}
 	.race-track .rt-m {
 		display: block;
 		height: 100%;
-		background: linear-gradient(180deg, #ff9975, var(--magma) 60%, #c93322);
+		background: var(--magma);
 		position: relative;
 	}
 	.race-track .rt-spark {
 		position: absolute;
-		top: -1px;
-		bottom: -1px;
-		width: 3px;
-		margin-left: -1.5px;
-		background: #fff;
-		box-shadow: 0 0 7px 1px #fffbe0;
+		top: 0;
+		bottom: 0;
+		width: 2px;
+		margin-left: -1px;
+		background: var(--cream);
 	}
 	.mover-pill a {
 		text-decoration: none;
@@ -652,21 +631,22 @@
 	.count-pill {
 		margin-left: auto;
 		font-size: 0.74rem;
+		font-weight: 700;
 		padding: 2px 9px;
-		border-radius: 999px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
+		background: color-mix(in srgb, var(--cream) 14%, var(--black));
+		color: var(--cream);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 	}
 
-	/* Championship Olympic Podium: #2 left (silver), #1 commanding center throne (gold), #3 right (bronze) */
+	/* Desktop Poster Podium: #2 left, #1 center cream throne, #3 right */
 	.podium {
 		list-style: none;
-		margin: 0.25rem 0 0;
-		padding: 0.35rem 0 0;
+		margin: 0.15rem 0 0;
+		padding: 0;
 		display: grid;
-		grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.44fr) minmax(0, 0.88fr);
+		grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.38fr) minmax(0, 0.9fr);
 		align-items: end;
-		gap: 0.95rem;
+		gap: 0.75rem;
 	}
 	.podium.podium-2 {
 		grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.4fr);
@@ -679,77 +659,59 @@
 	.podium-card {
 		position: relative;
 		box-sizing: border-box;
-		border-radius: 16px;
-		padding: 0.72rem 0.85rem 0;
+		border-radius: 0;
+		border: 3px solid var(--black) !important;
+		padding: 0.72rem 0.9rem 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.58rem;
+		gap: 0.55rem;
 		overflow: hidden;
-		transition: transform 160ms ease, box-shadow 160ms ease;
+		background: var(--black) !important;
+		color: var(--cream);
+		--text: var(--cream);
+		--text-2: color-mix(in srgb, var(--cream) 86%, transparent);
+		--muted: color-mix(in srgb, var(--cream) 70%, transparent);
+		--panel: var(--black);
+		--sunk: #22151d;
+		--rule: rgb(255 247 236 / 0.14);
+		box-shadow: none !important;
+		transition: transform 160ms ease;
 	}
 	.podium-card.place-1 {
 		padding: 0 1.05rem 0;
-		gap: 0.7rem;
-		border-radius: 18px;
-		transform: translateY(-7px);
-		box-shadow:
-			0 0 0 1.5px rgb(255 228 130 / 0.82),
-			0 26px 60px -8px rgb(247 196 64 / 0.62),
-			0 0 42px -4px rgb(255 215 90 / 0.38),
-			inset 0 1px 0 rgb(255 250 220 / 0.6);
-		background:
-			radial-gradient(ellipse 95% 60% at 50% 0%, rgb(255 215 90 / 0.38), transparent 72%) padding-box,
-			radial-gradient(ellipse 70% 50% at 50% 100%, rgb(247 180 40 / 0.2), transparent 75%) padding-box,
-			linear-gradient(180deg, color-mix(in srgb, var(--panel) 74%, #4f3706), color-mix(in srgb, var(--panel) 94%, #211705)) padding-box,
-			linear-gradient(115deg, #8c620a, #f7d774 30%, #fffbe0 50%, #f7d774 70%, #8c620a) border-box !important;
+		gap: 0.65rem;
+		border: 4px solid var(--black) !important;
+		background: var(--cream) !important;
+		color: var(--black);
+		--text: var(--black);
+		--text-2: #3b2f38;
+		--muted: #5b4853;
+		--panel: var(--cream);
+		--sunk: #efe3d2;
+		--rule: rgb(20 9 15 / 0.16);
+		--magma-tint: #b83a1d;
+		--aqua-tint: #0f6ea3;
+		transform: translateY(-6px);
 	}
-	.champ-spark {
-		position: absolute;
-		pointer-events: none;
-		color: #fff3b0;
-		font-size: 0.8rem;
-		z-index: 2;
-		text-shadow: 0 0 10px #ffd54f;
-		animation: spark-twinkle 3.2s ease-in-out infinite;
+	.podium-card.place-2 {
+		border-top: 6px solid #cbd5e1 !important;
 	}
-	.champ-spark.s1 {
-		top: 44px;
-		right: 16px;
-		animation-delay: 0s;
-	}
-	.champ-spark.s2 {
-		top: 72px;
-		right: 38px;
-		font-size: 0.6rem;
-		animation-delay: 1.1s;
-	}
-	.champ-spark.s3 {
-		top: 48px;
-		left: 88px;
-		font-size: 0.68rem;
-		animation-delay: 2.1s;
-	}
-	@keyframes spark-twinkle {
-		0%, 100% {
-			opacity: 0.2;
-			transform: scale(0.75) rotate(0deg);
-		}
-		50% {
-			opacity: 0.95;
-			transform: scale(1.18) rotate(18deg);
-		}
+	.podium-card.place-3 {
+		border-top: 6px solid #df8d52 !important;
 	}
 	.pedestal-bar {
 		margin: 0.15rem -1.05rem 0;
-		height: 5px;
-		background: linear-gradient(90deg, transparent, var(--m-hi, var(--border-strong)), transparent);
-		opacity: 0.6;
+		height: 6px;
+		background: var(--accent);
+		opacity: 1;
 	}
 	.place-1 .pedestal-bar {
-		height: 7px;
-		opacity: 1;
-		background: linear-gradient(90deg, #9a690a, #ffd966 35%, #fffbe0 50%, #ffd966 65%, #9a690a);
-		box-shadow: 0 -2px 14px rgb(255 215 80 / 0.55);
+		height: 8px;
+		background: var(--accent);
+		box-shadow: none;
+	}
+	.podium-card.place-1::after {
+		display: none;
 	}
 	.pod-online {
 		position: absolute;
@@ -771,93 +733,49 @@
 		background: rgb(0 0 0 / 0.32);
 		border: 1px solid rgb(255 220 110 / 0.22);
 	}
-	.podium-card.place-1::after {
-		content: '';
-		position: absolute;
-		inset: 0;
-		border-radius: inherit;
-		pointer-events: none;
-		background: linear-gradient(115deg, transparent 36%, rgb(255 248 210 / 0.11) 50%, transparent 64%);
-		background-size: 260% 100%;
-		animation: champ-sheen 5s ease-in-out infinite;
-	}
-	@keyframes champ-sheen {
-		0%, 100% { background-position: 160% 0; }
-		50% { background-position: -60% 0; }
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.podium-card.place-1::after,
-		.arena-rays,
-		.champ-spark {
-			animation: none;
-		}
-	}
-	.podium-card.place-2 {
-		box-shadow:
-			0 12px 30px -14px rgb(180 205 235 / 0.32),
-			inset 0 1px 0 rgb(230 240 255 / 0.18);
-		background:
-			radial-gradient(ellipse 85% 55% at 50% 0%, rgb(195 215 240 / 0.15), transparent 68%) padding-box,
-			linear-gradient(var(--panel), var(--panel)) padding-box,
-			linear-gradient(115deg, var(--m-lo), var(--m-hi), var(--m-lo)) border-box !important;
-	}
-	.podium-card.place-3 {
-		box-shadow:
-			0 12px 30px -14px rgb(220 140 85 / 0.28),
-			inset 0 1px 0 rgb(255 210 175 / 0.15);
-		background:
-			radial-gradient(ellipse 85% 55% at 50% 0%, rgb(220 140 85 / 0.15), transparent 68%) padding-box,
-			linear-gradient(var(--panel), var(--panel)) padding-box,
-			linear-gradient(115deg, var(--m-lo), var(--m-hi), var(--m-lo)) border-box !important;
-	}
-
-	/* Integrated Championship Crest Banner for #1 (zero collision!) */
+	/* Sharp Championship Banner for #1 */
 	.champ-banner {
-		margin: 0 -1rem;
-		padding: 0.48rem 1rem;
+		margin: 0 -1.05rem;
+		padding: 0.5rem 1.05rem;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-		background: linear-gradient(90deg, #b87e0c 0%, #f5c84c 38%, #ffe891 55%, #f5c84c 72%, #b87e0c 100%);
-		color: #2b1900;
-		box-shadow: 0 3px 14px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.65);
+		background: var(--black);
+		color: var(--cream);
 	}
 	.champ-rank {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.42rem;
+		gap: 0.45rem;
 	}
 	.crown-ico {
 		width: 19px;
 		height: 15px;
 		flex: none;
-		filter: drop-shadow(0 1px 1px rgb(255 255 255 / 0.5));
+		color: var(--gold);
 	}
 	.champ-rank b {
-		font-family: var(--font-label);
-		font-size: 0.92rem;
-		font-weight: 900;
-		letter-spacing: 0.02em;
+		font: 400 1.05rem/1 var(--poster);
+		color: var(--gold);
 	}
 	.champ-title {
 		font-family: var(--font-label);
 		font-size: 0.66rem;
 		font-weight: 800;
 		letter-spacing: 0.1em;
-		opacity: 0.85;
+		color: var(--cream);
 	}
 	.lead-pill {
-		padding: 2px 8px;
-		border-radius: 999px;
+		padding: 2px 9px;
 		font-size: 0.68rem;
 		font-weight: 800;
-		color: #ffeaa0;
-		background: rgb(28 17 0 / 0.72);
-		border: 1px solid rgb(255 235 150 / 0.35);
+		color: var(--black);
+		background: var(--gold);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 	}
 
-	/* Integrated Silver #2 / Bronze #3 Header Strip */
+	/* Sharp #2 / #3 Header Strip */
 	.runner-banner {
 		display: flex;
 		align-items: center;
@@ -869,20 +787,17 @@
 	.runner-rank {
 		display: inline-grid;
 		place-items: center;
-		padding: 2px 9px;
-		border-radius: 999px;
-		font-size: 0.76rem;
-		font-weight: 900;
+		padding: 2px 10px;
+		font: 400 0.85rem/1.2 var(--poster);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 	}
 	.place-2 .runner-rank {
-		color: #162130;
-		background: linear-gradient(135deg, #ffffff, #cbd5e1 60%, #94a3b8);
-		box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+		color: var(--black);
+		background: #cbd5e1;
 	}
 	.place-3 .runner-rank {
-		color: #2b1406;
-		background: linear-gradient(135deg, #ffe2c4, #df8d52 60%, #a8541f);
-		box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+		color: var(--black);
+		background: #df8d52;
 	}
 	.chase-eyebrow {
 		font-size: 0.72rem;
@@ -981,18 +896,12 @@
 		margin-top: 2px;
 	}
 	.pod-pts-num {
-		font-size: 1.38rem;
-		line-height: 1;
-		color: var(--text);
+		font: 400 1.45rem/1 var(--poster);
+		color: var(--cream);
 	}
 	.place-1 .pod-pts-num {
-		font-size: 2.15rem;
-		font-weight: 900;
-		background: linear-gradient(180deg, #fffbe0 10%, #ffd55a 55%, #d9940a 100%);
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
-		filter: drop-shadow(0 2px 10px rgb(255 215 80 / 0.45));
+		font: 400 2.25rem/1 var(--poster);
+		color: var(--black);
 	}
 	.max-pts {
 		font-size: 0.74rem;
@@ -1015,18 +924,16 @@
 	}
 	.place-1 .score-meter {
 		height: 7px;
-		background: rgb(0 0 0 / 0.42);
-		border: 1px solid rgb(255 220 110 / 0.25);
+		background: rgb(20 9 15 / 0.16);
+		border: 0;
 	}
 	.score-meter i {
 		display: block;
 		height: 100%;
-		border-radius: 999px;
-		background: linear-gradient(90deg, var(--accent), var(--accent-tint));
+		background: var(--accent);
 	}
 	.place-1 .score-meter i {
-		background: linear-gradient(90deg, #d9940a, #ffe57f 65%, #fffbe0);
-		box-shadow: 0 0 10px rgb(255 215 80 / 0.65);
+		background: var(--accent);
 	}
 
 	/* 6-Slot Tier-Framed Party Showcase */
@@ -1204,15 +1111,15 @@
 		color: var(--text-2);
 	}
 
-	/* Scrollable #4+ table with sticky headers */
+	/* Scrollable #4+ poster table with sticky black header */
 	.table-wrap {
 		flex: 1;
 		min-height: 0;
 		overflow-y: auto;
 		overflow-x: auto;
 		background: var(--panel);
-		border: 1px solid var(--border);
-		border-radius: 14px;
+		border: 3px solid var(--black);
+		border-radius: 0;
 	}
 	table {
 		width: 100%;
@@ -1224,19 +1131,19 @@
 		z-index: 2;
 		text-align: left;
 		font-family: var(--font-label);
-		font-size: 0.7rem;
-		font-weight: 400;
+		font-size: 0.72rem;
+		font-weight: 700;
 		text-transform: uppercase;
-		color: var(--muted);
+		color: var(--cream);
 		padding: 0.6rem 0.9rem;
-		background: var(--sunk);
-		border-bottom: 1px solid var(--border);
+		background: var(--black);
+		border-bottom: 2px solid var(--accent);
 	}
 	th:last-child {
 		text-align: right;
 	}
 	td {
-		padding: 0.48rem 0.9rem;
+		padding: 0.5rem 0.9rem;
 		border-top: 1px solid var(--rule);
 		vertical-align: middle;
 	}
@@ -1247,7 +1154,13 @@
 		background: color-mix(in srgb, var(--raised) 55%, transparent);
 	}
 	tr.you {
-		background: var(--accent-soft);
+		background: var(--cream);
+		color: var(--black);
+		--text: var(--black);
+		--text-2: #3b2f38;
+		--muted: #5b4853;
+		--magma-tint: #b83a1d;
+		--aqua-tint: #0f6ea3;
 		scroll-margin-top: 3rem;
 	}
 	.trainer {
@@ -1573,7 +1486,8 @@
 		}
 		.pinned,
 		.recs.pin {
-			bottom: max(6px, env(safe-area-inset-bottom));
+			position: static;
+			bottom: auto;
 		}
 	}
 	/* Phones: the podium's three blocks, then a slab a trainer, yours cream. */
@@ -1657,6 +1571,24 @@
 		}
 		.list li.you .who b {
 			color: inherit !important; /* over the name's own tone, made for the dark */
+		}
+	}
+	@media (max-height: 500px) and (max-width: 960px) {
+		.steps .avatar {
+			width: 40px;
+			height: 40px;
+		}
+		.block {
+			height: 4.2rem;
+		}
+		.s1 .block {
+			height: 5.8rem;
+		}
+		.s1 .block b {
+			font-size: 2.4rem;
+		}
+		.s3 .block {
+			height: 3.4rem;
 		}
 	}
 </style>

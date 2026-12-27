@@ -6,6 +6,7 @@
 	import { gameName, sideName } from '#lib/names.ts';
 	import { playTime } from '#lib/nuzlocke.ts';
 	import { gameOverLine } from '#lib/hostline.ts';
+	import Graveyard from '#lib/Graveyard.svelte';
 	import HostCard from '#lib/HostCard.svelte';
 
 	// A USOABDNTT game over: memorial for the ended run, the side's host saying goodbye, its Graveyard
@@ -22,7 +23,6 @@
 	let error = $state('');
 
 	const lastFall = $derived(view?.graves[0] ?? null);
-	const when = (at: string) => new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 	async function again() {
 		busy = true;
@@ -43,22 +43,17 @@
 
 <main class="over-page" data-side={view?.run.side}>
 	{#if view}
-		<section class="hero" style:--stagger={0}>
-			<svg class="hero-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-				<path d={icons.nuzlocke} />
-			</svg>
-
+		<section class="hero poster-head" style:--stagger={0}>
 			<div class="eyebrow">
 				<span class="side-pill">
 					<span class="emb" data-side={view.run.side} aria-hidden="true"></span>
 					<span>{sideName[view.run.side]}</span>
 				</span>
-				<span class="sep" aria-hidden="true">·</span>
 				<span class="game-tag" data-game={view.run.game}>{gameName[view.run.game]}</span>
 				<span class="over-chip">Nuzlocke</span>
 			</div>
 
-			<h1>GAME OVER</h1>
+			<h1 class="poster-title">GAME OVER</h1>
 
 			<p class="sub">
 				{#if lastFall}
@@ -97,7 +92,7 @@
 			<HostCard line={gameOverLine(view.far, view.graves.length, view.run.side)} inline />
 		</div>
 
-		<section class="memorial" aria-label="Graveyard" style:--stagger={2}>
+		<section class="win memorial" aria-label="Graveyard" style:--stagger={2}>
 			<header class="mem-head">
 				<span class="mem-title">
 					<span class="cross" aria-hidden="true">✝</span>
@@ -106,33 +101,10 @@
 				<span class="mem-count num">{view.graves.length} fallen</span>
 			</header>
 
-			{#if view.graves.length === 0}
-				<p class="muted mem-empty">No fallen Pokémon recorded.</p>
-			{:else}
-				<ol class="graves">
-					{#each view.graves as g, i (g.key.personality + ':' + g.key.otid)}
-						<li class:final={i === 0}>
-							<span class="sprite-well">
-								<img src={brain.dexSprite(g.species)} alt="" width="44" height="44" />
-							</span>
-							<span class="who">
-								<span class="name-row">
-									<b>{g.nickname}</b>
-									{#if i === 0}<span class="final-tag">Final fall</span>{/if}
-								</span>
-								<small>{g.speciesName} · Lv {g.level}</small>
-							</span>
-							<span class="where">
-								<span class="area">{g.area}</span>
-								<small>{when(g.at)}</small>
-							</span>
-						</li>
-					{/each}
-				</ol>
-			{/if}
+			<Graveyard graves={view.graves} empty="No fallen Pokémon recorded." markFirst />
 		</section>
 
-		<section class="restart-card" style:--stagger={3}>
+		<section class="win restart-card" style:--stagger={3}>
 			<p class="keep-note">
 				Your Points and the turf you won stay. Your next run starts fresh on <b>{sideName[view.run.side]}</b>, in any mode.
 			</p>
@@ -174,50 +146,36 @@
 		margin: 0;
 	}
 
-	/* Hero memorial banner */
+	/* Hero poster header straight on Mt Pyre */
 	.hero {
 		position: relative;
-		overflow: hidden;
 		display: grid;
-		gap: 0.7rem;
-		padding: 1.35rem 1.35rem 1.15rem;
-		border-radius: 18px;
-		background:
-			radial-gradient(ellipse 85% 65% at 50% -10%, color-mix(in srgb, var(--dead) 22%, transparent), transparent 72%),
-			radial-gradient(ellipse 70% 50% at 100% 100%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
-			var(--panel);
-		border: 1px solid color-mix(in srgb, var(--dead) 34%, var(--border-strong));
-		box-shadow:
-			0 22px 48px -28px rgb(0 0 0 / 0.8),
-			inset 0 1px 0 rgb(255 255 255 / 0.05);
-	}
-
-	.hero-mark {
-		position: absolute;
-		right: -10px;
-		top: -12px;
-		width: 128px;
-		height: 128px;
-		color: var(--dead);
-		opacity: 0.08;
-		pointer-events: none;
+		gap: 0.75rem;
+		padding: 0.4rem 0 0.25rem;
 	}
 
 	.eyebrow {
-		position: relative;
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 0.45rem;
-		font-size: 0.78rem;
-		font-weight: 600;
-		color: var(--text-2);
+		font-size: 0.8rem;
+		font-weight: 700;
 	}
 
-	.side-pill {
+	.side-pill,
+	.game-tag,
+	.over-chip {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.35rem;
+		padding: 0.28rem 0.75rem;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+	}
+
+	.side-pill {
 		color: var(--accent-tint);
 	}
 
@@ -225,13 +183,6 @@
 		--s: 15px;
 	}
 
-	.sep {
-		color: var(--border-strong);
-	}
-
-	.game-tag {
-		font-weight: 700;
-	}
 	.game-tag[data-game='ruby'] {
 		color: #f87171;
 	}
@@ -244,51 +195,40 @@
 
 	.over-chip {
 		margin-left: auto;
-		padding: 0.16rem 0.55rem;
-		border-radius: 999px;
-		background: var(--dead-soft);
-		border: 1px solid color-mix(in srgb, var(--dead) 40%, transparent);
-		color: color-mix(in srgb, var(--dead) 80%, var(--text));
+		background: var(--dead);
+		color: var(--cream);
 		font-family: var(--font-label);
-		font-size: 0.65rem;
+		font-size: 0.68rem;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 	}
 
-	h1 {
-		position: relative;
-		font-family: var(--font-pixel);
-		font-size: clamp(1.85rem, 6.5vw, 2.75rem);
-		font-weight: 400;
-		line-height: 1.05;
-		letter-spacing: 0.05em;
-		color: var(--text);
-		text-shadow: 0 3px 0 rgb(0 0 0 / 0.35);
+	.hero h1 {
+		--title: clamp(2.2rem, 8.5vw, 3.8rem);
+		margin: 0.15em 0 0.1em;
 	}
 
 	.sub {
-		position: relative;
-		font-size: 0.9rem;
+		width: fit-content;
+		padding: 0.35rem 0.85rem;
+		background: var(--black);
+		color: color-mix(in srgb, var(--cream) 82%, transparent);
+		font-size: 0.88rem;
 		line-height: 1.4;
-		color: var(--muted);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 	}
 
 	.sub b {
-		color: var(--text-2);
-		font-weight: 600;
+		color: var(--cream);
+		font-weight: 700;
 	}
 
-	/* Unified 4-cell run summary bar */
+	/* Four sharp poster stat blocks */
 	.stats {
-		position: relative;
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 1px;
-		margin-top: 0.35rem;
-		border-radius: 12px;
-		overflow: hidden;
-		background: var(--border);
-		border: 1px solid var(--border);
+		gap: 6px;
+		margin-top: 0.25rem;
 	}
 
 	.stat {
@@ -297,36 +237,44 @@
 		align-items: flex-start;
 		justify-content: center;
 		gap: 0.2rem;
-		padding: 0.7rem 0.8rem;
-		background: var(--sunk);
+		padding: 0.7rem 0.85rem;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(0 4px, 100% 0, 98.5% 98%, 1% 100%);
 		min-width: 0;
 	}
 
 	.stat dt {
 		font-family: var(--font-label);
-		font-size: 0.62rem;
+		font-size: 0.64rem;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
-		color: var(--muted);
+		color: color-mix(in srgb, var(--cream) 68%, transparent);
 	}
 
 	.stat dd {
-		font-size: 1.3rem;
-		font-weight: 800;
-		line-height: 1.1;
-		color: var(--text);
+		font: 400 1.65rem/1.05 var(--poster);
+		color: var(--cream);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.stat dd small {
-		font-size: 0.76rem;
-		font-weight: 600;
-		color: var(--muted);
-		margin-left: 1px;
+		font-family: var(--font-body);
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: color-mix(in srgb, var(--cream) 68%, transparent);
+		margin-left: 2px;
 	}
 
+	.stat.fallen-stat {
+		background: var(--cream);
+		color: var(--black);
+	}
+	.stat.fallen-stat dt {
+		color: #5b4853;
+	}
 	.stat.fallen-stat dd {
-		color: color-mix(in srgb, var(--dead) 85%, var(--text));
+		color: #b42318;
 	}
 
 	.pips {
@@ -338,14 +286,11 @@
 	.pips i {
 		width: 6px;
 		height: 6px;
-		border-radius: 2px;
-		background: var(--border-strong);
-		opacity: 0.55;
+		background: rgb(255 255 255 / 0.22);
 	}
 
 	.pips i.lit {
 		background: var(--gold);
-		opacity: 1;
 	}
 
 	/* Host farewell */
@@ -353,14 +298,13 @@
 		width: 100%;
 	}
 
-	/* Memorial / Graveyard */
+	/* Memorial / Graveyard slab */
 	.memorial {
 		display: grid;
-		gap: 0.75rem;
-		padding: 1rem 1.1rem;
-		border-radius: 16px;
-		background: var(--panel);
-		border: 1px solid var(--border);
+		gap: 0.7rem;
+		padding: 0.95rem 1.05rem 1.05rem;
+		border-radius: 0;
+		clip-path: polygon(0 5px, 100% 0, 99% 99%, 0.8% 100%);
 	}
 
 	.mem-head {
@@ -368,8 +312,6 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-		padding-bottom: 0.6rem;
-		border-bottom: 1px solid var(--rule);
 	}
 
 	.mem-title {
@@ -379,169 +321,62 @@
 	}
 
 	.cross {
-		font-size: 0.9rem;
+		font-size: 1rem;
 		color: var(--dead);
-		opacity: 0.85;
 	}
 
 	.mem-head h2 {
-		font-family: var(--font-label);
-		font-size: 0.76rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--text-2);
+		font: 400 1.25rem/1 var(--poster);
+		letter-spacing: -0.02em;
+		color: var(--text);
 	}
 
 	.mem-count {
-		padding: 0.14rem 0.5rem;
-		border-radius: 999px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		font-size: 0.72rem;
-		font-weight: 600;
-		color: var(--muted);
+		padding: 0.2rem 0.65rem;
+		background: var(--dead);
+		color: var(--cream);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+		font-size: 0.74rem;
+		font-weight: 800;
 	}
 
-	.mem-empty {
-		font-size: 0.88rem;
-		padding: 0.4rem 0;
-	}
-
-	.graves {
-		display: grid;
-		gap: 0.5rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		max-height: 21rem;
-		overflow-y: auto;
-	}
-
-	.graves li {
-		display: grid;
-		grid-template-columns: 48px minmax(0, 1fr) auto;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.55rem 0.75rem;
-		border-radius: 12px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-	}
-
-	.graves li.final {
-		background:
-			linear-gradient(90deg, color-mix(in srgb, var(--dead) 10%, var(--sunk)), var(--sunk) 55%);
-		border-color: color-mix(in srgb, var(--dead) 32%, var(--border));
-	}
-
-	.sprite-well {
-		width: 48px;
-		height: 48px;
-		border-radius: 11px;
-		display: grid;
-		place-items: center;
-		background: radial-gradient(circle at 50% 60%, rgb(255 255 255 / 0.05), transparent 72%), var(--panel);
-		border: 1px solid var(--border);
-		flex-shrink: 0;
-	}
-
-	.sprite-well img {
-		width: 44px;
-		height: 44px;
-		image-rendering: pixelated;
-		filter: grayscale(1) contrast(1.05);
-		opacity: 0.78;
-	}
-
-	.who,
-	.where {
-		display: grid;
-		gap: 0.16rem;
-		min-width: 0;
-	}
-
-	.name-row {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		min-width: 0;
-	}
-
-	.who b {
-		font-size: 0.95rem;
-		color: var(--text);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.final-tag {
-		flex-shrink: 0;
-		padding: 0.08rem 0.42rem;
-		border-radius: 999px;
-		background: var(--dead-soft);
-		color: color-mix(in srgb, var(--dead) 82%, var(--text));
-		font-size: 0.65rem;
-		font-weight: 700;
-		letter-spacing: 0.02em;
-	}
-
-	.who small,
-	.where small {
-		font-size: 0.78rem;
-		color: var(--muted);
-	}
-
-	.where {
-		justify-items: end;
-		text-align: right;
-	}
-
-	.area {
-		font-size: 0.84rem;
-		font-weight: 600;
-		color: var(--text-2);
-	}
-
-	/* Restart CTA card */
+	/* Restart CTA slab */
 	.restart-card {
 		display: grid;
-		gap: 0.9rem;
+		gap: 0.85rem;
 		padding: 1.05rem 1.15rem;
-		border-radius: 16px;
-		background:
-			radial-gradient(ellipse 90% 100% at 50% 120%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 72%),
-			var(--panel);
-		border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+		border-radius: 0;
+		clip-path: polygon(0.8% 0, 100% 4px, 99% 100%, 0 98%);
 		text-align: center;
 	}
 
 	.keep-note {
-		font-size: 0.85rem;
+		font-size: 0.88rem;
 		line-height: 1.48;
-		color: var(--muted);
+		color: var(--text-2);
 		text-wrap: balance;
 	}
 
 	.keep-note b {
 		color: var(--accent-tint);
-		font-weight: 600;
+		font-weight: 700;
 	}
 
 	.restart-btn {
 		width: 100%;
-		min-height: 48px;
-		border-radius: 12px;
-		font-size: 0.95rem;
-		font-weight: 700;
-		letter-spacing: 0.01em;
+		min-height: 50px;
+		border: 0;
+		border-radius: 0;
+		background: var(--accent);
+		color: var(--black);
+		clip-path: polygon(1% 0, 99% 4px, 100% calc(100% - 4px), 0 100%);
+		font: 400 1.25rem/1 var(--poster);
+		letter-spacing: -0.02em;
 	}
 
 	.err-card {
 		padding: 1.25rem;
-		border-radius: 14px;
 		background: var(--panel);
-		border: 1px solid var(--border);
 		text-align: center;
 	}
 
@@ -560,33 +395,13 @@
 	@media (max-width: 560px) {
 		.over-page {
 			gap: 0.85rem;
-			padding: 1rem 0.9rem max(1.75rem, env(safe-area-inset-bottom));
-		}
-		.hero {
-			padding: 1.1rem 1rem 1rem;
-			border-radius: 16px;
+			padding: 0.85rem 0.85rem max(1.75rem, env(safe-area-inset-bottom));
 		}
 		.stats {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		.memorial {
-			padding: 0.9rem;
-		}
-		.graves {
-			max-height: none;
-		}
-		.graves li {
-			grid-template-columns: 44px minmax(0, 1fr) auto;
-			gap: 0.6rem;
-			padding: 0.5rem 0.65rem;
-		}
-		.sprite-well {
-			width: 44px;
-			height: 44px;
-		}
-		.sprite-well img {
-			width: 40px;
-			height: 40px;
+			padding: 0.85rem;
 		}
 	}
 

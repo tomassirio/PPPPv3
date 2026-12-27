@@ -345,18 +345,15 @@
 	.grand {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: 0.8rem;
 		padding: 1.1rem 1.25rem;
-		border-left: 4px solid var(--accent);
-		background:
-			radial-gradient(ellipse 55% 90% at 0% 0%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 65%),
-			var(--panel);
+		border: 0;
+		border-left: 6px solid var(--accent);
+		background: var(--panel);
+		clip-path: polygon(0 4px, 100% 0, 99.2% 99%, 0.6% 100%);
 	}
 	.season.draw {
 		border-left-color: var(--contested);
-		background:
-			radial-gradient(ellipse 55% 90% at 0% 0%, color-mix(in srgb, var(--contested) 10%, transparent), transparent 65%),
-			var(--panel);
 	}
 	.s-head {
 		display: flex;
@@ -365,17 +362,20 @@
 		flex-wrap: wrap;
 	}
 	.s-n {
-		font-size: 1.45rem;
-		color: var(--accent-tint);
-		min-width: 3rem;
+		font: 400 1.55rem/1 var(--poster);
+		color: var(--black);
+		min-width: 3.1rem;
 		text-align: center;
-		padding: 0.25rem 0.5rem;
-		background: var(--sunk);
-		border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+		padding: 0.35rem 0.6rem;
+		background: var(--accent);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+	}
+	.season.draw .s-n {
+		background: var(--contested);
 	}
 	.grand-n {
-		color: var(--gold);
-		border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
+		background: var(--gold);
+		color: var(--black);
 	}
 	.s-what {
 		flex: 1;
@@ -391,35 +391,34 @@
 		gap: 0.5rem;
 	}
 	.winner-label {
-		font-size: 1.05rem;
+		font: 400 1.2rem/1.1 var(--poster);
+		letter-spacing: -0.02em;
 		color: var(--text);
 	}
 	.outcome-pill {
-		padding: 0.15rem 0.5rem;
-		border-radius: 999px;
-		font-size: 0.65rem;
-		background: color-mix(in srgb, var(--contested) 16%, var(--sunk));
-		border: 1px solid color-mix(in srgb, var(--contested) 45%, transparent);
-		color: var(--contested);
+		padding: 0.2rem 0.6rem;
+		font-size: 0.66rem;
+		font-weight: 800;
+		background: var(--contested);
+		color: var(--black);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 	}
 	.outcome-pill[data-side] {
-		background: color-mix(in srgb, var(--accent) 18%, var(--sunk));
-		border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-		color: var(--accent-tint);
+		background: var(--accent);
+		color: var(--black);
 	}
 	.gold-pill {
-		background: color-mix(in srgb, var(--gold) 18%, var(--sunk));
-		border-color: color-mix(in srgb, var(--gold) 50%, transparent);
-		color: var(--gold);
+		background: var(--gold);
+		color: var(--black);
 	}
 	.prize {
-		padding: 0.25rem 0.65rem;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--gold) 14%, var(--sunk));
-		border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
-		color: var(--gold);
+		padding: 0.28rem 0.75rem;
+		background: var(--gold);
+		color: var(--black);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 		white-space: nowrap;
-		font-size: 0.7rem;
+		font-size: 0.72rem;
+		font-weight: 800;
 	}
 	.war-result {
 		display: flex;
@@ -429,21 +428,21 @@
 	.share-l {
 		display: flex;
 		justify-content: space-between;
-		font-size: 0.82rem;
+		font-size: 0.84rem;
+		font-weight: 700;
 	}
 	.share {
 		display: flex;
 		height: 12px;
-		border-radius: 999px;
 		overflow: hidden;
 		background: var(--nobody);
-		border: 1px solid var(--border);
+		border: 2px solid var(--black);
 	}
 	.share .m {
-		background: linear-gradient(90deg, var(--magma-shade), var(--magma));
+		background: var(--magma);
 	}
 	.share .a {
-		background: linear-gradient(90deg, var(--aqua), var(--aqua-shade));
+		background: var(--aqua);
 		margin-left: auto;
 	}
 	.podium {
@@ -455,21 +454,25 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		padding: 0.5rem 0.65rem;
+		padding: 0.55rem 0.75rem;
 		background: var(--sunk);
-		border: 1px solid var(--rule);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 		min-width: 0;
 	}
 	.podium li.p-place-1 {
-		border-color: color-mix(in srgb, var(--gold) 55%, var(--border));
-		background: color-mix(in srgb, var(--gold) 7%, var(--sunk));
+		background: var(--cream);
+		color: var(--black);
+	}
+	.podium li.p-place-1 .who,
+	.podium li.p-place-1 small {
+		color: var(--black);
 	}
 	.place {
-		font-size: 0.75rem;
+		font: 400 0.9rem/1 var(--poster);
 		color: var(--muted);
 	}
 	.p-place-1 .place {
-		color: var(--gold);
+		color: var(--black);
 	}
 	.podium small {
 		margin-left: auto;
@@ -523,15 +526,11 @@
 		flex-direction: column;
 		justify-content: space-between;
 		gap: 0.75rem;
-		padding: 1rem 1.1rem;
-		border: 1px solid color-mix(in srgb, var(--gold) 42%, var(--border));
-		background:
-			radial-gradient(ellipse 70% 80% at 0% 0%, color-mix(in srgb, var(--gold) 12%, transparent), transparent 65%),
-			var(--panel);
-		transition: border-color 140ms ease, transform 140ms ease;
-	}
-	.first-card:hover {
-		border-color: color-mix(in srgb, var(--gold) 70%, var(--border));
+		padding: 1rem 1.15rem;
+		border: 0;
+		border-left: 5px solid var(--gold);
+		background: var(--panel);
+		clip-path: polygon(0 4px, 100% 0, 98.8% 98.5%, 0.8% 100%);
 	}
 	.f-head {
 		display: flex;
@@ -540,13 +539,13 @@
 	}
 	.star {
 		flex: none;
-		width: 34px;
-		height: 34px;
+		width: 36px;
+		height: 36px;
 		display: grid;
 		place-items: center;
-		background: linear-gradient(145deg, #ffe28a, #c98f18);
-		color: #1c1300;
-		box-shadow: 0 3px 12px -3px rgb(242 193 78 / 0.45);
+		background: var(--gold);
+		color: var(--black);
+		rotate: -4deg;
 	}
 	.f-text {
 		flex: 1;
@@ -556,9 +555,8 @@
 		gap: 3px;
 	}
 	.f-text b {
-		font-size: 0.98rem;
-		color: var(--gold);
-		line-height: 1.25;
+		font: 400 1.05rem/1.15 var(--poster);
+		color: var(--text);
 	}
 	.f-text small {
 		font-size: 0.8rem;
@@ -580,20 +578,19 @@
 	.holder-badge {
 		display: inline-flex;
 		align-items: center;
-		padding: 0.22rem 0.6rem;
-		border-radius: 999px;
+		padding: 0.25rem 0.7rem;
 		background: var(--sunk);
-		border: 1px solid var(--border);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 		max-width: 72%;
 		font-size: 0.84rem;
 	}
 	.winner-badge[data-side],
 	.holder-badge[data-side] {
-		background: color-mix(in srgb, var(--accent) 14%, var(--sunk));
-		border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+		background: color-mix(in srgb, var(--accent) 18%, var(--sunk));
+		border-left: 3px solid var(--accent);
 	}
 
-	/* Record Holders Tab: 3-column trophy grid */
+	/* Record Holders Tab: 3-column poster trophy grid */
 	.holders-grid {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -605,19 +602,16 @@
 		flex-direction: column;
 		justify-content: space-between;
 		gap: 0.75rem;
-		padding: 1rem 1.1rem;
+		padding: 1rem 1.15rem;
 		min-width: 0;
-		border-top: 3px solid var(--accent);
-		background:
-			radial-gradient(ellipse 80% 60% at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
-			var(--panel);
-		transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+		border: 0;
+		border-top: 5px solid var(--accent);
+		background: var(--panel);
+		clip-path: polygon(0 4px, 100% 0, 98.5% 98.5%, 1% 100%);
+		transition: transform 140ms ease;
 	}
 	.holder-card:hover {
-		background:
-			radial-gradient(ellipse 80% 60% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
-			var(--raised);
-		border-color: var(--accent);
+		transform: translateY(-2px);
 	}
 	.rec-link {
 		display: flex;
@@ -636,8 +630,7 @@
 		color: var(--muted);
 	}
 	.rec-val {
-		font-size: 1.7rem;
-		line-height: 1.15;
+		font: 400 1.85rem/1.05 var(--poster);
 		color: var(--accent-tint);
 		letter-spacing: -0.02em;
 	}
@@ -703,6 +696,16 @@
 		.s-n {
 			font-size: 1.15rem;
 			min-width: 2.4rem;
+		}
+		.s-head {
+			gap: 0.55rem 0.7rem;
+		}
+		.s-what {
+			min-width: 11rem;
+		}
+		.prize {
+			flex-basis: 100%;
+			width: fit-content;
 		}
 	}
 	@media (max-height: 500px) and (max-width: 960px) {

@@ -1741,6 +1741,7 @@
 		padding: 1rem;
 		text-align: center;
 		background: rgb(6 7 12 / 0.88);
+		color: var(--cream);
 		border-radius: 4px;
 	}
 	.overlay p {
@@ -1748,10 +1749,11 @@
 	}
 	.t {
 		font-weight: 700;
+		color: var(--cream);
 	}
 	.s {
 		font-size: 0.85rem;
-		color: var(--muted);
+		color: color-mix(in srgb, var(--cream) 76%, transparent);
 	}
 
 	.fast {

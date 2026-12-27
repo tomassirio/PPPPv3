@@ -344,7 +344,7 @@
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
 	/** The zone this screen stands in: its scene goes behind it, and it wears the poster's look. */
-	const place = $derived(locked ? null : ground(page.url.pathname));
+	const place = $derived(locked && page.url.pathname !== '/gameover' ? null : ground(page.url.pathname));
 	// Settings, the team and its watch, Nuzlocke, the turf map and its zones never scroll on desktop.
 	// The admin screens never scroll anywhere, phones included.
 	const pinned = $derived(here('/admin'));
@@ -682,7 +682,7 @@
 		<div class="content" class:poster={!!place}>
 			{#if place}<div class="place" class:gb={here('/veterans')} style:background-image="url({brain.zoneScene(place, run?.side ?? null)})" aria-hidden="true"></div>{/if}
 			{#if locked}
-				<header class="locked-bar" class:poster={page.url.pathname !== '/gameover'}>
+				<header class="locked-bar poster">
 					{@render wordmark()}
 					<span class="grow"></span>
 					{#if pib}<button class="locked-out" onclick={signOut}>{@render icon(icons.signOut)}<span>Sign out</span></button>{/if}

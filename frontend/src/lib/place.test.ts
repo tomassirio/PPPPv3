@@ -26,8 +26,8 @@ test('way: screens outside Hoenn do not move', () => {
 });
 
 test('ground: a real zone behind every place, none on /play, /start and admin', () => {
-	for (const p of ['/turf', '/turf/rules', '/nuzlocke', '/scoreboard', '/dex', '/hall', '/veterans', '/alerts', '/settings', '/trainer/7', '/team', '/team/watch'])
+	for (const p of ['/turf', '/turf/rules', '/nuzlocke', '/gameover', '/scoreboard', '/dex', '/hall', '/veterans', '/alerts', '/settings', '/trainer/7', '/team', '/team/watch'])
 		assert.ok(zoneIds.includes(ground(p) ?? ''), p);
 	assert.equal(ground('/turf/route-118'), 'route-118');
-	for (const p of ['/', '/play', '/start', '/mode', '/admin', '/gameover']) assert.equal(ground(p), null);
+	for (const p of ['/', '/play', '/start', '/mode', '/admin']) assert.equal(ground(p), null);
 });

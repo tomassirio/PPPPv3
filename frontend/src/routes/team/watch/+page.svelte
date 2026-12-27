@@ -272,13 +272,13 @@
 
 <main class="watch">
 	<div class="left">
-	<header class="win head">
+	<header class="head poster-head">
 		<div class="head-l">
+			<h1 class="poster-title">Watch</h1>
 			<nav class="seg" aria-label="Team">
 				<a href="/team" aria-current={page.url.pathname === '/team' ? 'page' : undefined}>Members</a>
 				<a href="/team/watch" aria-current={page.url.pathname === '/team/watch' ? 'page' : undefined}>Watch</a>
 			</nav>
-			<h1>Team Watch</h1>
 		</div>
 		{#if tiles}
 			<div class="head-r">
@@ -429,34 +429,38 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.6rem 1rem;
-		padding: 0.55rem 0.9rem;
+		gap: 0.5rem 1.25rem;
+		padding: 0 0 0.2rem;
 		min-width: 0;
 	}
 	.head-l,
 	.head-r {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.75rem;
+		gap: 0.75rem 1rem;
 		min-width: 0;
 	}
 	.head h1 {
-		margin: 0;
-		font: 400 1.15rem/1.2 var(--poster);
+		--title: clamp(1.7rem, 5.5vw, 2.5rem);
+		margin: 0.15em 0 0.1em 0.08em;
 	}
 	.live-counter {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.4rem;
-		padding: 3px 10px;
-		border-radius: 999px;
-		font-size: 0.78rem;
-		background: var(--sunk);
-		border: 1px solid var(--border);
+		gap: 0.45rem;
+		padding: 0.32rem 0.85rem;
+		font-size: 0.8rem;
+		font-weight: 700;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+	}
+	.live-counter .muted {
+		color: color-mix(in srgb, var(--cream) 72%, transparent);
 	}
 	.live-counter.any {
-		border-color: color-mix(in srgb, #4ad66d 45%, var(--border));
-		background: color-mix(in srgb, #4ad66d 12%, var(--sunk));
+		border-left: 4px solid #4ad66d;
 	}
 	.chat {
 		flex: 0 0 clamp(300px, 24vw, 520px);
@@ -481,9 +485,10 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.6rem;
-		padding: 0.75rem 0.85rem;
+		gap: 0.65rem;
+		padding: 0.85rem 0.95rem;
 		overflow: hidden;
+		clip-path: polygon(0 4px, 100% 0, 99.2% 99.2%, 0.6% 100%);
 	}
 	.deck-scroll {
 		flex: 1;
@@ -501,15 +506,17 @@
 		gap: 0.8rem;
 		width: 100%;
 		box-sizing: border-box;
-		padding: 0.6rem 0.8rem;
-		border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
-		background: color-mix(in srgb, var(--accent) 10%, var(--sunk));
+		padding: 0.65rem 0.85rem;
+		border: 0;
+		border-left: 4px solid var(--accent);
+		border-radius: 0;
+		background: color-mix(in srgb, var(--accent) 14%, var(--sunk));
 		color: var(--text);
 		text-align: left;
 		white-space: normal;
 	}
 	.spy-slot.empty {
-		border-style: dashed;
+		border: 2px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
 	}
 	.spy-slot[aria-pressed='true'] {
 		box-shadow: 0 0 0 2px var(--accent);
@@ -679,12 +686,12 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 7px;
-		border-radius: 999px;
-		background: rgb(16 185 129 / 0.9);
-		color: #052e16;
+		padding: 2px 8px;
+		background: #4ad66d;
+		color: var(--black);
+		clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
 		font-family: var(--font-label);
-		font-size: 0.6rem;
+		font-size: 0.62rem;
 		font-weight: 800;
 		letter-spacing: 0.06em;
 	}
@@ -692,18 +699,17 @@
 		width: 5px;
 		height: 5px;
 		border-radius: 50%;
-		background: #052e16;
+		background: var(--black);
 	}
 	.game-chip {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.28rem;
-		padding: 2px 8px 2px 5px;
-		border-radius: 999px;
+		gap: 0.3rem;
+		padding: 2px 9px 2px 6px;
 		background: var(--sunk);
-		border: 1px solid var(--border);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
 		font-size: 0.72rem;
-		font-weight: 650;
+		font-weight: 700;
 		color: var(--text-2);
 	}
 	.game-chip img {
@@ -780,16 +786,15 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
-		padding: 2px 8px 2px 6px;
-		border-radius: 999px;
+		padding: 2px 9px 2px 7px;
 		background: var(--accent);
-		color: var(--accent-ink, #111);
-		font-size: 12px;
+		color: var(--black);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+		font-size: 11px;
 		line-height: 16px;
 		font-weight: 800;
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
-		box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
 	}
 	.spy-badge svg {
 		width: 15px;
@@ -801,16 +806,15 @@
 	/* Help me: the tag on an asking teammate, the bar over their screen, the surface you draw on. */
 	.help-tag {
 		flex: none;
-		padding: 2px 8px;
-		border-radius: 999px;
+		padding: 2px 9px;
 		background: var(--gold);
-		color: #1b180e;
-		font-size: 12px;
+		color: var(--black);
+		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+		font-size: 11px;
 		line-height: 16px;
 		font-weight: 800;
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
-		box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
 		animation: help-tag 1.6s ease-in-out infinite;
 	}
 	@keyframes help-tag {
@@ -894,10 +898,11 @@
 	.spot {
 		min-height: 0;
 		container-type: size;
-		padding: 12px;
+		padding: 14px;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
+		clip-path: polygon(0 4px, 100% 0, 99.3% 99.4%, 0.5% 100%);
 	}
 	/* The intel, all at once: their run, their party, their place and day. */
 	.spot .intel {
@@ -1121,14 +1126,15 @@
 			gap: 0.5rem;
 		}
 		.head {
-			padding: 0.45rem 0.75rem;
+			padding: 0;
+			gap: 0.4rem 0.65rem;
+		}
+		.head-l {
+			gap: 0.5rem 0.75rem;
 		}
 		.head h1 {
-			position: absolute;
-			width: 1px;
-			height: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
+			--title: clamp(1.35rem, 6vw, 1.8rem);
+			margin: 0.1em 0;
 		}
 		.phone {
 			display: flex;
@@ -1150,24 +1156,24 @@
 			display: inline-flex;
 			align-items: center;
 			gap: 6px;
-			min-height: 38px;
-			padding: 0 11px;
+			min-height: 40px;
+			padding: 0 13px;
 			border-radius: 0;
-			border: 1px solid var(--border);
-			background: var(--panel);
-			color: var(--text);
+			border: 0;
+			background: var(--black);
+			color: var(--cream);
+			clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 			font: inherit;
 			font-size: 0.82rem;
-			font-weight: 600;
+			font-weight: 700;
 		}
 		.strip button[aria-selected='true'] {
-			border-color: var(--accent-tint);
-			background: var(--accent-soft, var(--sunk));
+			background: var(--cream);
+			color: var(--black);
 		}
 		.strip button.spy {
-			border: 2px solid var(--accent);
-			color: var(--accent);
-			box-shadow: 0 0 10px 1px color-mix(in srgb, var(--accent) 45%, transparent);
+			background: var(--accent);
+			color: var(--black);
 		}
 		.one {
 			position: relative;

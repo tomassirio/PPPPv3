@@ -491,8 +491,8 @@
 	}
 	.dex-mark {
 		position: absolute;
-		right: -10px;
-		top: -14px;
+		right: 6px;
+		top: 2px;
 		width: 96px;
 		height: 96px;
 		color: #e04248;

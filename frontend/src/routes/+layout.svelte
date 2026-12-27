@@ -45,6 +45,7 @@
 	let version = $state('');
 	let menu: HTMLDialogElement | undefined = $state();
 	let moreOpen = $state(false);
+	let moreSide = $state<'left' | 'right'>('left');
 	let railOpen = $state(false);
 	let railHover = $state(false);
 	function onPointerMove(e: PointerEvent) {
@@ -60,11 +61,16 @@
 		// Leaving off the right/top/bottom closes; flicking straight off the left edge (x <= 4) keeps it open.
 		if (railHover && !meMenu?.open && e.clientX > 4) railHover = false;
 	}
-	function toggleMore() {
-		moreOpen = !moreOpen;
-		if (moreOpen && pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
+	function toggleMore(side: 'left' | 'right' = 'left') {
+		if (moreOpen && moreSide === side) {
+			moreOpen = false;
+			return;
+		}
+		moreSide = side;
+		moreOpen = true;
+		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 	}
-	handheld.openMenu = toggleMore;
+	handheld.openMenu = () => toggleMore('left');
 
 	// Mobile horizontal swipe: walks left/right across the tabs (including /play) and opens/closes the poster menu,
 	// without interfering with the D-pad, zoomed maps, horizontal scrollers, inputs, or dialogs.
@@ -112,20 +118,21 @@
 		const dy = touch.clientY - s.y;
 		if (Math.abs(dx) < 72 || Math.abs(dy) > 80 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
 		if (s.forMore) {
-			if (dx < 0) moreOpen = false;
+			if (moreSide === 'right' ? dx > 0 : dx < 0) moreOpen = false;
 			return;
 		}
 		const idx = tabs.findIndex((it) => here(it.href));
 		if (idx < 0) {
-			if (dx > 0) toggleMore();
+			if (dx > 0) toggleMore('left');
+			else toggleMore('right');
 			return;
 		}
 		if (dx < 0) {
 			if (idx < tabs.length - 1) goto(tabs[idx + 1].href);
-			else toggleMore();
+			else toggleMore('right');
 		} else {
 			if (idx > 0) goto(tabs[idx - 1].href);
-			else toggleMore();
+			else toggleMore('left');
 		}
 	}
 	function onTouchCancel() {
@@ -557,7 +564,7 @@
 
 		<header class="top" class:poster={!!place}>
 			{@render wash()}
-			<button type="button" class="top-team" aria-label="Menu" aria-expanded={moreOpen} onclick={toggleMore}>
+			<button type="button" class="top-team" aria-label="Menu" aria-expanded={moreOpen} onclick={() => toggleMore('left')}>
 				{#if run}<span class="emb side-emb" data-side={run.side} aria-hidden="true"></span>{:else}<span class="top-p3" aria-hidden="true">P3</span>{/if}
 			</button>
 			<a class="brand" href="/play">{@render wordmark()}</a>
@@ -685,10 +692,12 @@
 		</div>
 		{#if !locked && moreOpen}
 			<button type="button" class="more-scrim" aria-label="Close menu" onclick={() => (moreOpen = false)}></button>
-			<div class="more-sheet" role="dialog" aria-label="Menu">
+			<div class="more-sheet" class:right={moreSide === 'right'} role="dialog" aria-label="Menu">
 				<nav class="more-list" aria-label="All screens">
 					{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}
-						<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>{it.label}{#if it.href === '/alerts' && live.unread}<b class="more-n">{badge(live.unread)}</b>{/if}</a>
+						<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>
+							{@render icon(it.d)}<span>{it.label}</span>{#if it.href === '/alerts' && live.unread}<b class="more-n">{badge(live.unread)}</b>{/if}
+						</a>
 					{/each}
 				</nav>
 				{#if run}<div class="more-host" aria-hidden="true"><HostFullBody host={run.side === 'magma' ? 'cinder' : 'reef'} active /></div>{/if}
@@ -737,7 +746,7 @@
 						{@render icon(it.d)}<span>{it.label}</span>
 					</a>
 				{/each}
-				<button type="button" class="tab-more" class:on={moreOpen || inMore} aria-expanded={moreOpen} aria-label="More screens" onclick={toggleMore}>
+				<button type="button" class="tab-more" class:on={moreOpen || inMore} aria-expanded={moreOpen} aria-label="More screens" onclick={() => toggleMore('right')}>
 					{@render icon(icons.more)}<span>More</span>
 				</button>
 			</nav>
@@ -773,6 +782,7 @@
 	.shell {
 		min-height: 100svh;
 		min-height: 100dvh;
+		overflow-x: clip;
 		display: grid;
 		--bar: 47px;
 		grid-template-columns: minmax(0, 1fr);
@@ -1663,6 +1673,9 @@
 			pointer-events: none; /* beside the words is the page: a tap there closes it */
 			animation: more-in var(--go);
 		}
+		.more-sheet.right {
+			animation-name: more-in-right;
+		}
 		.more-sheet :is(a, button) {
 			pointer-events: auto;
 		}
@@ -1672,6 +1685,9 @@
 			inset: 0;
 			background: var(--black);
 			clip-path: polygon(0 0, 66% 0, 60% 13%, 69% 27%, 58% 44%, 66% 58%, 55% 73%, 62% 86%, 100% 88%, 100% 100%, 0 100%);
+		}
+		.more-sheet.right::before {
+			clip-path: polygon(100% 0, 34% 0, 40% 13%, 31% 27%, 42% 44%, 34% 58%, 45% 73%, 38% 86%, 0 88%, 0 100%, 100% 100%);
 		}
 		.more-list {
 			position: relative;
@@ -1685,14 +1701,27 @@
 			overflow-y: auto;
 			padding: 6px 0 6px max(10px, env(safe-area-inset-left));
 		}
+		.more-sheet.right .more-list {
+			align-items: flex-end;
+			padding: 6px max(10px, env(safe-area-inset-right)) 6px 0;
+		}
 		.more-list a {
-			padding: 0.18em 0.6em 0.28em 0.4em;
-			font: 400 clamp(1.15rem, 4.1dvh, 2.1rem) / 1.1 var(--poster);
+			display: inline-flex;
+			align-items: center;
+			gap: 0.34em;
+			padding: 0.16em 0.55em 0.24em 0.38em;
+			font: 400 clamp(1.08rem, 3.6dvh, 1.85rem) / 1.1 var(--poster);
 			letter-spacing: -0.03em;
 			color: var(--cream);
 			text-decoration: none;
 			rotate: -5deg;
 			transform-origin: left center;
+		}
+		.more-list a :global(svg) {
+			width: clamp(17px, 2.7dvh, 22px);
+			height: clamp(17px, 2.7dvh, 22px);
+			flex-shrink: 0;
+			stroke-width: 2.1;
 		}
 		.more-list a:nth-child(3n + 2) {
 			margin-left: 12px;
@@ -1705,6 +1734,23 @@
 			color: var(--black);
 			clip-path: polygon(0 8%, 100% 0, 95% 92%, 2% 100%);
 		}
+		.more-sheet.right .more-list a {
+			flex-direction: row-reverse;
+			padding: 0.18em 0.4em 0.28em 0.6em;
+			rotate: 5deg;
+			transform-origin: right center;
+		}
+		.more-sheet.right .more-list a:nth-child(3n + 2) {
+			margin-left: 0;
+			margin-right: 12px;
+		}
+		.more-sheet.right .more-list a:nth-child(3n) {
+			margin-left: 0;
+			margin-right: 5px;
+		}
+		.more-sheet.right .more-list a.on {
+			clip-path: polygon(0 0, 100% 8%, 98% 100%, 5% 92%);
+		}
 		.more-n {
 			margin-left: 0.4em;
 			padding: 0 0.4em;
@@ -1713,11 +1759,19 @@
 			font: 700 0.8rem/1.4 var(--font-body);
 			vertical-align: middle;
 		}
+		.more-sheet.right .more-n {
+			margin-left: 0;
+			margin-right: 0.4em;
+		}
 		.more-host {
 			position: absolute;
 			right: -34px;
 			bottom: 52px;
-			width: min(58vw, 42dvh);
+			width: min(50vw, 37dvh);
+		}
+		.more-sheet.right .more-host {
+			right: auto;
+			left: -34px;
 		}
 		.more-play {
 			position: relative;
@@ -1726,6 +1780,9 @@
 			align-items: center;
 			gap: 6px;
 			padding: 2px 10px 4px;
+		}
+		.more-sheet.right .more-play {
+			justify-content: flex-end;
 		}
 		.more-play button {
 			min-height: 36px;
@@ -1801,6 +1858,11 @@
 	@keyframes more-in {
 		from {
 			translate: -100% 0;
+		}
+	}
+	@keyframes more-in-right {
+		from {
+			translate: 100% 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
@@ -1960,6 +2022,9 @@
 	@media (pointer: coarse) and (min-width: 768px) and (max-width: 1024px) and (min-height: 501px) {
 		.playing .more-sheet::before {
 			clip-path: polygon(0 0, 44% 0, 40% 13%, 46% 27%, 38% 44%, 44% 58%, 37% 73%, 42% 86%, 100% 88%, 100% 100%, 0 100%);
+		}
+		.playing .more-sheet.right::before {
+			clip-path: polygon(100% 0, 56% 0, 60% 13%, 54% 27%, 62% 44%, 56% 58%, 63% 73%, 58% 86%, 0 88%, 0 100%, 100% 100%);
 		}
 	}
 	/* Upright: the desktop's bar in small. It takes the whole width, the numbers stand in its ends and the
@@ -2191,6 +2256,9 @@
 		.more-sheet::before {
 			clip-path: polygon(0 0, 72% 0, 68% 16%, 75% 34%, 67% 52%, 74% 70%, 66% 84%, 100% 84%, 100% 100%, 0 100%);
 		}
+		.more-sheet.right::before {
+			clip-path: polygon(100% 0, 28% 0, 32% 16%, 25% 34%, 33% 52%, 26% 70%, 34% 84%, 0 84%, 0 100%, 100% 100%);
+		}
 		.more-list {
 			display: grid;
 			grid-template-columns: repeat(2, max-content);
@@ -2198,6 +2266,10 @@
 			justify-content: start;
 			gap: 2px 24px;
 			padding: 8px 0 4px max(20px, env(safe-area-inset-left));
+		}
+		.more-sheet.right .more-list {
+			justify-content: end;
+			padding: 8px max(20px, env(safe-area-inset-right)) 4px 0;
 		}
 		.more-list a {
 			padding: 0.14em 0.55em 0.22em 0.35em;
@@ -2207,6 +2279,10 @@
 			right: max(12px, env(safe-area-inset-right));
 			bottom: 42px;
 			width: min(26vw, 54dvh);
+		}
+		.more-sheet.right .more-host {
+			right: auto;
+			left: max(12px, env(safe-area-inset-left));
 		}
 		.more-play {
 			padding: 0 max(12px, env(safe-area-inset-right)) 2px max(16px, env(safe-area-inset-left));

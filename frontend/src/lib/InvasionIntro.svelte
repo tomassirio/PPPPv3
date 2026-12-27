@@ -381,11 +381,9 @@
 		letter-spacing: 0.04em;
 		color: #fff;
 		text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 		max-width: 34cqw;
 		line-height: 1.15;
+		overflow-wrap: anywhere;
 	}
 
 	/* 6-slot cascading party strip */

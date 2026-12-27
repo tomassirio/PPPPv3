@@ -591,7 +591,10 @@
 		display: grid;
 		line-height: 1.25;
 	}
-	.aw > * {
+	.aw b {
+		overflow-wrap: anywhere;
+	}
+	.aw small {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

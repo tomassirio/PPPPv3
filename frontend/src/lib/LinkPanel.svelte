@@ -429,9 +429,7 @@
 	}
 	.person b {
 		font-size: 0.95rem;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		overflow-wrap: anywhere;
 	}
 	.person small {
 		font-size: 0.78rem;

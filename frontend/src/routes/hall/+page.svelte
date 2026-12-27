@@ -500,9 +500,7 @@
 		text-decoration: none;
 		font-weight: 600;
 		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.who:hover {
 		text-decoration: underline;

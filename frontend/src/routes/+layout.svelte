@@ -22,6 +22,7 @@
 	import { ahead } from '#lib/ahead.ts';
 	import { goes, ground } from '#lib/place.ts';
 	import { cubicOut } from 'svelte/easing';
+	import { MediaQuery } from 'svelte/reactivity';
 	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
@@ -51,13 +52,16 @@
 	/** Where the finger holds the menu, px from open (null: nobody holds it), and where it last let go. */
 	let moreX = $state<number | null>(null);
 	let moreFrom = 0;
-	/** The menu and its scrim come and go from the menu's side; from under a finger, from where it let go. */
+	/** The sidebar's host: only where there is room under the names, and never beside the phone menu's own (one drawing's ids would break the other's). */
+	const roomForHost = new MediaQuery('(min-width: 961px) and (min-height: 820px) and (pointer: fine)');
+	/** How far the menu goes to be out of sight: its panel and the torn edge (two columns on a phone on its side). */
+	const moreW = () => (innerHeight <= 500 ? 450 : 290);
+	/** The menu, its host and its scrim come and go from the menu's side; from under a finger, from where it let go. */
 	function slide(el: HTMLElement, what: 'sheet' | 'scrim', { direction }: { direction?: 'in' | 'out' | 'both' } = {}) {
-		const w = innerWidth;
+		const w = moreW();
 		const end = moreSide === 'right' ? w : -w;
 		const from = direction === 'out' ? moreFrom : 0;
 		const held = direction === 'in' && moreX !== null;
-		moreFrom = what === 'sheet' ? 0 : moreFrom;
 		const quiet = held || matchMedia('(prefers-reduced-motion: reduce)').matches;
 		return {
 			duration: quiet ? 0 : 160 + 240 * (1 - Math.abs(from) / w),
@@ -92,6 +96,7 @@
 	}
 	function openMore(side: 'left' | 'right') {
 		moreSide = side;
+		moreFrom = 0;
 		moreOpen = true;
 		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 	}
@@ -145,7 +150,7 @@
 			swipe.x = clientX; // from here on it is under the finger
 			if ('to' in swipe.aim) ahead(swipe.aim.to, run?.side ?? null);
 			else if (swipe.aim.menu === 'open') {
-				moreX = swipe.dir > 0 ? -innerWidth : innerWidth;
+				moreX = -swipe.dir * moreW();
 				openMore(swipe.dir > 0 ? 'left' : 'right');
 			}
 			return;
@@ -153,22 +158,22 @@
 		swipe.last = [...swipe.last.filter((p) => e.timeStamp - p.t < 100), { x: clientX, t: e.timeStamp }];
 		const x = swipe.dir > 0 ? Math.max(0, dx) : Math.min(0, dx);
 		if ('to' in swipe.aim) seam?.drag(swipe.aim.to, x);
-		else moreX = swipe.aim.menu === 'close' ? x : x - swipe.dir * innerWidth;
+		else moreX = swipe.aim.menu === 'close' ? x : swipe.dir * Math.min(0, Math.abs(x) - moreW()); // never past open
 	}
 	function letGo(go: boolean) {
 		const aim = swipe?.aim;
 		swipe = null;
 		if (!aim) return;
 		if ('to' in aim) return seam?.drop(go);
-		moreFrom = moreX ?? 0;
 		moreOpen = (aim.menu === 'open') === go;
+		moreFrom = moreOpen ? 0 : (moreX ?? 0);
 		moreX = null;
 	}
 	function onTouchEnd(e: TouchEvent) {
 		if (!swipe?.aim) return void (swipe = null);
 		const { clientX } = e.changedTouches[0];
 		const first = swipe.last.find((p) => e.timeStamp - p.t < 100);
-		const w = 'to' in swipe.aim ? innerWidth : innerWidth * 0.6; // the menu is only that wide
+		const w = 'to' in swipe.aim ? innerWidth : moreW();
 		letGo(goes(clientX - swipe.x, w, first ? (clientX - first.x) / Math.max(1, e.timeStamp - first.t) : 0));
 	}
 	/** A finger or the mouse going down on a link: the screen it leads to can start now. */
@@ -505,6 +510,11 @@
 	{#if live.unread}{#key live.ring}<b class="badge" class:pop={live.ring > 0}>{badge(live.unread)}</b>{/key}{/if}
 {/snippet}
 
+{#snippet footMe(p: brain.Pib)}
+	<a class="foot-me" style:--len={p.name.length} href="/trainer/{p.id}" onclick={() => (moreOpen = false)}><b>{p.name}</b>{#if myCard}<small>{myCard.title} · {myCard.score}</small>{/if}</a>
+	<button type="button" class="foot-out" aria-label="Sign out" title="Sign out" onclick={signOut}>{@render icon(icons.signOut)}</button>
+{/snippet}
+
 {#snippet wordmark()}
 	<span class="wordmark">PPPP<span class="v">v</span><span class="three">3</span></span>
 {/snippet}
@@ -562,8 +572,9 @@
 			<div class="rail-pop">
 				<nav class="rail" aria-label="Main">
 					<a class="p3" href="/play" aria-label="PPPPv3">{@render wordmark()}</a>
-					{@render railLinks([...mainNav, alertsNav, menuNav[0]])}
+					{@render railLinks([...mainNav, alertsNav, ...menuNav])}
 				</nav>
+				{#if run && roomForHost.current}<div class="menu-host" aria-hidden="true"><HostFullBody host={run.side === 'magma' ? 'cinder' : 'reef'} active={railOpen || railHover} /></div>{/if}
 				{#if pib}
 					<div class="rail-foot">
 						<!-- The avatar menu: who you are, your card, Settings, Admin; sign out is beside it. Esc closes it. -->
@@ -576,7 +587,6 @@
 									<span><b>{pib.name}</b>{#if myCard}<small class="muted tiered"><TierGem grade={myCard.grade} size={16} />{myCard.title} · {myCard.score}</small>{#if myCard.veteran}<small class="vet-line"><VetTag tag={myCard.veteran} /></small>{/if}{/if}</span>
 								</div>
 								<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
-								{#each menuNav as it (it.href)}<a href={it.href} aria-current={here(it.href) ? 'page' : undefined}>{@render icon(it.d)}{it.label}</a>{/each}
 								<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
 								{#if handheld.play && me.mode !== 'rookie'}
 									<button
@@ -590,8 +600,7 @@
 								{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}Reset report (dev)</button>{/if}
 							</div>
 						</details>
-						<a class="foot-me" href="/trainer/{pib.id}"><b>{pib.name}</b>{#if myCard}<small>{myCard.title} · {myCard.score}</small>{/if}</a>
-						<button type="button" class="foot-out" aria-label="Sign out" title="Sign out" onclick={signOut}>{@render icon(icons.signOut)}</button>
+						{@render footMe(pib)}
 					</div>
 				{/if}
 			</div>
@@ -726,19 +735,19 @@
 			{@render children()}
 		</div>
 		{#if !locked && moreOpen}
-			<button type="button" class="more-scrim" aria-label="Close menu" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / innerWidth} in:slide={'scrim'} out:slide={'scrim'} onclick={() => (moreOpen = false)}></button>
+			<button type="button" class="more-scrim" aria-label="Close menu" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide={'scrim'} out:slide={'scrim'} onclick={() => (moreOpen = false)}></button>
 			<div class="more-sheet" class:right={moreSide === 'right'} class:held={moreX !== null} style:translate={moreX === null ? null : `${moreX}px 0`} in:slide={'sheet'} out:slide={'sheet'} role="dialog" aria-label="Menu">
-				<a class="more-logo" href="/play" aria-label="PPPPv3" onclick={() => (moreOpen = false)}>{@render wordmark()}</a>
-				<nav class="more-list" aria-label="All screens">
+				{#if run}<div class="menu-host" aria-hidden="true" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide|global={'scrim'} out:slide|global={'scrim'}><HostFullBody host={run.side === 'magma' ? 'cinder' : 'reef'} active /></div>{/if}
+				<nav class="rail" aria-label="All screens">
+					<a class="p3" href="/play" aria-label="PPPPv3" onclick={() => (moreOpen = false)}>{@render wordmark()}</a>
 					{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}
 						<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>
-							{@render icon(it.d)}<span>{it.label}</span>{#if it.href === '/alerts' && live.unread}<b class="more-n">{badge(live.unread)}</b>{/if}
+							{@render icon(it.d)}<span>{it.label}</span>{#if it.href === '/alerts' && live.unread}<b class="badge">{badge(live.unread)}</b>{/if}
 						</a>
 					{/each}
 				</nav>
-				{#if run}<div class="more-host" aria-hidden="true"><HostFullBody host={run.side === 'magma' ? 'cinder' : 'reef'} active /></div>{/if}
-				{#if handheld.play}
-					<div class="more-play">
+				<div class="more-play">
+					{#if handheld.play}
 						{#if me.mode !== 'rookie'}
 							<button
 								type="button"
@@ -746,7 +755,7 @@
 								onclick={() => {
 									guide.open = true;
 									moreOpen = false;
-								}}>{@render icon(icons.help)}<span>What now?</span></button
+								}}>What now?</button
 							>
 						{/if}
 						<button
@@ -755,23 +764,18 @@
 							onclick={() => {
 								moreOpen = false;
 								handheld.play?.reset();
-							}}>{@render icon(icons.restart)}<span>Restart</span></button
+							}}>Restart</button
 						>
-					</div>
-				{/if}
-				<div class="more-foot">
-					{#if pib}
-						<a class="more-me" href="/trainer/{pib.id}" onclick={() => (moreOpen = false)}>
-							<span class="avatar"><Avatar name={pib.name} picture={live.picture || pib.picture} /></span>
-							<b>{pib.name}</b>
-							{#if myCard}<TierGem grade={myCard.grade} size={15} />{/if}
-						</a>
 					{/if}
 					<button type="button" onclick={() => loadReport(false)}>Report</button>
 					{#if import.meta.env.DEV}<button type="button" onclick={resetReport}>Reset report</button>{/if}
-					<button type="button" onclick={signOut}>Sign out</button>
-					<span class="ver">v{version}</span>
 				</div>
+				{#if pib}
+					<div class="rail-foot">
+						<a class="avatar" href="/trainer/{pib.id}" aria-label="Your trainer card" onclick={() => (moreOpen = false)}><Avatar name={pib.name} picture={live.picture || pib.picture} /></a>
+						{@render footMe(pib)}
+					</div>
+				{/if}
 			</div>
 		{/if}
 		{#if !locked && !playing}
@@ -997,30 +1001,33 @@
 		pointer-events: none;
 	}
 	/* Hoverable poster sidebar: adapts to the game's Dark/Light + Magma/Aqua theme with a two-layer torn edge. */
-	.rail-pop {
+	.rail-pop,
+	.more-sheet {
 		--sb-bg: color-mix(in srgb, var(--rail) 78%, var(--accent-deep));
 		--sb-ink: var(--cream);
 		--sb-hover: color-mix(in srgb, var(--accent) 18%, transparent);
 		--sb-on-bg: var(--cream);
 		--sb-on-ink: var(--black);
-		position: fixed;
-		top: var(--bar);
-		left: 0;
-		bottom: 0;
-		z-index: 2;
-		width: 268px;
 		background:
 			radial-gradient(ellipse 140% 26% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%),
 			var(--sb-bg);
 		filter: drop-shadow(6px 0 22px rgb(0 0 0 / 0.36));
 		display: flex;
 		flex-direction: column;
+	}
+	.rail-pop {
+		position: fixed;
+		top: var(--bar);
+		left: 0;
+		bottom: 0;
+		z-index: 2;
+		width: 268px;
 		translate: -118% 0;
 		visibility: hidden;
 		pointer-events: none;
 		transition: translate var(--go), visibility 0s linear 440ms;
 	}
-	:global(:root[data-theme='light']) .rail-pop {
+	:global(:root[data-theme='light']) :is(.rail-pop, .more-sheet) {
 		--sb-bg: color-mix(in srgb, var(--panel) 88%, var(--accent-deep));
 		--sb-ink: var(--black);
 		--sb-hover: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -1028,8 +1035,8 @@
 		--sb-on-ink: var(--cream);
 		filter: drop-shadow(6px 0 22px rgb(20 9 15 / 0.18));
 	}
-	.rail-pop::before,
-	.rail-pop::after {
+	:is(.rail-pop, .more-sheet)::before,
+	:is(.rail-pop, .more-sheet)::after {
 		content: '';
 		position: absolute;
 		inset: 0 -18px 0 auto;
@@ -1038,7 +1045,7 @@
 		clip-path: polygon(0 0, 45% 0, 10% 12%, 90% 25%, 5% 41%, 70% 54%, 0 69%, 60% 83%, 15% 100%, 0 100%);
 		pointer-events: none;
 	}
-	.rail-pop::after {
+	:is(.rail-pop, .more-sheet)::after {
 		inset: 0 -14px 0 auto;
 		width: 15px;
 		background: var(--sb-bg);
@@ -1163,13 +1170,10 @@
 		color: var(--sb-ink);
 		text-decoration: none;
 	}
-	.foot-me > * {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
+	/* A name is never cut: a long one is set smaller. 131px is what the panel leaves it. */
 	.foot-me b {
-		font: 400 1.15rem/1.2 var(--poster);
+		overflow-wrap: anywhere;
+		font: 400 min(1.15rem, calc(131px / (var(--len) * 0.68))) / 1.2 var(--poster);
 		letter-spacing: -0.02em;
 	}
 	.foot-me small {
@@ -1596,9 +1600,7 @@
 	.side-emb {
 		--s: 28px;
 	}
-	.mob-tabs,
-	.more-scrim,
-	.more-sheet {
+	.mob-tabs {
 		display: none;
 	}
 	@media (max-width: 767px) and (min-height: 501px) {
@@ -1692,243 +1694,11 @@
 			color: var(--black);
 		}
 	}
-	/* Mobile poster menu: works in portrait, landscape, and coarse touch tablets (including /play). */
-	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px), (pointer: coarse) and (max-width: 1024px) {
-		.more-scrim {
-			display: block;
-			position: fixed;
-			inset: 0;
-			z-index: 23;
-			padding: 0;
-			border: 0;
-			border-radius: 0;
-			background: var(--scrim);
-		}
-		.more-sheet {
-			position: fixed;
-			inset: var(--bar) 0 calc(58px + env(safe-area-inset-bottom));
-			z-index: 24;
-			display: flex;
-			flex-direction: column;
-			overflow: hidden;
-			color: var(--cream);
-			pointer-events: none; /* beside the words is the page: a tap there closes it */
-			touch-action: pan-y;
-			transition: translate 280ms cubic-bezier(0.2, 0.7, 0.2, 1);
-		}
-		.more-sheet.held {
-			transition: none;
-		}
-		.more-scrim {
-			transition: opacity 280ms;
-		}
-		.more-scrim:is(:hover, :active):not(:disabled) {
-			background: var(--scrim);
-		}
-		.more-logo {
-			position: relative;
-			z-index: 1;
-			align-self: flex-start;
-			margin: 14px 0 0 max(16px, env(safe-area-inset-left));
-			text-decoration: none;
-		}
-		.more-logo .wordmark {
-			display: block;
-			font: 400 clamp(1.7rem, 5dvh, 2.4rem) / 1 var(--poster);
-			letter-spacing: -0.045em;
-			color: var(--cream);
-			rotate: -5deg;
-		}
-		.more-sheet.right .more-logo {
-			align-self: flex-end;
-			margin: 14px max(16px, env(safe-area-inset-right)) 0 0;
-		}
-		.more-sheet :is(a, button) {
-			pointer-events: auto;
-		}
-		.more-sheet::before {
-			content: '';
-			position: absolute;
-			inset: 0;
-			background: var(--black);
-			clip-path: polygon(0 0, 66% 0, 60% 13%, 69% 27%, 58% 44%, 66% 58%, 55% 73%, 62% 86%, 100% 88%, 100% 100%, 0 100%);
-		}
-		.more-sheet.right::before {
-			clip-path: polygon(100% 0, 34% 0, 40% 13%, 31% 27%, 42% 44%, 34% 58%, 45% 73%, 38% 86%, 0 88%, 0 100%, 100% 100%);
-		}
-		.more-list {
-			position: relative;
-			z-index: 1;
-			flex: 1;
-			min-height: 0;
-			display: flex;
-			flex-direction: column;
-			align-items: flex-start;
-			justify-content: safe center;
-			overflow-y: auto;
-			padding: 6px 0 6px max(10px, env(safe-area-inset-left));
-		}
-		.more-sheet.right .more-list {
-			align-items: flex-end;
-			padding: 6px max(10px, env(safe-area-inset-right)) 6px 0;
-		}
-		.more-list a {
-			display: inline-flex;
-			align-items: center;
-			gap: 0.34em;
-			padding: 0.16em 0.55em 0.24em 0.38em;
-			font: 400 clamp(1.08rem, 3.6dvh, 1.85rem) / 1.1 var(--poster);
-			letter-spacing: -0.03em;
-			color: var(--cream);
-			text-decoration: none;
-			rotate: -5deg;
-			transform-origin: left center;
-		}
-		.more-list a :global(svg) {
-			width: clamp(17px, 2.7dvh, 22px);
-			height: clamp(17px, 2.7dvh, 22px);
-			flex-shrink: 0;
-			stroke-width: 2.1;
-		}
-		.more-list a:nth-child(3n + 2) {
-			margin-left: 12px;
-		}
-		.more-list a:nth-child(3n) {
-			margin-left: 5px;
-		}
-		.more-list a.on {
-			background: var(--cream);
-			color: var(--black);
-			clip-path: polygon(0 8%, 100% 0, 95% 92%, 2% 100%);
-		}
-		.more-sheet.right .more-list a {
-			flex-direction: row-reverse;
-			padding: 0.18em 0.4em 0.28em 0.6em;
-			rotate: 5deg;
-			transform-origin: right center;
-		}
-		.more-sheet.right .more-list a:nth-child(3n + 2) {
-			margin-left: 0;
-			margin-right: 12px;
-		}
-		.more-sheet.right .more-list a:nth-child(3n) {
-			margin-left: 0;
-			margin-right: 5px;
-		}
-		.more-sheet.right .more-list a.on {
-			clip-path: polygon(0 0, 100% 8%, 98% 100%, 5% 92%);
-		}
-		.more-n {
-			margin-left: 0.4em;
-			padding: 0 0.4em;
-			background: var(--alert);
-			color: #fff;
-			font: 700 0.8rem/1.4 var(--font-body);
-			vertical-align: middle;
-		}
-		.more-sheet.right .more-n {
-			margin-left: 0;
-			margin-right: 0.4em;
-		}
-		.more-host {
-			position: absolute;
-			right: -34px;
-			bottom: 52px;
-			width: min(50vw, 37dvh);
-		}
-		.more-sheet.right .more-host {
-			right: auto;
-			left: -34px;
-		}
-		.more-play {
-			position: relative;
-			z-index: 1;
-			display: flex;
-			align-items: center;
-			gap: 6px;
-			padding: 2px 10px 4px;
-		}
-		.more-sheet.right .more-play {
-			justify-content: flex-end;
-		}
-		.more-play button {
-			min-height: 36px;
-			padding: 0 10px;
-			border: 1px solid rgb(255 248 238 / 0.22);
-			border-radius: 999px;
-			background: rgb(255 248 238 / 0.08);
-			color: var(--cream);
-			font-size: 0.78rem;
-			font-weight: 600;
-			display: inline-flex;
-			align-items: center;
-			gap: 6px;
-		}
-		.more-play button:disabled {
-			opacity: 0.4;
-		}
-		.more-play button :global(svg) {
-			width: 14px;
-			height: 14px;
-		}
-		.shell.playing .more-sheet {
-			bottom: 0;
-		}
-		.shell.playing .more-foot {
-			padding-bottom: max(8px, env(safe-area-inset-bottom));
-		}
-		.more-foot {
-			position: relative;
-			z-index: 1;
-			display: flex;
-			align-items: center;
-			gap: 4px;
-			padding: 4px 10px;
-		}
-		.more-foot button {
-			flex-shrink: 0;
-			min-height: 44px;
-			padding: 0 8px;
-			border: 0;
-			background: none;
-			color: var(--cream);
-			font-size: 0.82rem;
-			white-space: nowrap;
-		}
-		.more-foot .ver {
-			margin-left: auto;
-			font-size: 0.7rem;
-			opacity: 0.6;
-		}
-		.more-me {
-			display: flex;
-			align-items: center;
-			gap: 6px;
-			min-width: 0;
-			overflow: hidden;
-			min-height: 44px;
-			color: var(--cream);
-			text-decoration: none;
-		}
-		.more-me b {
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-			max-width: 7rem;
-		}
-		.more-me .avatar {
-			flex-shrink: 0;
-			width: 32px;
-			height: 32px;
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
 		.rail-pop,
 		.rail-cue {
 			transition: none;
 		}
-		.more-sheet,
-		.more-scrim,
 		.mark,
 		.mob-tabs a,
 		.mob-tabs button {
@@ -2072,15 +1842,6 @@
 			border-radius: 999px;
 			overflow: hidden;
 			position: relative;
-		}
-	}
-	/* Portrait touch tablets on /play: narrower torn menu width on wide tablets. */
-	@media (pointer: coarse) and (min-width: 768px) and (max-width: 1024px) and (min-height: 501px) {
-		.playing .more-sheet::before {
-			clip-path: polygon(0 0, 44% 0, 40% 13%, 46% 27%, 38% 44%, 44% 58%, 37% 73%, 42% 86%, 100% 88%, 100% 100%, 0 100%);
-		}
-		.playing .more-sheet.right::before {
-			clip-path: polygon(100% 0, 56% 0, 60% 13%, 54% 27%, 62% 44%, 56% 58%, 63% 73%, 58% 86%, 0 88%, 0 100%, 100% 100%);
 		}
 	}
 	/* Upright: the desktop's bar in small. It takes the whole width, the numbers stand in its ends and the
@@ -2286,9 +2047,7 @@
 	/* Landscape phones: slim 40px top bar with safe-area side padding, inline quick-nav tabs (since bottom
 	   tabs hide in landscape) and a sleek inline war bar — no fake top-center camera lens (camera is on the side). */
 	@media (max-height: 500px) and (max-width: 960px) {
-		/* /play shows no What now? panel in landscape (no room beside the game): no way to open it. */
-		.whatnow-item,
-		.more-play .whatnow-item {
+		.whatnow-item {
 			display: none;
 		}
 		.shell.playing {
@@ -2305,50 +2064,6 @@
 		}
 		.shell:not(.playing) {
 			--bar: 40px;
-		}
-		.more-sheet {
-			inset: var(--bar) 0 0;
-		}
-		.more-sheet::before {
-			clip-path: polygon(0 0, 72% 0, 68% 16%, 75% 34%, 67% 52%, 74% 70%, 66% 84%, 100% 84%, 100% 100%, 0 100%);
-		}
-		.more-sheet.right::before {
-			clip-path: polygon(100% 0, 28% 0, 32% 16%, 25% 34%, 33% 52%, 26% 70%, 34% 84%, 0 84%, 0 100%, 100% 100%);
-		}
-		.more-list {
-			display: grid;
-			grid-template-columns: repeat(2, max-content);
-			align-content: center;
-			justify-content: start;
-			gap: 2px 24px;
-			padding: 8px 0 4px max(20px, env(safe-area-inset-left));
-		}
-		.more-sheet.right .more-list {
-			justify-content: end;
-			padding: 8px max(20px, env(safe-area-inset-right)) 4px 0;
-		}
-		.more-list a {
-			padding: 0.14em 0.55em 0.22em 0.35em;
-			font: 400 clamp(1.05rem, 6dvh, 1.6rem) / 1.1 var(--poster);
-		}
-		.more-host {
-			right: max(12px, env(safe-area-inset-right));
-			bottom: 42px;
-			width: min(26vw, 54dvh);
-		}
-		.more-sheet.right .more-host {
-			right: auto;
-			left: max(12px, env(safe-area-inset-left));
-		}
-		.more-play {
-			padding: 0 max(12px, env(safe-area-inset-right)) 2px max(16px, env(safe-area-inset-left));
-		}
-		.more-foot {
-			padding: 2px max(12px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-		}
-		.more-foot button,
-		.more-me {
-			min-height: 36px;
 		}
 		.shell:not(.playing) .top {
 			min-height: 40px;
@@ -2534,9 +2249,7 @@
 		font-size: 15px;
 		line-height: 1.2;
 		color: var(--text);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.me-sub {
 		display: flex;
@@ -2711,6 +2424,153 @@
 		.signout-btn {
 			min-height: 34px;
 			font-size: 13px;
+		}
+	}
+
+	/* Your side's host stands on the menu's foot and leans out over its edge. */
+	.menu-host {
+		position: absolute;
+		z-index: 1; /* over the torn edge */
+		left: 186px;
+		bottom: 74px;
+		width: 156px;
+		pointer-events: none;
+	}
+	.rail-pop .rail {
+		position: relative;
+		z-index: 1;
+		flex: 1;
+	}
+	.rail-foot {
+		position: relative;
+		z-index: 1;
+	}
+	/* The phone's menu is the sidebar: the same panel, dragged in from either side. */
+	.more-scrim,
+	.more-sheet {
+		display: none;
+	}
+	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px), (pointer: coarse) and (max-width: 1024px) {
+		.more-scrim {
+			display: block;
+			position: fixed;
+			inset: 0;
+			z-index: 23;
+			padding: 0;
+			border: 0;
+			border-radius: 0;
+			background: var(--scrim);
+			transition: opacity 280ms;
+		}
+		.more-scrim:is(:hover, :active):not(:disabled) {
+			background: var(--scrim);
+		}
+		.more-sheet {
+			position: fixed;
+			top: var(--bar);
+			bottom: calc(58px + env(safe-area-inset-bottom));
+			left: 0;
+			z-index: 24;
+			display: flex;
+			width: 268px;
+			touch-action: pan-y;
+			transition: translate 280ms cubic-bezier(0.2, 0.7, 0.2, 1);
+		}
+		.more-sheet.held {
+			transition: none;
+		}
+		.shell.playing .more-sheet {
+			bottom: 0;
+			padding-bottom: env(safe-area-inset-bottom);
+		}
+		.more-sheet .rail {
+			position: relative;
+			z-index: 1;
+			padding-left: max(14px, env(safe-area-inset-left));
+		}
+		.more-sheet .rail-foot {
+			padding: 6px 14px 22px 17px; /* clear of the tabs' torn edge */
+		}
+		/* From the right: the edge and the host on its left, the words as they are. */
+		.more-sheet.right {
+			left: auto;
+			right: 0;
+		}
+		.more-sheet.right::before {
+			inset: 0 auto 0 -18px;
+			scale: -1 1;
+		}
+		.more-sheet.right::after {
+			inset: 0 auto 0 -14px;
+			scale: -1 1;
+		}
+		.more-sheet.right .rail {
+			padding-left: 20px;
+		}
+		.more-sheet.right .menu-host {
+			left: -104px;
+		}
+		.more-sheet .menu-host {
+			bottom: 118px;
+			left: 204px;
+			width: min(156px, 23dvh);
+		}
+		.more-play {
+			position: relative;
+			z-index: 1;
+			display: flex;
+			flex-wrap: wrap;
+			gap: 6px;
+			padding: 4px 12px 4px 17px;
+		}
+		.more-play button {
+			min-height: 36px;
+			padding: 0 12px;
+			border: 0;
+			border-radius: 0;
+			background: color-mix(in srgb, var(--sb-ink) 14%, transparent);
+			color: var(--sb-ink);
+			font-size: 0.8rem;
+			font-style: italic;
+			font-weight: 800;
+			clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+		}
+	}
+	@media (max-height: 500px) and (max-width: 960px) {
+		.more-sheet {
+			bottom: 0;
+			width: 428px;
+		}
+		.more-sheet .rail {
+			display: grid;
+			grid-template-columns: repeat(2, max-content);
+			align-content: start;
+			gap: 0 22px;
+			padding-top: 6px;
+		}
+		.more-sheet .rail .p3 {
+			grid-column: 1 / -1;
+			margin: 8px 0 10px 6px;
+		}
+		.more-sheet .p3 .wordmark {
+			font-size: 1.7rem;
+		}
+		.more-sheet .menu-host {
+			left: 372px;
+			bottom: 8px;
+			width: 140px;
+		}
+		.more-sheet.right .menu-host {
+			left: -98px;
+		}
+		.more-sheet .rail-foot {
+			padding: 2px 14px max(6px, env(safe-area-inset-bottom)) 17px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.more-sheet,
+		.more-scrim {
+			transition: none;
 		}
 	}
 </style>

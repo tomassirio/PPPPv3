@@ -70,9 +70,7 @@
 		min-width: 0;
 		font-size: 1.3rem;
 		font-weight: 700;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		overflow-wrap: anywhere;
 	}
 	.linked {
 		flex: none;

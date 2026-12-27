@@ -530,12 +530,10 @@
 		max-width: 100%;
 		box-sizing: border-box;
 		padding: 0.35rem 0.6rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 		background: var(--black);
 		font-size: 0.88rem;
 		font-weight: 700;
+		overflow-wrap: anywhere;
 	}
 	.log {
 		display: grid;

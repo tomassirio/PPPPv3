@@ -98,7 +98,7 @@
 {#snippet who(r: brain.ScoreRow, mine: boolean)}
 	<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 	<span class="who">
-		<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}<VetTag tag={r.veteran} /></span>
+		<span class="name-line"><a href="/trainer/{r.pib}" style:--len={r.name.length}><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}<VetTag tag={r.veteran} /></span>
 		<small class="title-line">{#if r.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{r.title}</small>
 		<small class="where" class:away={!r.where.online}>{whereLine(r.where, now)}</small>
 		<small class="stats num">{r.badges} badges, {r.dex} dex, {r.turf.toFixed(0)} turf</small>
@@ -156,7 +156,7 @@
 			<span class="num rank-n">{r.rank}</span>
 			<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 			<span class="who">
-				<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}</span>
+				<span class="name-line"><a href="/trainer/{r.pib}" style:--len={r.name.length}><b style:color={inkOf(r)}>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}</span>
 				<small class="rec-sub"><span class="emb side-ico" data-side={r.side} role="img" aria-label={sideName[r.side]}></span>set {day(r.at)}</small>
 			</span>
 			<b class="num rec-v">{recordValue(record, r.value)}</b>
@@ -202,7 +202,7 @@
 					<ol class="steps" aria-label="Top three">
 						{#each podium(rows) as r (r.pib)}
 							{@const i = rows.indexOf(r)}
-							<li class="s{i + 1}" data-side={r.side}>
+							<li class="s{i + 1}" data-side={r.side} style:--len={r.name.length}>
 								<a href="/trainer/{r.pib}">
 									<span class="burst"><span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span></span>
 									<b class="s-name" class:mine={r.pib === me?.id}>{r.name}</b>
@@ -311,9 +311,20 @@
 		list-style: none;
 		--burst: 74px;
 	}
+	/* A name is never cut: a long one is set smaller, to its step's width. */
 	.steps li {
 		display: grid;
 		min-width: 0;
+		container-type: inline-size;
+		--name: min(0.8rem, calc((100cqw - 22px) / (var(--len) * 0.76)));
+	}
+	/* One or two trainers stand in the middle too. */
+	.steps:has(> :only-child) li {
+		grid-column: 2;
+	}
+	.steps:has(> :nth-child(2):last-child) {
+		grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.1fr);
+		padding: 0 16%;
 	}
 	.steps a {
 		display: grid;
@@ -350,11 +361,10 @@
 		max-width: 100%;
 		margin: -8px 0 6px;
 		padding: 5px 10px 6px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		text-align: center;
 		background: var(--black);
-		font: 400 0.8rem/1.2 var(--poster);
+		font: 400 var(--name) / 1.2 var(--poster);
 		rotate: -2deg;
 	}
 	.s-name.mine {
@@ -459,6 +469,7 @@
 	.pinned {
 		position: sticky;
 		bottom: calc(66px + env(safe-area-inset-bottom));
+		padding-bottom: calc(0.45rem + 8px); /* the tabs' torn edge lies over it */
 		z-index: 10;
 		outline: 0;
 	}
@@ -477,20 +488,21 @@
 	.who {
 		flex: 1;
 		min-width: 0;
+		container-type: inline-size;
 		display: flex;
 		flex-direction: column;
 	}
 	.name-line {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		min-width: 0;
 	}
 	.who a {
 		color: var(--text);
 		text-decoration: none;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		font-size: clamp(0.7rem, calc(100cqw / (var(--len) * 0.64)), 1rem);
 	}
 	.who a:hover {
 		text-decoration: underline;
@@ -624,21 +636,18 @@
 		}
 		.steps {
 			align-self: end;
-			container-type: inline-size; /* the podium's own width sizes what is on it */
 		}
 		.steps li {
-			--burst: min(16cqw, 17dvh);
+			--burst: min(8.6vw, 17dvh);
+			--name: min(1.7rem, calc((100cqw - 28px) / (var(--len) * 0.76)));
 		}
 		.steps .s1 {
-			--burst: min(20cqw, 21dvh);
+			--burst: min(10.6vw, 21dvh);
+			--name: min(2.2rem, calc((100cqw - 28px) / (var(--len) * 0.76)));
 		}
 		.s-name {
 			margin: -14px 0 8px;
 			padding: 6px 14px 8px;
-			font-size: clamp(0.9rem, 2.7cqw, 1.7rem);
-		}
-		.s1 .s-name {
-			font-size: clamp(1.05rem, 3.5cqw, 2.2rem);
 		}
 		.block {
 			grid-template-columns: auto minmax(0, 1fr);
@@ -646,7 +655,7 @@
 			justify-items: end;
 			column-gap: 8px;
 			height: 15dvh;
-			padding: 2dvh 2.4cqw 0;
+			padding: 2dvh 7cqw 0;
 			border-width: 5px;
 			border-bottom: 0;
 		}
@@ -663,22 +672,22 @@
 		.s-place {
 			grid-row: 1 / 3;
 			justify-self: start;
-			font-size: min(11cqw, 10dvh);
+			font-size: min(34cqw, 10dvh);
 			line-height: 0.95;
 		}
 		.s1 .s-place {
-			font-size: min(15cqw, 15dvh);
+			font-size: min(41cqw, 15dvh);
 		}
 		.s-score {
-			font: 400 5cqw / 1 var(--poster);
+			font: 400 16cqw / 1 var(--poster);
 			letter-spacing: -0.03em;
 		}
 		.s1 .s-score {
-			font-size: 6.4cqw;
+			font-size: 17.5cqw;
 		}
 		.s-gap {
 			display: block;
-			font-size: clamp(0.72rem, 1.9cqw, 1rem);
+			font-size: clamp(0.72rem, 5.6cqw, 1rem);
 			font-weight: 700;
 			white-space: nowrap;
 		}
@@ -704,8 +713,10 @@
 		.rest,
 		.recs-scroll {
 			overflow-y: auto;
-			padding-bottom: 1.25rem;
 			scrollbar-width: thin;
+		}
+		.list:not(.pinned) {
+			margin-bottom: 1.25rem;
 		}
 		.slab {
 			flex-shrink: 0;
@@ -720,9 +731,6 @@
 		.rank-n {
 			font-size: 1.4rem;
 		}
-		.who b {
-			font-size: 1.02rem;
-		}
 		.score > b,
 		.rec-v {
 			font-size: 1.6rem;
@@ -732,6 +740,7 @@
 		}
 		.pinned {
 			bottom: 0;
+			padding-bottom: 0.45rem;
 		}
 	}
 	@media (min-width: 1500px) and (min-height: 501px) {

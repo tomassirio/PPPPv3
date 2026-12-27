@@ -1023,8 +1023,6 @@ export type VetSource = {
 };
 export type VeteransView = { v1: boolean; v2: boolean; progress: VetProgress | null; sources: VetSource[] };
 export const veterans = () => api<VeteransView>('GET', '/api/v1/veterans');
-/** Whether you played v1 and have a v2 collection: the sidebar's Veterans tab. */
-export const vetWho = () => api<{ v1: boolean; v2: boolean }>('GET', '/api/v1/veterans/me');
 export const withdrawVet = (mon: number) => api<VeteransView>('POST', '/api/v1/veterans/withdraw', { mon });
 export const pickPupil = (pib: number) => api<MentorView>('POST', '/api/v1/mentor/pupil', { pib });
 /** Only a gift id of the list: the brain knows each one's item and count. */

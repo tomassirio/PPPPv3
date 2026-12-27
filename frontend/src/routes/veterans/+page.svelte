@@ -106,8 +106,12 @@
 	{:else if view && view.sources.length === 0}
 		<header class="framed poster-head vet-bar empty-bar">
 			<h1 class="poster-title">Veterans</h1>
-			<span class="muted">Nothing from the old games waits for you here.</span>
 		</header>
+		<!-- No old saves: the shelf, empty. -->
+		<section class="shelf" aria-label="Old saves">
+			<i></i><i></i><i></i>
+			<b>No old saves</b>
+		</section>
 	{:else if view && src}
 		<!-- Merged compact top bar: Title + Save Switcher + Inline Save Stats + Unlock Status Pill -->
 		<header class="framed poster-head vet-bar">
@@ -1201,6 +1205,35 @@
 		.cart b {
 			font-size: 0.95rem;
 		}
+	}
+	.shelf {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 8.5rem));
+		justify-content: center;
+		align-content: center;
+		gap: clamp(10px, 2.5vw, 28px);
+		min-height: 50dvh;
+		padding: 1.2rem;
+		text-align: center;
+	}
+	.shelf i {
+		aspect-ratio: 0.92;
+		border: 4px dashed var(--cream);
+		opacity: 0.55;
+		clip-path: polygon(8% 0, 92% 0, 100% 9%, 100% 100%, 0 100%, 0 9%);
+		rotate: -3deg;
+	}
+	.shelf i:nth-child(2) {
+		rotate: 2deg;
+	}
+	.shelf b {
+		grid-column: 1 / -1;
+		justify-self: center;
+		padding: 0.4rem 1rem 0.55rem;
+		background: var(--black);
+		color: var(--cream);
+		font: 400 1.15rem/1.2 var(--poster);
+		rotate: -2deg;
 	}
 	/* Landscape phone: compact header strip so the Game Boy PC & card fill the first screen. */
 	@media (max-height: 500px) and (max-width: 960px) {

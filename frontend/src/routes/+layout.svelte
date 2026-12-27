@@ -344,11 +344,6 @@
 	});
 	const shown = $derived(war.pct ?? ms);
 	const warTitle = 'Map share if the tick ran now. Zones change hands at the tick.';
-	// The Veterans tab: only for those who played PPPPv1 or have a PPPPv2 collection; asked once.
-	let vet = $state(false);
-	$effect(() => {
-		if (pib) brain.vetWho().then((w) => (vet = w.v1 || w.v2), () => {});
-	});
 	// Nuzlocke: USOABDNTT Pibs only, after the Hall of Fame too (history); a game over clears the mode.
 	const mainNav = $derived([
 		{ href: '/play', label: 'Play', d: icons.play },
@@ -358,7 +353,7 @@
 		{ href: '/scoreboard', label: 'Scores', d: icons.scores },
 		{ href: '/hall', label: 'Hall', d: icons.hall },
 		{ href: '/dex', label: 'Dex', d: icons.dex },
-		...(vet ? [{ href: '/veterans', label: 'Veterans', d: icons.veterans }] : []) // PPPPv1 and v2 players only
+		{ href: '/veterans', label: 'Veterans', d: icons.veterans }
 	]);
 	const alertsNav = { href: '/alerts', label: 'Alerts', d: icons.bell };
 	/** In the avatar's menu on desktop, not on the rail. */
@@ -369,7 +364,7 @@
 	// Remaining screens under mobile's More sheet (Play, Nuzlocke when active, Turf, Team, Scores, Dex sit on the bottom bar; Alerts on the top bell).
 	const moreNav = $derived([
 		{ href: '/hall', label: 'Hall', d: icons.hall },
-		...(vet ? [{ href: '/veterans', label: 'Veterans', d: icons.veterans }] : []),
+		{ href: '/veterans', label: 'Veterans', d: icons.veterans },
 		...menuNav
 	]);
 	/** The phone's bottom bar: what More does not have. */

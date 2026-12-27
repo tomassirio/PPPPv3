@@ -1,0 +1,473 @@
+diff --git a/frontend/src/routes/+layout.svelte b/frontend/src/routes/+layout.svelte
+index 838c272..29a949d 100644
+--- a/frontend/src/routes/+layout.svelte
++++ b/frontend/src/routes/+layout.svelte
+@@ -665,7 +665,7 @@
+ 		{/if}
+ 
+ 		<div class="content" class:poster={!!place}>
+-			{#if place}<div class="place" style:background-image="url({brain.zoneScene(place, run?.side ?? null)})" aria-hidden="true"></div>{/if}
++			{#if place}<div class="place" class:gb={here('/veterans')} style:background-image="url({brain.zoneScene(place, run?.side ?? null)})" aria-hidden="true"></div>{/if}
+ 			{#if locked}
+ 				<header class="locked-bar" class:poster={page.url.pathname !== '/gameover'}>
+ 					{@render wordmark()}
+@@ -810,6 +810,10 @@
+ 		inset: 0;
+ 		background: color-mix(in srgb, var(--black) 66%, transparent);
+ 	}
++	/* Veterans stands in the old games: their four greens. */
++	.place.gb {
++		filter: grayscale(1) sepia(1) hue-rotate(40deg) saturate(2.4) brightness(1.1);
++	}
+ 	.place + :global(main) {
+ 		position: relative;
+ 	}
+diff --git a/frontend/src/routes/veterans/+page.svelte b/frontend/src/routes/veterans/+page.svelte
+index 5058d7c..dc18fc9 100644
+--- a/frontend/src/routes/veterans/+page.svelte
++++ b/frontend/src/routes/veterans/+page.svelte
+@@ -6,7 +6,7 @@
+ 	import { action, all, badgeCounts, boxCount, gameTitle, perBox, playTime, region, ribbons, statNames, steps, title } from '#lib/veterans.ts';
+ 	import RibbonMark from '#lib/RibbonMark.svelte';
+ 
+-	// Veterans (the canvas's Johto box): what PPPPv1 and v2 left behind, for those who played them.
++	// Veterans (the canvas's Kanto): a Game Boy green place, the old saves as cartridges, the old PC. What PPPPv1 and v2 left behind, for those who played them.
+ 	// Desktop (>= 900px): zero-scroll PC box with merged top bar (save switcher + inline stats +
+ 	// compact unlock pill) and full-height 5x4 PC + Specimen Showcase split. Mobile (< 900px):
+ 	// natural scroll with smooth scrollIntoView on tap.
+@@ -52,7 +52,6 @@
+ 	const allUnlocked = $derived(stepList.length > 0 && stepList.every((s) => s.open));
+ 	const count = $derived(src ? all(src).filter((m) => !m.egg).length : 0);
+ 	const badgeSummary = $derived(src ? badgeCounts(src).map((b) => b.n).join('+') : '');
+-	const shortGame = $derived(src ? gameTitle(src).replace(/^Pokémon\s+/, '') : '');
+ 	const shortHours = $derived(src && src.minutes !== null ? `${Math.floor(src.minutes / 60)}h` : '');
+ 
+ 	function show(i: number) {
+@@ -113,36 +112,16 @@
+ 		<!-- Merged compact top bar: Title + Save Switcher + Inline Save Stats + Unlock Status Pill -->
+ 		<header class="framed poster-head vet-bar">
+ 			<div class="bar-left">
+-				<div class="bar-brand">
+-					<h1 class="poster-title">Veterans</h1>
+-					{#if view.sources.length > 1}
+-						<div class="seg save-tabs" role="tablist" aria-label="Old saves">
+-							{#each view.sources as s, i (s.id)}
+-								<button role="tab" aria-selected={tab === i} onclick={() => show(i)}>{title(s)}</button>
+-							{/each}
+-						</div>
+-					{:else}
+-						<span class="single-save">{title(src)}</span>
+-					{/if}
+-				</div>
++				<h1 class="poster-title">Veterans</h1>
++				<p class="save-stats" aria-label="Old save summary">{src.trainer}: {[badgeSummary && `${badgeSummary} badges`, `${src.caught} caught`, `${count} here`, shortHours].filter(Boolean).join(', ')}</p>
++			</div>
+ 
+-				<div class="save-stats" aria-label="Old save summary">
+-					<span class="stat-trainer">{src.trainer}</span>
+-					<span class="dot-sep" aria-hidden="true">·</span>
+-					<span class="stat-game">{shortGame}</span>
+-					{#if badgeSummary}
+-						<span class="dot-sep" aria-hidden="true">·</span>
+-						<span class="num">{badgeSummary} Badges</span>
+-					{/if}
+-					<span class="dot-sep" aria-hidden="true">·</span>
+-					<span class="num">{src.caught} Dex</span>
+-					<span class="dot-sep" aria-hidden="true">·</span>
+-					<span class="num">{count} Mons</span>
+-					{#if shortHours}
+-						<span class="dot-sep" aria-hidden="true">·</span>
+-						<span class="num" title={src.minutes !== null ? playTime(src.minutes) : ''}>{shortHours}</span>
+-					{/if}
+-				</div>
++			<div class="carts" role="tablist" aria-label="Old saves">
++				{#each view.sources as s, i (s.id)}
++					<button role="tab" class="cart" data-game={s.game} aria-selected={tab === i} aria-label={title(s)} onclick={() => show(i)}>
++						<span><b>{gameTitle(s).replace(/^Pokémon\s+/, '')}</b><small>{s.trainer}</small></span>
++					</button>
++				{/each}
+ 			</div>
+ 
+ 			{#if activeStep}
+@@ -206,7 +185,7 @@
+ 				</div>
+ 			</section>
+ 
+-			<aside class="framed edge detail" bind:this={detailEl} aria-live="polite">
++			<aside class="paper detail" bind:this={detailEl} aria-live="polite">
+ 				{#if mon}
+ 					<div class="portrait" class:shiny={mon.shiny}>
+ 						<div class="portrait-grid" aria-hidden="true"></div>
+@@ -270,6 +249,7 @@
+ 							<div class="stats" aria-label="IVs and EVs">
+ 								{#each statNames as s, i (s)}
+ 									<span>
++										<i aria-hidden="true"><i style:height="{(mon.ivs[i] / 15) * 100}%"></i></i>
+ 										<small>{s}</small>
+ 										<b class="num">{mon.ivs[i]}</b>
+ 										<small class="ev">{mon.evs[i]}</small>
+@@ -339,24 +319,20 @@
+ {/snippet}
+ 
+ <style>
+-	/* Each game its colour: Red's red, Gold's gold, Silver's silver, Crystal's ice blue. */
++	/* Four Game Boy greens, darkest to lightest. */
+ 	.vet-page {
+-		--g: #e05a4e;
++		--g1: #122c1c;
++		--g2: #2c5832;
++		--g3: #6c963c;
++		--g4: #aac45c;
++		--g5: #e6f0b4;
++		--g: var(--g3);
+ 		display: flex;
+ 		flex-direction: column;
+-		gap: 0.75rem;
+-		max-width: 1320px;
++		gap: 0.9rem;
++		max-width: 1440px;
+ 		padding-bottom: 2rem;
+ 	}
+-	.vet-page[data-game='gold'] {
+-		--g: #d9a63a;
+-	}
+-	.vet-page[data-game='silver'] {
+-		--g: #aeb9c2;
+-	}
+-	.vet-page[data-game='crystal'] {
+-		--g: #5cc6e6;
+-	}
+ 
+ 	@media (min-width: 900px) and (min-height: 501px) {
+ 		.vet-page {
+@@ -367,62 +343,92 @@
+ 		}
+ 	}
+ 
+-	/* Merged compact top header bar */
++	/* The name, then each old save as its cartridge. */
+ 	.vet-bar {
+ 		flex: none;
+ 		display: flex;
+ 		flex-wrap: wrap;
+ 		align-items: center;
+-		justify-content: space-between;
+-		gap: 0.6rem 1.25rem;
+-		padding: 0.65rem 1rem;
++		gap: 0.6rem 1.6rem;
++		padding: 0 0 0.4rem;
+ 	}
+-	.empty-bar {
+-		justify-content: flex-start;
++	.vet-page h1 {
++		--title: clamp(2.6rem, 11vw, min(6.2rem, 13dvh));
+ 	}
+ 	.bar-left {
+-		display: flex;
+-		flex-wrap: wrap;
+-		align-items: center;
+-		gap: 0.5rem 1rem;
++		flex: 1;
+ 		min-width: 0;
+ 	}
+-	.bar-brand {
+-		display: flex;
+-		align-items: center;
+-		gap: 0.75rem;
+-	}
+-	.save-tabs {
+-		max-width: 100%;
+-		overflow-x: auto;
+-	}
+-	.single-save {
+-		padding: 0.2rem 0.65rem;
+-		border-radius: 999px;
+-		background: var(--sunk);
+-		border: 1px solid var(--border);
+-		font-size: 0.8rem;
+-		font-weight: 700;
+-	}
+ 	.save-stats {
++		width: fit-content;
++		margin: 0;
++		padding: 0.45rem 0.75rem;
++		rotate: -4deg;
++		transform-origin: left center;
++		background: var(--black);
++		color: var(--cream);
++		font-weight: 800;
++		font-size: 0.88rem;
++	}
++	.carts {
+ 		display: flex;
+-		flex-wrap: wrap;
+-		align-items: center;
+-		gap: 0.35rem;
+-		font-size: 0.8rem;
+-		color: var(--text-2);
++		gap: 1.1rem;
++		padding: 6px;
+ 	}
+-	.stat-trainer {
+-		font-family: var(--font-pixel);
+-		font-size: 0.78rem;
+-		color: color-mix(in srgb, var(--g) 55%, var(--text));
++	.cart {
++		--c: #c8262b;
++		width: 7.4rem;
++		height: 8rem;
++		display: flex;
++		flex-direction: column;
++		align-items: stretch;
++		gap: 0.45rem;
++		padding: 0.6rem;
++		rotate: -4deg;
++		border: 4px solid var(--black);
++		border-radius: 0;
++		background: #6d7680;
++		text-align: left;
+ 	}
+-	.stat-game {
+-		font-weight: 700;
+-		color: var(--text);
++	.cart:nth-child(even) {
++		rotate: 3deg;
+ 	}
+-	.dot-sep {
+-		color: var(--border-strong);
++	.cart[data-game='gold'] {
++		--c: #d9a63a;
++	}
++	.cart[data-game='silver'] {
++		--c: #aeb9c2;
++	}
++	.cart[data-game='crystal'] {
++		--c: #5cc6e6;
++	}
++	.cart::before {
++		content: '';
++		height: 9px;
++		background: repeating-linear-gradient(90deg, rgb(20 9 15 / 0.45) 0 5px, transparent 5px 10px);
++	}
++	.cart span {
++		flex: 1;
++		display: flex;
++		flex-direction: column;
++		justify-content: space-between;
++		padding: 0.45rem;
++		background: var(--c);
++		color: var(--black);
++	}
++	.cart[data-game='red'] span {
++		color: var(--cream);
++	}
++	.cart b {
++		font: 400 1.2rem/1 var(--poster);
++		letter-spacing: -0.03em;
++	}
++	.cart:hover:not(:disabled) {
++		background: #8b949e;
++	}
++	.cart[aria-selected='true'] {
++		background: #d9d6cf;
++		outline: 4px solid var(--cream);
+ 	}
+ 
+ 	/* Compact Unlock Status Pill */
+@@ -1002,4 +1008,196 @@
+ 		margin: 0.35rem 0 0;
+ 		font-size: 0.78rem;
+ 	}
++
++	/* The old PC: dark on its own green, whatever the theme. */
++	.vet-page .pc {
++		--text: var(--g1);
++		--text-2: var(--g1);
++		--muted: var(--g2);
++		--border: var(--g3);
++		padding: 1rem;
++		background: var(--g4);
++		color: var(--g1);
++		border: 6px solid var(--g1);
++		box-shadow: inset 0 0 0 4px var(--g5), inset 0 0 0 8px var(--g2);
++	}
++	.pc-head {
++		margin: 0;
++		padding: 0.2rem 0.4rem;
++		background: none;
++		border: 0;
++	}
++	.party,
++	.boxname,
++	.grid {
++		padding: 0;
++		background: none;
++		border: 0;
++	}
++	.boxname b {
++		font: 400 1.3rem/1 var(--font-label);
++	}
++	.arrow {
++		min-width: 46px;
++		min-height: 44px;
++		border: 0;
++		border-radius: 0;
++		background: var(--g1);
++		color: var(--g5);
++	}
++	.arrow:hover:not(:disabled) {
++		background: var(--g2);
++	}
++	.slot,
++	.slot.empty {
++		border: 2px solid var(--g3);
++		border-radius: 0;
++		background: transparent;
++	}
++	button.slot:hover:not(:disabled) {
++		background: var(--g5);
++		border-color: var(--g2);
++	}
++	button.slot.on {
++		background: var(--g5);
++		border: 4px solid var(--g1);
++		box-shadow: none;
++	}
++	/* The box is a Game Boy's; the one you hold is in colour. */
++	.slot img,
++	.locked .slot img,
++	.locked .slot :global(.egg) {
++		filter: grayscale(1) sepia(1) hue-rotate(40deg) saturate(2.2) brightness(0.85);
++	}
++	.slot img {
++		max-width: none;
++		height: 80%;
++	}
++	.sh {
++		color: var(--g1);
++	}
++
++	/* The one you picked: a cream slip. */
++	.vet-page .detail {
++		padding: 1.3rem 1.5rem;
++		border: 0;
++		background: var(--cream);
++		color: var(--black);
++		clip-path: polygon(0 6px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
++	}
++	.portrait {
++		height: clamp(118px, 22dvh, 190px);
++		border: 5px solid var(--g1);
++		background: var(--g4);
++	}
++	.portrait.shiny {
++		border-color: var(--g1);
++		background: radial-gradient(circle, #ffd24a, var(--g4) 70%);
++	}
++	.portrait img {
++		width: auto;
++		height: 88%;
++	}
++	.lv-badge {
++		border: 0;
++		border-radius: 0;
++		background: var(--black);
++		color: var(--cream);
++	}
++	.corner {
++		color: var(--g1);
++	}
++	.mon-head h2 {
++		font: 400 1.9rem/1.05 var(--poster);
++	}
++	.star {
++		color: #8a6200;
++	}
++	.moves li {
++		padding: 0.55rem 0.9rem;
++		border: 0;
++		background: var(--black);
++		color: var(--cream);
++		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
++	}
++	.state-chip,
++	.origin-chip {
++		border: 0;
++		border-radius: 0;
++		background: var(--black);
++		color: var(--cream);
++	}
++	.state-chip.hoenn {
++		color: #9be7ae;
++	}
++	.state-chip.waiting {
++		color: #ffd24a;
++	}
++	.state-chip.full {
++		color: #ff957a;
++	}
++	.stats span {
++		padding: 0;
++		border: 0;
++		background: none;
++	}
++	.stats i {
++		display: flex;
++		align-items: flex-end;
++		height: clamp(28px, 7dvh, 64px);
++		background: var(--sunk);
++	}
++	.stats i i {
++		width: 100%;
++		background: var(--g2);
++	}
++	.stats b {
++		font: 400 1.05rem/1.1 var(--poster);
++	}
++	.go {
++		min-height: 60px;
++		padding: 0 1.6rem;
++		justify-content: flex-start;
++		border: 0;
++		border-radius: 0;
++		background: #e8492a;
++		color: var(--black);
++		font: 400 1.5rem/1 var(--poster);
++		clip-path: polygon(1% 0, 99% 5px, 100% calc(100% - 5px), 0 100%);
++	}
++	.unlock-pill,
++	.unlock {
++		border: 0;
++		background: var(--black);
++		color: var(--cream);
++	}
++	.unlock .line,
++	.unlock-pill :is(b, small),
++	.unlock-pill.open .pill-copy b {
++		color: var(--cream);
++	}
++	.unlock h4 {
++		font: 400 1.25rem/1.1 var(--poster);
++	}
++	:is(.mini-bar, .bar.big) {
++		background: #4a3d45;
++		border-radius: 0;
++	}
++	:is(.mini-bar, .bar.big) i {
++		border-radius: 0;
++		background: #ffd24a;
++	}
++	@media (max-width: 899px) {
++		.bar-left {
++			flex-basis: 100%;
++		}
++		.cart {
++			width: 5.6rem;
++			height: 6rem;
++			padding: 0.4rem;
++		}
++		.cart b {
++			font-size: 0.95rem;
++		}
++	}
+ </style>

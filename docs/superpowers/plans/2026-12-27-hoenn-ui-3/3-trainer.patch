@@ -1,0 +1,1413 @@
+diff --git a/frontend/src/routes/trainer/[pib]/+page.svelte b/frontend/src/routes/trainer/[pib]/+page.svelte
+index 87e95b0..51c2781 100644
+--- a/frontend/src/routes/trainer/[pib]/+page.svelte
++++ b/frontend/src/routes/trainer/[pib]/+page.svelte
+@@ -1,7 +1,6 @@
+ <script lang="ts">
+-	// Trainer ID card: collectible faction-tinted hero card (with sprite, rank, badges & key stats),
+-	// 2-column lower deck (2x3 party + score breakdown on the left, recent points timeline on the right),
+-	// plus records & achievements below.
++	// Trainer card: a poster of the trainer (picture, name, grade and score) over tabs. Beside every tab,
++	// their badges and recent points; Overview is the party on the grass and the score in six columns.
+ 	import { page } from '$app/state';
+ 	import * as brain from '#lib/api.ts';
+ 	import { gameName, sideName } from '#lib/names.ts';
+@@ -105,101 +104,59 @@
+ 		{@const activeSprite = c.sprite || (isMine ? me?.sprite : '') || 'brendan'}
+ 		{@const got = achs.filter((a) => a.at).length}
+ 		<div class="card" data-side={c.side}>
+-			<!-- Hero Collectible Trainer ID Card -->
+-			<section class="win id-card" aria-label="Trainer ID Card">
+-				<div class="id-ribbon">
+-					<span class="label">HOENN TRAINER CARD</span>
+-					<span class="ribbon-meta">
+-						<span class="emb side-ico" data-side={c.side} role="img" aria-label={sideName[c.side]}></span>
+-						<span>{gameName[c.game]}</span>
+-						<span class="rank-pill num">#{c.rank}</span>
+-					</span>
++			<section class="hero" aria-label="Trainer card">
++				<div class="portrait">
++					{#if isMine}
++						<button type="button" class="avatar" aria-label="Change your picture" title="Change your picture" onclick={() => editor?.edit('picture')}><Avatar name={c.name} picture={me?.picture ?? c.picture} /></button>
++						<button type="button" class="sprite-figure" style:background-image="url({brain.spriteSheet(c.game, activeSprite)})" aria-label="Change your character" title="Change your character" onclick={() => editor?.edit('character')}></button>
++					{:else}
++						<span class="avatar"><Avatar name={c.name} picture={c.picture} /></span>
++						<span class="sprite-figure" style:background-image="url({brain.spriteSheet(c.game, activeSprite)})" title="In-game sprite" aria-hidden="true"></span>
++					{/if}
+ 				</div>
+ 
+-				<div class="id-main">
+-					<div class="identity">
+-						<div class="portrait-wrap">
+-							{#if isMine}
+-								<button type="button" class="avatar" aria-label="Change your picture" title="Change your picture" onclick={() => editor?.edit('picture')}><Avatar name={c.name} picture={me?.picture ?? c.picture} /></button>
+-								<button type="button" class="sprite-figure" style:background-image="url({brain.spriteSheet(c.game, activeSprite)})" aria-label="Change your character" title="Change your character" onclick={() => editor?.edit('character')}></button>
+-							{:else}
+-								<span class="avatar"><Avatar name={c.name} picture={c.picture} /></span>
+-								<span class="sprite-figure" style:background-image="url({brain.spriteSheet(c.game, activeSprite)})" title="In-game sprite" aria-hidden="true"></span>
+-							{/if}
+-						</div>
+-
+-						<div class="name">
+-							<div class="name-row">
+-								<h1>{c.name}<VetTag tag={c.veteran} /></h1>
+-								{#if isMine}
+-									<button type="button" class="edit-sprite" onclick={() => editor?.edit('picture')}>Edit</button>
+-								{:else if me}
+-									<a class="edit-sprite" href="/play?link={c.pib}&name={encodeURIComponent(c.name)}">Invite to the Cable Club</a>
+-								{/if}
+-							</div>
+-							<p class="title-line">
+-								{#if c.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{c.title}
+-							</p>
+-							<small class="muted where">{whereLine(c.where, now)}</small>
+-							{#if rarest(achs).length}
+-								<ul class="pills" aria-label="Rarest achievements">
+-									{#each rarest(achs) as a (a.id)}<li style:--tier={achievementColour[a.tier]} title={a.hint}>{a.name}</li>{/each}
+-								</ul>
+-							{/if}
+-						</div>
+-					</div>
+-
+-					<div class="total">
+-						<div class="tier">
+-							<TierGem grade={c.grade} size={74} />
+-							<div class="score-col">
+-								<span class="label score-lbl">SCORE</span>
+-								<span class="score-val"><b class="num">{c.score}</b><small class="muted"> / 1000</small></span>
+-								{#if next}<small class="next-mini muted">{next.line}</small>{/if}
+-							</div>
+-						</div>
+-						{#snippet steps()}
+-							<ol class="ladder" aria-label="Grades: {c.grade} of {ladder.length}">
+-								{#each ladder as t, i (t.grade)}<li class:off={i > rankOf(c.grade)} title="{t.name} · {t.grade}"><TierGem grade={t.grade} size={22} still /></li>{/each}
+-							</ol>
+-						{/snippet}
++				<div class="who">
++					<div class="name" style:--len={Math.max(c.name.length, 5)}><h1 class="poster-title">{c.name}</h1></div>
++					<p class="tags">
++						<span class="tag">{#if c.traitor}<b class="traitor" title="Switched sides">Traitor</b>, {/if}{sideName[c.side].replace('Team ', '')} {c.title}, {gameName[c.game]}</span>
++						<span class="tag rank" aria-label="Rank {c.rank}">#{c.rank}</span>
++						<VetTag tag={c.veteran} />
++					</p>
++					<div class="line">
+ 						{#if isMine}
+-							<button type="button" class="ladder-btn" aria-label="Your tiers: grade {c.grade}, dates and replays" onclick={() => (tiersOpen = true)}>
+-								{@render steps()}
+-							</button>
+-							<YourTiers bind:open={tiersOpen} grade={c.grade} score={c.score} side={c.side} dates={c.tiers} />
+-						{:else}
+-							{@render steps()}
++							<button type="button" class="edit" onclick={() => editor?.edit('picture')}>Edit</button>
++						{:else if me}
++							<a class="edit" href="/play?link={c.pib}&name={encodeURIComponent(c.name)}">Invite to the Cable Club</a>
+ 						{/if}
++						<span class="tag">{whereLine(c.where, now)}</span>
++						{#each rarest(achs) as a (a.id)}<span class="tag feat" style:--tier={achievementColour[a.tier]} title={a.hint}>{a.name}</span>{/each}
+ 					</div>
+ 				</div>
+ 
+-				<!-- Integrated Badge Case + Compact Stat Strip -->
+-				<div class="id-foot">
+-					<div class="badge-case" aria-label="Badges: {c.badges} of 8 won">
+-						<span class="label case-lbl">
+-							BADGES <b class="num">{c.badges}/8</b>
+-							{#if c.hallOfFame}<span class="hof-chip">★ HALL OF FAME</span>{/if}
+-						</span>
+-						<ul class="badge-tray">
+-							{#each badgeList(c.badgeFlags) as got, i (i)}
+-								<li class:got title="{badgeNames[i]} Badge{got ? ' (won)' : ' (not yet)'}">
+-									<Badge n={i + 1} earned={got} size={28} />
+-									<span class="sr">{badgeNames[i]}{got ? ', won' : ', not yet'}</span>
+-								</li>
+-							{/each}
+-						</ul>
++				<div class="total">
++					<div class="grade">
++						<TierGem grade={c.grade} size={112} />
++						<p><b>{c.score}</b><span class="tag">of 1000</span></p>
+ 					</div>
+-
+-					<dl class="id-stats">
+-						<div><dt>DEX</dt><dd class="num">{c.dex}</dd></div>
+-						<div><dt>TURF</dt><dd class="num">{c.turf.toFixed(0)}</dd></div>
+-						<div><dt>THIS WEEK</dt><dd class="num week-val">+{c.week}</dd></div>
+-					</dl>
++					{#snippet steps()}
++						<ol class="ladder" aria-label="Grades: {c.grade} of {ladder.length}">
++							{#each ladder as t, i (t.grade)}<li class:off={i > rankOf(c.grade)} title="{t.name} · {t.grade}"><TierGem grade={t.grade} size={30} still /></li>{/each}
++						</ol>
++					{/snippet}
++					{#if isMine}
++						<button type="button" class="ladder-btn" aria-label="Your tiers: grade {c.grade}, dates and replays" onclick={() => (tiersOpen = true)}>
++							{@render steps()}
++						</button>
++						<YourTiers bind:open={tiersOpen} grade={c.grade} score={c.score} side={c.side} dates={c.tiers} />
++					{:else}
++						{@render steps()}
++					{/if}
++					{#if next}<span class="tag flat">{next.line}</span>{/if}
+ 				</div>
+ 			</section>
+ 
+-			<!-- Tab Bar -->
++			<div class="deck">
++			<div class="left frame-room">
+ 			<div class="seg tab-bar" role="tablist" aria-label="Trainer sections">
+ 				<button type="button" role="tab" aria-selected={tab === 'overview'} onclick={() => (tab = 'overview')}>
+ 					Overview
+@@ -222,93 +179,37 @@
+ 			</div>
+ 
+ 			{#if tab === 'overview'}
+-				<!-- Lower 2-Column Body -->
+-				<div class="body">
+-					<div class="left frame-room">
+-						<section class="win party-section">
+-							<div class="sec-head">
+-								<h2>Active party</h2>
+-								<span class="label muted">{c.party.length} / 6</span>
+-							</div>
+-							{#if c.party.length}
+-								<ul class="party-grid">
+-									{#each c.party as m, i (i)}
+-										<li>
+-											<a class="tier-card tier-{m.tier}" href="/dex?n={m.dex}">
+-												{#if m.tier === 'S+' || m.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
+-												<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="48" height="48" loading="lazy" />
+-												<span class="mon-info">
+-													<b>{names[m.dex - 1] || `No. ${m.dex}`}</b>
+-													<small class="muted">Lv {m.level}</small>
+-												</span>
+-												<span class="tier-tag tier-{m.tier}" title="{m.tier} tier · {tierName[m.tier]}">{m.tier}</span>
+-											</a>
+-										</li>
+-									{/each}
+-								</ul>
+-							{:else}
+-								<p class="muted">No Pokémon yet.</p>
+-							{/if}
+-						</section>
+-
+-						<section class="win parts-card">
+-							<div class="sec-head">
+-								<h2>Score breakdown</h2>
+-								<span class="num muted">{c.score} / 1000 pts</span>
+-							</div>
+-							<ul class="cat-grid">
+-								{#each bars(c.parts) as b (b.key)}
+-									{@const pct = b.max ? Math.min(100, (b.value / b.max) * 100) : 0}
+-									<li>
+-										<div class="cat-top">
+-											<span class="cat-name"><i class={b.key}></i>{b.label}</span>
+-											<span class="num cat-num"><b>{b.value}</b><span class="muted">/{b.max}</span></span>
+-										</div>
+-										<div class="cat-track" aria-hidden="true">
+-											<span class={b.key} style:width="{pct}%"></span>
+-										</div>
+-									</li>
+-								{/each}
+-							</ul>
+-							{#if tips.length}
+-								<div class="advice">
+-									{#each tips as a (a.key)}
+-										<div>
+-											<p><b>{a.label}</b> <span class="muted">· {a.left} pts left</span></p>
+-											<p class="muted">{a.hint}</p>
+-										</div>
+-									{/each}
+-								</div>
+-							{/if}
+-						</section>
+-					</div>
+-
+-					<aside class="right">
+-						<section class="win recent-col">
+-							<h2>Recent points</h2>
+-							<div class="recent-scroll">
+-								{#each byDay(recent, now) as d (d.label)}
+-									<h3 class="label">{d.label.toUpperCase()} <span class="day-tot">+{d.total}</span></h3>
+-									<ul class="recent">
+-										{#each d.items as p (p.id)}
+-											<li>
+-												<b class="num">+{p.points}</b>
+-												<span>
+-													{#if (p.source === 'badge' || p.source === 'first_badge') && p.ref >= 1 && p.ref <= 8}<Badge n={p.ref} size={16} /> {/if}{p.name ? `${sourceLabel(p.source)}${p.source === 'mentor' ? ' · ' : ': '}${p.name}` : sourceLabel(p.source)}
+-												</span>
+-												<small class="muted num">{time(p.at)}</small>
+-											</li>
+-										{/each}
+-									</ul>
+-								{:else}
+-									<p class="muted">None yet.</p>
+-								{/each}
+-								{#if more}<button class="older" onclick={older} disabled={loading}>{loading ? 'Loading…' : 'Load older'}</button>{/if}
+-								{#if error}<p class="down" role="alert">{error.message}</p>{/if}
+-							</div>
+-						</section>
+-					</aside>
+-				</div>
++				<ol class="party" aria-label="Active party, {c.party.length} of 6">
++					{#each Array(6) as _, i (i)}
++						{@const m = c.party[i]}
++						<li>
++							{#if m}
++								<a class="tier-{m.tier}" href="/dex?n={m.dex}">
++									<img src={brain.dexSprite(m.dex)} alt="" width="64" height="64" loading="lazy" />
++									<b>{names[m.dex - 1] || `No. ${m.dex}`}</b>
++									<small>Lv {m.level}</small>
++									<span class="tier-tag tier-{m.tier}" title="{m.tier} tier · {tierName[m.tier]}">{m.tier}</span>
++								</a>
++							{:else}<span class="empty" role="img" aria-label="Empty"></span>{/if}
++						</li>
++					{/each}
++				</ol>
++				<ul class="parts" aria-label="Score, {c.score} of 1000">
++					{#each bars(c.parts) as b (b.key)}
++						<li>
++							<i class={b.key} style:height="{b.max ? Math.min(100, (b.value / b.max) * 100) : 0}%" aria-hidden="true"></i>
++							<b>{b.value}</b><small>of {b.max}</small>
++							<span>{b.label}</span>
++						</li>
++					{/each}
++				</ul>
++				{#if tips.length}
++					<ul class="tips">
++						{#each tips as a (a.key)}
++							<li class="paper" data-side={c.side}><b>{a.label}</b><span>{a.hint}</span><strong>+{a.left}</strong></li>
++						{/each}
++					</ul>
++				{/if}
+ 			{:else if tab === 'records' && c.records?.length}
+ 				<section class="win edge recs tab-panel" id="records">
+ 					<h2>Records <a class="label" href="/scoreboard?view=records">BOARDS</a></h2>
+@@ -350,6 +251,43 @@
+ 					<Graveyard {graves} />
+ 				</section>
+ 			{/if}
++			</div>
++
++			<aside class="right">
++				<ul class="badges" aria-label="Badges: {c.badges} of 8 won">
++					{#each badgeList(c.badgeFlags) as got, i (i)}
++						<li title="{badgeNames[i]} Badge{got ? ' (won)' : ' (not yet)'}">
++							<Badge n={i + 1} earned={got} size={34} />
++							<span class="sr">{badgeNames[i]}{got ? ', won' : ', not yet'}</span>
++						</li>
++					{/each}
++				</ul>
++				<dl class="stats">
++					{#if c.hallOfFame}<div class="hof"><dt>Hall of Fame</dt><dd>★</dd></div>{/if}
++					<div><dt>Dex</dt><dd>{c.dex}</dd></div>
++					<div><dt>Turf</dt><dd>{c.turf.toFixed(0)}</dd></div>
++					<div><dt>This week</dt><dd>+{c.week}</dd></div>
++				</dl>
++				<section class="recent" aria-label="Recent points">
++					{#each byDay(recent, now) as d (d.label)}
++						<h2>{d.label}<b>+{d.total}</b></h2>
++						<ul>
++							{#each d.items as p (p.id)}
++								<li>
++									<b>+{p.points}</b>
++									<span>
++										{#if (p.source === 'badge' || p.source === 'first_badge') && p.ref >= 1 && p.ref <= 8}<Badge n={p.ref} size={16} /> {/if}{p.name ? `${sourceLabel(p.source)}${p.source === 'mentor' ? ' · ' : ': '}${p.name}` : sourceLabel(p.source)}
++									</span>
++									<small>{time(p.at)}</small>
++								</li>
++							{/each}
++						</ul>
++					{/each}
++					{#if more}<button class="older" onclick={older} disabled={loading}>{loading ? 'Loading…' : 'Load older'}</button>{/if}
++					{#if error}<p class="down" role="alert">{error.message}</p>{/if}
++				</section>
++			</aside>
++			</div>
+ 		</div>
+ 	{/if}
+ 	{#if isMine && me}
+@@ -370,234 +308,198 @@
+ 
+ <style>
+ 	main {
++		--slant: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+ 		display: flex;
+ 		flex-direction: column;
+ 		height: calc(100dvh - 48px);
++		max-width: 1640px;
++		box-sizing: border-box;
+ 		overflow: hidden;
+-		padding: 1rem 1.5rem;
++		padding: 0.9rem 1.6rem 1.2rem 2rem;
+ 	}
+ 	.card {
+-		height: 100%;
++		flex: 1;
+ 		min-height: 0;
+ 		display: flex;
+ 		flex-direction: column;
+-		gap: 0.85rem;
++		gap: 1rem;
+ 	}
+-	p {
++	p,
++	dl,
++	dd {
+ 		margin: 0;
+ 	}
++	ul,
++	ol {
++		list-style: none;
++		margin: 0;
++		padding: 0;
++	}
+ 	h2 {
+ 		margin: 0 0 0.75rem;
+ 		font-size: 1rem;
+ 	}
+-	.sec-head {
+-		display: flex;
+-		align-items: baseline;
+-		justify-content: space-between;
+-		gap: 0.75rem;
+-		margin-bottom: 0.75rem;
+-	}
+-	.sec-head h2 {
+-		margin: 0;
+-	}
+-	ul {
+-		list-style: none;
+-		margin: 0;
+-		padding: 0;
+-	}
+-
+-	/* Collectible Hero Trainer ID Card */
+-	.id-card {
+-		flex: none;
+-		position: relative;
+-		overflow: hidden;
+-		display: flex;
+-		flex-direction: column;
+-		gap: 0.85rem;
+-		padding: 1rem 1.25rem;
+-		border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+-		background:
+-			radial-gradient(ellipse 60% 110% at 6% 12%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 65%),
+-			radial-gradient(ellipse 50% 90% at 96% 88%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 60%),
+-			var(--panel);
+-		box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-tint) 18%, transparent);
+-	}
+-	.id-ribbon {
+-		display: flex;
+-		flex-wrap: wrap;
+-		align-items: center;
+-		justify-content: space-between;
+-		gap: 0.5rem 1rem;
+-		padding-bottom: 0.55rem;
+-		border-bottom: 1px solid color-mix(in srgb, var(--accent) 22%, var(--rule));
+-		font-size: 0.82rem;
+-	}
+-	.id-ribbon .label {
+-		color: var(--muted);
+-		letter-spacing: 0.08em;
+-	}
+-	.ribbon-meta {
+-		display: inline-flex;
+-		align-items: center;
+-		gap: 0.45rem;
+-		color: var(--text-2);
+-	}
+-	.rank-pill {
+-		padding: 0.1rem 0.5rem;
+-		border-radius: 999px;
+-		background: var(--accent-soft);
+-		color: var(--accent-tint);
+-		font-weight: 700;
+-		font-size: 0.78rem;
+-	}
+-	.id-main {
+-		display: flex;
+-		flex-wrap: wrap;
+-		align-items: center;
+-		justify-content: space-between;
+-		gap: 1.25rem 1.75rem;
+-	}
+-	.identity {
+-		display: flex;
+-		align-items: center;
+-		gap: 1.1rem;
+-		flex: 1;
+-		min-width: 17rem;
+-	}
+-	.portrait-wrap {
+-		position: relative;
+-		display: flex;
+-		align-items: flex-end;
+-		gap: 0.35rem;
+-		flex-shrink: 0;
+-	}
+-	.avatar {
+-		width: 68px;
+-		height: 68px;
+-		border-radius: 50%;
+-		display: grid;
+-		place-items: center;
+-		background: var(--accent);
+-		color: var(--accent-ink);
+-		font-weight: 700;
+-		font-size: 1.4rem;
+-		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+-	}
+-	.sprite-figure {
+-		width: 32px;
+-		height: 64px;
+-		background-repeat: no-repeat;
+-		background-size: 900% 100%;
+-		background-position: 0 0;
+-		image-rendering: pixelated;
+-		filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
+-	}
+-	/* Yours: each opens its part of Edit. */
+-	.portrait-wrap button {
+-		min-height: 0;
+-		padding: 0;
+-		border: 0;
+-	}
+-	button.sprite-figure {
+-		background-color: transparent;
+-	}
+-	.portrait-wrap button:hover {
+-		filter: brightness(1.12);
+-	}
+ 	.edit-early {
+ 		align-self: center;
+ 		margin-top: 0.85rem;
+ 	}
+-	.name {
+-		flex: 1;
+-		min-width: 0;
+-		display: flex;
+-		flex-direction: column;
+-		gap: 3px;
++
++	/* The poster: picture bursting out, the name across, the grade and the score. */
++	.hero {
++		flex: none;
++		display: grid;
++		grid-template-columns: auto minmax(0, 1fr) auto;
++		align-items: center;
++		gap: 1.6rem;
+ 	}
+-	.name-row {
++	.portrait {
++		--burst: polygon(50% 0, 61% 14%, 78% 7%, 81% 25%, 98% 30%, 90% 47%, 100% 62%, 83% 69%, 82% 88%, 64% 84%, 52% 100%, 40% 85%, 21% 91%, 19% 73%, 1% 67%, 11% 50%, 0 34%, 18% 28%, 21% 9%, 39% 15%);
++		position: relative;
++		width: clamp(8.5rem, 30dvh, 17rem);
++		aspect-ratio: 1;
++		display: grid;
++		place-items: center;
++		rotate: -4deg;
++	}
++	.portrait::before,
++	.portrait::after {
++		content: '';
++		position: absolute;
++		inset: 0;
++		background: var(--cream);
++		clip-path: var(--burst);
++	}
++	.portrait::after {
++		inset: 4%;
++		background: radial-gradient(circle, var(--accent), var(--accent-shade) 72%);
++	}
++	.avatar {
++		position: relative;
++		z-index: 1;
++		width: 56%;
++		aspect-ratio: 1;
++		display: grid;
++		place-items: center;
++		border-radius: 50%;
++		background: var(--accent);
++		color: var(--accent-ink);
++		font: 400 2.4rem/1 var(--poster);
++	}
++	.sprite-figure {
++		position: absolute;
++		z-index: 1;
++		right: 6%;
++		bottom: 2%;
++		width: 48px;
++		height: 96px;
++		background-color: transparent;
++		background-repeat: no-repeat;
++		background-size: 900% 100%;
++		background-position: 0 0;
++		image-rendering: pixelated;
++		filter: drop-shadow(0 3px 0 var(--black));
++	}
++	/* Yours: each opens its part of Edit. */
++	.portrait button {
++		min-height: 0;
++		padding: 0;
++		border: 0;
++	}
++	.portrait button:hover {
++		filter: brightness(1.12);
++	}
++	.who {
++		min-width: 0;
++		display: grid;
++		gap: 0.7rem;
++	}
++	.name {
++		container-type: inline-size;
++	}
++	/* As big as the name lets it: Dela's capitals are about 0.8em wide. */
++	.hero h1.poster-title {
++		--title: min(8.4rem, 17dvh, calc(100cqw / (var(--len) * 0.86)));
++		margin: 0.1em 0 0;
++	}
++	.tags,
++	.line {
+ 		display: flex;
+ 		flex-wrap: wrap;
+ 		align-items: center;
+-		gap: 0.6rem;
++		gap: 0.5rem;
+ 	}
+-	.name h1 {
+-		margin: 0;
+-		font-family: var(--poster);
+-		font-weight: 400;
+-		line-height: 1.1;
+-		overflow-wrap: anywhere;
++	.tags {
++		rotate: -4deg;
++		transform-origin: left center;
+ 	}
+-	.edit-sprite {
+-		font: inherit;
+-		font-size: 0.74rem;
+-		font-weight: 600;
+-		padding: 0.2rem 0.6rem;
+-		min-height: 26px;
+-		border-radius: 999px;
+-		border: 1px solid var(--border-strong);
+-		background: color-mix(in srgb, var(--sunk) 85%, transparent);
+-		color: var(--text-2);
+-		cursor: pointer;
++	.tag {
++		width: fit-content;
++		padding: 0.45rem 0.75rem;
++		background: var(--black);
++		color: var(--cream);
++		font-weight: 800;
++		font-size: 0.88rem;
+ 	}
+-	a.edit-sprite {
++	.rank {
++		background: #ffd24a;
++		color: var(--black);
++	}
++	.feat {
++		box-shadow: inset 4px 0 0 var(--tier);
++	}
++	.traitor {
++		color: #ffd24a;
++	}
++	.edit {
+ 		display: inline-flex;
+ 		align-items: center;
++		min-height: 44px;
++		padding: 0 1.3rem;
++		border: 0;
++		border-radius: 0;
++		background: var(--cream);
++		color: var(--black);
++		font-weight: 800;
++		font-size: 0.92rem;
+ 		text-decoration: none;
++		clip-path: var(--slant);
+ 	}
+-	.edit-sprite:hover {
+-		border-color: var(--accent);
+-		color: var(--text);
++	.edit:hover:not(:disabled) {
++		background: var(--accent);
+ 	}
+-	.title-line {
+-		color: var(--accent-tint);
+-		font-weight: 600;
+-		font-size: 0.94rem;
+-	}
+-	.where {
+-		font-size: 0.82rem;
++	.edit:focus-visible {
++		outline-offset: -4px;
+ 	}
+ 	.total {
+-		display: flex;
+-		flex-direction: column;
+-		align-items: flex-end;
+-		gap: 0.45rem;
++		display: grid;
++		justify-items: start;
++		gap: 0.5rem;
+ 	}
+-	.tier {
++	.grade {
+ 		display: flex;
+ 		align-items: center;
+-		gap: 14px;
++		gap: 1.1rem;
+ 	}
+-	.score-col {
+-		display: flex;
+-		flex-direction: column;
+-		align-items: flex-end;
++	.grade b {
++		display: block;
++		font: 400 clamp(3rem, 12dvh, 6.2rem) / 1 var(--poster);
++		letter-spacing: -0.03em;
++		-webkit-text-stroke: 0.2em var(--black);
++		paint-order: stroke fill;
+ 	}
+-	.score-lbl {
+-		font-size: 0.65rem;
+-		color: var(--muted);
+-	}
+-	.score-val b {
+-		font-size: 2.5rem;
+-		line-height: 1;
+-		color: var(--accent-tint);
+-	}
+-	.next-mini {
+-		margin-top: 3px;
+-		font-size: 0.76rem;
++	.grade .tag {
++		display: block;
++		rotate: -3deg;
+ 	}
+ 	.ladder {
+-		list-style: none;
+-		margin: 2px 0 0;
+-		padding: 0;
+ 		display: flex;
+-		gap: 4px;
++		gap: 9px;
++		background: linear-gradient(var(--black), var(--black)) center / 100% 8px no-repeat;
+ 	}
+ 	.ladder-btn {
+-		padding: 2px 4px;
++		padding: 2px 0;
+ 		border: 0;
+ 		background: none;
+-		cursor: pointer;
+ 	}
+ 	.ladder-btn:hover .ladder {
+ 		filter: brightness(1.18);
+@@ -606,107 +508,46 @@
+ 		line-height: 0;
+ 	}
+ 	.ladder .off {
+-		opacity: 0.42;
+-		filter: grayscale(0.85);
++		filter: grayscale(0.9) brightness(0.55);
++	}
++	.flat {
++		font-size: 0.8rem;
++		padding: 0.3rem 0.6rem;
+ 	}
+ 
+-	/* Integrated Badge Case & Inline Stats */
+-	.id-foot {
+-		display: flex;
+-		flex-wrap: wrap;
+-		align-items: center;
+-		justify-content: space-between;
+-		gap: 0.85rem 1.5rem;
+-		padding-top: 0.65rem;
+-		border-top: 1px solid color-mix(in srgb, var(--accent) 20%, var(--rule));
+-	}
+-	.badge-case {
+-		display: flex;
+-		flex-direction: column;
+-		gap: 0.45rem;
+-	}
+-	.case-lbl {
+-		font-size: 0.68rem;
+-		color: var(--muted);
+-		display: inline-flex;
+-		align-items: center;
+-		gap: 0.5rem;
+-	}
+-	.case-lbl b {
+-		color: var(--text);
+-	}
+-	.hof-chip {
+-		padding: 0.08rem 0.45rem;
+-		border-radius: 999px;
+-		background: color-mix(in srgb, var(--gold) 20%, transparent);
+-		color: var(--gold);
+-	}
+-	.badge-tray {
+-		display: flex;
+-		flex-wrap: wrap;
+-		gap: 0.45rem;
+-	}
+-	.badge-tray li {
+-		width: 40px;
+-		height: 40px;
++	.deck {
++		flex: 1;
++		min-height: 0;
+ 		display: grid;
+-		place-items: center;
+-		background: var(--sunk);
+-		border: 1px solid var(--border);
+-		transition: transform var(--in), border-color var(--in);
++		grid-template-columns: minmax(0, 1fr) minmax(19rem, 28rem);
++		gap: 1.6rem;
+ 	}
+-	.badge-tray li.got {
+-		border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+-		background: color-mix(in srgb, var(--accent) 10%, var(--sunk));
+-	}
+-	.badge-tray li:hover {
+-		transform: translateY(-2px);
+-	}
+-	.id-stats {
+-		display: flex;
+-		align-items: center;
+-		gap: 0;
+-		margin: 0;
+-	}
+-	.id-stats div {
+-		padding: 0 1.15rem;
+-		border-left: 1px solid var(--border);
++	.left,
++	.right {
++		min-width: 0;
++		min-height: 0;
+ 		display: flex;
+ 		flex-direction: column;
+-		align-items: flex-end;
++		gap: 0.9rem;
+ 	}
+-	.id-stats div:first-child {
+-		padding-left: 0;
+-		border-left: 0;
++	.left {
++		overflow-y: auto;
++		scrollbar-width: thin;
+ 	}
+-	.id-stats dt {
+-		font-family: var(--font-label);
+-		font-size: 0.64rem;
+-		color: var(--muted);
+-		letter-spacing: 0.06em;
+-	}
+-	.id-stats dd {
+-		margin: 2px 0 0;
+-		font-size: 1.35rem;
+-		font-weight: 700;
+-	}
+-	.id-stats .week-val {
+-		color: var(--ok);
+-	}
+-
+-	/* Tab Bar & Scrollable Lower Deck */
+ 	.tab-bar {
+ 		flex: none;
+ 		align-self: flex-start;
+-		margin: 0;
++		max-width: 100%;
++		overflow-x: auto;
++		scrollbar-width: none;
++	}
++	.tab-bar button {
++		min-height: 44px;
++		padding: 0 1.3rem;
++		white-space: nowrap;
+ 	}
+ 	.tab-pill {
+-		margin-left: 0.35rem;
+-		padding: 0 0.42rem;
+-		border-radius: 999px;
+-		font-size: 0.72rem;
+-		background: var(--sunk);
+-		color: var(--text-2);
++		margin-left: 0.3rem;
+ 	}
+ 	.tab-panel {
+ 		flex: 1;
+@@ -714,142 +555,120 @@
+ 		overflow-y: auto;
+ 	}
+ 
+-	/* Lower 2-Column Body */
+-	.body {
+-		flex: 1;
+-		min-height: 0;
+-		display: grid;
+-		grid-template-columns: minmax(0, 1fr) 360px;
+-		gap: 1rem;
+-		align-items: stretch;
+-	}
+-	.left,
+-	.right {
+-		height: 100%;
+-		min-height: 0;
+-		display: flex;
+-		flex-direction: column;
+-		gap: 0.85rem;
+-		min-width: 0;
+-	}
+-	.left {
+-		overflow-y: auto;
+-		padding-right: 0.2rem;
+-	}
+-	.recent-col {
+-		flex: 1;
+-		height: 100%;
+-		min-height: 0;
+-		display: flex;
+-		flex-direction: column;
+-	}
+-	.recent-col h2 {
++	/* The party on the grass, a plot each. */
++	.party {
+ 		flex: none;
+-	}
+-	.recent-scroll {
+-		flex: 1;
+-		min-height: 0;
+-		overflow-y: auto;
+-		padding-right: 0.2rem;
+-	}
+-
+-	/* 2x3 Active Party Grid */
+-	.party-grid {
+ 		display: grid;
+-		grid-template-columns: repeat(3, minmax(0, 1fr));
+-		gap: 0.65rem;
++		grid-template-columns: repeat(6, minmax(0, 1fr));
++		gap: 8px;
+ 	}
+-	.party-grid a {
++	.party li {
++		height: clamp(7.6rem, 19dvh, 10.5rem);
++	}
++	.party li:nth-child(3n + 1) {
++		clip-path: polygon(0 6px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
++	}
++	.party li:nth-child(3n + 2) {
++		clip-path: polygon(1% 0, 99% 5px, 100% calc(100% - 5px), 0 100%);
++	}
++	.party li:nth-child(3n) {
++		clip-path: polygon(0 0, 98.8% 4px, 100% 100%, 1.2% calc(100% - 5px));
++	}
++	.party :is(a, .empty) {
+ 		position: relative;
+-		display: flex;
+-		align-items: center;
+-		gap: 0.55rem;
+-		padding: 0.55rem 0.65rem;
+-		border: 1px solid var(--border);
+-		background: var(--sunk);
+-		color: var(--text);
++		height: 100%;
++		box-sizing: border-box;
++		display: grid;
++		justify-items: center;
++		align-content: center;
++		gap: 2px;
++		padding: 0.4rem 0.5rem;
++		background: #9bd977;
++		color: var(--black);
+ 		text-decoration: none;
+-		transition: transform var(--in), border-color var(--in);
+ 	}
+-	.party-grid a:hover {
+-		transform: translateY(-2px);
+-		border-color: var(--border-strong);
++	.party a:hover {
++		background: #b4e894;
+ 	}
+-	.party-grid img {
+-		width: 46px;
+-		height: 46px;
+-		flex-shrink: 0;
++	.party a:focus-visible {
++		outline-offset: -4px;
++	}
++	.party .empty {
++		background: color-mix(in srgb, var(--black) 72%, var(--accent-shade));
++	}
++	.party .empty::after {
++		content: '';
++		width: 40px;
++		height: 40px;
++		border: 3px dashed color-mix(in srgb, var(--cream) 45%, transparent);
++		border-radius: 50%;
++	}
++	.party img {
++		width: auto;
++		height: clamp(3.4rem, 10dvh, 5.4rem);
+ 		image-rendering: pixelated;
+ 	}
+-	.mon-info {
+-		flex: 1;
+-		min-width: 0;
+-		display: flex;
+-		flex-direction: column;
+-		gap: 1px;
+-	}
+-	.mon-info b {
+-		font-size: 0.9rem;
+-		white-space: nowrap;
++	.party b {
++		max-width: 100%;
+ 		overflow: hidden;
+ 		text-overflow: ellipsis;
++		white-space: nowrap;
++		font: 400 1.05rem/1.2 var(--poster);
+ 	}
+-	.mon-info small {
+-		font-size: 0.76rem;
++	.party small {
++		font-weight: 800;
++	}
++	.party .tier-tag {
++		position: absolute;
++		right: 10px;
++		top: 10px;
+ 	}
+ 
+-	/* Individual Score Breakdown Meters */
+-	.parts-card {
+-		display: flex;
+-		flex-direction: column;
+-		gap: 0.9rem;
+-	}
+-	.cat-grid {
++	/* The score, six columns filling up. */
++	.parts {
++		flex: 1;
++		min-height: 9.5rem;
+ 		display: grid;
+-		grid-template-columns: repeat(3, minmax(0, 1fr));
+-		gap: 0.65rem;
++		grid-template-columns: repeat(6, minmax(0, 1fr));
++		gap: 8px;
+ 	}
+-	.cat-grid li {
+-		display: flex;
+-		flex-direction: column;
+-		gap: 6px;
+-		padding: 0.65rem 0.75rem;
+-		background: var(--sunk);
+-		border: 1px solid var(--border);
+-	}
+-	.cat-top {
+-		display: flex;
+-		align-items: baseline;
+-		justify-content: space-between;
+-		gap: 0.4rem;
+-		font-size: 0.82rem;
+-	}
+-	.cat-name {
+-		display: inline-flex;
+-		align-items: center;
+-		gap: 6px;
+-		color: var(--text-2);
+-	}
+-	.cat-name i {
+-		width: 8px;
+-		height: 8px;
+-		border-radius: 50%;
+-		flex-shrink: 0;
+-	}
+-	.cat-num {
+-		font-size: 0.8rem;
+-	}
+-	.cat-track {
+-		height: 5px;
+-		border-radius: 999px;
+-		background: var(--surface);
++	.parts li {
++		position: relative;
++		display: grid;
++		align-content: start;
++		gap: 2px;
++		padding: 0.8rem 0.9rem;
+ 		overflow: hidden;
++		background: var(--black);
++		color: var(--cream);
++		clip-path: var(--slant);
+ 	}
+-	.cat-track span {
+-		display: block;
+-		height: 100%;
+-		border-radius: 999px;
+-		min-width: 0;
++	.parts i {
++		position: absolute;
++		left: 0;
++		right: 0;
++		bottom: 0;
++	}
++	.parts :is(b, small) {
++		position: relative;
++		justify-self: start;
++		padding: 0 0.3rem;
++		background: var(--black);
++	}
++	.parts b {
++		font: 400 1.8rem/1.1 var(--poster);
++	}
++	.parts small {
++		font-weight: 700;
++	}
++	.parts span {
++		position: absolute;
++		left: 0.6rem;
++		bottom: 0.7rem;
++		padding: 0.25rem 0.45rem;
++		background: var(--black);
++		font-weight: 800;
++		font-size: 0.86rem;
+ 	}
+ 	.story {
+ 		background: var(--accent);
+@@ -869,21 +688,121 @@
+ 	.rarities {
+ 		background: #ff7ac6;
+ 	}
+-	.advice {
++	.tips {
++		flex: none;
+ 		display: grid;
+ 		grid-template-columns: repeat(2, minmax(0, 1fr));
+-		gap: 0.65rem;
++		gap: 8px;
+ 	}
+-	.advice div {
+-		padding: 0.65rem 0.85rem;
+-		background: color-mix(in srgb, var(--accent) 6%, var(--sunk));
+-		border: 1px solid var(--border);
+-		display: flex;
+-		flex-direction: column;
+-		gap: 3px;
++	.tips li {
++		display: grid;
++		grid-template-columns: minmax(0, 1fr) auto;
++		align-items: center;
++		column-gap: 0.8rem;
++		padding: 0.6rem 1.2rem;
++		background: var(--cream);
++		clip-path: polygon(1% 0, 99% 5px, 100% calc(100% - 5px), 0 100%);
+ 		font-size: 0.84rem;
+ 	}
++	.tips b {
++		font: 400 1.05rem/1.2 var(--poster);
++	}
++	.tips span {
++		grid-row: 2;
++	}
++	.tips strong {
++		grid-row: 1 / 3;
++		grid-column: 2;
++		font: 400 1.6rem/1 var(--poster);
++		color: var(--accent-tint);
++	}
+ 
++	.badges,
++	.stats {
++		flex: none;
++		display: flex;
++		align-items: center;
++		justify-content: space-between;
++		gap: 0.4rem;
++		padding: 0.8rem 1.4rem;
++		background: var(--black);
++		clip-path: polygon(0 6px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
++	}
++	.stats {
++		clip-path: var(--slant);
++		padding-block: 0.6rem;
++	}
++	.stats div {
++		display: flex;
++		align-items: baseline;
++		gap: 0.5rem;
++	}
++	.stats dt {
++		font-weight: 700;
++		font-size: 0.85rem;
++	}
++	.stats dd {
++		font: 400 1.35rem/1 var(--poster);
++	}
++	.stats .hof {
++		color: #ffd24a;
++	}
++	.recent {
++		flex: 1;
++		min-height: 0;
++		overflow-y: auto;
++		scrollbar-width: thin;
++	}
++	.recent h2 {
++		display: flex;
++		align-items: baseline;
++		justify-content: space-between;
++		margin: 0 0 7px;
++		padding: 0.55rem 1.1rem;
++		background: var(--black);
++		font: 400 1.15rem/1 var(--poster);
++	}
++	.recent h2 b {
++		font-weight: 400;
++		font-size: 1.4rem;
++		color: #9be7ae;
++	}
++	.recent ul {
++		display: grid;
++		gap: 6px;
++		margin-bottom: 0.9rem;
++	}
++	.recent li {
++		display: flex;
++		align-items: center;
++		gap: 0.75rem;
++		min-height: 42px;
++		padding-right: 1.1rem;
++		background: var(--black);
++		clip-path: var(--slant);
++		font-weight: 600;
++		font-size: 0.9rem;
++	}
++	.recent li > b {
++		align-self: stretch;
++		flex: none;
++		width: 4.8rem;
++		display: grid;
++		place-items: center;
++		background: var(--accent);
++		color: var(--black);
++		font: 400 1.1rem/1 var(--poster);
++	}
++	.recent li > span {
++		flex: 1;
++		min-width: 0;
++	}
++	.recent small {
++		color: var(--muted);
++	}
++	.older {
++		width: 100%;
++	}
+ 	.sr {
+ 		position: absolute;
+ 		width: 1px;
+@@ -896,40 +815,6 @@
+ 		font-weight: 400;
+ 		font-size: 0.72rem;
+ 	}
+-	h3 .day-tot {
+-		color: var(--accent-tint);
+-		margin-left: 0.35rem;
+-	}
+-	.recent li {
+-		display: grid;
+-		grid-template-columns: 3rem 1fr auto;
+-		align-items: baseline;
+-		gap: 0.6rem;
+-		padding: 0.45rem 0;
+-		border-top: 1px solid var(--rule);
+-		font-size: 0.86rem;
+-	}
+-	.recent b {
+-		color: var(--accent-tint);
+-	}
+-	.older {
+-		margin-top: 0.75rem;
+-		width: 100%;
+-	}
+-	.pills {
+-		display: flex;
+-		flex-wrap: wrap;
+-		gap: 0.35rem;
+-		margin-top: 0.35rem;
+-	}
+-	.pills li {
+-		padding: 0.1rem 0.6rem;
+-		border-radius: 999px;
+-		border: 1px solid var(--tier);
+-		color: color-mix(in srgb, var(--tier) 50%, var(--text));
+-		font-size: 0.76rem;
+-		font-weight: 600;
+-	}
+ 
+ 	/* Records & Achievements */
+ 	.recs h2 a {
+@@ -1028,73 +913,108 @@
+ 		background: var(--text-2);
+ 	}
+ 
+-	/* Sprite Picker Modal */
+-
+-	@media (max-width: 1023px) {
++	@media (max-width: 1150px) {
++		.hero {
++			grid-template-columns: auto minmax(0, 1fr);
++		}
++		.total {
++			grid-column: 1 / -1;
++			display: flex;
++			flex-wrap: wrap;
++			align-items: center;
++			gap: 0.6rem 1.4rem;
++		}
++	}
++	@media (max-width: 1150px), (max-height: 740px) {
+ 		main {
+ 			height: auto;
+ 			overflow: visible;
+-			padding: 1.25rem 1.25rem 2rem;
+-		}
+-		.card,
+-		.body,
+-		.left,
+-		.right,
+-		.recent-col,
+-		.tab-panel {
+-			height: auto;
+-			flex: none;
+-		}
+-		.body {
+-			grid-template-columns: minmax(0, 1fr);
+-			align-items: start;
+ 		}
+ 		.left,
+-		.recent-scroll,
++		.recent,
+ 		.tab-panel {
+ 			overflow-y: visible;
+-			padding-right: 0;
++		}
++	}
++	@media (max-width: 1023px) {
++		.deck {
++			grid-template-columns: minmax(0, 1fr);
+ 		}
+ 	}
+ 	@media (max-width: 767px) and (min-height: 501px) {
+ 		main {
+-			padding: 0.65rem max(0.75rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
++			padding: 0.65rem max(0.65rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(0.65rem, env(safe-area-inset-left));
+ 		}
+-		.party-grid,
+-		.cat-grid {
+-			grid-template-columns: repeat(2, minmax(0, 1fr));
++		.hero {
++			gap: 0.8rem 0.6rem;
+ 		}
+-		.advice {
+-			grid-template-columns: minmax(0, 1fr);
++		.portrait {
++			width: 8.6rem;
++		}
++		.sprite-figure {
++			width: 32px;
++			height: 64px;
++		}
++		.who {
++			display: contents;
++		}
++		.portrait {
++			grid-row: 1 / 3;
++		}
++		.name {
++			align-self: end;
++		}
++		.tags {
++			align-self: start;
++		}
++		.line {
++			grid-column: 1 / -1;
++		}
++		.tag {
++			font-size: 0.8rem;
++			padding: 0.4rem 0.6rem;
+ 		}
+ 		.total {
+-			align-items: flex-start;
++			padding: 0.8rem 1.2rem;
++			background: var(--black);
++			clip-path: polygon(0 6px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
+ 		}
+-		.score-col {
+-			align-items: flex-start;
++		.grade b {
++			font-size: 2.8rem;
+ 		}
+-		.id-stats {
+-			width: 100%;
+-			justify-content: space-between;
++		.grade > :global(:first-child) {
++			zoom: 0.62;
+ 		}
+-		.id-stats div {
+-			align-items: flex-start;
+-			padding: 0;
+-			border-left: 0;
++		.tab-bar button {
++			padding: 0 0.85rem;
++			font-size: 0.84rem;
+ 		}
+-		.rec-grid,
+-		.ach-grid {
+-			grid-template-columns: repeat(2, minmax(0, 1fr));
+-			gap: 0.45rem;
++		.party,
++		.parts {
++			grid-template-columns: repeat(3, minmax(0, 1fr));
++			gap: 6px;
++		}
++		.parts li {
++			min-height: 7rem;
++		}
++		.tips {
++			grid-template-columns: minmax(0, 1fr);
++		}
++		.badges {
++			padding-inline: 1rem;
+ 		}
+ 	}
++	/* A phone on its side. */
+ 	@media (max-height: 500px) and (max-width: 960px) {
+ 		main {
+ 			padding: 0.5rem max(0.8rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.8rem, env(safe-area-inset-left));
+ 		}
+-		.body {
+-			grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+-			gap: 0.75rem;
++		.deck {
++			grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
++			gap: 0.9rem;
++		}
++		.party {
++			grid-template-columns: repeat(3, minmax(0, 1fr));
+ 		}
+ 	}
+ 	@media (max-width: 520px) {
+@@ -1103,7 +1023,4 @@
+ 			grid-template-columns: minmax(0, 1fr);
+ 		}
+ 	}
+-	.side-ico {
+-		--s: 18px;
+-	}
+ </style>

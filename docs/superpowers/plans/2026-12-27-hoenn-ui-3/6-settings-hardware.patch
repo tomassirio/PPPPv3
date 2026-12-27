@@ -1,0 +1,112 @@
+diff --git a/frontend/src/lib/ControlsPick.svelte b/frontend/src/lib/ControlsPick.svelte
+index 1ec6e09..d9ad6b2 100644
+--- a/frontend/src/lib/ControlsPick.svelte
++++ b/frontend/src/lib/ControlsPick.svelte
+@@ -115,24 +115,36 @@
+ 	}
+ 	.reset {
+ 		margin-left: auto;
++		border: 0;
++		border-radius: 0;
++		padding: 0 1.3rem;
++		background: var(--black);
++		color: var(--cream);
++		font-weight: 800;
++		clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+ 	}
+-	.seg button[aria-selected='true'] {
++	.reset:hover:not(:disabled) {
+ 		background: var(--raised);
+-		color: var(--text);
++	}
++	.reset:focus-visible {
++		outline-offset: -4px;
+ 	}
+ 	.stage {
+ 		width: min(100%, 56rem, (100dvh - 17rem) * 2.164); /* the GBA's 844:390 in the height there is */
+ 		align-self: center;
+ 	}
+ 	.line {
+-		font-size: 1.25rem;
+-		line-height: 1.35;
++		font: 400 1.35rem/1.25 var(--poster);
+ 	}
+ 	.hot {
+ 		color: #f2c14e;
+ 	}
+ 	p {
+ 		margin: 0;
++		padding: 0.6rem 1rem;
++		background: var(--black);
++		color: var(--cream);
++		font-weight: 700;
+ 		text-align: center;
+ 	}
+ 	@media (max-width: 767px) {
+diff --git a/frontend/src/lib/ShellPick.svelte b/frontend/src/lib/ShellPick.svelte
+index f9f36b3..86c3e5e 100644
+--- a/frontend/src/lib/ShellPick.svelte
++++ b/frontend/src/lib/ShellPick.svelte
+@@ -53,6 +53,10 @@
+ 		width: clamp(20rem, 32vw, 34rem);
+ 		align-self: start;
+ 	}
++	.stage {
++		rotate: -3deg;
++		margin: 0.6rem 0.8rem;
++	}
+ 	.side {
+ 		display: flex;
+ 		flex-direction: column;
+@@ -65,10 +69,6 @@
+ 		flex-wrap: wrap;
+ 		gap: 0.6rem;
+ 	}
+-	.seg button:is([aria-pressed='true'], [aria-selected='true']) {
+-		background: var(--raised);
+-		color: var(--text);
+-	}
+ 	.shells {
+ 		display: grid;
+ 		grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+@@ -88,13 +88,28 @@
+ 		min-width: 0;
+ 		height: auto;
+ 		padding: 0.6rem 0.6rem 0.5rem;
+-		background: var(--sunk);
+-		font-size: 0.8rem;
++		border: 0;
++		border-radius: 0;
++		background: var(--black);
++		color: var(--cream);
++		font: 400 0.95rem/1.15 var(--poster);
+ 		text-align: center;
+ 	}
++	.shells button:nth-child(odd) {
++		clip-path: polygon(0 5px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
++	}
++	.shells button:nth-child(even) {
++		clip-path: polygon(1% 0, 99% 4px, 100% calc(100% - 4px), 0 100%);
++	}
++	.shells button:hover {
++		background: var(--raised);
++	}
++	.shells button:focus-visible {
++		outline-offset: -4px;
++	}
+ 	.shells button[aria-checked='true'] {
+-		border-color: var(--accent);
+-		box-shadow: 0 0 0 1px var(--accent);
++		background: var(--cream);
++		color: var(--black);
+ 	}
+ 	@media (max-width: 1150px) {
+ 		.shells {
+@@ -112,6 +127,7 @@
+ 		}
+ 		.stage.gba {
+ 			width: 100%;
++			margin-inline: 0;
+ 		}
+ 		.shells {
+ 			grid-template-columns: repeat(2, minmax(0, 1fr));

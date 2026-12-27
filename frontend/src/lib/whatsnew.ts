@@ -6,6 +6,13 @@ export type News = { date: string; lines: string[] };
 
 export const whatsNew: News[] = [
 	{
+		date: '2026-12-27',
+		lines: [
+			'Every screen is a place in Hoenn now: zones, your trainer card, Veterans and Settings too.',
+			'Sign out sits beside your picture in the sidebar.'
+		]
+	},
+	{
 		date: '2026-12-22',
 		lines: [
 			'Tap a Pokémon in your party for its stats: IVs, nature, ability, friendship and moves.',
@@ -51,6 +58,9 @@ export const whatsNew: News[] = [
 		lines: ['Achievements, records and the Hall of Fame.', 'Team watch and the daily spy.', 'Seasons with prizes.']
 	}
 ];
+
+/** An entry's date, short: "22 Dec". */
+export const newsDay = (date: string) => new Date(date + 'T12:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' });
 
 const SEEN = 'ppppv3:news-seen';
 

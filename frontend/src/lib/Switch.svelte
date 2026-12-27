@@ -14,45 +14,57 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 1rem;
-		min-height: 48px;
+		min-height: 60px;
+		box-sizing: border-box;
+		padding: 0.4rem 1.5rem 0.5rem;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(1% 0, 99% 5px, 100% calc(100% - 5px), 0 100%);
 		cursor: pointer;
 	}
+	label:hover {
+		background: #2b1d28;
+	}
+	label:has(:focus-visible) {
+		outline: 3px solid var(--accent-tint);
+		outline-offset: -4px;
+	}
 	span {
-		display: grid;
-		gap: 2px;
-		font-weight: 500;
+		font: 400 1.2rem/1.2 var(--poster);
+		letter-spacing: -0.02em;
 	}
 	input {
 		appearance: none;
 		flex: none;
 		position: relative;
-		width: 46px;
-		height: 26px;
+		width: 84px;
+		height: 38px;
 		margin: 0;
-		border-radius: 999px;
-		border: 1px solid var(--border-strong);
-		background: var(--sunk);
+		border: 0;
+		border-radius: 0;
+		outline: 0;
+		background: #4a3d45;
+		clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
 		cursor: pointer;
 		transition: background 160ms ease;
 	}
 	input::before {
 		content: '';
 		position: absolute;
-		top: 3px;
-		left: 3px;
-		width: 18px;
-		height: 18px;
-		border-radius: 50%;
-		background: var(--muted);
+		top: 5px;
+		left: 8px;
+		width: 34px;
+		height: 28px;
+		background: #b9adb4;
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 		transition: translate 160ms ease;
 	}
 	input:checked {
 		background: var(--accent);
-		border-color: transparent;
 	}
 	input:checked::before {
-		translate: 20px 0;
-		background: #fff;
+		translate: 34px 0;
+		background: var(--cream);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		input,

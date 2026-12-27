@@ -17,8 +17,9 @@
 	--gold: #f2c14e;
 	color: var(--text);
 }
-/* Black on cream: a slab in Light, and any .paper in both themes. */
+/* Black on cream: a slab in Light, any .paper in both themes, and .turned (yours among many) where the rest are black. */
 :root[data-theme='light'] .poster :is(.win, .framed, .panel):not(.poster-head),
+:root:not([data-theme='light']) .poster .turned,
 .paper {
 	--text: var(--black);
 	--text-2: #3b2f38;
@@ -56,7 +57,8 @@
 	border-color: transparent;
 	border-radius: 0;
 }
-.poster :is(.win, .framed, .panel):not(.poster-head) {
+.poster :is(.win, .framed, .panel):not(.poster-head),
+.poster .turned {
 	background: var(--panel);
 }
 /* A picked frame goes all the way round: no slant or tear through it. */

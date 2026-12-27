@@ -432,13 +432,13 @@
 		display: grid;
 		gap: 2px;
 	}
-	.who b,
 	.place {
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.who b {
+		overflow-wrap: anywhere;
 		font-size: 0.95rem;
 	}
 	a[data-side] .who b {

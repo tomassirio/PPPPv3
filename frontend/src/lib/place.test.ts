@@ -1,7 +1,7 @@
 // node --test (npm test): which way the land moves between screens.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ground, way } from './place.ts';
+import { goes, ground, way } from './place.ts';
 import { zoneIds } from './hoenn.ts';
 
 test('way: as the tabs lie', () => {
@@ -30,4 +30,13 @@ test('ground: a real zone behind every place, none on /play, /start and admin', 
 		assert.ok(zoneIds.includes(ground(p) ?? ''), p);
 	assert.equal(ground('/turf/route-118'), 'route-118');
 	for (const p of ['/', '/play', '/start', '/mode', '/admin']) assert.equal(ground(p), null);
+});
+
+test('goes: far enough or flicked, never when flicked back', () => {
+	assert.equal(goes(-200, 390, 0), true);
+	assert.equal(goes(-100, 390, 0), false);
+	assert.equal(goes(-60, 390, -0.8), true);
+	assert.equal(goes(60, 390, 0.8), true);
+	assert.equal(goes(-10, 390, -2), false);
+	assert.equal(goes(-250, 390, 0.6), false);
 });

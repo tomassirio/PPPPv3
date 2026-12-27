@@ -21,3 +21,9 @@ export function ground(path: string): string | null {
 	if (first === 'turf' && second && second !== 'rules') return second;
 	return grounds[first] ?? null;
 }
+
+/** Whether a drag let go at dx (of w, at v px a ms) goes through: far enough, or a flick the same way. */
+export function goes(dx: number, w: number, v: number): boolean {
+	if (v * dx < 0 && Math.abs(v) > 0.3) return false; // flicked back
+	return Math.abs(dx) > w * 0.4 || (Math.abs(dx) > 24 && Math.abs(v) > 0.4);
+}

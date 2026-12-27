@@ -314,9 +314,7 @@
 		text-decoration: none;
 		color: var(--text);
 		font-size: 0.88rem;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		overflow-wrap: anywhere;
 	}
 	.r-info a:hover {
 		text-decoration: underline;

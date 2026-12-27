@@ -8,6 +8,15 @@ export const whatsNew: News[] = [
 	{
 		date: '2026-12-27',
 		lines: [
+			'On a phone, screens and the menu follow your finger.',
+			'Nuzlocke: the graves stand on the map of Hoenn.',
+			'Scores: a real podium, in Dark and in Light.',
+			'Veterans is in the menu for everyone.'
+		]
+	},
+	{
+		date: '2026-12-27',
+		lines: [
 			'Every screen is a place in Hoenn now: zones, your trainer card, Veterans and Settings too.',
 			'Sign out sits beside your picture in the sidebar.'
 		]

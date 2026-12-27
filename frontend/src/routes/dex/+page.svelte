@@ -1479,9 +1479,7 @@
 		color: var(--accent-tint);
 		font-weight: 700;
 		text-decoration: none;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+		overflow-wrap: anywhere;
 	}
 	.hunters-list a:hover {
 		text-decoration: underline;

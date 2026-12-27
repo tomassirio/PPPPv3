@@ -443,12 +443,12 @@ export type Person = { pib: number; handle: string; name: string; picture?: stri
 export type Conversation = { with: Person; last: Line };
 /** A refusal that ends: muted (403) or too fast (429). */
 export class WaitError extends Error {
-	constructor(
-		message: string,
-		readonly status: number,
-		readonly until: string
-	) {
+	readonly status: number;
+	readonly until: string;
+	constructor(message: string, status: number, until: string) {
 		super(message);
+		this.status = status;
+		this.until = until;
 	}
 }
 /** A bell alert: a DM, a mention, a zone your side lost, a reaction to your stain, an achievement
@@ -570,17 +570,49 @@ export type NoteDraft = {
 	scope: 'public' | 'team';
 };
 export class ApiError extends Error {
-	constructor(
-		message: string,
-		readonly status: number
-	) {
+	readonly status: number;
+	constructor(message: string, status: number) {
 		super(message);
+		this.status = status;
 	}
+}
+
+/** Answers asked for ahead of a move (ahead.ts). The next screen's first call takes its one, once, and only while
+ * it is new: any later call goes to the brain. */
+const kept = new Map<string, { at: number; answer: Promise<unknown> }>();
+const flying = new Set<Promise<unknown>>();
+let keeping = false;
+/** Every GET that ask makes is kept for the screen about to open. */
+export function early(ask: () => void) {
+	keeping = true;
+	ask();
+	keeping = false;
+}
+/** When everything asked for early is here (or has failed). */
+export const landed = () => Promise.allSettled(flying);
+
+async function api<T>(method: string, path: string, body?: unknown, nullOn: number[] = []): Promise<T> {
+	if (method !== 'GET') {
+		kept.clear(); // what was asked before a change may be wrong after it
+		return call(method, path, body, nullOn);
+	}
+	const had = kept.get(path);
+	const fresh = had && Date.now() - had.at < 5000;
+	if (!keeping) {
+		kept.delete(path);
+		return fresh ? (had.answer as Promise<T>) : call(method, path, body, nullOn);
+	}
+	if (fresh) return undefined as T;
+	const answer = call<T>(method, path, body, nullOn);
+	kept.set(path, { at: Date.now(), answer });
+	flying.add(answer);
+	answer.catch(() => {}).finally(() => flying.delete(answer)); // whoever takes it hears of the failure
+	return undefined as T;
 }
 
 /** Calls the brain; throws the server's {"error"} message on a non-2xx answer, or gives null for
  * the statuses in nullOn. A Blob body is sent as is, anything else as JSON. */
-async function api<T>(method: string, path: string, body?: unknown, nullOn: number[] = []): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, nullOn: number[] = []): Promise<T> {
 	const init: RequestInit = { method };
 	if (body instanceof Blob) init.body = body;
 	else if (body !== undefined) {
@@ -991,8 +1023,6 @@ export type VetSource = {
 };
 export type VeteransView = { v1: boolean; v2: boolean; progress: VetProgress | null; sources: VetSource[] };
 export const veterans = () => api<VeteransView>('GET', '/api/v1/veterans');
-/** Whether you played v1 and have a v2 collection: the sidebar's Veterans tab. */
-export const vetWho = () => api<{ v1: boolean; v2: boolean }>('GET', '/api/v1/veterans/me');
 export const withdrawVet = (mon: number) => api<VeteransView>('POST', '/api/v1/veterans/withdraw', { mon });
 export const pickPupil = (pib: number) => api<MentorView>('POST', '/api/v1/mentor/pupil', { pib });
 /** Only a gift id of the list: the brain knows each one's item and count. */

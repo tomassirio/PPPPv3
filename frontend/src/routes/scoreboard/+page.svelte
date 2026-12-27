@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { inkOf } from '#lib/tones.svelte.ts';
-	// The scoreboard: Olympic podium for the Top 3, viewport-locked scrollable table for #4+ on desktop,
-	// compact list with pinned self row on phones, plus the Records board view.
+	// The scoreboard: the top three on a podium in their sides' colours, everyone else a slab, yours turned
+	// (cream in Dark, black in Light) and pinned while it is out of sight; plus the Records view.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Avatar from '#lib/Avatar.svelte';
-	import Badge from '#lib/Badge.svelte';
 	import * as brain from '#lib/api.ts';
 	import type { RecordId, ScoreSort, Side } from '#lib/api.ts';
 	import { sideName } from '#lib/names.ts';
@@ -63,7 +62,7 @@
 		{ key: 'week', label: 'Week' }
 	];
 
-	// Track whether the viewer's own row is currently visible in the mobile list so the pinned
+	// Track whether the viewer's own row is currently visible in the list so the pinned
 	// bar only shows when scrolled away (never duplicated right under itself on short lists).
 	let mineVisible = $state(true);
 	function observeMine(el: HTMLElement, isMine: boolean) {
@@ -83,42 +82,14 @@
 		};
 	}
 
-	const tierOrder: Record<string, number> = { M: 7, 'S+': 6, S: 5, A: 4, B: 3, C: 2, D: 1, E: 0, F: -1 };
-	function aceIndex(party: brain.ScoreRow['party']): number {
-		let best = -1;
-		for (let i = 0; i < party.length; i++) {
-			if (best === -1) {
-				best = i;
-				continue;
-			}
-			const a = party[i];
-			const b = party[best];
-			const td = (tierOrder[a.tier] ?? -2) - (tierOrder[b.tier] ?? -2);
-			if (td > 0 || (td === 0 && a.level > b.level)) best = i;
-		}
-		return best;
-	}
-
-	type PodiumSlot = { row: brain.ScoreRow; place: 1 | 2 | 3; metal: string };
-	function buildPodium(rows: brain.ScoreRow[]): PodiumSlot[] {
-		const top = rows.slice(0, 3);
-		if (top.length === 3) {
-			return [
-				{ row: top[1], place: 2, metal: 'metal-silver' },
-				{ row: top[0], place: 1, metal: 'metal-gold' },
-				{ row: top[2], place: 3, metal: 'metal-bronze' }
-			];
-		}
-		if (top.length === 2) {
-			return [
-				{ row: top[1], place: 2, metal: 'metal-silver' },
-				{ row: top[0], place: 1, metal: 'metal-gold' }
-			];
-		}
-		if (top.length === 1) {
-			return [{ row: top[0], place: 1, metal: 'metal-gold' }];
-		}
-		return [];
+	/** Second, first, third: as a podium stands. */
+	const podium = (rows: brain.ScoreRow[]) => [rows[1], rows[0], rows[2]].filter(Boolean);
+	/** How far a podium step is from the one it chases; the first, from the second. */
+	function apart(rows: brain.ScoreRow[], i: number): string {
+		const other = rows[i || 1];
+		if (!other) return '';
+		const n = Math.abs(rows[i].score - (i ? rows[i - 1] : other).score);
+		return n === 0 ? 'Tied' : `${n} ${i ? 'behind' : 'ahead'}`;
 	}
 </script>
 
@@ -127,9 +98,10 @@
 {#snippet who(r: brain.ScoreRow, mine: boolean)}
 	<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 	<span class="who">
-		<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}<VetTag tag={r.veteran} /></span>
+		<span class="name-line"><a href="/trainer/{r.pib}" style:--len={r.name.length}><b style:color={inkOf(r)}>{r.name}</b></a>{#if mine}<span class="you-chip label">YOU</span>{/if}<VetTag tag={r.veteran} /></span>
 		<small class="title-line">{#if r.traitor}<b class="traitor" title="Switched sides">Traitor</b> · {/if}{r.title}</small>
 		<small class="where" class:away={!r.where.online}>{whereLine(r.where, now)}</small>
+		<small class="stats num">{r.badges} badges, {r.dex} dex, {r.turf.toFixed(0)} turf</small>
 	</span>
 {/snippet}
 
@@ -175,17 +147,16 @@
 						<button aria-pressed={sort === s.key} onclick={() => (sort = s.key)}>{s.label}</button>
 					{/each}
 				</div>
-				<a class="jump wide" href="#me">Jump to me</a>
 			{/if}
 		</div>
 	</header>
 
 	{#snippet recRow(r: brain.RecordRow, you: boolean)}
-		<li data-side={r.side} class:you class:gold={r.rank === 1} id={you ? 'me' : undefined}>
-			<span class="num muted rank-n r{r.rank <= 3 ? r.rank : 0}">{r.rank}</span>
+		<li data-side={r.side} class="slab {you ? 'turned' : 'win'}">
+			<span class="num rank-n">{r.rank}</span>
 			<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 			<span class="who">
-				<span class="name-line"><a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}</span>
+				<span class="name-line"><a href="/trainer/{r.pib}" style:--len={r.name.length}><b style:color={inkOf(r)}>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}</span>
 				<small class="rec-sub"><span class="emb side-ico" data-side={r.side} role="img" aria-label={sideName[r.side]}></span>set {day(r.at)}</small>
 			</span>
 			<b class="num rec-v">{recordValue(record, r.value)}</b>
@@ -202,12 +173,12 @@
 			{#if b.rows.length === 0}
 				<div class="win empty"><p class="muted">Nobody holds this record yet.</p></div>
 			{:else}
-				<div class="recs-scroll">
-					<ol class="framed recs" aria-label={b.record.name}>
+				<div class="recs-scroll frame-room">
+					<ol class="list" aria-label={b.record.name}>
 						{#each b.rows as r (r.pib)}{@render recRow(r, r.pib === me?.id)}{/each}
 					</ol>
 					{#if b.me}
-						<ol class="recs pin" aria-label="Your row">{@render recRow(b.me, true)}</ol>
+						<ol class="list pinned" aria-label="Your row">{@render recRow(b.me, true)}</ol>
 					{/if}
 				</div>
 			{/if}
@@ -222,234 +193,64 @@
 			{@const gap = me ? gapAbove(rows, me.id, sort) : null}
 			{@const magmaWeek = rows.filter((r) => r.side === 'magma').reduce((s, r) => s + r.week, 0)}
 			{@const aquaWeek = rows.filter((r) => r.side === 'aqua').reduce((s, r) => s + r.week, 0)}
-			{@const topMover = rows.reduce<brain.ScoreRow | null>((best, r) => (!best || r.week > best.week ? r : best), null)}
-			{@const podiumSlots = buildPodium(rows)}
 			{#if rows.length === 0}
 				<div class="win empty">
 					<p class="muted">No scores yet — trainers appear here after their first report from the game.</p>
 				</div>
 			{:else}
-				<!-- Championship Arena Stage: #2 left (silver), #1 center throne (gold), #3 right (bronze) -->
-				<div class="framed edge arena-stage wide">
-					<div class="arena-rays" aria-hidden="true"></div>
-					<div class="stage-bar" aria-label="Weekly momentum">
-						{#if side === ''}
-							{@const wkTotal = magmaWeek + aquaWeek}
-							{@const mPct = wkTotal > 0 ? Math.round((magmaWeek / wkTotal) * 100) : 50}
-							<span class="race-pill">
-								<span class="label">WEEKLY RACE</span>
-								<b class="ink num" data-side="magma">Magma +{magmaWeek}</b>
-								<span class="race-track" style:--m="{mPct}%" aria-hidden="true">
-									<i class="rt-m" style:width="{mPct}%"></i>
-									<i class="rt-spark" style:left="{mPct}%"></i>
+				<div class="board">
+					<ol class="steps" aria-label="Top three">
+						{#each podium(rows) as r (r.pib)}
+							{@const i = rows.indexOf(r)}
+							<li class="s{i + 1}" data-side={r.side} style:--len={r.name.length}>
+								<a href="/trainer/{r.pib}">
+									<span class="burst"><span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span></span>
+									<b class="s-name" class:mine={r.pib === me?.id}>{r.name}</b>
+									<span class="block">
+										<b class="s-place">{i + 1}</b>
+										<b class="s-score num">{r.score}</b>
+										<small class="s-gap num">{apart(rows, i)}</small>
+									</span>
+								</a>
+								<span class="s-party" role="img" aria-label="Party of {r.party.length}">
+									{#each r.party as m, n (n)}<img src={brain.dexSprite(m.dex)} alt="" width="48" height="48" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
 								</span>
-								<b class="ink num" data-side="aqua">+{aquaWeek} Aqua</b>
-							</span>
-						{/if}
-						{#if topMover && topMover.week > 0}
-							<span class="mover-pill">
-								<span class="flame" aria-hidden="true">🔥</span>
-								<span class="label">HOT STREAK</span>
-								<a href="/trainer/{topMover.pib}"><b style:color={inkOf(topMover)}>{topMover.name}</b></a>
-								<span class="wk-pill num">+{topMover.week}</span>
-							</span>
-						{/if}
-						<span class="count-pill muted num">{rows.length} trainers</span>
-					</div>
-
-					<ol class="podium" class:podium-2={podiumSlots.length === 2} class:podium-1={podiumSlots.length === 1} aria-label="Top three">
-						{#each podiumSlots as slot (slot.row.pib)}
-							{@const r = slot.row}
-							{@const you = r.pib === me?.id}
-							{@const ahead = slot.place === 2 ? rows[0] : slot.place === 3 ? rows[1] : null}
-							{@const behindPts = ahead ? Math.max(0, ahead.score - r.score) : 0}
-							{@const leadPts = slot.place === 1 && rows[1] ? Math.max(0, r.score - rows[1].score) : 0}
-							{@const scorePct = Math.min(100, Math.round((r.score / 1000) * 100))}
-							{@const ace = slot.place === 1 ? aceIndex(r.party) : -1}
-							<li
-								data-side={r.side}
-								class="podium-card metal-frame {slot.metal} place-{slot.place}"
-								class:you
-								id={you ? 'me' : undefined}
-							>
-								{#if slot.place === 1}
-									<span class="champ-spark s1" aria-hidden="true">✦</span>
-									<span class="champ-spark s2" aria-hidden="true">✦</span>
-									<span class="champ-spark s3" aria-hidden="true">✧</span>
-									<div class="champ-banner">
-										<span class="champ-rank">
-											<svg class="crown-ico" viewBox="0 0 24 18" fill="currentColor" aria-hidden="true">
-												<path d="M2 15h20v3H2v-3zm0-2L0 3l6 5 6-8 6 8 6-5-2 10H2z" />
-											</svg>
-											<b>#1</b>
-											<span class="champ-title">★ HOENN CHAMPION ★</span>
-										</span>
-										{#if rows[1]}
-											<span class="lead-pill num">{leadPts === 0 ? 'Tied for #1' : `+${leadPts} ahead`}</span>
-										{/if}
-									</div>
-								{:else}
-									<div class="runner-banner">
-										<span class="runner-rank num">#{slot.place}</span>
-										{#if ahead}
-											<span class="chase-eyebrow num">
-												{#if behindPts === 0}Tied with #{slot.place - 1}{:else}-{behindPts} behind #{slot.place - 1}{/if}
-											</span>
-										{/if}
-									</div>
-								{/if}
-
-								<div class="pod-hero">
-									<div class="pod-portrait">
-										<span class="avatar pod-av" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
-										{#if r.where.online}<i class="pod-online" title="Playing now" aria-hidden="true"></i>{/if}
-										<img class="pod-emblem" src="/ui/{r.side}-emblem.svg" alt="" width="20" height="20" />
-									</div>
-									<div class="pod-who">
-										<span class="pod-name">
-											<a href="/trainer/{r.pib}"><b style:color={inkOf(r)}>{r.name}</b></a>{#if you}<span class="you-chip label">YOU</span>{/if}<VetTag tag={r.veteran} />
-										</span>
-										<span class="pod-sub">
-											<span class="side-pill" data-side={r.side}>{#if r.traitor}Traitor · {/if}{r.title}</span>
-											{#if slot.place === 1}
-												<span class="champ-badges" aria-label="{r.badges} of 8 gym badges">
-													{#each Array.from({ length: 8 }, (_, bi) => bi) as bi (bi)}
-														<Badge n={bi + 1} earned={bi < r.badges} size={16} />
-													{/each}
-												</span>
-												<span class="muted num">{r.dex} dex · {r.turf.toFixed(0)} turf</span>
-											{:else}
-												<span class="muted num">{r.badges} bdg · {r.dex} dex · {r.turf.toFixed(0)} turf</span>
-											{/if}
-										</span>
-										<div class="pod-score-row">
-											<b class="pod-pts-num num">{r.score}</b>
-											<span class="muted max-pts num">/ 1000</span>
-											<TierGem grade={r.grade} size={slot.place === 1 ? 32 : 21} />
-											<span class="wk-pill num">+{r.week} wk</span>
-										</div>
-										<div class="score-meter" aria-hidden="true">
-											<i style:width="{scorePct}%"></i>
-										</div>
-									</div>
-								</div>
-
-								<!-- 6-slot tier-framed party showcase (#1 crowns their Ace Pokémon) -->
-								<div class="pod-party" role="img" aria-label="Party of {r.party.length}">
-									{#each Array.from({ length: 6 }, (_, i) => r.party[i] ?? null) as m, idx (idx)}
-										{#if m}
-											{@const isAce = idx === ace}
-											<a class="p-slot tier-card tier-{m.tier}" class:is-ace={isAce} href="/dex?n={m.dex}" title="{isAce ? 'Ace · ' : ''}Lv {m.level} · {m.tier} tier">
-												{#if m.tier === 'S+' || m.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
-												{#if isAce}<span class="ace-tag">★ ACE</span>{/if}
-												<span class="tier-tag tier-{m.tier}">{m.tier}</span>
-												<img
-													class="pi"
-													src={brain.dexSprite(m.dex)}
-													alt=""
-													width={slot.place === 1 ? 48 : 34}
-													height={slot.place === 1 ? 48 : 34}
-													loading="lazy"
-													onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)}
-												/>
-												<span class="lv num">Lv {m.level}</span>
-											</a>
-										{:else}
-											<span class="p-slot empty-slot" aria-hidden="true"></span>
-										{/if}
-									{/each}
-								</div>
-								<div class="pedestal-bar" aria-hidden="true"></div>
 							</li>
 						{/each}
 					</ol>
-				</div>
-
-				{#if rows.length > 3}
-					<div class="framed edge table-wrap wide">
-						<table aria-label="Ranking">
-							<thead>
-								<tr><th>#</th><th>Trainer</th><th>Party</th><th>Badges</th><th>Dex</th><th>Turf</th><th>Score</th></tr>
-							</thead>
-							<tbody>
+					<div class="rest frame-room">
+						{#if side === ''}
+							{@const total = magmaWeek + aquaWeek}
+							<div class="win race" aria-label="Weekly race">
+								<b class="ink num" data-side="magma">Magma +{magmaWeek}</b>
+								<span class="race-track" aria-hidden="true"><i style:width="{total > 0 ? Math.round((magmaWeek / total) * 100) : 50}%"></i></span>
+								<b class="ink num" data-side="aqua">+{aquaWeek} Aqua</b>
+							</div>
+						{/if}
+						{#if rows.length > 3}
+							<ol class="list" aria-label="Ranking">
 								{#each rows.slice(3) as r (r.pib)}
-									{@const you = r.pib === me?.id}
-									<tr data-side={r.side} class:you id={you ? 'me' : undefined}>
-										<td class="num muted">{r.rank}</td>
-										<td><div class="trainer">{@render who(r, you)}</div></td>
-										<td>
-											<span class="party" role="img" aria-label="Party of {r.party.length}">
-												{#each r.party as m, i (i)}<img class="pi" src={brain.dexSprite(m.dex)} alt="" width="26" height="26" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
-											</span>
-										</td>
-										<td class="num"><span class="bdg">{#if r.badges}<Badge n={Math.min(r.badges, 8)} size={16} />{/if}{r.badges}</span></td>
-										<td class="num">
-											<span class="dex-cell">
-												<b>{r.dex}</b>
-												<i class="dex-bar" aria-hidden="true"><b style:width="{Math.min(100, (r.dex / 386) * 100)}%"></b></i>
-											</span>
-										</td>
-										<td class="num">{r.turf.toFixed(0)}</td>
-										<td>{@render score(r, you ? gap : r.rank === 4 && rows[2] ? `${Math.max(0, rows[2].score - r.score)} to podium` : null)}</td>
-									</tr>
+									{@const isMine = r.pib === me?.id}
+									<li data-side={r.side} class="slab {isMine ? 'turned' : 'win'}" use:observeMine={isMine}>
+										<span class="num rank-n">{r.rank}</span>
+										{@render who(r, isMine)}
+										<span class="party" role="img" aria-label="Party of {r.party.length}">
+											{#each r.party as m, i (i)}<img src={brain.dexSprite(m.dex)} alt="" width="32" height="32" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
+										</span>
+										{@render score(r, isMine ? gap : null)}
+									</li>
 								{/each}
-							</tbody>
-						</table>
+							</ol>
+						{/if}
+						{#if mine && !mineVisible && rows.indexOf(mine) > 2}
+							<div class="slab turned pinned" data-side={mine.side}>
+								<span class="num rank-n">{mine.rank}</span>
+								{@render who(mine, true)}
+								{@render score(mine, gap)}
+							</div>
+						{/if}
 					</div>
-				{/if}
-
-				<!-- Phones (portrait & landscape): compact weekly race strip + framed list + smart pinned self row. -->
-				{#if side === ''}
-					{@const wkTotal = magmaWeek + aquaWeek}
-					{@const mPct = wkTotal > 0 ? Math.round((magmaWeek / wkTotal) * 100) : 50}
-					<div class="mob-race narrow" aria-label="Weekly race">
-						<b class="ink num" data-side="magma">Magma +{magmaWeek}</b>
-						<span class="race-track" style:--m="{mPct}%" aria-hidden="true">
-							<i class="rt-m" style:width="{mPct}%"></i>
-							<i class="rt-spark" style:left="{mPct}%"></i>
-						</span>
-						<b class="ink num" data-side="aqua">+{aquaWeek} Aqua</b>
-					</div>
-				{/if}
-				<ol class="steps narrow" aria-label="Top three">
-					{#each podiumSlots as { row: r, place } (r.pib)}
-						<li class="s{place}" data-side={r.side}>
-							<a href="/trainer/{r.pib}">
-								<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
-								<b class="s-name">{r.pib === me?.id ? 'You' : r.name}</b>
-								<span class="block"><b>{place}</b><span class="num">{r.score}</span></span>
-							</a>
-						</li>
-					{/each}
-				</ol>
-				{#if rows.length > 3}
-				<ol class="list narrow">
-					{#each rows.slice(3) as r (r.pib)}
-						{@const isMine = r.pib === me?.id}
-						<li
-							data-side={r.side}
-							class:you={isMine}
-							class:paper={isMine}
-							class:top3={r.rank <= 3}
-							class:rank-1={r.rank === 1}
-							class:rank-2={r.rank === 2}
-							class:rank-3={r.rank === 3}
-							use:observeMine={isMine}
-						>
-							<span class="num muted rank-n r{r.rank <= 3 ? r.rank : 0}">{r.rank}</span>
-							{@render who(r, isMine)}
-							{@render score(r, isMine ? gap : null)}
-						</li>
-					{/each}
-				</ol>
-				{/if}
-				{#if mine && !mineVisible && rows.indexOf(mine) > 2}
-					<div class="pinned narrow" data-side={mine.side}>
-						<span class="num rank-n">{mine.rank}</span>
-						{@render who(mine, true)}
-						{@render score(mine, gap)}
-					</div>
-				{/if}
+				</div>
 			{/if}
 		{:catch e}
 			<p class="down" role="alert">{e.message}</p>
@@ -458,88 +259,39 @@
 </main>
 
 <style>
-	.bdg {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-	}
 	main {
 		display: flex;
 		flex-direction: column;
 		gap: 0.9rem;
 	}
-	/* Viewport-locked desktop frame: header, summary, and podium anchored; #4+ table scrolls internally. */
-	@media (min-width: 900px) and (min-height: 501px) {
-		main {
-			height: calc(100dvh - 48px);
-			overflow: hidden;
-			padding: 1.15rem 2rem 1.25rem;
-		}
-	}
 	.scores-head {
-		position: relative;
-		overflow: hidden;
 		flex-shrink: 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem 1rem;
-		padding: 0.74rem 1rem 0.65rem;
-		border-color: color-mix(in srgb, var(--gold) 36%, var(--border));
-		background:
-			radial-gradient(ellipse 56% 155% at 6% 0%, rgb(247 215 116 / 0.2), transparent 68%),
-			radial-gradient(ellipse 36% 110% at 96% 100%, rgb(227 162 107 / 0.12), transparent 65%),
-			var(--panel);
-	}
-	.scores-head::before {
-		content: '';
-		position: absolute;
-		inset: 0 0 auto 0;
-		height: 2.5px;
-		background: linear-gradient(90deg, #f7d774 0%, #e3e8ec 54%, #e3a26b 100%);
-		pointer-events: none;
-	}
-	.scores-head > :not(.scores-mark) {
-		position: relative;
-		z-index: 1;
 	}
 	.scores-mark {
-		position: absolute;
-		right: -6px;
-		top: -12px;
-		width: 88px;
-		height: 88px;
-		color: var(--gold);
-		opacity: 0.08;
-		pointer-events: none;
-		transform: rotate(10deg);
-	}
-	.title {
-		display: flex;
-		align-items: center;
-		gap: 0.55rem;
-		flex-wrap: wrap;
+		display: none;
 	}
 	.title h1 {
 		margin: 0;
-		font-size: 1.3rem;
 	}
 	.controls {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.45rem;
+		gap: 0.45rem 0.9rem;
 		align-items: center;
 	}
-	.jump {
-		color: var(--accent-tint);
-		font-size: 0.82rem;
-		font-weight: 600;
-		text-decoration: none;
-		padding: 0 0.35rem;
+	/* The tabs stand on the place itself: they follow the theme like the slabs under them. */
+	:global(:root[data-theme='light']) main .seg button {
+		background: var(--cream);
+		color: var(--black);
 	}
-	.jump:hover {
-		text-decoration: underline;
+	:global(:root[data-theme='light']) main .seg button:is([aria-selected='true'], [aria-pressed='true']) {
+		background: var(--black);
+		color: var(--cream);
 	}
 	.empty {
 		text-align: center;
@@ -549,503 +301,181 @@
 		margin: 0;
 	}
 
-	/* Championship Arena Stage straight on Ever Grande's place */
-	.arena-stage {
-		position: relative;
-		flex-shrink: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.65rem;
+	/* The podium. The blocks are the sides' colours, the same in both themes. */
+	.steps {
+		display: grid;
+		grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.1fr) minmax(0, 0.95fr);
+		align-items: end;
+		margin: 0;
 		padding: 0;
-		border-radius: 0;
-		border: 0;
-		background: none;
+		list-style: none;
+		--burst: 74px;
 	}
-	.arena-rays,
-	.champ-spark {
-		display: none;
+	/* A name is never cut: a long one is set smaller, to its step's width. */
+	.steps li {
+		display: grid;
+		min-width: 0;
+		container-type: inline-size;
+		--name: min(0.8rem, calc((100cqw - 22px) / (var(--len) * 0.76)));
 	}
-	.stage-bar,
-	.podium {
-		position: relative;
-		z-index: 1;
+	/* One or two trainers stand in the middle too. */
+	.steps:has(> :only-child) li {
+		grid-column: 2;
 	}
-	.stage-bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 0.85rem;
-		font-size: 0.8rem;
-		padding: 0.45rem 0.85rem;
-		background: var(--black);
+	.steps:has(> :nth-child(2):last-child) {
+		grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.1fr);
+		padding: 0 16%;
+	}
+	.steps a {
+		display: grid;
+		justify-items: center;
+		min-width: 0;
 		color: var(--cream);
-		--text: var(--cream);
-		--magma-tint: #ff957a;
-		--aqua-tint: #82d4ff;
-		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
-	}
-	.race-pill,
-	.mover-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.42rem;
-	}
-	.flame {
-		font-size: 0.85rem;
-		line-height: 1;
-	}
-	.race-pill .label,
-	.mover-pill .label {
-		font-size: 0.62rem;
-		color: color-mix(in srgb, var(--cream) 70%, transparent);
-	}
-	.race-track {
-		position: relative;
-		width: 112px;
-		height: 9px;
-		background: var(--aqua);
-		overflow: hidden;
-		display: block;
-		border: 1px solid var(--black);
-	}
-	.race-track .rt-m {
-		display: block;
-		height: 100%;
-		background: var(--magma);
-		position: relative;
-	}
-	.race-track .rt-spark {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		width: 2px;
-		margin-left: -1px;
-		background: var(--cream);
-	}
-	.mover-pill a {
 		text-decoration: none;
 	}
-	.mover-pill a:hover {
-		text-decoration: underline;
-	}
-	.count-pill {
-		margin-left: auto;
-		font-size: 0.74rem;
-		font-weight: 700;
-		padding: 2px 9px;
-		background: color-mix(in srgb, var(--cream) 14%, var(--black));
-		color: var(--cream);
-		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
-	}
-
-	/* Desktop Poster Podium: #2 left, #1 center cream throne, #3 right */
-	.podium {
-		list-style: none;
-		margin: 0.15rem 0 0;
-		padding: 0;
+	.burst {
+		position: relative;
 		display: grid;
-		grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.38fr) minmax(0, 0.9fr);
-		align-items: end;
-		gap: 0.75rem;
+		place-items: center;
+		width: var(--burst);
+		aspect-ratio: 1;
+		background: var(--cream);
+		clip-path: polygon(50.0% 0.0%, 58.9% 11.0%, 71.7% 5.0%, 74.9% 18.7%, 89.1% 18.8%, 86.0% 32.6%, 98.7% 38.9%, 90.0% 50.0%, 98.7% 61.1%, 86.0% 67.4%, 89.1% 81.2%, 74.9% 81.3%, 71.7% 95.0%, 58.9% 89.0%, 50.0% 100.0%, 41.1% 89.0%, 28.3% 95.0%, 25.1% 81.3%, 10.9% 81.2%, 14.0% 67.4%, 1.3% 61.1%, 10.0% 50.0%, 1.3% 38.9%, 14.0% 32.6%, 10.9% 18.8%, 25.1% 18.7%, 28.3% 5.0%, 41.1% 11.0%);
 	}
-	.podium.podium-2 {
-		grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.4fr);
-		max-width: 58rem;
+	.burst::before {
+		content: '';
+		position: absolute;
+		inset: 5%;
+		background: var(--accent);
+		clip-path: inherit;
 	}
-	.podium.podium-1 {
-		grid-template-columns: minmax(0, 38rem);
-		justify-content: center;
+	.burst .avatar {
+		position: relative;
+		width: 62%;
+		height: 62%;
+		font-size: calc(var(--burst) * 0.2);
 	}
-	.podium-card {
+	.s-name {
 		position: relative;
 		box-sizing: border-box;
-		border-radius: 0;
-		border: 3px solid var(--black) !important;
-		padding: 0.72rem 0.9rem 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.55rem;
-		overflow: hidden;
-		background: var(--black) !important;
-		color: var(--cream);
-		--text: var(--cream);
-		--text-2: color-mix(in srgb, var(--cream) 86%, transparent);
-		--muted: color-mix(in srgb, var(--cream) 70%, transparent);
-		--panel: var(--black);
-		--sunk: #22151d;
-		--rule: rgb(255 247 236 / 0.14);
-		box-shadow: none !important;
-		transition: transform 160ms ease;
+		max-width: 100%;
+		margin: -8px 0 6px;
+		padding: 5px 10px 6px;
+		overflow-wrap: anywhere;
+		text-align: center;
+		background: var(--black);
+		font: 400 var(--name) / 1.2 var(--poster);
+		rotate: -2deg;
 	}
-	.podium-card.place-1 {
-		padding: 0 1.05rem 0;
-		gap: 0.65rem;
-		border: 4px solid var(--black) !important;
-		background: var(--cream) !important;
+	.s-name.mine {
+		background: var(--cream);
 		color: var(--black);
-		--text: var(--black);
-		--text-2: #3b2f38;
-		--muted: #5b4853;
-		--panel: var(--cream);
-		--sunk: #efe3d2;
-		--rule: rgb(20 9 15 / 0.16);
-		--magma-tint: #b83a1d;
-		--aqua-tint: #0f6ea3;
-		transform: translateY(-6px);
 	}
-	.podium-card.place-2 {
-		border-top: 6px solid #cbd5e1 !important;
-	}
-	.podium-card.place-3 {
-		border-top: 6px solid #df8d52 !important;
-	}
-	.pedestal-bar {
-		margin: 0.15rem -1.05rem 0;
-		height: 6px;
+	.block {
+		box-sizing: border-box;
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		width: 100%;
+		height: 5.8rem;
+		border: 3px solid var(--black);
 		background: var(--accent);
-		opacity: 1;
+		color: var(--black);
 	}
-	.place-1 .pedestal-bar {
-		height: 8px;
-		background: var(--accent);
-		box-shadow: none;
+	.s1 .block {
+		height: 8.2rem;
 	}
-	.podium-card.place-1::after {
+	.s3 .block {
+		height: 4.9rem;
+	}
+	/* One black line between two steps. */
+	.steps li + li .block {
+		margin-left: -3px;
+		width: calc(100% + 3px);
+	}
+	.s-place {
+		font: 400 2.2rem/1 var(--poster);
+	}
+	.s1 .s-place {
+		font-size: 3.4rem;
+	}
+	.s-score {
+		font-weight: 800;
+	}
+	.s-gap,
+	.s-party {
 		display: none;
 	}
-	.pod-online {
-		position: absolute;
-		left: -2px;
-		top: -2px;
-		width: 12px;
-		height: 12px;
-		border-radius: 50%;
-		background: #4ad66d;
-		border: 2px solid var(--panel);
-		box-shadow: 0 0 8px #4ad66d;
-	}
-	.champ-badges {
-		display: inline-flex;
-		align-items: center;
-		gap: 1px;
-		padding: 1px 5px;
-		border-radius: 999px;
-		background: rgb(0 0 0 / 0.32);
-		border: 1px solid rgb(255 220 110 / 0.22);
-	}
-	/* Sharp Championship Banner for #1 */
-	.champ-banner {
-		margin: 0 -1.05rem;
-		padding: 0.5rem 1.05rem;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		background: var(--black);
-		color: var(--cream);
-	}
-	.champ-rank {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-	}
-	.crown-ico {
-		width: 19px;
-		height: 15px;
-		flex: none;
-		color: var(--gold);
-	}
-	.champ-rank b {
-		font: 400 1.05rem/1 var(--poster);
-		color: var(--gold);
-	}
-	.champ-title {
-		font-family: var(--font-label);
-		font-size: 0.66rem;
-		font-weight: 800;
-		letter-spacing: 0.1em;
-		color: var(--cream);
-	}
-	.lead-pill {
-		padding: 2px 9px;
-		font-size: 0.68rem;
-		font-weight: 800;
-		color: var(--black);
-		background: var(--gold);
-		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
-	}
 
-	/* Sharp #2 / #3 Header Strip */
-	.runner-banner {
+	.rest {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		padding-bottom: 0.4rem;
-		border-bottom: 1px solid var(--rule);
-	}
-	.runner-rank {
-		display: inline-grid;
-		place-items: center;
-		padding: 2px 10px;
-		font: 400 0.85rem/1.2 var(--poster);
-		clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
-	}
-	.place-2 .runner-rank {
-		color: var(--black);
-		background: #cbd5e1;
-	}
-	.place-3 .runner-rank {
-		color: var(--black);
-		background: #df8d52;
-	}
-	.chase-eyebrow {
-		font-size: 0.72rem;
-		font-weight: 600;
-		color: var(--muted);
-	}
-
-	/* Champion Identity with Avatar + Team Emblem */
-	.pod-hero {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
+		flex-direction: column;
+		gap: 7px;
 		min-width: 0;
 	}
-	.pod-portrait {
-		position: relative;
-		flex-shrink: 0;
+	.race {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		padding: 0.5rem 1rem;
+		font-size: 0.8rem;
 	}
-	.pod-av {
-		width: 48px;
-		height: 48px;
-		font-size: 15px;
-		flex-shrink: 0;
-		box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px color-mix(in srgb, var(--m-hi) 75%, transparent);
-	}
-	.place-1 .pod-av {
-		width: 66px;
-		height: 66px;
-		font-size: 22px;
-		box-shadow:
-			0 0 0 2.5px var(--panel),
-			0 0 0 5px #f7d774,
-			0 0 26px rgb(255 215 90 / 0.65);
-	}
-	.pod-emblem {
-		position: absolute;
-		right: -4px;
-		bottom: -3px;
-		width: 20px;
-		height: 20px;
-		padding: 2px;
-		border-radius: 50%;
-		background: var(--panel);
-		border: 1px solid var(--border-strong);
-		box-shadow: 0 2px 6px rgb(0 0 0 / 0.6);
-	}
-	.place-1 .pod-emblem {
-		width: 24px;
-		height: 24px;
-		border-color: #f7d774;
-	}
-	.pod-who {
+	.race-track {
 		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
+		height: 9px;
+		background: var(--aqua);
 	}
-	.pod-name {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.28rem;
-		font-size: 0.98rem;
-		line-height: 1.15;
-	}
-	.place-1 .pod-name {
-		font-size: 1.32rem;
-	}
-	.pod-name a {
-		text-decoration: none;
-	}
-	.pod-name a:hover {
-		text-decoration: underline;
-	}
-	.pod-sub {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.3rem 0.45rem;
-		font-size: 0.72rem;
-	}
-	.side-pill {
-		padding: 1px 7px;
-		border-radius: 999px;
-		font-weight: 600;
-		background: var(--accent-soft);
-		color: var(--accent-tint);
-		border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-	}
-	.pod-score-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.38rem;
-		margin-top: 2px;
-	}
-	.pod-pts-num {
-		font: 400 1.45rem/1 var(--poster);
-		color: var(--cream);
-	}
-	.place-1 .pod-pts-num {
-		font: 400 2.25rem/1 var(--poster);
-		color: var(--black);
-	}
-	.max-pts {
-		font-size: 0.74rem;
-	}
-	.wk-pill {
-		padding: 1px 7px;
-		border-radius: 999px;
-		font-size: 0.69rem;
-		font-weight: 700;
-		background: color-mix(in srgb, var(--ok) 15%, var(--sunk));
-		color: var(--ok);
-		border: 1px solid color-mix(in srgb, var(--ok) 32%, transparent);
-	}
-	.score-meter {
-		height: 5px;
-		border-radius: 999px;
-		background: var(--sunk);
-		overflow: hidden;
-		margin-top: 3px;
-	}
-	.place-1 .score-meter {
-		height: 7px;
-		background: rgb(20 9 15 / 0.16);
-		border: 0;
-	}
-	.score-meter i {
+	.race-track i {
 		display: block;
 		height: 100%;
-		background: var(--accent);
-	}
-	.place-1 .score-meter i {
-		background: var(--accent);
+		border-right: 2px solid var(--panel);
+		background: var(--magma);
 	}
 
-	/* 6-Slot Tier-Framed Party Showcase */
-	.pod-party {
+	/* A slab a trainer. */
+	.list {
 		display: grid;
-		grid-template-columns: repeat(6, minmax(0, 1fr));
-		gap: 5px;
-		margin-top: auto;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 7px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
 	}
-	.p-slot {
-		position: relative;
+	.slab {
+		box-sizing: border-box;
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		justify-content: center;
-		gap: 2px;
-		padding: 5px 2px 4px;
-		min-height: 60px;
-		border-radius: 10px;
-		border: 1px solid var(--border);
-		background: var(--sunk);
-		text-decoration: none;
+		gap: 0.65rem;
+		min-width: 0;
+		min-height: 58px;
+		padding: 0.45rem 1rem 0.45rem 0.8rem;
 		color: var(--text);
-		transition: transform 130ms ease, filter 130ms ease;
+		clip-path: polygon(0 4px, 100% 0, 98.5% 97%, 1% 100%);
 	}
-	.place-1 .p-slot {
-		min-height: 78px;
-		background: color-mix(in srgb, var(--sunk) 82%, #3a2a08);
+	.slab:nth-child(even) {
+		clip-path: polygon(1% 0, 99.5% 4px, 100% 100%, 0 96%);
 	}
-	.place-1 .p-slot.is-ace {
-		background:
-			radial-gradient(ellipse 90% 80% at 50% 35%, rgb(255 215 80 / 0.28), transparent 72%),
-			color-mix(in srgb, var(--sunk) 74%, #4d3507);
-		box-shadow: 0 0 16px -4px rgb(255 215 80 / 0.55), inset 0 1px 0 rgb(255 245 190 / 0.35);
+	/* A name's own tone is made for dark ground: use the slab's ink on cream slabs and turned slabs. */
+	.slab.turned .who b,
+	:global(:root[data-theme='light']) .slab.win .who b {
+		color: inherit !important;
 	}
-	.ace-tag {
-		position: absolute;
-		top: -6px;
-		left: 50%;
-		transform: translateX(-50%);
-		padding: 1px 5px;
-		border-radius: 999px;
-		background: linear-gradient(90deg, #c98a0c, #ffe173);
-		color: #2b1900;
-		font-family: var(--font-label);
-		font-size: 0.48rem;
-		font-weight: 900;
-		letter-spacing: 0.05em;
-		white-space: nowrap;
-		box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
+	.rank-n {
+		flex-shrink: 0;
+		width: 2.1rem;
+		text-align: center;
+		font: 400 1.05rem/1 var(--poster);
 	}
-	a.p-slot:hover {
-		transform: translateY(-2px);
-		filter: brightness(1.12);
+	.pinned {
+		position: sticky;
+		bottom: calc(66px + env(safe-area-inset-bottom));
+		padding-bottom: calc(0.45rem + 8px); /* the tabs' torn edge lies over it */
+		z-index: 10;
+		outline: 0;
 	}
-	.p-slot img {
-		width: 34px;
-		height: 34px;
-		object-fit: contain;
-		image-rendering: pixelated;
-	}
-	.place-1 .p-slot img {
-		width: 48px;
-		height: 48px;
-	}
-	.p-slot .lv {
-		font-size: 0.64rem;
-		font-weight: 700;
-		color: var(--text-2);
-		line-height: 1;
-	}
-	.p-slot .tier-tag {
-		position: absolute;
-		top: -5px;
-		right: -4px;
-		font-size: 0.56rem;
-		padding: 1px 4px;
-		line-height: 1.15;
-	}
-	.p-slot.empty-slot {
-		opacity: 0.32;
-		border-style: dashed;
-	}
-
-	/* Table Dex Mini-Bar */
-	.dex-cell {
-		display: inline-flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 3px;
-	}
-	.dex-cell b {
-		font-weight: 600;
-	}
-	.dex-bar {
-		width: 44px;
-		height: 3px;
-		border-radius: 999px;
-		background: var(--sunk);
-		overflow: hidden;
-		display: block;
-	}
-	.dex-bar b {
-		display: block;
-		height: 100%;
-		background: var(--ok);
-	}
-
-	/* Shared trainer/score cells */
 	.avatar {
-		width: 32px;
-		height: 32px;
+		width: 36px;
+		height: 36px;
 		flex-shrink: 0;
 		border-radius: 50%;
 		display: grid;
@@ -1058,19 +488,28 @@
 	.who {
 		flex: 1;
 		min-width: 0;
+		container-type: inline-size;
 		display: flex;
 		flex-direction: column;
+	}
+	.name-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		min-width: 0;
 	}
 	.who a {
 		color: var(--text);
 		text-decoration: none;
+		overflow-wrap: anywhere;
+		font-size: clamp(0.7rem, calc(100cqw / (var(--len) * 0.64)), 1rem);
 	}
 	.who a:hover {
 		text-decoration: underline;
 	}
 	.who small {
 		color: var(--muted);
-		font-size: 0.78rem;
+		font-size: 0.76rem;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1078,10 +517,14 @@
 	.who .where:not(.away) {
 		color: var(--text-2);
 	}
+	.title-line,
+	.stats,
+	.party {
+		display: none;
+	}
 	.you-chip {
 		margin-left: 0.35rem;
 		padding: 0 0.35rem;
-		border-radius: 5px;
 		background: var(--accent);
 		color: var(--accent-ink);
 		font-size: 0.65rem;
@@ -1097,186 +540,21 @@
 		flex-direction: column;
 		align-items: flex-end;
 		white-space: nowrap;
-		min-width: 6.5rem;
+		min-width: 4.5rem;
 	}
-	.score > b {
-		font-size: 1.12rem;
-		color: var(--accent-tint);
+	.score > b,
+	.rec-v {
+		font: 400 1.15rem/1.15 var(--poster);
+		white-space: nowrap;
 	}
 	.score small {
 		color: var(--muted);
 		font-size: 0.74rem;
 	}
-	.score small b {
-		color: var(--text-2);
-	}
-
-	/* Scrollable #4+ poster table with sticky black header */
-	.table-wrap {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		overflow-x: auto;
-		background: var(--panel);
-		border: 3px solid var(--black);
-		border-radius: 0;
-	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
-	}
-	thead th {
-		position: sticky;
-		top: 0;
-		z-index: 2;
-		text-align: left;
-		font-family: var(--font-label);
-		font-size: 0.72rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		color: var(--cream);
-		padding: 0.6rem 0.9rem;
-		background: var(--black);
-		border-bottom: 2px solid var(--accent);
-	}
-	th:last-child {
-		text-align: right;
-	}
-	td {
-		padding: 0.5rem 0.9rem;
-		border-top: 1px solid var(--rule);
-		vertical-align: middle;
-	}
-	tbody tr:first-child td {
-		border-top: 0;
-	}
-	tbody tr:hover {
-		background: color-mix(in srgb, var(--raised) 55%, transparent);
-	}
-	tr.you {
-		background: var(--cream);
-		color: var(--black);
-		--text: var(--black);
-		--text-2: #3b2f38;
-		--muted: #5b4853;
-		--magma-tint: #b83a1d;
-		--aqua-tint: #0f6ea3;
-		scroll-margin-top: 3rem;
-	}
-	.trainer {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-	}
-	.party {
-		display: flex;
-		gap: 2px;
-	}
-	.party img {
-		width: 26px;
-		height: 26px;
-	}
-
-	/* Mobile list + pinned self */
-	.mob-race {
-		align-items: center;
-		gap: 0.55rem;
-		padding: 0.45rem 0.75rem;
-		border-radius: 12px;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		font-size: 0.76rem;
-	}
-	.mob-race .race-track {
-		flex: 1;
-		width: auto;
-		height: 7px;
-	}
-	.list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		border-radius: 14px;
-		overflow: hidden;
-	}
-	.list li,
-	.pinned {
-		min-height: 58px;
-		box-sizing: border-box;
-		align-items: center;
-		gap: 0.55rem;
-		padding: 0.45rem 0.75rem;
-		border-bottom: 1px solid var(--rule);
-	}
-	.list li:last-child {
-		border-bottom: 0;
-	}
-	.list .title-line,
-	.pinned .title-line {
-		display: none;
-	}
-	.list li {
-		display: flex;
-	}
-	.list li.rank-1 {
-		background: linear-gradient(90deg, rgb(247 215 116 / 0.14), transparent 60%);
-	}
-	.list li.rank-2 {
-		background: linear-gradient(90deg, rgb(203 213 225 / 0.09), transparent 55%);
-	}
-	.list li.rank-3 {
-		background: linear-gradient(90deg, rgb(224 159 109 / 0.09), transparent 55%);
-	}
-	.list li.you {
-		background: var(--accent-soft);
-	}
-	.mob-party {
-		display: none;
-		align-items: center;
-		gap: 1px;
-		flex-shrink: 0;
-	}
-	.mob-party img {
-		width: 22px;
-		height: 22px;
-	}
-	.rank-n {
-		width: 1.75rem;
-		text-align: center;
-		flex-shrink: 0;
-	}
-	.rank-n.r1,
-	.rank-n.r2,
-	.rank-n.r3 {
-		height: 1.75rem;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		font-size: 0.78rem;
-	}
-	.rank-n.r1 {
-		background: linear-gradient(145deg, #f8d878, #c48e1a);
-		color: #1a1202;
-	}
-	.rank-n.r2 {
-		background: linear-gradient(145deg, #e2e8f0, #94a3b8);
-		color: #0f172a;
-	}
-	.rank-n.r3 {
-		background: linear-gradient(145deg, #e09f6d, #9b592c);
-		color: #1c0f06;
-	}
-	.pinned {
-		position: sticky;
-		bottom: calc(68px + env(safe-area-inset-bottom));
-		z-index: 10;
-		min-height: 58px;
-		border: 1.5px solid var(--accent);
-		border-radius: 14px;
-		background: color-mix(in srgb, var(--accent) 18%, var(--panel));
-		box-shadow: 0 -8px 24px rgb(0 0 0 / 0.55);
+	.party img,
+	.s-party img {
+		image-rendering: pixelated;
+		object-fit: contain;
 	}
 
 	/* Records view */
@@ -1287,23 +565,27 @@
 		gap: 0.35rem;
 	}
 	.chips button {
-		min-height: 30px;
-		padding: 0.25rem 0.7rem;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		background: var(--panel);
-		color: var(--text-2);
+		min-height: 32px;
+		padding: 0.25rem 0.8rem;
+		border: 0;
+		border-radius: 0;
+		background: var(--black);
+		color: var(--cream);
 		font-size: 0.8rem;
-		cursor: pointer;
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
 	}
-	.chips button[aria-pressed='true'] {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: var(--accent-ink);
+	.chips button[aria-pressed='true'],
+	:global(:root[data-theme='light']) .chips button {
+		background: var(--cream);
+		color: var(--black);
+	}
+	:global(:root[data-theme='light']) .chips button[aria-pressed='true'] {
+		background: var(--black);
+		color: var(--cream);
 	}
 	.rec-pick {
 		padding: 0.35rem 0.6rem;
-		border-radius: 8px;
+		border-radius: 0;
 		background: var(--panel);
 		color: var(--text);
 		border: 1px solid var(--border);
@@ -1320,44 +602,9 @@
 	.recs-scroll {
 		flex: 1;
 		min-height: 0;
-		overflow-y: auto;
 		display: flex;
 		flex-direction: column;
-		gap: 0.65rem;
-	}
-	.recs {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		border-radius: 14px;
-		overflow: hidden;
-	}
-	.recs li {
-		display: flex;
-		align-items: center;
-		gap: 0.7rem;
-		min-height: 54px;
-		padding: 0 0.9rem;
-	}
-	.recs li + li {
-		border-top: 1px solid var(--rule);
-	}
-	.recs li.you {
-		background: var(--accent-soft);
-	}
-	.rec-v {
-		font-size: 1.15rem;
-		color: var(--accent-tint);
-		white-space: nowrap;
-	}
-	.recs.pin {
-		position: sticky;
-		bottom: 0;
-		padding-bottom: env(safe-area-inset-bottom);
-		border: 2px solid var(--accent);
-		background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+		gap: 7px;
 	}
 	.side-ico {
 		--s: 14px;
@@ -1371,18 +618,134 @@
 	.narrow {
 		display: none !important;
 	}
-	@media (max-width: 899px) {
-		.podium {
-			grid-template-columns: minmax(0, 1fr);
-			align-items: stretch;
+	/* Wide: the podium on the left, the rest beside it in a scroller of its own. */
+	@media (min-width: 900px) and (min-height: 501px) {
+		main {
+			--title: clamp(3rem, 5.4vw, 4.9rem);
+			max-width: 1840px;
+			height: calc(100dvh - 48px);
+			overflow: hidden;
+			padding: 1.15rem 2rem 0;
 		}
-		.podium-card.place-1,
-		.podium-card.place-2,
-		.podium-card.place-3 {
+		.board {
+			flex: 1;
 			min-height: 0;
+			display: grid;
+			grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+			gap: 2.4rem;
 		}
-		.podium-card.place-1 {
-			order: -1;
+		.steps {
+			align-self: end;
+		}
+		.steps li {
+			--burst: min(8.6vw, 17dvh);
+			--name: min(1.7rem, calc((100cqw - 28px) / (var(--len) * 0.76)));
+		}
+		.steps .s1 {
+			--burst: min(10.6vw, 21dvh);
+			--name: min(2.2rem, calc((100cqw - 28px) / (var(--len) * 0.76)));
+		}
+		.s-name {
+			margin: -14px 0 8px;
+			padding: 6px 14px 8px;
+		}
+		.block {
+			grid-template-columns: auto minmax(0, 1fr);
+			align-content: start;
+			justify-items: end;
+			column-gap: 8px;
+			height: 15dvh;
+			padding: 2dvh 7cqw 0;
+			border-width: 5px;
+			border-bottom: 0;
+		}
+		.s1 .block {
+			height: 25dvh;
+		}
+		.s3 .block {
+			height: 12.5dvh;
+		}
+		.steps li + li .block {
+			margin-left: -5px;
+			width: calc(100% + 5px);
+		}
+		.s-place {
+			grid-row: 1 / 3;
+			justify-self: start;
+			font-size: min(34cqw, 10dvh);
+			line-height: 0.95;
+		}
+		.s1 .s-place {
+			font-size: min(41cqw, 15dvh);
+		}
+		.s-score {
+			font: 400 16cqw / 1 var(--poster);
+			letter-spacing: -0.03em;
+		}
+		.s1 .s-score {
+			font-size: 17.5cqw;
+		}
+		.s-gap {
+			display: block;
+			font-size: clamp(0.72rem, 5.6cqw, 1rem);
+			font-weight: 700;
+			white-space: nowrap;
+		}
+		.s-party {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			grid-auto-rows: 1fr;
+			justify-items: center;
+			height: 15dvh;
+			box-sizing: border-box;
+			padding: 6px 12px;
+			background: var(--black);
+		}
+		.steps li + li .s-party {
+			margin-left: -5px;
+		}
+		.s-party img {
+			width: 100%;
+			height: 100%;
+			min-height: 0;
+			max-width: 64px;
+		}
+		.rest,
+		.recs-scroll {
+			overflow-y: auto;
+			scrollbar-width: thin;
+		}
+		.list:not(.pinned) {
+			margin-bottom: 1.25rem;
+		}
+		.slab {
+			flex-shrink: 0;
+			min-height: 68px;
+			padding-right: 1.3rem;
+		}
+		.slab .avatar {
+			width: 44px;
+			height: 44px;
+			outline: 3px solid var(--text);
+		}
+		.rank-n {
+			font-size: 1.4rem;
+		}
+		.score > b,
+		.rec-v {
+			font-size: 1.6rem;
+		}
+		.stats {
+			display: block;
+		}
+		.pinned {
+			bottom: 0;
+			padding-bottom: 0.45rem;
+		}
+	}
+	@media (min-width: 1500px) and (min-height: 501px) {
+		.party {
+			display: flex;
 		}
 	}
 	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
@@ -1392,12 +755,7 @@
 		.wide {
 			display: none !important;
 		}
-		.list.narrow {
-			display: block !important;
-		}
-		.mob-race.narrow,
-		.seg.narrow,
-		.pinned.narrow {
+		.seg.narrow {
 			display: flex !important;
 		}
 		select.narrow {
@@ -1405,42 +763,19 @@
 		}
 		.scores-head {
 			display: grid;
-			grid-template-columns: auto minmax(0, 1fr);
-			align-items: center;
+			grid-template-columns: minmax(0, 1fr) auto;
 			gap: 0.5rem 0.6rem;
 			padding: 0.6rem 0.75rem;
 		}
 		.scores-head .controls {
 			display: contents;
 		}
-		.scores-head .title h1 {
-			font-size: 1.15rem;
+		.scores-head .title {
+			grid-column: 1 / -1;
 		}
 		.view-seg {
-			justify-self: end;
-		}
-		.side-seg {
 			grid-column: 1 / -1;
-		}
-		.scores-head .seg button {
-			min-height: 34px;
-			padding: 0 0.65rem;
-			font-size: 0.78rem;
-		}
-		.sort-seg {
-			grid-column: 1 / -1;
-		}
-		/* Pair team filter + sort toggle cleanly on Row 2 in portrait & landscape. */
-		.scores-head:has(.sort-seg) {
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
-		.scores-head:has(.sort-seg) .side-seg {
-			grid-column: 1;
 			justify-self: start;
-		}
-		.scores-head:has(.sort-seg) .sort-seg {
-			grid-column: 2;
-			justify-self: end;
 		}
 		.rec-pick {
 			grid-column: 1 / -1;
@@ -1448,11 +783,16 @@
 			min-height: 38px;
 			font-size: 0.85rem;
 		}
-		.score {
-			min-width: 4.5rem;
+		.scores-head .seg button {
+			min-height: 34px;
+			padding: 0 0.65rem;
+			font-size: 0.78rem;
 		}
-		.recs.pin {
-			bottom: calc(58px + env(safe-area-inset-bottom));
+		.steps {
+			margin: 0 0.4rem 9px;
+		}
+		.s1 {
+			--burst: 96px;
 		}
 	}
 	@media (max-width: 380px) {
@@ -1461,15 +801,11 @@
 			font-size: 0.74rem;
 		}
 	}
-	/* Landscape phones: single-row header, inline party sprites on top-3, no bottom tab offset for pinned row. */
+	/* Landscape phones: the same two columns, on a page that scrolls. */
 	@media (max-height: 500px) and (max-width: 960px) {
-		.scores-head,
-		.scores-head:has(.sort-seg) {
+		.scores-head {
 			display: flex;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: 0.45rem 0.6rem;
-			padding: 0.45rem 0.75rem;
+			padding: 0.3rem 0.75rem;
 		}
 		.scores-head .controls {
 			display: flex;
@@ -1481,114 +817,22 @@
 			width: auto;
 			min-height: 34px;
 		}
-		.mob-party {
-			display: inline-flex;
-		}
-		.pinned,
-		.recs.pin {
-			position: static;
-			bottom: auto;
-		}
-	}
-	/* Phones: the podium's three blocks, then a slab a trainer, yours cream. */
-	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px) {
-		.scores-head .title {
-			grid-column: 1 / -1;
-		}
-		.steps.narrow {
-			display: grid !important;
+		.board {
+			display: grid;
+			grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+			align-items: start;
+			gap: 0.9rem;
 		}
 		.steps {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			align-items: end;
-			gap: 0 4px;
-			margin: 0;
-			padding: 0 0.4rem;
-			list-style: none;
+			position: sticky;
+			top: 52px;
+			--burst: 62px;
 		}
-		.steps a {
-			display: grid;
-			justify-items: center;
-			gap: 6px;
-			color: var(--cream);
-			text-decoration: none;
+		.s1 {
+			--burst: 78px;
 		}
-		.steps .avatar {
-			width: 52px;
-			height: 52px;
-			border: 3px solid var(--cream);
-			border-radius: 50%;
-			outline: 3px solid var(--black);
-		}
-		.s-name {
-			box-sizing: border-box;
-			max-width: 100%;
-			padding: 4px 8px;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
-			background: var(--black);
-			font-size: 0.8rem;
-		}
-		.block {
-			display: grid;
-			align-content: center;
-			justify-items: center;
-			width: 100%;
-			height: 5.6rem;
-			background: var(--accent);
-			color: var(--black);
-			border: 3px solid var(--black);
-			box-sizing: border-box;
-		}
-		.block b {
-			font: 400 2.2rem/1 var(--poster);
-		}
-		.s1 .block {
-			height: 8rem;
-		}
-		.s1 .block b {
-			font-size: 3.2rem;
-		}
-		.s3 .block {
-			height: 4.6rem;
-		}
-		.list {
-			border: 0;
-			background: none;
-		}
-		.list li {
-			border: 0;
-			border-radius: 0;
-			background: var(--black);
-			clip-path: polygon(0 4px, 100% 0, 98.5% 97%, 1% 100%);
-		}
-		.list li + li {
-			margin-top: 6px;
-		}
-		.list li.you {
-			background: var(--cream);
-		}
-		.list li.you .who b {
-			color: inherit !important; /* over the name's own tone, made for the dark */
-		}
-	}
-	@media (max-height: 500px) and (max-width: 960px) {
-		.steps .avatar {
-			width: 40px;
-			height: 40px;
-		}
-		.block {
-			height: 4.2rem;
-		}
-		.s1 .block {
-			height: 5.8rem;
-		}
-		.s1 .block b {
-			font-size: 2.4rem;
-		}
-		.s3 .block {
-			height: 3.4rem;
+		.pinned {
+			bottom: 0;
 		}
 	}
 </style>

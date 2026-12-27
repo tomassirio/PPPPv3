@@ -19,7 +19,9 @@
 	import Confirm from '#lib/Confirm.svelte';
 	import Seam from '#lib/Seam.svelte';
 	import HostFullBody from '#lib/HostFullBody.svelte';
-	import { ground } from '#lib/place.ts';
+	import { ahead } from '#lib/ahead.ts';
+	import { goes, ground } from '#lib/place.ts';
+	import { cubicOut } from 'svelte/easing';
 	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { handheld } from '#lib/handheld.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
@@ -46,6 +48,26 @@
 	let menu: HTMLDialogElement | undefined = $state();
 	let moreOpen = $state(false);
 	let moreSide = $state<'left' | 'right'>('left');
+	/** Where the finger holds the menu, px from open (null: nobody holds it), and where it last let go. */
+	let moreX = $state<number | null>(null);
+	let moreFrom = 0;
+	/** The menu and its scrim come and go from the menu's side; from under a finger, from where it let go. */
+	function slide(el: HTMLElement, what: 'sheet' | 'scrim', { direction }: { direction?: 'in' | 'out' | 'both' } = {}) {
+		const w = innerWidth;
+		const end = moreSide === 'right' ? w : -w;
+		const from = direction === 'out' ? moreFrom : 0;
+		const held = direction === 'in' && moreX !== null;
+		moreFrom = what === 'sheet' ? 0 : moreFrom;
+		const quiet = held || matchMedia('(prefers-reduced-motion: reduce)').matches;
+		return {
+			duration: quiet ? 0 : 160 + 240 * (1 - Math.abs(from) / w),
+			easing: direction === 'in' ? cubicOut : (t: number) => 1 - cubicOut(1 - t),
+			css: (_: number, u: number) => {
+				const x = from + (end - from) * u;
+				return what === 'sheet' ? `translate: ${x}px 0` : `opacity: ${1 - Math.abs(x) / w}`;
+			}
+		};
+	}
 	let railOpen = $state(false);
 	let railHover = $state(false);
 	function onPointerMove(e: PointerEvent) {
@@ -66,77 +88,93 @@
 			moreOpen = false;
 			return;
 		}
+		openMore(side);
+	}
+	function openMore(side: 'left' | 'right') {
 		moreSide = side;
 		moreOpen = true;
 		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 	}
 	handheld.openMenu = () => toggleMore('left');
 
-	// Mobile horizontal swipe: walks left/right across the tabs (including /play) and opens/closes the poster menu,
-	// without interfering with the D-pad, zoomed maps, horizontal scrollers, inputs, or dialogs.
-	let swipe: { x: number; y: number; t: number; forMore: boolean } | null = null;
-	function hasHorizontalScroll(el: Element | null): boolean {
+	// The phone's sideways drag: the next tab's place, or the menu past either end, follows the finger, and the
+	// open menu goes back the way it came. Not over the D-pad, zoomed maps, sideways scrollers, inputs or dialogs.
+	type Aim = { to: string } | { menu: 'open' | 'close' };
+	let swipe: { x: number; y: number; aim: Aim | null; dir: number; last: { x: number; t: number }[] } | null = null;
+	let seam: ReturnType<typeof Seam> | undefined = $state();
+	/** Something under the finger that wants the drag itself. */
+	function taken(el: Element | null): boolean {
 		for (let cur = el; cur && cur !== document.body; cur = cur.parentElement) {
-			if (cur.scrollWidth > cur.clientWidth + 4) {
-				const ov = getComputedStyle(cur).overflowX;
-				if (ov === 'auto' || ov === 'scroll') return true;
-			}
+			const css = getComputedStyle(cur);
+			if (css.touchAction === 'none' || css.touchAction === 'pan-y') return true;
+			if (cur.scrollWidth > cur.clientWidth + 4 && (css.overflowX === 'auto' || css.overflowX === 'scroll')) return true;
 		}
 		return false;
 	}
 	function onTouchStart(e: TouchEvent) {
-		if (locked || e.touches.length !== 1 || window.innerWidth > 1024) {
-			swipe = null;
-			return;
-		}
-		const touch = e.touches[0];
-		if (moreOpen) {
-			swipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), forMore: true };
-			return;
-		}
+		if (swipe?.aim) letGo(false); // a second finger
+		swipe = null;
+		if (locked || e.touches.length !== 1 || innerWidth > 1024) return;
+		const { clientX: x, clientY: y } = e.touches[0];
 		const raw = e.target;
 		const target = raw instanceof Element ? raw : raw instanceof Node ? raw.parentElement : null;
-		const edge = touch.clientX <= 24 || touch.clientX >= window.innerWidth - 24;
-		if (target?.closest('.dpad, .zoomed, [role="dialog"], dialog, input, textarea, select')) {
-			swipe = null;
+		if (!moreOpen) {
+			if (target?.closest('.dpad, .zoomed, [role="dialog"], dialog, input, textarea, select')) return;
+			const edge = x <= 24 || x >= innerWidth - 24;
+			if (!edge && (playing ? target?.closest('button, a, .shell-picker') : taken(target))) return;
+		}
+		swipe = { x, y, aim: null, dir: 0, last: [{ x, t: e.timeStamp }] };
+	}
+	/** What lies that way: dir 1 pulls in from the left, -1 from the right. */
+	function aimAt(dir: number): Aim | null {
+		if (moreOpen) return (moreSide === 'right') === dir > 0 ? { menu: 'close' } : null;
+		const i = tabs.findIndex((it) => here(it.href));
+		const to = i < 0 ? undefined : tabs[i - dir];
+		return to ? { to: to.href } : { menu: 'open' };
+	}
+	function onTouchMove(e: TouchEvent) {
+		if (!swipe) return;
+		const { clientX, clientY } = e.touches[0];
+		const dx = clientX - swipe.x;
+		if (!swipe.aim) {
+			const dy = Math.abs(clientY - swipe.y);
+			if (Math.max(Math.abs(dx), dy) < 10) return;
+			swipe.dir = Math.sign(dx);
+			swipe.aim = Math.abs(dx) > dy * 1.3 ? aimAt(swipe.dir) : null;
+			if (!swipe.aim) return void (swipe = null);
+			swipe.x = clientX; // from here on it is under the finger
+			if ('to' in swipe.aim) ahead(swipe.aim.to, run?.side ?? null);
+			else if (swipe.aim.menu === 'open') {
+				moreX = swipe.dir > 0 ? -innerWidth : innerWidth;
+				openMore(swipe.dir > 0 ? 'left' : 'right');
+			}
 			return;
 		}
-		if (!edge && (playing ? target?.closest('button, a, .shell-picker') : hasHorizontalScroll(target))) {
-			swipe = null;
-			return;
-		}
-		swipe = { x: touch.clientX, y: touch.clientY, t: Date.now(), forMore: false };
+		swipe.last = [...swipe.last.filter((p) => e.timeStamp - p.t < 100), { x: clientX, t: e.timeStamp }];
+		const x = swipe.dir > 0 ? Math.max(0, dx) : Math.min(0, dx);
+		if ('to' in swipe.aim) seam?.drag(swipe.aim.to, x);
+		else moreX = swipe.aim.menu === 'close' ? x : x - swipe.dir * innerWidth;
+	}
+	function letGo(go: boolean) {
+		const aim = swipe?.aim;
+		swipe = null;
+		if (!aim) return;
+		if ('to' in aim) return seam?.drop(go);
+		moreFrom = moreX ?? 0;
+		moreOpen = (aim.menu === 'open') === go;
+		moreX = null;
 	}
 	function onTouchEnd(e: TouchEvent) {
-		const s = swipe;
-		swipe = null;
-		if (!s || e.changedTouches.length !== 1) return;
-		const dt = Date.now() - s.t;
-		if (dt > 550) return;
-		const touch = e.changedTouches[0];
-		const dx = touch.clientX - s.x;
-		const dy = touch.clientY - s.y;
-		if (Math.abs(dx) < 72 || Math.abs(dy) > 80 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
-		if (s.forMore) {
-			if (moreSide === 'right' ? dx > 0 : dx < 0) moreOpen = false;
-			return;
-		}
-		const idx = tabs.findIndex((it) => here(it.href));
-		if (idx < 0) {
-			if (dx > 0) toggleMore('left');
-			else toggleMore('right');
-			return;
-		}
-		if (dx < 0) {
-			if (idx < tabs.length - 1) goto(tabs[idx + 1].href);
-			else toggleMore('right');
-		} else {
-			if (idx > 0) goto(tabs[idx - 1].href);
-			else toggleMore('left');
-		}
+		if (!swipe?.aim) return void (swipe = null);
+		const { clientX } = e.changedTouches[0];
+		const first = swipe.last.find((p) => e.timeStamp - p.t < 100);
+		const w = 'to' in swipe.aim ? innerWidth : innerWidth * 0.6; // the menu is only that wide
+		letGo(goes(clientX - swipe.x, w, first ? (clientX - first.x) / Math.max(1, e.timeStamp - first.t) : 0));
 	}
-	function onTouchCancel() {
-		swipe = null;
+	/** A finger or the mouse going down on a link: the screen it leads to can start now. */
+	function onLinkDown(e: PointerEvent) {
+		const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href^="/"]') : null;
+		if (a && !here(a.pathname)) ahead(a.pathname, run?.side ?? null);
 	}
 	function closeRailOutside(el: HTMLElement) {
 		const off = (e: PointerEvent) => {
@@ -480,8 +518,10 @@
 	onkeydown={(e) => { if (e.key === 'Escape') { moreOpen = false; railOpen = false; railHover = false; } }}
 	onpointermove={onPointerMove}
 	ontouchstart={onTouchStart}
+	ontouchmove={onTouchMove}
 	ontouchend={onTouchEnd}
-	ontouchcancel={onTouchCancel}
+	ontouchcancel={() => letGo(false)}
+	onpointerdown={onLinkDown}
 />
 <svelte:document onmouseleave={onMouseLeaveWindow} />
 
@@ -691,8 +731,9 @@
 			{@render children()}
 		</div>
 		{#if !locked && moreOpen}
-			<button type="button" class="more-scrim" aria-label="Close menu" onclick={() => (moreOpen = false)}></button>
-			<div class="more-sheet" class:right={moreSide === 'right'} role="dialog" aria-label="Menu">
+			<button type="button" class="more-scrim" aria-label="Close menu" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / innerWidth} in:slide={'scrim'} out:slide={'scrim'} onclick={() => (moreOpen = false)}></button>
+			<div class="more-sheet" class:right={moreSide === 'right'} class:held={moreX !== null} style:translate={moreX === null ? null : `${moreX}px 0`} in:slide={'sheet'} out:slide={'sheet'} role="dialog" aria-label="Menu">
+				<a class="more-logo" href="/play" aria-label="PPPPv3" onclick={() => (moreOpen = false)}>{@render wordmark()}</a>
 				<nav class="more-list" aria-label="All screens">
 					{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}
 						<a href={it.href} class:on={here(it.href)} aria-current={here(it.href) ? 'page' : undefined} onclick={() => (moreOpen = false)}>
@@ -751,7 +792,7 @@
 				</button>
 			</nav>
 		{/if}
-		<Seam />
+		<Seam bind:this={seam} side={run?.side ?? null} />
 		<AlertBubbles />
 		{#if pib}<RecordBroken pib={pib.id} />{/if}
 		<Konami />
@@ -801,6 +842,12 @@
 		padding-left: var(--edge, 26px);
 		display: flex;
 		flex-direction: column;
+	}
+	/* Sideways is the drag between screens; a sideways scroller inside still scrolls. */
+	@media (pointer: coarse) {
+		.shell:not(.locked) .content {
+			touch-action: pan-y pinch-zoom;
+		}
 	}
 	.locked .content {
 		grid-row: auto;
@@ -1671,10 +1718,35 @@
 			overflow: hidden;
 			color: var(--cream);
 			pointer-events: none; /* beside the words is the page: a tap there closes it */
-			animation: more-in var(--go);
+			touch-action: pan-y;
+			transition: translate 280ms cubic-bezier(0.2, 0.7, 0.2, 1);
 		}
-		.more-sheet.right {
-			animation-name: more-in-right;
+		.more-sheet.held {
+			transition: none;
+		}
+		.more-scrim {
+			transition: opacity 280ms;
+		}
+		.more-scrim:is(:hover, :active):not(:disabled) {
+			background: var(--scrim);
+		}
+		.more-logo {
+			position: relative;
+			z-index: 1;
+			align-self: flex-start;
+			margin: 14px 0 0 max(16px, env(safe-area-inset-left));
+			text-decoration: none;
+		}
+		.more-logo .wordmark {
+			display: block;
+			font: 400 clamp(1.7rem, 5dvh, 2.4rem) / 1 var(--poster);
+			letter-spacing: -0.045em;
+			color: var(--cream);
+			rotate: -5deg;
+		}
+		.more-sheet.right .more-logo {
+			align-self: flex-end;
+			margin: 14px max(16px, env(safe-area-inset-right)) 0 0;
 		}
 		.more-sheet :is(a, button) {
 			pointer-events: auto;
@@ -1855,24 +1927,13 @@
 			height: 32px;
 		}
 	}
-	@keyframes more-in {
-		from {
-			translate: -100% 0;
-		}
-	}
-	@keyframes more-in-right {
-		from {
-			translate: 100% 0;
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
 		.rail-pop,
 		.rail-cue {
 			transition: none;
 		}
-		.more-sheet {
-			animation: none;
-		}
+		.more-sheet,
+		.more-scrim,
 		.mark,
 		.mob-tabs a,
 		.mob-tabs button {

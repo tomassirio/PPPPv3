@@ -2,27 +2,95 @@
 	// Moving between screens: one land, the war seam is the edge of the next place. The browser's view
 	// transition holds the last screen; this picks the way, measures, and lends it the seam. The bars
 	// have names of their own (view-transition-name), so they stay put.
-	import { onNavigate } from '$app/navigation';
-	import { way } from './place.ts';
+	import { goto, onNavigate } from '$app/navigation';
+	import * as brain from './api.ts';
+	import { ground, way } from './place.ts';
+
+	let { side = null }: { side?: brain.Side | null } = $props();
+
+	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const waitAtMost = (ms: number, p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
+
+	// The drag: the next place comes in behind the seam under the finger, and the screen you leave gives way
+	// a third as fast. Letting go hands both, where they are, to the move below; or they go back.
+	let seam: HTMLElement;
+	let peek: HTMLElement;
+	let next = $state<string | null>(null); // the screen the finger pulls in
+	let dx = 0;
+	let back: ReturnType<typeof setTimeout> | undefined;
+	const nextPlace = $derived(next && ground(next));
+	const leaving = () => [...document.querySelectorAll<HTMLElement>('.content > .place, .content > main')];
+	const SEAM = 58;
+	const AWAY = 0.34;
+	function put(x: number, w: number, ease = '') {
+		const right = next !== null && way(location.pathname, next) === 'r';
+		for (const el of leaving()) {
+			el.style.transition = ease;
+			el.style.translate = `${x * AWAY}px`;
+		}
+		seam.style.transition = peek.style.transition = ease;
+		seam.style.translate = `${right ? w + x : x - SEAM}px`;
+		peek.style.translate = `${right ? w + x + SEAM : x - w - SEAM}px`;
+	}
+	function clear() {
+		clearTimeout(back);
+		back = undefined;
+		dx = 0;
+		next = null;
+		delete document.documentElement.dataset.drag;
+		for (const el of [...leaving(), seam, peek]) el.style.translate = el.style.transition = '';
+	}
+	/** The finger is x px along on its way to the screen at to. */
+	export function drag(to: string, x: number) {
+		if (back) clear();
+		next = to;
+		dx = x;
+		document.documentElement.dataset.drag = way(location.pathname, to) ?? 'r';
+		put(x, innerWidth);
+	}
+	/** The finger let go: on to the next screen, or back. */
+	export function drop(go: boolean) {
+		if (!next) return;
+		if (go) return void goto(next).catch(() => drop(false));
+		put(0, innerWidth, still() ? '' : 'translate 280ms cubic-bezier(0.2, 0.7, 0.2, 1)');
+		back = setTimeout(clear, 290);
+	}
 
 	let moves = 0;
 	onNavigate((nav) => {
 		const dir = nav.from && nav.to && way(nav.from.url.pathname, nav.to.url.pathname);
-		if (!dir || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		if (nav.type === 'popstate' && nav.event.hasUAVisualTransition) return; // the phone's own back swipe already moved it
-		const root = document.documentElement;
 		const box = document.querySelector('.content')?.getBoundingClientRect();
-		if (!box) return;
+		const plain =
+			!dir ||
+			!box ||
+			!document.startViewTransition ||
+			still() ||
+			(nav.type === 'popstate' && nav.event.hasUAVisualTransition); // the phone's own back swipe already moved it
+		if (plain) return void nav.complete.finally(clear);
+		const root = document.documentElement;
 		const n = ++moves;
 		const y = scrollY;
+		const x = Math.abs(dx);
+		const w = box.width;
+		const s = dir === 'r' ? 1 : -1;
 		root.dataset.go = dir;
-		root.style.setProperty('--go-x', `${box.left}px`);
-		root.style.setProperty('--go-w', `${box.width}px`);
+		const set = (name: string, v: string) => root.style.setProperty(name, v);
+		set('--go-x', `${box.left}px`);
+		set('--go-in', `${s * (w + SEAM - x)}px`);
+		set('--go-out', `${-s * AWAY * (w - x)}px`);
+		set('--seam-from', `${dir === 'r' ? w - x : x - SEAM}px`);
+		set('--seam-to', `${dir === 'r' ? -SEAM : w}px`);
+		// From under a finger it is already on its way: no slow start, and only the time the rest takes.
+		if (x) set('--go', `${Math.round(200 + 200 * (1 - x / w))}ms cubic-bezier(0.2, 0.7, 0.2, 1)`);
 		return new Promise<void>((resolve) => {
 			const move = document.startViewTransition(async () => {
 				resolve();
 				await nav.complete.catch(() => {});
-				root.style.setProperty('--go-y', `${scrollY - y}px`); // the last screen stays where it was scrolled to
+				// The next screen comes in full: its answers were asked for when the finger landed (ahead.ts).
+				await waitAtMost(250, brain.landed());
+				await new Promise((r) => setTimeout(r)); // and are on the page
+				clear();
+				set('--go-y', `${scrollY - y}px`); // the last screen stays where it was scrolled to
 				root.dataset.seam = '';
 			});
 			move.ready.catch(() => {}); // skipped: a newer move, or a hidden page
@@ -30,12 +98,19 @@
 				if (n !== moves) return;
 				delete root.dataset.go;
 				delete root.dataset.seam;
+				root.style.removeProperty('--go');
 			});
 		});
 	});
 </script>
 
-<div class="seam" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div
+	class="peek"
+	bind:this={peek}
+	style:background-image={nextPlace ? `linear-gradient(rgb(20 9 15 / 0.66) 0 0), url(${brain.zoneScene(nextPlace, side)})` : null}
+	aria-hidden="true"
+></div>
+<div class="seam" bind:this={seam} aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
 <style>
 	.seam {
@@ -43,6 +118,25 @@
 		position: fixed;
 		inset: 0 auto 0 var(--go-x);
 		width: 58px;
+		pointer-events: none;
+	}
+	/* Under the bars, over the page. */
+	:global(:root[data-drag]) :is(.seam, .peek) {
+		display: block;
+		z-index: 20;
+	}
+	:global(:root[data-drag]) .seam {
+		inset: 0 auto 0 0;
+	}
+	:global(:root[data-drag='l']) .seam i {
+		scale: -1 1;
+	}
+	.peek {
+		display: none;
+		position: fixed;
+		inset: var(--bar) 0 0;
+		background: var(--bg) center / cover no-repeat;
+		image-rendering: pixelated;
 		pointer-events: none;
 	}
 	:global(:root[data-seam]) .seam {
@@ -107,6 +201,12 @@
 			.mob-tabs {
 				view-transition-name: tabs;
 			}
+			.more-sheet {
+				view-transition-name: more;
+			}
+			.more-scrim {
+				view-transition-name: more-scrim;
+			}
 		}
 		:root[data-go]::view-transition {
 			pointer-events: none;
@@ -124,6 +224,13 @@
 		}
 		:root[data-go]::view-transition-group(seam) {
 			z-index: 2;
+		}
+		/* The menu, sliding away over the move it started. */
+		:root[data-go]::view-transition-group(more-scrim) {
+			z-index: 2;
+		}
+		:root[data-go]::view-transition-group(more) {
+			z-index: 4;
 		}
 		/* What stays put is simply the new one. */
 		:root[data-go]::view-transition-old(*) {
@@ -155,16 +262,6 @@
 		}
 		:root {
 			--go: 440ms cubic-bezier(0.32, 0.02, 0.12, 1);
-			--go-in: calc(var(--go-w) + 58px);
-			--go-out: -34%;
-			--seam-from: var(--go-w);
-			--seam-to: -58px;
-		}
-		:root[data-go='l'] {
-			--go-in: calc(var(--go-w) * -1 - 58px);
-			--go-out: 34%;
-			--seam-from: -58px;
-			--seam-to: var(--go-w);
 		}
 		@keyframes place-in {
 			from {

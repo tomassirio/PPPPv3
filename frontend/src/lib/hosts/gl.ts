@@ -33,9 +33,19 @@ void main() {
 type Piece = { vao: WebGLVertexArrayObject; at: WebGLBuffer; tex: WebGLTexture };
 type Drawn = { parts: (Piece & { n: number })[]; face: Record<string, Piece> };
 
+// Nothing here may hold the page up: the game's sound passes through it and has 64 ms in hand.
+let slice = 0;
+/** Before each upload: at most 4 ms of them in a row, then the page gets a go. */
+async function turn() {
+	if (performance.now() - slice < 4) return;
+	await new Promise((r) => setTimeout(r));
+	slice = performance.now();
+}
+
 export class HostGL {
 	private readonly gl: WebGL2RenderingContext;
-	private readonly u: Record<string, WebGLUniformLocation | null>;
+	private readonly prog: WebGLProgram;
+	private u: Record<string, WebGLUniformLocation | null> = {};
 	private readonly quad: WebGLVertexArrayObject;
 	private readonly sheet: WebGLTexture; // the whole figure, before its edge
 	private readonly frame: WebGLFramebuffer;
@@ -51,7 +61,7 @@ export class HostGL {
 		if (!gl) throw new Error('no WebGL2');
 		this.canvas = canvas;
 		this.gl = gl;
-		const prog = gl.createProgram()!;
+		const prog = (this.prog = gl.createProgram()!);
 		for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
 			const s = gl.createShader(type)!;
 			gl.shaderSource(s, src);
@@ -61,9 +71,6 @@ export class HostGL {
 		gl.bindAttribLocation(prog, 0, 'p');
 		gl.bindAttribLocation(prog, 1, 'u');
 		gl.linkProgram(prog);
-		if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'host shader');
-		gl.useProgram(prog);
-		this.u = Object.fromEntries(['m', 'px', 'ink', 'line'].map((n) => [n, gl.getUniformLocation(prog, n)]));
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -94,6 +101,17 @@ export class HostGL {
 		});
 	}
 
+	/** Resolves once the shader is built; asking for it any sooner would wait for it, and the page with it. */
+	async ready() {
+		const { gl, prog } = this;
+		const ext = gl.getExtension('KHR_parallel_shader_compile');
+		do await new Promise((r) => setTimeout(r, ext ? 16 : 200));
+		while (ext && !gl.isContextLost() && !gl.getProgramParameter(prog, ext.COMPLETION_STATUS_KHR));
+		if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'host shader');
+		gl.useProgram(prog);
+		this.u = Object.fromEntries(['m', 'px', 'ink', 'line'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+	}
+
 	private texture(mipmaps = false): WebGLTexture {
 		const { gl } = this;
 		const t = gl.createTexture()!;
@@ -116,13 +134,15 @@ export class HostGL {
 		let t = this.textures.get(name);
 		if (!t) {
 			t = (async () => {
-				const i = new Image();
-				i.src = art(name);
-				await i.decode();
+				const res = await fetch(art(name));
+				if (!res.ok) throw new Error(`${name}: ${res.status}`);
+				const i = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'premultiply' }); // off the page's thread
+				await turn();
 				const { gl } = this;
 				const made = this.texture(true);
 				gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, i);
 				gl.generateMipmap(gl.TEXTURE_2D);
+				i.close();
 				return made;
 			})();
 			this.textures.set(name, t);
@@ -224,7 +244,7 @@ export class HostGL {
 		if (motion.accent > 0) {
 			const s = (150 + 70 * Math.min(1, (1 - motion.accent) * 5)) * 1.05;
 			const d = cinder ? 1 : -1;
-			if (motion.mood === 'hyped') flat(0.95, 0.76, 0.3, Math.min(1, motion.accent * 3));
+			if (motion.mood === 'hyped' || motion.mood === 'cheer') flat(0.95, 0.76, 0.3, Math.min(1, motion.accent * 3));
 			else flat(1, 0.97, 0.93, Math.min(1, motion.accent * 3));
 			stamp(this.pop, hx + d * (150 + s * 0.35), hy - 265 - s * 0.25, d * s, s);
 		}

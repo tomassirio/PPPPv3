@@ -333,7 +333,8 @@ export class MenuChoir {
 				this.master.gain.linearRampToValueAtTime(this.volume, now + FADE_SEC);
 			}
 			this.setBalance(this.balance);
-			this.onActivity?.({ ready: true, singing: false, reef: false, cinder: false });
+			// still locked: not on air, so that the game is not turned down for a silent choir
+			this.onActivity?.({ ready: ctx.state === 'running', singing: false, reef: false, cinder: false });
 
 			if (this.timer) clearInterval(this.timer);
 			this.scheduleAhead();
@@ -341,8 +342,8 @@ export class MenuChoir {
 		});
 	}
 
-	/** Stops singing cleanly with a short fade-out and disconnects scheduled oscillators. */
-	stop(fade = true) {
+	/** Stops singing cleanly with a fade-out and disconnects scheduled oscillators. */
+	stop(fade = true, sec = FADE_SEC) {
 		++this.seq;
 		this.playing = false;
 		this.ready = false;
@@ -364,7 +365,7 @@ export class MenuChoir {
 			const now = ctx.currentTime;
 			master.gain.cancelScheduledValues(now);
 			master.gain.setValueAtTime(master.gain.value, now);
-			master.gain.linearRampToValueAtTime(0, now + FADE_SEC);
+			master.gain.linearRampToValueAtTime(0, now + sec);
 			const oscs = [...this.activeOscs];
 			this.activeOscs.clear();
 			setTimeout(() => {
@@ -376,7 +377,7 @@ export class MenuChoir {
 						// already ended
 					}
 				}
-			}, Math.ceil(FADE_SEC * 1000) + 25);
+			}, Math.ceil(sec * 1000) + 25);
 		} else {
 			if (ctx && master) {
 				master.gain.cancelScheduledValues(ctx.currentTime);

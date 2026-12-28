@@ -6,4 +6,4 @@ cd "$(dirname "$0")"
 # a .venv whose install failed is removed, so the next run does not trust it
 [ -d .venv ] || { python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt; } || { rm -rf .venv; exit 1; }
 rm -rf work && mkdir -p work/lay work/fin work/face && cp drawings/*.png work/
-for step in cut touch facepaint pack; do .venv/bin/python $step.py; done
+for step in cut touch cheer facepaint pack; do .venv/bin/python $step.py; done

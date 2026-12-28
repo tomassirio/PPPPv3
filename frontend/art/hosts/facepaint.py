@@ -51,6 +51,13 @@ def eye(p,f,mode):
                 if cin:
                     for q in(0,.26): stroke(d,T,bez([L(out*(.84-q),.2+q*.6),L(out*(1.02-q),.36+q*.6),L(out*(1.16-q),.4+q*.7)]),1.9,lash,.1,.9)
             p.draw(g)
+        if mode=='joy':   # squeezed shut from laughing: two arches
+            p.skin(p.ell(c,rx+1.5,ry+1.5,t),c,rx*2.3)
+            @B
+            def g(d,T,im):
+                stroke(d,T,bez([L(-.92,.42),L(-.5,-.62),L(.5,-.62),L(.92,.42)]),4.4 if cin else 3.8,lash,.22,.22)
+                if cin: stroke(d,T,bez([L(out*.86,.26),L(out*1.04,.24),L(out*1.2,.08)]),2.2,lash,.1,.9)
+            p.draw(g)
         if mode in('half','lid'):
             cut={'half':.12,'lid':-.18}[mode]; e=p.ell(c,rx+1.5,ry+1.5,t); yy,xx=np.mgrid[0:p.h,0:p.w]; a=np.radians(t); v=(-(xx-x)*np.sin(a)+(yy-y)*np.cos(a))/ry
             u=((xx-x)*np.cos(a)+(yy-y)*np.sin(a))/rx; line=cut+.10*u*u*(1 if mode=='half' else 1); p.skin(e*(v<line),c,rx*2.3)
@@ -106,4 +113,5 @@ for k in F: OUT[k]={**{n:patch(k,n,[E_(n)]) for n in('blink','half')},**{n:patch
 OUT['cinder-happy']['smug']=patch('cinder-happy','smug',[lambda p,f:brow(p,f,[(222,157),(233,147),(251,154)]),E_('lid')]); OUT['cinder-happy']['smirk']=patch('cinder-happy','smirk',[M_('smirk')])
 OUT['cinder-happy']['shock']=patch('cinder-happy','shock',[lambda p,f:brow(p,f,[(222,158),(232,145),(250,150)]),E_('small'),lambda p,f:drop(p,(352,150),1.0)]); OUT['cinder-happy']['gasp']=patch('cinder-happy','gasp',[M_('gasp')])
 OUT['reef-hyped']['shock']=patch('reef-hyped','shock',[E_('small'),lambda p,f:drop(p,(300,150),.85)]); OUT['reef-hyped']['gasp']=patch('reef-hyped','gasp',[M_('gasp')])
+for k in('cinder-happy','reef-hyped'): OUT[k]['joy']=patch(k,'joy',[E_('joy')])
 json.dump(OUT,open(D+'face.json','w'))

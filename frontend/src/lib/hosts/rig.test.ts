@@ -5,9 +5,9 @@ import { existsSync, readFileSync } from 'node:fs';
 const art = new URL('./art/', import.meta.url);
 const rig = JSON.parse(readFileSync(new URL('rig.json', art), 'utf8'));
 
-test('both hosts have the five moods, each with its parts, blinks, mouths and stills on disk', () => {
+test('both hosts have the six moods, each with its parts, blinks, mouths and stills on disk', () => {
 	for (const host of ['cinder', 'reef'])
-		for (const mood of ['happy', 'hyped', 'smug', 'salty', 'shocked']) {
+		for (const mood of ['happy', 'hyped', 'smug', 'salty', 'shocked', 'cheer']) {
 			const key = `${host}-${mood}`;
 			const pose = rig.poses[key];
 			assert.ok(pose, key);

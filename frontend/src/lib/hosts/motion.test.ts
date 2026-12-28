@@ -5,7 +5,7 @@ import type { Mood } from '../report.ts';
 import { build, Motion, type Rig } from './motion.ts';
 
 const rig: Rig = JSON.parse(readFileSync(new URL('./art/rig.json', import.meta.url), 'utf8'));
-const moods: Mood[] = ['happy', 'hyped', 'smug', 'salty', 'shocked'];
+const moods: Mood[] = ['happy', 'hyped', 'smug', 'salty', 'shocked', 'cheer'];
 const host = (h: 'cinder' | 'reef', still = false) => {
 	let n = 0;
 	const m = new Motion(h, still, () => (n = (n + 0.37) % 1));
@@ -153,4 +153,24 @@ test('a sung note shows on the face, and the mouth shuts after it', () => {
 	assert.notDeepEqual(m.faceNow(), shut);
 	m.sing('closed');
 	assert.deepEqual(m.faceNow(), shut);
+});
+
+test('a cheer jumps on by itself, in turns, and never at reduced motion', () => {
+	const jumps = (m: Motion) => {
+		m.go('cheer');
+		m.talk(true);
+		let n = 0;
+		let air = false;
+		const at: number[] = [];
+		run(m, 3, () => {
+			if (m.y < 0 && !air) at.push(n);
+			air = m.y < 0;
+			n++;
+		});
+		return at;
+	};
+	const [c, r] = [jumps(host('cinder')), jumps(host('reef'))];
+	assert.ok(c.length >= 4 && r.length >= 4, `${c.length} ${r.length}`);
+	assert.ok(Math.abs(c[2] - r[2]) > 6, 'not both at once');
+	assert.equal(jumps(host('cinder', true)).length, 0);
 });

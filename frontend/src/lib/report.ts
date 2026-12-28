@@ -4,7 +4,6 @@
 // whose side held fewer zones after the tick is salty. The first report after a season closed (4d)
 // opens with its finale, where the season's loser is the salty one.
 import { draw, script, type Named } from './reportScript.ts';
-import { mapShare } from './turf.ts';
 import type { Grant, Prize, Report, Side } from './api.ts';
 
 export type Host = 'cinder' | 'reef';
@@ -23,9 +22,52 @@ export type Said = {
 	hint?: string;
 	salty: boolean;
 	mood?: Mood; // the speaker's, when the words ask for one
-	facts?: Fact[];
+	cheer?: Host | 'both'; // who jumps for joy, speaking or not
+	view: View;
+	set: Stage;
+	late?: boolean; // the answer to a line with the same view: its second half shows now
 	href?: string;
 };
+
+/** What a show needs of a line (HostShow). */
+export type ShowLine = Pick<Said, 'host' | 'both' | 'duet' | 'text' | 'set' | 'href'> & { view: unknown };
+
+type Zoned = { text: string; side?: Side };
+/** The one big thing on the screen while a line is said. Two lines on one thing share the object, so it stays put. */
+export type View =
+	| { kind: 'you'; points: number; rank: number; delta: number; note: string }
+	| { kind: 'war'; score: Record<Side, number>; moved: Zoned[] }
+	| { kind: 'first'; who: string; species: number; name: string }
+	| { kind: 'hello'; who: string; side?: Side }
+	| { kind: 'mvp'; who: string; points: number }
+	| { kind: 'zone'; name: string; share: Record<Side, number> }
+	| { kind: 'gift'; items: Grant[]; day: number }
+	| { kind: 'open'; n: number; days: number }
+	| { kind: 'ten'; zones: string[] }
+	| { kind: 'tease'; species: number; hint: string }
+	| { kind: 'over'; n: number; share: Record<Side, number> }
+	| { kind: 'mvps'; who: { name: string; points: number; side: Side }[] }
+	| { kind: 'won'; side: Side; n: number }
+	| { kind: 'drawn' }
+	| { kind: 'grand'; side: Side | 'both' }
+	| { kind: 'prize'; prizes: Prize[] }
+	| { kind: 'packs' }
+	| { kind: 'farewell' }
+	| { kind: 'tier'; name: string; grade: string; stone: string; score: number }
+	| { kind: 'phrase'; duet: [string, string] };
+
+/** Who stands where (one host large, both, or the winner large and the loser small) and on what: the seam is
+ * Magma's part of the screen in percent, before the line and after it; past the edges, one side has it all. */
+export type Stage = {
+	at: Host | 'both' | 'cinder-won' | 'reef-won';
+	seam: [number, number];
+	ground?: 'blank' | 'gold' | 'prism'; // prism: a Pokémon Master's alone
+	confetti?: boolean;
+	party?: Side | 'both'; // the season's winner, with everything there is
+	reveal?: boolean; // behind a curtain first
+	rain?: Host; // on the one who lost
+};
+export const ALL: Record<Side, [number, number]> = { magma: [125, 125], aqua: [-25, -25] };
 
 export const SIGNOFFS: [string, string][] = [
 	["Don't get burned,", "don't get washed!"],
@@ -59,21 +101,10 @@ export const grantText = (g: Grant) => `${g.qty}× ${g.name}`;
 /** "Mew Lv 5", "a Master Ball". */
 export const prizeText = (p: Prize) => (p.species ? `${p.name} Lv ${p.level}` : `a ${p.name}`);
 
-/** A number the panel shows beside a line, so that nobody has to read it aloud; side: in its colour. */
-export type Fact = { text: string; side?: Side; tone?: 'up' | 'down' | 'gold' };
-
-const round = (n: number) => `${n} point${n === 1 ? '' : 's'}`;
+/** Magma's part of the screen for two shares. Never under a fifth: the host behind has to stand on something. */
+export const seam = (s: Record<Side, number>) => (s.magma + s.aqua ? Math.min(80, Math.max(20, Math.round((100 * s.magma) / (s.magma + s.aqua)))) : 50);
+const daysOf = (s: { from: string; to: string }) => Math.round((Date.parse(s.to) - Date.parse(s.from)) / 86_400_000);
 const named = (names: string[]): Named => ({ text: list(names), many: names.length > 1 });
-/** A zone's split at the count: "Magma 52%", "Aqua 48%". */
-const split = (share: number): Fact[] => {
-	const m = Math.round(share * 100);
-	return [
-		{ text: `Magma ${m}%`, side: 'magma' },
-		{ text: `Aqua ${100 - m}%`, side: 'aqua' }
-	];
-};
-const mvpFact = (w: { name: string; points?: number }, side: Side): Fact => ({ text: w.points ? `${w.name} · ${round(w.points)}` : w.name, side });
-
 /** The report as bubbles, one idea each (reportScript.ts has the words): your night, the war and its
  * answer, somebody to cheer, one thing to do today, the reward. A season's first day and its end have
  * their own shows. */
@@ -84,18 +115,20 @@ export function lines(r: Report): Said[] {
 	const ours = r.side;
 	const them = other(ours);
 	const out: Said[] = [];
-	const say = (side: Side, segment: Segment, text: string, more: Partial<Said> = {}) =>
-		out.push({ host: hostOf[side], segment, text, salty: false, ...more });
+	const say = (side: Side, segment: Segment, text: string, view: View, more: Partial<Said> = {}) =>
+		out.push({ host: hostOf[side], segment, text, salty: false, view, set: { at: hostOf[side], seam: ALL[side] }, ...more });
 	const words = (side: Side) => script[hostOf[side]];
 	const reward = () => {
 		const w = r.reward;
-		const facts: Fact[] = [{ text: `Day ${w.day}` }, { text: grantText(w), tone: 'gold' }];
-		if (w.bonus) say(ours, 'reward', pick(words(ours).streak(w.streak)), { facts: [...facts, { text: `+ ${grantText(w.bonus)}`, tone: 'gold' }] });
-		else say(ours, 'reward', pick(words(ours).reward(grantText(w))), { facts: facts.slice(0, 1) });
+		const text = pick(w.bonus ? words(ours).streak(w.streak) : words(ours).reward(grantText(w)));
+		say(ours, 'reward', text, { kind: 'gift', items: w.bonus ? [w, w.bonus] : [w], day: w.day });
+	};
+	const pack = () => {
+		if (r.pack) say(ours, 'prize', pick(words(ours).pack), { kind: 'packs' }, { set: { at: hostOf[ours], seam: ALL[ours], ground: 'gold' } });
 	};
 	const signoff = () => {
 		const duet = pick(SIGNOFFS);
-		say(ours, 'signoff', `${duet[0]} ${duet[1]}`, { both: true, duet });
+		say(ours, 'signoff', `${duet[0]} ${duet[1]}`, { kind: 'phrase', duet }, { both: true, duet, set: { at: 'both', seam: [50, 50] } });
 	};
 
 	// A season just closed: the finale, on its own stage (the shares are on it).
@@ -105,26 +138,33 @@ export function lines(r: Report): Said[] {
 		const won = s.winner || null;
 		const first: Side = won ?? 'magma';
 		const more = !s.grand || s.nextCycle; // another season follows
-		const sayF = (side: Side, text: string) => say(side, 'finale', text, { salty: won !== null && side !== won });
-		sayF(first, pick(words(first).over(s.n)));
-		const best = (['magma', 'aqua'] as Side[]).flatMap((x) => (f.mvp[x] ? [mvpFact(f.mvp[x], x)] : []));
-		const stars = (['magma', 'aqua'] as Side[]).flatMap((x) => (f.mvp[x] ? [f.mvp[x].name] : []));
-		if (stars.length) say(other(first), 'finale', pick(words(other(first)).mvps(list(stars))), { facts: best, mood: 'happy' });
+		const sayF = (side: Side, text: string, view: View, set: Stage, cheer?: Host | 'both') => say(side, 'finale', text, view, { salty: won !== null && side !== won, set, cheer });
+		const cut = seam(s.share);
+		const both: Stage = { at: 'both', seam: [cut, cut] };
+		const gold: Stage = { at: 'both', seam: [50, 50], ground: 'gold', confetti: true };
+		sayF(first, pick(words(first).over(s.n)), { kind: 'over', n: s.n, share: s.share }, { at: 'both', seam: [50, cut] });
+		const stars = (['magma', 'aqua'] as Side[]).flatMap((side) => (f.mvp[side] ? [{ name: f.mvp[side].name, points: f.mvp[side].points ?? 0, side }] : []));
+		if (stars.length)
+			say(other(first), 'finale', pick(words(other(first)).mvps(list(stars.map((x) => x.name)))), { kind: 'mvps', who: stars }, { mood: 'happy', set: both });
 		if (won) {
-			sayF(won, pick(words(won).won(s.n)));
-			sayF(other(won), pick(more ? [...words(other(won)).beaten, ...words(other(won)).next(s.n + 1)] : words(other(won)).beaten));
+			const view: View = { kind: 'won', side: won, n: s.n };
+			const set: Stage = { at: `${hostOf[won]}-won`, seam: ALL[won], party: won, rain: hostOf[other(won)] };
+			sayF(won, pick(words(won).won(s.n)), view, { ...set, reveal: true }, hostOf[won]);
+			sayF(other(won), pick(more ? [...words(other(won)).beaten, ...words(other(won)).next(s.n + 1)] : words(other(won)).beaten), view, set, hostOf[won]);
 		} else {
-			sayF('magma', pick(draw.season));
-			sayF('aqua', pick(s.prized ? draw.prized : draw.bare));
+			const view: View = { kind: 'drawn' };
+			sayF('magma', pick(draw.season), view, { at: 'both', seam: [50, 50] });
+			sayF('aqua', pick(s.prized ? draw.prized : draw.bare), view, { at: 'both', seam: [50, 50] });
 		}
-		if (s.grand === 'both') sayF(first, pick(words(first).shared));
-		else if (s.grand) sayF(s.grand, pick(words(s.grand).grand));
-		if (f.prize) say(ours, 'prize', pick(words(ours).prize(prizeText(f.prize))));
-		if (f.earlier?.length) say(ours, 'prize', pick(words(ours).missed(list(f.earlier.map(prizeText)))));
-		if (more) sayF(ours, pick(words(ours).restart(s.n + 1)));
-		else sayF(ours, pick(words(ours).farewell));
+		if (s.grand === 'both') sayF(first, pick(words(first).shared), { kind: 'grand', side: 'both' }, { ...gold, confetti: false, party: 'both' }, 'both');
+		else if (s.grand) sayF(s.grand, pick(words(s.grand).grand), { kind: 'grand', side: s.grand }, { ...gold, at: `${hostOf[s.grand]}-won`, confetti: false, party: s.grand }, hostOf[s.grand]);
+		const mine: Stage = { at: hostOf[ours], seam: ALL[ours], confetti: true };
+		if (f.prize) say(ours, 'prize', pick(words(ours).prize(prizeText(f.prize))), { kind: 'prize', prizes: [f.prize] }, { set: mine });
+		if (f.earlier?.length) say(ours, 'prize', pick(words(ours).missed(list(f.earlier.map(prizeText)))), { kind: 'prize', prizes: f.earlier }, { set: mine });
+		pack();
+		if (more) sayF(ours, pick(words(ours).restart(s.n + 1)), { kind: 'open', n: s.n + 1, days: daysOf(s) }, { at: 'both', seam: [50, 50], ground: 'blank' });
+		else sayF(ours, pick(words(ours).farewell), { kind: 'farewell' }, gold);
 		reward();
-		if (r.pack) say(ours, 'prize', pick(words(ours).pack));
 		signoff();
 		return out;
 	}
@@ -132,13 +172,16 @@ export function lines(r: Report): Said[] {
 	// A season's first day: the map was just emptied, so there is no night to tell.
 	if (r.season?.day === 1) {
 		const s = r.season;
-		say(ours, 'season', pick(words(ours).open(s.n)), { facts: [{ text: `${s.totalDays} days` }] });
+		const open: View = { kind: 'open', n: s.n, days: s.totalDays };
+		const duo: Stage = { at: 'both', seam: [50, 50], ground: 'blank' };
+		say(ours, 'season', pick(words(ours).open(s.n)), open, { set: duo });
 		const ten = s.jackpots ?? [];
-		if (ten.length) say(them, 'season', pick(words(them).jackpot(named(ten))), { facts: ten.map((z) => ({ text: `${z} ×10`, tone: 'gold' as const })) });
-		else say(them, 'season', pick(words(them).rival));
-		if (s.prized && s.prizeHint) say(ours, 'prize', pick(words(ours).prizeTease), { hint: s.prizeHint });
+		if (ten.length) say(them, 'season', pick(words(them).jackpot(named(ten))), { kind: 'ten', zones: ten }, { set: { ...duo, at: hostOf[them] } });
+		else say(them, 'season', pick(words(them).rival), open, { set: duo });
+		if (s.prized && s.prizeHint)
+			say(ours, 'prize', pick(words(ours).prizeTease), { kind: 'tease', species: s.prizeSpecies ?? 0, hint: s.prizeHint }, { set: { ...duo, at: hostOf[ours] } });
 		reward();
-		if (r.pack) say(ours, 'prize', pick(words(ours).pack));
+		pack();
 		signoff();
 		return out;
 	}
@@ -147,9 +190,6 @@ export function lines(r: Report): Said[] {
 	const y = r.you;
 	if (y) {
 		const w = words(ours);
-		const facts: Fact[] = [{ text: round(y.points) }];
-		if (y.rank) facts.push({ text: `#${y.rank}` });
-		if (y.rankDelta) facts.push(y.rankDelta > 0 ? { text: `▲ ${y.rankDelta}`, tone: 'up' } : { text: `▼ ${-y.rankDelta}`, tone: 'down' });
 		const [text, mood]: [string[], Mood] = y.title
 			? [w.title(y.title), 'hyped']
 			: y.tipped.length
@@ -159,27 +199,35 @@ export function lines(r: Report): Said[] {
 					: y.rankDelta < 0
 						? [w.down, 'shocked']
 						: [w.points, 'happy'];
-		say(ours, 'you', pick(text), { facts, mood });
+		say(
+			ours,
+			'you',
+			pick(text),
+			{ kind: 'you', points: y.points, rank: y.rank, delta: y.rankDelta, note: y.title || (y.tipped.length ? `You took ${list(y.tipped)}` : '') },
+			{ mood }
+		);
 	}
 
-	// 2. The war: the side ahead opens, the other answers. The gauge has the count, the chips the zones.
+	// 2. The war: the side ahead opens, the other answers. The count is on the screen; the answer adds the zones that moved.
 	const { score, flips, share, prevShare, closest } = r.war;
 	const lead: Side = lost ? other(lost) : 'magma';
 	const behind = other(lead);
 	const gap = Math.abs(score.magma - score.aqua);
 	const turned = share && prevShare && share[lead] > share[behind] && prevShare[lead] < prevShare[behind];
-	const count: Fact[] = share ? [] : [{ text: `Magma ${score.magma}`, side: 'magma' }, { text: `Aqua ${score.aqua}`, side: 'aqua' }];
-	if (!lost) say('magma', 'war', pick(draw.night), { facts: count, mood: 'shocked' });
+	const moved: Zoned[] = flips.slice(0, 4).map((x) => ({ text: `${x.name} to ${x.to ? sideWord[x.to] : 'nobody'}`, ...(x.to ? { side: x.to } : {}) }));
+	if (flips.length > 4) moved.push({ text: `+${flips.length - 4} more` });
+	if (!moved.length && closest) moved.push({ text: `${closest.name} was closest` });
+	const count: View = { kind: 'war', score, moved };
+	const now = seam(share ?? score);
+	const field: Stage = { at: 'both', seam: [share && prevShare ? seam(prevShare) : 50, now] };
+	if (!lost) say('magma', 'war', pick(draw.night), count, { mood: 'shocked', set: field });
 	else {
 		const w = words(lead);
-		say(lead, 'war', pick(turned ? w.turned : gap >= 10 ? w.landslide : gap <= 2 ? w.narrow : w.ahead), { facts: count, mood: turned ? 'hyped' : 'smug' });
+		say(lead, 'war', pick(turned ? w.turned : gap >= 10 ? w.landslide : gap <= 2 ? w.narrow : w.ahead), count, { mood: turned ? 'hyped' : 'smug', set: field });
 	}
 	const w = words(behind);
 	const gone = flips.filter((x) => x.from === behind).map((x) => x.name);
 	const taken = flips.filter((x) => x.to === behind).map((x) => x.name);
-	const moved: Fact[] = flips.slice(0, 4).map((x) => ({ text: x.to ? `${x.name} → ${sideWord[x.to]}` : `${x.name} → nobody`, ...(x.to ? { side: x.to } : {}) }));
-	if (flips.length > 4) moved.push({ text: `+${flips.length - 4} more` });
-	const facts = moved.length ? moved : closest ? [{ text: closest.name }, ...split(closest.share)] : [];
 	const [answer, mood]: [string[], Mood] = !lost
 		? [draw.calm, 'smug']
 		: gone.length
@@ -189,32 +237,32 @@ export function lines(r: Report): Said[] {
 				: closest
 					? [w.close(closest.name), 'salty']
 					: [w.behind, 'salty'];
-	say(behind, 'war', pick(answer), { facts, mood, salty: lost !== null });
+	say(behind, 'war', pick(answer), count, { mood, salty: lost !== null, late: true, set: { ...field, seam: [now, now] } });
 
 	// 3. Somebody to cheer: a first catch of the whole server, new players, else the night's best of your side.
 	const { firsts, newcomers, mvp } = r.crowd;
 	const best = mvp[ours] ? ours : mvp[them] ? them : null;
-	const mvps = (['magma', 'aqua'] as Side[]).flatMap((s) => (mvp[s] ? [mvpFact(mvp[s], s)] : []));
 	if (firsts.length) {
 		const c = firsts[0];
-		say(c.side, 'crowd', pick(words(c.side).caught(c.name, c.speciesName || `No. ${c.species}`)), {
-			facts: firsts.slice(1, 4).map((x) => ({ text: `${x.name} · first ${x.speciesName || `No. ${x.species}`}`, side: x.side })),
-			mood: 'hyped'
-		});
-	} else if (newcomers.length) say(newcomers[0].side, 'crowd', pick(words(newcomers[0].side).hello(list(newcomers.map((n) => n.name)))), { facts: newcomers.slice(0, 4).map((n) => ({ text: n.name, side: n.side })) });
-	else if (best) say(best, 'crowd', pick(words(best).mvp(mvp[best]!.name)), { facts: mvps });
+		const mon = c.speciesName || `No. ${c.species}`;
+		say(c.side, 'crowd', pick(words(c.side).caught(c.name, mon)), { kind: 'first', who: c.name, species: c.species, name: mon }, { mood: 'hyped' });
+	} else if (newcomers.length) {
+		const { side } = newcomers[0];
+		const who = list(newcomers.map((n) => n.name));
+		say(side, 'crowd', pick(words(side).hello(who)), { kind: 'hello', who, ...(newcomers.every((n) => n.side === side) ? { side } : {}) });
+	} else if (best) say(best, 'crowd', pick(words(best).mvp(mvp[best]!.name)), { kind: 'mvp', who: mvp[best]!.name, points: mvp[best]!.points ?? 0 });
 
 	// 4. One thing to do today, with its map.
 	const { atRisk, needYou } = r.forecast;
 	const todo = needYou[0] ?? atRisk[0];
 	if (todo) {
 		const text = needYou[0] ? words(ours).attack(todo.name) : words(ours).defend(todo.name);
-		say(ours, 'forecast', pick(text), { facts: split(todo.share), href: `/turf/${todo.id}`, mood: needYou[0] ? 'hyped' : 'shocked' });
+		say(ours, 'forecast', pick(text), { kind: 'zone', name: todo.name, share: { magma: todo.share, aqua: 1 - todo.share } }, { href: `/turf/${todo.id}`, mood: needYou[0] ? 'hyped' : 'shocked' });
 	}
 
 	// 5. The reward, and a Grand Champion's pack still to pick.
 	reward();
-	if (r.pack) say(ours, 'prize', pick(words(ours).pack));
+	pack();
 	signoff();
 	return out;
 }
@@ -230,14 +278,14 @@ export function claimError(e: unknown): string {
 
 export type TokenKind = 'plain' | 'magma' | 'aqua' | 'gold' | 'up' | 'down' | 'num';
 export type Token = { kind: TokenKind; text: string };
-export type Mood = 'happy' | 'hyped' | 'smug' | 'salty' | 'shocked';
+export type Mood = 'happy' | 'hyped' | 'smug' | 'salty' | 'shocked' | 'cheer';
 
 /** Milliseconds per typing tick (two characters) in each mood: hyped and shocked rush, smug and salty drawl. */
-export const moodCadence: Record<Mood, number> = { hyped: 19, shocked: 16, happy: 25, smug: 31, salty: 35 };
+export const moodCadence: Record<Mood, number> = { hyped: 19, shocked: 16, happy: 25, smug: 31, salty: 35, cheer: 19 };
 
 /** Facial expression for either host on a given line — both the speaker and the reacting co-host. */
-export function moodOf(line: Said, host: Host): Mood {
-	if (line.both) return 'hyped';
+export function moodOf(line: Omit<Said, 'view' | 'set'>, host: Host): Mood {
+	if (line.both || line.cheer === 'both' || line.cheer === host) return 'cheer';
 	if (host === line.host) {
 		if (line.mood) return line.mood;
 		if (line.salty) {
@@ -255,27 +303,19 @@ export function moodOf(line: Said, host: Host): Mood {
 	return 'happy';
 }
 
-export const segmentLabel: Record<Segment, string> = {
-	season: 'Season kickoff',
-	finale: 'Season finale',
-	prize: 'Season prize',
-	war: 'Turf war',
-	you: 'Your day',
-	crowd: 'Shout-out',
-	forecast: 'Today',
-	reward: 'Daily reward',
-	signoff: 'Sign-off'
-};
-
 // Ordered patterns for rich formatting in daily report bubbles; concatenating all tokens reproduces
 // the exact original text with zero HTML injection.
+/** The games' own songs a report plays (the same numbers in all three): the TV crew's theme; a finale has the
+ * contest results until the winner is out, then the Hall of Fame; a tier-up the Gym Leader victory. */
+export const songs = { daily: 453, count: 446, won: 436, tier: 354 };
+
 const FORMAT_RE = new RegExp(
 	[
 		'(?<up>\\bUp \\d+ to #\\d+)',
 		'(?<down>\\bDown \\d+ to #\\d+)',
 		'(?<magma>\\bMagma(?: (?:holds )?\\d+%?| red)?)',
 		'(?<aqua>\\bAqua(?: \\d+%?| blue)?)',
-		'(?<gold>\\bGrand Champion\\b|\\bSeason \\d+\\b|\\bDay \\d+\\b|\\b\\d+ days straight\\b|\\b\\d+× [^.,]+|\\bMaster Ball\\b|×10\\b|\\bLv \\d+\\b)',
+		'(?<gold>\\bGrand Champion\\b|\\bSeason \\d+\\b|\\bDay \\d+\\b|\\b\\d+ days straight\\b|\\b\\d+× [^.,!?]+|\\bMaster Ball\\b|×10\\b|\\bLv \\d+\\b)',
 		'(?<num>\\b\\d+(?:\\.\\d+)? (?:points|zones)\\b|\\b\\d+–\\d+\\b|#\\d+\\b|\\(\\d+(?:\\.\\d+)?\\))'
 	].join('|'),
 	'g'
@@ -312,19 +352,4 @@ export function formatLine(text: string): Token[] {
 	}
 	if (pos < text.length) out.push({ kind: 'plain', text: text.slice(pos) });
 	return out;
-}
-
-/** The turf war step's gauge: the map share (whole percents) after the tick before (from) and after
- * this one (to), the zones each side holds, and the sides whose share grew (they splash). null when
- * the brain sent no shares (an older brain, the admin's scenarios without them). */
-export function gauge(r: Pick<Report, 'war'>): { from: Record<Side, number>; to: Record<Side, number>; zones: Record<Side, number>; grew: Side[] } | null {
-	const { share, prevShare, score } = r.war;
-	if (!share) return null;
-	const pct = (s: Record<Side, number>) => {
-		const m = mapShare(s);
-		return { magma: m.magma, aqua: m.aqua };
-	};
-	const to = pct(share);
-	const from = prevShare ? pct(prevShare) : { magma: 0, aqua: 0 };
-	return { from, to, zones: score, grew: (['magma', 'aqua'] as const).filter((s) => to[s] > from[s]) };
 }

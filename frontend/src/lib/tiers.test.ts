@@ -50,6 +50,8 @@ test("tierLines: the side's host leads, the other teases, both sign off", () => 
 	assert.equal(l[1].host, 'cinder');
 	assert.deepEqual(l[2].duet, ['YOU ARE NOW', 'A GYM LEADER!']);
 	assert.deepEqual(tierLines('magma', 'B', 452)[2].duet, ['YOU ARE NOW', 'AN ELITE FOUR!']);
+	assert.ok(l[0].set.reveal && !l[1].set.reveal && l[0].view === l[1].view); // the curtain once, the stone stays
+	assert.ok(!l[0].set.party && tierLines('magma', 'A', 604)[0].set.party === 'magma'); // the party from Champion up
 	assert.match(tierLines('magma', 'A', 604, ['B', 'C', 'A'])[0].text, /Climbed B → C → A in one go!$/);
 });
 test('formatTier: title, stone and grade in gold, the score a number', () => {

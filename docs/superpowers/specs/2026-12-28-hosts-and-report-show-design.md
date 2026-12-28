@@ -14,7 +14,7 @@ Frontend only: no brain, event or table changes.
 - The words: `reportScript.ts`, the order in `report.ts` `lines()`, the day picking the variant.
 - The five moods and `moodOf`: happy, hyped, smug, salty, shocked.
 - The voices (`voice.ts`), the mute, the fanfares, the claim and its errors, the pack pick, `demo` for the admin.
-- The other host panels (`HostDialogue`: welcome, season briefing, tier-up), the tour and the toasts keep their
+- The other host panels (`HostDialogue`: welcome, season briefing), the tour and the toasts keep their
   layout. They only get the new faces.
 - `Pad.svelte`.
 
@@ -152,5 +152,6 @@ decides what is said; the component only draws. `facts` goes once nothing reads 
 ## Out
 
 - New lines, new reports, any change to rewards.
-- Rebuilding the welcome, briefing, tour and tier-up as shows. Worth doing next if this one lands well.
+- Rebuilding the welcome, briefing and tour as shows. Worth doing next if this one lands well. (The tier-up became one
+  in this build: `HostShow` is the stage it shares with the report.)
 - A sixth mood. Reef has crossed arms in both smug and salty; only the face tells them apart.

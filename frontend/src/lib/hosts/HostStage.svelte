@@ -54,7 +54,8 @@
 			life++;
 		};
 		const size = () => {
-			const dpr = Math.min(2, devicePixelRatio || 1);
+			// twice the pixels at most, and no more than the drawings hold
+			const dpr = Math.min(2, devicePixelRatio || 1, 2200 / el.clientHeight || 1);
 			const w = Math.round(el.clientWidth * dpr);
 			const h = Math.round(el.clientHeight * dpr);
 			if (el.width !== w || el.height !== h) {
@@ -88,6 +89,8 @@
 		const start = async () => {
 			try {
 				gl = new HostGL(el);
+				await gl.ready();
+				if (gone) return;
 				load = (x) => gl!.load(m, x);
 				const first = mood;
 				await load(first);
@@ -98,9 +101,8 @@
 				size();
 				gl.draw(m); // the still goes as motion is set: there is a picture under it by then
 				motion = m;
-				const rest = () => {
-					if (gone) return;
-					void Promise.all(moods.map((x) => gl!.load(m, x))).catch(() => {});
+				const rest = async () => {
+					for (const x of moods) if (!gone) await gl!.load(m, x).catch(() => {}); // one after the other
 				};
 				if ('requestIdleCallback' in window) requestIdleCallback(rest);
 				else setTimeout(rest, 400);

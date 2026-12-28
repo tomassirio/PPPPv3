@@ -117,7 +117,8 @@ const HOLD: Record<Mood, Partial<Axes>> = {
 	hyped: {},
 	salty: {},
 	smug: { tilt: -0.05, hip: 13, lean: -0.012, nod: -1 },
-	shocked: { lean: -0.03, tilt: -0.03, sq: -0.012, nod: -1 }
+	shocked: { lean: -0.03, tilt: -0.03, sq: -0.012, nod: -1 },
+	cheer: { nod: -1 }
 };
 const STEP = 1 / 120;
 
@@ -147,6 +148,8 @@ export class Motion {
 	private idle = 1;
 	private tap = 0;
 	private laugh = 0;
+	private leap = 0; // seconds to the next jump of a cheer
+	private leaps = 0;
 	private plan: { at: number; run: () => void }[] = [];
 	private prev = ' ';
 	private caps = 0;
@@ -208,7 +211,7 @@ export class Motion {
 	}
 	private swap(mood: Mood) {
 		const d = this.d;
-		const up = mood === 'hyped';
+		const up = mood === 'hyped' || mood === 'cheer';
 		const sad = mood === 'salty';
 		const gasp = mood === 'shocked';
 		this.mood = mood;
@@ -217,6 +220,8 @@ export class Motion {
 		this.accent = up || gasp ? 1 : 0;
 		this.idle = gasp ? 1.5 : 0.9;
 		this.laugh = mood === 'smug' ? 0.95 : 0;
+		this.leap = this.host === 'cinder' ? 0.3 : 0.6; // in turns
+		this.leaps = 0;
 		this.rest();
 		Object.assign(this.q, { sq: up ? -0.05 : sad ? 0.07 : -0.025, lean: (up ? -0.08 : sad ? 0.03 : -0.03) * d, turn: -d, nod: sad ? -2 : 1, arm: up ? 0.2 * d : 0.09 * d, arm2: -0.16 * d, tilt: -0.05 * d });
 		if (up) this.vy = -480;
@@ -273,7 +278,7 @@ export class Motion {
 		this.lips(m);
 	}
 	private beat(loud: boolean) {
-		if (this.still) return;
+		if (this.still || this.mood === 'cheer') return; // a cheer has its own beat
 		const d = this.d;
 		const c = this.host === 'cinder';
 		const r = () => this.rnd() * 2 - 1;
@@ -285,6 +290,19 @@ export class Motion {
 			this.hold = 3;
 			this.aim({ lean: 0.008 * d, nod: r() * 1.2, tilt: r() * (c ? 0.045 : 0.03), turn: d + r(), hip: r() * 6, arm: r() * 0.045, arm2: r() * 0.05 });
 		}
+	}
+
+	/** One jump of a cheer: down with the arms, then up with everything, leaning the other way each time. */
+	private jump() {
+		const d = this.d;
+		const side = this.leaps++ % 2 ? 1 : -1;
+		Object.assign(this.to, { sq: 0.085, nod: 2, arm: 0.24 * d, arm2: 0.24, tilt: 0, lean: 0, hip: 0 });
+		this.after(0.13, () => {
+			Object.assign(this.to, { sq: -0.02, nod: -2, arm: -0.1 * d, arm2: -0.1, tilt: 0.075 * side, lean: 0.022 * side, hip: 7 * side });
+			this.v.sq = -0.9;
+			this.vy = -760;
+			this.accent = 1;
+		});
 	}
 
 	/** Moves on by dt seconds, in even steps whatever the frame rate. */
@@ -327,6 +345,11 @@ export class Motion {
 					v.nod -= 7;
 				}
 		}
+		if (this.mood === 'cheer' && !this.plan.length && (this.leap -= dt) < 0) {
+			// on and on while the words last, then now and again
+			this.leap = this.talking || this.leaps < 4 ? 0.5 : 1.5;
+			this.jump();
+		}
 		this.breath = Math.sin(this.time * (sad ? 2.6 : 1.9) + (this.host === 'cinder' ? 1 : 7));
 		if (this.y < 0 || this.vy < 0) {
 			this.vy += 5200 * dt;
@@ -338,7 +361,7 @@ export class Motion {
 			}
 		}
 		// idle life: weight shifts and glances, held between moves
-		if (!this.talking && (this.idle -= dt) < 0) {
+		if (!this.talking && this.mood !== 'cheer' && (this.idle -= dt) < 0) {
 			this.idle = this.host === 'cinder' ? 1.6 + this.rnd() * 2 : 2.6 + this.rnd() * 3;
 			const r = () => this.rnd() * 2 - 1;
 			this.aim({ hip: r() * (sad ? 4 : 9), lean: r() * 0.01, tilt: r() * 0.035, turn: this.d + r() * 0.6, nod: r() * 0.6, arm: r() * 0.035, arm2: r() * 0.04 });
@@ -438,9 +461,11 @@ export class Motion {
 		if (!m) return [];
 		const { rest, eyes } = m.pose;
 		// a smile closes into a smile; the other faces close into their own resting mouth
-		const closed = this.mood === 'hyped' || this.mood === 'happy' ? 'closed' : rest;
+		const closed = this.mood === 'hyped' || this.mood === 'happy' || this.mood === 'cheer' ? 'closed' : rest;
 		const mouth = !this.talking ? rest : this.mouth === 'closed' ? closed : this.mouth;
-		const lids = this.blink >= 0 ? eyes : this.blink > -0.035 || this.blink < -0.11 ? 'half' : 'blink';
+		// a cheer laughs its eyes shut every other jump
+		const wide = this.mood === 'cheer' && !this.still && this.leaps % 2 === 0;
+		const lids = this.blink >= 0 || (this.mood === 'cheer' && !wide) ? (wide ? null : eyes) : this.blink > -0.035 || this.blink < -0.11 ? 'half' : 'blink';
 		return [mouth, lids].filter((n): n is string => n !== null && n in m.face);
 	}
 }

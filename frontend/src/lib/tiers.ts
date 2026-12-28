@@ -2,7 +2,7 @@
 // gems, which tier-up moment plays, how far into a tier a score is, and what locks the next one.
 
 import type { Side } from './api.ts';
-import { formatLine, hostOf, type Host, type Mood, type Token } from './report.ts';
+import { ALL, formatLine, hostOf, type Host, type Mood, type Stage, type Token, type View } from './report.ts';
 
 export type Grade = 'F' | 'E' | 'D' | 'C' | 'B' | 'A' | 'S' | 'S+';
 
@@ -61,9 +61,9 @@ export function locked(score: number, grade: string) {
 	return next?.needs && score >= next.at ? { name: next.name, needs: next.needs } : null;
 }
 
-/** One line of the tier-up scene in the hosts' panel (HostDialogue): the Pib's side's host announces,
+/** One line of the tier-up show (HostShow): the Pib's side's host announces,
  * the other gives an aside, both sign off in two colours. react: the other host's face meanwhile. */
-export type TierLine = { host: Host; mood: Mood; react?: Mood; text: string; both?: boolean; duet?: [string, string] };
+export type TierLine = { host: Host; mood: Mood; react?: Mood; text: string; both?: boolean; duet?: [string, string]; view: View; set: Stage };
 
 const word: Record<Side, string> = { magma: 'Magma', aqua: 'Aqua' };
 const article = (name: string) => (/^[AEIOU]/.test(name) ? 'an' : 'a');
@@ -87,14 +87,21 @@ export function tierLines(side: Side, to: Grade, score: number, chain: Grade[] =
 	const other: Host = lead === 'cinder' ? 'reef' : 'cinder';
 	const climbed = chain.length > 2 ? ` Climbed ${chain.join(' → ')} in one go!` : '';
 	const [mood, aside] = asides[to];
+	const big = rankOf(to) >= 5;
+	const duet: [string, string] = ['YOU ARE NOW', `${article(t.name).toUpperCase()} ${t.name.toUpperCase()}!`];
+	// Champion and up get everything there is; gold for Champion, and a ground nobody else has for Pokémon Master
+	// on the screen: YOU ARE NOW in one row, and no A alone in one
+	const huge: [string, string] = [duet[0].replaceAll(' ', '\u00a0'), duet[1].replace(' ', '\u00a0')];
+	const view: View = { kind: 'tier', name: t.name, grade: to, stone: t.stone, score };
+	const set: Stage = { at: `${lead}-won`, seam: ALL[side], ...(big ? { party: side } : { confetti: true }), ...(to === 'A' ? { ground: 'gold' as const } : to === 'S+' ? { ground: 'prism' as const } : {}) };
 	return [
-		{ host: lead, mood: 'hyped', react: 'happy', text: `${word[side]} ${t.name}! ${score} points: the ${t.stone} is yours, grade ${to}.${climbed}` },
-		{ host: other, mood, react: 'hyped', text: aside },
-		{ host: lead, mood: 'hyped', both: true, text: `You are now ${article(t.name)} ${t.name}!`, duet: ['YOU ARE NOW', `${article(t.name).toUpperCase()} ${t.name.toUpperCase()}!`] }
+		{ host: lead, mood: 'cheer', react: to === 'S+' ? 'cheer' : mood === 'shocked' ? 'shocked' : 'happy', text: `${word[side]} ${t.name}! ${score} points: the ${t.stone} is yours, grade ${to}.${climbed}`, view, set: { ...set, reveal: true } },
+		{ host: other, mood, react: 'cheer', text: aside, view, set },
+		{ host: lead, mood: 'hyped', both: true, text: `You are now ${article(t.name)} ${t.name}!`, duet, view: { kind: 'phrase', duet: huge }, set: { at: 'both', seam: [50, 50] } }
 	];
 }
 
-export const tierFace = (l: TierLine, h: Host): Mood => (l.both ? 'hyped' : h === l.host ? l.mood : (l.react ?? 'happy'));
+export const tierFace = (l: TierLine, h: Host): Mood => (l.both ? 'cheer' : h === l.host ? l.mood : (l.react ?? 'happy'));
 
 const TIER_RE = new RegExp(`(?<gold>\\b(?:${ladder.map((t) => t.name).join('|')})\\b|\\bgrade (?:S\\+|[A-FS])|\\b(?:${ladder.map((t) => t.stone).join('|')})\\b)|(?<num>\\b\\d+ points\\b)`, 'g');
 

@@ -19,17 +19,20 @@ POSES = {
     'reef-salty': ('reef-salty', 'reef-salty', 0, None, None),
     'reef-smug': ('reef-smug', 'reef-happy', -69, None, None),
     'reef-shocked': ('reef-shocked', 'reef-hyped', 0, 'shock', 'gasp'),
+    'cinder-cheer': ('cinder-cheer', 'cinder-happy', 0, 'joy', None),
+    'reef-cheer': ('reef-cheer', 'reef-hyped', 0, 'joy', None),
 }
 # joints of each drawing
 STAND = {
     'cinder-hyped': dict(neck=[385, 318], hip=[440, 540], feet=[[100, 1000], [705, 900]]),
     'cinder-happy': dict(neck=[278, 290], hip=[265, 520], feet=[[140, 990], [425, 1010]]),
     'cinder-salty': dict(neck=[285, 310], hip=[310, 540], feet=[[185, 1010], [500, 1010]]),
+    'cinder-cheer': dict(neck=[278, 290], hip=[265, 520], feet=[[145, 1000]]),
     'reef-hyped': dict(neck=[340, 235], hip=[345, 540], feet=[[145, 1010]]),
     'reef-happy': dict(neck=[335, 235], hip=[345, 540], feet=[[180, 1010], [430, 980]]),
     'reef-salty': dict(neck=[270, 235], hip=[275, 540], feet=[[110, 1010], [360, 980]]),
 }
-SAME = {'cinder-smug': 'cinder-happy', 'cinder-shocked': 'cinder-happy', 'reef-shocked': 'reef-happy', 'reef-smug': 'reef-salty'}
+SAME = {'cinder-smug': 'cinder-happy', 'cinder-shocked': 'cinder-happy', 'reef-shocked': 'reef-happy', 'reef-smug': 'reef-salty', 'reef-cheer': 'reef-hyped'}
 KEEP = ('x', 'y', 'w', 'h', 'z', 'head', 'kind', 'p', 'r0', 'r1', 'ry')
 
 shutil.rmtree(OUT, ignore_errors=True)

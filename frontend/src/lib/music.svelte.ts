@@ -3,11 +3,15 @@
 // without restarting, respects mute/volume/voice settings live, and exposes singing state for host animations.
 
 import type { Game, Side } from './api.ts';
+import { Speaker } from './audio.ts';
 import { hostBalance, MenuChoir, type MenuSoundKind } from './choir.ts';
 import type { Mouth } from './hosts/motion.ts';
 import { loadPrefs } from './prefs.ts';
 import type { Host } from './report.ts';
 import { voicesOn } from './voice.ts';
+
+/** How long the game or the choir takes to fade when a report opens, and the report's song when it closes. */
+export const SHOW_FADE_SEC = 1.4;
 
 const SESSION_KEY = 'ppppv3:song:v1';
 
@@ -58,9 +62,18 @@ class MusicController {
 
 	/** True when the menu choir is actively singing over /play (e.g. mobile side menu open), ducking live GBA audio. */
 	duckPlay = $state(false);
-	singing = $state(false);
+	/** The duet is on, rests included. */
+	onAir = $state(false);
 	reefSinging = $state(false);
 	cinderSinging = $state(false);
+
+	/** A report is on: its own music plays, the game's and the choir's do not. */
+	onShow = $state(false);
+
+	private show?: Speaker;
+	private showGame: Game = 'sapphire';
+	private cue?: ReturnType<typeof setTimeout>;
+	private cued = false; // this report's first song has begun
 
 	private wantOverPlay = false;
 	private baseOffsetSec = 0;
@@ -72,7 +85,7 @@ class MusicController {
 	constructor() {
 		this.choir = new MenuChoir((act) => {
 			this.duckPlay = act.ready && this.wantOverPlay;
-			this.singing = act.singing;
+			this.onAir = act.ready;
 			this.reefSinging = act.reef;
 			this.cinderSinging = act.cinder;
 		});
@@ -88,14 +101,19 @@ class MusicController {
 		if (typeof window !== 'undefined') {
 			window.addEventListener('pppp:audio-prefs', () => this.syncPrefs());
 			window.addEventListener('storage', () => this.syncPrefs());
-			const wake = () => this.choir.unlock();
-			window.addEventListener('pointerup', wake, { passive: true });
+			const wake = () => {
+				this.choir.unlock();
+				void this.show?.start();
+			};
+			// touchend: a swipe opens the menu too, and the browser may cancel its pointer
+			for (const e of ['pointerup', 'touchend']) window.addEventListener(e, wake, { passive: true });
 			window.addEventListener('keydown', wake, { passive: true });
 		}
 		if (typeof document !== 'undefined') {
 			this.hidden = document.hidden;
 			document.addEventListener('visibilitychange', () => {
 				this.hidden = document.hidden;
+				this.mixShow();
 			});
 		}
 	}
@@ -106,6 +124,52 @@ class MusicController {
 		this.volume = p.volume;
 		this.voices = voicesOn();
 		this.choir.setVolume(p.volume);
+		this.mixShow();
+	}
+
+	/** The report's song sits under the hosts' voices, and goes with them or with the game's sound. */
+	private mixShow() {
+		this.show?.setVolume(this.volume * 0.5);
+		this.show?.setMuted(this.muted || !this.voices || this.hidden);
+	}
+
+	/** A show opens: what was playing fades out. Its songs come from your cartridge. Returns what ends it.
+	 * ponytail: one show at a time; a second one takes over, and the first stays silent. */
+	startShow(side: Side): () => void {
+		this.endShow();
+		this.onShow = true;
+		this.cued = false;
+		this.showGame = this.game || (side === 'magma' ? 'ruby' : 'sapphire');
+		const show = (this.show = new Speaker());
+		show.setFastMusic(true); // rendered songs, no console
+		this.mixShow();
+		void show.start();
+		return () => {
+			if (this.show === show) this.endShow();
+		};
+	}
+
+	/** The report's song. The first comes in while what was playing goes out; 0 cuts it at once; a later one
+	 * lets the winner's fanfare sound first. */
+	cueShow(song: number) {
+		clearTimeout(this.cue);
+		const show = this.show;
+		if (!show) return;
+		const first = !this.cued;
+		this.cued = true;
+		show.fadeIn = first ? 1.8 : 0.3;
+		const play = () => show.setSong(song ? this.showGame : '', song);
+		if (song) this.cue = setTimeout(play, first ? 350 : 900);
+		else play();
+	}
+
+	private endShow() {
+		clearTimeout(this.cue);
+		const show = this.show;
+		this.show = undefined;
+		this.onShow = false;
+		show?.setDucked(true, SHOW_FADE_SEC);
+		if (show) setTimeout(() => show.close(), SHOW_FADE_SEC * 1000 + 50);
 	}
 
 	unlock() {
@@ -188,6 +252,7 @@ class MusicController {
 	}) {
 		const canSing =
 			opts.inMenus &&
+			!this.onShow &&
 			this.game !== '' &&
 			this.song > 0 &&
 			!this.muted &&
@@ -209,7 +274,7 @@ class MusicController {
 					this.baseOffsetSec += Math.max(0, (performance.now() - this.menuAnchor) / 1000);
 					this.menuAnchor = 0;
 				}
-				this.choir.stop(true);
+				this.choir.stop(true, this.onShow ? SHOW_FADE_SEC : undefined);
 				this.activeKey = '';
 			}
 			return;

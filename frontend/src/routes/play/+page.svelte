@@ -200,10 +200,10 @@
 	const myRow = $derived(mePib !== null ? (scores.find((r) => r.pib === mePib) ?? null) : null);
 	// The tier-up moment: once per grade a run reaches (the brain keeps what it showed, run.tierSeen);
 	// marked once it has played 1.5 s (or is closed), so a reload after that never plays it twice.
-	// Several at once: the highest step plays.
+	// Several at once: the highest step plays. A report that is on goes first.
 	const tier = $state<{ climb: Climb | null; mark?: ReturnType<typeof setTimeout> }>({ climb: null });
 	$effect(() => {
-		const t = run && myRow && !tier.climb ? tierUp(run.tierSeen, myRow.grade) : null;
+		const t = run && myRow && !tier.climb && !music.onShow ? tierUp(run.tierSeen, myRow.grade) : null;
 		if (!t) return;
 		tier.climb = t;
 		run = { ...run!, tierSeen: t.to };
@@ -539,7 +539,7 @@
 		speaker.setFastMusic(fast && !inInvasionBattle && prefs.fastMusic);
 	});
 	$effect(() => {
-		void music.duckPlay;
+		void [music.duckPlay, music.onShow];
 		playSession.syncDuck();
 	});
 

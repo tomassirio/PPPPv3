@@ -45,6 +45,8 @@ export class Speaker {
 	private game: Game | '' = '';
 	private song = 0;
 	private songStartedAt = 0; // performance.now() anchor for seamless 1× ↔ 4× continuity
+	/** How long a song takes to come in, in seconds. */
+	fadeIn = FADE_SEC;
 	private playingKey = '';
 	private bgmSource?: AudioBufferSourceNode;
 	private bgmGain?: GainNode;
@@ -152,17 +154,17 @@ export class Speaker {
 	}
 
 	/** Smoothly fades live game audio out/in when transitioning between /play and the menus. */
-	setDucked(ducked: boolean) {
+	setDucked(ducked: boolean, sec = CROSSFADE_SEC) {
 		if (this.ducked === ducked) return;
 		this.ducked = ducked;
 		if (!ducked && this.ctx && this.ctx.state !== 'running') {
 			this.ctx
 				.resume()
-				.then(() => this.applyGain(true))
+				.then(() => this.applyGain(true, sec))
 				.catch(() => {});
 			return;
 		}
-		this.applyGain(true);
+		this.applyGain(true, sec);
 	}
 
 	setVolume(volume: number) {
@@ -200,14 +202,14 @@ export class Speaker {
 		if (this.fastMusicMode) this.syncBGM();
 	}
 
-	private applyGain(smooth = false) {
+	private applyGain(smooth = false, sec = CROSSFADE_SEC) {
 		if (!this.gain || !this.ctx) return;
 		const target = this.muted || this.ducked ? 0 : this.volume;
 		const now = this.ctx.currentTime;
 		this.gain.gain.cancelScheduledValues(now);
 		if (smooth && this.ctx.state === 'running') {
 			this.gain.gain.setValueAtTime(this.gain.gain.value, now);
-			this.gain.gain.linearRampToValueAtTime(target, now + CROSSFADE_SEC);
+			this.gain.gain.linearRampToValueAtTime(target, now + sec);
 		} else {
 			this.gain.gain.setValueAtTime(target, now);
 		}
@@ -297,7 +299,7 @@ export class Speaker {
 			const g = ctx.createGain();
 			const now = ctx.currentTime;
 			g.gain.setValueAtTime(0, now);
-			g.gain.linearRampToValueAtTime(1, now + FADE_SEC);
+			g.gain.linearRampToValueAtTime(1, now + this.fadeIn);
 			src.connect(g);
 			g.connect(this.gain);
 			src.onended = () => {

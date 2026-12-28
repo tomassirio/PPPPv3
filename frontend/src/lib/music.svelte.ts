@@ -4,7 +4,9 @@
 
 import type { Game, Side } from './api.ts';
 import { hostBalance, MenuChoir, type MenuSoundKind } from './choir.ts';
+import type { Mouth } from './hosts/motion.ts';
 import { loadPrefs } from './prefs.ts';
+import type { Host } from './report.ts';
 import { voicesOn } from './voice.ts';
 
 const SESSION_KEY = 'ppppv3:song:v1';
@@ -169,6 +171,11 @@ class MusicController {
 			return this.baseOffsetSec + Math.max(0, (performance.now() - this.menuAnchor) / 1000);
 		}
 		return this.baseOffsetSec;
+	}
+
+	/** The mouth of the note a host is singing right now. */
+	mouthOf(host: Host): Mouth {
+		return this.choir.mouthOf(host);
 	}
 
 	/** Synchronizes menu choir playback, volume, ducking and Reef/Cinder balance from the layout. */

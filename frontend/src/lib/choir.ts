@@ -5,6 +5,7 @@
 // their relative volumes based on the user's team and distance from the Play screen.
 
 import { musicScoreURL, type Game, type Side } from './api.ts';
+import type { Mouth } from './hosts/motion.ts';
 import type { Host } from './report.ts';
 
 export interface ScoreNote {
@@ -51,6 +52,8 @@ const CINDER_LEAD_VOWELS: ReadonlyArray<readonly [number, number]> = [
 	[680, 2320], // "eh"
 	[790, 2120] // "ah"
 ];
+/** The mouth each vowel above is sung with, in the same order. */
+const LEAD_MOUTHS: Record<Host, readonly Mouth[]> = { reef: ['o', 'open', 'o', 'o'], cinder: ['open', 'open', 'mid', 'open'] };
 
 /** Converts a MIDI note number (69 = A4 = 440 Hz) to frequency in Hz. */
 export function midiToHz(midi: number): number {
@@ -148,6 +151,12 @@ export function hostBalance(side: Side | null, distance: number): HostBalance {
 	return side === 'aqua' ? { reef: own, cinder: other } : { reef: other, cinder: own };
 }
 
+/** The mouth at a moment, among notes in the order they start; forgets the ones that are over. */
+export function mouthAt(notes: { at: number; end: number; mouth: Mouth }[], now: number): Mouth {
+	while (notes.length && notes[0].end <= now) notes.shift();
+	return notes.length && notes[0].at <= now ? notes[0].mouth : 'closed';
+}
+
 interface VocalBus {
 	input: GainNode;
 	gain: GainNode;
@@ -188,6 +197,7 @@ export class MenuChoir {
 	private balance: HostBalance = { reef: 0.72, cinder: 0.72 };
 	private reefActiveUntil = 0;
 	private cinderActiveUntil = 0;
+	private sung: Record<Host, { at: number; end: number; mouth: Mouth }[]> = { reef: [], cinder: [] };
 	private lastSfxAt = 0;
 	private noiseBuf?: AudioBuffer;
 	private onActivity?: (state: { ready: boolean; singing: boolean; reef: boolean; cinder: boolean }) => void;
@@ -554,6 +564,7 @@ export class MenuChoir {
 	}
 
 	private clearScheduledOscs() {
+		this.sung = { reef: [], cinder: [] };
 		for (const o of this.activeOscs) {
 			try {
 				o.stop();
@@ -860,11 +871,18 @@ export class MenuChoir {
 			}
 		};
 
+		mouthAt(this.sung[host], ctx.currentTime); // drops what is over, also when no host is on screen to ask
+		this.sung[host].push({ at, end: at + dur, mouth: LEAD_MOUTHS[host][(note.k + idx) % vowels.length] });
 		if (host === 'reef') {
 			this.reefActiveUntil = Math.max(this.reefActiveUntil, at + dur);
 		} else {
 			this.cinderActiveUntil = Math.max(this.cinderActiveUntil, at + dur);
 		}
+	}
+
+	/** The mouth of the note a host is singing right now. */
+	mouthOf(host: Host): Mouth {
+		return mouthAt(this.sung[host], this.ctx?.currentTime ?? 0);
 	}
 
 	private emitActivity(now: number) {

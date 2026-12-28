@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hostBalance, menuDistance, midiToHz, pickLeadTrack, shiftTrackKey, trackOctaveShift, wrapSongOffset } from './choir.ts';
+import { hostBalance, menuDistance, midiToHz, mouthAt, pickLeadTrack, shiftTrackKey, trackOctaveShift, wrapSongOffset } from './choir.ts';
 
 test('trackOctaveShift preserves smooth melodic contour while placing Reef lower than Cinder', () => {
 	// A melody crossing B3 -> C4 (59 -> 60) must keep its exact +1 semitone step, never jumping an octave!
@@ -73,4 +73,18 @@ test('pickLeadTrack chooses the strongest melodic track for each host', () => {
 	];
 	assert.equal(pickLeadTrack(tracks, 'low'), tracks[0]);
 	assert.equal(pickLeadTrack(tracks, 'high'), tracks[3]);
+});
+
+test('mouthAt opens for the note in the air, closes between notes and forgets the past', () => {
+	const notes = [
+		{ at: 1, end: 1.4, mouth: 'open' as const },
+		{ at: 1.5, end: 2, mouth: 'o' as const }
+	];
+	assert.equal(mouthAt(notes, 0.9), 'closed');
+	assert.equal(mouthAt(notes, 1.2), 'open');
+	assert.equal(mouthAt(notes, 1.45), 'closed');
+	assert.equal(mouthAt(notes, 1.6), 'o');
+	assert.equal(notes.length, 1);
+	assert.equal(mouthAt(notes, 3), 'closed');
+	assert.equal(notes.length, 0);
 });

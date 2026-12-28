@@ -2027,7 +2027,7 @@
 			display: none;
 		}
 		.top .mob-bell .badge {
-			top: 5px;
+			top: max(2px, calc(50% - 17px));
 			right: 4px;
 		}
 		.top .mini-war {
@@ -2138,10 +2138,11 @@
 	/* Fullscreen portrait: every screen's top bar sits under the front camera with the exact same
 	   centred black lens socket at the halfway line — switching from /play never shifts the notch. */
 	@media (display-mode: fullscreen) and (min-height: 501px) and ((max-width: 767px) or ((pointer: coarse) and (max-width: 1024px))) {
-		/* The bar's row centres on the camera: the cutout's height is twice the camera's middle. No cutout
-		   reported (inset 0: the camera is outside the page) keeps the whole 46px bar. */
+		/* The bar's row centres on the camera: the cutout's height is twice the camera's middle (Pixel 10
+		   and other tall-cutout phones report >46px, so let --bar grow with the cutout rather than capping
+		   at 46px). No cutout reported (inset 0: the camera is outside the page) keeps the whole 46px bar. */
 		.shell {
-			--bar: clamp(32px, max(env(safe-area-inset-top), calc(46px - env(safe-area-inset-top) * 100)), 46px);
+			--bar: clamp(32px, max(env(safe-area-inset-top), calc(46px - env(safe-area-inset-top) * 100)), 84px);
 		}
 		.shell .top {
 			padding-top: 0;

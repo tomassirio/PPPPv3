@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import * as brain from './api.ts';
+	import { effects } from './calm.svelte.ts';
 
 	// A USOABDNTT game over over the game screen, about 4.6 s: the last frame drains to grey and
 	// darkens, the screen shakes (the parent's .dying), GAME OVER drops in letter by letter, the fallen
@@ -13,13 +14,13 @@
 
 	onMount(() => {
 		brain.nuzlocke().then((v) => (fallen = (v?.graves ?? []).slice(0, 6).map((g) => g.nickname)), () => {});
-		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const reduced = effects.calm;
 		const t = setTimeout(ondone, reduced ? 1200 : 4600);
 		return () => clearTimeout(t);
 	});
 </script>
 
-<div class="over" role="alert" aria-label="Game over">
+<div class="over" data-keep-filter role="alert" aria-label="Game over">
 	<p class="title" aria-hidden="true">
 		{#each letters as ch, i (i)}<span style:--i={i}>{ch === ' ' ? ' ' : ch}</span>{/each}
 	</p>

@@ -3,6 +3,8 @@
 	// parent's width at 3:4; the canvas reaches past that box so a hop or a pointing arm is never cut. The still of the
 	// mood shows until the drawings are in, and stays where there is no WebGL2.
 	// ponytail: one host per canvas. The report show wants both on one: draw() takes the second then.
+	import { untrack } from 'svelte';
+	import { effects } from '../calm.svelte.ts';
 	import type { Host, Mood } from '../report.ts';
 	import { HostGL } from './gl.ts';
 	import { Motion, type Mouth } from './motion.ts';
@@ -36,10 +38,9 @@
 	});
 
 	$effect(() => {
-		if (!canvas) return;
+		if (effects.low || !canvas) return;
 		const el = canvas;
-		const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		const m = new Motion(host, calm);
+		const m = new Motion(host, untrack(() => effects.calm));
 		let gl: HostGL | undefined;
 		let raf = 0;
 		let last = 0;
@@ -156,6 +157,10 @@
 		);
 	});
 
+	$effect(() => {
+		motion?.setStill(effects.calm);
+	});
+
 	const singing = $derived(!!mouth);
 	const talking = $derived(speaking || singing);
 	$effect(() => {
@@ -175,8 +180,8 @@
 </script>
 
 <div class="host-stage">
-	{#if !motion || failed === mood}<img src={still(host, mood)} alt="" draggable="false" />{/if}
-	{#if tries < 3}{#key `${host}${life}`}<canvas bind:this={canvas} class:on={motion && failed !== mood}></canvas>{/key}{/if}
+	{#if effects.low || !motion || failed === mood}<img src={still(host, mood)} alt="" draggable="false" />{/if}
+	{#if !effects.low && tries < 3}{#key `${host}${life}`}<canvas bind:this={canvas} class:on={motion && failed !== mood}></canvas>{/key}{/if}
 </div>
 
 <style>

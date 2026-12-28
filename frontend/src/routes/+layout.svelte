@@ -19,7 +19,8 @@
 	import Confirm from '#lib/Confirm.svelte';
 	import Seam from '#lib/Seam.svelte';
 	import { ahead } from '#lib/ahead.ts';
-	import { parallax } from '#lib/parallax.ts';
+	import { parallax } from '#lib/parallax.svelte.ts';
+	import { effects } from '#lib/calm.svelte.ts';
 	import { goes, ground } from '#lib/place.ts';
 	import { cubicOut } from 'svelte/easing';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -65,7 +66,7 @@
 		const end = moreSide === 'right' ? w : -w;
 		const from = direction === 'out' ? moreFrom : 0;
 		const held = direction === 'in' && moreX !== null;
-		const quiet = held || matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const quiet = held || effects.calm;
 		return {
 			duration: quiet ? 0 : 160 + 240 * (1 - Math.abs(from) / w),
 			easing: direction === 'in' ? cubicOut : (t: number) => 1 - cubicOut(1 - t),

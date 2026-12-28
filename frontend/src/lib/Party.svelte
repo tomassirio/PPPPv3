@@ -4,7 +4,7 @@
 	// slots (the empty ones faint), HP in numbers, shiny. row: one row of six slots, where there is room (/play).
 	// out: the personalities of those in the battle now, lit.
 	import { flip } from 'svelte/animate';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { effects } from '#lib/calm.svelte.ts';
 	import * as brain from '#lib/api.ts';
 	import { tierName } from '#lib/score.ts';
 	import Ball from '#lib/Ball.svelte';
@@ -22,7 +22,7 @@
 	{#each party as mon, i (keys[i])}
 		{@const sp = mon.egg ? undefined : species[mon.dex - 1]}
 		{@const nick = mon.egg ? '' : nickOf(mon.nick, sp?.name)}
-		<li class={sp?.tier ? `tier-card tier-${sp.tier}` : ''} class:out={mon.personality !== undefined && out?.includes(mon.personality)} animate:flip={{ duration: prefersReducedMotion.current ? 0 : 400 }}>
+		<li class={sp?.tier ? `tier-card tier-${sp.tier}` : ''} class:out={mon.personality !== undefined && out?.includes(mon.personality)} animate:flip={{ duration: effects.calm ? 0 : 400 }}>
 			{#if mon.egg}
 				<span class="egg" aria-hidden="true"></span><b>Egg</b>
 			{:else}

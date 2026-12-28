@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
-	import { parallax } from '#lib/parallax.ts';
+	import { parallax } from '#lib/parallax.svelte.ts';
 	import type { Mode } from '#lib/api.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { modes } from '#lib/modes.ts';

@@ -1,11 +1,16 @@
 <script lang="ts">
 	// An on/off setting: a native checkbox that says it is a switch.
-	let { label, checked, onchange }: { label: string; checked: boolean; onchange: (on: boolean, box: HTMLInputElement) => void } = $props();
+	let {
+		label,
+		checked,
+		disabled = false,
+		onchange
+	}: { label: string; checked: boolean; disabled?: boolean; onchange: (on: boolean, box: HTMLInputElement) => void } = $props();
 </script>
 
-<label>
+<label class:disabled>
 	<span>{label}</span>
-	<input type="checkbox" role="switch" {checked} onchange={(e) => onchange(e.currentTarget.checked, e.currentTarget)} />
+	<input type="checkbox" role="switch" {checked} {disabled} onchange={(e) => onchange(e.currentTarget.checked, e.currentTarget)} />
 </label>
 
 <style>
@@ -22,8 +27,15 @@
 		clip-path: polygon(1% 0, 99% 5px, 100% calc(100% - 5px), 0 100%);
 		cursor: pointer;
 	}
-	label:hover {
+	label:hover:not(.disabled) {
 		background: #2b1d28;
+	}
+	label.disabled {
+		opacity: 0.48;
+		cursor: not-allowed;
+	}
+	label.disabled input {
+		cursor: not-allowed;
 	}
 	label:has(:focus-visible) {
 		outline: 3px solid var(--accent-tint);

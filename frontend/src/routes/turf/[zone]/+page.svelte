@@ -8,7 +8,7 @@
 	import WarBar from '#lib/WarBar.svelte';
 	import ZoneActs from '#lib/ZoneActs.svelte';
 	import * as brain from '#lib/api.ts';
-	import { parallax } from '#lib/parallax.ts';
+	import { parallax } from '#lib/parallax.svelte.ts';
 	import { H, W } from '#lib/hoenn.ts';
 	import { centreOf } from '#lib/marks.ts';
 	import { atCount, clock, earnsHere, ink, oneMore, painted, said, shapes, shortDate, weightMark } from '#lib/turf.ts';

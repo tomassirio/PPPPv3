@@ -4,7 +4,7 @@
 	// sprite, translucent, a name tag above; pinned to the edge with an arrow when off screen. Placed in
 	// percentages of the 240x160 screen and sized with cqw: nothing is measured in JS.
 	import { onDestroy, untrack } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { effects } from '#lib/calm.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { spriteSheet, type Ghost } from '#lib/api.ts';
 	import { type Scene, camOn, camShift, popupClip } from '#lib/ground.ts';
@@ -52,7 +52,7 @@
 		return here.pibs.flatMap((g) => {
 			const spot = place(g.x - cam.x, g.y - cam.y);
 			const w = walks[g.pib];
-			return spot ? [{ g, spot, ...frameOf(w?.facing ?? 'down', (w?.walking ?? false) && !prefersReducedMotion.current, w?.step ?? 0) }] : [];
+			return spot ? [{ g, spot, ...frameOf(w?.facing ?? 'down', (w?.walking ?? false) && !effects.calm, w?.step ?? 0) }] : [];
 		});
 	}
 	const ghosts = $derived(shown());

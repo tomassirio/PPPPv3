@@ -11,9 +11,11 @@
 		const scheme = matchMedia('(prefers-color-scheme: light)');
 		scheme.addEventListener('change', apply);
 		addEventListener('storage', apply);
+		addEventListener('pppp:audio-prefs', apply);
 		return () => {
 			scheme.removeEventListener('change', apply);
 			removeEventListener('storage', apply);
+			removeEventListener('pppp:audio-prefs', apply);
 		};
 	});
 </script>

@@ -4,7 +4,7 @@
 	// dismissed. On a desktop they head the right column and push its panels down; on a phone they slide
 	// up over the pad, and a swipe down puts an alert away.
 	import { slide } from 'svelte/transition';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { effects } from './calm.svelte.ts';
 	import { asks } from './alerts.ts';
 	import { toastLine } from './hostline.ts';
 	import { live } from './live.svelte.ts';
@@ -18,7 +18,7 @@
 	<div bind:this={dock}></div>
 	{#each live.bubbles.filter(asks) as b (b.key)}
 		{@const l = toastLine(b, live.hello?.me.side)}
-		<div class="ask" role="status" transition:slide={{ duration: prefersReducedMotion.current ? 0 : 320 }} {@attach phone && swipe(() => live.drop(b.key), 'down')}>
+		<div class="ask" role="status" transition:slide={{ duration: effects.calm ? 0 : 320 }} {@attach phone && swipe(() => live.drop(b.key), 'down')}>
 			<HostCard line={l} small={l.small} inline={!phone} ondismiss={() => live.drop(b.key)}>
 				{#snippet actions()}
 					{#if b.href && b.action}<a class="button primary act" href={b.href} onclick={() => live.drop(b.key)}>{b.action}</a>{/if}

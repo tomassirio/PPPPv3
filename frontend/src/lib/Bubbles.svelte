@@ -1,13 +1,11 @@
 <script lang="ts">
 	// Chat over the game (social spec, "Bubbles"): a line from a Pib whose ghost is on your screen
-	// shows over their name tag for ~5 s, one per Pib, the newest replacing; a DM to you or a line
-	// that pinged you goes on screen as a bubble (AlertBubbles) with a Reply to it. In GBA pixels like
+	// shows over their name tag for ~5 s, one per Pib, the newest replacing. In GBA pixels like
 	// the ghosts: placed in percentages, sized with cqw, nothing measured.
 	import { onDestroy, onMount } from 'svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import type { Line } from '#lib/api.ts';
 	import { bubbleOf } from '#lib/chat.ts';
-	import { alertHref } from '#lib/alerts.ts';
 	import { place, SCREEN_H, SCREEN_W, TILE } from '#lib/ghosts.ts';
 
 	const GHOST_MS = 5000;
@@ -22,19 +20,7 @@
 			}
 			const me = live.hello?.me.pib;
 			if (me === undefined) return;
-			const kind = bubbleOf(m, me);
-			if (kind === 'edge') {
-				const dm = m.ch === 'dm';
-				live.bubble({
-					kind: 'line',
-					lineId: m.id,
-					side: m.from.side,
-					title: `${m.from.handle} · ${where(m)}`,
-					line: m.text,
-					action: 'Reply',
-					href: alertHref({ kind: dm ? 'dm' : 'mention', ref: dm ? `dm:${m.from.pib}` : `${m.ch}:${m.id}` })
-				});
-			} else if (kind === 'ghost' && live.here?.pibs.some((g) => g.pib === m.from.pib)) {
+			if (bubbleOf(m, me) === 'ghost' && live.here?.pibs.some((g) => g.pib === m.from.pib)) {
 				said[m.from.pib] = m;
 				clearTimeout(timers.get(m.from.pib));
 				timers.set(
@@ -56,7 +42,6 @@
 			return spot?.on ? [{ l, x: spot.x + TILE / 2, y: spot.y }] : [];
 		});
 	});
-	const where = (l: Line) => (l.ch === 'dm' ? 'DM' : l.ch === 'team' ? 'Team' : l.ch === 'all' ? 'Everyone' : 'nearby');
 </script>
 
 <div class="bubbles" aria-hidden="true">

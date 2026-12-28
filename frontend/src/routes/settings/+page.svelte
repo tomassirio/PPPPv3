@@ -15,7 +15,7 @@
 	import { icons } from '#lib/icons.ts';
 	import { applyLook } from '#lib/look.ts';
 	import { modes } from '#lib/modes.ts';
-	import { SHELLS, loadPrefs, savePrefs, type Prefs } from '#lib/prefs.ts';
+	import { OVERLAY_KEYS, SHELLS, loadPrefs, savePrefs, type OverlayKey, type Prefs, type VolumeChannel } from '#lib/prefs.ts';
 	import { startWelcome } from '#lib/tour.svelte.ts';
 	import { setVoices, voicesOn } from '#lib/voice.ts';
 	import { newsDay, whatsNew } from '#lib/whatsnew.ts';
@@ -31,12 +31,35 @@
 	brain.status().then((s) => (version = s.version), () => {});
 	brain.mentor().then((v) => (mentors = v.mentors), () => {});
 
+	const overlayRows: { id: OverlayKey; label: string }[] = [
+		{ id: 'ghosts', label: 'Players' },
+		{ id: 'prints', label: 'Footprints' },
+		{ id: 'stains', label: 'Bloodstains' },
+		{ id: 'notes', label: 'Notes' },
+		{ id: 'borders', label: 'Turf borders' },
+		{ id: 'bubbles', label: 'Chat bubbles' }
+	];
+	const channelRows: { id: VolumeChannel; label: string }[] = [
+		{ id: 'game', label: 'Game' },
+		{ id: 'menus', label: 'Menus' },
+		{ id: 'voices', label: 'Voices' }
+	];
+
 	const volume = $derived(`${Math.round(prefs.volume * 100)}%`);
+	const lookNow = $derived(
+		{ auto: 'Auto', light: 'Light', dark: 'Dark' }[prefs.theme] +
+			(prefs.frame ? `, frame ${prefs.frame}` : '') +
+			(prefs.effects === 'calm' ? ', calm' : prefs.effects === 'low' ? ', low' : '')
+	);
+	const overlaysOn = $derived(
+		OVERLAY_KEYS.filter((k) => prefs.overlays[k] && (k !== 'bubbles' || prefs.overlays.ghosts)).length
+	);
 	const sections = $derived([
 		{ id: 'mode', label: 'Mode', now: modes.find((m) => m.id === pib?.mode)?.short ?? '', d: icons.mode },
 		{ id: 'handheld', label: 'Handheld', now: SHELLS.find((s) => s.id === prefs.shell)?.label ?? '', d: icons.shell },
 		{ id: 'controls', label: 'Controls', now: '', d: icons.keys },
-		{ id: 'look', label: 'Look', now: { auto: 'Auto', light: 'Light', dark: 'Dark' }[prefs.theme] + (prefs.frame ? `, frame ${prefs.frame}` : ''), d: icons.look },
+		{ id: 'look', label: 'Look', now: lookNow, d: icons.look },
+		{ id: 'screen', label: 'On screen', now: `${overlaysOn} of ${OVERLAY_KEYS.length}`, d: icons.watch },
 		{ id: 'sound', label: 'Sound', now: prefs.muted ? 'Muted' : volume, d: prefs.muted ? icons.soundOff : icons.sound },
 		{ id: 'alerts', label: 'Alerts', now: pib ? `${KINDS - (pib.alertsOff?.length ?? 0)} of ${KINDS}` : '', d: icons.bell },
 		{ id: 'news', label: "What's new", now: whatsNew[0] ? newsDay(whatsNew[0].date) : '', d: icons.news }
@@ -104,11 +127,39 @@
 				<ControlsPick {prefs} side={run?.side ?? null} onchange={update} />
 			{:else if open.id === 'look'}
 				<LookPanel {prefs} onchange={update} />
+			{:else if open.id === 'screen'}
+				{#each overlayRows as row (row.id)}
+					{@const disabled = row.id === 'bubbles' && !prefs.overlays.ghosts}
+					<Switch
+						label={row.label}
+						checked={disabled ? false : prefs.overlays[row.id]}
+						{disabled}
+						onchange={(on) => update({ ...prefs, overlays: { ...prefs.overlays, [row.id]: on } })}
+					/>
+				{/each}
 			{:else if open.id === 'sound'}
 				<b class="loud" aria-hidden="true">{prefs.muted ? 'Muted' : Math.round(prefs.volume * 100)}</b>
 				<div class="volume" class:muted-now={prefs.muted}>
 					<button type="button" aria-pressed={prefs.muted} aria-label="Mute" title={prefs.muted ? 'Unmute' : 'Mute'} onclick={() => update({ ...prefs, muted: !prefs.muted })}>{@render icon(prefs.muted ? icons.soundOff : icons.sound)}</button>
 					<input type="range" min="0" max="100" aria-label="Volume" value={Math.round(prefs.volume * 100)} style:--v="{Math.round(prefs.volume * 100)}%" oninput={(e) => update({ ...prefs, muted: false, volume: Number(e.currentTarget.value) / 100 })} />
+				</div>
+				<div class="channels" class:muted-now={prefs.muted}>
+					{#each channelRows as ch (ch.id)}
+						{@const pct = Math.round(prefs.volumes[ch.id] * 100)}
+						<label class="channel">
+							<span>{ch.label}</span>
+							<input
+								type="range"
+								min="0"
+								max="100"
+								aria-label="{ch.label} volume"
+								value={pct}
+								style:--v="{pct}%"
+								oninput={(e) => update({ ...prefs, volumes: { ...prefs.volumes, [ch.id]: Number(e.currentTarget.value) / 100 } })}
+							/>
+							<b class="num">{pct}%</b>
+						</label>
+					{/each}
 				</div>
 				<Switch label="1× music in fast mode" checked={prefs.fastMusic} onchange={(on) => update({ ...prefs, fastMusic: on })} />
 				{#if prefs.fastMusic}
@@ -224,28 +275,28 @@
 		margin: 0;
 	}
 	/* Slabs read best narrow; the pictures take the room. */
-	:is(.sound, .alerts, .news) .inner {
+	:is(.screen, .sound, .alerts, .news) .inner {
 		max-width: 54rem;
 	}
 	/* How loud, across the place; the slider is the staircase of bars itself. */
 	.loud {
 		align-self: flex-start;
-		margin: 0.1em 0 0 0.1em;
+		margin: 0.05em 0 0 0.1em;
 		rotate: -4deg;
-		font: 400 clamp(6rem, min(17vw, 30dvh), 15rem) / 0.9 var(--poster);
+		font: 400 clamp(4.8rem, min(14vw, 22dvh), 10.5rem) / 0.9 var(--poster);
 		letter-spacing: -0.03em;
-		margin-bottom: 0.12em;
+		margin-bottom: 0.08em;
 		-webkit-text-stroke: 0.16em var(--black);
 		paint-order: stroke fill;
 	}
 	.sound:has(.muted-now) .loud {
-		font-size: clamp(3.4rem, 9vw, 7rem);
+		font-size: clamp(3.2rem, 8vw, 6.2rem);
 	}
 	.volume {
 		display: flex;
 		align-items: flex-end;
 		gap: 1.4rem;
-		padding: 1.4rem 2rem;
+		padding: 1.1rem 1.8rem;
 		background: var(--black);
 		clip-path: polygon(0 6px, 100% 0, 98.6% 100%, 1% calc(100% - 4px));
 	}
@@ -267,7 +318,7 @@
 		appearance: none;
 		flex: 1;
 		min-width: 0;
-		height: 104px;
+		height: 82px;
 		margin: 0;
 		background: linear-gradient(90deg, var(--accent) var(--v), #4a3d45 0);
 		clip-path: polygon(0 80%, 100% 0, 100% 100%, 0 100%);
@@ -277,12 +328,12 @@
 	.volume input::-webkit-slider-thumb {
 		appearance: none;
 		width: 20px;
-		height: 104px;
+		height: 82px;
 		background: none;
 	}
 	.volume input::-moz-range-thumb {
 		width: 20px;
-		height: 104px;
+		height: 82px;
 		border: 0;
 		background: none;
 	}
@@ -292,6 +343,61 @@
 	}
 	.muted-now input {
 		background: #4a3d45;
+	}
+	.channels {
+		display: grid;
+		gap: 0.65rem;
+		padding: 0.9rem 1.5rem 1rem;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(1% 0, 99.2% 4px, 100% calc(100% - 4px), 0 100%);
+	}
+	.channel {
+		display: grid;
+		grid-template-columns: 5.5rem minmax(0, 1fr) 3.4rem;
+		align-items: center;
+		gap: 1rem;
+		min-height: 36px;
+	}
+	.channel span {
+		font: 400 1.15rem/1.1 var(--poster);
+		letter-spacing: -0.02em;
+	}
+	.channel b {
+		text-align: right;
+		font-size: 0.92rem;
+		font-weight: 800;
+		color: var(--accent-tint);
+	}
+	.channels.muted-now .channel b {
+		color: #8a7f86;
+	}
+	.channel input {
+		appearance: none;
+		width: 100%;
+		min-width: 0;
+		height: 28px;
+		margin: 0;
+		background: linear-gradient(90deg, var(--accent) var(--v), #4a3d45 0);
+		clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+		mask: repeating-linear-gradient(100deg, #000 0 12px, transparent 12px 17px);
+		cursor: pointer;
+	}
+	.channel input::-webkit-slider-thumb {
+		appearance: none;
+		width: 16px;
+		height: 28px;
+		background: none;
+	}
+	.channel input::-moz-range-thumb {
+		width: 16px;
+		height: 28px;
+		border: 0;
+		background: none;
+	}
+	.channel:has(input:focus-visible) {
+		outline: 3px solid var(--accent-tint);
+		outline-offset: 2px;
 	}
 	.groups {
 		display: grid;

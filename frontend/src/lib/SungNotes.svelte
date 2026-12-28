@@ -1,5 +1,6 @@
 <script lang="ts">
 	// The notes that fly off a singing host: one for each they sing, as it is heard.
+	import { effects } from './calm.svelte.ts';
 	import { music } from './music.svelte.ts';
 	import type { Host } from './report.ts';
 
@@ -8,7 +9,7 @@
 	let flying = $state<number[]>([]); // when each began, by the choir's clock: its name and its look
 
 	$effect(() => {
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (effects.calm) return;
 		let last = 0;
 		let raf = requestAnimationFrame(function look() {
 			const at = music.noteOf(host);

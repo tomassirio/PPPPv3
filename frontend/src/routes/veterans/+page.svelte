@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import * as brain from '#lib/api.ts';
+	import { effects } from '#lib/calm.svelte.ts';
 	import { ask } from '#lib/confirm.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { action, all, badgeCounts, boxCount, gameTitle, perBox, playTime, region, ribbons, statNames, steps, title } from '#lib/veterans.ts';
@@ -64,7 +65,7 @@
 		picked = id;
 		if (matchMedia('(max-width: 899px)').matches) {
 			detailEl?.scrollIntoView({
-				behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+				behavior: effects.calm ? 'auto' : 'smooth',
 				block: 'nearest'
 			});
 		}

@@ -4,7 +4,7 @@
 	// standings. Their places are calc()s in the CSS below: folding moves them with a transition and
 	// nothing is measured.
 	import { flip } from 'svelte/animate';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { effects } from '#lib/calm.svelte.ts';
 	import * as brain from '#lib/api.ts';
 	import Asks from '#lib/Asks.svelte';
 	import Avatar from '#lib/Avatar.svelte';
@@ -160,7 +160,7 @@
 			<h2>Standings</h2>
 			<ol class="board">
 				{#each board as r (r.pib)}
-					<li animate:flip={{ duration: prefersReducedMotion.current ? 0 : 480 }} class:after={r.rank > 7}>
+					<li animate:flip={{ duration: effects.calm ? 0 : 480 }} class:after={r.rank > 7}>
 						<a class:me={r.pib === mePib} href="/trainer/{r.pib}" data-side={r.side} title="{r.title}, +{r.week} this week, {whereLine(r.where, now)}">
 							<span class="pos num">{r.rank}</span>
 							<span class="face"><Avatar name={r.name} picture={r.picture} /></span>

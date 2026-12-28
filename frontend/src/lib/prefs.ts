@@ -64,6 +64,24 @@ export type BindableButton = Exclude<Button, 'fast'>;
 export type KeyMap = Record<BindableButton, string>;
 
 export type Theme = 'auto' | 'light' | 'dark';
+export type EffectsMode = 'auto' | 'calm' | 'low';
+/** Overlays drawn over the GBA screen (/play and watched screens). */
+export interface Overlays {
+	ghosts: boolean;
+	prints: boolean;
+	stains: boolean;
+	notes: boolean;
+	borders: boolean;
+	bubbles: boolean;
+}
+export type OverlayKey = keyof Overlays;
+/** Per-channel volume multipliers (0..1), multiplied by the master volume. */
+export interface Volumes {
+	game: number;
+	menus: number;
+	voices: number;
+}
+export type VolumeChannel = keyof Volumes;
 /** Gamepad button (Standard Gamepad index) for each GBA button; the d-pad also takes the left stick. */
 export type PadMap = Record<BindableButton, number>;
 
@@ -82,6 +100,9 @@ export interface Prefs {
 	/** Window frame 1–20 on every page's panels (app.css), 0 for none. */
 	frame: number;
 	theme: Theme;
+	effects: EffectsMode;
+	overlays: Overlays;
+	volumes: Volumes;
 	padmap: PadMap;
 }
 
@@ -207,6 +228,9 @@ export const padName = (i: number) => PAD_NAMES[i] ?? `Button ${i}`;
 
 export const FRAMES = 20;
 export const THEMES: Theme[] = ['auto', 'light', 'dark'];
+export const EFFECTS_MODES: EffectsMode[] = ['auto', 'calm', 'low'];
+export const OVERLAY_KEYS: OverlayKey[] = ['ghosts', 'prints', 'stains', 'notes', 'borders', 'bubbles'];
+export const VOLUME_CHANNELS: VolumeChannel[] = ['game', 'menus', 'voices'];
 
 export const BUTTON_LABELS: Record<BindableButton, string> = {
 	up: 'D-Pad Up',
@@ -236,7 +260,24 @@ export function defaultPrefs(): Prefs {
 		fastEffects: true,
 		frame: 0,
 		theme: 'dark',
+		effects: 'auto',
+		overlays: { ghosts: true, prints: true, stains: true, notes: true, borders: true, bubbles: true },
+		volumes: { game: 1, menus: 1, voices: 1 },
 		padmap: { ...DEFAULT_PADMAP }
+	};
+}
+
+/** Effective volume (0..1) for a channel: master times its own, or 0 while muted. */
+export function volumeOf(prefs: Pick<Prefs, 'muted' | 'volume' | 'volumes'>, channel: VolumeChannel): number {
+	if (prefs.muted) return 0;
+	return Math.min(1, Math.max(0, prefs.volume * prefs.volumes[channel]));
+}
+
+/** Resolves the Effects setting and the device's reduced-motion preference into calm/low flags. */
+export function resolveEffects(mode: EffectsMode, deviceReduced: boolean): { calm: boolean; low: boolean } {
+	return {
+		calm: mode === 'calm' || mode === 'low' || deviceReduced,
+		low: mode === 'low'
 	};
 }
 
@@ -265,12 +306,29 @@ export function loadPrefs(): Prefs {
 		const fastEffects = typeof parsed.fastEffects === 'boolean' ? parsed.fastEffects : base.fastEffects;
 		const frame = Number.isInteger(parsed.frame) && parsed.frame! >= 0 && parsed.frame! <= FRAMES ? parsed.frame! : base.frame;
 		const theme = THEMES.includes(parsed.theme as Theme) ? (parsed.theme as Theme) : base.theme;
+		const effects: EffectsMode = EFFECTS_MODES.includes(parsed.effects as EffectsMode)
+			? (parsed.effects as EffectsMode)
+			: base.effects;
+		const overlays: Overlays = { ...base.overlays };
+		if (parsed.overlays && typeof parsed.overlays === 'object') {
+			for (const k of OVERLAY_KEYS) {
+				const v: unknown = parsed.overlays[k];
+				if (typeof v === 'boolean') overlays[k] = v;
+			}
+		}
+		const volumes: Volumes = { ...base.volumes };
+		if (parsed.volumes && typeof parsed.volumes === 'object') {
+			for (const k of VOLUME_CHANNELS) {
+				const v: unknown = parsed.volumes[k];
+				if (typeof v === 'number' && Number.isFinite(v)) volumes[k] = Math.min(1, Math.max(0, v));
+			}
+		}
 		const padmap: PadMap = { ...DEFAULT_PADMAP };
 		for (const b of BUTTON_ORDER) {
 			const i = parsed.padmap?.[b];
 			if (Number.isInteger(i) && i! >= 0) padmap[b] = i!;
 		}
-		return { shell, plastic, keymap, muted, volume, fastMusic, fastEffects, frame, theme, padmap };
+		return { shell, plastic, keymap, muted, volume, fastMusic, fastEffects, frame, theme, effects, overlays, volumes, padmap };
 	} catch {
 		return base;
 	}

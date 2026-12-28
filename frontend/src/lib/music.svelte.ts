@@ -6,7 +6,7 @@ import { cryURL, musicURL, type Game, type Mode, type Side } from './api.ts';
 import { Speaker } from './audio.ts';
 import { hostBalance, MenuChoir, type MenuSoundKind } from './choir.ts';
 import type { Mouth } from './hosts/motion.ts';
-import { defaultPrefs, loadPrefs, savePrefs } from './prefs.ts';
+import { defaultPrefs, loadPrefs, savePrefs, volumeOf } from './prefs.ts';
 import type { Host } from './report.ts';
 import { SING, THEME, ThemePlayer } from './theme.ts';
 import { voicesOn } from './voice.ts';
@@ -144,9 +144,9 @@ class MusicController {
 	syncPrefs() {
 		const p = loadPrefs();
 		this.muted = p.muted;
-		this.volume = p.volume;
+		this.volume = volumeOf(p, 'menus');
 		this.voices = voicesOn();
-		this.choir.setVolume(p.volume);
+		this.choir.setVolume(this.volume);
 		this.mixShow();
 	}
 
@@ -290,7 +290,12 @@ class MusicController {
 	/** Turns sound on or off, everywhere: Settings' Mute. */
 	setSound(on: boolean) {
 		const p = loadPrefs();
-		savePrefs({ ...p, muted: !on, volume: on && p.volume <= 0 ? defaultPrefs().volume : p.volume });
+		savePrefs({
+			...p,
+			muted: !on,
+			volume: on && p.volume <= 0 ? defaultPrefs().volume : p.volume,
+			volumes: on && p.volumes.menus <= 0 ? { ...p.volumes, menus: 1 } : p.volumes
+		});
 		if (on) this.theme.unlock();
 	}
 
@@ -322,11 +327,11 @@ class MusicController {
 	}
 	/** A cartridge is picked: the legendary on its box cries. */
 	cry(game: Game) {
-		if (!this.muted) void this.theme.once(cryURL(game), this.volume * 0.5);
+		if (!this.muted && this.volume > 0) void this.theme.once(cryURL(game), this.volume * 0.5);
 	}
 	/** And started: its game's level-up fanfare. */
 	startCart(game: Game) {
-		if (!this.muted) void this.theme.once(musicURL(game, LEVEL_UP), this.volume);
+		if (!this.muted && this.volume > 0) void this.theme.once(musicURL(game, LEVEL_UP), this.volume);
 	}
 
 	/** Synchronizes menu choir playback, volume, ducking and Reef/Cinder balance from the layout. */

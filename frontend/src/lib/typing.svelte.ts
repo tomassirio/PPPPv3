@@ -1,6 +1,7 @@
 // A host's line typed out with natural punctuation rhythm and expressive voice blips (including the
 // excited dual-formant catchphrase voice + unison cheer for duets). Reduced motion shows the whole
 // line immediately and stays silent.
+import { effects } from './calm.svelte.ts';
 import { moodCadence, type Host, type Mood } from './report.ts';
 import type { VoiceSynth } from './voice.ts';
 
@@ -23,7 +24,7 @@ export function typewriter(voice: VoiceSynth | (() => VoiceSynth), line: () => S
 		const v = typeof voice === 'function' ? voice() : voice;
 		const { text, host, mood, both, duet } = line();
 		t.total = text.length;
-		if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+		if (effects.calm) {
 			t.shown = text.length;
 			return;
 		}

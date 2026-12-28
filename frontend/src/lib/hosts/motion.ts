@@ -137,7 +137,7 @@ export class Motion {
 	talking = false;
 
 	readonly host: Host;
-	private readonly still: boolean;
+	private still: boolean;
 	private readonly rnd: () => number;
 	private readonly d: 1 | -1; // which way is forward
 	private readonly k: number; // Cinder snaps, Reef floats
@@ -166,6 +166,22 @@ export class Motion {
 		this.d = host === 'cinder' ? 1 : -1;
 		this.k = host === 'cinder' ? 210 : 125;
 		this.z = host === 'cinder' ? 0.52 : 0.7;
+	}
+
+	/** Switches reduced motion live without rebuilding the WebGL stage. */
+	setStill(still: boolean) {
+		this.still = still;
+		if (still) {
+			this.plan = [];
+			this.y = 0;
+			this.vy = 0;
+			this.breath = 0;
+			this.ghost = 0;
+			this.accent = 0;
+			this.rest();
+			this.q = { ...this.to };
+			this.v = zero();
+		}
 	}
 
 	get body(): Body | undefined {

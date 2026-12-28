@@ -3,7 +3,7 @@
 	// The scoreboard: the top three on a podium in their sides' colours, everyone else a slab, yours turned
 	// (cream in Dark, black in Light) and pinned while it is out of sight; plus the Records view.
 	import { onMount } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { effects } from '#lib/calm.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Avatar from '#lib/Avatar.svelte';
@@ -85,7 +85,7 @@
 
 	/** The number runs up to its value, once, as its slab lands. */
 	const countUp = (to: number, delay: number) => (el: HTMLElement) => {
-		if (prefersReducedMotion.current) return;
+		if (effects.calm) return;
 		const start = performance.now() + delay;
 		let id = 0;
 		const step = (t: number) => {

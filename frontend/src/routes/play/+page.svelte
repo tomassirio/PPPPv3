@@ -25,7 +25,7 @@
 	import { alertHref, badge as countBadge, giftsWaitingLine } from '#lib/alerts.ts';
 	import { HANDHELD, LANDSCAPE, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
-	import { alertNews, chatAt, zoneNews, type ChatEvent } from '#lib/chat.ts';
+	import { alertNews, bubbleOf, chatAt, zoneNews, type ChatEvent } from '#lib/chat.ts';
 	import { heldBy, holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
 	import TierUp from '#lib/TierUp.svelte';
 	import { ladder, rankOf, tierUp, type TierUp as Climb } from '#lib/tiers.ts';
@@ -575,10 +575,28 @@
 		loadWorld();
 		brain.chatHistory('log').then((p) => newer(p[0]), () => {});
 		const offChat = live.listen((m) => {
-			if (m.t === 'line') newer(m);
-			else if (m.id === lastLine?.id) lastLine = null; // ponytail: a deleted newest line leaves the bar without it until the next one
+			if (m.t === 'line') {
+				newer(m);
+				const meId = live.hello?.me.pib;
+				if (meId !== undefined && bubbleOf(m, meId) === 'edge') {
+					const dm = m.ch === 'dm';
+					const where = m.ch === 'dm' ? 'DM' : m.ch === 'team' ? 'Team' : m.ch === 'all' ? 'Everyone' : 'nearby';
+					live.bubble({
+						kind: 'line',
+						lineId: m.id,
+						side: m.from.side,
+						title: `${m.from.handle} · ${where}`,
+						line: m.text,
+						action: 'Reply',
+						href: alertHref({ kind: dm ? 'dm' : 'mention', ref: dm ? `dm:${m.from.pib}` : `${m.ch}:${m.id}` })
+					});
+				}
+			} else if (m.id === lastLine?.id) lastLine = null; // ponytail: a deleted newest line leaves the bar without it until the next one
 			if (m.t === 'line' && !(sheetOpen || chatOpen)) chatUnread++;
 		});
+		const syncPrefs = () => (prefs = loadPrefs());
+		addEventListener('storage', syncPrefs);
+		addEventListener('pppp:audio-prefs', syncPrefs);
 		brain.me().then((p) => (admin = p?.role === 'admin'), () => {});
 		// No run yet: there is no Game Boy to play; pick a side first. Connect only once there is one.
 		brain.run().then((r) => {
@@ -653,6 +671,8 @@
 			wakeLock?.release().catch(() => {});
 			releaseAll();
 			offChat();
+			removeEventListener('storage', syncPrefs);
+			removeEventListener('pppp:audio-prefs', syncPrefs);
 			offKeys();
 			removeEventListener('keydown', space);
 			offPads();
@@ -959,13 +979,13 @@
 			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
 			<div class="screen" class:dying bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
-				<Borders />
-				<Prints />
-				<StainMarks />
-				<NoteGlows />
-				<Ghosts oninvade={promptInvadeGhost} />
+				{#if prefs.overlays.borders}<Borders />{/if}
+				{#if prefs.overlays.prints}<Prints />{/if}
+				{#if prefs.overlays.stains}<StainMarks />{/if}
+				{#if prefs.overlays.notes}<NoteGlows />{/if}
+				{#if prefs.overlays.ghosts}<Ghosts oninvade={promptInvadeGhost} />{/if}
 				<HelpMarks marks={live.marks.filter(live.fresh)} done={(k) => live.unmark(k)} />
-				<Bubbles />
+				{#if prefs.overlays.ghosts && prefs.overlays.bubbles}<Bubbles />{/if}
 				{#if dying}<GameOver ondone={() => ((me.mode = ''), (me.ended = true))} />{/if}
 				{#if invadeTarget}
 					<div class="invade-prompt" data-side={invadeTarget.side} role="alertdialog" aria-label="Invade {invadeTarget.handle}">

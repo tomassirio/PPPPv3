@@ -8,7 +8,7 @@ import { Speaker } from './audio.ts';
 import type { Button } from './input.ts';
 import { live } from './live.svelte.ts';
 import { music, SHOW_FADE_SEC } from './music.svelte.ts';
-import { loadPrefs } from './prefs.ts';
+import { loadPrefs, volumeOf } from './prefs.ts';
 import { camOf, CAM_LEN, Frames, H, W, type Cam, type Status } from './screen.ts';
 import { stoodIn } from './turf.ts';
 import { tintOf } from './tint.ts';
@@ -49,11 +49,13 @@ class PlaySession {
 
 	constructor() {
 		if (typeof window !== 'undefined') {
-			window.addEventListener('pppp:audio-prefs', () => {
+			const sync = () => {
 				const p = loadPrefs();
 				this.speaker.setMuted(p.muted);
-				this.speaker.setVolume(p.volume);
-			});
+				this.speaker.setVolume(volumeOf(p, 'game'));
+			};
+			window.addEventListener('pppp:audio-prefs', sync);
+			window.addEventListener('storage', sync);
 			const wake = () => {
 				if (this.mounted && !loadPrefs().muted) {
 					this.speaker.start();
@@ -74,9 +76,10 @@ class PlaySession {
 	/** Unlocks/resumes the game Speaker synchronously inside a user gesture (e.g. clicking Play). */
 	wakeAudio() {
 		const p = loadPrefs();
-		if (p.muted || p.volume <= 0) return;
+		const v = volumeOf(p, 'game');
+		if (v <= 0) return;
 		this.speaker.setMuted(false);
-		this.speaker.setVolume(p.volume);
+		this.speaker.setVolume(v);
 		this.speaker.start();
 	}
 
@@ -97,7 +100,7 @@ class PlaySession {
 
 		const p = loadPrefs();
 		this.speaker.setMuted(p.muted);
-		this.speaker.setVolume(p.volume);
+		this.speaker.setVolume(volumeOf(p, 'game'));
 		if (!p.muted) {
 			this.speaker.start();
 		}

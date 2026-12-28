@@ -5,6 +5,7 @@
 	import NuzlockeLesson from '#lib/NuzlockeLesson.svelte';
 	import RulesButton from '#lib/RulesButton.svelte';
 	import * as brain from '#lib/api.ts';
+	import { effects } from '#lib/calm.svelte.ts';
 	import { grid, W, H } from '#lib/hoenn.ts';
 	import { centreOf } from '#lib/marks.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -73,7 +74,7 @@
 	function pickStone(g: brain.Grave, onMap = false) {
 		sel = null; // so that any area tapped next is a change
 		stone = graveKey(g);
-		if (onMap) yard?.children[view!.graves.indexOf(g)]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+		if (onMap) yard?.children[view!.graves.indexOf(g)]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: effects.calm ? 'auto' : 'smooth' });
 		else {
 			const at = stones.find((p) => p.graves.includes(g));
 			if (at && zoom.zoomed) zoom.centre(at.x / W, at.y / H, true);

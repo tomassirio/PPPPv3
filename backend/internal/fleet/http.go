@@ -138,7 +138,11 @@ func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 			case wire.Toast:
 				err = ws.Write(wctx, websocket.MessageText, m.Payload)
 			case wire.Music:
-				if len(m.Payload) == 2 {
+				if len(m.Payload) >= 6 {
+					id := binary.LittleEndian.Uint16(m.Payload[0:2])
+					ms := binary.LittleEndian.Uint32(m.Payload[2:6])
+					err = ws.Write(wctx, websocket.MessageText, fmt.Appendf(nil, `{"music":%d,"musicMs":%d}`, id, ms))
+				} else if len(m.Payload) == 2 {
 					id := binary.LittleEndian.Uint16(m.Payload)
 					err = ws.Write(wctx, websocket.MessageText, fmt.Appendf(nil, `{"music":%d}`, id))
 				}

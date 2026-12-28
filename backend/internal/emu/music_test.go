@@ -71,6 +71,58 @@ func TestRenderSongROMs(t *testing.T) {
 	}
 }
 
+func TestPositionMapROMs(t *testing.T) {
+	dir := os.Getenv("PPPP_TEST_ROMS")
+	paths, _ := filepath.Glob(filepath.Join(dir, "*.gba"))
+	if dir == "" || len(paths) == 0 {
+		t.Skip("PPPP_TEST_ROMS has no .gba files")
+	}
+	for _, path := range paths {
+		rom, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, ok := gen3.Identify(rom)
+		if !ok {
+			continue
+		}
+		d, ok := gen3.FindSoundDriver(rom)
+		if !ok {
+			t.Fatalf("%s: FindSoundDriver failed", info.Game)
+		}
+		t.Run(string(info.Game), func(t *testing.T) {
+			pm, err := gen3.BuildPositionMap(rom, d, 351)
+			if err != nil {
+				t.Fatalf("BuildPositionMap: %v", err)
+			}
+			patched := make([]byte, len(rom))
+			copy(patched, rom)
+			writeMusicStub(patched, int(musicStubAddr-0x08000000), d, 351)
+			core, err := New(patched, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer core.Close()
+
+			const targetFrames = 600 // ~10.046s at 59.7275 Hz
+			for f := 0; f < targetFrames; f++ {
+				core.RunFrame()
+			}
+			trackBytes := uint32(d.BGMTrackCount) * gen3.MPlayTrackSize
+			ms, ok := pm.Lookup(core.Peek(d.BGMTracks, trackBytes), int(d.BGMTrackCount))
+			if !ok {
+				t.Fatalf("%s: PositionMap.Lookup failed at frame %d", info.Game, targetFrames)
+			}
+			wantMs := float64(targetFrames) * 280896.0 / float64(1<<24) * 1000.0
+			diff := math.Abs(float64(ms) - wantMs)
+			if diff > 150 {
+				t.Fatalf("%s: Lookup = %dms, want ~%.0fms (diff=%.0fms)", info.Game, ms, wantMs, diff)
+			}
+			t.Logf("%s: frame %d -> Lookup=%dms (expected ~%.0fms, diff=%.1fms)", info.Game, targetFrames, ms, wantMs, diff)
+		})
+	}
+}
+
 func wavRMS(wav []byte) float64 {
 	if len(wav) <= 68 {
 		return 0

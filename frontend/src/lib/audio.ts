@@ -23,14 +23,21 @@ interface RawTrack {
 const MAX_CACHE = 40;
 const MAX_RAW_CACHE = 8;
 const FADE_SEC = 0.1;
+export const CROSSFADE_SEC = 0.32;
 
 export class Speaker {
 	private ctx?: AudioContext;
 	private node?: AudioWorkletNode;
+	private fallbackNode?: ScriptProcessorNode;
+	private fallbackBuf?: Float32Array;
+	private fallbackR = 0;
+	private fallbackW = 0;
+	private fallbackPlaying = false;
 	private emuGain?: GainNode;
 	private gain?: GainNode;
 	private starting?: Promise<void>;
 	private muted = false;
+	private ducked = false;
 	private volume = 0.85;
 
 	// 1× jukebox state (used when fastMusicMode is true)
@@ -71,20 +78,63 @@ export class Speaker {
 		if (typeof document !== 'undefined') {
 			document.addEventListener('visibilitychange', this.onVisibility);
 		}
+		const wire = (src: AudioNode) => {
+			this.emuGain = ctx.createGain();
+			this.gain = ctx.createGain();
+			const target = this.muted || this.ducked ? 0 : this.volume;
+			const now = ctx.currentTime;
+			if (target > 0 && ctx.state === 'running') {
+				this.gain.gain.setValueAtTime(0.0001, now);
+				this.gain.gain.linearRampToValueAtTime(target, now + CROSSFADE_SEC);
+			} else {
+				this.gain.gain.setValueAtTime(target, now);
+			}
+			this.applyEmuGain();
+			src.connect(this.emuGain);
+			this.emuGain.connect(this.gain);
+			this.gain.connect(ctx.destination);
+			if (ctx.state !== 'running') {
+				ctx.resume()
+					.then(() => this.applyGain(true))
+					.catch(() => {});
+			}
+			this.syncBGM();
+		};
+		if (!ctx.audioWorklet) {
+			// Non-secure HTTP origins (e.g. LAN IPs like http://192.168.x.x) omit AudioWorklet:
+			// fall back to ScriptProcessorNode with the same ring buffer so audio never crashes.
+			const proc = ctx.createScriptProcessor(1024, 0, 1);
+			const buf = new Float32Array(32768);
+			this.fallbackNode = proc;
+			this.fallbackBuf = buf;
+			this.fallbackR = 0;
+			this.fallbackW = 0;
+			this.fallbackPlaying = false;
+			proc.onaudioprocess = (e) => {
+				const out = e.outputBuffer.getChannelData(0);
+				const len = buf.length;
+				const size = () => (this.fallbackW - this.fallbackR + len) % len;
+				if (!this.fallbackPlaying && size() >= 2048) this.fallbackPlaying = true;
+				for (let i = 0; i < out.length; i++) {
+					if (this.fallbackPlaying && size() > 0) {
+						out[i] = buf[this.fallbackR];
+						this.fallbackR = (this.fallbackR + 1) % len;
+					} else {
+						out[i] = 0;
+						this.fallbackPlaying = false;
+					}
+				}
+			};
+			wire(proc);
+			this.starting = Promise.resolve();
+			return this.starting;
+		}
 		this.starting = ctx.audioWorklet
 			.addModule('/audio-worklet.js')
 			.then(() => {
 				if (this.ctx !== ctx) return;
 				this.node = new AudioWorkletNode(ctx, 'pcm', { outputChannelCount: [1] });
-				this.emuGain = ctx.createGain();
-				this.gain = ctx.createGain();
-				this.applyGain();
-				this.applyEmuGain();
-				this.node.connect(this.emuGain);
-				this.emuGain.connect(this.gain);
-				this.gain.connect(ctx.destination);
-				if (ctx.state !== 'running') ctx.resume().catch(() => {});
-				this.syncBGM();
+				wire(this.node);
 			})
 			.catch(() => {
 				if (this.ctx === ctx) {
@@ -98,12 +148,26 @@ export class Speaker {
 
 	setMuted(muted: boolean) {
 		this.muted = muted;
-		this.applyGain();
+		this.applyGain(false);
+	}
+
+	/** Smoothly fades live game audio out/in when transitioning between /play and the menus. */
+	setDucked(ducked: boolean) {
+		if (this.ducked === ducked) return;
+		this.ducked = ducked;
+		if (!ducked && this.ctx && this.ctx.state !== 'running') {
+			this.ctx
+				.resume()
+				.then(() => this.applyGain(true))
+				.catch(() => {});
+			return;
+		}
+		this.applyGain(true);
 	}
 
 	setVolume(volume: number) {
 		this.volume = Math.min(1, Math.max(0, volume));
-		this.applyGain();
+		if (!this.ducked) this.applyGain(false);
 	}
 
 	/** Enables or disables 1× BGM replacement (call with `fast && prefs.fastMusic`). */
@@ -114,15 +178,20 @@ export class Speaker {
 		this.syncBGM();
 	}
 
-	/** Updates the console's currently active BGM song ID (0 = stopped/silent). */
-	setSong(game: Game | '', song: number) {
-		if (this.game === game && this.song === song) return;
+	/** Updates the console's currently active BGM song ID (0 = stopped/silent), with optional exact ms offset. */
+	setSong(game: Game | '', song: number, offsetMs?: number) {
+		const same = this.game === game && this.song === song;
 		this.game = game;
 		this.song = song;
-		// Anchor playback clock when a new song starts in 1× so switching 1× → 4× continues from
-		// the current position instead of restarting from 0:00. In 4×, anchor when audio actually
-		// begins so a brand-new zone's intro is never clipped while fetching.
-		this.songStartedAt = game && song > 0 && !this.fastMusicMode ? performance.now() : 0;
+		if (game && song > 0 && typeof offsetMs === 'number' && Number.isFinite(offsetMs) && offsetMs >= 0) {
+			this.songStartedAt = performance.now() - offsetMs;
+		} else if (!same) {
+			// Anchor playback clock when a new song starts in 1× so switching 1× → 4× continues from
+			// the current position instead of restarting from 0:00. In 4×, anchor when audio actually
+			// begins so a brand-new zone's intro is never clipped while fetching.
+			this.songStartedAt = game && song > 0 && !this.fastMusicMode ? performance.now() : 0;
+		}
+		if (same) return;
 		// Eagerly fetch the track even before AudioContext is unlocked or 4×/unmute is toggled,
 		// so enabling sound or fast mode starts playing immediately.
 		if (game && song > 0) {
@@ -131,8 +200,17 @@ export class Speaker {
 		if (this.fastMusicMode) this.syncBGM();
 	}
 
-	private applyGain() {
-		if (this.gain) this.gain.gain.value = this.muted ? 0 : this.volume;
+	private applyGain(smooth = false) {
+		if (!this.gain || !this.ctx) return;
+		const target = this.muted || this.ducked ? 0 : this.volume;
+		const now = this.ctx.currentTime;
+		this.gain.gain.cancelScheduledValues(now);
+		if (smooth && this.ctx.state === 'running') {
+			this.gain.gain.setValueAtTime(this.gain.gain.value, now);
+			this.gain.gain.linearRampToValueAtTime(target, now + CROSSFADE_SEC);
+		} else {
+			this.gain.gain.setValueAtTime(target, now);
+		}
 	}
 
 	private applyEmuGain() {
@@ -300,7 +378,21 @@ export class Speaker {
 
 	push(pcm: ArrayBuffer) {
 		if (this.fastMusicMode) return;
-		this.node?.port.postMessage(pcm, [pcm]);
+		if (this.node) {
+			this.node.port.postMessage(pcm, [pcm]);
+			return;
+		}
+		const buf = this.fallbackBuf;
+		if (!buf) return;
+		const s = new Int16Array(pcm);
+		const len = buf.length;
+		for (let i = 0; i < s.length; i++) {
+			buf[this.fallbackW] = s[i] / 32768;
+			this.fallbackW = (this.fallbackW + 1) % len;
+		}
+		if ((this.fallbackW - this.fallbackR + len) % len > 8192) {
+			this.fallbackR = (this.fallbackW - 2048 + len) % len;
+		}
 	}
 
 	close() {
@@ -312,9 +404,15 @@ export class Speaker {
 		if (typeof document !== 'undefined') {
 			document.removeEventListener('visibilitychange', this.onVisibility);
 		}
+		if (this.fallbackNode) {
+			this.fallbackNode.onaudioprocess = null;
+			this.fallbackNode.disconnect();
+		}
 		const ctx = this.ctx;
 		this.ctx = undefined;
 		this.node = undefined;
+		this.fallbackNode = undefined;
+		this.fallbackBuf = undefined;
 		this.emuGain = undefined;
 		this.gain = undefined;
 		this.starting = undefined;

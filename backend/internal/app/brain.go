@@ -528,10 +528,11 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 				return string(r.Side)
 			},
 		},
-		alerts: alerts.Handlers{S: alertsSvc, PibOf: pibOf},
-		report: report.Handlers{S: reportSvc, PibOf: pibOf, Dev: cfg.DevTools},
-		frames: windowFrames(cartsSvc),
-		music:  musicHandler(ctx, cartsSvc, cfg.DataDir),
+		alerts:     alerts.Handlers{S: alertsSvc, PibOf: pibOf},
+		report:     report.Handlers{S: reportSvc, PibOf: pibOf, Dev: cfg.DevTools},
+		frames:     windowFrames(cartsSvc),
+		music:      musicHandler(ctx, cartsSvc, cfg.DataDir),
+		musicScore: musicScoreHandler(cartsSvc),
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)

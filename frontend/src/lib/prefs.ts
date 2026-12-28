@@ -279,6 +279,9 @@ export function savePrefs(prefs: Prefs): void {
 	} catch {
 		// ignore quota or privacy mode errors
 	}
+	if (typeof window !== 'undefined') {
+		window.dispatchEvent(new Event('pppp:audio-prefs'));
+	}
 }
 
 /** Rebinds a button to `code`, swapping with any button that previously held `code` (keys or pad). */

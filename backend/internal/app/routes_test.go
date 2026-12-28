@@ -19,3 +19,24 @@ func TestDevRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestMusicScoreRoute(t *testing.T) {
+	called := false
+	h := routes(handlers{
+		music: func(w http.ResponseWriter, r *http.Request) {
+			t.Errorf("hit music handler instead of musicScore for %s", r.URL.Path)
+		},
+		musicScore: func(w http.ResponseWriter, r *http.Request) {
+			called = true
+		},
+	})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/music/emerald/400/score?v=1", nil))
+	// Without a signed-in session, auth.Required answers 401 (never 404).
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/v1/music/emerald/400/score = %d, want 401 (route registered behind auth)", rec.Code)
+	}
+	if called {
+		t.Fatalf("handler ran without auth")
+	}
+}

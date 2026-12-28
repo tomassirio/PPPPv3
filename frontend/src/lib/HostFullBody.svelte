@@ -9,12 +9,16 @@
 		host,
 		mood = 'happy',
 		active = false,
-		speaking = false
+		speaking = false,
+		singing = false,
+		singLevel = 1
 	}: {
 		host: Host;
 		mood?: Mood;
 		active?: boolean;
 		speaking?: boolean;
+		singing?: boolean;
+		singLevel?: number;
 	} = $props();
 
 	const ink = $derived(host === 'cinder' ? '#24111c' : '#0c1f36');
@@ -907,6 +911,38 @@
 		</g>
 	</g>
 
+	<!-- Floating comic musical notes when singing the menu theme -->
+	{#if singing}
+		{@const noteColor = host === 'cinder' ? '#ff9f7a' : '#7ae0ff'}
+		<g class="sing-notes" style:opacity={Math.min(1, Math.max(0.35, singLevel))} aria-hidden="true">
+			<!-- Double eighth note ♫ near the microphone -->
+			<g class="note-a" transform={host === 'cinder' ? 'translate(168, 52)' : 'translate(18, 52)'}>
+				<path
+					d="M0 15 L0 2 L12 -1 L12 11"
+					fill="none"
+					stroke={noteColor}
+					stroke-width="3"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+				<circle cx="-3" cy="16" r="3.6" fill={noteColor} />
+				<circle cx="9" cy="12" r="3.6" fill={noteColor} />
+			</g>
+			<!-- Single gold eighth note ♪ drifting above -->
+			<g class="note-b" transform={host === 'cinder' ? 'translate(184, 24)' : 'translate(34, 24)'}>
+				<path
+					d="M0 13 L0 0 Q6 1 9 5"
+					fill="none"
+					stroke="#ffd152"
+					stroke-width="2.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+				<circle cx="-3" cy="14" r="3.2" fill="#ffd152" />
+			</g>
+		</g>
+	{/if}
+
 	<!-- COMIC EMOTION VFX (floating outside sticker border for extra pop!) -->
 	{#if active}
 		<g class="vfx" aria-hidden="true">
@@ -1013,6 +1049,22 @@
 	.vfx {
 		transform-origin: 105px 44px;
 		animation: vfx-pop 900ms ease-in-out infinite alternate;
+	}
+	.sing-notes .note-a {
+		animation: note-float 1.15s ease-in-out infinite alternate;
+	}
+	.sing-notes .note-b {
+		animation: note-float 1.35s ease-in-out -0.55s infinite alternate;
+	}
+	@keyframes note-float {
+		from {
+			translate: 0 3px;
+			scale: 0.94;
+		}
+		to {
+			translate: 0 -6px;
+			scale: 1.08;
+		}
 	}
 
 	@keyframes groove {
@@ -1127,6 +1179,8 @@
 		.full-host.speaking .mic-led,
 		.full-host.hyped .arm-left,
 		.full-host.hyped .arm-right,
+		.sing-notes .note-a,
+		.sing-notes .note-b,
 		.vfx {
 			animation: none;
 		}

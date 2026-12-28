@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -301,6 +302,105 @@ func musicHandler(ctx context.Context, cs *carts.Service, dataDir string) http.H
 		zr, err := gzip.NewReader(bytes.NewReader(blob.gz))
 		if err != nil {
 			web.Error(w, http.StatusInternalServerError, "corrupt music cache")
+			return
+		}
+		defer zr.Close()
+		_, _ = io.Copy(w, zr)
+	}
+}
+
+// musicScoreHandler serves GET /api/v1/music/{game}/{song}/score: a compact polyphonic note
+// transcription parsed directly from the cartridge's m4a bytecode, split into Reef's low tracks
+// and Cinder's high tracks for live Web Audio vocal synthesis in the menus.
+func musicScoreHandler(cs *carts.Service) http.HandlerFunc {
+	var mu sync.Mutex
+	scores := make(map[musicKey][]byte) // gzipped JSON
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		g := carts.Game(r.PathValue("game"))
+		switch g {
+		case carts.GameRuby, carts.GameSapphire, carts.GameEmerald:
+		default:
+			web.Error(w, http.StatusNotFound, "unknown game")
+			return
+		}
+		n, err := strconv.Atoi(r.PathValue("song"))
+		if err != nil || n < 1 || n >= 2048 {
+			web.Error(w, http.StatusNotFound, "invalid song id")
+			return
+		}
+		key := musicKey{game: g, song: uint16(n)}
+
+		mu.Lock()
+		gz, hit := scores[key]
+		mu.Unlock()
+
+		if !hit {
+			cart, err := cs.ForGame(r.Context(), g)
+			if err != nil {
+				if errors.Is(err, context.Canceled) {
+					return
+				}
+				if errors.Is(err, carts.ErrNotFound) {
+					web.Error(w, http.StatusNotFound, "cartridge not found")
+					return
+				}
+				slog.Error("music score cart", "game", g, "song", n, "err", err)
+				web.Error(w, http.StatusInternalServerError, "could not load cartridge")
+				return
+			}
+			rom, err := cs.Load(r.Context(), cart.ID)
+			if err != nil {
+				if errors.Is(err, context.Canceled) {
+					return
+				}
+				slog.Error("music score rom", "game", g, "song", n, "err", err)
+				web.Error(w, http.StatusInternalServerError, "could not load cartridge")
+				return
+			}
+			driver, ok := gen3.FindSoundDriver(rom)
+			if !ok {
+				web.Error(w, http.StatusInternalServerError, "sound driver not found in cartridge")
+				return
+			}
+			if !driver.ValidSong(key.song) {
+				web.Error(w, http.StatusNotFound, "song not found")
+				return
+			}
+			sc, err := gen3.ParseSongScore(rom, driver, key.song)
+			if err != nil {
+				slog.Error("music score parse", "game", g, "song", n, "err", err)
+				web.Error(w, http.StatusInternalServerError, "could not parse song")
+				return
+			}
+			raw, err := json.Marshal(sc)
+			if err != nil {
+				web.Error(w, http.StatusInternalServerError, "could not encode song")
+				return
+			}
+			var buf bytes.Buffer
+			zw, _ := gzip.NewWriterLevel(&buf, gzip.DefaultCompression)
+			_, _ = zw.Write(raw)
+			_ = zw.Close()
+			gz = buf.Bytes()
+
+			mu.Lock()
+			scores[key] = gz
+			mu.Unlock()
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		w.Header().Set("Vary", "Accept-Encoding")
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Set("Content-Length", strconv.Itoa(len(gz)))
+			_, _ = w.Write(gz)
+			return
+		}
+		zr, err := gzip.NewReader(bytes.NewReader(gz))
+		if err != nil {
+			web.Error(w, http.StatusInternalServerError, "corrupt score cache")
 			return
 		}
 		defer zr.Close()

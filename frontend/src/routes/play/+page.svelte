@@ -8,10 +8,10 @@
 	import { page } from '$app/state';
 	import { ask } from '#lib/confirm.ts';
 	import * as brain from '#lib/api.ts';
-	import { playSocket, today as fetchToday, type Ghost, type Today, type Side } from '#lib/api.ts';
-	import { camOf, CAM_LEN, Frames, W, H, streamBadge, type Status } from '#lib/screen.ts';
-	import { tintOf } from '#lib/tint.ts';
-	import { Speaker } from '#lib/audio.ts';
+	import { today as fetchToday, type Ghost, type Today, type Side } from '#lib/api.ts';
+	import { W, H, streamBadge } from '#lib/screen.ts';
+	import { playSession } from '#lib/console.svelte.ts';
+	import { music } from '#lib/music.svelte.ts';
 	import { listenKeyboard, listenGamepads, type Button } from '#lib/input.ts';
 	import { codeToButton, loadPrefs, resolveShell, savePrefs, SHELLS, shellVars, type Plastic, type Prefs, type ShellGroup, type ShellId } from '#lib/prefs.ts';
 	import Casing from '#lib/Casing.svelte';
@@ -72,10 +72,10 @@
 		live.gameOver = false;
 		dying = true;
 		releaseAll();
+		playSession.disconnect(false);
 	});
-	let status = $state<Status>('connecting');
-	let lastData = Date.now(); // the last video or audio from the console
-	let quiet = $state(0); // ms since then, every second
+	const status = $derived(playSession.status);
+	let quiet = $state(0); // ms since last video or audio, every second
 	const badge = $derived(dying ? null : streamBadge(status, quiet));
 	// Yellow SP LED: blinks briefly on every ping / packet exchanged with the brain.
 	let brainPing = $state(false);
@@ -88,15 +88,17 @@
 	$effect(() => {
 		if (live.brainTick) untrack(pulseBrain);
 	});
-	let closed = $state({ title: '', line: '' });
-	let ws: WebSocket | undefined;
-	const speaker = new Speaker();
+	const closed = $derived(playSession.closed);
+	const speaker = playSession.speaker;
 	let prefs = $state<Prefs>(loadPrefs());
 
 	function toggleMute() {
 		prefs = { ...prefs, muted: !prefs.muted };
 		savePrefs(prefs);
-		if (!prefs.muted) speaker.start();
+		if (!prefs.muted) {
+			speaker.start();
+			music.unlock();
+		}
 		speaker.setMuted(prefs.muted);
 	}
 	let shellPicker = $state(false);
@@ -124,7 +126,7 @@
 	const visibleShells = $derived(SHELLS.filter((s) => s.group === shellTab));
 
 	let today = $state<Today | null>(null);
-	let run = $state<brain.Run | null>(null);
+	let run = $state<brain.Run | null>(playSession.run);
 	// USOABDNTT: the Here card's area line. The brain pushes it on change (live.nuzlocke); the start is read once.
 	let nuzStart = $state<brain.AreaStatus | null>(null);
 	$effect(() => {
@@ -228,7 +230,7 @@
 	});
 	// The Here card: the zone you stand in, from the play socket's look message. On a map of no zone
 	// (inside a link room, the Battle Frontier) it keeps the last zone, marked off.
-	let standing = $state<{ zone: string; off: boolean } | null>(null);
+	let standing = $state<{ zone: string; off: boolean } | null>(playSession.standing);
 	let share = $state<brain.Shares | null>(null);
 	const hereZone = $derived(turf && standing ? (turf.zones.find((z) => z.id === standing!.zone) ?? null) : null);
 	const loadShare = (id: string) =>
@@ -241,7 +243,7 @@
 	});
 	// The zone's name from the play socket's look message, which follows the map within a second; the
 	// scoreboard's where (polled) only when the Pib stands on no zone.
-	let zoneName = $state('');
+	let zoneName = $state(playSession.zoneName);
 	const locationLabel = $derived(
 		(standing && !standing.off && zoneName) || myRow?.where.zone || (live.here?.map ? live.here.map.replace(/_/g, ' ') : 'Hoenn')
 	);
@@ -326,8 +328,7 @@
 	}
 
 	function send(b: Button, down: boolean) {
-		if (ws?.readyState === WebSocket.OPEN) {
-			ws.send(JSON.stringify({ b, d: down }));
+		if (playSession.send(b, down)) {
 			pulseBrain();
 		}
 	}
@@ -497,6 +498,7 @@
 
 	function press(b: Button, down: boolean) {
 		speaker.start(); // sound may start only from a gesture
+		music.unlock();
 		if (!down) {
 			holdA.press(b, false);
 			return send(b, false); // a release always reaches the game: nothing stays held behind the box or the composer
@@ -531,84 +533,41 @@
 		fast = on;
 		globalThis.localStorage?.setItem(FAST_KEY, on ? '1' : '0');
 		speaker.start();
-		send('fast', on);
+		playSession.setFast(on);
 	}
 	$effect(() => {
 		speaker.setFastMusic(fast && !inInvasionBattle && prefs.fastMusic);
 	});
+	$effect(() => {
+		void music.duckPlay;
+		playSession.syncDuck();
+	});
 
 	function connect() {
+		if (!run) return;
 		fast = wantFast();
 		inInvasionBattle = false;
 		invasionLeftOverworld = false;
 		clearInvasionIntro();
-		const ctx = canvas.getContext('2d')!;
-		const image = ctx.createImageData(W, H);
-		const frames = new Frames();
-		let chain = Promise.resolve(); // frames are deltas: decode strictly in order
-		let camKey = ''; // the last frame's camera bytes: live.cam changes only when they do
-		status = 'connecting';
-		ws = playSocket();
-		ws.binaryType = 'arraybuffer';
-		ws.onopen = () => ws?.send(JSON.stringify({ b: 'fast', d: fast })); // the worker keeps keys across sockets: say which
-		ws.onmessage = (e) => {
-			if (typeof e.data === 'string') {
-				let m;
-				try {
-					m = JSON.parse(e.data) ?? {};
-				} catch {
-					return; // not ours: ignore, never break the socket
-				}
-				pulseBrain();
-				if (m.status === 'restarting') status = 'restarting';
-				if (m.toast) toast(m.toast);
-				if (typeof m.music === 'number' && run) speaker.setSong(run.game, m.music);
-				// The zone message ({"zone","name","look"}): where the Pib stands. The look itself is drawn
-				// by the game (the turf tint in its palettes), no overlay here.
-				if (typeof m.zone === 'string' && tintOf(m) !== undefined) {
-					standing = stoodIn(standing, m.zone);
-					if (m.zone && typeof m.name === 'string') zoneName = m.name;
-				}
-				return;
-			}
-			const msg = new Uint8Array(e.data);
-			lastData = Date.now();
-			if (quiet) quiet = 0;
-			if (msg[0] === 0x56 /* V */) {
-				status = 'playing';
-				const v = msg.subarray(1);
-				chain = chain
-					.then(() => frames.apply(v))
-					.then((px) => {
-						image.data.set(px);
-						ctx.putImageData(image, 0, 0);
-						const k = v.subarray(1, 1 + CAM_LEN).join();
-						if (k !== camKey) {
-							camKey = k;
-							live.cam = camOf(v); // with the picture: the ground layers redraw in the same paint
-						}
-					});
-			} else if (msg[0] === 0x41 /* A */) {
-				speaker.push(e.data.slice(1));
-			}
-		};
-		ws.onclose = (e) => {
-			fast = false;
-			speaker.setSong('', 0);
-			live.cam = null;
-			if (dying || live.gameOver) return;
-			status = 'closed';
-			closed =
-				e.code === 1006
-					? { title: 'Lost the connection', line: 'Check your network, then reconnect.' }
-					: { title: 'Your Game Boy went away', line: e.reason };
-		};
+		playSession.ensureConnected(run, fast, true);
 	}
 
 	onMount(() => {
 		let gone = false;
-		speaker.setMuted(prefs.muted);
-		speaker.setVolume(prefs.volume);
+		fast = wantFast();
+		playSession.attach(canvas, {
+			onPulse: pulseBrain,
+			onToast: toast,
+			onStanding: (s, name) => {
+				standing = s;
+				zoneName = name;
+			},
+			isDying: () => dying
+		});
+		if (playSession.run) {
+			run = playSession.run;
+			playSession.ensureConnected(playSession.run, fast, false);
+		}
 		loadNames();
 		loadToday();
 		loadProgress();
@@ -625,17 +584,20 @@
 			if (gone) return;
 			if (r) {
 				run = r;
-				connect();
-			} else goto('/start', { replaceState: true });
+				playSession.ensureConnected(r, fast, false);
+			} else {
+				playSession.disconnect();
+				goto('/start', { replaceState: true });
+			}
 		}, () => {
-			if (!gone) {
-				status = 'closed';
-				closed = { title: 'Lost the connection', line: 'Check your network, then reconnect.' };
+			if (!gone && !playSession.ready) {
+				playSession.status = 'closed';
+				playSession.closed = { title: 'Lost the connection', line: 'Check your network, then reconnect.' };
 			}
 		});
 		const stale = setInterval(() => {
 			now = Date.now();
-			quiet = now - lastData;
+			quiet = now - playSession.lastData;
 		}, 1000);
 		const poll = setInterval(() => {
 			if (document.hidden) return;
@@ -693,8 +655,7 @@
 			offKeys();
 			removeEventListener('keydown', space);
 			offPads();
-			ws?.close();
-			speaker.close();
+			playSession.detach();
 		};
 	});
 

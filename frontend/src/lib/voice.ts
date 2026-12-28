@@ -126,6 +126,9 @@ export function setVoices(on: boolean) {
 	} catch {
 		// private mode: until the page goes
 	}
+	if (typeof window !== 'undefined') {
+		window.dispatchEvent(new Event('pppp:audio-prefs'));
+	}
 }
 
 // One context for every host on the page: browsers keep it silent until the first click, tap or key, so

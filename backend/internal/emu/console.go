@@ -75,8 +75,11 @@ func Run(conn io.ReadWriteCloser) error {
 
 	game, known := gen3.Identify(boot[0])
 	sound, _ := gen3.FindSoundDriver(boot[0])
+	posMaps := make(map[uint16]*gen3.PositionMap)
 	var lastSong uint16
 	var songSent bool
+	var songStartFrame int
+	var songBaseMs uint32
 	var looks map[string]string // the zones' looks (wire.Looks), for the turf tint and the zone sign
 	var tint gen3.Tinter
 	var sign gen3.Signer
@@ -132,8 +135,35 @@ func Run(conn io.ReadWriteCloser) error {
 				songID = 0
 			}
 			if !songSent || songID != lastSong {
+				changed := songID != lastSong
 				lastSong, songSent = songID, true
-				if err := wire.Write(w, wire.Music, binary.LittleEndian.AppendUint16(nil, songID)); err != nil {
+				var offsetMs uint32
+				if songID > 0 {
+					pm, ok := posMaps[songID]
+					if !ok {
+						pm, _ = gen3.BuildPositionMap(boot[0], sound, songID)
+						posMaps[songID] = pm
+					}
+					trackBytes := uint32(sound.BGMTrackCount) * gen3.MPlayTrackSize
+					if ms, found := pm.Lookup(core.Peek(sound.BGMTracks, trackBytes), int(sound.BGMTrackCount)); found {
+						offsetMs = ms
+						songBaseMs = ms
+						songStartFrame = frames
+					} else if changed {
+						songBaseMs = 0
+						songStartFrame = frames
+					} else {
+						elapsedMs := uint32(float64(frames-songStartFrame) * float64(FramePeriod) / float64(time.Millisecond))
+						offsetMs = songBaseMs + elapsedMs
+					}
+				} else {
+					songBaseMs = 0
+					songStartFrame = frames
+				}
+				payload := make([]byte, 6)
+				binary.LittleEndian.PutUint16(payload[0:2], songID)
+				binary.LittleEndian.PutUint32(payload[2:6], offsetMs)
+				if err := wire.Write(w, wire.Music, payload); err != nil {
 					return err
 				}
 			}

@@ -24,7 +24,10 @@
 	import { cubicOut } from 'svelte/easing';
 	import { MediaQuery } from 'svelte/reactivity';
 	import ComingSoon from '#lib/ComingSoon.svelte';
-	import { handheld } from '#lib/handheld.svelte.ts';
+	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
+	import { hostBalance, menuDistance } from '#lib/choir.ts';
+	import { playSession } from '#lib/console.svelte.ts';
+	import { music } from '#lib/music.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { belongs } from '#lib/modes.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
@@ -54,6 +57,7 @@
 	let moreFrom = 0;
 	/** The sidebar's host: only where there is room under the names, and never beside the phone menu's own (one drawing's ids would break the other's). */
 	const roomForHost = new MediaQuery('(min-width: 961px) and (min-height: 820px) and (pointer: fine)');
+	const phone = new MediaQuery(HANDHELD);
 	/** How far the menu goes to be out of sight: its panel and the torn edge (two columns on a phone on its side). */
 	const moreW = () => (innerHeight <= 500 ? 450 : 290);
 	/** The menu, its host and its scrim come and go from the menu's side; from under a finger, from where it let go. */
@@ -88,16 +92,21 @@
 		if (railHover && !meMenu?.open && e.clientX > 4) railHover = false;
 	}
 	function toggleMore(side: 'left' | 'right' = 'left') {
+		const tint = side === 'right' ? otherSide : mySide;
 		if (moreOpen && moreSide === side) {
 			moreOpen = false;
+			music.playMenuSound('close', tint);
 			return;
 		}
 		openMore(side);
 	}
 	function openMore(side: 'left' | 'right') {
+		const wasOpen = moreOpen;
+		const tint = side === 'right' ? otherSide : mySide;
 		moreSide = side;
 		moreFrom = 0;
 		moreOpen = true;
+		if (!wasOpen) music.playMenuSound('open', tint);
 		if (pib) brain.trainer(pib.id).then((c) => (myCard = c), () => {});
 	}
 	handheld.openMenu = () => toggleMore('left');
@@ -106,6 +115,7 @@
 	// open menu goes back the way it came. Not over the D-pad, zoomed maps, sideways scrollers, inputs or dialogs.
 	type Aim = { to: string } | { menu: 'open' | 'close' };
 	let swipe: { x: number; y: number; aim: Aim | null; dir: number; last: { x: number; t: number }[] } | null = null;
+	let seamDrag = $state<{ to: string; frac: number } | null>(null);
 	let seam: ReturnType<typeof Seam> | undefined = $state();
 	/** Something under the finger that wants the drag itself. */
 	function taken(el: Element | null): boolean {
@@ -157,15 +167,26 @@
 		}
 		swipe.last = [...swipe.last.filter((p) => e.timeStamp - p.t < 100), { x: clientX, t: e.timeStamp }];
 		const x = swipe.dir > 0 ? Math.max(0, dx) : Math.min(0, dx);
-		if ('to' in swipe.aim) seam?.drag(swipe.aim.to, x);
-		else moreX = swipe.aim.menu === 'close' ? x : swipe.dir * Math.min(0, Math.abs(x) - moreW()); // never past open
+		if ('to' in swipe.aim) {
+			seamDrag = { to: swipe.aim.to, frac: Math.min(1, Math.abs(x) / Math.max(1, innerWidth)) };
+			seam?.drag(swipe.aim.to, x);
+		} else {
+			moreX = swipe.aim.menu === 'close' ? x : swipe.dir * Math.min(0, Math.abs(x) - moreW()); // never past open
+		}
 	}
 	function letGo(go: boolean) {
 		const aim = swipe?.aim;
 		swipe = null;
+		seamDrag = null;
 		if (!aim) return;
-		if ('to' in aim) return seam?.drop(go);
-		moreOpen = (aim.menu === 'open') === go;
+		if ('to' in aim) {
+			if (go && aim.to === '/play') playSession.wakeAudio();
+			return seam?.drop(go);
+		}
+		const nextOpen = (aim.menu === 'open') === go;
+		const tint = moreSide === 'right' ? otherSide : mySide;
+		if (nextOpen !== moreOpen) music.playMenuSound(nextOpen ? 'open' : 'close', tint);
+		moreOpen = nextOpen;
 		moreFrom = moreOpen ? 0 : (moreX ?? 0);
 		moreX = null;
 	}
@@ -179,7 +200,10 @@
 	/** A finger or the mouse going down on a link: the screen it leads to can start now. */
 	function onLinkDown(e: PointerEvent) {
 		const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href^="/"]') : null;
-		if (a && !here(a.pathname)) ahead(a.pathname, run?.side ?? null);
+		if (a && !here(a.pathname)) {
+			ahead(a.pathname, run?.side ?? null);
+			if (a.pathname === '/play') playSession.wakeAudio();
+		}
 	}
 	function closeRailOutside(el: HTMLElement) {
 		const off = (e: PointerEvent) => {
@@ -210,7 +234,21 @@
 		void page.url.pathname;
 		brain.run().then((r) => (run = r), () => {});
 	});
-	afterNavigate(() => {
+	afterNavigate(({ from, to }) => {
+		const prevPath = from?.url.pathname;
+		const nextPath = to?.url.pathname;
+		if (prevPath && nextPath && !bare && !locked) {
+			if (prevPath !== nextPath) {
+				const list = phone.current ? tabHrefs : allNavHrefs;
+				const prevD = menuDistance(prevPath, allNavHrefs, false, 'left', phone.current ? list : undefined);
+				const nextD = menuDistance(nextPath, allNavHrefs, false, 'left', phone.current ? list : undefined);
+				const forward = nextD >= prevD;
+				music.playMenuSound(forward ? 'next' : 'prev', forward ? otherSide : mySide);
+			} else if (from?.url.search !== to?.url.search) {
+				// Sub-view switch (e.g. Settings sections ?s=mode -> ?s=sound): light mini turf-paint splatter.
+				music.playMenuSound('sub', mySide);
+			}
+		}
 		menu?.close();
 		moreOpen = false;
 		railOpen = false;
@@ -236,6 +274,7 @@
 	$effect(() => {
 		if (!live.gameOver || page.url.pathname === '/play') return;
 		live.gameOver = false;
+		playSession.disconnect();
 		me.mode = '';
 		me.ended = true;
 	});
@@ -244,6 +283,7 @@
 	$effect(() => {
 		if (!live.startOver) return;
 		live.startOver = false;
+		playSession.disconnect();
 		clearPendingStart();
 		me.mode = '';
 		me.ended = false;
@@ -381,6 +421,42 @@
 	const tabAt = $derived(moreOpen || inMore ? tabs.length : tabs.findIndex((it) => here(it.href)));
 	// On a phone, /play is one screen: the war rides in the top bar (or nowhere, in landscape).
 	const playing = $derived(page.url.pathname === '/play');
+	// Side menu theme & host: left of the gamepad wears your team's color & host; reaching the far right end switches to the rival team & host.
+	const mySide = $derived<brain.Side | null>(run?.side ?? null);
+	const otherSide = $derived<brain.Side | null>(mySide === 'magma' ? 'aqua' : mySide === 'aqua' ? 'magma' : null);
+	const moreThemeSide = $derived<brain.Side | null>(moreSide === 'right' ? otherSide : mySide);
+	const myHost = $derived<'cinder' | 'reef'>(mySide === 'magma' ? 'cinder' : 'reef');
+	const moreHost = $derived<'cinder' | 'reef'>(moreThemeSide === 'magma' ? 'cinder' : 'reef');
+
+	// Cinder & Reef menu choir: continues the current GBA song in any menu (and when opening the mobile side menu over /play),
+	// tilting Reef vs Cinder track volumes smoothly — including live under-the-thumb dragging on mobile!
+	const allNavHrefs = $derived([...mainNav, alertsNav, ...menuNav].map((it) => it.href));
+	const tabHrefs = $derived(tabs.map((it) => it.href));
+	const choirDistance = $derived.by(() => {
+		const mob = phone.current ? tabHrefs : undefined;
+		const base = menuDistance(page.url.pathname, allNavHrefs, false, 'left', mob);
+		if (moreOpen) {
+			const target = moreSide === 'right' ? 1 : 0;
+			const frac = moreX === null ? 1 : Math.max(0, Math.min(1, 1 - Math.abs(moreX) / moreW()));
+			return base + (target - base) * frac;
+		}
+		if (seamDrag) {
+			const target = menuDistance(seamDrag.to, allNavHrefs, false, 'left', mob);
+			return base + (target - base) * seamDrag.frac;
+		}
+		return base;
+	});
+	const choirMix = $derived(hostBalance(mySide, choirDistance));
+	const inMenus = $derived(!bare && !locked && !gated && (!playing || moreOpen || !playSession.ready));
+	$effect(() => {
+		music.syncMenu({
+			inMenus,
+			overPlay: playing && (moreOpen || !playSession.ready),
+			side: mySide,
+			distance: choirDistance,
+			ducked: showReport || tour.phase !== null
+		});
+	});
 	/** The zone this screen stands in: its scene goes behind it, and it wears the poster's look. */
 	const place = $derived(locked && page.url.pathname !== '/gameover' ? null : ground(page.url.pathname));
 	// Settings, the team and its watch, Nuzlocke, the turf map and its zones never scroll on desktop.
@@ -419,6 +495,7 @@
 	afterNavigate(() => meMenu && (meMenu.open = false));
 
 	async function signOut() {
+		playSession.disconnect();
 		await brain.signOut();
 		clearPendingStart(); // the next Pib on this tab picks their own
 		location.href = '/';
@@ -569,12 +646,22 @@
 				</svg>
 				{#if live.unread}<i class="cue-dot" aria-hidden="true"></i>{/if}
 			</button>
-			<div class="rail-pop">
+			<div class="rail-pop" data-side={mySide}>
+				<div class="sb-art" aria-hidden="true"><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i></div>
 				<nav class="rail" aria-label="Main">
 					<a class="p3" href="/play" aria-label="PPPPv3">{@render wordmark()}</a>
 					{@render railLinks([...mainNav, alertsNav, ...menuNav])}
 				</nav>
-				{#if run && roomForHost.current}<div class="menu-host" aria-hidden="true"><HostFullBody host={run.side === 'magma' ? 'cinder' : 'reef'} active={railOpen || railHover} /></div>{/if}
+				{#if run && roomForHost.current}<div class="menu-host" class:high={myHost === 'cinder'} aria-hidden="true"><HostFullBody host={myHost} active={railOpen || railHover || music.singing} speaking={myHost === 'cinder' ? music.cinderSinging : music.reefSinging} singing={myHost === 'cinder' ? music.cinderSinging : music.reefSinging} singLevel={myHost === 'cinder' ? choirMix.cinder : choirMix.reef} /></div>{/if}
+				{#if run && music.singing}
+					{@const total = choirMix.cinder + choirMix.reef || 1}
+					{@const magmaPct = Math.round((choirMix.cinder / total) * 100)}
+					<div class="duet-bar" aria-hidden="true" title="Cinder & Reef singing">
+						<span class="duet-tag m" class:lead={choirMix.cinder >= choirMix.reef}>Cinder</span>
+						<span class="duet-track"><i style:width="{magmaPct}%"></i></span>
+						<span class="duet-tag a" class:lead={choirMix.reef > choirMix.cinder}>Reef</span>
+					</div>
+				{/if}
 				{#if pib}
 					<div class="rail-foot">
 						<!-- The avatar menu: who you are, your card, Settings, Admin; sign out is beside it. Esc closes it. -->
@@ -735,9 +822,10 @@
 			{@render children()}
 		</div>
 		{#if !locked && moreOpen}
-			<button type="button" class="more-scrim" aria-label="Close menu" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide={'scrim'} out:slide={'scrim'} onclick={() => (moreOpen = false)}></button>
-			<div class="more-sheet" class:right={moreSide === 'right'} class:held={moreX !== null} style:translate={moreX === null ? null : `${moreX}px 0`} in:slide={'sheet'} out:slide={'sheet'} role="dialog" aria-label="Menu">
-				{#if run}<div class="menu-host" aria-hidden="true" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide|global={'scrim'} out:slide|global={'scrim'}><HostFullBody host={run.side === 'magma' ? 'cinder' : 'reef'} active /></div>{/if}
+			<button type="button" class="more-scrim" aria-label="Close menu" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide={'scrim'} out:slide={'scrim'} onclick={() => { moreOpen = false; music.playMenuSound('close', moreThemeSide); }}></button>
+			<div class="more-sheet" class:right={moreSide === 'right'} class:held={moreX !== null} data-side={moreThemeSide} style:translate={moreX === null ? null : `${moreX}px 0`} in:slide={'sheet'} out:slide={'sheet'} role="dialog" aria-label="Menu">
+				<div class="sb-art" aria-hidden="true"><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i></div>
+				{#if run}<div class="menu-host" class:high={moreHost === 'cinder'} aria-hidden="true" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide|global={'scrim'} out:slide|global={'scrim'}><HostFullBody host={moreHost} active speaking={moreHost === 'cinder' ? music.cinderSinging : music.reefSinging} singing={moreHost === 'cinder' ? music.cinderSinging : music.reefSinging} singLevel={moreHost === 'cinder' ? choirMix.cinder : choirMix.reef} /></div>{/if}
 				<nav class="rail" aria-label="All screens">
 					<a class="p3" href="/play" aria-label="PPPPv3" onclick={() => (moreOpen = false)}>{@render wordmark()}</a>
 					{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}
@@ -1003,17 +1091,24 @@
 	/* Hoverable poster sidebar: adapts to the game's Dark/Light + Magma/Aqua theme with a two-layer torn edge. */
 	.rail-pop,
 	.more-sheet {
-		--sb-bg: color-mix(in srgb, var(--rail) 78%, var(--accent-deep));
+		--sb-bg: color-mix(in srgb, var(--accent-deep) 78%, var(--accent) 14%);
 		--sb-ink: var(--cream);
-		--sb-hover: color-mix(in srgb, var(--accent) 18%, transparent);
+		--sb-hover: color-mix(in srgb, var(--accent) 26%, transparent);
 		--sb-on-bg: var(--cream);
 		--sb-on-ink: var(--black);
 		background:
-			radial-gradient(ellipse 140% 26% at 0% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 72%),
+			radial-gradient(ellipse 150% 42% at 0% 0%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 74%),
+			linear-gradient(160deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 58%, color-mix(in srgb, var(--accent-shade) 26%, transparent)),
 			var(--sb-bg);
-		filter: drop-shadow(6px 0 22px rgb(0 0 0 / 0.36));
+		filter: drop-shadow(6px 0 22px rgb(0 0 0 / 0.38));
 		display: flex;
 		flex-direction: column;
+	}
+	.more-sheet.right {
+		background:
+			radial-gradient(ellipse 150% 42% at 100% 0%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 74%),
+			linear-gradient(200deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 58%, color-mix(in srgb, var(--accent-shade) 26%, transparent)),
+			var(--sb-bg);
 	}
 	.rail-pop {
 		position: fixed;
@@ -1028,13 +1123,125 @@
 		transition: translate var(--go), visibility 0s linear 440ms;
 	}
 	:global(:root[data-theme='light']) :is(.rail-pop, .more-sheet) {
-		--sb-bg: color-mix(in srgb, var(--panel) 88%, var(--accent-deep));
+		--sb-bg: color-mix(in srgb, var(--accent-deep) 80%, var(--accent) 12%);
 		--sb-ink: var(--black);
-		--sb-hover: color-mix(in srgb, var(--accent) 16%, transparent);
+		--sb-hover: color-mix(in srgb, var(--accent) 22%, transparent);
 		--sb-on-bg: var(--black);
 		--sb-on-ink: var(--cream);
 		filter: drop-shadow(6px 0 22px rgb(20 9 15 / 0.18));
 	}
+	/* Subtle team texture behind nav links: faint comic halftone grain + oversized cropped team emblem watermark. */
+	.sb-art {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.sb-art::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 48%, transparent) 1.2px, transparent 1.35px);
+		background-size: 11px 11px;
+		opacity: 0.24;
+		mask-image: radial-gradient(ellipse 95% 40% at 15% 4%, #000 0%, transparent 72%),
+			radial-gradient(ellipse 95% 42% at 88% 96%, #000 0%, transparent 74%);
+		-webkit-mask-image: radial-gradient(ellipse 95% 40% at 15% 4%, #000 0%, transparent 72%),
+			radial-gradient(ellipse 95% 42% at 88% 96%, #000 0%, transparent 74%);
+	}
+	.more-sheet.right .sb-art::before {
+		mask-image: radial-gradient(ellipse 95% 40% at 85% 4%, #000 0%, transparent 72%),
+			radial-gradient(ellipse 95% 42% at 12% 96%, #000 0%, transparent 74%);
+		-webkit-mask-image: radial-gradient(ellipse 95% 40% at 85% 4%, #000 0%, transparent 72%),
+			radial-gradient(ellipse 95% 42% at 12% 96%, #000 0%, transparent 74%);
+	}
+	.sb-art::after {
+		content: '';
+		position: absolute;
+		right: -54px;
+		bottom: 42px;
+		width: 228px;
+		height: 228px;
+		background: var(--accent);
+		opacity: 0.085;
+		rotate: -12deg;
+		mask: var(--sb-emb) center / contain no-repeat;
+		-webkit-mask: var(--sb-emb) center / contain no-repeat;
+	}
+	.more-sheet.right .sb-art::after {
+		right: auto;
+		left: -54px;
+		rotate: 12deg;
+	}
+	:is(.rail-pop, .more-sheet)[data-side='magma'] {
+		--sb-emb: url('/ui/magma-emblem.svg');
+	}
+	:is(.rail-pop, .more-sheet)[data-side='aqua'] {
+		--sb-emb: url('/ui/aqua-emblem.svg');
+	}
+	:global(:root[data-theme='light']) .sb-art::after {
+		opacity: 0.11;
+	}
+
+	/* Ultra-faint ambient drift: warm rising embers on Magma, translucent sea bubbles on Aqua. */
+	.sb-mote {
+		position: absolute;
+		bottom: -12px;
+		left: var(--x, 20%);
+		width: var(--s, 4px);
+		height: var(--s, 4px);
+		border-radius: 50%;
+		opacity: 0;
+		animation: sb-drift var(--dur, 8s) linear var(--delay, 0s) infinite;
+	}
+	.sb-mote:nth-child(1) { --x: 16%; --s: 4px; --dur: 7.4s; --delay: -1.2s; --dx: 8px; }
+	.sb-mote:nth-child(2) { --x: 42%; --s: 3px; --dur: 9.2s; --delay: -4.8s; --dx: -10px; }
+	.sb-mote:nth-child(3) { --x: 68%; --s: 5px; --dur: 8.1s; --delay: -2.6s; --dx: 12px; }
+	.sb-mote:nth-child(4) { --x: 84%; --s: 3.5px; --dur: 10.4s; --delay: -7.1s; --dx: -8px; }
+	.sb-mote:nth-child(5) { --x: 28%; --s: 4.5px; --dur: 8.8s; --delay: -5.9s; --dx: 9px; }
+	:is(.rail-pop, .more-sheet)[data-side='magma'] .sb-mote {
+		background: radial-gradient(circle, #ffd166 0%, #ff7a4d 58%, transparent 100%);
+		box-shadow: 0 0 6px color-mix(in srgb, var(--magma) 65%, transparent);
+		--peak: 0.34;
+	}
+	:is(.rail-pop, .more-sheet)[data-side='aqua'] .sb-mote {
+		width: calc(var(--s, 4px) + 2px);
+		height: calc(var(--s, 4px) + 2px);
+		background: radial-gradient(circle at 32% 30%, rgb(255 255 255 / 0.55), color-mix(in srgb, var(--aqua) 28%, transparent) 65%, transparent 100%);
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--aqua-tint) 60%, transparent);
+		--peak: 0.28;
+	}
+	@keyframes sb-drift {
+		0% {
+			translate: 0 0;
+			opacity: 0;
+			scale: 0.7;
+		}
+		15% {
+			opacity: var(--peak, 0.28);
+		}
+		55% {
+			translate: var(--dx, 8px) -45dvh;
+			opacity: var(--peak, 0.28);
+			scale: 1;
+		}
+		88% {
+			opacity: calc(var(--peak, 0.28) * 0.6);
+		}
+		100% {
+			translate: calc(var(--dx, 8px) * -0.5) -92dvh;
+			opacity: 0;
+			scale: 0.85;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.sb-mote {
+			display: none;
+		}
+	}
+
+	/* Team-shaped torn edges: sharp volcanic crags for Magma, smooth ocean-wave swells for Aqua. */
 	:is(.rail-pop, .more-sheet)::before,
 	:is(.rail-pop, .more-sheet)::after {
 		content: '';
@@ -1044,6 +1251,19 @@
 		background: var(--accent);
 		clip-path: polygon(0 0, 45% 0, 10% 12%, 90% 25%, 5% 41%, 70% 54%, 0 69%, 60% 83%, 15% 100%, 0 100%);
 		pointer-events: none;
+	}
+	:is(.rail-pop, .more-sheet)[data-side='magma']::before,
+	:is(.rail-pop, .more-sheet)[data-side='magma']::after {
+		clip-path: polygon(0 0, 52% 0, 8% 10%, 95% 21%, 14% 34%, 84% 46%, 4% 59%, 90% 72%, 12% 86%, 64% 95%, 22% 100%, 0 100%);
+	}
+	:is(.rail-pop, .more-sheet)[data-side='aqua']::before,
+	:is(.rail-pop, .more-sheet)[data-side='aqua']::after {
+		clip-path: polygon(
+			0 0, 40% 0, 62% 3%, 80% 6%, 86% 9%, 78% 12%, 56% 16%, 30% 20%, 16% 23%, 14% 26%,
+			26% 29%, 50% 33%, 76% 37%, 88% 40%, 82% 43%, 60% 47%, 32% 51%, 16% 54%, 14% 57%,
+			28% 61%, 54% 65%, 78% 69%, 88% 72%, 80% 75%, 58% 79%, 30% 83%, 16% 86%, 18% 89%,
+			38% 93%, 62% 97%, 46% 100%, 0 100%
+		);
 	}
 	:is(.rail-pop, .more-sheet)::after {
 		inset: 0 -14px 0 auto;
@@ -1134,9 +1354,30 @@
 	}
 	.rail > a.on:not(.p3) {
 		color: var(--sb-on-ink);
-		background: var(--sb-on-bg);
-		clip-path: polygon(0 6%, 100% 0, 95% 94%, 4% 100%);
+		background: transparent;
 		font-size: clamp(1.32rem, 3.4dvh, 1.92rem);
+		z-index: 1;
+	}
+	.rail > a.on:not(.p3):hover {
+		color: var(--sb-on-ink);
+		background: transparent;
+	}
+	.rail > a.on:not(.p3)::before,
+	.rail > a.on:not(.p3)::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		clip-path: polygon(0 6%, 100% 0, 95% 94%, 4% 100%);
+		pointer-events: none;
+	}
+	.rail > a.on:not(.p3)::before {
+		z-index: -2;
+		translate: 4px 4px;
+		background: color-mix(in srgb, var(--accent) 72%, var(--black));
+	}
+	.rail > a.on:not(.p3)::after {
+		z-index: -1;
+		background: var(--sb-on-bg);
 	}
 	.rail > a .badge {
 		position: static;
@@ -1180,19 +1421,41 @@
 		font-size: 0.75rem;
 	}
 	.foot-out {
+		position: relative;
+		z-index: 1;
 		flex: none;
 		width: 44px;
 		min-height: 44px;
 		padding: 0;
 		border: 0;
 		border-radius: 0;
-		background: var(--sb-on-bg);
+		background: transparent;
 		color: var(--sb-on-ink);
+	}
+	.foot-out::before,
+	.foot-out::after {
+		content: '';
+		position: absolute;
+		inset: 0;
 		clip-path: polygon(6px 0, 100% 3px, calc(100% - 5px) 100%, 0 calc(100% - 3px));
+		pointer-events: none;
+	}
+	.foot-out::before {
+		z-index: -2;
+		translate: 3px 3px;
+		background: color-mix(in srgb, var(--accent) 68%, var(--black));
+	}
+	.foot-out::after {
+		z-index: -1;
+		background: var(--sb-on-bg);
+		transition: background 120ms ease;
 	}
 	.foot-out:hover:not(:disabled) {
-		background: var(--accent);
+		background: transparent;
 		color: var(--accent-ink);
+	}
+	.foot-out:hover:not(:disabled)::after {
+		background: var(--accent);
 	}
 	.foot-out:focus-visible {
 		outline-offset: -4px;
@@ -2427,7 +2690,7 @@
 		}
 	}
 
-	/* Your side's host stands on the menu's foot and leans out over its edge. */
+	/* Reef stands lower on the menu's edge (baritone); Cinder rides higher (higher tone). */
 	.menu-host {
 		position: absolute;
 		z-index: 1; /* over the torn edge */
@@ -2435,6 +2698,10 @@
 		bottom: 74px;
 		width: 156px;
 		pointer-events: none;
+	}
+	.menu-host.high {
+		top: 78px;
+		bottom: auto;
 	}
 	.rail-pop .rail {
 		position: relative;
@@ -2444,6 +2711,47 @@
 	.rail-foot {
 		position: relative;
 		z-index: 1;
+	}
+	/* Subtle desktop duet balance bar showing who currently leads the mic as you move from Play. */
+	.duet-bar {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		padding: 4px 16px 2px 17px;
+		font-size: 10px;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		user-select: none;
+	}
+	.duet-tag {
+		opacity: 0.55;
+		transition: opacity 220ms ease;
+	}
+	.duet-tag.lead {
+		opacity: 1;
+	}
+	.duet-tag.m {
+		color: var(--magma-tint);
+	}
+	.duet-tag.a {
+		color: var(--aqua-tint);
+	}
+	.duet-track {
+		flex: 1;
+		height: 6px;
+		border-radius: 999px;
+		overflow: hidden;
+		background: var(--aqua);
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.35);
+	}
+	.duet-track i {
+		display: block;
+		height: 100%;
+		background: var(--magma);
+		transition: width 260ms ease;
 	}
 	/* The phone's menu is the sidebar: the same panel, dragged in from either side. */
 	.more-scrim,
@@ -2507,13 +2815,17 @@
 		.more-sheet.right .rail {
 			padding-left: 20px;
 		}
-		.more-sheet.right .menu-host {
-			left: -104px;
-		}
 		.more-sheet .menu-host {
 			bottom: 118px;
 			left: 204px;
 			width: min(156px, 23dvh);
+		}
+		.more-sheet .menu-host.high {
+			top: 72px;
+			bottom: auto;
+		}
+		.more-sheet.right .menu-host {
+			left: -104px;
 		}
 		.more-play {
 			position: relative;
@@ -2559,6 +2871,10 @@
 			left: 372px;
 			bottom: 8px;
 			width: 140px;
+		}
+		.more-sheet .menu-host.high {
+			top: 12px;
+			bottom: auto;
 		}
 		.more-sheet.right .menu-host {
 			left: -98px;

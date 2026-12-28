@@ -95,7 +95,7 @@
 	/* Fullscreen: the top bar sits on the cutout instead of under it (+layout.svelte), so no inset. */
 	@media (display-mode: fullscreen) and (max-width: 767px) {
 		.bubbles {
-			top: 54px;
+			top: calc(var(--bar, 46px) + 8px);
 		}
 	}
 	@media (pointer: coarse) and (max-height: 500px) {

@@ -6,6 +6,10 @@ export type News = { date: string; lines: string[] };
 
 export const whatsNew: News[] = [
 	{
+		date: '2026-12-28',
+		lines: ['Cinder and Reef are redrawn, and they move: five moods, and they sing along with the menu.']
+	},
+	{
 		date: '2026-12-27',
 		lines: [
 			'On a phone, screens and the menu follow your finger.',

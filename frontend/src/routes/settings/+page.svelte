@@ -112,7 +112,7 @@
 				</div>
 				<Switch label="1× music in fast mode" checked={prefs.fastMusic} onchange={(on) => update({ ...prefs, fastMusic: on })} />
 				<Switch label="Cinder and Reef's voices" checked={voicesOn()} onchange={setVoices} />
-				<div class="host"><HostFullBody host={run?.side === 'magma' ? 'cinder' : 'reef'} mood="hyped" active /></div>
+				<div class="host"><HostFullBody host={run?.side === 'magma' ? 'cinder' : 'reef'} mood="hyped" /></div>
 			{:else if open.id === 'alerts'}
 				{#if pib}
 					<div class="groups"><AlertKinds {pib} onerror={(m) => (error = m)} /></div>
@@ -129,7 +129,7 @@
 				{#if run}
 					<button type="button" class="tour" onclick={() => startWelcome(true)}>Show the tour again</button>
 				{/if}
-				<div class="host"><HostFullBody host={run?.side === 'magma' ? 'reef' : 'cinder'} active /></div>
+				<div class="host"><HostFullBody host={run?.side === 'magma' ? 'reef' : 'cinder'} /></div>
 			{/if}
 		</div>
 	</section>

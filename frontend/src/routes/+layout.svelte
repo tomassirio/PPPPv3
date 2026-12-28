@@ -652,7 +652,7 @@
 					<a class="p3" href="/play" aria-label="PPPPv3">{@render wordmark()}</a>
 					{@render railLinks([...mainNav, alertsNav, ...menuNav])}
 				</nav>
-				{#if run && roomForHost.current}<div class="menu-host" class:high={myHost === 'cinder'} aria-hidden="true"><HostFullBody host={myHost} active={railOpen || railHover || music.singing} speaking={myHost === 'cinder' ? music.cinderSinging : music.reefSinging} singing={myHost === 'cinder' ? music.cinderSinging : music.reefSinging} singLevel={myHost === 'cinder' ? choirMix.cinder : choirMix.reef} /></div>{/if}
+				{#if run && roomForHost.current}<div class="menu-host" class:high={myHost === 'cinder'} aria-hidden="true"><HostFullBody host={myHost} speaking={myHost === 'cinder' ? music.cinderSinging : music.reefSinging} singing={myHost === 'cinder' ? music.cinderSinging : music.reefSinging} singLevel={myHost === 'cinder' ? choirMix.cinder : choirMix.reef} /></div>{/if}
 				{#if run && music.singing}
 					{@const total = choirMix.cinder + choirMix.reef || 1}
 					{@const magmaPct = Math.round((choirMix.cinder / total) * 100)}
@@ -825,7 +825,7 @@
 			<button type="button" class="more-scrim" aria-label="Close menu" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide={'scrim'} out:slide={'scrim'} onclick={() => { moreOpen = false; music.playMenuSound('close', moreThemeSide); }}></button>
 			<div class="more-sheet" class:right={moreSide === 'right'} class:held={moreX !== null} data-side={moreThemeSide} style:translate={moreX === null ? null : `${moreX}px 0`} in:slide={'sheet'} out:slide={'sheet'} role="dialog" aria-label="Menu">
 				<div class="sb-art" aria-hidden="true"><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i></div>
-				{#if run}<div class="menu-host" class:high={moreHost === 'cinder'} aria-hidden="true" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide|global={'scrim'} out:slide|global={'scrim'}><HostFullBody host={moreHost} active speaking={moreHost === 'cinder' ? music.cinderSinging : music.reefSinging} singing={moreHost === 'cinder' ? music.cinderSinging : music.reefSinging} singLevel={moreHost === 'cinder' ? choirMix.cinder : choirMix.reef} /></div>{/if}
+				{#if run}<div class="menu-host" class:high={moreHost === 'cinder'} aria-hidden="true" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide|global={'scrim'} out:slide|global={'scrim'}><HostFullBody host={moreHost} speaking={moreHost === 'cinder' ? music.cinderSinging : music.reefSinging} singing={moreHost === 'cinder' ? music.cinderSinging : music.reefSinging} singLevel={moreHost === 'cinder' ? choirMix.cinder : choirMix.reef} /></div>{/if}
 				<nav class="rail" aria-label="All screens">
 					<a class="p3" href="/play" aria-label="PPPPv3" onclick={() => (moreOpen = false)}>{@render wordmark()}</a>
 					{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}

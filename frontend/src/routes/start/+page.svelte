@@ -81,8 +81,8 @@
 		<div class="cut land aqua" style:--wide={wide} style:--tall={tall}>
 			<img src={lands.aqua} alt="" onerror={(e) => (e.currentTarget as HTMLElement).remove()} />
 		</div>
-		<div class="host cinder"><HostFullBody host="cinder" mood={mood('magma')} active /></div>
-		<div class="host reef"><HostFullBody host="reef" mood={mood('aqua')} active /></div>
+		<div class="host cinder"><HostFullBody host="cinder" mood={mood('magma')} /></div>
+		<div class="host reef"><HostFullBody host="reef" mood={mood('aqua')} /></div>
 	</div>
 
 	{#await choices}

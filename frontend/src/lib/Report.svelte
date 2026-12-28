@@ -177,7 +177,6 @@
 				<HostFullBody
 					host="cinder"
 					mood={moodOf(line, 'cinder')}
-					active={Boolean(line.both) || line.host === 'cinder'}
 					speaking={(Boolean(line.both) || line.host === 'cinder') && typing}
 				/>
 				<span class="host-tag"><b>Cinder</b></span>
@@ -278,7 +277,6 @@
 				<HostFullBody
 					host="reef"
 					mood={moodOf(line, 'reef')}
-					active={Boolean(line.both) || line.host === 'reef'}
 					speaking={(Boolean(line.both) || line.host === 'reef') && typing}
 				/>
 				<span class="host-tag"><b>Reef</b></span>

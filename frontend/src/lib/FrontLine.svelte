@@ -247,12 +247,12 @@
 		{/key}
 	{/snippet}
 	<div class="land magma">{@render land('magma')}</div>
-	<div class="host cinder"><HostFullBody host="cinder" mood={war.cinder} active /></div>
+	<div class="host cinder"><HostFullBody host="cinder" mood={war.cinder} /></div>
 	<div class="land aqua" bind:this={aqua}>{@render land('aqua')}</div>
 	<canvas bind:this={canvas} aria-hidden="true"></canvas>
 	<div class="mark whole" aria-hidden="true">PPPP<i>v</i><i class="three">3</i></div>
 	<p class="tag">Pibs &amp; Pibettes Play Pokémon</p>
-	<div class="host reef"><HostFullBody host="reef" mood={war.reef} active /></div>
+	<div class="host reef"><HostFullBody host="reef" mood={war.reef} /></div>
 	{#each ['magma', 'aqua'] as const as side (side)}
 		{@const v = views[side]}
 		{#if v?.pib}

@@ -18,15 +18,20 @@ var boxCry = map[carts.Game]int{
 	carts.GameEmerald:  gen3.CryRayquaza,
 }
 
-// cryHandler serves GET /api/v1/cries/{game}: the cry of the legendary on the cartridge's box, a WAV cut from it.
+// cryHandler serves GET /api/v1/cries/{game}, the cry of the legendary on the cartridge's box, and
+// GET /api/v1/cries/{game}/{cry}, any of its cries: a WAV cut from it.
 func cryHandler(cs *carts.Service) http.HandlerFunc {
-	var mu sync.Mutex // held while one is cut: three in all, once each
-	cries := make(map[carts.Game][]byte)
+	type key struct {
+		game carts.Game
+		cry  int
+	}
+	var mu sync.Mutex // held while one is cut, once each
+	cries := make(map[key][]byte)
 
-	cut := func(r *http.Request, g carts.Game) ([]byte, error) {
+	cut := func(r *http.Request, g carts.Game, cry int) ([]byte, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if wav, ok := cries[g]; ok {
+		if wav, ok := cries[key{g, cry}]; ok {
 			return wav, nil
 		}
 		cart, err := cs.ForGame(r.Context(), g)
@@ -37,21 +42,30 @@ func cryHandler(cs *carts.Service) http.HandlerFunc {
 		if err != nil {
 			return nil, err
 		}
-		wav, ok := gen3.CryWAV(rom, boxCry[g])
+		wav, ok := gen3.CryWAV(rom, cry)
 		if !ok {
 			return nil, errors.New("cry not found in cartridge")
 		}
-		cries[g] = wav
+		cries[key{g, cry}] = wav
 		return wav, nil
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
 		g := carts.Game(r.PathValue("game"))
-		if _, ok := boxCry[g]; !ok {
+		cry, ok := boxCry[g]
+		if !ok {
 			web.Error(w, http.StatusNotFound, "unknown game")
 			return
 		}
-		wav, err := cut(r, g)
+		if s := r.PathValue("cry"); s != "" {
+			n, err := strconv.Atoi(s)
+			if err != nil || n < 0 || n >= gen3.CryCount {
+				web.Error(w, http.StatusNotFound, "unknown cry")
+				return
+			}
+			cry = n
+		}
+		wav, err := cut(r, g, cry)
 		switch {
 		case r.Context().Err() != nil:
 			return

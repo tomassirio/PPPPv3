@@ -106,7 +106,7 @@ func readOSTFile(path string) (musicBlob, bool) {
 
 // musicHandler serves GET /api/v1/music/{game}/{song}: a 1x-speed 16384 Hz WAV rendered from the
 // server's cartridge via headless mGBA, pre-gzipped and cached under <dataDir>/ost/v2/<game>/<song>.ost.
-// A low-priority background goroutine pre-warms all BGM tracks on startup so players hit disk cache.
+// A low-priority background goroutine pre-warms all BGM tracks, then the effects, on startup so players hit disk cache.
 func musicHandler(ctx context.Context, cs *carts.Service, dataDir string) http.HandlerFunc {
 	cacheRoot := filepath.Join(dataDir, "ost", "v4")
 	var mu sync.Mutex
@@ -117,14 +117,27 @@ func musicHandler(ctx context.Context, cs *carts.Service, dataDir string) http.H
 	cachePath := func(k musicKey) string {
 		return filepath.Join(cacheRoot, string(k.game), strconv.Itoa(int(k.song))+".ost")
 	}
+	// The effects and fanfares have a root of their own, looked in first: v4 cut them to 0.7 s.
+	effectPath := func(k musicKey) string {
+		return filepath.Join(dataDir, "ost", "fx1", string(k.game), strconv.Itoa(int(k.song))+".ost")
+	}
+	cached := func(k musicKey) (musicBlob, bool) {
+		if b, ok := readOSTFile(effectPath(k)); ok {
+			return b, true
+		}
+		return readOSTFile(cachePath(k))
+	}
 
 	renderWith := func(key musicKey, rom []byte, driver *gen3.SoundDriver) (musicBlob, error) {
-		p := cachePath(key)
-		if b, ok := readOSTFile(p); ok {
-			return b, nil
-		}
 		if !driver.ValidSong(key.song) {
 			return musicBlob{}, carts.ErrNotFound
+		}
+		p := cachePath(key)
+		if _, effect := driver.Player(key.song); effect {
+			p = effectPath(key)
+		}
+		if b, ok := readOSTFile(p); ok {
+			return b, nil
 		}
 		wav, meta, err := emu.RenderSong(rom, driver, key.song)
 		if err != nil {
@@ -139,8 +152,7 @@ func musicHandler(ctx context.Context, cs *carts.Service, dataDir string) http.H
 	}
 
 	loadOrRender := func(reqCtx context.Context, key musicKey) (musicBlob, error) {
-		p := cachePath(key)
-		if b, ok := readOSTFile(p); ok {
+		if b, ok := cached(key); ok {
 			return b, nil
 		}
 
@@ -169,7 +181,7 @@ func musicHandler(ctx context.Context, cs *carts.Service, dataDir string) http.H
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			if b, ok := readOSTFile(p); ok {
+			if b, ok := cached(key); ok {
 				c.blob = b
 				return
 			}
@@ -199,7 +211,7 @@ func musicHandler(ctx context.Context, cs *carts.Service, dataDir string) http.H
 		}
 	}
 
-	// Low-priority background pre-warmer: renders every BGM track for uploaded cartridges once ever
+	// Low-priority background pre-warmer: renders every BGM track and effect for uploaded cartridges once ever
 	// (persisted on <dataDir>/ost/v2) so route/battle transitions hit disk cache with zero render wait.
 	go func() {
 		select {
@@ -224,12 +236,15 @@ func musicHandler(ctx context.Context, cs *carts.Service, dataDir string) http.H
 				continue
 			}
 			rendered := 0
-			for _, id := range driver.BGMSongs() {
+			for _, id := range driver.EffectSongs() {
+				_ = os.Remove(cachePath(musicKey{game: g, song: id})) // v4's cut ones, before anybody asks
+			}
+			for _, id := range append(driver.BGMSongs(), driver.EffectSongs()...) {
 				if ctx.Err() != nil {
 					return
 				}
 				key := musicKey{game: g, song: id}
-				if _, err := os.Stat(cachePath(key)); err == nil {
+				if _, ok := cached(key); ok {
 					continue
 				}
 				// Acquire 1 semaphore slot only when idle so live player requests take priority.

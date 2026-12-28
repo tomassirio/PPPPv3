@@ -3,6 +3,7 @@
 	// The scoreboard: the top three on a podium in their sides' colours, everyone else a slab, yours turned
 	// (cream in Dark, black in Light) and pinned while it is out of sight; plus the Records view.
 	import { onMount } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Avatar from '#lib/Avatar.svelte';
@@ -82,6 +83,23 @@
 		};
 	}
 
+	/** The number runs up to its value, once, as its slab lands. */
+	const countUp = (to: number, delay: number) => (el: HTMLElement) => {
+		if (prefersReducedMotion.current) return;
+		const start = performance.now() + delay;
+		let id = 0;
+		const step = (t: number) => {
+			const k = Math.min(1, Math.max(0, (t - start) / 800));
+			el.textContent = String(Math.round(to * (1 - (1 - k) ** 3)));
+			if (k < 1) id = requestAnimationFrame(step);
+		};
+		step(0);
+		return () => cancelAnimationFrame(id);
+	};
+	/** The podium goes up from the third to the first; the list is dealt a row at a time. */
+	const stepAt = (i: number) => (2 - i) * 170;
+	const rowAt = (n: number) => 120 + Math.min(n, 10) * 45;
+
 	/** Second, first, third: as a podium stands. */
 	const podium = (rows: brain.ScoreRow[]) => [rows[1], rows[0], rows[2]].filter(Boolean);
 	/** How far a podium step is from the one it chases; the first, from the second. */
@@ -105,11 +123,11 @@
 	</span>
 {/snippet}
 
-{#snippet score(r: brain.ScoreRow, gap: string | null)}
+{#snippet score(r: brain.ScoreRow, gap: string | null, at: number | null)}
 	<span class="scored">
 		<TierGem grade={r.grade} size={20} />
 		<span class="score">
-			<b class="num">{r.score}</b>
+			{#if at === null}<b class="num">{r.score}</b>{:else}<b class="num" {@attach countUp(r.score, at)}>{r.score}</b>{/if}
 			<small class="num">+{r.week} this week</small>
 			{#if gap}<small class="num"><b>{gap}</b></small>{/if}
 		</span>
@@ -151,8 +169,8 @@
 		</div>
 	</header>
 
-	{#snippet recRow(r: brain.RecordRow, you: boolean)}
-		<li data-side={r.side} class="slab {you ? 'turned' : 'win'}">
+	{#snippet recRow(r: brain.RecordRow, you: boolean, n = 0)}
+		<li data-side={r.side} class="slab {you ? 'turned' : 'win'}" style:--at="{rowAt(n)}ms">
 			<span class="num rank-n">{r.rank}</span>
 			<span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span>
 			<span class="who">
@@ -175,7 +193,7 @@
 			{:else}
 				<div class="recs-scroll frame-room">
 					<ol class="list" aria-label={b.record.name}>
-						{#each b.rows as r (r.pib)}{@render recRow(r, r.pib === me?.id)}{/each}
+						{#each b.rows as r, n (r.pib)}{@render recRow(r, r.pib === me?.id, n)}{/each}
 					</ol>
 					{#if b.me}
 						<ol class="list pinned" aria-label="Your row">{@render recRow(b.me, true)}</ol>
@@ -202,18 +220,18 @@
 					<ol class="steps" aria-label="Top three">
 						{#each podium(rows) as r (r.pib)}
 							{@const i = rows.indexOf(r)}
-							<li class="s{i + 1}" data-side={r.side} style:--len={r.name.length}>
+							<li class="s{i + 1}" data-side={r.side} style:--len={r.name.length} style:--at="{stepAt(i)}ms">
 								<a href="/trainer/{r.pib}">
 									<span class="burst"><span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span></span>
 									<b class="s-name" class:mine={r.pib === me?.id}>{r.name}</b>
 									<span class="block">
 										<b class="s-place">{i + 1}</b>
-										<b class="s-score num">{r.score}</b>
+										<b class="s-score num" {@attach countUp(r.score, stepAt(i) + 200)}>{r.score}</b>
 										<small class="s-gap num">{apart(rows, i)}</small>
 									</span>
 								</a>
 								<span class="s-party" role="img" aria-label="Party of {r.party.length}">
-									{#each r.party as m, n (n)}<img src={brain.dexSprite(m.dex)} alt="" width="48" height="48" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
+									{#each r.party as m, n (n)}<img style:--n={n} src={brain.dexSprite(m.dex)} alt="" width="48" height="48" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
 								</span>
 							</li>
 						{/each}
@@ -229,15 +247,15 @@
 						{/if}
 						{#if rows.length > 3}
 							<ol class="list" aria-label="Ranking">
-								{#each rows.slice(3) as r (r.pib)}
+								{#each rows.slice(3) as r, n (r.pib)}
 									{@const isMine = r.pib === me?.id}
-									<li data-side={r.side} class="slab {isMine ? 'turned' : 'win'}" use:observeMine={isMine}>
+									<li data-side={r.side} class="slab {isMine ? 'turned' : 'win'}" style:--at="{rowAt(n)}ms" use:observeMine={isMine}>
 										<span class="num rank-n">{r.rank}</span>
 										{@render who(r, isMine)}
 										<span class="party" role="img" aria-label="Party of {r.party.length}">
-											{#each r.party as m, i (i)}<img src={brain.dexSprite(m.dex)} alt="" width="32" height="32" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
+											{#each r.party as m, i (i)}<img style:--n={i} src={brain.dexSprite(m.dex)} alt="" width="32" height="32" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
 										</span>
-										{@render score(r, isMine ? gap : null)}
+										{@render score(r, isMine ? gap : null, rowAt(n))}
 									</li>
 								{/each}
 							</ol>
@@ -246,7 +264,7 @@
 							<div class="slab turned pinned" data-side={mine.side}>
 								<span class="num rank-n">{mine.rank}</span>
 								{@render who(mine, true)}
-								{@render score(mine, gap)}
+								{@render score(mine, gap, null)}
 							</div>
 						{/if}
 					</div>
@@ -833,6 +851,117 @@
 		}
 		.pinned {
 			bottom: 0;
+		}
+	}
+
+	/* In: the blocks rise, the bursts and names land on them, the rows are dealt from the podium's side
+	   (from the right they would widen a phone's page). Then: the bursts turn, light crosses the first
+	   block and the podium's parties hop, one after another. */
+	@media (prefers-reduced-motion: no-preference) {
+		.block {
+			animation: rise 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) var(--at) backwards;
+		}
+		.burst {
+			animation:
+				drop 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) calc(var(--at) + 0.3s) backwards,
+				turn var(--turn, 40s) linear infinite;
+		}
+		.s1 {
+			--turn: 24s;
+		}
+		/* The face stays upright in its turning burst. */
+		.burst .avatar {
+			animation: turn var(--turn, 40s) linear infinite reverse;
+		}
+		.s-name {
+			animation: slam 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) calc(var(--at) + 0.42s) backwards;
+		}
+		.s1 .block {
+			position: relative;
+			overflow: hidden;
+		}
+		.s1 .block::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			background: linear-gradient(105deg, transparent 42%, rgb(255 246 232 / 0.4) 46% 54%, transparent 58%);
+			pointer-events: none;
+			animation: gleam 6s ease-in-out 1.4s infinite backwards;
+		}
+		.s-party img {
+			animation: hop 5.4s ease-in-out calc(1.4s + var(--at) + var(--n) * 0.9s) infinite;
+		}
+		.list:not(.pinned) > .slab {
+			animation: deal 0.42s cubic-bezier(0.2, 0.9, 0.3, 1) var(--at) backwards;
+		}
+		.race-track i {
+			animation: pull 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) 0.15s backwards;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+		.slab:hover .party img {
+			animation: mon-hop 0.56s cubic-bezier(0.3, 0, 0.5, 1) calc(var(--n) * 70ms) infinite;
+		}
+	}
+	@keyframes rise {
+		from {
+			clip-path: inset(100% 0 0);
+		}
+		to {
+			clip-path: inset(0);
+		}
+	}
+	@keyframes drop {
+		from {
+			opacity: 0;
+			transform: translateY(-40%) scale(1.5);
+		}
+	}
+	@keyframes turn {
+		to {
+			rotate: 1turn;
+		}
+	}
+	@keyframes slam {
+		from {
+			opacity: 0;
+			transform: scale(1.35) rotate(-4deg);
+		}
+	}
+	@keyframes hop {
+		0%,
+		12%,
+		100% {
+			transform: none;
+		}
+		4% {
+			transform: translateY(-9%) rotate(-6deg);
+		}
+		8% {
+			transform: none;
+		}
+		10% {
+			transform: translateY(-3%) rotate(4deg);
+		}
+	}
+	@keyframes deal {
+		from {
+			opacity: 0;
+			transform: translateX(-3rem);
+		}
+	}
+	@keyframes pull {
+		from {
+			width: 50%;
+		}
+	}
+	@keyframes gleam {
+		0% {
+			transform: translateX(-100%);
+		}
+		22%,
+		100% {
+			transform: translateX(100%);
 		}
 	}
 </style>

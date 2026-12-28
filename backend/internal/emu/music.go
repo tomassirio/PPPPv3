@@ -45,7 +45,8 @@ const (
 
 	musicMaxFrames    = 60 * 180 // 3 minutes hard cap
 	musicMinLoopSamps = SampleRate * 4
-	musicTailFrames   = 30 // 0.5 s decay tail for one-shot fanfares
+	musicTailFrames   = 30      // 0.5 s decay tail for one-shot fanfares
+	effectMaxFrames   = 60 * 20 // an effect that has not ended or come round by then loops whole
 )
 
 // RenderSong boots a minimal headless GBA sound-driver stub on a copy of rom, plays songID through
@@ -79,9 +80,24 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 	var prevHash uint64
 	var meta MusicMeta
 	meta.SampleRate = MusicSampleRate
-	trackBytes := uint32(d.BGMTrackCount) * gen3.MPlayTrackSize
+	player, effect := d.Player(songID)
+	trackBytes := uint32(player.TrackCount) * gen3.MPlayTrackSize
+	maxFrames := musicMaxFrames
+	if effect {
+		maxFrames = effectMaxFrames
+	}
 
 	finish := func(raw []int16, loops bool, loopStart, loopEnd uint32) ([]byte, MusicMeta, error) {
+		if effect { // it answers a press: without the silence while the driver started
+			lead := 0
+			for lead < len(raw) && lead < int(loopEnd) && raw[lead] == raw[0] {
+				lead++
+			}
+			if loops {
+				lead = min(lead, int(loopStart))
+			}
+			raw, loopStart, loopEnd = raw[lead:], loopStart-min(loopStart, uint32(lead)), loopEnd-uint32(lead)
+		}
 		meta.Loops = loops
 		meta.LoopStart = loopStart
 		meta.LoopEnd = min(loopEnd, uint32(len(raw)))
@@ -89,7 +105,7 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 	}
 
 	stoppedAt := -1
-	for f := 0; f < musicMaxFrames; f++ {
+	for f := 0; f < maxFrames; f++ {
 		core.RunFrame()
 		got := core.Audio(buf)
 		curSample := uint32(len(samples))
@@ -108,16 +124,16 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 			continue
 		}
 
-		info := core.Peek(d.BGMInfo, 8)
+		info := core.Peek(player.Info, 8)
 		status := binary.LittleEndian.Uint32(info[4:8])
 		if f > 10 && status&0xFFFF == 0 {
 			stoppedAt = f
 			continue
 		}
 
-		// Snapshot all active BGM tracks' (flags, wait, repN, patternLevel, patternStack[3], cmdPtr).
-		tracks := core.Peek(d.BGMTracks, trackBytes)
-		h := hashBGMTracks(tracks, int(d.BGMTrackCount))
+		// Snapshot all its active tracks' (flags, wait, repN, patternLevel, patternStack[3], cmdPtr).
+		tracks := core.Peek(player.Tracks, trackBytes)
+		h := hashBGMTracks(tracks, int(player.TrackCount))
 		if h == 0 || h == prevHash {
 			continue
 		}
@@ -132,7 +148,7 @@ func RenderSong(rom []byte, d *gen3.SoundDriver, songID uint16) ([]byte, MusicMe
 		}
 	}
 
-	// Fallback if a track exceeds musicMaxFrames without repeating: loop the whole recording.
+	// Fallback if a track exceeds maxFrames without repeating: loop the whole recording.
 	return finish(samples, true, 0, uint32(len(samples)))
 }
 

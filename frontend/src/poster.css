@@ -52,6 +52,25 @@
 	--accent-tint: var(--aqua-tint);
 }
 
+/* The place behind a screen (--scene) leans with the mouse or the phone (parallax.ts), drawn a little larger
+   than its box so an edge never shows. */
+.parallax {
+	--lean: 14px;
+	overflow: clip;
+}
+.parallax::before {
+	content: '';
+	position: absolute;
+	inset: calc(-1 * var(--lean));
+	background: var(--scene) center / cover no-repeat;
+	image-rendering: pixelated;
+}
+.parallax::before,
+.leans {
+	translate: calc(var(--px, 0) * var(--lean)) calc(var(--py, 0) * var(--lean));
+	transition: translate 300ms ease-out;
+}
+
 /* Slabs, not cards. A picked window frame draws its own border and corners (app.css). */
 :root:not([data-frame]) .poster :is(.win, .framed, .panel) {
 	border-color: transparent;

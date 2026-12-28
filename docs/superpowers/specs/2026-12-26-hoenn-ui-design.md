@@ -39,7 +39,7 @@ The sign-in poster never ends: every screen is a place in Hoenn, not a page of c
 
 ## Screens
 
-- Team: the zones that need you as a list, the first one cream; on desktop your host stands beside it.
+- Team: the zones that need you as a list, the first one cream. No host: it had nothing to do there.
 - Turf: "Hoenn", the two shares as its big numbers. The zone's panel is torn cream paper, on phones always
   there under the map (no sheet over the page any more). The heaviest zone that flips at the count says so on
   the map.

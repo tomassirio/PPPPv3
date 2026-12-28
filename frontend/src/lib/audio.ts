@@ -1,8 +1,10 @@
 // The console's sound: s16le mono at 32768 Hz, fed to an AudioWorklet (static/audio-worklet.js)
 // that keeps a small buffer against network jitter. When 1× music in 4× mode is active, the live
-// emulator stream is muted and replaced with the current BGM track rendered at 1× from the ROM.
+// emulator stream is muted and replaced with the current BGM track rendered at 1× from the ROM, and with
+// the sound effects (effects.ts) when those are on too.
 
 import { musicURL, type Game } from './api.ts';
+import { Effects, type Heard } from './effects.ts';
 
 export const SAMPLE_RATE = 32768;
 
@@ -50,6 +52,9 @@ export class Speaker {
 	private playingKey = '';
 	private bgmSource?: AudioBufferSourceNode;
 	private bgmGain?: GainNode;
+	private bgmBus?: GainNode; // the BGM's way to gain: down while a fanfare plays
+	private effects?: Effects;
+	private fastEffects = false;
 	private musicSeq = 0;
 	private cache = new Map<string, CachedTrack>();
 	private rawCache = new Map<string, RawTrack>();
@@ -95,6 +100,9 @@ export class Speaker {
 			src.connect(this.emuGain);
 			this.emuGain.connect(this.gain);
 			this.gain.connect(ctx.destination);
+			this.bgmBus = ctx.createGain();
+			this.bgmBus.connect(this.gain);
+			this.effects = new Effects(ctx, this.gain, this.bgmBus);
 			if (ctx.state !== 'running') {
 				ctx.resume()
 					.then(() => this.applyGain(true))
@@ -176,8 +184,25 @@ export class Speaker {
 	setFastMusic(on: boolean) {
 		if (this.fastMusicMode === on) return;
 		this.fastMusicMode = on;
+		if (!on) this.effects?.clear();
 		this.applyEmuGain();
 		this.syncBGM();
+	}
+
+	/** Whether 1× music has the sound effects over it. */
+	setFastEffects(on: boolean) {
+		this.fastEffects = on;
+		if (!on) this.effects?.clear();
+	}
+
+	/** The console is gone: its loops with it. */
+	clearEffects() {
+		this.effects?.clear();
+	}
+
+	/** The console says a sound effect or a cry began or ended (in fast mode only). */
+	hear(game: Game, h: Heard) {
+		if (this.fastMusicMode && this.fastEffects && this.ctx?.state === 'running') void this.effects?.hear(game, h);
 	}
 
 	/** Updates the console's currently active BGM song ID (0 = stopped/silent), with optional exact ms offset. */
@@ -282,7 +307,7 @@ export class Speaker {
 		const game = this.game;
 		const song = this.song;
 		this.loadTrack(ctx, key, game, song).then((track) => {
-			if (!track || req !== this.musicSeq || !this.fastMusicMode || this.ctx !== ctx || !this.gain) return;
+			if (!track || req !== this.musicSeq || !this.fastMusicMode || this.ctx !== ctx || !this.bgmBus) return;
 			const offset = this.currentOffset(track);
 			if (!track.loops && offset >= Math.max(0, track.buffer.duration - 0.05)) {
 				this.stopBGM(true);
@@ -301,7 +326,7 @@ export class Speaker {
 			g.gain.setValueAtTime(0, now);
 			g.gain.linearRampToValueAtTime(1, now + this.fadeIn);
 			src.connect(g);
-			g.connect(this.gain);
+			g.connect(this.bgmBus);
 			src.onended = () => {
 				if (this.bgmSource === src) {
 					this.bgmSource = undefined;
@@ -417,6 +442,8 @@ export class Speaker {
 		this.fallbackBuf = undefined;
 		this.emuGain = undefined;
 		this.gain = undefined;
+		this.bgmBus = undefined;
+		this.effects = undefined;
 		this.starting = undefined;
 		ctx?.close().catch(() => {});
 	}

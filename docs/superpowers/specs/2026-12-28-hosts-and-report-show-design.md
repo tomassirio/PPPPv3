@@ -58,7 +58,7 @@ Frontend only: no brain, event or table changes.
 ### Where they appear
 
 - `HostFullBody.svelte` keeps `host`, `mood`, `speaking`, `singing` and `singLevel`, gains `said`, and becomes a thin
-  `HostStage`. It stands where it stands today: menu, settings, start, team, front line, rules, the finale. `active`
+  `HostStage`. It stands where it stands today: menu, settings, start, front line, rules, the finale. `active`
   goes, here and in `HostPortrait`: it only lit the old drawings' extras.
 - `HostPortrait.svelte` keeps `host`, `mood` and `speaking`, and shows the bust still, with a CSS nod while speaking and a pop on a mood
   change. `ponytail:` stills, since toasts and the tour draw many at 128 px or less; `HostStage` if they feel flat.

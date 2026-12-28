@@ -11,7 +11,7 @@ func TestCryWAV(t *testing.T) {
 	// a made-up cartridge: every cry one block, a sample of 10 and then steps of +1
 	rom := make([]byte, 0x4000)
 	const table, wave = 0x100, 0x3000
-	for i := range cryCount {
+	for i := range CryCount {
 		e := rom[table+i*cryEntrySize:]
 		copy(e, cryHead)
 		binary.LittleEndian.PutUint32(e[4:], romBase+wave)

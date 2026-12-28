@@ -111,6 +111,9 @@
 					<input type="range" min="0" max="100" aria-label="Volume" value={Math.round(prefs.volume * 100)} style:--v="{Math.round(prefs.volume * 100)}%" oninput={(e) => update({ ...prefs, muted: false, volume: Number(e.currentTarget.value) / 100 })} />
 				</div>
 				<Switch label="1× music in fast mode" checked={prefs.fastMusic} onchange={(on) => update({ ...prefs, fastMusic: on })} />
+				{#if prefs.fastMusic}
+					<Switch label="1× sound effects in fast mode" checked={prefs.fastEffects} onchange={(on) => update({ ...prefs, fastEffects: on })} />
+				{/if}
 				<Switch label="Cinder and Reef's voices" checked={voicesOn()} onchange={setVoices} />
 				<div class="host"><HostFullBody host={run?.side === 'magma' ? 'cinder' : 'reef'} mood="hyped" /></div>
 			{:else if open.id === 'alerts'}

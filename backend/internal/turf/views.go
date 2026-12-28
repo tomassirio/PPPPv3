@@ -29,7 +29,7 @@ type ZoneView struct {
 	Weight     int     `json:"weight"`            // its weight in this season's map share: its base, or 10 for a ×10 zone
 	BaseWeight int     `json:"baseWeight"`        // its weight in any season: 1, 2, 3 or 5
 	Jackpot    bool    `json:"jackpot,omitempty"` // one of this season's ×10 zones
-	Weather    string  `json:"weather,omitempty"` // "sun" or "rain": turf weather in the games (the last tick's look); only with PPPP_TURF_WEATHER
+	Weather    string  `json:"weather,omitempty"` // "sun" or "rain": turf weather in the games (the zone's look); only with PPPP_TURF_WEATHER
 	// WeekAgo is Magma's share 7 ticks back (the map's trend); null without a count then.
 	WeekAgo *float64 `json:"weekAgo,omitempty"`
 	// Count is the zone if the tick ran now (Map only): the turf map's ink and its "flips at the count".

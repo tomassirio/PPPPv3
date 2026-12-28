@@ -478,7 +478,8 @@ func TestLooks(t *testing.T) {
 	pm, rm := player(t, db, "cami", runs.Magma)
 	pa, ra := player(t, db, "tuvi", runs.Aqua)
 	var got map[string]string
-	s.OnLooks = func(l map[string]string) { got = l }
+	calls := 0
+	s.OnLooks = func(l map[string]string) { got = l; calls++ }
 	tue := ams(2026, 12, 1, 21, 0)
 	for _, p := range []struct {
 		zone        string
@@ -505,7 +506,7 @@ func TestLooks(t *testing.T) {
 		t.Fatalf("looks %v, want %v", got, want)
 	}
 
-	// Points since the tick move nothing: looks change only at ticks.
+	// Points since the tick never move a holder.
 	add(t, db, pa, ra, runs.Aqua, "route-101", 100, tue.Add(2*time.Minute))
 	m, err := s.Map(ctx)
 	if err != nil {
@@ -535,6 +536,22 @@ func TestLooks(t *testing.T) {
 		if c := z.Count; c == nil || c.Magma != 34 || c.Aqua != 100 || c.Holder == nil || *c.Holder != "aqua" || z.Nights != 1 {
 			t.Errorf("route-101 count %+v, nights %d; want 34/100 to Aqua, 1 night", c, z.Nights)
 		}
+	}
+
+	// They do settle or contest a zone: 21 to 10 is no longer close, 30 to 30 is. Holders stay.
+	add(t, db, pm, rm, runs.Magma, "route-104", 10, tue.Add(3*time.Minute))
+	add(t, db, pm, rm, runs.Magma, "route-102", 30, tue.Add(3*time.Minute))
+	calls = 0
+	for range 2 {
+		if err := s.Looks(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := map[string]string{"route-101": "magma", "route-104": "magma", "route-119": "magma"}; !maps.Equal(got, want) {
+		t.Errorf("looks after points %v, want %v", got, want)
+	}
+	if calls != 1 {
+		t.Errorf("OnLooks called %d times, want once: nothing changed the second time", calls)
 	}
 }
 

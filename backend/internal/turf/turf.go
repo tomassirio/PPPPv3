@@ -34,8 +34,8 @@ type Service struct {
 
 	Now    func() time.Time                                  // tests set a fixed clock
 	ZoneOf func(g gen3.Game, group, num int8) (string, bool) // tests set a fixed zone
-	// OnLooks, if set, gets every zone's look after Refresh: zone id -> "magma" or "aqua" for each
-	// zone held and not contested at the last tick. It must not block for long.
+	// OnLooks, if set, gets every zone's look when Looks finds one changed: zone id -> "magma" or "aqua"
+	// for each zone held and not contested now. It must not block for long.
 	OnLooks func(looks map[string]string)
 	// Weather turns turf weather's marks on in the map (PPPP_TURF_WEATHER, off: the tint replaced it).
 	Weather bool
@@ -48,6 +48,7 @@ type Service struct {
 	// Scores gives each Pib's Trainer Score (score.Totals) for their strength. Nil: v2's only.
 	Scores func(ctx context.Context) (map[int64]int, error)
 
+	looking sync.Mutex // held through Looks
 	mu      sync.Mutex
 	looks   map[string]string // OnLooks' last map
 	unknown sync.Map          // maps with no zone, already logged

@@ -10,7 +10,7 @@ palettes; this outlines its walkable ground in the holder's colour.
 ## Rule
 
 Same "look" as the tint: a town or route (map group 0, maps 0–49) of a zone held by Magma or Aqua and
-not contested at the last tick. Contested, unheld, indoors, caves, underwater: no line.
+not contested now (points so far; the holder is the last tick's). Contested, unheld, indoors, caves, underwater: no line.
 
 ## Approach: a browser layer, not the game
 

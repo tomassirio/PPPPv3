@@ -87,7 +87,7 @@ func New(dataDir, self string) *Fleet {
 }
 
 // SetLooks takes the zones' looks from the brain (zone id → "magma" or "aqua": held, not contested
-// at the last tick) and passes them to every console, which tints its game from them every frame
+// now) and passes them to every console, which tints its game from them every frame
 // (gen3.Tinter); with Weather on, every console also draws turf weather from them at its next read.
 func (f *Fleet) SetLooks(looks map[string]string) {
 	f.mu.Lock()

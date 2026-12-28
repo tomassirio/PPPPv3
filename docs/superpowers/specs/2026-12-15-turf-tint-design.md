@@ -15,7 +15,8 @@ one or two ×10 zones per season.
 ## 2. The tint
 
 While a console stands on an outdoor map (map group 0, maps 0–49: towns and routes) of a zone held by
-Magma or Aqua and not contested (the zone's look: the same rule the weather used), the map's background
+Magma or Aqua and not contested (the zone's look; since 2026-12-28 contested goes by the points so far,
+as the map says it, not the last tick's), the map's background
 palettes are blended 20% toward red (Magma) or blue (Aqua). Contested and unheld zones look normal.
 
 **Where:** the game's own palette buffers, the BG tileset slots only: palettes 0–11 on Ruby/Sapphire

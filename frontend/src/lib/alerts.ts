@@ -1,4 +1,4 @@
-// The bell's pure logic: the badge, the two-bubble stack, where bubbles show, how long ago, an
+// The bell's pure logic: the badge, the stack of notices, where they show and for how long, how long ago, an
 // alert's words (title, line, action) and its group on /alerts.
 import type { Alert, Side } from './api.ts';
 import type { Mood } from './report.ts';
@@ -11,11 +11,12 @@ export const badge = (n: number) => (n <= 0 ? '' : n > 9 ? '9+' : String(n));
 export type Card = { title: string; line: string; action: string; href: string | null; side?: Side; ask?: true };
 
 /** A bubble on screen (canvas SlateNotifyDesk): an alert, a new title (to the trainer card), a
- * server-first catch (to the Pokédex), a chat line that pinged you (line) or a daily reward on its way to or in your PC (gift). key:
+ * server-first catch (to the Pokédex), a chat line that pinged you (line), a daily reward on its way to or in your PC (gift) or
+ * /play's answer to what you just did (note). key:
  * unique in the tab; lineId: a chat line's, so a delete drops it. */
 export type Bubble = Card & {
 	key: number;
-	kind: Alert['kind'] | 'title' | 'dex' | 'line' | 'gift' | 'record' | 'story';
+	kind: Alert['kind'] | 'title' | 'dex' | 'line' | 'gift' | 'record' | 'story' | 'note';
 	lineId?: number;
 	chip?: string;
 	mood?: Mood;
@@ -31,21 +32,42 @@ export function giftCard(g: { item: string; qty: number; level?: number; full?: 
 	return { title: `${what} on its way`, line: 'It lands in your PC the next time you walk the overworld.', action: '', href: null };
 }
 
-/** /play's notice over the game while gifts wait for the player to be free on the overworld; '' when
+/** /play's notice when gifts wait for the player to be free on the overworld; '' when
  * none wait or the player is free (they land with the next report). */
 export const giftsWaitingLine = (n: number, free: boolean) =>
 	n > 0 && !free ? `${n} gift${n === 1 ? '' : 's'} waiting: close your menus to receive ${n === 1 ? 'it' : 'them'}` : '';
 
-/** Whether a bubble needs you (a call for help, a full PC): it stays until answered or dismissed. The
- * rest is news, which leaves by itself. */
+/** Whether a bubble needs you (a call for help, a full PC): it goes before news, and stays longer. */
 export const asks = (b: { kind: string; ask?: true }) => b.kind === 'help' || !!b.ask;
 
-/** Every bubble on screen with a new one: newest on top, at most max of what needs you and max of
- * news, so news never pushes a call for help off the screen. */
-export function stack<T extends { kind: string; ask?: true }>(bubbles: T[], b: T, max = 2): T[] {
-	const same = bubbles.filter((x) => asks(x) === asks(b)).slice(0, max - 1);
-	return [b, ...bubbles.filter((x) => asks(x) !== asks(b) || same.includes(x))];
+/** Its place in the stack: an answer to what you just did (0), what needs you (1), news (2). */
+export const rank = (b: { kind: string; ask?: true }) => (b.kind === 'note' ? 0 : asks(b) ? 1 : 2);
+
+/** Every bubble with a new one, by rank, the newest of each first: one note, two asks, two of news, so
+ * news never pushes out a call for help. A phone shows only the first. */
+export function stack<T extends { kind: string; ask?: true }>(bubbles: T[], b: T): T[] {
+	const all = [b, ...bubbles];
+	return [0, 1, 2].flatMap((r) => all.filter((x) => rank(x) === r).slice(0, r ? 2 : 1));
 }
+
+/** How long a bubble stays, in seconds: as long as it takes to read; what needs you 30. */
+export function lasts(b: { kind: string; ask?: true; title: string; line: string }): number {
+	if (asks(b)) return 30;
+	const [least, most] = b.kind === 'note' ? [3, 6] : [5, 9];
+	return Math.min(most, Math.max(least, Math.ceil((b.title.length + b.line.length) * 0.08)));
+}
+
+/** When a notice with a deadline ends here, in ms: the brain's time, unless this device's clock is off (it
+ * would be over already, or later than secs from now): then secs from now. */
+export function endsAt(until: string, secs: number, now: number): number {
+	const left = Date.parse(until) - now;
+	return now + (left > 0 && left <= secs * 1000 ? left : secs * 1000);
+}
+
+/** A notice's seconds left, a second later. One with an end counts to it, whatever happens; the rest
+ * wait while held (under the mouse or a finger, focused, out of sight). */
+export const countdown = (left: number, o: { end?: number; now: number; held: boolean }): number =>
+	o.end !== undefined ? Math.max(0, Math.ceil((o.end - o.now) / 1000)) : o.held ? left : left - 1;
 
 /** Whether an alert bubbles on this page: on /play, DMs and mentions are the chat's edge bubbles; a
  * mentor's gift to you never (its gift toast says it). */

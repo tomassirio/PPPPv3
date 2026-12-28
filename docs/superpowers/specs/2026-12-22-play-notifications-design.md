@@ -1,5 +1,7 @@
 # Notifications by importance
 
+> Places, looks and times: replaced by `2026-12-28-notices-design.md`.
+
 Every notification used the same host card for 8 seconds, over the panels on /play. "+0.1 points" looked
 like a call for help. Now four kinds, each with its place on /play:
 

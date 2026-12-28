@@ -13,7 +13,7 @@
 	import { live } from '#lib/live.svelte.ts';
 	import { badge } from '#lib/alerts.ts';
 	import { countdown, mapShare, seasonBanner } from '#lib/turf.ts';
-	import AlertBubbles from '#lib/AlertBubbles.svelte';
+	import Notices from '#lib/Notices.svelte';
 	import RecordBroken from '#lib/RecordBroken.svelte';
 	import Report from '#lib/Report.svelte';
 	import Confirm from '#lib/Confirm.svelte';
@@ -135,7 +135,7 @@
 		const raw = e.target;
 		const target = raw instanceof Element ? raw : raw instanceof Node ? raw.parentElement : null;
 		if (!moreOpen) {
-			if (target?.closest('.dpad, .zoomed, [role="dialog"], dialog, input, textarea, select')) return;
+			if (target?.closest('.dpad, .zoomed, .notice, [role="dialog"], dialog, input, textarea, select')) return;
 			const edge = x <= 24 || x >= innerWidth - 24;
 			if (!edge && (playing ? target?.closest('button, a, .shell-picker') : taken(target))) return;
 		}
@@ -871,7 +871,7 @@
 			</nav>
 		{/if}
 		<Seam bind:this={seam} side={run?.side ?? null} />
-		<AlertBubbles />
+		<Notices />
 		{#if pib}<RecordBroken pib={pib.id} />{/if}
 		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}

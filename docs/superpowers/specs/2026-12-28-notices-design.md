@@ -3,8 +3,8 @@
 Replaces the places and looks of `2026-12-22-play-notifications-design.md` and the toasts of
 `2026-12-15-host-panels-design.md`. The old cards covered half the game on a phone.
 
-One `Notice`: a slanted slab, black in Dark and cream in Light, your side's colour under it, the host's face,
-the news. It does not type or speak. Alerts, server firsts, gifts, chat pings, Cable Club invites, invasions
+One `Notice`: a slanted slab, black in Dark and cream in Light, your side's colour under it, the host's face
+with a little icon of what it is about, the news. /play's answers have the icon alone. It does not type or speak. Alerts, server firsts, gifts, chat pings, Cable Club invites, invasions
 and /play's answers ("Note left", "2 gifts waiting") all use it.
 
 ## Time

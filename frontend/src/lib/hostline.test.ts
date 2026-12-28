@@ -1,7 +1,7 @@
 // node --test (npm test): the words of the notices and the small panels.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gameOverLine, invasionLine, inviteLine, noticeLine, speaker, whatNowLine } from './hostline.ts';
+import { gameOverLine, invasionLine, inviteLine, noticeIcon, noticeLine, speaker, whatNowLine } from './hostline.ts';
 
 test('the viewer side speaks; before a run the news side, else Cinder', () => {
 	assert.equal(speaker('aqua'), 'reef');
@@ -24,6 +24,21 @@ test('a chat line says who, its text quoted under it', () => {
 	assert.equal(noticeLine({ kind: 'line', title: 'ANA · Team', line: 'hi' }, 'aqua').text, 'ANA pinged you in Team');
 	assert.equal(noticeLine({ kind: 'line', title: 'ANA · nearby', line: 'hi' }, 'aqua').text, 'ANA pinged you nearby');
 	assert.equal(noticeLine({ kind: 'dm', title: 'DM from ANA', line: '“hi”' }, 'aqua').small, '“hi”');
+});
+
+test('every notice has an icon; a note by what it talks about', () => {
+	assert.equal(noticeIcon({ kind: 'flip', title: 'Aqua took Route 104' }), 'turf');
+	const note = (title: string) => noticeIcon({ kind: 'note', title });
+	assert.equal(note('Mr. Slave (Lv. 1 Shiny Ditto) was placed in your PC to handle HMs!'), 'dex');
+	assert.equal(note('Your v2 Pokédex: 80 species brought over'), 'dex');
+	assert.equal(note('Your party is gone: 3 Pokémon came from the PC'), 'nuzlocke');
+	assert.equal(note('2 gifts waiting: close your menus to receive them'), 'gift');
+	assert.equal(note('Live PvP Invasion vs ANA!'), 'battle');
+	assert.equal(note('Invited ANA to a Single Battle'), 'link');
+	assert.equal(note('ANA said no to your Trade'), 'link');
+	assert.equal(note('Note left'), 'write');
+	assert.equal(note('Game Boy restarted'), 'restart');
+	assert.equal(note('Finish your dialogue or menu first'), 'news');
 });
 
 test('an invite says who, where and how full', () => {

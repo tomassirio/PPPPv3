@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import Badge from '#lib/Badge.svelte';
 	import EarnIcon from '#lib/EarnIcon.svelte';
+	import FlipBanner from '#lib/FlipBanner.svelte';
 	import WarBar from '#lib/WarBar.svelte';
 	import ZoneActs from '#lib/ZoneActs.svelte';
 	import * as brain from '#lib/api.ts';
@@ -116,6 +117,7 @@
 
 		<div class="fight">
 			<section class="paper tonight" aria-label="Tonight's count">
+				{#if zi.flips && z.holder}<FlipBanner from={z.holder} to={zi.next} />{/if}
 				<div class="now">
 					<p class="verdict">
 						<b class="ink" data-side={v.side ?? undefined}>{v.short}</b>
@@ -172,7 +174,7 @@
 		<div class="people">
 			{#if detail.top.length}
 				<ol class="top" aria-label="Top this week">
-					{#each detail.top.slice(0, 3) as t (t.pib)}
+					{#each detail.top.slice(0, 3) as t (t.side + t.pib)}<!-- a Pib who changed sides is there once for each -->
 						<li>
 							<a href="/trainer/{t.pib}" data-side={t.side}>
 								<i aria-hidden="true">{t.name[0]}</i>

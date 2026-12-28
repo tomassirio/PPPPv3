@@ -2,7 +2,7 @@
 	// The living map (turf-living-map spec): Hoenn's region map from the cartridge, each zone filling
 	// with the count's ink (Magma hatched from the west, Aqua lined from the east, by the split as the
 	// count would go now), its outline who held it at the last count; contested zones dashed gold and
-	// shimmering, a zone that flips at the count marked "!" and pulsing, a zone nobody scored in
+	// shimmering, a zone that flips at the count glowing gold and marked "Flips", a zone nobody scored in
 	// dotted. Every zone is a button (Tab, Enter or Space): onpick opens its sheet. Teammates sit on
 	// their zones. The zone flip of 8d plays here too.
 	import type { ScoreRow, Side, Zone } from './api.ts';
@@ -66,12 +66,8 @@
 	// ripple to the winner, the emblem lands, the news types out. The first read only remembers.
 	const SEEN = 'pppp.turf.seen';
 	type Flip = { z: Zone; from: ZoneState; c: { x: number; y: number }; end: number };
-	/** The heaviest zone that flips at the count gets the words; the others keep their "!". */
-	const tag = $derived.by(() => {
-		if (!labels) return null;
-		const z = zones.filter((z) => ink(z, band).flips && centreOf(z.id)).toSorted((a, b) => b.weight - a.weight)[0];
-		return z ? { z, c: centreOf(z.id)! } : null;
-	});
+	/** The zones that flip at the count, each with its mark on it: above a town's name and the faces standing there. */
+	const flipping = $derived(ordered.filter((z) => ink(z, band).flips).map((z) => ({ z, c: centreOf(z.id)!, off: townIds.has(z.id) || crowd.has(z.id) })));
 	let flips = $state<Flip[]>([]);
 	let flipN = $state(0);
 	let news = $state('');
@@ -114,7 +110,7 @@
 	const townIds = new Set(townCells.map((t) => t.id));
 	// The zone under the pointer or the focus says its name (towns wear theirs).
 	let over = $state<string | null>(null);
-	const tip = $derived(byId.get(over ?? '') ?? byId.get(selected ?? ''));
+	const tip = $derived(byId.get(over ?? ''));
 	const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
 	// Portrait phones: 1× whole-Hoenn overview by default (compact labels), with 2× toggle and
@@ -195,7 +191,7 @@
 				onclick={() => onpick(z.id)}
 				onpointerenter={() => (over = z.id)}
 				onpointerleave={() => (over = null)}
-				onfocus={() => (over = z.id)}
+				onfocus={(e) => e.currentTarget.matches(':focus-visible') && (over = z.id)}
 				onblur={() => (over = null)}
 				onkeydown={(e) => key(e, z.id)}
 			>
@@ -217,7 +213,7 @@
 							style:--delay="{((s.x0 * 37 + z.weight * 19) % 14) * -0.45}s"
 						/>
 					{/if}
-					{#if i.contested}<rect class="shine" x={s.x0 - 2} y="0" width="2" height={H} fill="url(#shine)" style:--w="{s.x1 - s.x0 + 2}px" />{/if}
+					{#if i.contested || i.flips}<rect class="shine" x={s.x0 - 2} y="0" width="2" height={H} fill="url(#shine)" style:--w="{s.x1 - s.x0 + 2}px" />{/if}
 					{#each flips.filter((f) => f.z.id === z.id) as f (flipN)}
 						{#each s.cells as c (`${c.x},${c.y}`)}
 							<rect class="px" x={c.x} y={c.y} width="1" height="1" style:--from={fromColour[f.from]} style:--to={fromColour[f.z.holder ?? 'nobody']} style:--d="{rippleAt(c.x, c.y, f.c)}ms" />
@@ -225,6 +221,7 @@
 					{/each}
 				</g>
 				<path class="edge" d={s.outline} />
+				{#if i.flips}<path class="flip-edge" d={s.outline} />{/if}
 				<path class="ring" d={s.outline} />
 			</g>
 		{/each}
@@ -274,15 +271,6 @@
 		<span class="tip" class:low={c.y < 2} aria-hidden="true" style:left="clamp(3.5rem, {pct(c.x + 0.5, W)}, calc(100% - 3.5rem))" style:top={pct(c.y + 0.5, H)}>{tip.name}</span>
 	{/if}
 	<svg class="marks" viewBox="0 0 {W} {H}" aria-hidden="true">
-		{#each ordered as z (z.id)}
-			{@const i = ink(z, band)}
-			{@const c = centreOf(z.id)}
-			{#if i.flips && c}
-				<g class="bang" aria-hidden="true" transform="translate({c.x + 0.92} {c.y + 0.1})">
-					<g class="fit"><circle class="pulse" r="0.42" /><circle r="0.36" /><text y="0.15" text-anchor="middle">!</text></g>
-				</g>
-			{/if}
-		{/each}
 		{#each ordered.filter((z) => z.jackpot) as z (z.id)}
 			{@const c = centreOf(z.id)}
 			{#if c}
@@ -292,9 +280,9 @@
 			{/if}
 		{/each}
 	</svg>
-	{#if tag}
-		<span class="flip-tag" class:low={tag.c.y < 2} style:left={pct(tag.c.x + 0.5, W)} style:top={pct(tag.c.y + 0.5, H)} style:--x={(tag.c.x + 0.5) / W} aria-hidden="true">{tag.z.name} flips!</span>
-	{/if}
+	{#each flipping as { z, c, off } (z.id)}
+		<span class="flip-tag" class:off class:low={c.y < 2} style:left={pct(c.x + 0.5, W)} style:top={pct(c.y + 0.5, H)} aria-hidden="true"><b>!</b><span>Flips</span></span>
+	{/each}
 	{#key flipN}
 		{#each flips as f (f.z.id)}
 			<img class="landed" src="/ui/{f.z.holder}.png" alt="" style:left={pct(f.c.x + 0.5, W)} style:top={pct(f.c.y + 0.5, H)} style:--d="{f.end + 250}ms" />
@@ -516,36 +504,27 @@
 			transform: scale(0.62);
 		}
 	}
-	/* Flips at the count: a gold "!" in a pulsing ring. */
-	.bang {
-		pointer-events: none;
-	}
-	.bang circle {
-		fill: var(--contested);
-		stroke: var(--bg);
-		stroke-width: 0.08;
-	}
-	.bang .pulse {
+	/* Flips at the count: the zone glows gold, a light runs over it, and it says so. */
+	.flip-edge {
 		fill: none;
-		stroke: var(--contested);
-		stroke-width: 0.1;
-		transform-box: fill-box;
-		transform-origin: center;
-		animation: pulse 1.6s ease-out infinite;
+		stroke: #ffe06a;
+		stroke-width: 0.2;
+		stroke-linejoin: round;
+		pointer-events: none;
+		animation: flip-glow 1.1s ease-in-out infinite alternate;
 	}
-	@keyframes pulse {
+	@keyframes flip-glow {
 		from {
-			transform: scale(1);
-			opacity: 0.9;
+			stroke: #f2b84b;
+			filter: drop-shadow(0 0 0.1px #ffd24a);
 		}
 		to {
-			transform: scale(2.1);
-			opacity: 0;
+			stroke: #fff6cf;
+			filter: drop-shadow(0 0 0.35px #ffd24a);
 		}
 	}
-	.bang text {
-		font: 700 0.5px/1 var(--font-body);
-		fill: var(--accent-ink, #1b180e);
+	.flips .shine {
+		animation-duration: 1.7s;
 	}
 	/* This season's ×10 zone: a gold tag over its middle. */
 	.jack {
@@ -805,7 +784,7 @@
 		font-size: calc(var(--pin) * 0.4);
 		line-height: 1.4;
 	}
-	/* A route's name, over it while the pointer, the focus or your pick is there. */
+	/* A route's name, over it while the pointer or the keyboard's focus is there. */
 	.tip {
 		position: absolute;
 		z-index: 6;
@@ -939,7 +918,6 @@
 		.sel .ring,
 		.town .weight.jackpot,
 		.pin.you::after,
-		.bang .pulse,
 		.typed span,
 		.cur {
 			animation: none;
@@ -947,9 +925,6 @@
 		.shine {
 			opacity: 0.5;
 			transform: translateX(calc(var(--w) / 2));
-		}
-		.bang .pulse {
-			opacity: 0;
 		}
 		.px {
 			animation: fade-out 600ms ease-out both;
@@ -981,20 +956,59 @@
 			opacity: 1;
 		}
 	}
-	/* Leans to the middle by where it stands, so it never leaves the map. */
 	.flip-tag {
 		position: absolute;
-		z-index: 3;
-		padding: 4px 9px;
-		background: var(--cream, #fff8ee);
-		color: var(--black, #14090f);
-		font: 800 12px/1.2 var(--font-body);
+		z-index: 5;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 8px 2px 3px;
+		border-radius: 999px;
+		border: 1.5px solid #14090f;
+		background: linear-gradient(100deg, #f5b942, #ffe98f 50%, #f5b942);
+		color: #14090f;
+		font: 800 clamp(9.5px, 0.95cqw, 13px) / 1.2 var(--font-body);
 		white-space: nowrap;
 		pointer-events: none;
-		translate: calc(var(--x) * -100%) -170%;
-		rotate: -3deg;
+		translate: -50% -50%;
+		animation: flip-ping 1.6s ease-out infinite;
 	}
-	.flip-tag.low {
-		translate: calc(var(--x) * -100%) 70%;
+	.flip-tag b {
+		display: grid;
+		place-items: center;
+		width: 1.35em;
+		height: 1.35em;
+		border-radius: 50%;
+		background: #14090f;
+		color: #ffe06a;
+	}
+	.flip-tag.off {
+		translate: -50% calc(-50% - 2.4cqw);
+	}
+	.flip-tag.off.low {
+		translate: -50% calc(-50% + 2.4cqw);
+	}
+	@keyframes flip-ping {
+		from {
+			box-shadow: 0 0 0 0 rgb(255 210 74 / 0.9);
+		}
+		to {
+			box-shadow: 0 0 0 11px rgb(255 210 74 / 0);
+		}
+	}
+	/* The whole map on a phone: the mark alone. */
+	@container (max-width: 500px) {
+		.flip-tag {
+			padding: 1px;
+		}
+		.flip-tag span {
+			display: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.flip-tag,
+		.flip-edge {
+			animation: none;
+		}
 	}
 </style>

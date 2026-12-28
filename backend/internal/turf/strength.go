@@ -133,10 +133,13 @@ func ApplyHandicap(ctx context.Context, tx pgx.Tx, at time.Time, h map[runs.Side
 	return nil
 }
 
-// Looks recomputes each zone's look from the last tick and passes them to OnLooks: after a tick
-// and at the brain's start.
+// Looks recomputes each zone's look and passes them to OnLooks when one changed: at the brain's start,
+// after a tick and after points. Contested goes by the points so far, as the map and the Here card
+// say it, so the game never shows a zone plain that they call held; holders move only at ticks.
 func (s *Service) Looks(ctx context.Context) error {
-	z, err := s.zonesNow(ctx, false)
+	s.looking.Lock() // one at a time: an older read must not land last
+	defer s.looking.Unlock()
+	z, err := s.zonesNow(ctx, true)
 	if err != nil {
 		return fmt.Errorf("looks: %w", err)
 	}
@@ -147,9 +150,10 @@ func (s *Service) Looks(ctx context.Context) error {
 		}
 	}
 	s.mu.Lock()
+	same := s.looks != nil && maps.Equal(s.looks, looks)
 	s.looks = looks
 	s.mu.Unlock()
-	if s.OnLooks != nil {
+	if s.OnLooks != nil && !same {
 		s.OnLooks(maps.Clone(looks))
 	}
 	return nil

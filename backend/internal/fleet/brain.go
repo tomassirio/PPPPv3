@@ -451,8 +451,8 @@ func (f *Fleet) Notify(pib int64, text string) {
 	}
 }
 
-// SetLooks takes every zone's look (zone id → "magma" or "aqua": held, not contested at the last
-// tick), passes them to every worker for turf weather and shows play sockets what changed. Workers
+// SetLooks takes every zone's look (zone id → "magma" or "aqua": held, not contested
+// now), passes them to every worker for turf weather and shows play sockets what changed. Workers
 // that link later get them as they link. It never blocks: link sends are queued, viewer sends skip.
 func (f *Fleet) SetLooks(looks map[string]string) {
 	p, _ := json.Marshal(looks)

@@ -151,10 +151,15 @@ export function hostBalance(side: Side | null, distance: number): HostBalance {
 	return side === 'aqua' ? { reef: own, cinder: other } : { reef: other, cinder: own };
 }
 
-/** The mouth at a moment, among notes in the order they start; forgets the ones that are over. */
+/** The mouth at a moment, among notes in the order they start (the newest one sounding wins); forgets the ones that are over. */
 export function mouthAt(notes: { at: number; end: number; mouth: Mouth }[], now: number): Mouth {
 	while (notes.length && notes[0].end <= now) notes.shift();
-	return notes.length && notes[0].at <= now ? notes[0].mouth : 'closed';
+	let mouth: Mouth = 'closed';
+	for (const n of notes) {
+		if (n.at > now) break;
+		if (n.end > now) mouth = n.mouth;
+	}
+	return mouth;
 }
 
 interface VocalBus {
@@ -349,6 +354,7 @@ export class MenuChoir {
 		this.reefLead = undefined;
 		this.cinderLead = undefined;
 		this.reefActiveUntil = 0;
+		this.sung = { reef: [], cinder: [] };
 		this.cinderActiveUntil = 0;
 		this.onActivity?.({ ready: false, singing: false, reef: false, cinder: false });
 
@@ -785,7 +791,8 @@ export class MenuChoir {
 		harmonicMix.gain.value = host === 'reef' ? 0.28 : 0.34;
 
 		const vowels = host === 'reef' ? REEF_LEAD_VOWELS : CINDER_LEAD_VOWELS;
-		const [f1Hz, f2Hz] = vowels[(note.k + idx) % vowels.length];
+		const vowel = (note.k + idx) % vowels.length;
+		const [f1Hz, f2Hz] = vowels[vowel];
 		vf1.type = 'peaking';
 		vf1.frequency.setValueAtTime(f1Hz, at);
 		vf1.Q.value = host === 'reef' ? 2.4 : 2.6;
@@ -871,8 +878,8 @@ export class MenuChoir {
 			}
 		};
 
-		mouthAt(this.sung[host], ctx.currentTime); // drops what is over, also when no host is on screen to ask
-		this.sung[host].push({ at, end: at + dur, mouth: LEAD_MOUTHS[host][(note.k + idx) % vowels.length] });
+		mouthAt(this.sung[host], this.audibleNow()); // drops what is over, also when no host is on screen to ask
+		this.sung[host].push({ at, end: at + dur, mouth: LEAD_MOUTHS[host][vowel] });
 		if (host === 'reef') {
 			this.reefActiveUntil = Math.max(this.reefActiveUntil, at + dur);
 		} else {
@@ -882,7 +889,12 @@ export class MenuChoir {
 
 	/** The mouth of the note a host is singing right now. */
 	mouthOf(host: Host): Mouth {
-		return mouthAt(this.sung[host], this.ctx?.currentTime ?? 0);
+		return mouthAt(this.sung[host], this.audibleNow());
+	}
+
+	/** The clock of the sound the listener hears: output latency (Bluetooth is late) puts it behind currentTime. */
+	private audibleNow(): number {
+		return this.ctx ? this.ctx.currentTime - (this.ctx.outputLatency || 0) : 0;
 	}
 
 	private emitActivity(now: number) {

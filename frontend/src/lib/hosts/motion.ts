@@ -171,6 +171,7 @@ export class Motion {
 
 	/** Aims the axes, on top of how the mood holds itself. */
 	private aim(o: Partial<Axes>) {
+		if (this.plan.length) return; // winding up to another mood
 		const base = HOLD[this.mood];
 		for (const k of Object.keys(o) as Axis[]) this.to[k] = (o[k] ?? 0) + (base[k] ?? 0) * (k === 'tilt' || k === 'lean' || k === 'hip' ? this.d : 1);
 	}
@@ -288,7 +289,7 @@ export class Motion {
 
 	/** Moves on by dt seconds, in even steps whatever the frame rate. */
 	advance(dt: number) {
-		this.left += Math.min(0.05, dt);
+		this.left += Math.max(0, Math.min(0.05, dt)) || 0; // a bad clock must not freeze it
 		for (; this.left >= STEP; this.left -= STEP) this.step();
 	}
 	private step() {

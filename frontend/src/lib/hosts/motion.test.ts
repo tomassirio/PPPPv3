@@ -49,8 +49,16 @@ test('only the last of two quick mood changes happens', () => {
 	m.go('hyped');
 	run(m, 0.05);
 	m.go('salty');
-	run(m, 1);
+	run(m, 1, () => assert.notEqual(m.mood, 'hyped'));
 	assert.equal(m.mood, 'salty');
+});
+
+test('nothing flattens the wind-up', () => {
+	const m = host('reef');
+	m.go('hyped');
+	m.talk(true);
+	m.say('.');
+	assert.equal(m.to.sq, 0.06);
 });
 
 test('reduced motion: the pose changes at once and nothing but the mouth and the blink moves', () => {

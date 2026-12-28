@@ -962,6 +962,15 @@
 			order: -1;
 		}
 	}
+	/* A phone on its side: the hosts, their line and Next on one screen. */
+	@media (max-height: 500px) {
+		.finale-stage {
+			padding-block: 8px;
+		}
+		.stage-host {
+			width: 96px;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.spark,
 		.event-badge,

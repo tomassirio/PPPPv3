@@ -820,11 +820,9 @@
 			font-size: clamp(1.25rem, 5.8vw, 1.65rem);
 		}
 		.host {
-			top: 50px;
-			right: 0;
-			width: 90px;
-			height: 98px;
-			overflow: hidden;
+			top: 52px;
+			right: 8px;
+			width: 64px;
 		}
 		.clock :global(svg) {
 			width: 28px;

@@ -16,6 +16,7 @@
 	import HostStage from './hosts/HostStage.svelte';
 	import KineticText from './KineticText.svelte';
 	import { formatWelcome } from './welcome.ts';
+	import { music } from './music.svelte.ts';
 
 	let { side, game, mode, ondone }: { side: Side; game: Game; mode: Mode | ''; ondone: () => void } = $props();
 	const all = $derived(steps(side, game, mode));
@@ -33,6 +34,7 @@
 	let vh = $state(0);
 	let next: HTMLButtonElement | undefined = $state();
 	const voice = new VoiceSynth();
+	$effect(() => () => music.releaseShow()); // the welcome's song, held for the tour
 	let muted = $state(voice.isMuted());
 	const t = typewriter(voice, () =>
 		traveling

@@ -3,7 +3,7 @@
 	// Grand Champion's packs are picked on their own line (4d).
 	import { claimReward, pickPack, type Report } from './api.ts';
 	import { claimError, lines, moodOf, songs } from './report.ts';
-	import { giftCard } from './alerts.ts';
+	import { giftCard, granted } from './alerts.ts';
 	import { live } from './live.svelte.ts';
 	import HostShow from './HostShow.svelte';
 	import ReportView from './ReportView.svelte';
@@ -32,10 +32,7 @@
 		if (demo || report.reward.claimed) return close();
 		claiming = true;
 		try {
-			const w = await claimReward(preview);
-			live.bubble({ kind: 'gift', ...giftCard({ item: w.name, qty: w.qty }, false) });
-			if (w.bonus) live.bubble({ kind: 'gift', ...giftCard({ item: w.bonus.name, qty: w.bonus.qty }, false) });
-			if (w.prize) live.bubble({ kind: 'gift', ...giftCard({ item: w.prize.name, qty: 1, level: w.prize.level }, false) });
+			for (const g of granted(await claimReward(preview))) live.bubble({ kind: 'gift', ...g });
 		} catch (e) {
 			if ((failed = claimError(e))) { // 409: claimed already (another tab), nothing to pay twice: it closes
 				claiming = false;

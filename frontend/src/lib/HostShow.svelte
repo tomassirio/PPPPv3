@@ -1,7 +1,8 @@
 <script lang="ts" generics="L extends ShowLine">
 	// Cinder's and Reef's show (docs/superpowers/specs/2026-12-28-hosts-and-report-show-design.md): the whole screen is
 	// theirs, one big thing a line (the view). Tap anywhere to go on; Skip is always there; one button ends it. What is
-	// said, by whom and on what stage comes in with the lines. The daily report and the tier-ups are both this.
+	// said, by whom and on what stage comes in with the lines. The daily report and the tier-ups are both this. Lines in
+	// chapters make it a lesson (RulesLesson): the bars are the chapters, by name, and there is a way back.
 	import { untrack, type Snippet } from 'svelte';
 	import type { Side } from './api.ts';
 	import { formatLine, hostName, type Host, type Mood, type ShowLine, type Token } from './report.ts';
@@ -26,11 +27,13 @@
 		view,
 		banner,
 		fanfare,
-		onreveal,
+		onreveal = () => {},
 		end,
 		busy = false,
 		failed = $bindable(''),
 		onend = (close) => close(),
+		other,
+		onother,
 		onclose
 	}: {
 		lines: L[];
@@ -46,11 +49,13 @@
 		view: Snippet<[L, boolean]>;
 		banner?: string; // on the party's banners
 		fanfare?: (voice: VoiceSynth) => boolean; // as it opens; true once it was heard
-		onreveal: (voice: VoiceSynth) => void;
+		onreveal?: (voice: VoiceSynth) => void;
 		end: string; // the last button
 		busy?: boolean;
 		failed?: string; // the last error, over the words
 		onend?: (close: () => void) => void;
+		other?: string; // a second answer beside it
+		onother?: (close: () => void) => void;
 		onclose: () => void;
 	} = $props();
 
@@ -63,6 +68,8 @@
 
 	const line = $derived(lines[i]);
 	const last = $derived(i === lines.length - 1);
+	const chapters = $derived(lines.flatMap((l, n) => (l.chapter && l.chapter !== lines[n - 1]?.chapter ? [{ name: l.chapter, at: n }] : [])));
+	const lesson = $derived(chapters.length > 0);
 
 	// The screen fades in first; then they talk (a tap does not wait).
 	let opening = $state(!calm);
@@ -151,7 +158,7 @@
 </script>
 
 {#snippet host(h: Host)}
-	<div class="host {h}">
+	<div class="host {h}" class:on={line.host === h}>
 		<HostStage host={h} mood={curtain ? 'happy' : moodOf(line, h)} speaking={speaking(h)} said={speaking(h) ? lips(h) : undefined} />
 		{#if line.set.rain === h}
 			<svg class="cloud" viewBox="0 0 120 100"><path d="M22 48a18 18 0 0 1 4-35 26 26 0 0 1 49-3 20 20 0 0 1 26 38z" /><g><path d="m30 58-5 14M50 58l-5 14M70 58l-5 14M90 58l-5 14" /></g></svg>
@@ -172,6 +179,7 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div
 		class="show"
+		class:lesson
 		data-at={line.set.at}
 		data-ground={line.set.ground}
 		class:boom={line.set.reveal && !curtain}
@@ -220,9 +228,12 @@
 		{/if}
 
 		<div class="bars">
-			{#each lines as _, n (n)}
+			{#each chapters as c, n (c.at)}
+				{@const now = line.chapter === c.name}
+				<button type="button" class:done={!now && c.at < i} aria-label="{c.name}, chapter {n + 1} of {chapters.length}" aria-current={now ? 'step' : undefined} onclick={() => go(c.at)}><span>{c.name}</span></button>
+			{:else}{#each lines as _, n (n)}
 				<button type="button" class:done={n < i} aria-label="Line {n + 1} of {lines.length}" aria-current={n === i ? 'step' : undefined} onclick={() => go(n)}></button>
-			{/each}
+			{/each}{/each}
 		</div>
 		<b class="chip">{chip}</b>
 		<div class="top">
@@ -232,10 +243,12 @@
 					<path d={muted ? 'm23 9-6 6m0-6 6 6' : 'M15.5 8.5a5 5 0 0 1 0 7m3.5-10.5a10 10 0 0 1 0 14'} />
 				</svg>
 			</button>
-			<button type="button" class="slab" onclick={close}>Skip</button>
+			<button type="button" class="slab" onclick={close}>{lesson ? 'Close' : 'Skip'}</button>
 		</div>
-		<div class="act">
+		<div class="act" class:two={last && other}>
 			{#if line.href}<a class="slab" href={line.href} onclick={close}>Open map</a>{/if}
+			{#if lesson}<button type="button" class="slab back" aria-disabled={i === 0} onclick={() => go(i - 1)}>Back</button>{/if}
+			{#if last && other}<button type="button" class="slab" onclick={() => onother?.(close)}>{other}</button>{/if}
 			<!-- one button to the end, so that focus never falls to the page, where the game's keys listen -->
 			<!-- svelte-ignore a11y_autofocus -->
 			<button type="button" class="slab" class:gold={last} autofocus aria-disabled={busy} onclick={last ? () => onend(close) : next}>
@@ -602,6 +615,7 @@
 		--gold: var(--sun);
 		--ok: #7fdc97;
 		--alert: #ff9a80;
+		--text: var(--paper);
 		background: var(--ink);
 		color: var(--paper);
 	}
@@ -762,6 +776,57 @@
 		outline: 3px solid var(--sun);
 	}
 
+	/* A lesson: squared paper, the board between the hosts, the one who talks a step closer. */
+	.lesson .ground {
+		background: linear-gradient(#1673c42e 2px, transparent 0) 0 0 / 34px 34px, linear-gradient(90deg, #1673c42e 2px, transparent 0) 0 0 / 34px 34px, var(--paper);
+	}
+	.lesson .dots {
+		display: none;
+	}
+	.lesson .host {
+		--s: 1.08;
+		--y: 0.24;
+	}
+	.lesson .host.on {
+		--s: 1.26;
+		--y: 0.17;
+	}
+	.lesson .bars button {
+		height: auto;
+		padding: 10px 0 4px;
+		color: var(--ink);
+		font: 400 13px / 1.2 var(--poster);
+		text-align: left;
+		white-space: normal;
+	}
+	.lesson .bars span {
+		display: block;
+		padding-top: 5px;
+		opacity: 0.62;
+	}
+	.lesson .bars :is(button:hover, [aria-current]) span {
+		opacity: 1;
+	}
+	.lesson .chip {
+		top: calc(66px + env(safe-area-inset-top));
+	}
+	.lesson .top {
+		top: calc(60px + env(safe-area-inset-top));
+	}
+	.lesson .view {
+		top: 74px;
+		left: 26%;
+		right: 26%;
+	}
+	.lesson .view:has(:global(.all)) {
+		left: 21%;
+		right: 21%;
+	}
+	.back[aria-disabled='true'] {
+		opacity: 0.4;
+		cursor: default;
+	}
+
 	/* Upright: the big thing on top, the hosts under it, words and buttons at the bottom. */
 	@container (max-aspect-ratio: 5 / 4) {
 		.host {
@@ -791,6 +856,12 @@
 			right: 4%;
 			height: 36%;
 		}
+		.lesson .host { --y: 0.52; --s: 0.42; }
+		.lesson .host.on { --y: 0.48; --s: 0.5; }
+		.lesson .bars span { display: none; }
+		.lesson .chip { top: calc(30px + env(safe-area-inset-top)); }
+		.lesson .top { top: calc(24px + env(safe-area-inset-top)); }
+		.lesson .view:has(:global(.all)) { left: 4%; right: 4%; height: 56%; }
 		.speech {
 			bottom: calc(74px + env(safe-area-inset-bottom));
 			width: calc(100% - 24px);
@@ -818,6 +889,11 @@
 			top: 70px; /* under Skip */
 			bottom: 112px;
 		}
+		.lesson .bars span { display: none; }
+		.lesson .chip { top: calc(30px + env(safe-area-inset-top)); }
+		.lesson .top { top: calc(24px + env(safe-area-inset-top)); }
+		.lesson .view { top: 30px; }
+		.lesson .view:has(:global(.all)) { bottom: 96px; }
 		.speech {
 			left: 40%;
 			bottom: max(12px, env(safe-area-inset-bottom));
@@ -830,6 +906,9 @@
 		.act {
 			flex-direction: row;
 			bottom: max(14px, env(safe-area-inset-bottom));
+		}
+		.act.two {
+			flex-direction: column; /* side by side they reach the words */
 		}
 		.act .slab {
 			min-width: 104px;

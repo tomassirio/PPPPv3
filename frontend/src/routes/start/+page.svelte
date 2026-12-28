@@ -4,6 +4,7 @@
 	import type { Game, Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import HostFullBody from '#lib/HostFullBody.svelte';
+	import { music } from '#lib/music.svelte.ts';
 	import { clearPendingStart, gameOpen, loadPendingStart, savePendingStart, sideOf } from '#lib/sides.ts';
 	import Cartridge from '#lib/Cartridge.svelte';
 
@@ -32,6 +33,7 @@
 			} else if (game === 'emerald' && chosen && !sides[chosen].open) {
 				chosen = undefined;
 			}
+			music.readyCarts(games);
 			return [sides, games] as const;
 		});
 	let choices = $state(load());
@@ -44,6 +46,7 @@
 	const mood = (s: Side) => (!side ? 'happy' : side === s ? 'hyped' : 'salty');
 
 	function pick(g: Game, open: Record<Side, brain.SideState>, s?: Side) {
+		if (!s || game !== g) music.cry(g); // changing Emerald's side is not picking it again
 		game = g;
 		if (s) chosen = s;
 		else if (g === 'emerald' && !(chosen && open[chosen].open)) chosen = teams.find((t) => open[t].open && !open[t === 'magma' ? 'aqua' : 'magma'].open);
@@ -67,6 +70,7 @@
 	async function go() {
 		if (!game || !side) return;
 		error = '';
+		music.startCart(game);
 		savePendingStart({ game, side });
 		await goto('/mode');
 	}
@@ -81,8 +85,8 @@
 		<div class="cut land aqua" style:--wide={wide} style:--tall={tall}>
 			<img src={lands.aqua} alt="" onerror={(e) => (e.currentTarget as HTMLElement).remove()} />
 		</div>
-		<div class="host cinder"><HostFullBody host="cinder" mood={mood('magma')} /></div>
-		<div class="host reef"><HostFullBody host="reef" mood={mood('aqua')} /></div>
+		<div class="host cinder"><HostFullBody host="cinder" mood={mood('magma')} mouth={music.onAir ? () => music.mouthOf('cinder') : undefined} /></div>
+		<div class="host reef"><HostFullBody host="reef" mood={mood('aqua')} mouth={music.onAir ? () => music.mouthOf('reef') : undefined} /></div>
 	</div>
 
 	{#await choices}

@@ -12,21 +12,21 @@
 	import { gyms } from '#lib/turf.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { modes } from '#lib/modes.ts';
-	import RulesStory from '#lib/RulesStory.svelte';
+	import RulesButton from '#lib/RulesButton.svelte';
+	import TurfLesson from '#lib/TurfLesson.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import { actions, decayed, earn, fair, hold, jackpotLine, pct, round1, season, x, type Action } from '#lib/rules.ts';
 
-	// Three tabs, the open one in the URL (?tab=calculator) so links and Back work.
+	// Two tabs (Cinder and Reef tell how it works: the book), the open one in the URL (?tab=calculator) so links and Back work.
 	const tabs = [
-		{ id: 'how', name: 'How it works' },
 		{ id: 'calculator', name: 'Calculator' },
 		{ id: 'details', name: 'Details' }
 	] as const;
 	type Tab = (typeof tabs)[number]['id'];
-	const tab = $derived<Tab>(tabs.find((t) => t.id === page.url.searchParams.get('tab'))?.id ?? 'how');
-	const pick = (t: Tab) => goto(t === 'how' ? page.url.pathname : `?tab=${t}`, { reset: false });
+	const tab = $derived<Tab>(tabs.find((t) => t.id === page.url.searchParams.get('tab'))?.id ?? 'calculator');
+	const pick = (t: Tab) => goto(t === 'calculator' ? page.url.pathname : `?tab=${t}`, { reset: false });
 	async function tabKey(e: KeyboardEvent) {
 		const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
 		if (!d) return;
@@ -53,9 +53,9 @@
 		(e) => (error = e.message)
 	);
 	brain.today().then((t) => (today = t), () => {});
-	let game = $state<brain.Game>('emerald');
+	let lesson = $state(false);
 	let mySide = $state<Side | null>(null);
-	brain.run().then((v) => v && ((game = v.game), (mySide = v.side), (side = v.side)), () => {});
+	brain.run().then((v) => v && ((mySide = v.side), (side = v.side)), () => {});
 	const sideName = (s: Side | null) => (s === 'magma' ? 'Magma' : s === 'aqua' ? 'Aqua' : 'Nobody');
 
 	// 1. What a move is worth.
@@ -134,6 +134,10 @@
 {/snippet}
 
 <main>
+	{#if r}
+		<RulesButton onclick={() => (lesson = true)} />
+		{#if lesson}<TurfLesson {r} {zones} side={mySide} onclose={() => (lesson = false)} />{/if}
+	{/if}
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	<header>
 		<div>
@@ -152,9 +156,7 @@
 
 	{#if r && paid && count && odds && close}
 		<div id="panel" role="tabpanel" aria-labelledby="tab-{tab}">
-		{#if tab === 'how'}
-		<RulesStory {r} {zones} {game} side={mySide} ontry={() => pick('calculator')} />
-		{:else if tab === 'calculator'}
+		{#if tab === 'calculator'}
 		<section class="win calc" id="calc" aria-labelledby="h-earn">
 			<h2 id="h-earn">Try it: what a move is worth</h2>
 			<div class="seg wrap" role="group" aria-label="Action">
@@ -374,6 +376,7 @@
 		margin-bottom: 0.9rem;
 	}
 	main {
+		position: relative;
 		padding-top: 1.25rem;
 	}
 	.crumb {

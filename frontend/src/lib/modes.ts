@@ -52,7 +52,7 @@ export const modes: { id: Mode; name: string; short: string; start: string; subt
 		id: 'nuzlocke',
 		name: 'Ultra Super Omega Archi Big-D Never Taxi Trainer',
 		short: 'Nuzlocke',
-		start: 'Start as a Never Taxi Trainer',
+		start: 'Start as a USOABDNTT',
 		subtitle: 'Nuzlocke',
 		tag: 'Pain, on purpose.',
 		features: [

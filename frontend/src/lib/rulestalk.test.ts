@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Rules, Zone } from './api.ts';
-import { chapters, chips, quip } from './rulestalk.ts';
+import { chapters, chips, nuzlockeChapters, quip } from './rulestalk.ts';
 
 const r = {
 	points: { catch: 1, trainer: 2, badge: 10, blackout: 1, invasion: 10, ghost: 5 },
@@ -39,4 +39,14 @@ test('quip: the side’s own host, proud at home', () => {
 	assert.deepEqual([quip('magma', 2.3, false).host, quip('magma', 2.3, false).mood], ['cinder', 'smug']);
 	assert.equal(quip('aqua', 2, false).mood, 'salty');
 	assert.equal(quip('aqua', 13, true).mood, 'hyped');
+});
+
+test('nuzlocke chapters: both hosts tell, your own sends you off, the rates are the real ones', () => {
+	for (const side of ['magma', 'aqua'] as const) {
+		const c = nuzlockeChapters(side);
+		for (const k of c.slice(0, -1)) assert.equal(new Set(k.lines.map((l) => l.host)).size, 2, k.key);
+		assert.equal(c.at(-1)!.lines[0].host, side === 'magma' ? 'cinder' : 'reef');
+		const all = c.flatMap((k) => k.lines.map((l) => l.text)).join(' ');
+		for (const s of ['turf counts ×1.6 and your Points ×1.6', 'Turf stays ×1.6, Points go back to ×1.']) assert.ok(all.includes(s), s);
+	}
 });

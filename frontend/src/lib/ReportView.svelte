@@ -162,6 +162,12 @@
 				</button>
 			{/each}
 		</div>
+	{:else if v.kind === 'card'}
+		{#if v.img}<img class="art" class:photo={v.img.endsWith('.webp')} src={v.img} alt="" onerror={gone} />{/if}
+		{@render big(v.big, v.img ? 24 : 34, 118)}
+		{#if v.tags.length}<div class="row">{#each v.tags as t (t.text)}<span class="tag {t.side ?? 'gold'}">{t.text}</span>{/each}</div>{/if}
+	{:else if v.kind === 'pair'}
+		<div class="duel two">{#each v.two as [n, of] (of)}<div><div class="big">{n}</div><small>{of}</small></div>{/each}</div>
 	{:else if v.kind === 'farewell'}
 		<div class="duet">{@render big('Hall of Fame', 24, 96)}{@render big('awaits', 24, 96)}</div>
 	{:else}
@@ -330,6 +336,9 @@
 		gap: 3cqw;
 		width: 100%;
 	}
+	.duel.two {
+		grid-template-columns: 1fr 1fr;
+	}
 	.duel .big {
 		font-size: min(27cqw, 50cqh);
 	}
@@ -402,6 +411,17 @@
 	img {
 		image-rendering: pixelated;
 		filter: drop-shadow(5px 6px 0 var(--ink));
+	}
+	.art {
+		height: 44cqh;
+		max-width: 90%;
+		object-fit: contain;
+		image-rendering: auto;
+	}
+	.photo {
+		box-sizing: border-box;
+		border: 5px solid var(--paper);
+		rotate: -2deg;
 	}
 	img:global([hidden]) {
 		display: none;

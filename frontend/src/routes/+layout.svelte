@@ -363,11 +363,6 @@
 		if (!run || tour.phase !== 'season') return;
 		facts = { side: run.side, mode: me.mode ?? '', now: Date.now(), turf: ok(t), team: ok(team), rules: ok(rules), whatNow: live.whatNow?.text ?? null, skipped: tour.skipped && !tour.again };
 	}
-	const modeShort = { rookie: 'Rookie', experienced: 'Experienced', nuzlocke: 'Nuzlocke' };
-	// The welcome panel's chip: the season, the Pib's game and mode (one chip, so phones keep a short header).
-	const sceneChips = $derived(
-		run ? [[turf?.season ? `S${turf.season.n}` : '', gameName[run.game], me.mode ? modeShort[me.mode] : ''].filter(Boolean).join(' · ')] : []
-	);
 	// The war bar is the live map share (season flow): the map if the tick ran now, Magma's ink from the
 	// left, Aqua's from the right, nobody's between. The brain pushes it after points and ticks.
 	$effect(() => {
@@ -448,7 +443,10 @@
 	});
 	const choirMix = $derived(hostBalance(mySide, choirDistance));
 	const inMenus = $derived(!bare && !locked && !gated && (!playing || moreOpen || railUp || !playSession.ready));
+	// Before the game, the theme: signing in, then picking a cartridge and a mode.
+	const themed = $derived(gate !== undefined && (pib === null ? gated || page.url.pathname === '/' : !gated && (page.url.pathname === '/start' || page.url.pathname === '/mode')));
 	$effect(() => {
+		if (themed) return music.syncTheme(pib !== null); // signed in: the hosts sing it
 		music.syncMenu({
 			inMenus,
 			overPlay: playing && (moreOpen || railUp || !playSession.ready),
@@ -621,7 +619,7 @@
 		{#if !locked}
 		<!-- Left-edge Poké Ball cue & slide-out themed poster sidebar (opens from any left-edge height/angle). -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="rail-col" class:open={railOpen || railHover || tour.phase === 'tour'} {@attach closeRailOutside} onmouseleave={() => (railOpen = false)}>
+		<div class="rail-col" class:open={railOpen || railHover || (tour.phase === 'tour' && page.url.pathname === '/alerts')} {@attach closeRailOutside} onmouseleave={() => (railOpen = false)}>
 			<button
 				type="button"
 				class="rail-cue"
@@ -878,8 +876,8 @@
 		{#if run && tour.phase === 'welcome'}
 			<HostScene
 				lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)}
-				chips={sceneChips}
-				profile={{ side: run.side, game: run.game, mode: me.mode ?? '' }}
+				side={run.side}
+				chip="Welcome to Hoenn"
 				ask
 				onend={welcomed}
 			/>
@@ -888,9 +886,8 @@
 		{:else if run && tour.phase === 'season' && facts}
 			<HostScene
 				lines={seasonLines(facts)}
-				chips={sceneChips}
-				season={facts.turf?.season ? `Season ${facts.turf.season.n}` : ''}
-				{facts}
+				side={facts.side}
+				chip={facts.turf?.season ? `Season ${facts.turf.season.n}` : 'Your first day'}
 				onend={() => (tour.phase = null)}
 			/>
 		{/if}

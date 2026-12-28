@@ -14,8 +14,7 @@ Frontend only: no brain, event or table changes.
 - The words: `reportScript.ts`, the order in `report.ts` `lines()`, the day picking the variant.
 - The five moods and `moodOf`: happy, hyped, smug, salty, shocked.
 - The voices (`voice.ts`), the mute, the fanfares, the claim and its errors, the pack pick, `demo` for the admin.
-- The other host panels (`HostDialogue`: welcome, season briefing), the tour and the toasts keep their
-  layout. They only get the new faces.
+- The toasts keep their layout. They only get the new faces.
 - `Pad.svelte`.
 
 ## Build 1: the hosts
@@ -49,7 +48,8 @@ Frontend only: no brain, event or table changes.
   - A mood change is anticipation, swap, overshoot, settle. The same mood twice is a nod, not a hop.
 - Lips follow the typed letters where the caller passes them (`said`, from `typewriter`); elsewhere they babble.
 - **Singing** (the menu's duet, #136): the mouth follows the lead notes `choir.ts` plays, by the vowel each note is sung
-  with, and each new note lifts the body. The floating notes and their loudness stay.
+  with, and each new note lifts the body. The floating notes and their loudness stay. On the cartridge
+  pick, where they sing the theme, each note they sing flies off them (`SungNotes`).
 - The loop stops when the canvas is off screen, the tab is hidden or the component is gone; GPU resources are freed on
   unmount. Canvas scale is capped at 2.
 - **Reduced motion:** poses change at once; no idle life, breeze, hops or tap. The mouth still moves.
@@ -152,6 +152,8 @@ decides what is said; the component only draws. `facts` goes once nothing reads 
 ## Out
 
 - New lines, new reports, any change to rewards.
-- Rebuilding the welcome, briefing and tour as shows. Worth doing next if this one lands well. (The tier-up became one
+- (The turf's and the Nuzlocke's rules became lessons since, on `HostShow` too: `RulesLesson`, in named chapters, with a
+  board between the hosts and a way back; the book in the corner of `/turf` and `/nuzlocke` opens them, `?rules`.)
+- (The welcome and the season briefing became shows since: `HostScene` on `HostShow`. The tour's card took the show's look.) (The tier-up became one
   in this build: `HostShow` is the stage it shares with the report.)
 - A sixth mood. Reef has crossed arms in both smug and salty; only the face tells them apart.

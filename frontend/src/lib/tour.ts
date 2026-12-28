@@ -98,7 +98,7 @@ export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 			key: 'turf',
 			title: 'The turf map',
 			screen: 'Turf Map',
-			text: 'Hoenn in zones. Every night the side with more points in a zone takes it. Rules, under the map, has Cinder and Reef explain it all.',
+			text: 'Hoenn in zones. Every night the side with more points in a zone takes it. Rules, up in the corner, has Cinder and Reef explain it all.',
 			href: '/turf',
 			spot: ['.map']
 		},
@@ -110,7 +110,7 @@ export function steps(side: Side, game: Game, mode: Mode | ''): Step[] {
 				rookie ? 'Teammates can mentor you from here: gifts, and a hand when you are stuck.' : 'Mentor a Rookie from here and earn a share of their Points.'
 			} Scores, Hall and Dex are in the menu.`,
 			href: '/team',
-			spot: ['header.win']
+			spot: ['header.poster-head']
 		}
 	);
 	const tease = side === 'magma' ? 'reef' : 'cinder';

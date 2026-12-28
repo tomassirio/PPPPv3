@@ -127,7 +127,7 @@
 		{:else if turf}
 			<span class="muted">Nothing at risk near you.</span>
 		{/if}
-		<a class="rules" href="/turf/rules" title="How turf works">
+		<a class="rules" href="/turf?rules" title="How turf works">
 			<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7C10 5 7 4.5 3 5v13c4-.5 7 0 9 2 2-2 5-2.5 9-2V5c-4-.5-7 0-9 2ZM12 7v13" /></svg>Rules
 		</a>
 	</div>

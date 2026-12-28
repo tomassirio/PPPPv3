@@ -4,6 +4,7 @@
 	import type { Mode } from '#lib/api.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { modes } from '#lib/modes.ts';
+	import { music } from '#lib/music.svelte.ts';
 	import { championLine } from '#lib/nuzlocke.ts';
 	import { clearPendingStart, loadPendingStart } from '#lib/sides.ts';
 
@@ -29,6 +30,10 @@
 	);
 
 	let picked = $state<Mode>('experienced');
+	$effect(() => {
+		music.mode = picked; // softer for Rookie, harder for Nuzlocke
+		return () => (music.mode = 'experienced');
+	});
 	let error = $state('');
 
 	const pickedMode = $derived(modes.find((m) => m.id === picked) ?? modes[1]);

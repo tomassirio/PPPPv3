@@ -33,10 +33,15 @@ test('a mood change lands on the mood, hops, and settles', () => {
 
 test('the mood it already has is a nod, not a hop', () => {
 	const m = host('reef');
-	run(m, 1);
-	m.go('happy');
-	run(m, 0.5, () => assert.equal(m.y, 0));
-	assert.equal(m.ghost, 0);
+	m.go('hyped'); // the mood that hops
+	run(m, 1.5);
+	const before = m.v.nod;
+	m.go('hyped');
+	assert.ok(m.v.nod > before + 5, 'it nods');
+	run(m, 0.5, () => {
+		assert.equal(m.y, 0);
+		assert.equal(m.ghost, 0);
+	});
 });
 
 test('only the last of two quick mood changes happens', () => {

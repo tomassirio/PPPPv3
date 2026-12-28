@@ -1,6 +1,5 @@
 <script lang="ts">
-	// The hosts' first words to a new Pib, as a show (HostShow): the welcome ends on the tour question (the tour, or on to
-	// the season), the season briefing on the catchphrase.
+	// The hosts' welcome as a show (HostShow): it ends on the tour question.
 	import type { Side } from './api.ts';
 	import { songs } from './report.ts';
 	import { faceOf, formatWelcome, type Line } from './welcome.ts';
@@ -11,9 +10,8 @@
 		lines,
 		side,
 		chip,
-		ask = false,
 		onend
-	}: { lines: Line[]; side: Side; chip: string; ask?: boolean; onend: (answer: 'tour' | 'skip' | 'done') => void } = $props();
+	}: { lines: Line[]; side: Side; chip: string; onend: (answer: 'tour' | 'skip' | 'done') => void } = $props();
 
 	let answer: 'tour' | 'skip' | 'done' = 'done'; // Esc and Skip end it
 	const say = (a: typeof answer) => (close: () => void) => {
@@ -25,14 +23,14 @@
 <HostShow
 	{lines}
 	{side}
-	label={ask ? 'Welcome to PPPPv3' : 'Your first season'}
+	label="Welcome to PPPPv3"
 	{chip}
 	moodOf={faceOf}
 	format={formatWelcome}
 	song={() => songs.daily}
-	end={ask ? 'Show me around' : "Let's play"}
-	onend={say(ask ? 'tour' : 'done')}
-	other={ask ? 'Skip the tour' : undefined}
+	end="Show me around"
+	onend={say('tour')}
+	other="Skip the tour"
 	onother={say('skip')}
 	onclose={() => onend(answer)}
 >

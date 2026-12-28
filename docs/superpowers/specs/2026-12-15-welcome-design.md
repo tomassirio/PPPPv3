@@ -10,6 +10,16 @@ frames are cut from the cartridge now), so the card had no paper and no frame: t
 dimmed page. Nine stops, a list of all nine in every card, the card always bottom left whatever it
 talked about, and a 74% dim that made the page unreadable.
 
+## One show (user, 2026-12-28; replaces steps 1, 2 and 4 of the flow below)
+
+"The first welcome should concentrate the welcome, the season and the day overview. Don't make it too dense."
+
+- One `HostScene`, at most eight short lines (`welcomeLines`): hello, the other host with the cartridge, the mode,
+  the season, who is ahead on the map, the first step, today's reward, and last the tour question. No season
+  briefing after it, and no first daily report: either answer claims the reward shown (`folds`). Skip leaves it in
+  Today's report. A report with a season's end or a pack to pick still plays by itself, after the welcome and tour.
+- The tour keeps the show's song (`music.holdShow`); the game's comes back when the tour ends.
+
 ## Flow
 
 Once per Pib, on /play with a run and a mode, before the daily report (again after an admin's Start over or a world reset):

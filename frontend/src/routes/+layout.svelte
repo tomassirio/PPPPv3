@@ -11,7 +11,7 @@
 	import VetTag from '#lib/VetTag.svelte';
 	import TierGem from '#lib/TierGem.svelte';
 	import { live } from '#lib/live.svelte.ts';
-	import { badge } from '#lib/alerts.ts';
+	import { badge, granted } from '#lib/alerts.ts';
 	import { countdown, mapShare, seasonBanner } from '#lib/turf.ts';
 	import Notices from '#lib/Notices.svelte';
 	import RecordBroken from '#lib/RecordBroken.svelte';
@@ -19,7 +19,7 @@
 	import Confirm from '#lib/Confirm.svelte';
 	import Seam from '#lib/Seam.svelte';
 	import { ahead } from '#lib/ahead.ts';
-	import { playsItself, seenKey } from '#lib/report.ts';
+	import { claimError, playsItself, seenKey } from '#lib/report.ts';
 	import { parallax } from '#lib/parallax.svelte.ts';
 	import { effects } from '#lib/calm.svelte.ts';
 	import { goes, ground } from '#lib/place.ts';
@@ -37,7 +37,7 @@
 	import Tour from '#lib/Tour.svelte';
 	import HostScene from '#lib/HostScene.svelte';
 	import { startWelcome, tour } from '#lib/tour.svelte.ts';
-	import { seasonLines, welcomeLines, type SeasonFacts } from '#lib/welcome.ts';
+	import { folds, welcomeLines, type WelcomeFacts } from '#lib/welcome.ts';
 	import { steps } from '#lib/tour.ts';
 	import Look from '#lib/Look.svelte';
 	import Konami from '#lib/Konami.svelte';
@@ -313,7 +313,7 @@
 	// calendar day (the brain honours it only with PPPP_DEV_TOOLS).
 	let daily = $state<brain.Report | null>(null);
 	let showReport = $state(false);
-	let reportChecked = 0; // the run it was checked for
+	let reportChecked = $state(0); // the run it was checked for
 	const preview = $derived(
 		import.meta.env.DEV && page.url.searchParams.has('day')
 			? `?day=${page.url.searchParams.get('day')}&streak=${page.url.searchParams.get('streak') ?? 1}`
@@ -342,31 +342,54 @@
 		reportChecked = run.id;
 		untrack(() => loadReport(true));
 	});
-	// The welcome: once per Pib (any device), on /play with a run and a mode, before the report. The
-	// hosts greet, ask about the tour, then tell the season. Answering (or skipping) counts as seen.
+	// The welcome: once per Pib (any device), on /play with a run and a mode. One show for hello, the season and
+	// today, its reward included, in place of the first daily report; its last line asks about the tour.
 	$effect(() => {
 		if (pib && !pib.toured && run && me.mode && !showReport && !tour.started && page.url.pathname === '/play') startWelcome();
 	});
+	// Its facts, read when it starts; what fails to come is left out of it.
+	let facts = $state<WelcomeFacts | null>(null);
+	$effect(() => {
+		if (tour.phase === 'welcome') untrack(greet);
+		else facts = null;
+	});
+	async function greet() {
+		const [t, rep] = await Promise.allSettled([brain.turf(), tour.again ? null : brain.report()]);
+		if (t.status === 'fulfilled') turf = t.value;
+		if (!run || tour.phase !== 'welcome') return;
+		daily = rep.status === 'fulfilled' ? rep.value : null;
+		facts = {
+			side: run.side,
+			game: run.game,
+			mode: me.mode ?? '',
+			handle: pib?.handle ?? '',
+			now: Date.now(),
+			stops: steps(run.side, run.game, me.mode ?? '').length,
+			turf: t.status === 'fulfilled' ? t.value : null,
+			whatNow: live.whatNow?.text ?? null,
+			reward: daily && folds(daily) ? daily.reward : null,
+			again: tour.again
+		};
+	}
 	function welcomed(answer: 'tour' | 'skip' | 'done') {
 		if (!tour.again && pib && !pib.toured) {
 			pib.toured = true;
 			brain.toured().catch(() => {}); // seen on this device anyway: tour.started holds it for the tab
 		}
-		tour.skipped = answer === 'skip';
-		if (answer === 'tour') tour.phase = 'tour';
-		else if (answer === 'skip') briefing();
-		else tour.phase = null;
+		if (facts?.reward && run && daily) {
+			reportChecked = run.id; // told already
+			if (answer === 'done') localStorage.setItem('report-seen', seenKey(run.id, daily.tick)); // skipped: the reward waits in Today's report
+			else claimFirst();
+		}
+		if (answer === 'tour') music.holdShow();
+		tour.phase = answer === 'tour' ? 'tour' : null;
 	}
-	// The season briefing's facts, read when it starts; what fails to come is left out of it.
-	let facts = $state<SeasonFacts | null>(null);
-	async function briefing() {
-		tour.phase = 'season';
-		facts = null;
-		const [t, team, rules] = await Promise.allSettled([brain.turf(), brain.team(), brain.rules()]);
-		const ok = <T,>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null);
-		if (ok(t)) turf = ok(t);
-		if (!run || tour.phase !== 'season') return;
-		facts = { side: run.side, mode: me.mode ?? '', now: Date.now(), turf: ok(t), team: ok(team), rules: ok(rules), whatNow: live.whatNow?.text ?? null, skipped: tour.skipped && !tour.again };
+	async function claimFirst() {
+		try {
+			for (const g of granted(await brain.claimReward())) live.bubble({ kind: 'gift', ...g });
+		} catch (e) {
+			if (claimError(e)) reportChecked = 0; // not paid: the report plays by itself, to try again
+		}
 	}
 	// The war bar is the live map share (season flow): the map if the tick ran now, Magma's ink from the
 	// left, Aqua's from the right, nobody's between. The brain pushes it after points and ticks.
@@ -878,23 +901,10 @@
 		{#if pib}<RecordBroken pib={pib.id} />{/if}
 		<Konami />
 		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; if (run && daily) localStorage.setItem('report-seen', seenKey(run.id, daily.tick)); }} />{/if}
-		{#if run && tour.phase === 'welcome'}
-			<HostScene
-				lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)}
-				side={run.side}
-				chip="Welcome to Hoenn"
-				ask
-				onend={welcomed}
-			/>
+		{#if tour.phase === 'welcome' && facts}
+			<HostScene lines={welcomeLines(facts)} side={facts.side} chip="Welcome to Hoenn" onend={welcomed} />
 		{:else if run && tour.phase === 'tour'}
-			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={briefing} />
-		{:else if run && tour.phase === 'season' && facts}
-			<HostScene
-				lines={seasonLines(facts)}
-				side={facts.side}
-				chip={facts.turf?.season ? `Season ${facts.turf.season.n}` : 'Your first day'}
-				onend={() => (tour.phase = null)}
-			/>
+			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={() => (tour.phase = null)} />
 		{/if}
 	</div>
 {/if}

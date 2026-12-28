@@ -93,6 +93,7 @@ class MusicController {
 	private showGame: Game = 'sapphire';
 	private cue?: ReturnType<typeof setTimeout>;
 	private cued = false; // this report's first song has begun
+	private held = false; // the show is over, its song goes on (the tour)
 
 	private wantOverPlay = false;
 	private baseOffsetSec = 0;
@@ -160,6 +161,7 @@ class MusicController {
 	 * ponytail: one show at a time; a second one takes over, and the first stays silent. */
 	startShow(side: Side): () => void {
 		this.endShow();
+		this.held = false;
 		this.onShow = true;
 		this.cued = false;
 		this.showGame = this.game || (side === 'magma' ? 'ruby' : 'sapphire');
@@ -168,8 +170,18 @@ class MusicController {
 		this.mixShow();
 		void show.start();
 		return () => {
-			if (this.show === show) this.endShow();
+			if (this.show === show && !this.held) this.endShow();
 		};
+	}
+
+	/** The show's song goes on after it closes, in place of the game's, until releaseShow: the welcome's, through the tour. */
+	holdShow() {
+		this.held = this.onShow;
+	}
+	releaseShow() {
+		if (!this.held) return; // nothing held, or another show took over
+		this.held = false;
+		this.endShow();
 	}
 
 	/** The report's song. The first comes in while what was playing goes out; 0 cuts it at once; a later one

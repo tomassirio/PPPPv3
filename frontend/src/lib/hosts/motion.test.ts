@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import type { Mood } from '../report.ts';
+import { build, Motion, type Rig } from './motion.ts';
+
+const rig: Rig = JSON.parse(readFileSync(new URL('./art/rig.json', import.meta.url), 'utf8'));
+const moods: Mood[] = ['happy', 'hyped', 'smug', 'salty', 'shocked'];
+const host = (h: 'cinder' | 'reef', still = false) => {
+	let n = 0;
+	const m = new Motion(h, still, () => (n = (n + 0.37) % 1));
+	for (const mood of moods) m.bodies[mood] = build(rig.poses[`${h}-${mood}`]);
+	return m;
+};
+const run = (m: Motion, sec: number, each: () => void = () => {}) => {
+	for (let t = 0; t < sec; t += 1 / 60) {
+		m.advance(1 / 60);
+		each();
+	}
+};
+
+test('a mood change lands on the mood, hops, and settles', () => {
+	const m = host('cinder');
+	let top = 0;
+	m.go('hyped');
+	assert.equal(m.mood, 'happy', 'the wind-up still wears the old drawing');
+	run(m, 1.2, () => (top = Math.min(top, m.y)));
+	assert.equal(m.mood, 'hyped');
+	assert.ok(top < -10, `it hopped: ${top}`);
+	assert.equal(m.y, 0, 'and landed');
+	assert.ok(Math.abs(m.q.sq) < 0.03 && m.ghost === 0, 'and settled');
+});
+
+test('the mood it already has is a nod, not a hop', () => {
+	const m = host('reef');
+	run(m, 1);
+	m.go('happy');
+	run(m, 0.5, () => assert.equal(m.y, 0));
+	assert.equal(m.ghost, 0);
+});
+
+test('only the last of two quick mood changes happens', () => {
+	const m = host('reef');
+	m.go('hyped');
+	run(m, 0.05);
+	m.go('salty');
+	run(m, 1);
+	assert.equal(m.mood, 'salty');
+});
+
+test('reduced motion: the pose changes at once and nothing but the mouth and the blink moves', () => {
+	const m = host('cinder', true);
+	m.go('smug');
+	assert.equal(m.mood, 'smug');
+	m.deform();
+	const before = m.body!.parts.map((p) => [...p.at]);
+	m.talk(true);
+	const mouths = new Set<string>();
+	run(m, 2, () => mouths.add(m.mouth));
+	m.deform();
+	assert.deepEqual(m.body!.parts.map((p) => [...p.at]), before);
+	assert.ok(mouths.size > 1);
+});
+
+test('vowels open the mouth; stops and the end close it', () => {
+	const m = host('cinder');
+	m.talk(true);
+	m.say('m');
+	m.say('a');
+	assert.equal(m.mouth, 'open');
+	run(m, 0.12);
+	m.say('.');
+	assert.equal(m.mouth, 'closed');
+	m.say('o');
+	assert.equal(m.mouth, 'o');
+	m.talk(false);
+	assert.equal(m.mouth, 'closed');
+});
+
+test('planted feet stay put and rigid parts keep their shape, whatever the host does', () => {
+	for (const h of ['cinder', 'reef'] as const)
+		for (const mood of moods) {
+			const m = host(h);
+			m.go(mood);
+			run(m, 0.6);
+			m.talk(true);
+			for (let i = 0; i < 90; i++) {
+				if (i % 3 === 0) m.say('WE WON the map, '[(i / 3) % 16]);
+				m.advance(1 / 60);
+				m.deform();
+				for (const p of m.body!.parts) {
+					// the shoe and the head: the two ends of their mesh stay as far apart as drawn
+					if (p.l.kind !== 'head' && !(p.l.kind === 'tap' && p.l.r1! < 0)) continue;
+					const end = p.at.length - 2;
+					const far = (a: Float32Array) => Math.hypot(a[end] - a[0], a[end + 1] - a[1]);
+					const off = Math.abs(far(p.at) - far(p.rest));
+					assert.ok(off < (p.l.kind === 'head' ? 0.01 : 12), `${h} ${mood} ${p.l.kind}: ${off}`);
+				}
+				const base = m.body!.parts.find((p) => p.l.kind === 'body')!;
+				for (let v = 0; v < base.bend.length; v++)
+					if (base.field[v * 4] === 0) assert.ok(Math.hypot(base.at[2 * v] - base.rest[2 * v], base.at[2 * v + 1] - base.rest[2 * v + 1]) < 1, `${h} ${mood}: a foot slid`);
+			}
+		}
+});

@@ -2,7 +2,7 @@
 	// The launch gate's page: every route shows it while the gate is closed and you are not an admin.
 	import FrontLine from '#lib/FrontLine.svelte';
 	import SignIn from '#lib/SignIn.svelte';
-	import { clock } from '#lib/turf.ts';
+	import { clock, gateWait } from '#lib/turf.ts';
 
 	let { launchAt }: { launchAt: string | null } = $props();
 	let now = $state(Date.now());
@@ -14,7 +14,7 @@
 	// At zero, ask the gate again (a few seconds late, so a brain clock just behind ours has opened it).
 	$effect(() => {
 		if (!launchAt) return;
-		const t = setTimeout(() => location.reload(), Math.max(0, Date.parse(launchAt) - Date.now()) + 3000);
+		const t = setTimeout(() => location.reload(), gateWait(launchAt, Date.now()));
 		return () => clearTimeout(t);
 	});
 	const left = $derived(launchAt ? clock(launchAt, now) : '');

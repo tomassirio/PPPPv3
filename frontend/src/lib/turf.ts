@@ -25,6 +25,14 @@ export function clock(to: string, now: number): string {
 	return s >= 86400 ? `${Math.floor(s / 86400)}d ${hms}` : hms;
 }
 
+/**
+ * How long the launch page waits to ask the gate again, ms: 3 s past `to`. Capped at setTimeout's longest
+ * wait (24.8 days): a longer one fires at once, and the page reloads forever.
+ */
+export function gateWait(to: string, now: number): number {
+	return Math.min(2 ** 31 - 1, Math.max(0, Date.parse(to) - now) + 3000);
+}
+
 /** Who leads a zone on points, as the lists say it: "Magma by 2", "Aqua by 9", "Tied". */
 export function lead(z: Pick<Zone, 'magma' | 'aqua'>): { side: Side | null; text: string } {
 	const d = Math.round(z.magma - z.aqua);

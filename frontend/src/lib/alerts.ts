@@ -1,6 +1,6 @@
 // The bell's pure logic: the badge, the stack of notices, where they show and for how long, how long ago, an
 // alert's words (title, line, action) and its group on /alerts.
-import type { Alert, Side } from './api.ts';
+import type { Alert, Reward, Side } from './api.ts';
 import type { Mood } from './report.ts';
 
 /** The bell's badge: nothing at 0, the count up to 9, then 9+. */
@@ -31,6 +31,13 @@ export function giftCard(g: { item: string; qty: number; level?: number; full?: 
 	if (landed) return { title: `${what} in your PC`, line: 'Withdraw it from any PC. Save the game to keep it.', action: '', href: null };
 	return { title: `${what} on its way`, line: 'It lands in your PC the next time you walk the overworld.', action: '', href: null };
 }
+
+/** A claimed reward's bubbles: the day's, its streak bonus, a season's prize. */
+export const granted = (w: Pick<Reward, 'name' | 'qty' | 'bonus' | 'prize'>): Card[] => [
+	giftCard({ item: w.name, qty: w.qty }, false),
+	...(w.bonus ? [giftCard({ item: w.bonus.name, qty: w.bonus.qty }, false)] : []),
+	...(w.prize ? [giftCard({ item: w.prize.name, qty: 1, level: w.prize.level }, false)] : [])
+];
 
 /** /play's notice when gifts wait for the player to be free on the overworld; '' when
  * none wait or the player is free (they land with the next report). */

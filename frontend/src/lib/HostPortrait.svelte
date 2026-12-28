@@ -1,13 +1,18 @@
 <script lang="ts">
 	// Cinder or Reef, head and shoulders: a still per mood that pops when the mood changes and nods while they speak.
 	// ponytail: a picture, not the engine: at 46 to 148 px nobody reads lips. HostStage cropped to the bust if they do.
-	import { still } from './hosts/still.ts';
+	import { moods, still } from './hosts/still.ts';
 	import { hostName, type Host, type Mood } from './report.ts';
 
 	let { host, mood, speaking }: { host: Host; mood: Mood; speaking: boolean } = $props();
+
+	// all five are fetched ahead, so no mood is blank the first time it shows
+	$effect(() => {
+		for (const m of moods) new Image().src = still(host, m, true);
+	});
 </script>
 
-{#key mood}<img class:speaking src={still(host, mood, true)} alt={hostName[host]} draggable="false" />{/key}
+{#key `${host}-${mood}`}<img class:speaking src={still(host, mood, true)} alt={hostName[host]} draggable="false" />{/key}
 
 <style>
 	img {

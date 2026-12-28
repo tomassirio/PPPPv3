@@ -111,3 +111,16 @@ test('stop() forgets the sung notes, so the mouth shuts at once', () => {
 	choir.stop();
 	assert.equal(choir.mouthOf('reef'), 'closed');
 });
+
+test('a lead note that is played opens the mouth', () => {
+	const choir = new MenuChoir();
+	const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+	const node = () => ({ type: '', frequency: param(), Q: param(), gain: param(), connect() {}, start() {}, stop() {} });
+	const ctx = { currentTime: 1, createOscillator: node, createGain: node, createBiquadFilter: node };
+	const fake = choir as unknown as { ctx: unknown; reefBus: unknown; playVocalNote: (...a: unknown[]) => void };
+	fake.ctx = ctx;
+	fake.reefBus = { input: node() };
+	assert.equal(choir.mouthOf('reef'), 'closed');
+	fake.playVocalNote(ctx, 'reef', true, { t: 0, d: 0.2, k: 60, v: 90 }, 0, 1, 1, 0);
+	assert.notEqual(choir.mouthOf('reef'), 'closed');
+});

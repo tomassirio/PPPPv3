@@ -6,7 +6,7 @@
 	import type { Host, Mood } from '../report.ts';
 	import { HostGL } from './gl.ts';
 	import { Motion, type Mouth } from './motion.ts';
-	import { still } from './still.ts';
+	import { moods, still } from './still.ts';
 
 	let {
 		host,
@@ -22,13 +22,18 @@
 		mouth?: () => Mouth; // while singing: the mouth of the note in the air
 	} = $props();
 
-	const moods: Mood[] = ['happy', 'hyped', 'smug', 'salty', 'shocked'];
 	let canvas: HTMLCanvasElement | undefined = $state();
-	let life = $state(0); // a lost context gets a fresh canvas, twice; then the still
+	let life = $state(0); // which canvas: a lost context gets a fresh one
+	let tries = $state(0); // canvases lost in a row: at three the still stays
 	let motion: Motion | undefined = $state.raw(); // set once the first mood can be drawn
 	let failed: Mood | undefined = $state(); // a later mood whose drawings did not come: its still stands in
 	let asked: Mood = 'happy'; // the mood it is in, or on its way to
 	let load: ((m: Mood) => Promise<void>) | undefined;
+
+	$effect(() => {
+		void host; // another host starts its count again
+		tries = 0;
+	});
 
 	$effect(() => {
 		if (!canvas) return;
@@ -40,10 +45,12 @@
 		let last = 0;
 		let seen = false;
 		let gone = false;
+		let healthy = 0; // seconds this canvas has been drawing
 
 		const lost = () => {
 			if (gone) return;
 			motion = undefined;
+			tries++;
 			life++;
 		};
 		const size = () => {
@@ -57,20 +64,24 @@
 		};
 		const frame = (now: number) => {
 			raf = requestAnimationFrame(frame);
+			const dt = (now - last) / 1000;
+			last = now;
 			// the closed menu is hidden, not off screen
-			if (el.checkVisibility?.({ visibilityProperty: true }) === false) {
-				last = now;
+			if (el.checkVisibility?.({ visibilityProperty: true }) === false) return;
+			// no context is made and no drawings are fetched until the host is first visible
+			if (!motion) {
+				if (!gl) void start();
 				return;
 			}
 			size();
 			if (mouth) m.sing(mouth());
-			m.advance((now - last) / 1000);
-			last = now;
+			m.advance(dt);
 			gl?.draw(m);
+			if (tries && (healthy += dt) > 5) tries = 0;
 		};
 		const run = () => {
 			cancelAnimationFrame(raf);
-			if (!seen || document.hidden || !motion) return;
+			if (!seen || document.hidden) return;
 			last = performance.now();
 			raf = requestAnimationFrame(frame);
 		};
@@ -87,7 +98,6 @@
 				size();
 				gl.draw(m); // the still goes as motion is set: there is a picture under it by then
 				motion = m;
-				run();
 				const rest = () => {
 					if (gone) return;
 					void Promise.all(moods.map((x) => gl!.load(m, x))).catch(() => {});
@@ -99,14 +109,16 @@
 				console.warn('host', e); // the still stays
 				// the lost event that follows gives a fresh canvas and so another try, up to the limit of three;
 				// with no WebGL2 there is no gl and nothing is retried
+				eye.disconnect();
+				seen = false;
+				cancelAnimationFrame(raf);
 				gl?.free();
 			}
 		};
-		// nothing is fetched or drawn for a host nobody can see
+		// being on screen only starts the frame loop: a closed menu is hidden, yet part of it is inside the viewport
 		const eye = new IntersectionObserver((entries) => {
 			seen = entries.at(-1)!.isIntersecting; // the newest
-			if (seen && !gl) void start();
-			else run();
+			run();
 		});
 		eye.observe(el);
 		el.addEventListener('webglcontextlost', lost);
@@ -154,14 +166,15 @@
 	$effect(() => {
 		const line = said ?? '';
 		if (line.length < heard) heard = 0;
-		for (const ch of line.slice(heard)) motion?.say(ch);
+		// only what is typed while speaking: a line that turns up whole is not spoken in one burst
+		if (speaking) for (const ch of line.slice(heard)) motion?.say(ch);
 		heard = line.length;
 	});
 </script>
 
 <div class="host-stage">
 	{#if !motion || failed === mood}<img src={still(host, mood)} alt="" draggable="false" />{/if}
-	{#if life < 3}{#key `${host}${life}`}<canvas bind:this={canvas} class:on={motion && failed !== mood}></canvas>{/key}{/if}
+	{#if tries < 3}{#key `${host}${life}`}<canvas bind:this={canvas} class:on={motion && failed !== mood}></canvas>{/key}{/if}
 </div>
 
 <style>

@@ -110,8 +110,47 @@ test('planted feet stay put and rigid parts keep their shape, whatever the host 
 					assert.ok(off < (p.l.kind === 'head' ? 0.01 : 12), `${h} ${mood} ${p.l.kind}: ${off}`);
 				}
 				const base = m.body!.parts.find((p) => p.l.kind === 'body')!;
-				for (let v = 0; v < base.bend.length; v++)
-					if (base.field[v * 4] === 0) assert.ok(Math.hypot(base.at[2 * v] - base.rest[2 * v], base.at[2 * v + 1] - base.rest[2 * v + 1]) < 1, `${h} ${mood}: a foot slid`);
+				let soles = 0;
+				for (let v = 0; v < base.bend.length; v++) {
+					const [x, y] = [base.rest[2 * v], base.rest[2 * v + 1]];
+					if (!m.body!.pose.feet.some((f) => Math.hypot(x - f[0], y - f[1]) <= 70)) continue;
+					soles++;
+					assert.ok(Math.hypot(base.at[2 * v] - x, base.at[2 * v + 1] - y) < 1, `${h} ${mood}: a foot slid`);
+				}
+				assert.ok(soles > 0, `${h} ${mood}: no vertex at the feet`);
 			}
 		}
+});
+
+test('loose parts sway', () => {
+	for (const h of ['cinder', 'reef'] as const) {
+		const m = host(h);
+		const loose = m.body!.parts.filter((p) => ['hair', 'lock', 'tail', 'cloth', 'pend'].includes(p.l.kind));
+		assert.ok(loose.length > 0);
+		const most = loose.map(() => 0);
+		run(m, 3, () => {
+			m.deform();
+			const bent = loose.map((p) => [...p.at]);
+			// the same moment with the springs straight: what is left is the sway
+			const springs = loose.map((p) => [p.a, p.b]);
+			for (const p of loose) p.a = p.b = 0;
+			m.deform();
+			loose.forEach((p, i) => {
+				most[i] = Math.max(most[i], ...bent[i].map((at, v) => Math.abs(at - p.at[v])));
+				[p.a, p.b] = springs[i];
+			});
+		});
+		loose.forEach((p, i) => assert.ok(most[i] > 1, `${h} ${p.l.kind} hangs still: ${most[i]}`));
+	}
+});
+
+test('a sung note shows on the face, and the mouth shuts after it', () => {
+	const m = host('cinder');
+	m.talk(true);
+	const shut = m.faceNow();
+	m.sing('open');
+	assert.ok(m.faceNow().includes('open'), `singing: ${m.faceNow()}`);
+	assert.notDeepEqual(m.faceNow(), shut);
+	m.sing('closed');
+	assert.deepEqual(m.faceNow(), shut);
 });

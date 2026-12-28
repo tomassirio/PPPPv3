@@ -7,6 +7,7 @@
 	import { camOf, CAM_LEN, Frames, W, H } from '#lib/screen.ts';
 	import { ago } from '#lib/alerts.ts';
 	import { takePart, type Scene } from '#lib/ground.ts';
+	import { loadPrefs } from '#lib/prefs.ts';
 	import Borders from '#lib/Borders.svelte';
 	import Prints from '#lib/Prints.svelte';
 	import StainMarks from '#lib/StainMarks.svelte';
@@ -27,6 +28,17 @@
 	let live = $state(false); // a frame came on the open socket
 	let attempt = $state(0); // a socket that closed while the wall still says online opens again
 	const scene = $state<Scene>({ cam: null, here: null, ground: { map: '' } });
+	let overlays = $state(loadPrefs().overlays);
+
+	$effect(() => {
+		const sync = () => (overlays = loadPrefs().overlays);
+		addEventListener('storage', sync);
+		addEventListener('pppp:audio-prefs', sync);
+		return () => {
+			removeEventListener('storage', sync);
+			removeEventListener('pppp:audio-prefs', sync);
+		};
+	});
 
 	$effect(() => {
 		void attempt;
@@ -84,11 +96,11 @@
 <div class="screen" class:live>
 	<canvas bind:this={canvas} width={W} height={H} aria-label="Live screen"></canvas>
 	{#if live}
-		<Borders {scene} />
-		<Prints {scene} />
-		<StainMarks {scene} />
-		<NoteGlows {scene} />
-		<Ghosts {scene} />
+		{#if overlays.borders}<Borders {scene} />{/if}
+		{#if overlays.prints}<Prints {scene} />{/if}
+		{#if overlays.stains}<StainMarks {scene} />{/if}
+		{#if overlays.notes}<NoteGlows {scene} />{/if}
+		{#if overlays.ghosts}<Ghosts {scene} />{/if}
 	{/if}
 	{#if !live}
 		<div class="still">

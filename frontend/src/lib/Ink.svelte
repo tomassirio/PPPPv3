@@ -1,6 +1,6 @@
 <script module lang="ts">
 	import { untrack } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { effects } from './calm.svelte.ts';
 
 	export const INK_COVERS = 400;
 
@@ -10,7 +10,7 @@
 		$effect(() => {
 			const next = kind();
 			if (next === untrack(() => s.shown)) return;
-			if (prefersReducedMotion.current) {
+			if (effects.calm) {
 				s.shown = next;
 				return;
 			}

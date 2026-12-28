@@ -6,6 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { Game, Mode, Side } from './api.ts';
+	import { effects } from './calm.svelte.ts';
 	import { place, steps, type Box } from './tour.ts';
 	import { tour } from './tour.svelte.ts';
 	import { guide } from './whatnow.svelte.ts';
@@ -91,7 +92,7 @@
 				spot = null;
 				traveling = step.screen;
 				try {
-					const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+					const reduced = effects.calm;
 					const minWait = reduced ? Promise.resolve() : sleep(480);
 					await goto(step.href);
 					await tick();

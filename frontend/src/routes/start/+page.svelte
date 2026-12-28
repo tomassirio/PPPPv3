@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
-	import { parallax } from '#lib/parallax.ts';
+	import { parallax } from '#lib/parallax.svelte.ts';
 	import type { Game, Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import HostFullBody from '#lib/HostFullBody.svelte';

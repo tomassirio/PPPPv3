@@ -15,12 +15,16 @@
 		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 		<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Inter:wght@400;500;600;700;800&family=Silkscreen&display=swap" rel="stylesheet" />
 		<script>
-			// Settings' theme before the first paint, no dark flash (the layout's applyLook does the rest).
+			// Settings' theme and effects before the first paint, no flash (the layout's applyLook does the rest).
 			try {
-				const t = JSON.parse(localStorage.getItem('ppppv3:prefs:v1') || '{}').theme;
+				const p = JSON.parse(localStorage.getItem('ppppv3:prefs:v1') || '{}');
+				const t = p.theme;
 				if (t === 'light' || (t === 'auto' && matchMedia('(prefers-color-scheme: light)').matches)) {
 					document.documentElement.dataset.theme = 'light';
 					document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#f3f0e7');
+				}
+				if (p.effects === 'calm' || p.effects === 'low') {
+					document.documentElement.dataset.effects = p.effects;
 				}
 			} catch {}
 		</script>

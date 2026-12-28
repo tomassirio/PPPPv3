@@ -1,7 +1,7 @@
 // Undertale / Animal Crossing / Splatoon–style speech synthesizer for Cinder & Reef using pure Web Audio API.
 // Maps characters onto host-specific pentatonic speech pitches and mood inflections, plus an excited
 // dual-formant vocal cheer engine for their signature duet catchphrase!
-import { loadPrefs } from './prefs.ts';
+import { loadPrefs, volumeOf } from './prefs.ts';
 import type { Host, Mood } from './report.ts';
 
 export type BlipSpec = {
@@ -121,7 +121,20 @@ export function voicesOn(): boolean {
 		return true;
 	}
 }
+let voiceVolume = volumeOf(loadPrefs(), 'voices');
+let voiceMuted = !voicesOn();
+
+function syncVoicePrefs() {
+	voiceVolume = volumeOf(loadPrefs(), 'voices');
+	try {
+		voiceMuted = localStorage.getItem(VOICES_KEY) === 'off';
+	} catch {
+		// keep in-memory voiceMuted in private mode
+	}
+}
+
 export function setVoices(on: boolean) {
+	voiceMuted = !on;
 	try {
 		localStorage.setItem(VOICES_KEY, on ? 'on' : 'off');
 	} catch {
@@ -137,17 +150,27 @@ export function setVoices(on: boolean) {
 let shared: AudioContext | undefined;
 let lastAt = 0; // the last syllable: cards that talk at once take turns
 if (typeof window !== 'undefined') {
+	window.addEventListener('pppp:audio-prefs', syncVoicePrefs);
+	window.addEventListener('storage', syncVoicePrefs);
 	const wake = () => shared?.state === 'running' || new VoiceSynth().unlock();
 	for (const e of ['pointerup', 'keydown']) window.addEventListener(e, wake, { passive: true });
 }
 
 export class VoiceSynth {
-	private muted = !voicesOn();
-	private volume = loadPrefs().volume;
+	constructor() {
+		syncVoicePrefs();
+	}
+
+	private get muted(): boolean {
+		return voiceMuted;
+	}
+
+	private get volume(): number {
+		return voiceVolume;
+	}
 
 	/** Kept for every host, on every page. */
 	setMuted(muted: boolean) {
-		this.muted = muted;
 		setVoices(!muted);
 	}
 

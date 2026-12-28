@@ -309,4 +309,19 @@
 		font-size: clamp(10.5px, min(2.3cqw, 3.6cqh), 17px);
 		line-height: 1.15;
 	}
+	@media (prefers-reduced-motion: reduce) {
+		figure,
+		.stone,
+		.ball,
+		.name span,
+		.balls span,
+		.hop {
+			animation: none;
+		}
+		.faint {
+			animation: none;
+			transform: translateY(26px) rotate(82deg);
+			filter: grayscale(1) brightness(0.55);
+		}
+	}
 </style>

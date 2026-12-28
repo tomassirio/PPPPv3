@@ -225,4 +225,16 @@
 			transform: none;
 		}
 	}
+	@media (prefers-reduced-motion: reduce) {
+		.old,
+		.old path,
+		.glow,
+		.master .old,
+		.rays,
+		.orbit,
+		.ember,
+		.dot {
+			animation: none;
+		}
+	}
 </style>

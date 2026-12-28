@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_KEYMAP, DEFAULT_PADMAP, formatKeyCode, loadPrefs, rebindButton, resolveShell } from './prefs.ts';
+import { DEFAULT_KEYMAP, DEFAULT_PADMAP, defaultPrefs, formatKeyCode, loadPrefs, rebindButton, resolveEffects, resolveShell, volumeOf } from './prefs.ts';
 
 test('rebindButton swaps conflicting key cleanly', () => {
 	const next = rebindButton(DEFAULT_KEYMAP, 'a', DEFAULT_KEYMAP.b);
@@ -61,4 +61,67 @@ test('rebindButton swaps pad buttons too', () => {
 	const next = rebindButton(DEFAULT_PADMAP, 'a', DEFAULT_PADMAP.b);
 	assert.equal(next.a, 1);
 	assert.equal(next.b, 0);
+});
+
+test('loadPrefs defaults old prefs and sanitizes broken effects, overlays and volumes', () => {
+	const store = new Map<string, string>();
+	(globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) };
+	try {
+		// Old saved prefs without the new fields load with defaults
+		store.set('ppppv3:prefs:v1', JSON.stringify({ shell: 'indigo', volume: 0.7, theme: 'dark' }));
+		const old = loadPrefs();
+		assert.equal(old.effects, 'auto');
+		assert.deepEqual(old.overlays, { ghosts: true, prints: true, stains: true, notes: true, borders: true, bubbles: true });
+		assert.deepEqual(old.volumes, { game: 1, menus: 1, voices: 1 });
+
+		// Broken values fall back and numbers clamp to 0..1
+		store.set(
+			'ppppv3:prefs:v1',
+			JSON.stringify({
+				effects: 'turbo',
+				overlays: { ghosts: false, prints: 'no', stains: 0, notes: null, borders: false },
+				volumes: { game: 1.8, menus: -0.4, voices: 'loud' }
+			})
+		);
+		const broken = loadPrefs();
+		assert.equal(broken.effects, 'auto');
+		assert.deepEqual(broken.overlays, { ghosts: false, prints: true, stains: true, notes: true, borders: false, bubbles: true });
+		assert.deepEqual(broken.volumes, { game: 1, menus: 0, voices: 1 });
+
+		// Valid new fields round-trip cleanly
+		store.set(
+			'ppppv3:prefs:v1',
+			JSON.stringify({
+				effects: 'low',
+				overlays: { ghosts: true, prints: false, stains: true, notes: false, borders: true, bubbles: false },
+				volumes: { game: 0.5, menus: 0.25, voices: 0 }
+			})
+		);
+		const valid = loadPrefs();
+		assert.equal(valid.effects, 'low');
+		assert.deepEqual(valid.overlays, { ghosts: true, prints: false, stains: true, notes: false, borders: true, bubbles: false });
+		assert.deepEqual(valid.volumes, { game: 0.5, menus: 0.25, voices: 0 });
+	} finally {
+		delete (globalThis as { localStorage?: unknown }).localStorage;
+	}
+});
+
+test('volumeOf multiplies master by channel and returns 0 when muted', () => {
+	const p = { ...defaultPrefs(), muted: false, volume: 0.8, volumes: { game: 0.5, menus: 0.25, voices: 1 } };
+	assert.equal(volumeOf(p, 'game'), 0.4);
+	assert.equal(volumeOf(p, 'menus'), 0.2);
+	assert.equal(volumeOf(p, 'voices'), 0.8);
+	assert.equal(volumeOf({ ...p, muted: true }, 'game'), 0);
+	assert.equal(volumeOf({ ...p, muted: true }, 'menus'), 0);
+	assert.equal(volumeOf({ ...p, muted: true }, 'voices'), 0);
+	assert.equal(volumeOf({ ...p, volume: 0 }, 'voices'), 0);
+});
+
+test('resolveEffects computes calm and low from setting and device reduced motion', () => {
+	assert.deepEqual(resolveEffects('auto', false), { calm: false, low: false });
+	assert.deepEqual(resolveEffects('auto', true), { calm: true, low: false });
+	assert.deepEqual(resolveEffects('calm', false), { calm: true, low: false });
+	assert.deepEqual(resolveEffects('calm', true), { calm: true, low: false });
+	assert.deepEqual(resolveEffects('low', false), { calm: true, low: true });
+	assert.deepEqual(resolveEffects('low', true), { calm: true, low: true });
 });

@@ -3,6 +3,7 @@
 <script lang="ts">
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import * as brain from './api.ts';
+	import { effects } from './calm.svelte.ts';
 	import HostFullBody from './HostFullBody.svelte';
 	import MusicButton from './MusicButton.svelte';
 	import { music } from './music.svelte.ts';
@@ -11,7 +12,7 @@
 	/** `crash` is a sign-in link's onclick: both sides hit the seam, then the browser follows it. */
 	let { children }: { children: Snippet<[crash: (e: MouseEvent) => void]> } = $props();
 
-	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const still = $derived(effects.calm);
 	let pulse = $state.raw<brain.Pulse | null>(null);
 	let known = $state(false); // the pulse came, or will not
 	const war = $derived(frontLine(pulse));
@@ -55,7 +56,10 @@
 		return () => clearInterval(t);
 	});
 
-	let arrived = $state(still);
+	let arrived = $state(untrack(() => still));
+	$effect(() => {
+		if (still) arrived = true;
+	});
 	let crashing = $state(false);
 	let stage: HTMLElement;
 	let aqua: HTMLElement;

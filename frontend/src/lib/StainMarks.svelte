@@ -6,8 +6,11 @@
 	// leaving: fading out after you stepped off the stain (a cut looked abrupt), then gone.
 	let leaving = $state(false);
 	let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+	// Track mounted live StainMarks so playReplay/floatReaction are safe no-ops when stains are off.
+	let liveMounted = 0;
 	/** Plays a stain's replay once over the game (the stain box's Replay). */
 	export function playReplay(id: string) {
+		if (liveMounted <= 0) return;
 		clearTimeout(leaveTimer);
 		leaving = false;
 		showing = { id, n: ++shown };
@@ -29,6 +32,7 @@
 	let floats = $state<{ face: Face; at: number; side?: Side; key: number }[]>([]);
 	/** Floats face up from the bottom of the screen, at its place (0–5) among the six. */
 	export function floatReaction(face: Face, at: number, side?: Side) {
+		if (liveMounted <= 0) return;
 		floats = [...floats, { face, at, side, key: ++shown }];
 	}
 </script>
@@ -39,7 +43,7 @@
 	// larger, darker pool with a skull. Stepping onto one with a replay plays
 	// it once by itself: centred, red-tinted, rising out of and dissolving into a red haze (v2). In GBA
 	// pixels on the 240x160 screen, sized in CSS.
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { effects } from '#lib/calm.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { dexSprite, replayGif, type Face, type Side } from '#lib/api.ts';
 	import { type Scene, camOn, onTile, popupClip, tileAt } from '#lib/ground.ts';
@@ -57,6 +61,19 @@
 		});
 	});
 
+	$effect(() => {
+		if (scene !== live) return;
+		liveMounted++;
+		return () => {
+			if (--liveMounted <= 0) {
+				clearTimeout(leaveTimer);
+				showing = null;
+				leaving = false;
+				floats = [];
+			}
+		};
+	});
+
 	// Stepping onto a stain's tile plays its newest replay; stepping off (or opening a menu) stops it.
 	let stoodOn = '';
 	$effect(() => {
@@ -72,7 +89,7 @@
 		const tile = `${here!.map}:${here!.you.x},${here!.you.y}`;
 		if (tile === stoodOn) return;
 		stoodOn = tile;
-		if (onStain.replay && !prefersReducedMotion.current) playReplay(onStain.id);
+		if (onStain.replay && !effects.calm) playReplay(onStain.id);
 	});
 
 	// Who blacked out where the replay plays: you, or their handle.
@@ -120,7 +137,7 @@
 		<div class="replay-wrap" class:leaving>
 			<div
 				class="replay"
-				class:still={prefersReducedMotion.current}
+				class:still={effects.calm}
 				onanimationend={(e) => e.target === e.currentTarget && (showing = null)}
 				role="img"
 				aria-label={fallen ? `Replay of ${fallen} blacking out` : 'Replay of a blackout'}

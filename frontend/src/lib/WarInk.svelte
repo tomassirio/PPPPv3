@@ -7,19 +7,20 @@
 	// it is the plain WarBar.
 	import { untrack } from 'svelte';
 	import WarBar from './WarBar.svelte';
+	import { effects } from './calm.svelte.ts';
 	import { live } from './live.svelte.ts';
 	import { war } from './war.svelte.ts';
 	import { FRAG, VERT } from './warInk.ts';
 
 	let { edge = 8, cell = 3, quiet = false }: { edge?: number; cell?: number; quiet?: boolean } = $props();
 	let canvas: HTMLCanvasElement | undefined = $state();
-	let plain = $state(false);
+	let failed = $state(false);
+	const plain = $derived(effects.low || failed);
 
 	$effect(() => {
 		if (!canvas || plain) return;
 		const el = canvas;
 		const opts = { edge, cell, quiet };
-		const still = matchMedia('(prefers-reduced-motion: reduce)');
 		let gl: WebGLRenderingContext | null = null;
 		let at: Record<string, WebGLUniformLocation | null> = {};
 		let raf = 0;
@@ -38,7 +39,7 @@
 
 		function start() {
 			gl = el.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' });
-			if (!gl) return void (plain = true);
+			if (!gl) return void (failed = true);
 			const prog = gl.createProgram()!;
 			for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
 				const s = gl.createShader(type)!;
@@ -49,7 +50,7 @@
 			gl.linkProgram(prog);
 			if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
 				console.warn('war ink', gl.getProgramInfoLog(prog));
-				return void (plain = true);
+				return void (failed = true);
 			}
 			gl.useProgram(prog);
 			gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -65,7 +66,8 @@
 			if (!pct) return;
 			const m = war.moment;
 			const goal = { magma: pct.magma / 100, aqua: pct.aqua / 100 };
-			if (!placed || still.matches) Object.assign(pos, goal);
+			const calm = effects.calm;
+			if (!placed || calm) Object.assign(pos, goal);
 			placed = true;
 			if (m && m.n !== playing) {
 				playing = m.n;
@@ -92,13 +94,13 @@
 			const slow = m?.kind === 'loss';
 			for (const s of ['magma', 'aqua'] as const) {
 				const [k, damp] = slow ? [2.4, 1] : [13, 0.3];
-				if (!still.matches) {
+				if (!calm) {
 					vel[s] += (k * k * (goal[s] - pos[s]) - 2 * damp * k * vel[s]) * dt;
 					pos[s] += vel[s] * dt;
 				}
 				const to = s !== war.side ? 0 : slow ? 1 : war.low ? 0.5 + 0.18 * Math.sin(time * 2.6) : 0;
-				cold[s] += (to - cold[s]) * Math.min(1, dt * (still.matches ? 99 : 4));
-				if (!still.matches) flow[s] += dt * (m?.kind === 'gain' && s === mine ? 60 : 15) * (1 - cold[s]);
+				cold[s] += (to - cold[s]) * Math.min(1, dt * (calm ? 99 : 4));
+				if (!calm) flow[s] += dt * (m?.kind === 'gain' && s === mine ? 60 : 15) * (1 - cold[s]);
 			}
 			// Two fronts never cross: whoever moves pushes the other back.
 			if (mine) pos[foe] = Math.min(pos[foe], 1 - pos[mine]);
@@ -107,9 +109,10 @@
 
 		function draw(now: number) {
 			raf = requestAnimationFrame(draw);
+			const calm = effects.calm;
 			const busy = war.moment || since < 2.5;
 			// ponytail: 30 a second at rest, all of them in a moment; lower it if a phone runs warm.
-			if (now - last < (still.matches ? 250 : busy ? 0 : 32)) return;
+			if (now - last < (calm ? 250 : busy ? 0 : 32)) return;
 			const w = el.clientWidth;
 			const h = el.clientHeight;
 			if (!w || !h) return; // this layout hides it
@@ -117,7 +120,7 @@
 			if (!gl || plain) return cancelAnimationFrame(raf);
 			const dt = Math.min(0.05, (now - last) / 1000);
 			last = now;
-			if (!still.matches) time += dt;
+			if (!calm) time += dt;
 			for (let i = 0; i < 4; i++) step(dt / 4, w);
 			const dpr = Math.min(devicePixelRatio, w * h > 90_000 ? 1 : 2);
 			if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) {
@@ -125,7 +128,7 @@
 				el.height = Math.round(h * dpr);
 				gl.viewport(0, 0, el.width, el.height);
 			}
-			const gain = !still.matches && slammed && war.moment?.kind === 'gain';
+			const gain = !calm && slammed && war.moment?.kind === 'gain';
 			gl.uniform2f(at.size, w, h);
 			gl.uniform1f(at.dpr, dpr);
 			gl.uniform1f(at.time, time);
@@ -139,7 +142,7 @@
 			gl.uniform2f(at.flow, flow.magma, flow.aqua);
 			gl.drawArrays(gl.TRIANGLES, 0, 3);
 		}
-		const lost = () => (plain = true);
+		const lost = () => (failed = true);
 		el.addEventListener('webglcontextlost', lost);
 		raf = requestAnimationFrame(draw);
 		return () => {

@@ -713,6 +713,18 @@ button:disabled {
 		animation: none;
 	}
 }
+/* Low resources (Settings -> Look -> Effects): turn off background blurs across the app,
+   except where backdrop-filter is the picture itself (GameOver marks its element with data-keep-filter). */
+:root[data-effects='low'] :not([data-keep-filter]),
+:root[data-effects='low'] :not([data-keep-filter])::before,
+:root[data-effects='low'] :not([data-keep-filter])::after {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+}
+:root[data-effects='low'] ::backdrop {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+}
 
 /* Host panels (2026-12-15-host-panels-design.md): the daily report's frame for plain dialogs, in the
    viewer's side colour (--accent): a top glow, a tinted border, the report's shadow and blurred

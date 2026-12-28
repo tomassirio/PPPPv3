@@ -506,4 +506,27 @@
 		font-size: 0.8rem;
 		font-weight: 700;
 	}
+	@media (prefers-reduced-motion: reduce) {
+		figure,
+		.fly,
+		.hoenn i.z,
+		.ten,
+		.stack i,
+		.tile,
+		.town .magma.show,
+		.fade i,
+		.in-l,
+		.in-r,
+		.vs,
+		.ghost .walker,
+		.zzz,
+		.race i {
+			animation: none;
+		}
+		.stack i,
+		.town img,
+		.fade i {
+			transition: none;
+		}
+	}
 </style>

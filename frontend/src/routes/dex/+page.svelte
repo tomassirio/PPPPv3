@@ -8,6 +8,7 @@
 	import { goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
 	import type { DexCard, DexWho, Game, Side } from '#lib/api.ts';
+	import { effects } from '#lib/calm.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { gameName } from '#lib/names.ts';
 	import { tierName } from '#lib/score.ts';
@@ -107,7 +108,7 @@
 	function jumpTo(from: number) {
 		const el = document.getElementById(`dex-${from}`);
 		el?.scrollIntoView({
-			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+			behavior: effects.calm ? 'auto' : 'smooth',
 			block: 'start'
 		});
 	}

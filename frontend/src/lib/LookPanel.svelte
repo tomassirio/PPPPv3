@@ -2,10 +2,15 @@
 	// Settings' Look: the theme and the window frame every page's panels wear (the game's 20, cut from a
 	// cartridge by the brain). Both show at once, on this page too. This browser's.
 	import { frameURL } from './api.ts';
-	import { FRAMES, THEMES, type Prefs, type Theme } from './prefs.ts';
+	import { EFFECTS_MODES, FRAMES, THEMES, type EffectsMode, type Prefs, type Theme } from './prefs.ts';
 
 	let { prefs, onchange }: { prefs: Prefs; onchange: (next: Prefs) => void } = $props();
 	const names: Record<Theme, string> = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+	const effectInfo: Record<EffectsMode, { label: string; note: string }> = {
+		auto: { label: 'Auto', note: 'As your device asks' },
+		calm: { label: 'Calm', note: 'Motion and tilt off' },
+		low: { label: 'Low resources', note: 'No motion, blur or 3D' }
+	};
 	let frames = $state<boolean | null>(null); // null: asking; false: no cartridge to cut them from
 	const probe = new Image();
 	probe.onload = () => (frames = true);
@@ -23,6 +28,16 @@
 				{/each}
 			</span>
 			<b>{names[t]}</b>
+		</button>
+	{/each}
+</div>
+
+<h3>Effects</h3>
+<div class="effects" role="radiogroup" aria-label="Effects">
+	{#each EFFECTS_MODES as mode (mode)}
+		<button type="button" role="radio" aria-checked={prefs.effects === mode} onclick={() => onchange({ ...prefs, effects: mode })}>
+			<b>{effectInfo[mode].label}</b>
+			<small>{effectInfo[mode].note}</small>
 		</button>
 	{/each}
 </div>
@@ -125,6 +140,48 @@
 	.day i {
 		background: var(--cream);
 	}
+	.effects {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 17rem));
+		gap: 0.9rem 1.2rem;
+	}
+	.effects button {
+		display: grid;
+		align-content: center;
+		justify-content: start;
+		gap: 0.25rem;
+		min-height: 76px;
+		padding: 0.75rem 1.15rem 0.85rem;
+		border: 0;
+		border-radius: 0;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(0 5px, 100% 0, 98.8% 100%, 1% calc(100% - 4px));
+		text-align: left;
+		cursor: pointer;
+	}
+	.effects button:hover {
+		background: var(--raised);
+	}
+	.effects button:focus-visible {
+		outline-offset: -4px;
+	}
+	.effects button[aria-checked='true'] {
+		background: var(--cream);
+		color: var(--black);
+	}
+	.effects b {
+		font: 400 1.45rem/1.05 var(--poster);
+		letter-spacing: -0.02em;
+	}
+	.effects small {
+		font-size: 0.82rem;
+		font-weight: 700;
+		color: var(--accent-tint);
+	}
+	.effects button[aria-checked='true'] small {
+		color: #3b2f38;
+	}
 	.frames {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr));
@@ -167,6 +224,13 @@
 			margin-left: 0.3rem;
 			padding-inline: 0.6rem;
 			font-size: 1.15rem;
+		}
+		.effects {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.55rem;
+		}
+		.effects button {
+			min-height: 58px;
 		}
 		.frames {
 			grid-template-columns: repeat(3, minmax(0, 1fr));

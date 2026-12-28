@@ -5,6 +5,7 @@
 	// chapters make it a lesson (RulesLesson): the bars are the chapters, by name, and there is a way back.
 	import { untrack, type Snippet } from 'svelte';
 	import type { Side } from './api.ts';
+	import { effects } from './calm.svelte.ts';
 	import { formatLine, hostName, type Host, type Mood, type ShowLine, type Token } from './report.ts';
 	import { music } from './music.svelte.ts';
 	import { typewriter } from './typing.svelte.ts';
@@ -64,7 +65,7 @@
 	const voice = new VoiceSynth();
 	let muted = $state(voice.isMuted());
 	let fanfared = false;
-	const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const calm = $derived(effects.calm);
 
 	const line = $derived(lines[i]);
 	const last = $derived(i === lines.length - 1);
@@ -72,8 +73,12 @@
 	const lesson = $derived(chapters.length > 0);
 
 	// The screen fades in first; then they talk (a tap does not wait).
-	let opening = $state(!calm);
+	let opening = $state(untrack(() => !calm));
 	$effect(() => {
+		if (calm) {
+			opening = false;
+			return;
+		}
 		const t = setTimeout(() => (opening = false), 800);
 		return () => clearTimeout(t);
 	});

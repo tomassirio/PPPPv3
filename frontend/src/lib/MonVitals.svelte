@@ -3,7 +3,7 @@
 	// changes moves: the bar runs down with a pale trail behind it, a hit shakes the card, a heal, a level
 	// or a new status flashes it, a faint drops the sprite, a critical hit bursts over it (live.foe.crit).
 	import { untrack } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
+	import { effects } from './calm.svelte.ts';
 	import { live } from './live.svelte.ts';
 	import { ailment, happened, hpClass, hpPct, type Vitals } from './party.ts';
 
@@ -20,7 +20,7 @@
 	$effect(() => {
 		const what = was && happened(was, mon);
 		was = mon;
-		if (!what || !flash || prefersReducedMotion.current) return;
+		if (!what || !flash || effects.calm) return;
 		flash.dataset.what = what;
 		flash.animate({ opacity: [0, 0.55, 0] }, { duration: what === 'hit' ? 420 : 900, easing: 'ease-out' });
 		if (what === 'hit' || tag === 'FNT') shaken(flash)?.animate({ translate: ['0', '-5px', '5px', '-3px', '2px', '0'] }, 380);
@@ -34,7 +34,7 @@
 		counted = crits;
 	});
 	const slam = (el: HTMLElement) => {
-		if (!prefersReducedMotion.current)
+		if (!effects.calm)
 			shaken(el)?.animate({ translate: ['0', '-9px 3px', '8px -4px', '-7px -2px', '5px 3px', '-2px', '0'], scale: ['1', '1.03', '1', '1.015', '1'] }, 560);
 	};
 </script>

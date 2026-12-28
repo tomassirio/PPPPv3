@@ -4,11 +4,12 @@
 	// have names of their own (view-transition-name), so they stay put.
 	import { goto, onNavigate } from '$app/navigation';
 	import * as brain from './api.ts';
+	import { effects } from './calm.svelte.ts';
 	import { ground, way } from './place.ts';
 
 	let { side = null }: { side?: brain.Side | null } = $props();
 
-	const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const still = () => effects.calm;
 	const waitAtMost = (ms: number, p: Promise<unknown>) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
 
 	// The drag: the next place comes in behind the seam under the finger, and the screen you leave gives way

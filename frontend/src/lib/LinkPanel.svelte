@@ -176,7 +176,7 @@
 {#each invites.filter((i) => !away.includes(i.id)).slice(0, 1) as i (i.id)}
 	{@const l = inviteLine({ from: i.fromHandle, room: nameOf(i.kind), seats: i.seats, max: i.maxPlayers }, live.hello?.me.side)}
 	<div role="alert">
-		<Notice line={l} small={l.small} secs={60} until={i.expiresAt} ongone={() => away.push(i.id)}>
+		<Notice icon="link" line={l} small={l.small} secs={60} until={i.expiresAt} ongone={() => away.push(i.id)}>
 			{#snippet actions()}
 				<button type="button" class="pill primary" disabled={busy} onclick={() => answer(i, true)}>Join</button>
 				<button type="button" class="pill" disabled={busy} onclick={() => answer(i, false)}>Decline</button>
@@ -190,6 +190,7 @@
 	{#key inv.id}
 		<div role="alert">
 			<Notice
+				icon="battle"
 				line={invasionLine({ invaded, who: invaded ? inv.invaderHandle : inv.targetHandle, map: inv.map }, live.hello?.me.side)}
 				secs={20}
 				until={inv.expiresAt}

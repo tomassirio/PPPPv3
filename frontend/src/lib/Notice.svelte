@@ -1,16 +1,18 @@
 <script lang="ts">
 	// One notice (2026-12-28-notices-design.md): a slim slanted slab with the side's colour under it, the
-	// host's face, the news, and a ring that counts its seconds down and puts it away when pressed. A finger
+	// host's face with a little icon of what it is about, the news, and a ring that counts its seconds down and puts it away when pressed. A finger
 	// swipes it away, sideways or up. With a deadline (until) nothing holds the count; else the mouse, a
 	// finger, focus or being out of sight does. No typing and no voice: it must not ask for attention.
 	import type { Snippet } from 'svelte';
 	import { countdown, endsAt } from './alerts.ts';
 	import { effects } from './calm.svelte.ts';
 	import type { HostLine } from './hostline.ts';
+	import { icons } from './icons.ts';
 	import { swipe } from './swipe.ts';
 	import HostPortrait from './HostPortrait.svelte';
 
 	let {
+		icon,
 		line,
 		small = '',
 		secs,
@@ -21,11 +23,12 @@
 		actions,
 		ongone
 	}: {
+		icon: keyof typeof icons;
 		line: HostLine;
 		small?: string;
 		secs: number;
 		until?: string;
-		/** No face and no chip: the answer to what you just did. */
+		/** The icon alone, no face: the answer to what you just did. */
 		bare?: boolean;
 		href?: string | null;
 		action?: string;
@@ -63,7 +66,10 @@
 
 <div class="notice" class:bare data-host={line.host} bind:this={el} {@attach swipe(() => ongone(), () => effects.calm)}>
 	<div class="slab">
-		{#if !bare}<span class="face"><HostPortrait host={line.host} mood={line.mood} speaking={false} /></span>{/if}
+		<span class="who">
+			{#if !bare}<span class="face"><HostPortrait host={line.host} mood={line.mood} speaking={false} /></span>{/if}
+			<span class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[icon]} /></svg></span>
+		</span>
 		{#if href}
 			<a class="body" {href} onclick={() => ongone()}>{@render words()}</a>
 			{#if action}<a class="go" {href} tabindex="-1" aria-hidden="true" onclick={() => ongone()}>{action}</a>{/if}
@@ -123,12 +129,55 @@
 		color: var(--ink);
 		clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 1px 100%);
 	}
-	.face {
+	.who {
+		position: relative;
 		flex: none;
 		align-self: flex-end;
+		margin-bottom: -4px; /* the face stands on the slab's edge */
+	}
+	.face {
+		display: block;
 		width: 44px;
 		height: 44px;
-		margin-bottom: -4px; /* stands on the slab's edge */
+	}
+	/* On the face's shoulder; with no face, a tile in its place. */
+	.icon {
+		position: absolute;
+		right: -5px;
+		bottom: 5px;
+		display: grid;
+		place-items: center;
+		width: 19px;
+		height: 19px;
+		background: var(--host-c);
+		color: var(--black);
+		box-shadow: 0 0 0 2px var(--ground);
+		transform: skewX(-9deg);
+	}
+	.icon svg {
+		width: 13px;
+		height: 13px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.6;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		transform: skewX(9deg);
+	}
+	.bare .who {
+		align-self: center;
+		margin: 0;
+	}
+	.bare .icon {
+		position: static;
+		width: 26px;
+		height: 26px;
+		box-shadow: none;
+	}
+	.bare .icon svg {
+		width: 17px;
+		height: 17px;
+		stroke-width: 2.2;
 	}
 	.body {
 		flex: 1;
@@ -270,10 +319,22 @@
 			min-height: 0;
 			padding: 0 2px 0 12px;
 		}
+		.who {
+			margin-bottom: 0;
+		}
 		.face {
 			width: 34px;
 			height: 34px;
-			margin-bottom: 0;
+		}
+		.icon {
+			right: -3px;
+			bottom: 2px;
+			width: 16px;
+			height: 16px;
+		}
+		.icon svg {
+			width: 11px;
+			height: 11px;
 		}
 		.kind,
 		.go,
@@ -300,6 +361,10 @@
 		.face {
 			width: 28px;
 			height: 28px;
+		}
+		.bare .icon {
+			width: 22px;
+			height: 22px;
 		}
 		.text {
 			-webkit-line-clamp: 1;

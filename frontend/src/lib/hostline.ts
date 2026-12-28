@@ -3,6 +3,7 @@
 // notices (2026-12-28-notices-design.md), which show the host's face and only the news.
 import type { Bubble } from './alerts.ts';
 import type { Side } from './api.ts';
+import type { icons } from './icons.ts';
 import { hostOf, type Host, type Mood } from './report.ts';
 
 /** What a HostCard or a Notice says: who, in which mood, the topic chip and the line. */
@@ -48,6 +49,39 @@ const mood: Record<Kind, Mood> = {
 	story: 'hyped',
 	note: 'happy'
 };
+const icon: Record<Exclude<Kind, 'note'>, keyof typeof icons> = {
+	flip: 'turf',
+	dm: 'chat',
+	mention: 'chat',
+	line: 'chat',
+	stain: 'nuzlocke',
+	title: 'veterans',
+	achievement: 'scores',
+	help: 'help',
+	mentor: 'team',
+	dex: 'dex',
+	gift: 'gift',
+	champion: 'hall',
+	tier: 'veterans',
+	record: 'scores',
+	story: 'news'
+};
+// ponytail: a note is only text (the brain's too), so its words pick the icon, the first that fits; send a
+// kind with the toast if the words ever stop telling.
+const said: [RegExp, keyof typeof icons][] = [
+	[/\bgifts? waiting/i, 'gift'],
+	[/invasion|invade|battle vs/i, 'battle'],
+	[/beat the champion/i, 'hall'],
+	[/your party is gone/i, 'nuzlocke'],
+	[/^note\b/i, 'write'],
+	[/cable|unplug|^invited|^joined| joined your | said no to your /i, 'link'],
+	[/restart/i, 'restart'],
+	[/\bPC\b|pok[eé]dex|pok[eé]mon|caught/i, 'dex']
+];
+/** What a notice's little icon shows: its kind, or what a note talks about. */
+export const noticeIcon = (b: Pick<Bubble, 'kind' | 'title'>): keyof typeof icons =>
+	b.kind === 'note' ? (said.find(([re]) => re.test(b.title))?.[1] ?? 'news') : icon[b.kind];
+
 /** A notice's words: its news; small: the card's line. A chat line ("CAMI · Team", its text) reads better
  * reworded: who pinged you, its text quoted. mine: the viewer's side. */
 export function noticeLine(b: Pick<Bubble, 'kind' | 'title' | 'line' | 'side' | 'chip' | 'mood'>, mine: Side | null | undefined): HostLine & { small: string } {

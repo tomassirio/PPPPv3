@@ -77,6 +77,8 @@ export interface Prefs {
 	volume: number;
 	/** Play 1×-speed music rendered from the cartridge while in 4× fast mode (mutes choppy 4× PCM). */
 	fastMusic: boolean;
+	/** With fastMusic: the sound effects and cries too, at 1×. */
+	fastEffects: boolean;
 	/** Window frame 1–20 on every page's panels (app.css), 0 for none. */
 	frame: number;
 	theme: Theme;
@@ -231,6 +233,7 @@ export function defaultPrefs(): Prefs {
 		muted: false,
 		volume: 0.85,
 		fastMusic: true,
+		fastEffects: true,
 		frame: 0,
 		theme: 'dark',
 		padmap: { ...DEFAULT_PADMAP }
@@ -259,6 +262,7 @@ export function loadPrefs(): Prefs {
 				? Math.min(1, Math.max(0, parsed.volume))
 				: base.volume;
 		const fastMusic = typeof parsed.fastMusic === 'boolean' ? parsed.fastMusic : base.fastMusic;
+		const fastEffects = typeof parsed.fastEffects === 'boolean' ? parsed.fastEffects : base.fastEffects;
 		const frame = Number.isInteger(parsed.frame) && parsed.frame! >= 0 && parsed.frame! <= FRAMES ? parsed.frame! : base.frame;
 		const theme = THEMES.includes(parsed.theme as Theme) ? (parsed.theme as Theme) : base.theme;
 		const padmap: PadMap = { ...DEFAULT_PADMAP };
@@ -266,7 +270,7 @@ export function loadPrefs(): Prefs {
 			const i = parsed.padmap?.[b];
 			if (Number.isInteger(i) && i! >= 0) padmap[b] = i!;
 		}
-		return { shell, plastic, keymap, muted, volume, fastMusic, frame, theme, padmap };
+		return { shell, plastic, keymap, muted, volume, fastMusic, fastEffects, frame, theme, padmap };
 	} catch {
 		return base;
 	}

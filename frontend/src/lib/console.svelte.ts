@@ -196,6 +196,7 @@ class PlaySession {
 					this.speaker.setSong(this.run.game, m.music, offsetMs);
 					music.setGameSong(this.run.game, m.music, offsetMs);
 				}
+				if (typeof m.fx === 'number' && this.run) this.speaker.hear(this.run.game, m);
 				if (typeof m.zone === 'string' && tintOf(m) !== undefined) {
 					this.standing = stoodIn(this.standing, m.zone);
 					if (m.zone && typeof m.name === 'string') this.zoneName = m.name;
@@ -237,6 +238,7 @@ class PlaySession {
 			this.ws = undefined;
 			this.ready = false;
 			this.speaker.setSong('', 0);
+			this.speaker.clearEffects();
 			if (this.mounted) live.cam = null;
 			if (!this.mounted || this.hooks?.isDying() || live.gameOver) return;
 			this.status = 'closed';

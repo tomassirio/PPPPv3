@@ -536,6 +536,7 @@
 		playSession.setFast(on);
 	}
 	$effect(() => {
+		speaker.setFastEffects(prefs.fastEffects);
 		speaker.setFastMusic(fast && !inInvasionBattle && prefs.fastMusic);
 	});
 	$effect(() => {

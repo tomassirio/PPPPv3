@@ -16,7 +16,6 @@
 	import { ago } from '#lib/alerts.ts';
 	import { call, claimed, clock, ink, needs, oneMore, painted, said } from '#lib/turf.ts';
 	import Empty from '#lib/Empty.svelte';
-	import HostFullBody from '#lib/HostFullBody.svelte';
 	import { icons } from '#lib/icons.ts';
 	import { whereLine } from '#lib/score.ts';
 	import MentorPanel from '#lib/MentorPanel.svelte';
@@ -81,7 +80,6 @@
 		{@const mentoring = mv?.can === ''}
 		{@const front = needs(turf.zones, t.side, here)}
 		<header class="poster-head" data-side={t.side}>
-			<div class="host" aria-hidden="true"><HostFullBody host={t.side === 'magma' ? 'cinder' : 'reef'} mood={front.some((f) => call(f.zone, t.side, rules?.contested).urgent) ? 'salty' : 'happy'} /></div>
 			<nav class="seg" aria-label="Team">
 				<a href="/team" aria-current="page">Members</a>
 				<a href="/team/watch">Watch</a>
@@ -282,7 +280,7 @@
 		grid-row: 2;
 		justify-self: end;
 	}
-	header > :not(.host) {
+	header > * {
 		position: relative;
 		z-index: 1;
 	}
@@ -293,13 +291,6 @@
 	header .clock b,
 	header .power p b {
 		color: var(--cream);
-	}
-	.host {
-		position: absolute;
-		right: 0;
-		top: 0;
-		width: 144px;
-		pointer-events: none;
 	}
 	.name,
 	.clock {
@@ -809,20 +800,11 @@
 			justify-content: center;
 			min-height: 36px;
 		}
-		.name,
-		.clock {
-			padding-right: 96px;
-		}
 		.name .emb {
 			--s: 34px;
 		}
 		h1 {
 			font-size: clamp(1.25rem, 5.8vw, 1.65rem);
-		}
-		.host {
-			top: 52px;
-			right: 8px;
-			width: 64px;
 		}
 		.clock :global(svg) {
 			width: 28px;
@@ -903,7 +885,7 @@
 		header {
 			grid-template-columns: auto auto minmax(0, 1fr) auto;
 			gap: 0.4rem 0.85rem;
-			padding: 0.5rem 6.5rem 0.5rem 0.8rem;
+			padding: 0.5rem 0.8rem;
 		}
 		header .seg,
 		header .name,
@@ -915,11 +897,6 @@
 		}
 		header .clock {
 			justify-self: end;
-		}
-		.host {
-			top: 0;
-			right: 0;
-			width: 96px;
 		}
 		header .seg a {
 			min-height: 30px;
@@ -1008,20 +985,11 @@
 			transition: none;
 		}
 	}
-	/* Desktop: the zones as the poster's list, the first one cream, your host standing beside it. */
+	/* Desktop: the zones as the poster's list, the first one cream. */
 	@media (min-width: 1151px) and (min-height: 700px) {
-		header {
-			padding-right: 1.2rem;
-		}
-		.host {
-			top: clamp(8.5rem, 13.5dvh, 9.6rem);
-			right: calc(clamp(21rem, 26vw, 28rem) + 1.2rem);
-			width: clamp(10.5rem, 14vw, 14rem);
-		}
 		.needs {
 			grid-template-columns: minmax(0, 1fr);
 			gap: 0.45rem;
-			margin-right: clamp(11.5rem, 15.5vw, 15.5rem);
 		}
 		.need {
 			grid-template-columns: clamp(5.5rem, 7vw, 7rem) minmax(0, 1fr) auto;

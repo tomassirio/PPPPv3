@@ -3,6 +3,8 @@ package gen3
 import (
 	"bytes"
 	"encoding/binary"
+	"maps"
+	"slices"
 )
 
 // SoundDriver holds the ROM and IWRAM addresses of Nintendo's m4a (MP2K) sound engine found inside
@@ -22,6 +24,9 @@ type SoundDriver struct {
 	byHeader map[uint32]uint16
 	valid    []bool
 	bgmIDs   []uint16
+	players  [4]MusicPlayer    // gMPlayTable: the music, then the three the effects and fanfares play on
+	playerOf []uint8           // per song: its index in players
+	effects  map[uint32]uint16 // song ID by header, for the songs of the last three
 }
 
 // MusicPlayerTrack layout in m4a_internal.h (sizeof == 0x50).
@@ -31,6 +36,12 @@ const (
 	MPlayTrackCmdPtrOff   = 0x44 // u8 *cmdPtr (4-byte ROM pointer)
 	MPlayStatusPause      = 1 << 31
 )
+
+// MusicPlayer is one of the engine's players: its MusicPlayerInfo and tracks in IWRAM.
+type MusicPlayer struct {
+	Info, Tracks uint32
+	TrackCount   uint8
+}
 
 var (
 	// m4aSongNumStart Thumb prologue: push {lr}; lsl r0, r0, #16; ldr r2, [pc,#28]; ldr r1, [pc,#32]; lsr r0, r0, #13; add r0, r0, r2
@@ -83,6 +94,12 @@ func FindSoundDriver(rom []byte) (*SoundDriver, bool) {
 		BGMTracks:     bgmTracks,
 		BGMTrackCount: bgmCount,
 		byHeader:      make(map[uint32]uint16, 256),
+		effects:       make(map[uint32]uint16, 512),
+	}
+	for i := range d.players {
+		if e := int(mtOff) + i*12; e+12 <= len(rom) {
+			d.players[i] = MusicPlayer{binary.LittleEndian.Uint32(rom[e:]), binary.LittleEndian.Uint32(rom[e+4:]), min(rom[e+8], 16)}
+		}
 	}
 
 	stOff := int(songTable - romBase)
@@ -96,6 +113,12 @@ func FindSoundDriver(rom []byte) (*SoundDriver, bool) {
 		tracks := rom[hdr-romBase]
 		ok := id > 0 && tracks > 0 && tracks <= 16
 		d.valid = append(d.valid, ok)
+		d.playerOf = append(d.playerOf, uint8(ms))
+		if ok && ms != 0 {
+			if _, exists := d.effects[hdr]; !exists {
+				d.effects[hdr] = uint16(id)
+			}
+		}
 		if ok && ms == 0 {
 			if _, exists := d.byHeader[hdr]; !exists {
 				d.byHeader[hdr] = uint16(id)
@@ -123,6 +146,19 @@ func (d *SoundDriver) BGMSongs() []uint16 {
 	out := make([]uint16, len(d.bgmIDs))
 	copy(out, d.bgmIDs)
 	return out
+}
+
+// EffectSongs returns the unique song IDs of the sound effects and fanfares, in table order.
+func (d *SoundDriver) EffectSongs() []uint16 {
+	if d == nil {
+		return nil
+	}
+	return slices.Sorted(maps.Values(d.effects))
+}
+
+// Player is the player a valid song plays on; effect: not the music's.
+func (d *SoundDriver) Player(id uint16) (p MusicPlayer, effect bool) {
+	return d.players[d.playerOf[id]], d.playerOf[id] != 0
 }
 
 // SongID maps a gMPlayInfo_BGM.songHeader ROM pointer back to its song ID.

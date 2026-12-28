@@ -105,9 +105,9 @@
 </script>
 
 <div
-	class="peek"
+	class="peek parallax"
 	bind:this={peek}
-	style:background-image={nextPlace ? `linear-gradient(rgb(20 9 15 / 0.66) 0 0), url(${brain.zoneScene(nextPlace, side)})` : null}
+	style:--scene={nextPlace ? `linear-gradient(rgb(20 9 15 / 0.66) 0 0), url(${brain.zoneScene(nextPlace, side)})` : null}
 	aria-hidden="true"
 ></div>
 <div class="seam" bind:this={seam} aria-hidden="true"><i></i><i></i><i></i><i></i></div>
@@ -135,8 +135,7 @@
 		display: none;
 		position: fixed;
 		inset: var(--bar) 0 0;
-		background: var(--bg) center / cover no-repeat;
-		image-rendering: pixelated;
+		background: var(--bg);
 		pointer-events: none;
 	}
 	:global(:root[data-seam]) .seam {

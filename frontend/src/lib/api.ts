@@ -890,10 +890,10 @@ export const setAvatar = (avatar: Pib['avatar']) => api<Pib>('PUT', '/api/v1/me/
 /** Window frame n (1–20), cut from a cartridge: a 24x24 PNG for a border-image. */
 export const frameURL = (n: number) => `/api/v1/frames/${n}?v=2`;
 
-/** 1×-speed BGM WAV rendered from the server's cartridge for 4× fast-forward mode. */
-export const musicURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}?v=4`;
-/** The cry of the legendary on a cartridge's box. */
-export const cryURL = (game: Game) => `/api/v1/cries/${encodeURIComponent(game)}?v=1`;
+/** 1×-speed WAV of a song (music, effect or fanfare) rendered from the server's cartridge for 4× fast-forward mode. */
+export const musicURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}?v=5`;
+/** A cry off a cartridge; without cry, the legendary's on its box. */
+export const cryURL = (game: Game, cry?: number) => `/api/v1/cries/${encodeURIComponent(game)}${cry === undefined ? '' : `/${cry}`}?v=1`;
 export const musicScoreURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}/score?v=2`;
 /** The Konami code's gift into the PC: once ever (409 after, 404 without a run). */
 export const konami = () => api<{ item: number; name: string; qty: number }>('POST', '/api/v1/konami');

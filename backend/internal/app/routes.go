@@ -168,7 +168,8 @@ func routes(h handlers) *http.ServeMux {
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)
 	signedIn("POST /api/v1/console/reset", h.play.Reset)
-	signedIn("GET /api/v1/music/{game}/{song}", h.music)            // 1x-speed BGM rendered from the cartridge for 4x mode
+	signedIn("GET /api/v1/music/{game}/{song}", h.music) // 1x-speed BGM rendered from the cartridge for 4x mode
+	signedIn("GET /api/v1/cries/{game}/{cry}", h.cry)
 	signedIn("GET /api/v1/cries/{game}", h.cry)                     // the box legendary's, for the cartridge pick
 	signedIn("GET /api/v1/music/{game}/{song}/score", h.musicScore) // polyphonic note score for Cinder & Reef menu singing
 

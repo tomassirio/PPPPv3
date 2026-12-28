@@ -75,6 +75,7 @@ func Run(conn io.ReadWriteCloser) error {
 
 	game, known := gen3.Identify(boot[0])
 	sound, _ := gen3.FindSoundDriver(boot[0])
+	effects := gen3.NewEffects(boot[0], sound)
 	posMaps := make(map[uint16]*gen3.PositionMap)
 	var lastSong uint16
 	var songSent bool
@@ -191,11 +192,16 @@ func Run(conn io.ReadWriteCloser) error {
 		case wire.Keys:
 			if len(m.Payload) == 2 {
 				var gba uint16
+				was := fast
 				gba, fast = split(binary.LittleEndian.Uint16(m.Payload))
+				if fast && !was {
+					effects.Restart()
+				}
 				core.SetKeys(gba)
 			}
 		case wire.KeyFrame:
 			key = true
+			effects.Restart()
 			songSent = false // re-announce current BGM to newly attached viewers
 		case wire.Looks:
 			var l map[string]string
@@ -482,6 +488,17 @@ func Run(conn io.ReadWriteCloser) error {
 			}
 			core.RunFrame()
 			tinted()
+			if fast { // too quick to hear: the browser plays them at 1x instead
+				for _, e := range effects.Step(core.Peek) {
+					p := []byte{e.State, 0, byte(e.ID), byte(e.ID >> 8)}
+					if e.Cry {
+						p[1] = 1
+					}
+					if err := wire.Write(w, wire.Effect, p); err != nil {
+						return err
+					}
+				}
+			}
 			if i < n-1 {
 				if frames++; frames%ReplayEvery == 0 && !building {
 					ring.Add(core.Pixels())

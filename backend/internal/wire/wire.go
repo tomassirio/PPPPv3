@@ -27,6 +27,7 @@ const (
 	Video      Kind = 'V' // console → brain: an encoded frame
 	Audio      Kind = 'A' // console → brain: s16le mono samples
 	Music      Kind = 'u' // console → brain: active BGM song ID, u16 LE (0 = silent/stopped)
+	Effect     Kind = 'e' // console → brain: a sound effect, fanfare or cry, in fast mode only: [0 stopped, 1 started, 2 on already][cry 0/1][id u16 LE]
 	Replay     Kind = 'Y' // worker → console: answer with the last 5 s as a GIF; console → worker → brain: that GIF (empty: none)
 	Still      Kind = 'I' // worker → console: answer with the screen as a PNG; console → worker → brain: that PNG (the watchers' offline tile)
 	LinkPlug   Kind = 'C' // brain → worker → console: [sessionID u64 LE][slot u8][players u8] (10 B)

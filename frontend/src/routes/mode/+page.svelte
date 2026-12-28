@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
+	import { parallax } from '#lib/parallax.ts';
 	import type { Mode } from '#lib/api.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { modes } from '#lib/modes.ts';
@@ -91,10 +92,10 @@
 
 <main data-mode={picked} {@attach swipeModes}>
 	<h1>How do you want to start?</h1>
-	<div class="panels" role="radiogroup" aria-label="Play mode">
+	<div class="panels" role="radiogroup" aria-label="Play mode" {@attach parallax}>
 		{#each modes as m (m.id)}
 			<button type="button" class="panel" data-mode={m.id} role="radio" aria-checked={picked === m.id} onclick={() => (picked = m.id)}>
-				<img class="art" src="/modes/{m.id}.webp" alt="" width="1200" height="903" draggable="false" />
+				<img class="art leans" src="/modes/{m.id}.webp" alt="" width="1200" height="903" draggable="false" />
 				<span class="words">
 					<span class="title">
 						<span class="name">{m.name}</span>
@@ -192,6 +193,7 @@
 
 	/* Three slanted panels, a cream cut between them; the picked one opens. */
 	.panels {
+		--lean: 14px;
 		position: fixed;
 		inset: 0;
 		display: flex;
@@ -240,13 +242,15 @@
 	}
 	.art {
 		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
+		inset: calc(-1 * var(--lean)); /* room to lean (parallax.ts) */
+		width: calc(100% + 2 * var(--lean));
+		height: calc(100% + 2 * var(--lean));
 		max-width: none;
 		object-fit: cover;
 		filter: saturate(0.5) brightness(0.55);
-		transition: filter 300ms ease;
+		transition:
+			filter 300ms ease,
+			translate 300ms ease-out;
 	}
 	.panel:hover .art {
 		filter: saturate(0.9) brightness(0.8);

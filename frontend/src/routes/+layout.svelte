@@ -19,6 +19,7 @@
 	import Confirm from '#lib/Confirm.svelte';
 	import Seam from '#lib/Seam.svelte';
 	import { ahead } from '#lib/ahead.ts';
+	import { parallax } from '#lib/parallax.ts';
 	import { goes, ground } from '#lib/place.ts';
 	import { cubicOut } from 'svelte/easing';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -800,7 +801,7 @@
 		{/if}
 
 		<div class="content" class:poster={!!place}>
-			{#if place}<div class="place" class:gb={here('/veterans')} style:background-image="url({brain.zoneScene(place, run?.side ?? null)})" aria-hidden="true"></div>{/if}
+			{#if place}<div class="place parallax" class:gb={here('/veterans')} style:--scene="url({brain.zoneScene(place, run?.side ?? null)})" aria-hidden="true" {@attach parallax}></div>{/if}
 			{#if locked}
 				<header class="locked-bar poster">
 					{@render wordmark()}
@@ -941,8 +942,6 @@
 		margin-left: calc(-1 * var(--edge, 26px));
 		height: calc(100dvh - var(--bar));
 		margin-bottom: calc(var(--bar) - 100dvh);
-		background: center / cover no-repeat;
-		image-rendering: pixelated;
 	}
 	.place::after {
 		content: '';

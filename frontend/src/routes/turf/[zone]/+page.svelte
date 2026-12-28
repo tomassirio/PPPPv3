@@ -8,6 +8,7 @@
 	import WarBar from '#lib/WarBar.svelte';
 	import ZoneActs from '#lib/ZoneActs.svelte';
 	import * as brain from '#lib/api.ts';
+	import { parallax } from '#lib/parallax.ts';
 	import { H, W } from '#lib/hoenn.ts';
 	import { centreOf } from '#lib/marks.ts';
 	import { atCount, clock, earnsHere, ink, oneMore, painted, said, shapes, shortDate, weightMark } from '#lib/turf.ts';
@@ -93,7 +94,7 @@
 	{#if detail && z && zi && v}
 		{@const pin = centreOf(z.id)}
 		{@const shape = shapes[z.id]}
-		{#key z.id + painted(z)}<div class="bg" style:background-image="url({brain.zoneScene(z.id, painted(z))})" aria-hidden="true"></div>{/key}
+		{#key z.id + painted(z)}<div class="bg parallax" style:--scene="url({brain.zoneScene(z.id, painted(z))})" aria-hidden="true" {@attach parallax}></div>{/key}
 		<header class="head">
 			<a class="back" href="/turf">‹ Turf map</a>
 			{#if z.holder}<span class="emb" data-side={z.holder} aria-hidden="true"></span>{/if}
@@ -230,8 +231,6 @@
 		position: fixed;
 		z-index: -1;
 		inset: var(--bar, 0px) 0 0;
-		background: center / cover no-repeat;
-		image-rendering: pixelated;
 		animation: in 400ms ease-out;
 	}
 	.bg::after {

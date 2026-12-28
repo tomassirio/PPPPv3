@@ -146,6 +146,11 @@ func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 					id := binary.LittleEndian.Uint16(m.Payload)
 					err = ws.Write(wctx, websocket.MessageText, fmt.Appendf(nil, `{"music":%d}`, id))
 				}
+			case wire.Effect:
+				if len(m.Payload) == 4 {
+					err = ws.Write(wctx, websocket.MessageText, fmt.Appendf(nil, `{"fx":%d,"cry":%t,"on":%d}`,
+						binary.LittleEndian.Uint16(m.Payload[2:]), m.Payload[1] == 1, m.Payload[0]))
+				}
 			default:
 				err = ws.Write(wctx, websocket.MessageBinary, append([]byte{byte(m.Kind)}, m.Payload...))
 			}

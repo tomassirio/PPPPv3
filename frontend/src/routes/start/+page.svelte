@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import * as brain from '#lib/api.ts';
+	import { parallax } from '#lib/parallax.ts';
 	import type { Game, Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import HostFullBody from '#lib/HostFullBody.svelte';
@@ -79,11 +80,11 @@
 <svelte:head><title>Choose your side · PPPPv3</title></svelte:head>
 
 <main data-side={side}>
-	<div class="field" aria-hidden="true">
-		<div class="land magma"><img src={lands.magma} alt="" onerror={(e) => (e.currentTarget as HTMLElement).remove()} /></div>
+	<div class="field" aria-hidden="true" {@attach parallax}>
+		<div class="land magma"><img class="leans" src={lands.magma} alt="" onerror={(e) => (e.currentTarget as HTMLElement).remove()} /></div>
 		{#each ['ink', 'hot', 'cream', 'cold'] as c (c)}<div class="cut {c}" style:--wide={wide} style:--tall={tall}></div>{/each}
 		<div class="cut land aqua" style:--wide={wide} style:--tall={tall}>
-			<img src={lands.aqua} alt="" onerror={(e) => (e.currentTarget as HTMLElement).remove()} />
+			<img class="leans" src={lands.aqua} alt="" onerror={(e) => (e.currentTarget as HTMLElement).remove()} />
 		</div>
 		<div class="host cinder"><HostFullBody host="cinder" mood={mood('magma')} mouth={music.onAir ? () => music.mouthOf('cinder') : undefined} /></div>
 		<div class="host reef"><HostFullBody host="reef" mood={mood('aqua')} mouth={music.onAir ? () => music.mouthOf('reef') : undefined} /></div>
@@ -187,6 +188,7 @@
 	}
 
 	.field {
+		--lean: 14px;
 		position: fixed;
 		inset: 0;
 		overflow: hidden;

@@ -13,7 +13,7 @@ const (
 )
 
 const (
-	cryCount     = 388 // entries of gCryTable
+	CryCount     = 388 // entries of gCryTable
 	cryEntrySize = 12  // ToneData: type, key, length, pan, *wave, attack, decay, sustain, release
 	cryBlock     = 33  // bytes of 64 samples: one whole, then 63 four-bit steps
 )
@@ -29,12 +29,12 @@ func cryTable(rom []byte) (int, bool) {
 	is := func(at int) bool {
 		return at+cryEntrySize <= len(rom) && bytes.Equal(rom[at:at+4], cryHead) && bytes.Equal(rom[at+8:at+12], cryTail)
 	}
-	for at := 0; at+cryCount*cryEntrySize <= len(rom); at += 4 {
+	for at := 0; at+CryCount*cryEntrySize <= len(rom); at += 4 {
 		n := 0
-		for n < cryCount && is(at+n*cryEntrySize) {
+		for n < CryCount && is(at+n*cryEntrySize) {
 			n++
 		}
-		if n == cryCount {
+		if n == CryCount {
 			return at, true
 		}
 	}
@@ -44,7 +44,7 @@ func cryTable(rom []byte) (int, bool) {
 // CryWAV is a Pokémon's cry as the cartridge has it: a 16-bit mono WAV.
 func CryWAV(rom []byte, cry int) ([]byte, bool) {
 	table, ok := cryTable(rom)
-	if !ok || cry < 0 || cry >= cryCount {
+	if !ok || cry < 0 || cry >= CryCount {
 		return nil, false
 	}
 	// WaveData: type (1: compressed), rate * 1024, loop start, sample count - 1, the samples

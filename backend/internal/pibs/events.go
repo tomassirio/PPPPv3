@@ -112,7 +112,7 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err = tx.Exec(ctx, "UPDATE pibs SET sprite = $2 WHERE id = $1", e.Pib, d.Sprite)
 	case "mode":
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = $2 WHERE id = $1", e.Pib, d.Mode)
-	case "toured": // the first day tour, seen or skipped: the first time counts
+	case "toured": // the first day tour, seen or skipped: the first time counts (since a Start over)
 		_, err = tx.Exec(ctx, "UPDATE pibs SET toured_at = coalesce(toured_at, $2) WHERE id = $1", e.Pib, e.At)
 	case "avatar": // somebody's Pokémon: they keep it
 		_, err = tx.Exec(ctx, "UPDATE pibs SET avatar = $2 WHERE id = $1", e.Pib, d.Avatar)
@@ -120,8 +120,10 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err = tx.Exec(ctx, "UPDATE pibs SET alerts_off = $2 WHERE id = $1", e.Pib, append([]string{}, d.Off...))
 	case "cleared": // ev:game: a Rookie who beats the Champion becomes Experienced
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = 'experienced' WHERE id = $1 AND mode = 'rookie'", e.Pib)
-	case "game_over", "progress_reset": // ev:game: a USOABDNTT game over or an admin's Start over clears the mode, none chosen
+	case "game_over": // ev:game: a USOABDNTT game over clears the mode, none chosen
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = NULL WHERE id = $1", e.Pib)
+	case "progress_reset": // ev:game: an admin's Start over, as new: no mode, and the hosts welcome them again
+		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = NULL, toured_at = NULL WHERE id = $1", e.Pib)
 	case "muted": // ev:admin: until nil unmutes
 		_, err = tx.Exec(ctx, "UPDATE pibs SET muted_until = $2 WHERE id = $1", e.Pib, d.Until)
 	case "v2_scores": // ev:admin: PPPPv2's Trainer Scores, by email

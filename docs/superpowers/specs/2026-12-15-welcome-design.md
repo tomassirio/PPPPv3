@@ -12,7 +12,7 @@ talked about, and a 74% dim that made the page unreadable.
 
 ## Flow
 
-Once per Pib, on /play with a run and a mode, after the daily report (as 8c):
+Once per Pib, on /play with a run and a mode, before the daily report (again after an admin's Start over or a world reset):
 
 1. **Welcome** (`HostScene`, a native dialog): Cinder (Magma) and Reef (Aqua) full body either side
    of the stage (`HostFullBody`, the season finale's), PPPPv3's wordmark and the Pib's side's

@@ -76,7 +76,7 @@ func TestResetWorld(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	exec(`INSERT INTO pibs (email, name, role, v2_trainer_score, defected_at) VALUES ('a@x.io', 'Ana', 'admin', 700, now()), ('b@x.io', 'Bo', 'pib', NULL, NULL)`)
+	exec(`INSERT INTO pibs (email, name, role, v2_trainer_score, defected_at, toured_at) VALUES ('a@x.io', 'Ana', 'admin', 700, now(), now()), ('b@x.io', 'Bo', 'pib', NULL, NULL, NULL)`)
 	exec(`INSERT INTO access_requests (email, name) VALUES ('c@x.io', 'Cy')`)
 	exec(`INSERT INTO cartridges (game, revision, sha1) VALUES ('emerald', '1.0', 'abc')`)
 	exec(`INSERT INTO runs (pib_id, cartridge_id, side, game) SELECT id, 1, 'magma', 'emerald' FROM pibs`)
@@ -133,10 +133,10 @@ func TestResetWorld(t *testing.T) {
 	}
 	var score int
 	var role, handle string
-	var defected *time.Time
-	if err := db.QueryRow(ctx, `SELECT v2_trainer_score, role, handle, defected_at FROM pibs WHERE email = 'a@x.io'`).Scan(&score, &role, &handle, &defected); err != nil ||
-		score != 700 || role != "admin" || handle != "Ana" || defected != nil {
-		t.Errorf("kept pib: %d %s %s %v %v", score, role, handle, defected, err)
+	var defected, toured *time.Time
+	if err := db.QueryRow(ctx, `SELECT v2_trainer_score, role, handle, defected_at, toured_at FROM pibs WHERE email = 'a@x.io'`).Scan(&score, &role, &handle, &defected, &toured); err != nil ||
+		score != 700 || role != "admin" || handle != "Ana" || defected != nil || toured != nil {
+		t.Errorf("kept pib: %d %s %s %v %v %v", score, role, handle, defected, toured, err)
 	}
 	var id int64
 	if err := db.QueryRow(ctx, `INSERT INTO alerts (pib, kind, text, at) VALUES (1, 'flip', 'x', now()) RETURNING id`).Scan(&id); err != nil || id != 1 {

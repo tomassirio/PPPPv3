@@ -6,7 +6,7 @@
 	import type { Invasion, LinkInvite, LinkKind, LinkState, Person } from '#lib/api.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { invasionLine, inviteLine } from '#lib/hostline.ts';
-	import HostCard from '#lib/HostCard.svelte';
+	import Notice from '#lib/Notice.svelte';
 	import LinkKindIcon from '#lib/LinkKindIcon.svelte';
 
 	// state: the lobby as last read, bound by /play for the Cable Club button's badge.
@@ -17,7 +17,7 @@
 		dock
 	}: { open: boolean; state?: LinkState; ontoast?: (msg: string) => void; dock?: HTMLElement } = $props();
 
-	// The invites and invasions show in /play's Asks: their box moves there while it is up, and back
+	// The invites and invasions show with the notices (Asks, Notices): their box moves there while it is up, and back
 	// home before either goes away.
 	let home: HTMLElement | undefined = $state();
 	let banners: HTMLElement | undefined = $state();
@@ -36,6 +36,8 @@
 	const pendingInvasion = $derived<Invasion | null>(
 		live.invasion?.status === 'pending' ? live.invasion : data.invasion?.status === 'pending' ? data.invasion : null
 	);
+	// Put away, by id: not a no, they lapse by themselves.
+	let away = $state<string[]>([]);
 
 	// The four rooms the Cable Club counter offers, in its own order. Multi and Mix take up to 4.
 	const KINDS: { kind: LinkKind; name: string; min: number; max: number; line: string }[] = [
@@ -170,38 +172,36 @@
 	}
 </script>
 
-<div class="home" bind:this={home}><div class="banners" class:docked={!!dock} bind:this={banners}>
-{#each invites.slice(0, 1) as i (i.id)}
+<div class="home" bind:this={home}><div class="banners" bind:this={banners}>
+{#each invites.filter((i) => !away.includes(i.id)).slice(0, 1) as i (i.id)}
+	{@const l = inviteLine({ from: i.fromHandle, room: nameOf(i.kind), seats: i.seats, max: i.maxPlayers }, live.hello?.me.side)}
 	<div role="alert">
-		<HostCard line={inviteLine({ from: i.fromHandle, room: nameOf(i.kind), seats: i.seats, max: i.maxPlayers }, live.hello?.me.side)}>
+		<Notice line={l} small={l.small} secs={60} until={i.expiresAt} ongone={() => away.push(i.id)}>
 			{#snippet actions()}
 				<button type="button" class="pill primary" disabled={busy} onclick={() => answer(i, true)}>Join</button>
 				<button type="button" class="pill" disabled={busy} onclick={() => answer(i, false)}>Decline</button>
 			{/snippet}
-		</HostCard>
+		</Notice>
 	</div>
 {/each}
-{#if pendingInvasion && me !== null}
-	{@const invaded = pendingInvasion.target === me}
-	<div role="alert">
-		<HostCard
-			line={invasionLine(
-				{ invaded, who: invaded ? pendingInvasion.invaderHandle : pendingInvasion.targetHandle, map: pendingInvasion.map },
-				live.hello?.me.side
-			)}
-		>
-			{#snippet actions()}
-				{#if invaded}
-					<button type="button" class="pill primary" disabled={busy} onclick={() => runAction(() => brain.respondInvasion(pendingInvasion.id, true), 'Link cable plugged!')}>
-						Accept Battle
-					</button>
-					<button type="button" class="pill" disabled={busy} onclick={() => runAction(() => brain.respondInvasion(pendingInvasion.id, false))}>
-						Decline
-					</button>
-				{/if}
-			{/snippet}
-		</HostCard>
-	</div>
+{#if pendingInvasion && me !== null && !away.includes(pendingInvasion.id)}
+	{@const inv = pendingInvasion}
+	{@const invaded = inv.target === me}
+	{#key inv.id}
+		<div role="alert">
+			<Notice
+				line={invasionLine({ invaded, who: invaded ? inv.invaderHandle : inv.targetHandle, map: inv.map }, live.hello?.me.side)}
+				secs={20}
+				until={inv.expiresAt}
+				actions={invaded ? battle : undefined}
+				ongone={() => away.push(inv.id)}
+			/>
+		</div>
+		{#snippet battle()}
+			<button type="button" class="pill primary" disabled={busy} onclick={() => runAction(() => brain.respondInvasion(inv.id, true), 'Link cable plugged!')}>Battle</button>
+			<button type="button" class="pill" disabled={busy} onclick={() => runAction(() => brain.respondInvasion(inv.id, false))}>Decline</button>
+		{/snippet}
+	{/key}
 {/if}
 </div></div>
 
@@ -349,35 +349,21 @@
 </dialog>
 
 <style>
-	/* Invites and the invasion prompt: the host's compact panel (HostCard), in /play's Asks. */
+	/* Invites and the invasion prompt show only in a dock (Asks, Notices). */
 	.home {
-		display: contents;
-	}
-	.banners {
-		position: fixed;
-		top: max(12px, env(safe-area-inset-top));
-		left: 50%;
-		translate: -50% 0;
-		z-index: 60;
-		width: min(440px, calc(100vw - 24px));
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		pointer-events: none;
+		display: none;
 	}
 	.banners > * {
-		pointer-events: auto;
-	}
-	.docked {
-		position: static;
-		translate: none;
-		width: auto;
-	}
-	.docked > * {
 		padding-bottom: 12px;
 	}
-	.docked > :global(* + *) {
-		margin-top: -8px;
+	/* A phone has room for one. */
+	@media (max-width: 767px), (max-height: 500px) and (max-width: 960px), (pointer: coarse) and (max-width: 1024px) {
+		.banners > * {
+			padding-bottom: 0;
+		}
+		.banners > * + * {
+			display: none;
+		}
 	}
 	.pick {
 		list-style: none;

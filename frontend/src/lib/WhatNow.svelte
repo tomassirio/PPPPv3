@@ -13,7 +13,7 @@
 </script>
 
 <section class="whatnow" class:bare aria-live="polite" aria-label="What now?">
-	<HostCard {line} inline dismiss="Close What now?" ondismiss={() => closeGuide(w?.step)} />
+	<HostCard {line} dismiss="Close What now?" ondismiss={() => closeGuide(w?.step)} />
 </section>
 
 <style>

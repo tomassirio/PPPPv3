@@ -89,7 +89,7 @@
 		</section>
 
 		<div class="host-wrap" style:--stagger={1}>
-			<HostCard line={gameOverLine(view.far, view.graves.length, view.run.side)} inline />
+			<HostCard line={gameOverLine(view.far, view.graves.length, view.run.side)} />
 		</div>
 
 		<section class="win memorial" aria-label="Graveyard" style:--stagger={2}>

@@ -21,7 +21,7 @@
 	import { war } from '#lib/war.svelte.ts';
 	import Pad from '#lib/Pad.svelte';
 	import { gameName, initials, sideName } from '#lib/names.ts';
-	import Asks from '#lib/Asks.svelte';
+	import BubbleNotice from '#lib/BubbleNotice.svelte';
 	import { alertHref, badge as countBadge, giftsWaitingLine } from '#lib/alerts.ts';
 	import { HANDHELD, LANDSCAPE, handheld } from '#lib/handheld.svelte.ts';
 	import { icons } from '#lib/icons.ts';
@@ -144,7 +144,7 @@
 	// On a phone the cards leave /play and chat opens in a bottom sheet from the pad (UX pass chunk 2).
 	const phone = new MediaQuery(HANDHELD);
 	const land = new MediaQuery(LANDSCAPE); // the handheld lies on its side: the GBA, not the SP
-	let askDock = $state<HTMLElement>(); // where the Cable Club's invites and invasions show (Asks)
+	let askDock = $state<HTMLElement>(); // where the Cable Club's invites and invasions show on a desktop (Asks)
 	let chatSheet: HTMLDialogElement | undefined = $state();
 	let sheetOpen = $state(false);
 	function openChat() {
@@ -312,15 +312,16 @@
 		if (standing) loadShare(standing.zone);
 	};
 	// Earnings ("+1.5 Route 104") pop next to "Turf today", those within one pop added up; any other text
-	// from the game or the page is a note at the foot of the screen.
+	// from the game or the page is a notice.
 	let turfPulse = $state<{ sum: number; key: number } | null>(null);
-	let note = $state<{ text: string; key: number } | null>(null);
 	let pulseKey = 0;
+	// untracked: effects say things too, and must not run again when the stack moves
+	const say = (title: string) => untrack(() => live.bubble({ kind: 'note', title, line: '', action: '', href: null }));
 	function toast(text: string) {
 		const [, gain, where] = /^\+([\d.]+) (.*)$/.exec(text) ?? [];
 		if (gain) turfPulse = { sum: (turfPulse?.sum ?? 0) + Number(gain), key: ++pulseKey };
 		const said = gain ? where.split(' · ')[1] : text; // "+5.0 Route 104 · Invasion victory!"
-		if (said) note = { text: said, key: ++pulseKey };
+		if (said) say(said);
 		loadToday();
 		// points may have landed: the Here card reads its zone again
 		brain.turf().then((t) => (turf = t), () => {});
@@ -342,6 +343,10 @@
 	let admin = $state(false);
 	const you = $derived(live.here?.you);
 	const giftsLine = $derived(giftsWaitingLine(live.giftsWaiting, !!you?.free));
+	$effect(() => {
+		const line = giftsLine;
+		if (line) say(line);
+	});
 	const notesHere = $derived(you ? onTile(live.ground.notes, you).toSorted((a, b) => +(a.scope === 'team') - +(b.scope === 'team')) : []);
 	const stainsHere = $derived(you ? onTile(live.ground.stains, you) : []);
 	const boxOpen = $derived(!!you?.ow && !!you.free && !composing && notesHere.length + stainsHere.length > 0);
@@ -976,7 +981,7 @@
 				{/if}
 			</div>
 			<!-- Stacking inside .screen bottom up: canvas, the ground (turf borders, prints, stains, note glows), ghosts, chat bubbles,
-			     the box, the composer, fast badge, gifts waiting, overlay, today. Keep it. -->
+			     the box, the composer, fast badge, what the page said, overlay, today. Keep it. -->
 			<div class="screen" class:dying bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
 				{#if prefs.overlays.borders}<Borders />{/if}
@@ -1034,8 +1039,11 @@
 				{/if}
 				{#if composing}<Composer bind:this={composer} keys={codeToButton(prefs.keymap)} onclose={() => (composing = false)} onleft={noteLeft} />{/if}
 				{#if inInvasionBattle}<span class="fast" aria-label="2× PvP speed">▶▶ 2× PvP</span>{/if}
-				{#if note}{#key note.key}<p class="note-pill" class:above-box={boxOpen} role="status" style:--for="{Math.max(3, note.text.length * 0.07)}s" onanimationend={() => (note = null)}>{note.text}</p>{/key}{/if}
-				{#if giftsLine}<p class="gifts-waiting" role="status">{giftsLine}</p>{/if}
+				{#if !phone.current}
+					<div class="said" class:above-box={boxOpen} aria-live="polite">
+						{#each live.bubbles.filter((b) => b.kind === 'note') as b (b.key)}<BubbleNotice {b} />{/each}
+					</div>
+				{/if}
 				{#if invasionIntro}
 					<InvasionIntro invader={invasionIntro.invader} target={invasionIntro.target} mode={invasionIntro.mode} />
 				{/if}
@@ -1071,7 +1079,7 @@
 				{/if}
 			</div>
 
-			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} bind:state={link} ontoast={toast} dock={askDock} />
+			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} bind:state={link} ontoast={toast} dock={askDock ?? live.noticeDock} />
 
 			<!-- Phones (portrait): slim toolbar right under the GBA screen (LIVE & brain ping live on the SP LEDs). -->
 			<div class="mob-bar" class:rookie={me.mode === 'rookie'}>
@@ -1242,8 +1250,6 @@
 			unread={chatUnread}
 			bind:askDock
 		/>
-	{:else}
-		<Asks phone bind:dock={askDock} />
 	{/if}
 
 	<!-- Phones: chat as a bottom sheet over the game (canvas SlateChatPhone). Esc and the backdrop close it. -->
@@ -1750,65 +1756,20 @@
 		font-weight: 700;
 		pointer-events: none;
 	}
-	/* A note: one line at the foot of the game, gone by itself. */
-	.note-pill {
+	/* The answer to what you just did: at the foot of the game on a desktop (a phone has it in the top bar). */
+	.said {
 		position: absolute;
 		bottom: 10px;
 		left: 50%;
 		translate: -50% 0;
 		z-index: 7;
-		box-sizing: border-box;
 		width: max-content;
-		max-width: calc(100% - 20px);
-		margin: 0;
-		padding: 6px 14px;
-		border-radius: 999px;
-		background: rgb(10 14 20 / 0.88);
-		border: 1px solid var(--border-strong);
-		color: #fff;
-		font-size: 0.85rem;
-		font-weight: 600;
-		text-align: center;
-		text-wrap: balance;
+		max-width: min(420px, calc(100% - 20px));
 		pointer-events: none;
-		animation: note var(--for) both;
 	}
-	.note-pill.above-box {
+	.said.above-box {
 		bottom: auto;
 		top: 34px;
-	}
-	@keyframes note {
-		0% {
-			opacity: 0;
-			transform: translateY(12px) scale(0.94);
-			animation-timing-function: cubic-bezier(0.2, 1.4, 0.4, 1);
-		}
-		10%,
-		90% {
-			opacity: 1;
-			transform: none;
-		}
-		100% {
-			opacity: 0;
-			transform: translateY(6px);
-		}
-	}
-	.gifts-waiting {
-		position: absolute;
-		top: 6px;
-		left: 50%;
-		transform: translateX(-50%);
-		width: max-content; /* left: 50% would wrap it at half the screen */
-		max-width: calc(100% - 140px); /* clear of the fast badge */
-		margin: 0;
-		padding: 3px 10px;
-		border-radius: 999px;
-		background: rgb(0 0 0 / 0.6);
-		color: #fff;
-		font-size: 0.75rem;
-		font-weight: 600;
-		text-align: center;
-		pointer-events: none;
 	}
 	.card {
 		padding: 13px 14px;
@@ -2294,6 +2255,7 @@
 			gap: 6px;
 		}
 		.s-party {
+			anchor-name: --party-tray; /* an installed app's notices lie over it (Notices) */
 			width: 100%;
 			box-sizing: border-box;
 			list-style: none;

@@ -2,7 +2,7 @@
 // (1 s doubling to 30 s), keeps the last hello and here, what lies on your map, the bell's unread
 // count and its bubbles, and hands every chat line and delete to whoever listens (the chat panel, the bubbles).
 import { alerts, liveSocket, myHelp, type Advice, type FoeCard, type LearnCard, type ShownMark, type Alert, type Del, type DexFirst, type GiftNews, type GiftsWaiting, type Ground, type Hello, type Here, type Invasion, type Line, type LinkInvite, type NuzlockePanel, type Progress, type Side, type WhatNow } from './api.ts';
-import { asks, bubblesOn, card, giftCard, stack, type Bubble } from './alerts.ts';
+import { asks, bubblesOn, card, giftCard, rank, stack, type Bubble } from './alerts.ts';
 import type { ChatEvent } from './chat.ts';
 import { firstLine } from './dex.ts';
 import { HANDHELD } from './handheld.svelte.ts';
@@ -28,9 +28,11 @@ class Live {
 	ring = $state(0);
 	swing = $state(0);
 	#swungAt = 0;
-	/** Every bubble on screen, newest on top, two at most of news and two of what needs you (asks). News
-	 * leaves when its 8 s fuse (CSS, held by hover and focus) burns out: whoever shows it calls drop. */
+	/** Every bubble on screen, in order (alerts.ts stack). Each leaves when its count runs out: whoever
+	 * shows it (Notice) calls drop. */
 	bubbles = $state<Bubble[]>([]);
+	/** Where a phone shows the Cable Club's invites and invasions (Notices). */
+	noticeDock = $state<HTMLElement>();
 	#key = 0;
 	/** Counts server-first catches since the tab opened: the Pokédex reads itself again when it moves. */
 	dexFirsts = $state(0);
@@ -141,7 +143,7 @@ class Live {
 	bubble(b: Omit<Bubble, 'key'>, logged = !asks(b) && ['dex', 'record', 'story', 'gift'].includes(b.kind)) {
 		const key = ++this.#key;
 		if (logged) this.landed = [...this.landed, { key: `news:${key}`, at: new Date().toISOString(), text: b.title, side: b.side, href: b.href }].slice(-20);
-		if (!asks(b) && location.pathname === '/play' && !matchMedia(HANDHELD).matches) return;
+		if (rank(b) === 2 && location.pathname === '/play' && !matchMedia(HANDHELD).matches) return;
 		this.bubbles = stack(this.bubbles, { ...b, key });
 	}
 
@@ -218,7 +220,7 @@ class Live {
 			} else if (m?.t === 'gift') {
 				const g: GiftNews = m; // a claimed reward landed in your PC, or waits for room
 				if (!g.full) this.bubbles = this.bubbles.filter((b) => b.kind !== 'gift' || !asks(b)); // there is room again
-				this.bubble({ kind: 'gift', ...giftCard(g, !g.full) }, !g.full && !g.from); // a mentor's is an alert in the log already
+				this.bubble({ kind: 'gift', ...giftCard(g, !g.full) }, g.full || !g.from); // a mentor's is an alert in the log already, until it finds no room
 				if (!g.full) this.giftsWaiting = Math.max(0, this.giftsWaiting - 1);
 			} else if (m?.t === 'gifts_waiting') {
 				const w: GiftsWaiting = m;

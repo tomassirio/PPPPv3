@@ -1,8 +1,7 @@
-// node --test (npm test): the hosts' lines for toasts and small panels.
+// node --test (npm test): the words of the notices and the small panels.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatLine } from './report.ts';
-import { gameOverLine, invasionLine, speaker, toastLine, whatNowLine } from './hostline.ts';
+import { gameOverLine, invasionLine, inviteLine, noticeLine, speaker, whatNowLine } from './hostline.ts';
 
 test('the viewer side speaks; before a run the news side, else Cinder', () => {
 	assert.equal(speaker('aqua'), 'reef');
@@ -11,51 +10,34 @@ test('the viewer side speaks; before a run the news side, else Cinder', () => {
 	assert.equal(speaker(undefined), 'cinder');
 });
 
-test('a toast keeps its title first, adds a stop and the host tag', () => {
-	const c = toastLine({ kind: 'flip', title: 'Aqua took Route 104', line: 'Your side held it until the tick.' }, 'magma');
-	assert.deepEqual(c, { host: 'cinder', mood: 'salty', chip: 'Turf', text: 'Aqua took Route 104. We want it back before the tick!', small: 'Your side held it until the tick.' });
-	const r = toastLine({ kind: 'flip', title: 'Magma took Route 104', line: '' }, 'aqua');
-	assert.equal(r.host, 'reef');
-	assert.match(r.text, /^Magma took Route 104\. /);
-	assert.notEqual(c.text.slice(c.text.indexOf('. ')), r.text.slice(r.text.indexOf('. ')));
-});
-
-test('a title that already ends a sentence gets no extra stop', () => {
-	assert.equal(toastLine({ kind: 'gift', title: 'Nice try!', line: '' }, 'aqua').text, 'Nice try! Fresh catch for you.');
+test('a notice says only the news, the card line under it', () => {
+	assert.deepEqual(noticeLine({ kind: 'flip', title: 'Aqua took Route 104', line: 'Your side held it until the tick.' }, 'magma'), {
+		host: 'cinder', mood: 'salty', chip: 'Turf', text: 'Aqua took Route 104', small: 'Your side held it until the tick.'
+	});
+	const story = noticeLine({ kind: 'story', title: 'Meteor Falls', line: '', chip: 'Friendly fire', mood: 'smug' }, 'aqua');
+	assert.deepEqual([story.host, story.mood, story.chip], ['reef', 'smug', 'Friendly fire']);
 });
 
 test('a chat line says who, its text quoted under it', () => {
-	const dm = toastLine({ kind: 'line', title: 'CAMI · DM', line: 'meet me?' }, 'magma');
-	assert.deepEqual([dm.chip, dm.text, dm.small], ['Chat', 'CAMI sent you a DM. Go on, answer!', '“meet me?”']);
-	assert.equal(toastLine({ kind: 'line', title: 'ANA · Team', line: 'hi' }, 'aqua').text, 'ANA pinged you in Team. Someone wants a word.');
-	assert.equal(toastLine({ kind: 'line', title: 'ANA · nearby', line: 'hi' }, 'aqua').text, 'ANA pinged you nearby. Someone wants a word.');
-	assert.equal(toastLine({ kind: 'dm', title: 'DM from ANA', line: '“hi”' }, 'aqua').small, '“hi”');
+	const dm = noticeLine({ kind: 'line', title: 'CAMI · DM', line: 'meet me?' }, 'magma');
+	assert.deepEqual([dm.chip, dm.text, dm.small], ['Chat', 'CAMI sent you a DM', '“meet me?”']);
+	assert.equal(noticeLine({ kind: 'line', title: 'ANA · Team', line: 'hi' }, 'aqua').text, 'ANA pinged you in Team');
+	assert.equal(noticeLine({ kind: 'line', title: 'ANA · nearby', line: 'hi' }, 'aqua').text, 'ANA pinged you nearby');
+	assert.equal(noticeLine({ kind: 'dm', title: 'DM from ANA', line: '“hi”' }, 'aqua').small, '“hi”');
 });
 
-test('every kind has a chip, a mood and a tag for both hosts', () => {
-	const kinds = ['flip', 'dm', 'mention', 'line', 'stain', 'title', 'achievement', 'help', 'mentor', 'dex', 'gift', 'champion', 'record', 'story'] as const;
-	for (const kind of kinds)
-		for (const side of ['magma', 'aqua'] as const) {
-			const l = toastLine({ kind, title: 'News', line: '' }, side);
-			assert.ok(l.chip && l.mood && l.text.length > 'News. '.length, `${kind} ${side}`);
-			assert.doesNotMatch(l.text, /undefined/);
-		}
-});
-
-test('the report chips light up the news in a toast', () => {
-	const kinds = formatLine(toastLine({ kind: 'gift', title: '1× Rare Candy in your PC', line: '' }, 'magma').text).map((t) => t.kind);
-	assert.ok(kinds.includes('gold'));
+test('an invite says who, where and how full', () => {
+	const l = inviteLine({ from: 'ANA', room: 'Multi Battle', seats: 2, max: 4 }, 'aqua');
+	assert.deepEqual([l.text, l.small], ['ANA invites you to a Multi Battle (2/4)', "Meet at a Pokémon Center's 2F."]);
+	assert.equal(inviteLine({ from: '', room: 'Trade', seats: 1, max: 2 }, 'magma').text, 'A trainer invites you to a Trade');
 });
 
 test('invasion: invaded asks, invading waits', () => {
 	assert.deepEqual(invasionLine({ invaded: true, who: 'ANA', map: 'ROUTE_104' }, 'aqua'), {
-		host: 'reef',
-		mood: 'shocked',
-		chip: 'Invasion',
-		text: 'ANA invaded you on Route 104! Your call, take them on?'
+		host: 'reef', mood: 'shocked', chip: 'Invasion', text: 'ANA invaded you on Route 104!'
 	});
 	assert.match(invasionLine({ invaded: true, who: '', map: 'Route 104' }, 'magma').text, /^A trainer invaded you/);
-	assert.equal(invasionLine({ invaded: false, who: 'CAMI', map: '' }, 'magma').mood, 'smug');
+	assert.equal(invasionLine({ invaded: false, who: 'CAMI', map: '' }, 'magma').text, 'Waiting for CAMI to answer');
 });
 
 test('what now: the step, with a nudge when stuck, a placeholder without one', () => {

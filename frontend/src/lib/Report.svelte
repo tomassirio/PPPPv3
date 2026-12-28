@@ -953,6 +953,7 @@
 			order: -1;
 		}
 		.stage-host {
+			width: 100%;
 			max-width: 126px;
 			justify-self: center;
 		}

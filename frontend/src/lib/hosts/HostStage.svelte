@@ -57,6 +57,11 @@
 		};
 		const frame = (now: number) => {
 			raf = requestAnimationFrame(frame);
+			// the closed menu is hidden, not off screen
+			if (el.checkVisibility?.({ visibilityProperty: true }) === false) {
+				last = now;
+				return;
+			}
 			size();
 			if (mouth) m.sing(mouth());
 			m.advance((now - last) / 1000);

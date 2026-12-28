@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Zone } from './api.ts';
-import { atCount, call, canSeeEnemies, clock, countdown, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
+import { atCount, call, canSeeEnemies, clock, countdown, gateWait, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
 import type { Rules, Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -16,6 +16,13 @@ test('clock', () => {
 	assert.equal(clock('2026-12-07T09:59:59Z', now), 'now');
 	assert.equal(clock('2026-12-07T10:00:09Z', now), '00:00:09');
 	assert.equal(clock('2026-12-08T13:05:01Z', now), '1d 03:05:01');
+});
+
+test('gateWait', () => {
+	const now = Date.parse('2026-12-28T20:00:00Z');
+	assert.equal(gateWait('2026-12-28T19:00:00Z', now), 3000);
+	assert.equal(gateWait('2026-12-28T20:01:00Z', now), 63_000);
+	assert.equal(gateWait('2027-02-15T03:00:00Z', now), 2 ** 31 - 1); // over it, setTimeout fires at once
 });
 
 test('countdown', () => {

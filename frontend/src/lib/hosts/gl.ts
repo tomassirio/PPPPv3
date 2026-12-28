@@ -12,13 +12,13 @@ in vec2 p; in vec2 u; uniform vec4 m; out vec2 v;
 void main() { v = u; gl_Position = vec4(p * m.xy + m.zw, 0, 1); }`;
 // ink.a > 0 paints the shape in one colour; line > 0 adds the cream edge that many pixels wide.
 const FRAG = `#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 v; out vec4 o;
 uniform sampler2D t; uniform vec2 px; uniform vec4 ink; uniform float line;
 void main() {
 	vec4 c = texture(t, v);
 	if (ink.a > 0.) { o = vec4(ink.rgb, 1) * c.a * ink.a; return; }
-	if (line > 0.) {
+	if (line > 0. && c.a < 1.) {
 		float e = 0.;
 		for (int i = 0; i < 20; i++) {
 			float g = float(i) * .31416;
@@ -47,7 +47,7 @@ export class HostGL {
 
 	/** Throws where there is no WebGL2. */
 	constructor(canvas: HTMLCanvasElement) {
-		const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'low-power' });
+		const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power' });
 		if (!gl) throw new Error('no WebGL2');
 		this.canvas = canvas;
 		this.gl = gl;
@@ -126,6 +126,7 @@ export class HostGL {
 				return made;
 			})();
 			this.textures.set(name, t);
+			t.catch(() => this.textures.delete(name)); // the next request tries again
 		}
 		return t;
 	}
@@ -154,10 +155,11 @@ export class HostGL {
 		const body = build(rig.poses[`${motion.host}-${mood}`]);
 		const corners = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
 		// every image at once, then the meshes
-		const parts = Promise.all(body.parts.map((p) => this.image(p.l.src)));
 		const names = Object.keys(body.face);
-		const faces = await Promise.all(names.map((n) => this.image(body.pose.face[n].src)));
-		const texs = await parts;
+		const [texs, faces] = await Promise.all([
+			Promise.all(body.parts.map((p) => this.image(p.l.src))),
+			Promise.all(names.map((n) => this.image(body.pose.face[n].src)))
+		]);
 		this.drawn[mood] = {
 			parts: body.parts.map((p, i) => ({ ...this.piece(p.at, p.uv, p.index), tex: texs[i], n: p.index.length })),
 			face: Object.fromEntries(names.map((n, i) => [n, { ...this.piece(body.face[n].at, corners), tex: faces[i] }]))

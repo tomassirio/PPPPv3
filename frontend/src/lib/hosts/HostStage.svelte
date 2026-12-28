@@ -26,6 +26,7 @@
 	let canvas: HTMLCanvasElement | undefined = $state();
 	let life = $state(0); // a lost context gets a fresh canvas, twice; then the still
 	let motion: Motion | undefined = $state.raw(); // set once the first mood can be drawn
+	let failed: Mood | undefined = $state(); // a later mood whose drawings did not come: its still stands in
 	let asked: Mood = 'happy'; // the mood it is in, or on its way to
 	let load: ((m: Mood) => Promise<void>) | undefined;
 
@@ -45,8 +46,7 @@
 			motion = undefined;
 			life++;
 		};
-		const frame = (now: number) => {
-			raf = requestAnimationFrame(frame);
+		const size = () => {
 			const dpr = Math.min(2, devicePixelRatio || 1);
 			const w = Math.round(el.clientWidth * dpr);
 			const h = Math.round(el.clientHeight * dpr);
@@ -54,6 +54,10 @@
 				el.width = w;
 				el.height = h;
 			}
+		};
+		const frame = (now: number) => {
+			raf = requestAnimationFrame(frame);
+			size();
 			if (mouth) m.sing(mouth());
 			m.advance((now - last) / 1000);
 			last = now;
@@ -75,18 +79,27 @@
 				m.mood = asked = first;
 				m.rest();
 				Object.assign(m.q, m.to);
+				size();
+				gl.draw(m); // the still goes as motion is set: there is a picture under it by then
 				motion = m;
 				run();
-				const rest = () => void Promise.all(moods.map((x) => gl!.load(m, x))).catch(() => {});
+				const rest = () => {
+					if (gone) return;
+					void Promise.all(moods.map((x) => gl!.load(m, x))).catch(() => {});
+				};
 				if ('requestIdleCallback' in window) requestIdleCallback(rest);
 				else setTimeout(rest, 400);
 			} catch (e) {
-				if (!gone) console.warn('host', e); // the still stays
+				if (gone) return;
+				console.warn('host', e); // the still stays
+				// the lost event that follows gives a fresh canvas and so another try, up to the limit of three;
+				// with no WebGL2 there is no gl and nothing is retried
+				gl?.free();
 			}
 		};
 		// nothing is fetched or drawn for a host nobody can see
-		const eye = new IntersectionObserver(([e]) => {
-			seen = e.isIntersecting;
+		const eye = new IntersectionObserver((entries) => {
+			seen = entries.at(-1)!.isIntersecting; // the newest
 			if (seen && !gl) void start();
 			else run();
 		});
@@ -101,6 +114,7 @@
 			gl?.free();
 			motion = undefined;
 			load = undefined;
+			failed = undefined;
 		};
 	});
 
@@ -109,10 +123,28 @@
 		const to = mood;
 		if (!m || !load || to === asked) return;
 		asked = to;
-		load(to).then(() => asked === to && m === motion && m.go(to), () => {});
+		load(to).then(
+			() => {
+				if (asked !== to || m !== motion) return;
+				failed = undefined;
+				m.go(to);
+			},
+			(e) => {
+				if (asked !== to || m !== motion) return;
+				failed = to;
+				console.warn('host', e);
+			}
+		);
 	});
 
-	$effect(() => motion?.talk(speaking || !!mouth));
+	const singing = $derived(!!mouth);
+	const talking = $derived(speaking || singing);
+	$effect(() => {
+		const on = talking;
+		void singing; // singing straight into speaking starts over, so the babble starts
+		motion?.talk(false);
+		motion?.talk(on);
+	});
 	let heard = 0;
 	$effect(() => {
 		const line = said ?? '';
@@ -123,8 +155,8 @@
 </script>
 
 <div class="host-stage">
-	{#if !motion}<img src={still(host, mood)} alt="" draggable="false" />{/if}
-	{#if life < 3}{#key `${host}${life}`}<canvas bind:this={canvas} class:on={motion}></canvas>{/key}{/if}
+	{#if !motion || failed === mood}<img src={still(host, mood)} alt="" draggable="false" />{/if}
+	{#if life < 3}{#key `${host}${life}`}<canvas bind:this={canvas} class:on={motion && failed !== mood}></canvas>{/key}{/if}
 </div>
 
 <style>

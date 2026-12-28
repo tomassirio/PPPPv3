@@ -898,8 +898,9 @@ export const musicScoreURL = (game: Game, song: number) => `/api/v1/music/${enco
 /** The Konami code's gift into the PC: once ever (409 after, 404 without a run). */
 export const konami = () => api<{ item: number; name: string; qty: number }>('POST', '/api/v1/konami');
 
-/** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. */
-export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play`);
+/** The Pib's own console: binary [kind][payload] out ('V' video, 'A' audio), {"b","d"} in. utc: minutes east of UTC, so
+ * the game's clock opens at your time. */
+export const playSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/play?utc=${-new Date().getTimezoneOffset()}`);
 /** The site-wide live socket: out only, text {"t": ...} (hello, here, line, del, alert, ground, title, dex_first). */
 export const liveSocket = () => new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live`);
 export const noteWords = () => api<NoteWords>('GET', '/api/v1/notes/words');

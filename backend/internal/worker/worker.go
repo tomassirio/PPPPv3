@@ -47,6 +47,7 @@ type Cart struct {
 	ROM          []byte
 	SHA1         string      // of ROM, after patches: a state made from another ROM is never loaded
 	Block        *gen3.Write // the Nuzlocke catch block at placement (Fleet.CatchBlock keeps it after); nil none
+	UTCOffset    *int        // the player's browser's minutes east of UTC; nil not known
 }
 
 type Fleet struct {
@@ -146,6 +147,10 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	if cart.Block != nil {
 		c.block = cart.Block
 	}
+	if cart.UTCOffset != nil {
+		c.utcOffset = cart.UTCOffset
+		c.sendUTCOffsetLocked() // a booting one gets it once Ready
+	}
 	if c.paused && !c.holding { // a hold resumes it when done
 		c.sendLocked(wire.Resume, nil) // under c.mu: a hold's Pause cannot slip in before it
 	}
@@ -153,6 +158,13 @@ func (f *Fleet) Watch(cart Cart) *Viewer {
 	c.mu.Unlock()
 	c.send(wire.KeyFrame, nil) // the new viewer starts from a whole frame
 	return v
+}
+
+// sendUTCOffsetLocked tells the console the player's time zone, if known; c.mu held.
+func (c *console) sendUTCOffsetLocked() {
+	if c.utcOffset != nil {
+		c.sendLocked(wire.UTCOffset, binary.LittleEndian.AppendUint16(nil, uint16(int16(*c.utcOffset))))
+	}
 }
 
 // Press holds or releases a button ("a", "start", ...; see wire.Buttons).
@@ -238,6 +250,7 @@ type console struct {
 	crashes         []time.Time // the supervisor's, in the last minute when written
 	restarting      bool        // an admin killed the process: not a crash
 	block           *gen3.Write // the Nuzlocke catch block, poked at every read (Fleet.CatchBlock)
+	utcOffset       *int        // the player's minutes east of UTC, nil not known (Cart.UTCOffset)
 	reportNow       bool        // the next read reports progress (after a Nuzlocke write)
 
 	hmu    sync.Mutex // one hold at a time; taken before c.mu, never under it
@@ -448,6 +461,7 @@ func (c *console) run() error {
 	if looks != nil {
 		c.sendLocked(wire.Looks, looks) // the turf tint from its first frame
 	}
+	c.sendUTCOffsetLocked()
 	if c.paused || c.holding { // nobody watches, or a hold is mid-write (unhold resumes it)
 		c.sendLocked(wire.Pause, nil)
 	}

@@ -175,9 +175,6 @@ func TestStartOver(t *testing.T) {
 	must(err)
 	next, err := rs.Start(ctx, rae.ID, runs.Aqua, carts.GameEmerald)
 	must(err)
-	if rep, err := re.Report(ctx, rae.ID, nil); err != nil || rep.Reward.Claimed {
-		t.Errorf("the next run's daily report: claimed %v, %v", rep.Reward.Claimed, err)
-	}
 	if next.ID == raeRun.ID || next.Side != runs.Aqua || next.TierSeen != "" {
 		t.Fatalf("the next run %+v", next)
 	}

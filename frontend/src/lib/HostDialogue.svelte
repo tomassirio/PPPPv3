@@ -126,7 +126,7 @@
 	{@const isSpeaking = active && typing}
 	<div class="host" class:on={active} class:duet-on={isDuet} data-side={side}>
 		<div class="frame">
-			<HostPortrait {host} mood={moodOf(line, host)} {active} speaking={isSpeaking} />
+			<HostPortrait {host} mood={moodOf(line, host)} speaking={isSpeaking} />
 		</div>
 		<div class="nameplate">
 			<span class="host-tag">

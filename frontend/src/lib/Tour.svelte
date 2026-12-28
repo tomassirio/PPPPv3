@@ -269,7 +269,7 @@
 			<!-- The untyped rest keeps its room, so the card never jumps under its pointer while they talk. -->
 			{#key tour.step}
 				<div class="row lead-in" class:on={!part} data-host={host}>
-					<span class="frame"><HostPortrait {host} mood={part ? s.aside.react : 'happy'} active={!part} speaking={!part && t.typing} /></span>
+					<span class="frame"><HostPortrait {host} mood={part ? s.aside.react : 'happy'} speaking={!part && t.typing} /></span>
 					<p class="say" id="tour-p" aria-live="polite">
 						<span class="pointer" aria-hidden="true"></span>
 						<span class="who-row">
@@ -282,7 +282,7 @@
 					</p>
 				</div>
 				<div class="row aside" class:on={part === 1} class:chime={part === 1} data-host={tease}>
-					<span class="frame"><HostPortrait host={tease} mood={part ? s.aside.mood : 'happy'} active={part === 1} speaking={part === 1 && t.typing} /></span>
+					<span class="frame"><HostPortrait host={tease} mood={part ? s.aside.mood : 'happy'} speaking={part === 1 && t.typing} /></span>
 					<p class="say" aria-live="polite">
 						<span class="pointer" aria-hidden="true"></span>
 						<span class="who-row">

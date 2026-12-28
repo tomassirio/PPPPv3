@@ -75,6 +75,8 @@ func (h Handlers) Reset(w http.ResponseWriter, r *http.Request) {
 // Play is the Pib's own console over a WebSocket. Out: binary [kind byte][payload] for Video ('V')
 // and Audio ('A'), text {"status":"restarting"}, {"toast":"..."} and {"zone","name","look"} (the
 // zone the Pib stands in and its holder, null for nobody or contested). In: text {"b":"start","d":true} per button change.
+// The query's utc is the browser's minutes east of UTC, for the game's clock; without a real one the
+// clock opens at the game's own time.
 func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 	cart, err := h.CartOf(r.Context())
 	if errors.Is(err, ErrNoCart) {
@@ -85,6 +87,9 @@ func (h Handlers) Play(w http.ResponseWriter, r *http.Request) {
 		slog.Error("play", "err", err)
 		web.Error(w, http.StatusInternalServerError, "something went wrong")
 		return
+	}
+	if m, err := strconv.Atoi(r.URL.Query().Get("utc")); err == nil && m >= -12*60 && m <= 14*60 {
+		cart.UTCOffset = &m
 	}
 	ws, err := websocket.Accept(w, r, nil) // same origin only
 	if err != nil {

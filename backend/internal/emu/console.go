@@ -85,11 +85,17 @@ func Run(conn io.ReadWriteCloser) error {
 	var tint gen3.Tinter
 	var sign gen3.Signer
 	var battleTint gen3.BattleTinter
-	tinted := func() { // after a frame, before the next: the turf tint (gen3.Tinter), the zone sign (gen3.Signer) and the battle tint (gen3.BattleTinter)
+	var zone *time.Location // the player's (wire.UTCOffset), nil not known
+	tinted := func() {      // after a frame, before the next: the turf tint (gen3.Tinter), the zone sign (gen3.Signer), the battle tint (gen3.BattleTinter) and an opening clock's time (gen3.WallClock)
 		if known {
 			writes := append(tint.Step(game, core.Peek, looks), sign.Step(game, core.Peek, looks)...)
 			for _, x := range append(writes, battleTint.Step(game, core.Peek, looks)...) {
 				core.Poke(x.Addr, x.Data)
+			}
+			if zone != nil {
+				for _, x := range gen3.WallClock(game, core.Peek, time.Now().In(zone)) {
+					core.Poke(x.Addr, x.Data)
+				}
 			}
 		}
 	}
@@ -207,6 +213,10 @@ func Run(conn io.ReadWriteCloser) error {
 			var l map[string]string
 			if json.Unmarshal(m.Payload, &l) == nil {
 				looks = l
+			}
+		case wire.UTCOffset:
+			if len(m.Payload) == 2 {
+				zone = time.FixedZone("", int(int16(binary.LittleEndian.Uint16(m.Payload)))*60)
 			}
 		case wire.Pause:
 			paused = true

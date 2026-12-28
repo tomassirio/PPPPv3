@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,32 @@ func TestWorkerSecret(t *testing.T) {
 	_, resp, err := websocket.Dial(ctx(t), url+"/worker", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer nope"}}})
 	if err == nil || resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("wrong secret: %v", err)
+	}
+}
+
+// TestPlayUTCOffset: a real offset reaches the worker with the cart, anything else is not known.
+func TestPlayUTCOffset(t *testing.T) {
+	for q, want := range map[string]string{"?utc=-180": "-180", "?utc=0": "0", "?utc=840": "840", "": "nil", "?utc=x": "nil", "?utc=841": "nil", "?utc=-721": "nil"} {
+		f, url, _ := setup(t)
+		w := linkWorker(t, f, url, 1)
+		w.SetReadLimit(1 << 20)
+		p, _, err := websocket.Dial(ctx(t), url+"/play"+q, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, payload := expect(t, w, wire.Watch)
+		var c Cart
+		if err := json.Unmarshal(payload, &c); err != nil {
+			t.Fatal(err)
+		}
+		got := "nil"
+		if c.UTCOffset != nil {
+			got = strconv.Itoa(*c.UTCOffset)
+		}
+		if got != want {
+			t.Errorf("%q: offset %s, want %s", q, got, want)
+		}
+		p.CloseNow()
 	}
 }
 

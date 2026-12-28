@@ -33,6 +33,7 @@ const (
 	LinkPlug   Kind = 'C' // brain → worker → console: [sessionID u64 LE][slot u8][players u8] (10 B)
 	LinkUnplug Kind = 'c' // brain → worker → console: detach network link cable (empty payload)
 	LinkMsg    Kind = 'N' // bidirectional: [op u8][sessionID u64 LE][seq u32 LE][w0..w3 u16 LE] (21 B)
+	UTCOffset  Kind = 'U' // worker → console: the player's minutes east of UTC, i16 LE (gen3.WallClock)
 	Reset      Kind = 'O' // brain → worker → console: power-cycle GBA (c->reset), keeping .sav intact
 
 	// Link only (brain ⇄ worker), next to KeyFrame, Video and Audio:

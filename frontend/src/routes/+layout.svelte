@@ -19,6 +19,7 @@
 	import Confirm from '#lib/Confirm.svelte';
 	import Seam from '#lib/Seam.svelte';
 	import { ahead } from '#lib/ahead.ts';
+	import { playsItself, seenKey } from '#lib/report.ts';
 	import { parallax } from '#lib/parallax.svelte.ts';
 	import { effects } from '#lib/calm.svelte.ts';
 	import { goes, ground } from '#lib/place.ts';
@@ -289,6 +290,8 @@
 		me.mode = '';
 		me.ended = false;
 		run = null;
+		if (pib) pib.toured = false; // as the brain has it: the welcome and the report play for the next game
+		tour.started = false;
 		if (!pinned) location.replace('/start');
 	});
 	// One live socket per tab while signed in, plus the live Turf Broadcast bar.
@@ -305,12 +308,12 @@
 			clearInterval(tick);
 		};
 	});
-	// The daily report: once per tab, the first time the latest tick is unclaimed it plays by itself;
+	// The daily report: once per tab and run, when the latest tick is unclaimed it plays by itself, after a new Pib's welcome;
 	// the menu's "Today's report" replays it. In a dev build, ?day=7&streak=7 on the page previews a
 	// calendar day (the brain honours it only with PPPP_DEV_TOOLS).
 	let daily = $state<brain.Report | null>(null);
 	let showReport = $state(false);
-	let reportChecked = false;
+	let reportChecked = 0; // the run it was checked for
 	const preview = $derived(
 		import.meta.env.DEV && page.url.searchParams.has('day')
 			? `?day=${page.url.searchParams.get('day')}&streak=${page.url.searchParams.get('streak') ?? 1}`
@@ -324,7 +327,7 @@
 			(r) => {
 				daily = r;
 				// Skipped once, it waits in the menu until the next tick instead of playing on every load.
-				showReport = !!r && (!auto || (!r.reward.claimed && localStorage.getItem('report-seen') !== String(r.tick)));
+				showReport = !!r && (!auto || (!!run && playsItself(r, run.id, localStorage.getItem('report-seen'))));
 			},
 			() => {}
 		);
@@ -335,11 +338,11 @@
 		loadReport(false);
 	}
 	$effect(() => {
-		if (!pib || reportChecked) return;
-		reportChecked = true;
+		if (!pib?.toured || !run || !me.mode || tour.phase || reportChecked === run.id) return;
+		reportChecked = run.id;
 		untrack(() => loadReport(true));
 	});
-	// The welcome: once per Pib (any device), on /play with a run and a mode, after the report. The
+	// The welcome: once per Pib (any device), on /play with a run and a mode, before the report. The
 	// hosts greet, ask about the tour, then tell the season. Answering (or skipping) counts as seen.
 	$effect(() => {
 		if (pib && !pib.toured && run && me.mode && !showReport && !tour.started && page.url.pathname === '/play') startWelcome();
@@ -874,7 +877,7 @@
 		<Notices />
 		{#if pib}<RecordBroken pib={pib.id} />{/if}
 		<Konami />
-		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; localStorage.setItem('report-seen', String(daily?.tick)); }} />{/if}
+		{#if showReport && daily}<Report report={daily} {preview} onclose={() => { showReport = false; if (run && daily) localStorage.setItem('report-seen', seenKey(run.id, daily.tick)); }} />{/if}
 		{#if run && tour.phase === 'welcome'}
 			<HostScene
 				lines={welcomeLines(run.side, run.game, me.mode ?? '', pib?.handle ?? '', steps(run.side, run.game, me.mode ?? '').length, tour.again)}

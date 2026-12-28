@@ -1,7 +1,7 @@
 // node --test (npm test): the daily report's lines.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claimError, formatLine, lines, list, loser, moodOf, prizeText, seam, type Said } from './report.ts';
+import { claimError, formatLine, lines, list, loser, moodOf, playsItself, prizeText, seam, seenKey, type Said } from './report.ts';
 import { draw, script } from './reportScript.ts';
 import { scenarios } from './reportScenarios.ts';
 import { catchphraseBlip, voiceBlip } from './voice.ts';
@@ -23,6 +23,16 @@ const report = (over: Partial<Report> = {}): Report => ({
 	finale: null,
 	pack: null,
 	...over
+});
+
+test('a report plays by itself until claimed or skipped, and again in the run after a Start over', () => {
+	const r = report();
+	const skipped = seenKey(1, r.tick);
+	assert.equal(playsItself(r, 1, null), true);
+	assert.equal(playsItself(r, 1, skipped), false);
+	assert.equal(playsItself(r, 2, skipped), true);
+	assert.equal(playsItself(report({ tick: '2026-12-09T19:00:00Z' }), 1, skipped), true);
+	assert.equal(playsItself(report({ reward: { ...r.reward, claimed: true } }), 2, null), false);
 });
 
 test('the loser is the side holding fewer zones; a tie has none', () => {

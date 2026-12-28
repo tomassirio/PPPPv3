@@ -65,7 +65,7 @@ History shows this one, in the Admin category.
 | Reader | Does |
 | --- | --- |
 | `runs` | the run inactive, `ended_at`, `end_reason = 'reset'` |
-| `pibs` | `mode = NULL` |
+| `pibs` | `mode = NULL`, `toured_at = NULL` (the welcome plays again) |
 | `score` | deletes the Pib's `scores`, `trainer_points`, `tier_ups`, `achievements`, `achievement_checks`, `records` |
 | `dex` | deletes the Pib's `dex_owners` |
 | `report` | deletes `daily_claims`, `pack_picks`, `konami`, `gifts` not delivered |

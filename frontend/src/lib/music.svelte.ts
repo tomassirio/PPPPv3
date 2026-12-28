@@ -2,18 +2,30 @@
 // Tracks the current Gen 3 song and exact playback clock so moving into any menu continues seamlessly
 // without restarting, respects mute/volume/voice settings live, and exposes singing state for host animations.
 
-import type { Game, Side } from './api.ts';
+import { cryURL, musicURL, type Game, type Mode, type Side } from './api.ts';
 import { Speaker } from './audio.ts';
 import { hostBalance, MenuChoir, type MenuSoundKind } from './choir.ts';
 import type { Mouth } from './hosts/motion.ts';
-import { loadPrefs } from './prefs.ts';
+import { defaultPrefs, loadPrefs, savePrefs } from './prefs.ts';
 import type { Host } from './report.ts';
+import { SING, THEME, ThemePlayer } from './theme.ts';
 import { voicesOn } from './voice.ts';
 
 /** How long the game or the choir takes to fade when a report opens, and the report's song when it closes. */
 export const SHOW_FADE_SEC = 1.4;
 
+const LEVEL_UP = 367; // the games' level-up fanfare, the same number in all three
+
 const SESSION_KEY = 'ppppv3:song:v1';
+const THEME_KEY = 'ppppv3:theme-at:v1'; // where the theme was: Google's sign-in reloads the page
+
+function themeAt(): number {
+	try {
+		return Number(sessionStorage.getItem(THEME_KEY)) || 0;
+	} catch {
+		return 0;
+	}
+}
 
 interface StoredSong {
 	game: Game;
@@ -60,6 +72,13 @@ class MusicController {
 	voices = $state(true);
 	hidden = $state(false);
 
+	/** The browser lets sound out: not before the first press. */
+	awake = $state(false);
+	/** This screen plays the theme (sign-in, the cartridge pick, the mode pick). */
+	themed = $state(false);
+	/** The mode being looked at on /mode: the theme's arrangement. */
+	mode = $state<Mode>('experienced');
+
 	/** True when the menu choir is actively singing over /play (e.g. mobile side menu open), ducking live GBA audio. */
 	duckPlay = $state(false);
 	/** The duet is on, rests included. */
@@ -79,8 +98,10 @@ class MusicController {
 	private baseOffsetSec = 0;
 	private gameAnchor = 0; // performance.now() while /play is actively advancing this song
 	private menuAnchor = 0; // performance.now() while menus are advancing this song
-	private activeKey = '';
+	private activeKey = ''; // the game's song the choir sings
+	private themeOn = false;
 	private choir: MenuChoir;
+	private theme = new ThemePlayer((awake) => (this.awake = awake));
 
 	constructor() {
 		this.choir = new MenuChoir((act) => {
@@ -103,11 +124,13 @@ class MusicController {
 			window.addEventListener('storage', () => this.syncPrefs());
 			const wake = () => {
 				this.choir.unlock();
+				this.theme.unlock();
 				void this.show?.start();
 			};
 			// touchend: a swipe opens the menu too, and the browser may cancel its pointer
 			for (const e of ['pointerup', 'touchend']) window.addEventListener(e, wake, { passive: true });
 			window.addEventListener('keydown', wake, { passive: true });
+			window.addEventListener('pagehide', () => this.keepTheme());
 		}
 		if (typeof document !== 'undefined') {
 			this.hidden = document.hidden;
@@ -242,6 +265,70 @@ class MusicController {
 		return this.choir.mouthOf(host);
 	}
 
+	/** When the note a host is singing right now began, by the choir's clock; 0 between notes. */
+	noteOf(host: Host): number {
+		return this.choir.noteOf(host);
+	}
+
+	private keepTheme() {
+		if (!this.themeOn) return;
+		try {
+			sessionStorage.setItem(THEME_KEY, String(this.theme.position()));
+		} catch {
+			// private mode: from the top
+		}
+	}
+
+	private stopTheme() {
+		if (!this.themeOn) return;
+		this.keepTheme();
+		this.theme.stop();
+		this.choir.stop(true);
+		this.themeOn = false;
+	}
+
+	/** Turns sound on or off, everywhere: Settings' Mute. */
+	setSound(on: boolean) {
+		const p = loadPrefs();
+		savePrefs({ ...p, muted: !on, volume: on && p.volume <= 0 ? defaultPrefs().volume : p.volume });
+		if (on) this.theme.unlock();
+	}
+
+	/** The theme, in place of a game's song, on the screens before the game. `sung`: by Cinder and Reef, if their
+	 * voices are on, over the orchestra; else it plays the tune itself. */
+	syncTheme(sung: boolean) {
+		this.themed = true;
+		this.duckPlay = this.wantOverPlay = false;
+		if (this.muted || this.volume <= 0 || this.hidden) return this.stopTheme();
+		const sing = sung && this.voices;
+		const from = this.themeOn ? 0 : themeAt();
+		if (!this.themeOn) this.choir.stop(true); // a game's song
+		this.activeKey = '';
+		this.themeOn = true;
+		void this.theme.play(from, this.mode, sing, this.volume, sung);
+		if (!sing) {
+			if (this.choir.isPlaying()) this.choir.stop(true);
+			return;
+		}
+		this.choir.setVolume(this.volume);
+		this.choir.setDucked(false);
+		this.choir.setBalance({ reef: SING[this.mode] * 0.8, cinder: SING[this.mode] });
+		if (!this.choir.isPlaying()) this.choir.sing(THEME, () => this.theme.position());
+	}
+
+	/** The cartridge pick's sounds, fetched before they are asked for. */
+	readyCarts(games: Game[]) {
+		this.theme.ready(games.flatMap((g) => [cryURL(g), musicURL(g, LEVEL_UP)]));
+	}
+	/** A cartridge is picked: the legendary on its box cries. */
+	cry(game: Game) {
+		if (!this.muted) void this.theme.once(cryURL(game), this.volume * 0.5);
+	}
+	/** And started: its game's level-up fanfare. */
+	startCart(game: Game) {
+		if (!this.muted) void this.theme.once(musicURL(game, LEVEL_UP), this.volume);
+	}
+
 	/** Synchronizes menu choir playback, volume, ducking and Reef/Cinder balance from the layout. */
 	syncMenu(opts: {
 		inMenus: boolean;
@@ -250,6 +337,8 @@ class MusicController {
 		distance: number;
 		ducked: boolean;
 	}) {
+		this.themed = false;
+		this.stopTheme();
 		const canSing =
 			opts.inMenus &&
 			!this.onShow &&

@@ -30,7 +30,7 @@ export type Said = {
 };
 
 /** What a show needs of a line (HostShow). */
-export type ShowLine = Pick<Said, 'host' | 'both' | 'duet' | 'text' | 'set' | 'href'> & { view: unknown };
+export type ShowLine = Pick<Said, 'host' | 'both' | 'duet' | 'text' | 'set' | 'href'> & { view: unknown; chapter?: string };
 
 type Zoned = { text: string; side?: Side };
 /** The one big thing on the screen while a line is said. Two lines on one thing share the object, so it stays put. */
@@ -54,6 +54,8 @@ export type View =
 	| { kind: 'packs' }
 	| { kind: 'farewell' }
 	| { kind: 'tier'; name: string; grade: string; stone: string; score: number }
+	| { kind: 'card'; big: string; img?: string; tags: Zoned[] }
+	| { kind: 'pair'; two: [string, string][] }
 	| { kind: 'phrase'; duet: [string, string] };
 
 /** Who stands where (one host large, both, or the winner large and the loser small) and on what: the seam is

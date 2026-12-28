@@ -142,3 +142,20 @@ test('welcome lines chip the cartridges, modes and numbers on top of the report 
 	assert.equal(formatWelcome('Sapphire')[0].kind, 'aqua');
 	assert.ok(seasonLines(facts()).at(-1)!.duet);
 });
+
+test('every line has its picture, and the ground tears on from where the line before left it', () => {
+	const scenes = [
+		...games.flatMap((g) => allModes.map((m) => welcomeLines('magma', g, m, 'p', 6))),
+		welcomeLines('aqua', 'ruby', 'rookie', '', 6, true),
+		seasonLines(facts()),
+		seasonLines(facts({ side: 'magma', mode: 'nuzlocke', skipped: true, turf: { season: null, held: { magma: 5, aqua: 2 }, share: { magma: 0.3, aqua: 0.1 }, zones: [] } })),
+		seasonLines(facts({ turf: null, team: null, rules: null }))
+	];
+	for (const lines of scenes) {
+		lines.forEach((l, i) => {
+			assert.ok(l.view.kind, l.text);
+			assert.equal(l.set.seam[0], i ? lines[i - 1].set.seam[1] : 50, l.text);
+			if (l.set.at === 'cinder' || l.set.at === 'reef') assert.equal(l.set.at, l.host, l.text);
+		});
+	}
+});

@@ -3,7 +3,11 @@
 	// one bar: the map share at tonight's count, with what is held now marked on it. Beside the map the
 	// picked zone's card and one list (closest fights, flipping, unheld, all). Desktop: one
 	// screen, only the list scrolls. Phones: map, list, and the card as a sheet that a tap brings up.
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
+	import RulesButton from '#lib/RulesButton.svelte';
+	import TurfLesson from '#lib/TurfLesson.svelte';
 	import TurfMap from '#lib/TurfMap.svelte';
 	import WarBar from '#lib/WarBar.svelte';
 	import WarInk from '#lib/WarInk.svelte';
@@ -135,6 +139,10 @@
 <main class="turf">
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	{#if turf}
+		<RulesButton onclick={() => goto('?rules', { reset: false })} />
+		{#if rules && page.url.searchParams.has('rules')}
+			<TurfLesson r={rules} {zones} side={mySide} other="Calculator" onother={() => goto('/turf/rules')} onclose={() => page.url.searchParams.has('rules') && goto('/turf', { replaceState: true, reset: false })} />
+		{/if}
 		<header class="win poster-head" data-kind={war.moment?.kind} data-mine={war.moment?.side}>
 			<div class="title">
 				<span class="muted">{when}</span>
@@ -183,10 +191,6 @@
 						<li><b class="weight">×3</b>Counts as 3 zones</li>
 						{#if mySide}<li><i class="you-dot" data-side={mySide}></i>You</li>{/if}
 					</ul>
-					<a class="button rules" href="/turf/rules">
-						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3 4.5V18c4 0 7 .5 9 2 2-1.5 5-2 9-2V4.5c-4 0-7 .5-9 2ZM12 6.5V20" /></svg>
-						Rules
-					</a>
 				</div>
 			</section>
 
@@ -270,6 +274,7 @@
 
 <style>
 	.turf {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 0.85rem;
@@ -289,7 +294,7 @@
 		grid-template-columns: auto minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 1.75rem;
-		padding: 0.76rem 1.25rem 0.7rem;
+		padding: 0.76rem 9rem 0.7rem 1.25rem; /* RulesButton's corner */
 		border-color: color-mix(in srgb, var(--contested) 24%, var(--border-strong));
 		background:
 			radial-gradient(ellipse 52% 155% at 0% 50%, color-mix(in srgb, var(--magma) 20%, transparent), transparent 68%),
@@ -513,13 +518,6 @@
 		box-shadow:
 			0 0 0 2px var(--bg),
 			0 0 0 4px var(--gold);
-	}
-	.rules {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.45rem;
-		flex: none;
-		border-radius: 999px;
 	}
 
 	aside {
@@ -819,6 +817,12 @@
 			grid-template-columns: minmax(0, 1fr) auto;
 			gap: 0.6rem 1rem;
 		}
+		header {
+			padding-right: 1.25rem;
+		}
+		.clock {
+			margin-right: 3rem;
+		}
 		.score {
 			grid-column: 1 / -1;
 			grid-row: 2;
@@ -827,7 +831,7 @@
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
-	/* Phones (portrait): compact header, pannable map, single-row key + Rules, clean list; tap opens bottom sheet. */
+	/* Phones (portrait): compact header, pannable map, single-row key, clean list; tap opens bottom sheet. */
 	@media (max-width: 767px) and (min-height: 501px) {
 		.turf {
 			gap: 0.65rem;
@@ -837,6 +841,9 @@
 			grid-template-columns: minmax(0, 1fr) auto;
 			gap: 0.45rem 0.75rem;
 			padding: 0.65rem 0.85rem;
+		}
+		.clock {
+			margin-right: 3rem;
 		}
 		h1 {
 			font-size: 1.15rem;
@@ -890,11 +897,6 @@
 			flex-shrink: 0;
 			white-space: nowrap;
 		}
-		.rules {
-			min-height: 34px;
-			padding: 0 0.75rem;
-			font-size: 0.78rem;
-		}
 		.list .seg {
 			width: 100%;
 		}
@@ -911,7 +913,7 @@
 		header {
 			grid-template-columns: auto minmax(0, 1fr) auto;
 			gap: 0.4rem 0.9rem;
-			padding: 0.45rem 0.8rem;
+			padding: 0.45rem 3.6rem 0.45rem 0.8rem;
 		}
 		.score {
 			grid-column: auto;
@@ -952,11 +954,6 @@
 		.legend {
 			gap: 0.25rem 0.65rem;
 			font-size: 0.72rem;
-		}
-		.rules {
-			min-height: 32px;
-			padding: 0 0.7rem;
-			font-size: 0.76rem;
 		}
 		.sheet {
 			padding: 0.75rem 0.85rem;

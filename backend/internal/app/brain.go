@@ -533,6 +533,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		frames:     windowFrames(cartsSvc),
 		music:      musicHandler(ctx, cartsSvc, cfg.DataDir),
 		musicScore: musicScoreHandler(cartsSvc),
+		cry:        cryHandler(cartsSvc),
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)

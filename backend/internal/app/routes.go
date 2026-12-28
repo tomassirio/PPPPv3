@@ -67,6 +67,7 @@ type handlers struct {
 	system       system
 	frames       http.HandlerFunc // Settings' window frames, cut from a cartridge
 	music        http.HandlerFunc // 1x-speed BGM tracks rendered from cartridges for 4x mode
+	cry          http.HandlerFunc // the cry of the legendary on a cartridge's box
 	musicScore   http.HandlerFunc // polyphonic note scores for Cinder & Reef menu singing
 	gate         gate
 	balance      balance
@@ -92,6 +93,9 @@ func routes(h handlers) *http.ServeMux {
 	}
 	if h.music == nil {
 		h.music = http.NotFound
+	}
+	if h.cry == nil {
+		h.cry = http.NotFound
 	}
 	if h.musicScore == nil {
 		h.musicScore = http.NotFound
@@ -165,6 +169,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /ws/play", h.play.Play)
 	signedIn("POST /api/v1/console/reset", h.play.Reset)
 	signedIn("GET /api/v1/music/{game}/{song}", h.music)            // 1x-speed BGM rendered from the cartridge for 4x mode
+	signedIn("GET /api/v1/cries/{game}", h.cry)                     // the box legendary's, for the cartridge pick
 	signedIn("GET /api/v1/music/{game}/{song}/score", h.musicScore) // polyphonic note score for Cinder & Reef menu singing
 
 	// Cable Club (2–4 player cross-pod GBA link) & Dark Souls-style map invasions

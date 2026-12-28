@@ -196,6 +196,7 @@ export class MenuChoir {
 	private cursor = 0; // song position in seconds already scheduled up to
 	private scheduledUntilCtx = 0;
 	private needsPickup = false;
+	private clock?: () => number; // sing(): where the song is, by whoever plays it
 
 	private volume = 0.85;
 	private ducked = false;
@@ -289,6 +290,14 @@ export class MenuChoir {
 		this.cinderBus.gain.gain.setTargetAtTime(balance.cinder, now, 0.09);
 	}
 
+	/** Sings a score that is at hand, in step with `clock`: where the song is, in seconds. */
+	sing(score: SongScore, clock: () => number) {
+		++this.seq;
+		this.playing = true;
+		this.begin(score, clock);
+		this.clock = clock;
+	}
+
 	/** Starts singing (game, song) from the exact elapsed gameplay position in seconds. */
 	start(game: Game, song: number, getOffsetSec: () => number) {
 		const req = ++this.seq;
@@ -303,43 +312,48 @@ export class MenuChoir {
 				this.onActivity?.({ ready: false, singing: false, reef: false, cinder: false });
 				return;
 			}
-			const ctx = this.ensureContext();
-			if (!ctx) {
-				this.playing = false;
-				return;
-			}
-			if (ctx.state !== 'running') {
-				ctx.resume().catch(() => {});
-			}
-			const startOffset = wrapSongOffset(score, getOffsetSec());
-			if (startOffset === null) {
-				this.stop(false);
-				return;
-			}
-
-			this.clearScheduledOscs();
-			this.score = score;
-			this.reefLead = pickLeadTrack(score.tracks, 'low');
-			this.cinderLead = pickLeadTrack(score.tracks, 'high');
-			this.ready = true;
-			this.cursor = startOffset;
-			this.scheduledUntilCtx = 0;
-			this.needsPickup = true;
-
-			if (this.master) {
-				const now = ctx.currentTime;
-				this.master.gain.cancelScheduledValues(now);
-				this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), now);
-				this.master.gain.linearRampToValueAtTime(this.volume, now + FADE_SEC);
-			}
-			this.setBalance(this.balance);
-			// still locked: not on air, so that the game is not turned down for a silent choir
-			this.onActivity?.({ ready: ctx.state === 'running', singing: false, reef: false, cinder: false });
-
-			if (this.timer) clearInterval(this.timer);
-			this.scheduleAhead();
-			this.timer = setInterval(() => this.scheduleAhead(), TICK_MS);
+			this.begin(score, getOffsetSec);
 		});
+	}
+
+	private begin(score: SongScore, getOffsetSec: () => number) {
+		this.clock = undefined;
+		const ctx = this.ensureContext();
+		if (!ctx) {
+			this.playing = false;
+			return;
+		}
+		if (ctx.state !== 'running') {
+			ctx.resume().catch(() => {});
+		}
+		const startOffset = wrapSongOffset(score, getOffsetSec());
+		if (startOffset === null) {
+			this.stop(false);
+			return;
+		}
+
+		this.clearScheduledOscs();
+		this.score = score;
+		this.reefLead = pickLeadTrack(score.tracks, 'low');
+		this.cinderLead = pickLeadTrack(score.tracks, 'high');
+		this.ready = true;
+		this.cursor = startOffset;
+		this.scheduledUntilCtx = 0;
+		this.needsPickup = true;
+
+		if (this.master) {
+			const now = ctx.currentTime;
+			this.master.gain.cancelScheduledValues(now);
+			this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), now);
+			this.master.gain.linearRampToValueAtTime(this.volume, now + FADE_SEC);
+		}
+		this.setBalance(this.balance);
+		// still locked: not on air, so that the game is not turned down for a silent choir
+		this.onActivity?.({ ready: ctx.state === 'running', singing: false, reef: false, cinder: false });
+
+		if (this.timer) clearInterval(this.timer);
+		this.scheduleAhead();
+		this.timer = setInterval(() => this.scheduleAhead(), TICK_MS);
 	}
 
 	/** Stops singing cleanly with a fade-out and disconnects scheduled oscillators. */
@@ -599,6 +613,16 @@ export class MenuChoir {
 		// Initialize or recover if tab hiccupped (> 0.35s behind).
 		if (this.scheduledUntilCtx < now - 0.05 || this.scheduledUntilCtx > now + LOOKAHEAD_SEC + 0.25) {
 			this.scheduledUntilCtx = now + 0.015;
+		}
+		// Two audio clocks, and either can wait for the browser: off by more than an ear forgives, it starts from the other's.
+		if (this.clock) {
+			const at = this.clock() + this.scheduledUntilCtx - now;
+			const off = (at - this.cursor) / score.loopEnd;
+			if (Math.abs(off - Math.round(off)) * score.loopEnd > 0.04) {
+				this.clearScheduledOscs();
+				this.cursor = at % score.loopEnd;
+				this.needsPickup = true;
+			}
 		}
 
 		const lowTracks = score.tracks.filter((t) => t.part === 'low');
@@ -891,6 +915,12 @@ export class MenuChoir {
 	/** The mouth of the note a host is singing right now. */
 	mouthOf(host: Host): Mouth {
 		return mouthAt(this.sung[host], this.audibleNow());
+	}
+
+	/** When the note a host is singing right now began; 0 between notes. */
+	noteOf(host: Host): number {
+		const now = this.audibleNow();
+		return this.sung[host].findLast((n) => n.at <= now && n.end > now)?.at ?? 0;
 	}
 
 	/** The clock of the sound the listener hears: output latency (Bluetooth is late) puts it behind currentTime. */

@@ -1,11 +1,14 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { untrack } from 'svelte';
+	import NuzlockeLesson from '#lib/NuzlockeLesson.svelte';
+	import RulesButton from '#lib/RulesButton.svelte';
 	import * as brain from '#lib/api.ts';
 	import { grid, W, H } from '#lib/hoenn.ts';
 	import { centreOf } from '#lib/marks.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
-	import { modes } from '#lib/modes.ts';
 	import { gameName } from '#lib/names.ts';
 	import { icons } from '#lib/icons.ts';
 	import { areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, ratesOf, stonesAt } from '#lib/nuzlocke.ts';
@@ -24,7 +27,6 @@
 	let mapFocus = $state<'caught' | 'dead' | 'away' | 'open' | null>(null);
 	let expanded = $state<Record<string, boolean>>({});
 	let query = $state('');
-	let rulesDialog = $state<HTMLDialogElement>();
 	const zoom = new MapZoom();
 
 	const load = () => {
@@ -160,30 +162,6 @@
 		{ key: 'open' as const, label: 'Open', count: openCount }
 	]);
 
-	const fullModeName = modes.find((m) => m.id === 'nuzlocke')?.name ?? 'Ultra Super Omega Archi Big-D Never Taxi Trainer';
-
-	type RuleItem = { id: string; item: string; tone: 'dead' | 'away' | 'ok' | 'gold' | 'info'; tag?: string; title: string; desc: string };
-
-	// Tier 1: Ironclad Nuzlocke laws (largest, 2× pixel-perfect 48px sprites)
-	const heroRules: RuleItem[] = [
-		{ id: 'grave', item: 'Spell Tag', tone: 'dead', tag: 'Core law', title: 'Fainted is dead', desc: 'Gone for good — straight to the Graveyard.' },
-		{ id: 'area', item: 'Ultra Ball', tone: 'away', tag: 'Core law', title: 'One per area', desc: 'First wild encounter only. Flee, faint, or run = spent.' }
-	];
-
-	// Tier 2: High-stakes & bond rules (medium)
-	const majorRules: RuleItem[] = [
-		{ id: 'wipe', item: 'Escape Rope', tone: 'dead', title: 'Party wiped?', desc: 'Up to 6 PC Pokémon step in. None left = Game Over.' },
-		{ id: 'tag', item: 'Soothe Bell', tone: 'info', title: 'Nicknames required', desc: 'Every caught or gifted Pokémon must be named.' }
-	];
-
-	// Tier 3: Supporting clauses (compact)
-	const clauseRules: RuleItem[] = [
-		{ id: 'ball', item: 'Poké Ball', tone: 'info', title: 'Poké Balls first', desc: 'Starts once you get Poké Balls.' },
-		{ id: 'dupe', item: 'Repeat Ball', tone: 'ok', title: 'Dupe clause', desc: 'Skip families you already caught.' },
-		{ id: 'shiny', item: 'Star Piece', tone: 'gold', title: 'Shiny clause', desc: 'Shinies are always free.' },
-		{ id: 'hmditto', item: 'HM01', tone: 'gold', title: 'Mr. Slave (HM Ditto)', desc: 'A Lv. 1 Shiny Ditto in PC Box 1 uses unlocked HMs while in your party, gains no EXP, and cannot die.' }
-	];
-
 	function toggleLegend(key: 'caught' | 'dead' | 'away' | 'open') {
 		mapFocus = mapFocus === key ? null : key;
 		if (mapFocus) dockTab = 'areas';
@@ -256,6 +234,10 @@
 	{#if me.mode !== undefined && me.mode !== 'nuzlocke'}
 		<p class="muted only">Only for Nuzlocke players.</p>
 	{:else if view}
+		<RulesButton onclick={() => goto('?rules', { reset: false })} />
+		{#if page.url.searchParams.has('rules')}
+			<NuzlockeLesson side={view.run.side} game={view.run.game} onclose={() => page.url.searchParams.has('rules') && goto('/nuzlocke', { replaceState: true, reset: false })} />
+		{/if}
 		<header class="win top-bar poster-head">
 			<h1 class="poster-title">Nuzlocke</h1>
 			<p class="tags">
@@ -264,11 +246,6 @@
 				{#if shinies}<b class="tag num">★ {shinies}</b>{/if}
 				{#if !ruled}<b class="tag">{stateLine}</b>{/if}
 			</p>
-			<button type="button" class="rules-btn" aria-label="Rules" onclick={() => rulesDialog?.showModal()}>
-				<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					<path d="M12 6.5C10 5 7 4.5 3 4.5V18c4 0 7 .5 9 2 2-1.5 5-2 9-2V4.5c-4 0-7 .5-9 2ZM12 6.5V20" />
-				</svg>
-			</button>
 		</header>
 
 		<div class="body">
@@ -616,89 +593,6 @@
 			</aside>
 		</div>
 
-		<dialog class="hp-dialog rules-dialog" bind:this={rulesDialog} onclick={(e) => e.target === rulesDialog && rulesDialog.close()}>
-			<div class="dialog-inner">
-				<div class="hp-head dialog-bar">
-					<div class="dialog-title">
-						<span class="rules-eyebrow">NUZLOCKE RULES · {fullModeName.toUpperCase()}</span>
-						<h2>High Stakes, ×1.6 Glory</h2>
-					</div>
-					<div class="dialog-right">
-						<span class="mult-pill">×1.6 Turf &amp; Points</span>
-						<button type="button" class="hp-x" aria-label="Close rules" onclick={() => rulesDialog?.close()}>✕</button>
-					</div>
-				</div>
-
-				<!-- Tier 1: Core Ironclad Laws -->
-				<div class="rule-tier tier-hero">
-					{#each heroRules as r (r.id)}
-						<article class="rule-card is-hero" data-tone={r.tone}>
-							<span class="rule-sprite hero-sprite">
-								<img class="rsprite-img" src={brain.noteItemIcon(r.item)} alt="" width="48" height="48" />
-							</span>
-							<div class="rule-copy">
-								<div class="rule-head">
-									<b>{r.title}</b>
-									{#if r.tag}<span class="core-tag">{r.tag}</span>{/if}
-								</div>
-								<p>{r.desc}</p>
-							</div>
-						</article>
-					{/each}
-				</div>
-
-				<!-- Tier 2: Key Run Rules -->
-				<div class="rule-tier tier-major">
-					{#each majorRules as r (r.id)}
-						<article class="rule-card is-major" data-tone={r.tone}>
-							<span class="rule-sprite major-sprite">
-								<img class="rsprite-img" src={brain.noteItemIcon(r.item)} alt="" width="32" height="32" />
-							</span>
-							<div class="rule-copy">
-								<b>{r.title}</b>
-								<p>{r.desc}</p>
-							</div>
-						</article>
-					{/each}
-				</div>
-
-				<!-- Tier 3: Supporting Clauses -->
-				<div class="rule-tier tier-clause">
-					{#each clauseRules as r (r.id)}
-						<article class="rule-card is-clause" data-tone={r.tone}>
-							<div class="clause-top">
-								<span class="rule-sprite clause-sprite">
-									<img class="rsprite-img" src={brain.noteItemIcon(r.item)} alt="" width="24" height="24" />
-								</span>
-								<b>{r.title}</b>
-							</div>
-							<p>{r.desc}</p>
-						</article>
-					{/each}
-				</div>
-
-				<div class="rule-callouts">
-					<div class="callout safe">
-						<div class="callout-head">
-							<span class="callout-sprite">
-								<img class="rsprite-img" src={brain.noteItemIcon('Root Fossil')} alt="" width="24" height="24" />
-							</span>
-							<span class="callout-k">FREE &amp; SAFE</span>
-						</div>
-						<p>Starters, gifts, fossils &amp; legendaries use no area. Invasions, link &amp; Frontier battles never kill.</p>
-					</div>
-					<div class="callout champ">
-						<div class="callout-head">
-							<span class="callout-sprite">
-								<img class="rsprite-img" src={brain.noteItemIcon('Master Ball')} alt="" width="24" height="24" />
-							</span>
-							<span class="callout-k">CHAMPION CLEAR</span>
-						</div>
-						<p>Beat the Champion to lift the rules — keep <b>×1.6</b> turf all season!</p>
-					</div>
-				</div>
-			</div>
-		</dialog>
 	{:else if view === null}
 		<p class="muted only">No Nuzlocke run yet.</p>
 	{/if}
@@ -1295,7 +1189,6 @@
 	.shiny {
 		color: var(--gold);
 	}
-	.empty-areas,
 
 	/* Living Squad inside Dock */
 	.squad-grid {
@@ -1374,265 +1267,6 @@
 		background: var(--hp-low);
 	}
 
-	/* Rules Modal (uses .hp-dialog) */
-	.rules-dialog {
-		padding: 0;
-		width: min(760px, calc(100vw - 2rem));
-		max-width: none;
-		max-height: min(88dvh, calc(100dvh - 2rem));
-		overflow-y: auto;
-		overscroll-behavior: contain;
-	}
-	.dialog-inner {
-		display: grid;
-		gap: 0.75rem;
-		padding: 1.15rem 1.35rem 1.25rem;
-	}
-	.dialog-bar {
-		align-items: center;
-		padding-bottom: 0.75rem;
-		border-bottom: 1px solid var(--rule);
-	}
-	.dialog-title {
-		display: flex;
-		flex-direction: column;
-		gap: 0.15rem;
-		min-width: 0;
-	}
-	.rules-eyebrow {
-		font-family: var(--font-label);
-		font-size: 0.62rem;
-		letter-spacing: 0.08em;
-		color: var(--gold);
-		line-height: 1.35;
-	}
-	.dialog-title h2 {
-		margin: 0;
-		font-size: 1.2rem;
-	}
-	.dialog-right {
-		display: flex;
-		align-items: center;
-		gap: 0.55rem;
-	}
-	.mult-pill {
-		padding: 3px 10px;
-		border-radius: 999px;
-		font-family: var(--font-label);
-		font-size: 0.68rem;
-		font-weight: 800;
-		color: var(--gold);
-		background: color-mix(in srgb, var(--gold) 14%, var(--sunk));
-		border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--border));
-	}
-	.rule-tier {
-		display: grid;
-		gap: 0.55rem;
-	}
-	.tier-hero,
-	.tier-major {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-	.tier-clause {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-	.rule-card {
-		border-radius: 12px;
-		background: color-mix(in srgb, var(--sunk) 88%, #0a1019);
-		border: 1px solid var(--border);
-		border-left: 3px solid var(--tone-c, var(--border-strong));
-		--tone-c: var(--aqua);
-	}
-	.rule-card[data-tone='dead'] {
-		--tone-c: var(--hp-low);
-	}
-	.rule-card[data-tone='away'] {
-		--tone-c: #ff8a1c;
-	}
-	.rule-card[data-tone='ok'] {
-		--tone-c: var(--ok);
-	}
-	.rule-card[data-tone='gold'] {
-		--tone-c: var(--gold);
-	}
-	.rule-card.is-hero {
-		display: grid;
-		grid-template-columns: 56px minmax(0, 1fr);
-		align-items: center;
-		gap: 0.85rem;
-		padding: 0.95rem 1.05rem;
-		border-left-width: 4px;
-		border-color: color-mix(in srgb, var(--tone-c) 34%, var(--border));
-		background:
-			radial-gradient(ellipse 90% 90% at 6% 12%, color-mix(in srgb, var(--tone-c) 16%, transparent), transparent 72%),
-			color-mix(in srgb, var(--sunk) 92%, #0a1019);
-	}
-	.rule-card.is-major {
-		display: grid;
-		grid-template-columns: 42px minmax(0, 1fr);
-		align-items: center;
-		gap: 0.7rem;
-		padding: 0.7rem 0.85rem;
-	}
-	.rule-card.is-clause {
-		display: flex;
-		flex-direction: column;
-		gap: 0.28rem;
-		padding: 0.55rem 0.7rem;
-		border-left-width: 2.5px;
-		background: color-mix(in srgb, var(--sunk) 76%, #0a1019);
-	}
-	.clause-top {
-		display: flex;
-		align-items: center;
-		gap: 0.45rem;
-	}
-	.clause-top b {
-		font-size: 0.8rem;
-		color: var(--text);
-	}
-	.rule-card.is-clause p {
-		font-size: 0.71rem;
-		line-height: 1.38;
-		color: var(--muted);
-	}
-	.rule-sprite {
-		display: grid;
-		place-items: center;
-		border-radius: 10px;
-		background: color-mix(in srgb, var(--tone-c) 14%, var(--panel));
-		border: 1px solid color-mix(in srgb, var(--tone-c) 38%, transparent);
-		flex: none;
-	}
-	.hero-sprite {
-		width: 56px;
-		height: 56px;
-		border-radius: 13px;
-		box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--tone-c) 55%, transparent);
-	}
-	.hero-sprite .rsprite-img {
-		width: 48px;
-		height: 48px;
-	}
-	.major-sprite {
-		width: 42px;
-		height: 42px;
-	}
-	.major-sprite .rsprite-img {
-		width: 32px;
-		height: 32px;
-	}
-	.clause-sprite {
-		width: 28px;
-		height: 28px;
-		border-radius: 7px;
-	}
-	.clause-sprite .rsprite-img {
-		width: 24px;
-		height: 24px;
-	}
-	.rsprite-img {
-		display: block;
-		image-rendering: pixelated;
-		object-fit: contain;
-		filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.5));
-	}
-	.rule-copy {
-		display: flex;
-		flex-direction: column;
-		gap: 0.22rem;
-		min-width: 0;
-	}
-	.rule-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.4rem;
-		flex-wrap: wrap;
-	}
-	.core-tag {
-		font-family: var(--font-label);
-		font-size: 0.56rem;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--tone-c);
-		padding: 1px 6px;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--tone-c) 14%, var(--panel));
-		border: 1px solid color-mix(in srgb, var(--tone-c) 35%, transparent);
-	}
-	.is-hero .rule-copy b {
-		font-size: 1.02rem;
-		color: var(--text);
-	}
-	.is-hero .rule-copy p {
-		font-size: 0.82rem;
-		line-height: 1.44;
-		color: var(--text-2);
-	}
-	.is-major .rule-copy b {
-		font-size: 0.88rem;
-		color: var(--text);
-	}
-	.is-major .rule-copy p {
-		font-size: 0.76rem;
-		line-height: 1.4;
-		color: var(--text-2);
-	}
-	.rule-callouts {
-		display: grid;
-		grid-template-columns: 1.4fr 1fr;
-		gap: 0.55rem;
-	}
-	.callout {
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-		padding: 0.68rem 0.85rem;
-		border-radius: 12px;
-		background: var(--sunk);
-		border: 1px solid var(--border);
-		font-size: 0.75rem;
-		line-height: 1.42;
-		color: var(--text-2);
-	}
-	.callout-head {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.callout-sprite {
-		width: 26px;
-		height: 26px;
-		display: grid;
-		place-items: center;
-		border-radius: 7px;
-		background: color-mix(in srgb, var(--border-strong) 45%, var(--panel));
-	}
-	.callout.champ .callout-sprite {
-		background: color-mix(in srgb, var(--gold) 18%, var(--panel));
-	}
-	.callout-sprite .rsprite-img {
-		width: 22px;
-		height: 22px;
-	}
-	.callout.champ {
-		background: color-mix(in srgb, var(--gold) 10%, var(--sunk));
-		border-color: color-mix(in srgb, var(--gold) 36%, var(--border));
-	}
-	.callout-k {
-		font-family: var(--font-label);
-		font-size: 0.62rem;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-		color: var(--muted);
-	}
-	.callout.champ .callout-k,
-	.callout.champ b {
-		color: var(--gold);
-	}
-
 	@media (prefers-reduced-motion: reduce) {
 		.you i::after {
 			animation: none;
@@ -1648,11 +1282,7 @@
 	}
 
 	@media (max-width: 640px) {
-		.zone-grid,
-		.tier-hero,
-		.tier-major,
-		.tier-clause,
-		.rule-callouts {
+		.zone-grid {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
@@ -1716,31 +1346,6 @@
 		.group-bar {
 			position: static;
 		}
-		.rules-dialog {
-			width: calc(100vw - 1.25rem);
-			max-height: calc(100dvh - max(1.5rem, env(safe-area-inset-top) + env(safe-area-inset-bottom) + 1rem));
-			border-radius: 16px;
-		}
-		.dialog-inner {
-			padding: 0.9rem 1rem 1rem;
-			gap: 0.6rem;
-		}
-		.dialog-title h2 {
-			font-size: 1.05rem;
-		}
-		.rule-card.is-hero {
-			grid-template-columns: 44px minmax(0, 1fr);
-			gap: 0.65rem;
-			padding: 0.75rem 0.85rem;
-		}
-		.hero-sprite {
-			width: 44px;
-			height: 44px;
-		}
-		.hero-sprite .rsprite-img {
-			width: 36px;
-			height: 36px;
-		}
 	}
 
 	/* Landscape phones: sleek 1-row survival header + 2-column Hoenn map & sticky dock */
@@ -1796,42 +1401,6 @@
 			padding: 0.28rem 0.42rem;
 			font-size: 0.76rem;
 		}
-		.rules-dialog {
-			width: min(720px, calc(100vw - max(1.5rem, env(safe-area-inset-left) + env(safe-area-inset-right))));
-			max-height: calc(100dvh - 1rem);
-			border-radius: 14px;
-		}
-		.dialog-inner {
-			padding: 0.75rem 0.95rem 0.85rem;
-			gap: 0.5rem;
-		}
-		.dialog-bar {
-			padding-bottom: 0.45rem;
-		}
-		.dialog-title h2 {
-			font-size: 1rem;
-		}
-		.tier-hero,
-		.tier-major,
-		.rule-callouts {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-		.tier-clause {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-		.rule-card.is-hero {
-			grid-template-columns: 42px minmax(0, 1fr);
-			gap: 0.6rem;
-			padding: 0.65rem 0.75rem;
-		}
-		.hero-sprite {
-			width: 42px;
-			height: 42px;
-		}
-		.hero-sprite .rsprite-img {
-			width: 34px;
-			height: 34px;
-		}
 	}
 	/* The map is the graveyard: a small stone where each one fell, and the yard at its foot has them all. */
 	.stone {
@@ -1868,6 +1437,7 @@
 
 	/* The page: title, then the graveyard beside its slabs. */
 	.cockpit {
+		position: relative;
 		--ground: var(--black);
 		box-sizing: border-box;
 		display: grid;
@@ -1913,18 +1483,6 @@
 	.tag.gold {
 		background: #ffd24a;
 		color: var(--black);
-	}
-	.rules-btn {
-		display: grid;
-		place-items: center;
-		width: 46px;
-		height: 46px;
-		padding: 0;
-		border: 0;
-		border-radius: 0;
-		background: var(--black);
-		color: var(--cream);
-		clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%);
 	}
 
 	/* The ridge: big stones with who lies there sitting on top, or the living in colour. */
@@ -2236,12 +1794,6 @@
 			background: #efe3c2;
 			box-shadow: inset -12px -8px 0 #d8c898;
 		}
-		.rules-btn {
-			grid-column: 3;
-			grid-row: 1;
-			align-self: start;
-			margin-top: 1rem;
-		}
 		.tags {
 			grid-column: 2;
 			grid-row: 1;
@@ -2341,10 +1893,6 @@
 		.tag {
 			padding: 3px 9px;
 			font-size: 0.76rem;
-		}
-		.rules-btn {
-			width: 38px;
-			height: 34px;
 		}
 		.body {
 			grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);

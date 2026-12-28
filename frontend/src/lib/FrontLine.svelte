@@ -4,6 +4,8 @@
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import * as brain from './api.ts';
 	import HostFullBody from './HostFullBody.svelte';
+	import MusicButton from './MusicButton.svelte';
+	import { music } from './music.svelte.ts';
 	import { frontLine, stageTown } from './splash.ts';
 
 	/** `crash` is a sign-in link's onclick: both sides hit the seam, then the browser follows it. */
@@ -276,6 +278,7 @@
 		{/each}
 	{/if}
 	<div class="act">{@render children(crash)}</div>
+	{#if music.themed}<MusicButton />{/if}
 	<div class="flash" aria-hidden="true"></div>
 </main>
 

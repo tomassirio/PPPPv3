@@ -90,6 +90,12 @@ export function loser(r: Pick<Report, 'war'>): Side | null {
 	return magma === aqua ? null : magma < aqua ? 'magma' : 'aqua';
 }
 
+/** localStorage's report-seen: by run, so a skip in the game before a Start over does not count in the next. */
+export const seenKey = (run: number, tick: string) => `${run} ${tick}`;
+
+/** Whether a report plays by itself: its reward unclaimed, and not skipped before in this run (seen). */
+export const playsItself = (r: Pick<Report, 'tick' | 'reward'>, run: number, seen: string | null) => !r.reward.claimed && seen !== seenKey(run, r.tick);
+
 /** "Route 101", "Route 101 and Route 102", "Route 101, Route 102 and 3 more". */
 export function list(names: string[]): string {
 	if (names.length <= 1) return names[0] ?? '';

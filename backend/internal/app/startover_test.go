@@ -84,6 +84,8 @@ func TestStartOver(t *testing.T) {
 		snap.Badges, snap.Owned, snap.Seen = 1, dexSet(dex), dexSet(dex)
 		must(g.report(ctx, at.Add(time.Second), r, snap, []gen3.Event{{Kind: "badge", Data: map[string]any{"badge": 1}},
 			{Kind: "catch", Data: map[string]any{"dex": int(dex)}}, {Kind: "catch_any", Data: map[string]any{"n": 1}}}, true))
+		_, err = ps.Toured(ctx, p.ID)
+		must(err)
 		_, err = re.Claim(ctx, p.ID, nil)
 		must(err)
 		_, err = re.Konami(ctx, p.ID)
@@ -161,7 +163,7 @@ func TestStartOver(t *testing.T) {
 	}
 	p, err := ps.ByID(ctx, rae.ID)
 	must(err)
-	if p.Mode != "" || p.Handle != rae.Handle {
+	if p.Mode != "" || p.Handle != rae.Handle || p.Toured { // not toured: the hosts welcome them again
 		t.Errorf("rae after: %+v", p)
 	}
 	if _, err := rs.Ended(ctx, rae.ID); !errors.Is(err, runs.ErrNoRun) {
@@ -173,6 +175,9 @@ func TestStartOver(t *testing.T) {
 	must(err)
 	next, err := rs.Start(ctx, rae.ID, runs.Aqua, carts.GameEmerald)
 	must(err)
+	if rep, err := re.Report(ctx, rae.ID, nil); err != nil || rep.Reward.Claimed {
+		t.Errorf("the next run's daily report: claimed %v, %v", rep.Reward.Claimed, err)
+	}
 	if next.ID == raeRun.ID || next.Side != runs.Aqua || next.TierSeen != "" {
 		t.Fatalf("the next run %+v", next)
 	}

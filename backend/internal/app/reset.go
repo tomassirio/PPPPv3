@@ -131,7 +131,7 @@ func resetWorld(ctx context.Context, db *pgxpool.Pool, rdb *redis.Client, dataDi
 		if _, err := tx.Exec(ctx, "TRUNCATE "+strings.Join(quoted, ", ")+" RESTART IDENTITY"); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "UPDATE pibs SET defected_at = NULL"); err != nil { // switched sides: a past run's, gone with it
+		if _, err := tx.Exec(ctx, "UPDATE pibs SET defected_at = NULL, toured_at = NULL"); err != nil { // switched sides: a past run's, gone with it; the hosts welcome everyone again
 			return err
 		}
 		// The kept tables events feed (ev:player's, ev:admin's) start their history again: their genesis

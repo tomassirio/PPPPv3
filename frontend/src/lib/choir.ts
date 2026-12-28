@@ -5,6 +5,7 @@
 // their relative volumes based on the user's team and distance from the Play screen.
 
 import { musicScoreURL, type Game, type Side } from './api.ts';
+import type { Mouth } from './hosts/motion.ts';
 import type { Host } from './report.ts';
 
 export interface ScoreNote {
@@ -51,6 +52,8 @@ const CINDER_LEAD_VOWELS: ReadonlyArray<readonly [number, number]> = [
 	[680, 2320], // "eh"
 	[790, 2120] // "ah"
 ];
+/** The mouth each vowel above is sung with, in the same order. */
+const LEAD_MOUTHS: Record<Host, readonly Mouth[]> = { reef: ['o', 'open', 'o', 'o'], cinder: ['open', 'open', 'mid', 'open'] };
 
 /** Converts a MIDI note number (69 = A4 = 440 Hz) to frequency in Hz. */
 export function midiToHz(midi: number): number {
@@ -148,6 +151,17 @@ export function hostBalance(side: Side | null, distance: number): HostBalance {
 	return side === 'aqua' ? { reef: own, cinder: other } : { reef: other, cinder: own };
 }
 
+/** The mouth at a moment, among notes in the order they start (the newest one sounding wins); forgets the ones that are over. */
+export function mouthAt(notes: { at: number; end: number; mouth: Mouth }[], now: number): Mouth {
+	while (notes.length && notes[0].end <= now) notes.shift();
+	let mouth: Mouth = 'closed';
+	for (const n of notes) {
+		if (n.at > now) break;
+		if (n.end > now) mouth = n.mouth;
+	}
+	return mouth;
+}
+
 interface VocalBus {
 	input: GainNode;
 	gain: GainNode;
@@ -188,6 +202,7 @@ export class MenuChoir {
 	private balance: HostBalance = { reef: 0.72, cinder: 0.72 };
 	private reefActiveUntil = 0;
 	private cinderActiveUntil = 0;
+	private sung: Record<Host, { at: number; end: number; mouth: Mouth }[]> = { reef: [], cinder: [] };
 	private lastSfxAt = 0;
 	private noiseBuf?: AudioBuffer;
 	private onActivity?: (state: { ready: boolean; singing: boolean; reef: boolean; cinder: boolean }) => void;
@@ -318,7 +333,8 @@ export class MenuChoir {
 				this.master.gain.linearRampToValueAtTime(this.volume, now + FADE_SEC);
 			}
 			this.setBalance(this.balance);
-			this.onActivity?.({ ready: true, singing: false, reef: false, cinder: false });
+			// still locked: not on air, so that the game is not turned down for a silent choir
+			this.onActivity?.({ ready: ctx.state === 'running', singing: false, reef: false, cinder: false });
 
 			if (this.timer) clearInterval(this.timer);
 			this.scheduleAhead();
@@ -326,8 +342,8 @@ export class MenuChoir {
 		});
 	}
 
-	/** Stops singing cleanly with a short fade-out and disconnects scheduled oscillators. */
-	stop(fade = true) {
+	/** Stops singing cleanly with a fade-out and disconnects scheduled oscillators. */
+	stop(fade = true, sec = FADE_SEC) {
 		++this.seq;
 		this.playing = false;
 		this.ready = false;
@@ -339,6 +355,7 @@ export class MenuChoir {
 		this.reefLead = undefined;
 		this.cinderLead = undefined;
 		this.reefActiveUntil = 0;
+		this.sung = { reef: [], cinder: [] };
 		this.cinderActiveUntil = 0;
 		this.onActivity?.({ ready: false, singing: false, reef: false, cinder: false });
 
@@ -348,7 +365,7 @@ export class MenuChoir {
 			const now = ctx.currentTime;
 			master.gain.cancelScheduledValues(now);
 			master.gain.setValueAtTime(master.gain.value, now);
-			master.gain.linearRampToValueAtTime(0, now + FADE_SEC);
+			master.gain.linearRampToValueAtTime(0, now + sec);
 			const oscs = [...this.activeOscs];
 			this.activeOscs.clear();
 			setTimeout(() => {
@@ -360,7 +377,7 @@ export class MenuChoir {
 						// already ended
 					}
 				}
-			}, Math.ceil(FADE_SEC * 1000) + 25);
+			}, Math.ceil(sec * 1000) + 25);
 		} else {
 			if (ctx && master) {
 				master.gain.cancelScheduledValues(ctx.currentTime);
@@ -554,6 +571,7 @@ export class MenuChoir {
 	}
 
 	private clearScheduledOscs() {
+		this.sung = { reef: [], cinder: [] };
 		for (const o of this.activeOscs) {
 			try {
 				o.stop();
@@ -774,7 +792,8 @@ export class MenuChoir {
 		harmonicMix.gain.value = host === 'reef' ? 0.28 : 0.34;
 
 		const vowels = host === 'reef' ? REEF_LEAD_VOWELS : CINDER_LEAD_VOWELS;
-		const [f1Hz, f2Hz] = vowels[(note.k + idx) % vowels.length];
+		const vowel = (note.k + idx) % vowels.length;
+		const [f1Hz, f2Hz] = vowels[vowel];
 		vf1.type = 'peaking';
 		vf1.frequency.setValueAtTime(f1Hz, at);
 		vf1.Q.value = host === 'reef' ? 2.4 : 2.6;
@@ -860,11 +879,23 @@ export class MenuChoir {
 			}
 		};
 
+		mouthAt(this.sung[host], this.audibleNow()); // drops what is over, also when no host is on screen to ask
+		this.sung[host].push({ at, end: at + dur, mouth: LEAD_MOUTHS[host][vowel] });
 		if (host === 'reef') {
 			this.reefActiveUntil = Math.max(this.reefActiveUntil, at + dur);
 		} else {
 			this.cinderActiveUntil = Math.max(this.cinderActiveUntil, at + dur);
 		}
+	}
+
+	/** The mouth of the note a host is singing right now. */
+	mouthOf(host: Host): Mouth {
+		return mouthAt(this.sung[host], this.audibleNow());
+	}
+
+	/** The clock of the sound the listener hears: output latency (Bluetooth is late) puts it behind currentTime. */
+	private audibleNow(): number {
+		return this.ctx ? this.ctx.currentTime - (this.ctx.outputLatency || 0) : 0;
 	}
 
 	private emitActivity(now: number) {

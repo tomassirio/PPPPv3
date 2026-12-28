@@ -26,16 +26,8 @@
 		chips = [],
 		topic,
 		gold = false,
-		variant = '',
-		badge,
-		decor,
-		stage,
-		center,
 		between,
-		below,
 		actions,
-		after,
-		onunlock,
 		onclose
 	}: {
 		lines: L[];
@@ -51,16 +43,8 @@
 		chips?: string[];
 		topic: string;
 		gold?: boolean;
-		variant?: '' | 'finale' | 'grand';
-		badge?: Snippet;
-		decor?: Snippet;
-		stage?: Snippet<[L, boolean]>;
-		center?: Snippet;
 		between?: Snippet;
-		below?: Snippet;
 		actions: Snippet<[boolean]>;
-		after?: Snippet;
-		onunlock?: () => void;
 		onclose: () => void;
 	} = $props();
 
@@ -91,7 +75,6 @@
 
 	function unlock() {
 		voice.unlock();
-		onunlock?.();
 	}
 
 	function toggleMute() {
@@ -126,7 +109,7 @@
 	{@const isSpeaking = active && typing}
 	<div class="host" class:on={active} class:duet-on={isDuet} data-side={side}>
 		<div class="frame">
-			<HostPortrait {host} mood={moodOf(line, host)} {active} speaking={isSpeaking} />
+			<HostPortrait {host} mood={moodOf(line, host)} speaking={isSpeaking} />
 		</div>
 		<div class="nameplate">
 			<span class="host-tag">
@@ -143,8 +126,6 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog
 	class="report"
-	class:finale-mode={variant !== ''}
-	class:grand-mode={variant === 'grand'}
 	bind:this={dialog}
 	aria-label={label}
 	{onclose}
@@ -154,28 +135,21 @@
 >
 	<div
 		class="framed edge card"
-		class:finale={variant !== ''}
-		class:grand={variant === 'grand'}
 		class:duet-card={isDuet}
 		data-host={line.both ? 'both' : line.host}
 		data-side={userSide}
 	>
 		<span class="top-bar" aria-hidden="true"></span>
-		{@render decor?.()}
 
 		<header>
 			<div class="head-left">
-				{#if badge}
-					{@render badge()}
-				{:else}
-					{#if eyebrow}
-						<span class="on-air">
-							<span class="air-dot" aria-hidden="true"></span>
-							<span class="label">{eyebrow}</span>
-						</span>
-					{/if}
-					{#each chips as chip (chip)}<span class="season-pill">{chip}</span>{/each}
+				{#if eyebrow}
+					<span class="on-air">
+						<span class="air-dot" aria-hidden="true"></span>
+						<span class="label">{eyebrow}</span>
+					</span>
 				{/if}
+				{#each chips as chip (chip)}<span class="season-pill">{chip}</span>{/each}
 				<span class="seg-pill" class:gold>{topic}</span>
 			</div>
 			<div class="head-actions">
@@ -223,16 +197,11 @@
 		</div>
 
 		<div class="body">
-			{#if stage}
-				{@render stage(line, typing)}
-			{:else}
-				<div class="hosts" class:with-center={Boolean(center)} class:duet-stage={isDuet} data-speaker={line.both ? 'both' : line.host}>
-					<div class="stage-beam" aria-hidden="true"></div>
-					{@render portrait('cinder')}
-					{@render center?.()}
-					{@render portrait('reef')}
-				</div>
-			{/if}
+			<div class="hosts" class:duet-stage={isDuet} data-speaker={line.both ? 'both' : line.host}>
+				<div class="stage-beam" aria-hidden="true"></div>
+				{@render portrait('cinder')}
+				{@render portrait('reef')}
+			</div>
 
 			<div class="speech-col">
 				{@render between?.()}
@@ -275,7 +244,6 @@
 					{#if !last || typing}<small class="hint" aria-hidden="true">{typing ? 'Tap to finish' : 'Tap'}<span class="kb">{typing ? '' : ' or Space'}</span>{typing ? '' : ' ▼'}</small>{/if}
 				</button>
 
-				{@render below?.()}
 			</div>
 		</div>
 
@@ -289,7 +257,6 @@
 				<button type="button" class="button nav-btn nav-next" onclick={next}>Next →</button>
 			{/if}
 		</footer>
-		{@render after?.()}
 	</div>
 </dialog>
 
@@ -373,45 +340,6 @@
 	.card.duet-card .top-bar {
 		height: 4px;
 		background: linear-gradient(90deg, var(--magma), var(--gold) 50%, var(--aqua));
-	}
-	.card.finale {
-		width: min(760px, 100%);
-		background:
-			radial-gradient(ellipse 100% 55% at 50% -8%, rgb(242 184 75 / 0.26), transparent 68%),
-			radial-gradient(ellipse 65% 40% at 15% 45%, rgb(255 90 54 / 0.14), transparent 72%),
-			radial-gradient(ellipse 65% 40% at 85% 45%, rgb(34 199 255 / 0.14), transparent 72%),
-			var(--panel);
-		border: 2px solid color-mix(in srgb, var(--gold) 78%, #fff);
-		box-shadow:
-			0 32px 84px -16px rgb(0 0 0 / 0.92),
-			0 0 48px -12px rgb(242 184 75 / 0.5),
-			0 0 0 1px rgb(255 224 125 / 0.3) inset;
-	}
-	.card.grand {
-		width: min(860px, 100%);
-		background:
-			radial-gradient(ellipse 110% 60% at 50% -10%, rgb(253 224 71 / 0.34), transparent 62%),
-			radial-gradient(ellipse 75% 48% at 15% 40%, rgb(255 90 54 / 0.22), transparent 68%),
-			radial-gradient(ellipse 75% 48% at 85% 40%, rgb(56 189 248 / 0.22), transparent 68%),
-			radial-gradient(ellipse 80% 45% at 50% 105%, rgb(168 85 247 / 0.24), transparent 70%),
-			linear-gradient(180deg, #161426 0%, #0e131d 100%);
-		border: 2.5px solid #fde047;
-		box-shadow:
-			0 38px 100px -12px rgb(0 0 0 / 0.96),
-			0 0 68px -10px rgb(253 224 71 / 0.62),
-			0 0 0 4px rgb(242 184 75 / 0.18),
-			0 0 0 1px rgb(255 245 190 / 0.48) inset;
-	}
-	.report.finale-mode::backdrop {
-		background: radial-gradient(circle at 50% 35%, rgb(38 28 10 / 0.72), rgb(6 10 14 / 0.82));
-		backdrop-filter: blur(14px) saturate(1.1);
-		-webkit-backdrop-filter: blur(14px) saturate(1.1);
-	}
-	.report.grand-mode::backdrop {
-		background:
-			radial-gradient(circle at 50% 25%, rgb(92 58 14 / 0.72), rgb(18 10 34 / 0.84) 55%, rgb(5 7 12 / 0.92));
-		backdrop-filter: blur(18px) saturate(1.3);
-		-webkit-backdrop-filter: blur(18px) saturate(1.3);
 	}
 	.body,
 	.speech-col {
@@ -598,10 +526,6 @@
 			color-mix(in srgb, var(--sunk) 78%, #070b12);
 		border: 1px solid rgb(255 255 255 / 0.05);
 		overflow: hidden;
-	}
-	.hosts.with-center {
-		grid-template-columns: minmax(0, 1fr) minmax(130px, 168px) minmax(0, 1fr);
-		align-items: center;
 	}
 	.stage-beam {
 		position: absolute;
@@ -960,9 +884,6 @@
 		.hosts {
 			padding: 8px 6px 6px;
 		}
-		.hosts.with-center {
-			grid-template-columns: 1fr 1fr;
-		}
 		.say {
 			min-height: 102px;
 			font-size: 0.96rem;
@@ -986,10 +907,6 @@
 			align-items: center;
 			min-height: 0;
 		}
-		.card.finale .body {
-			display: flex;
-			flex-direction: column;
-		}
 		.speech-col {
 			display: flex;
 			flex-direction: column;
@@ -1001,9 +918,6 @@
 			padding: 8px 6px 6px;
 			gap: 6px;
 			border-radius: 14px;
-		}
-		.hosts.with-center {
-			grid-template-columns: 1fr 1fr;
 		}
 		.frame {
 			width: 68px;

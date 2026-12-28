@@ -29,7 +29,8 @@ const MOOD_PITCH: Record<Mood, number> = {
 	hyped: 1.12,
 	smug: 0.98,
 	salty: 0.87,
-	shocked: 1.18
+	shocked: 1.18,
+	cheer: 1.16
 };
 
 /** Computes a single syllable synth spec for a typed character, or null for spaces/punctuation. */
@@ -377,6 +378,28 @@ export class VoiceSynth {
 			osc.stop(start + dur + 0.02);
 		});
 		return true;
+	}
+
+	/** A snare roll that swells for `sec` seconds, before a winner is named. Returns what stops it. */
+	drumroll(sec: number): () => void {
+		if (this.muted || this.volume <= 0) return () => {};
+		const ctx = this.ensure();
+		if (!ctx || ctx.state !== 'running') return () => {};
+		const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * sec), ctx.sampleRate);
+		const ch = buf.getChannelData(0);
+		const hit = ctx.sampleRate / 22;
+		for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp((-5 * (i % hit)) / hit) * (0.25 + 0.75 * (i / ch.length) ** 2);
+		const src = ctx.createBufferSource();
+		const band = ctx.createBiquadFilter();
+		const amp = ctx.createGain();
+		src.buffer = buf;
+		band.type = 'bandpass';
+		band.frequency.value = 1150;
+		band.Q.value = 0.6;
+		amp.gain.value = 0.3 * this.volume;
+		src.connect(band).connect(amp).connect(ctx.destination);
+		src.start();
+		return () => amp.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
 	}
 
 	/** Extended royal championship fanfare for the Grand Finale. Returns true if played. */

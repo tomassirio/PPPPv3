@@ -21,7 +21,7 @@
 		{@render lines(whatsNew[0])}
 	</section>
 {/if}
-{#each whatsNew.slice(1) as n (n.date)}
+{#each whatsNew.slice(1) as n}
 	<details name="news">
 		<summary>{newsDay(n.date)}</summary>
 		{@render lines(n)}

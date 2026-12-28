@@ -7,6 +7,9 @@ SVG and keyframes are the source; copied to `_scratch/gx/tiers/mock/`).
 
 ## Decisions
 
+- **Since 2026-12-28** the gems are stickers in the look of the hosts' show: an outline of its own per grade, ink line,
+  flat stone colour, poster letter; the tier-up is a full-screen show (`HostShow`), S+ on a ground of its own. The
+  points on the octagon and on the panel below are how it was.
 - **Gems** (`frontend/src/lib/TierGem.svelte`, `grade`, `size` 16-96): the mockup's octagon brilliant,
   eight facets lit from the top left, a table, the letter. F quartz, E emerald, D sapphire, C amethyst,
   B diamond, A topaz, S ruby, S+ the "a · Brilliant" option: white-ice diamond in a thick gold bezel,

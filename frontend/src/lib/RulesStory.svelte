@@ -92,7 +92,7 @@
 
 {#snippet stand(h: Host)}
 	<div class="host" class:on={host === h} data-side={h === 'cinder' ? 'magma' : 'aqua'}>
-		<HostFullBody host={h} mood={host === h ? mood : 'happy'} active={host === h} speaking={host === h && t.typing} />
+		<HostFullBody host={h} mood={host === h ? mood : 'happy'} speaking={host === h && t.typing} said={host === h ? text.slice(0, t.shown) : undefined} />
 		<b class="plate">{hostName[h]}</b>
 	</div>
 {/snippet}

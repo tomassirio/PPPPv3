@@ -18,13 +18,13 @@
 	import Report from '#lib/Report.svelte';
 	import Confirm from '#lib/Confirm.svelte';
 	import Seam from '#lib/Seam.svelte';
-	import HostFullBody from '#lib/HostFullBody.svelte';
 	import { ahead } from '#lib/ahead.ts';
 	import { goes, ground } from '#lib/place.ts';
 	import { cubicOut } from 'svelte/easing';
 	import { MediaQuery } from 'svelte/reactivity';
 	import ComingSoon from '#lib/ComingSoon.svelte';
 	import { HANDHELD, handheld } from '#lib/handheld.svelte.ts';
+	import MenuBooth from '#lib/MenuBooth.svelte';
 	import { hostBalance, menuDistance } from '#lib/choir.ts';
 	import { playSession } from '#lib/console.svelte.ts';
 	import { music } from '#lib/music.svelte.ts';
@@ -55,8 +55,6 @@
 	/** Where the finger holds the menu, px from open (null: nobody holds it), and where it last let go. */
 	let moreX = $state<number | null>(null);
 	let moreFrom = 0;
-	/** The sidebar's host: only where there is room under the names, and never beside the phone menu's own (one drawing's ids would break the other's). */
-	const roomForHost = new MediaQuery('(min-width: 961px) and (min-height: 820px) and (pointer: fine)');
 	const phone = new MediaQuery(HANDHELD);
 	/** How far the menu goes to be out of sight: its panel and the torn edge (two columns on a phone on its side). */
 	const moreW = () => (innerHeight <= 500 ? 450 : 290);
@@ -78,6 +76,7 @@
 	}
 	let railOpen = $state(false);
 	let railHover = $state(false);
+	const railUp = $derived(railOpen || railHover);
 	function onPointerMove(e: PointerEvent) {
 		if (locked || e.pointerType !== 'mouse') return;
 		if (window.innerWidth <= 767 || (window.innerHeight <= 500 && window.innerWidth <= 960)) return;
@@ -428,7 +427,7 @@
 	const myHost = $derived<'cinder' | 'reef'>(mySide === 'magma' ? 'cinder' : 'reef');
 	const moreHost = $derived<'cinder' | 'reef'>(moreThemeSide === 'magma' ? 'cinder' : 'reef');
 
-	// Cinder & Reef menu choir: continues the current GBA song in any menu (and when opening the mobile side menu over /play),
+	// Cinder & Reef menu choir: continues the current GBA song in any menu (and when opening a side menu over /play),
 	// tilting Reef vs Cinder track volumes smoothly — including live under-the-thumb dragging on mobile!
 	const allNavHrefs = $derived([...mainNav, alertsNav, ...menuNav].map((it) => it.href));
 	const tabHrefs = $derived(tabs.map((it) => it.href));
@@ -436,7 +435,7 @@
 		const mob = phone.current ? tabHrefs : undefined;
 		const base = menuDistance(page.url.pathname, allNavHrefs, false, 'left', mob);
 		if (moreOpen) {
-			const target = moreSide === 'right' ? 1 : 0;
+			const target = moreSide === 'right' ? 0.65 : 0.35; // both are heard in a menu, the one in front leading
 			const frac = moreX === null ? 1 : Math.max(0, Math.min(1, 1 - Math.abs(moreX) / moreW()));
 			return base + (target - base) * frac;
 		}
@@ -444,17 +443,18 @@
 			const target = menuDistance(seamDrag.to, allNavHrefs, false, 'left', mob);
 			return base + (target - base) * seamDrag.frac;
 		}
+		if (playing && railUp) return 0.35;
 		return base;
 	});
 	const choirMix = $derived(hostBalance(mySide, choirDistance));
-	const inMenus = $derived(!bare && !locked && !gated && (!playing || moreOpen || !playSession.ready));
+	const inMenus = $derived(!bare && !locked && !gated && (!playing || moreOpen || railUp || !playSession.ready));
 	$effect(() => {
 		music.syncMenu({
 			inMenus,
-			overPlay: playing && (moreOpen || !playSession.ready),
+			overPlay: playing && (moreOpen || railUp || !playSession.ready),
 			side: mySide,
 			distance: choirDistance,
-			ducked: showReport || tour.phase !== null
+			ducked: tour.phase !== null
 		});
 	});
 	/** The zone this screen stands in: its scene goes behind it, and it wears the poster's look. */
@@ -652,16 +652,7 @@
 					<a class="p3" href="/play" aria-label="PPPPv3">{@render wordmark()}</a>
 					{@render railLinks([...mainNav, alertsNav, ...menuNav])}
 				</nav>
-				{#if run && roomForHost.current}<div class="menu-host" class:high={myHost === 'cinder'} aria-hidden="true"><HostFullBody host={myHost} active={railOpen || railHover || music.singing} speaking={myHost === 'cinder' ? music.cinderSinging : music.reefSinging} singing={myHost === 'cinder' ? music.cinderSinging : music.reefSinging} singLevel={myHost === 'cinder' ? choirMix.cinder : choirMix.reef} /></div>{/if}
-				{#if run && music.singing}
-					{@const total = choirMix.cinder + choirMix.reef || 1}
-					{@const magmaPct = Math.round((choirMix.cinder / total) * 100)}
-					<div class="duet-bar" aria-hidden="true" title="Cinder & Reef singing">
-						<span class="duet-tag m" class:lead={choirMix.cinder >= choirMix.reef}>Cinder</span>
-						<span class="duet-track"><i style:width="{magmaPct}%"></i></span>
-						<span class="duet-tag a" class:lead={choirMix.reef > choirMix.cinder}>Reef</span>
-					</div>
-				{/if}
+				{#if run}<MenuBooth front={myHost} mix={choirMix} />{/if}
 				{#if pib}
 					<div class="rail-foot">
 						<!-- The avatar menu: who you are, your card, Settings, Admin; sign out is beside it. Esc closes it. -->
@@ -825,7 +816,6 @@
 			<button type="button" class="more-scrim" aria-label="Close menu" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide={'scrim'} out:slide={'scrim'} onclick={() => { moreOpen = false; music.playMenuSound('close', moreThemeSide); }}></button>
 			<div class="more-sheet" class:right={moreSide === 'right'} class:held={moreX !== null} data-side={moreThemeSide} style:translate={moreX === null ? null : `${moreX}px 0`} in:slide={'sheet'} out:slide={'sheet'} role="dialog" aria-label="Menu">
 				<div class="sb-art" aria-hidden="true"><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i><i class="sb-mote"></i></div>
-				{#if run}<div class="menu-host" class:high={moreHost === 'cinder'} aria-hidden="true" style:opacity={moreX === null ? null : 1 - Math.abs(moreX) / moreW()} in:slide|global={'scrim'} out:slide|global={'scrim'}><HostFullBody host={moreHost} active speaking={moreHost === 'cinder' ? music.cinderSinging : music.reefSinging} singing={moreHost === 'cinder' ? music.cinderSinging : music.reefSinging} singLevel={moreHost === 'cinder' ? choirMix.cinder : choirMix.reef} /></div>{/if}
 				<nav class="rail" aria-label="All screens">
 					<a class="p3" href="/play" aria-label="PPPPv3" onclick={() => (moreOpen = false)}>{@render wordmark()}</a>
 					{#each [...mainNav, alertsNav, ...menuNav] as it (it.href)}
@@ -834,6 +824,7 @@
 						</a>
 					{/each}
 				</nav>
+				{#if run}<MenuBooth front={moreHost} mix={choirMix} />{/if}
 				<div class="more-play">
 					{#if handheld.play}
 						{#if me.mode !== 'rookie'}
@@ -1268,7 +1259,8 @@
 	:is(.rail-pop, .more-sheet)::after {
 		inset: 0 -14px 0 auto;
 		width: 15px;
-		background: var(--sb-bg);
+		/* the hosts' stage and desk go on into the tear (MenuBooth) */
+		background: linear-gradient(var(--sb-bg) var(--stage-at, 100%), var(--stage-edge, #0f3f73) 0 var(--desk-at, 100%), var(--black) 0);
 	}
 	.rail-col:hover .rail-pop,
 	.rail-col.open .rail-pop,
@@ -2691,68 +2683,25 @@
 		}
 	}
 
-	/* Reef stands lower on the menu's edge (baritone); Cinder rides higher (higher tone). */
-	.menu-host {
-		position: absolute;
-		z-index: 1; /* over the torn edge */
-		left: 186px;
-		bottom: 74px;
-		width: 156px;
-		pointer-events: none;
-	}
-	.menu-host.high {
-		top: 78px;
-		bottom: auto;
-	}
-	.rail-pop .rail {
+	/* The links take what they need; the booth takes the rest. */
+	:is(.rail-pop, .more-sheet) .rail {
 		position: relative;
 		z-index: 1;
-		flex: 1;
+		flex: 0 1 auto;
 	}
 	.rail-foot {
 		position: relative;
 		z-index: 1;
 	}
-	/* Subtle desktop duet balance bar showing who currently leads the mic as you move from Play. */
-	.duet-bar {
-		position: relative;
-		z-index: 1;
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		padding: 4px 16px 2px 17px;
-		font-size: 10px;
-		font-weight: 800;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		user-select: none;
-	}
-	.duet-tag {
-		opacity: 0.55;
-		transition: opacity 220ms ease;
-	}
-	.duet-tag.lead {
-		opacity: 1;
-	}
-	.duet-tag.m {
-		color: var(--magma-tint);
-	}
-	.duet-tag.a {
-		color: var(--aqua-tint);
-	}
-	.duet-track {
-		flex: 1;
-		height: 6px;
-		border-radius: 999px;
-		overflow: hidden;
-		background: var(--aqua);
-		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.35);
-	}
-	.duet-track i {
-		display: block;
-		height: 100%;
-		background: var(--magma);
-		transition: width 260ms ease;
+	/* Under the hosts, the desk goes on to the end of the panel. */
+	@media (min-height: 501px), (min-width: 961px) {
+		:is(.rail-pop, .more-sheet):has(> :global(.booth)) :is(.more-play, .rail-foot) {
+			--sb-ink: var(--cream);
+			--sb-on-bg: var(--cream);
+			--sb-on-ink: var(--black);
+			background: var(--black);
+			color: var(--cream);
+		}
 	}
 	/* The phone's menu is the sidebar: the same panel, dragged in from either side. */
 	.more-scrim,
@@ -2793,9 +2742,14 @@
 			padding-bottom: env(safe-area-inset-bottom);
 		}
 		.more-sheet .rail {
-			position: relative;
-			z-index: 1;
+			padding-block: 8px 2px;
 			padding-left: max(14px, env(safe-area-inset-left));
+		}
+		.more-sheet .rail .p3 {
+			margin-bottom: 8px;
+		}
+		.more-sheet .rail > a:not(.p3) {
+			font-size: clamp(1.2rem, 2.8dvh, 1.55rem);
 		}
 		.more-sheet .rail-foot {
 			padding: 6px 14px 22px 17px; /* clear of the tabs' torn edge */
@@ -2810,23 +2764,12 @@
 			scale: -1 1;
 		}
 		.more-sheet.right::after {
+			--stage-edge: #c8412b;
 			inset: 0 auto 0 -14px;
 			scale: -1 1;
 		}
 		.more-sheet.right .rail {
 			padding-left: 20px;
-		}
-		.more-sheet .menu-host {
-			bottom: 118px;
-			left: 204px;
-			width: min(156px, 23dvh);
-		}
-		.more-sheet .menu-host.high {
-			top: 72px;
-			bottom: auto;
-		}
-		.more-sheet.right .menu-host {
-			left: -104px;
 		}
 		.more-play {
 			position: relative;
@@ -2868,17 +2811,10 @@
 		.more-sheet .p3 .wordmark {
 			font-size: 1.7rem;
 		}
-		.more-sheet .menu-host {
-			left: 372px;
-			bottom: 8px;
-			width: 140px;
-		}
-		.more-sheet .menu-host.high {
-			top: 12px;
-			bottom: auto;
-		}
-		.more-sheet.right .menu-host {
-			left: -98px;
+		.more-play {
+			margin-top: auto;
+			max-width: 190px; /* the booth is beside it */
+			box-sizing: border-box;
 		}
 		.more-sheet .rail-foot {
 			padding: 2px 14px max(6px, env(safe-area-inset-bottom)) 17px;

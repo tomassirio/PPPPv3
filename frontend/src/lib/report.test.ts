@@ -1,8 +1,9 @@
 // node --test (npm test): the daily report's lines.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claimError, formatLine, gauge, lines, list, loser, moodOf, prizeText, type Said } from './report.ts';
+import { claimError, formatLine, lines, list, loser, moodOf, prizeText, seam, type Said } from './report.ts';
 import { draw, script } from './reportScript.ts';
+import { scenarios } from './reportScenarios.ts';
 import { catchphraseBlip, voiceBlip } from './voice.ts';
 import type { Report, Season } from './api.ts';
 
@@ -29,19 +30,19 @@ test('the loser is the side holding fewer zones; a tie has none', () => {
 	assert.equal(loser(report({ war: { ...report().war, score: { magma: 5, aqua: 5 } } })), null);
 });
 
-const facts = (l?: Said) => (l?.facts ?? []).map((f) => f.text).join(' | ');
 const at = (ls: Said[], segment: Said['segment']) => ls.find((l) => l.segment === segment);
 
 test('you come first, then the side ahead opens the war and the other answers', () => {
 	const ls = lines(report());
 	assert.equal(ls[0].segment, 'you');
 	assert.equal(ls[0].host, 'cinder');
-	assert.equal(facts(ls[0]), '41.5 points | #7 | ▲ 2');
+	assert.deepEqual(ls[0].view, { kind: 'you', points: 41.5, rank: 7, delta: 2, note: '' });
 	const war = ls.filter((l) => l.segment === 'war');
 	assert.deepEqual(war.map((l) => [l.host, l.salty]), [['reef', false], ['cinder', true]]); // Aqua won the night
 	assert.match(war[1].text, /Route 104/);
-	assert.equal(facts(war[1]), 'Route 104 → Aqua');
-	assert.equal(facts(war[0]), 'Magma 20 | Aqua 23'); // no shares, no gauge: the count is a chip
+	assert.deepEqual(war[0].view, { kind: 'war', score: { magma: 20, aqua: 23 }, moved: [{ text: 'Route 104 to Aqua', side: 'aqua' }] });
+	assert.equal(war[1].view, war[0].view); // the answer adds to what is there: nothing slams in again
+	assert.ok(war[1].late && !war[0].late);
 });
 
 test('segments with no data are skipped; one idea a bubble keeps the night short', () => {
@@ -65,9 +66,9 @@ test('your night is told by the best of it', () => {
 	assert.ok(script.cinder.first.includes(you({ rank: 1, rankDelta: 1 }).text));
 	assert.ok(script.cinder.up.includes(you({ rankDelta: 1 }).text));
 	assert.ok(script.cinder.down.includes(you({ rankDelta: -1 }).text));
-	assert.equal(facts(you({ rankDelta: -1 })), '1 point | #7 | ▼ 1');
 	assert.ok(script.cinder.points.includes(you({ rank: 0 }).text));
-	assert.equal(facts(you({ rank: 0 })), '1 point');
+	assert.equal((you({ tipped: ['Route 104'] }).view as { note: string }).note, 'You took Route 104');
+	assert.equal((you({ title: 'Magma Ace', tipped: ['Route 104'] }).view as { note: string }).note, 'Magma Ace');
 });
 
 test('the war: a comeback, a landslide, a hair, a tie', () => {
@@ -75,7 +76,8 @@ test('the war: a comeback, a landslide, a hair, a tie', () => {
 		lines(report({ war: { score: { magma, aqua }, flips: [], closest: null, weekLeader: '', ...over } })).filter((l) => l.segment === 'war');
 	const back = war(24, 20, { share: { magma: 0.5, aqua: 0.4 }, prevShare: { magma: 0.4, aqua: 0.5 } });
 	assert.ok(script.cinder.turned.includes(back[0].text));
-	assert.equal(facts(back[0]), ''); // the gauge has the count
+	assert.deepEqual(back[0].set.seam, [44, 56]); // from the shares before to the shares after
+	assert.deepEqual(back[1].set.seam, [56, 56]);
 	assert.ok(script.reef.landslide.includes(war(10, 30)[0].text));
 	assert.ok(script.reef.narrow.includes(war(20, 21)[0].text));
 	assert.ok(script.reef.behind.includes(war(25, 20)[1].text));
@@ -89,14 +91,14 @@ test('one thing to do today, and the reward', () => {
 	const attack = at(lines(report({ forecast: { tint: { magma: 1, aqua: 2 }, atRisk: [{ id: 'route-110', name: 'Route 110', share: 0.52 }], needYou: [near] } })), 'forecast');
 	assert.equal(attack?.href, '/turf/route-111');
 	assert.ok(script.cinder.attack('Route 111').includes(attack!.text));
-	assert.equal(facts(attack), 'Magma 30% | Aqua 70%');
+	assert.deepEqual(attack!.view, { kind: 'zone', name: 'Route 111', share: { magma: 0.3, aqua: 0.7 } });
 	assert.ok(script.cinder.defend('Route 110').includes(at(lines(report()), 'forecast')!.text)); // nothing to take: hold
 	const reward = at(lines(report()), 'reward');
 	assert.match(reward!.text, /3× Great Ball/);
-	assert.equal(facts(reward), 'Day 12');
+	assert.equal((reward!.view as { day: number }).day, 12);
 	const bonus = at(lines(report({ reward: { day: 7, item: 68, name: 'Rare Candy', qty: 2, bonus: { item: 110, name: 'Nugget', qty: 1 }, streak: 7, claimed: false, prize: null } })), 'reward');
 	assert.match(bonus!.text, /7 days straight/);
-	assert.equal(facts(bonus), 'Day 7 | 2× Rare Candy | + 1× Nugget');
+	assert.deepEqual((bonus!.view as { items: { name: string }[] }).items.map((x) => x.name), ['Rare Candy', 'Nugget']);
 });
 
 test('a tick always reads the same; the next one never repeats a line', () => {
@@ -136,7 +138,9 @@ test('the finale is a theatrical championship broadcast with a dedicated prize r
 	assert.match(fin[0].text, /Season 2/);
 	assert.equal(fin[0].host, 'cinder');
 	assert.match(fin[1].text, /Bo/); // the beaten side's host gives credit
-	assert.equal(facts(fin[1]), 'Bo · 310 points');
+	assert.deepEqual(fin[1].view, { kind: 'mvps', who: [{ name: 'Bo', points: 310, side: 'aqua' }] });
+	assert.equal(fin[2].set.at, 'cinder-won');
+	assert.equal(fin[3].view, fin[2].view);
 	assert.ok(script.cinder.won(2).includes(fin[2].text));
 	assert.ok(fin[3].host === 'reef' && fin[3].salty, "the loser's host is salty");
 	assert.match(prize!.text, /Celebi Lv 5/);
@@ -165,7 +169,7 @@ test('day 1 of a season is a dedicated kickoff broadcast with no previous-day re
 	assert.equal(ls[0].segment, 'season');
 	assert.ok(ls.some((l) => l.segment === 'season' && /Route 110 and Lilycove City are worth ×10 this season/.test(l.text)), 'names the ×10 zones');
 	assert.match(ls[0].text, /Season 1/);
-	assert.ok(ls.some((l) => l.segment === 'prize' && /playful phantom/.test(l.hint ?? '')), 'includes mystery prize clue on its own prize beat');
+	assert.ok(ls.some((l) => l.segment === 'prize' && l.view.kind === 'tease' && /playful phantom/.test(l.view.hint)), 'includes mystery prize clue on its own prize beat');
 	assert.ok(
 		ls.every((l) => l.segment === 'season' || l.segment === 'prize' || l.segment === 'reward' || l.segment === 'signoff'),
 		`Day 1 skips war/you/crowd/forecast (got ${ls.map((l) => l.segment).join(', ')})`
@@ -252,15 +256,15 @@ test('formatLine highlights sides, rank changes, rewards and numbers without los
 });
 
 test('moodOf maps speaker and reacting co-host expressions', () => {
-	const winWar: Said = { host: 'cinder', segment: 'war', text: 'Magma holds 12 zones, Aqua 4.', salty: false };
+	const winWar: Omit<Said, 'view' | 'set'> = { host: 'cinder', segment: 'war', text: 'Magma holds 12 zones, Aqua 4.', salty: false };
 	assert.equal(moodOf(winWar, 'cinder'), 'smug');
 	assert.equal(moodOf(winWar, 'reef'), 'salty');
 
-	const lostZones: Said = { host: 'reef', segment: 'war', text: 'Hmph. We lost Route 101.', salty: true };
+	const lostZones: Omit<Said, 'view' | 'set'> = { host: 'reef', segment: 'war', text: 'Hmph. We lost Route 101.', salty: true };
 	assert.equal(moodOf(lostZones, 'reef'), 'shocked');
 	assert.equal(moodOf(lostZones, 'cinder'), 'smug');
 
-	const reward: Said = { host: 'cinder', segment: 'reward', text: 'Day 2 of your calendar: 1× Revive.', salty: false };
+	const reward: Omit<Said, 'view' | 'set'> = { host: 'cinder', segment: 'reward', text: 'Day 2 of your calendar: 1× Revive.', salty: false };
 	assert.equal(moodOf(reward, 'cinder'), 'hyped');
 	assert.equal(moodOf(reward, 'reef'), 'happy');
 });
@@ -286,10 +290,36 @@ test('catchphraseBlip lifts pitch enthusiastically with progress and adds harmon
 	assert.ok(bang.duration > 0.1, 'exclamation mark gets a punchy sustained cheer');
 });
 
-test("the turf war gauge: the shares before and after the tick, the zones, who grew; none without shares", () => {
-	const war = { score: { magma: 21, aqua: 20 }, flips: [], closest: null, weekLeader: 'magma' as const };
-	const g = gauge({ war: { ...war, share: { magma: 0.524, aqua: 0.476 }, prevShare: { magma: 0.5, aqua: 0.49 } } });
-	assert.deepEqual(g, { from: { magma: 50, aqua: 49 }, to: { magma: 52, aqua: 48 }, zones: { magma: 21, aqua: 20 }, grew: ['magma'] });
-	assert.deepEqual(gauge({ war: { ...war, share: { magma: 0.1, aqua: 0.2 } } })?.from, { magma: 0, aqua: 0 });
-	assert.equal(gauge({ war }), null);
+test('the seam: the shares, never so far that a host has nothing to stand on', () => {
+	assert.equal(seam({ magma: 0.31, aqua: 0.31 }), 50);
+	assert.equal(seam({ magma: 0, aqua: 0 }), 50);
+	assert.equal(seam({ magma: 1, aqua: 0 }), 80);
+	assert.equal(seam({ magma: 0, aqua: 0.4 }), 20);
+});
+
+test('every line of every report has its picture, on ground that fits it', () => {
+	const shown = new Set<string>();
+	for (const { id, report: r } of scenarios) {
+		const ls = lines(r);
+		for (const [n, l] of ls.entries()) {
+			assert.ok(l.view && l.set, `${id} ${n}`);
+			shown.add(l.view.kind);
+			// alone on stage: the speaker, on their own colour
+			if (l.set.at === 'cinder' || l.set.at === 'reef') {
+				assert.equal(l.set.at, l.host, `${id} ${n}`);
+				if (!l.set.ground) assert.equal(l.set.seam[1] > 100, l.host === 'cinder', `${id} ${n}`);
+			}
+			// a seam that slides starts where the last one like it was
+			if (n && ls[n - 1].view === l.view) assert.equal(l.set.seam[0], ls[n - 1].set.seam[1], `${id} ${n}`);
+		}
+		const end = ls.at(-1)!;
+		assert.ok(end.duet && end.set.at === 'both' && end.view.kind === 'phrase' && end.view.duet === end.duet, id); // Cinder's half is the first
+	}
+	assert.deepEqual([...shown].sort(), ['drawn', 'farewell', 'first', 'gift', 'grand', 'hello', 'mvp', 'mvps', 'open', 'over', 'packs', 'phrase', 'prize', 'tease', 'ten', 'war', 'won', 'you', 'zone']);
+});
+
+test('formatLine: a prize stops at the end of its sentence', () => {
+	const gold = (s: string) => formatLine(s).filter((t) => t.kind === 'gold').map((t) => t.text);
+	assert.deepEqual(gold('For you: 5× Poké Ball! Go make some noise!'), ['5× Poké Ball']);
+	assert.deepEqual(gold('3× Ultra Ball? Mine.'), ['3× Ultra Ball']);
 });

@@ -81,7 +81,7 @@
 		{@const mentoring = mv?.can === ''}
 		{@const front = needs(turf.zones, t.side, here)}
 		<header class="poster-head" data-side={t.side}>
-			<div class="host" aria-hidden="true"><HostFullBody host={t.side === 'magma' ? 'cinder' : 'reef'} mood={front.some((f) => call(f.zone, t.side, rules?.contested).urgent) ? 'salty' : 'happy'} active /></div>
+			<div class="host" aria-hidden="true"><HostFullBody host={t.side === 'magma' ? 'cinder' : 'reef'} mood={front.some((f) => call(f.zone, t.side, rules?.contested).urgent) ? 'salty' : 'happy'} /></div>
 			<nav class="seg" aria-label="Team">
 				<a href="/team" aria-current="page">Members</a>
 				<a href="/team/watch">Watch</a>
@@ -820,11 +820,9 @@
 			font-size: clamp(1.25rem, 5.8vw, 1.65rem);
 		}
 		.host {
-			top: 50px;
-			right: 0;
-			width: 90px;
-			height: 98px;
-			overflow: hidden;
+			top: 52px;
+			right: 8px;
+			width: 64px;
 		}
 		.clock :global(svg) {
 			width: 28px;

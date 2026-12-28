@@ -40,7 +40,7 @@
 	.kin[data-mood='happy'] .w {
 		animation: txt-happy-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 	}
-	.kin[data-mood='hyped'] .w {
+	.kin:is([data-mood='hyped'], [data-mood='cheer']) .w {
 		animation:
 			txt-hyped-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
 			txt-hyped-wave 1.05s ease-in-out calc(var(--wi, 0) * 52ms) infinite;
@@ -206,6 +206,7 @@
 	}
 	@keyframes tok-pop {
 		from {
+			opacity: 0;
 			filter: brightness(1.45);
 		}
 		to {
@@ -268,7 +269,7 @@
 		.kin .w,
 		.tok,
 		.caret {
-			animation: none;
+			animation: none !important; /* over the moods' own rules */
 		}
 	}
 </style>

@@ -45,7 +45,7 @@
 
 <div class="hc" class:inline data-host={line.host}>
 	<div class="row">
-		<span class="frame"><HostPortrait host={line.host} mood={line.mood} active speaking={t.typing} /></span>
+		<span class="frame"><HostPortrait host={line.host} mood={line.mood} speaking={t.typing} /></span>
 		<p class="say">
 			<span class="pointer" aria-hidden="true"></span>
 			<span class="head">

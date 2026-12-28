@@ -7,7 +7,7 @@ import * as brain from './api.ts';
 import { Speaker } from './audio.ts';
 import type { Button } from './input.ts';
 import { live } from './live.svelte.ts';
-import { music } from './music.svelte.ts';
+import { music, SHOW_FADE_SEC } from './music.svelte.ts';
 import { loadPrefs } from './prefs.ts';
 import { camOf, CAM_LEN, Frames, H, W, type Cam, type Status } from './screen.ts';
 import { stoodIn } from './turf.ts';
@@ -128,7 +128,7 @@ class PlaySession {
 
 	/** Syncs Speaker ducking whenever mounted state or mobile side-menu choir state changes. */
 	syncDuck() {
-		this.speaker.setDucked(!this.mounted || music.duckPlay);
+		this.speaker.setDucked(!this.mounted || music.duckPlay || music.onShow, music.onShow ? SHOW_FADE_SEC : undefined);
 	}
 
 	setFast(on: boolean) {

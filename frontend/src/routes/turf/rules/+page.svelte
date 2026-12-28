@@ -227,7 +227,7 @@
 			{#if explain >= 0 && paid.parts[explain]}<p class="why" id="why" role="note">{paid.parts[explain].why}</p>{/if}
 			{#if word}
 				<div class="word" data-side={side}>
-					<span class="face"><HostPortrait host={word.host} mood={word.mood} active speaking={false} /></span>
+					<span class="face"><HostPortrait host={word.host} mood={word.mood} speaking={false} /></span>
 					<p><b>{hostName[word.host]}</b> {word.text}</p>
 				</div>
 			{/if}

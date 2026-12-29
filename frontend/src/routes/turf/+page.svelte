@@ -16,6 +16,7 @@
 	import ZoneActs from '#lib/ZoneActs.svelte';
 	import Avatar from '#lib/Avatar.svelte';
 	import CountRing from '#lib/CountRing.svelte';
+	import FlipBanner from '#lib/FlipBanner.svelte';
 	import { atCount, canSeeEnemies, clock, closest, ink, mapShare, nightOf, oneMore, painted, pts, shareAtCount } from '#lib/turf.ts';
 	import { ago } from '#lib/ground.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -196,7 +197,7 @@
 
 			<aside>
 				{#if z && zi && v}
-					<section class="framed sheet paper" aria-labelledby="zone-name" aria-live="polite" data-side={z.holder ?? undefined}>
+					<section class="framed sheet paper" class:flips={zi.flips} aria-labelledby="zone-name" aria-live="polite" data-side={z.holder ?? undefined}>
 						<div class="zh">
 							{#if z.holder}<span class="emb" data-side={z.holder} aria-hidden="true"></span>{/if}
 							<div>
@@ -208,6 +209,7 @@
 							</div>
 							{#if z.weight > 1 || z.jackpot}<span class="weight" class:jackpot={z.jackpot} title={z.jackpot ? `×${z.weight} this season${z.baseWeight ? `, normally ×${z.baseWeight}` : ''}` : undefined}>Counts ×{z.weight}</span>{/if}
 						</div>
+						{#if zi.flips && z.holder}<FlipBanner from={z.holder} to={zi.next} />{/if}
 						<div class="zbar">
 							<div class="ends num"><b class="ink" data-side="magma">Magma {pts(zi.magma)}</b><b class="ink" data-side="aqua">{pts(zi.aqua)} Aqua</b></div>
 							<div role="img" aria-label="At the count Magma {pts(zi.magma)} points, Aqua {pts(zi.aqua)} points">
@@ -251,7 +253,7 @@
 						{#each lists[tab] as f (f.id)}
 							{@const i = ink(f, band)}
 							<li>
-								<button type="button" aria-pressed={f.id === selId} onclick={() => pickRow(f.id)}>
+								<button type="button" class:flips={i.flips} aria-pressed={f.id === selId} onclick={() => pickRow(f.id)}>
 									<span class="dot" data-side={f.holder ?? undefined} title={f.holder ? `${name(f.holder)} holds it` : 'Nobody holds it'}></span>
 									<b class="fn">{f.name}</b>
 									{#if f.weight > 1 || f.jackpot}<span class="weight" class:jackpot={f.jackpot}>×{f.weight}</span>{/if}
@@ -711,6 +713,21 @@
 		background: color-mix(in srgb, var(--raised) 90%, var(--accent-soft));
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border-strong) 80%, var(--text));
 	}
+	/* A zone that flips tonight, in the list and as the panel. */
+	.list li button.flips {
+		background: linear-gradient(90deg, rgb(255 210 74 / 0.26), rgb(255 210 74 / 0.06));
+		box-shadow: inset 3px 0 0 #ffd24a;
+	}
+	.list li button.flips[aria-pressed='true'] {
+		box-shadow:
+			inset 3px 0 0 #ffd24a,
+			inset 0 0 0 1px #ffd24a;
+	}
+	.turf .sheet.flips {
+		box-shadow:
+			inset 0 0 0 3px #ffd24a,
+			0 0 26px rgb(255 210 74 / 0.5);
+	}
 	.dot {
 		width: 9px;
 		height: 9px;
@@ -987,6 +1004,9 @@
 			border-radius: 0;
 			padding: 1.3rem 1rem 1rem;
 			clip-path: polygon(0 12px, 9% 2px, 21% 14px, 34% 4px, 47% 15px, 58% 0, 71% 12px, 83% 3px, 92% 14px, 100% 6px, 100% 100%, 0 100%);
+		}
+		.turf .sheet.flips {
+			box-shadow: none; /* the tear would cut it; the strip says it */
 		}
 		.mapcol {
 			scroll-margin-top: 60px;

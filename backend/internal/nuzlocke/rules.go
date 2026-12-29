@@ -159,7 +159,7 @@ type Result struct {
 	GiveDitto bool       // deliver the run's Lv. 1 Shiny HM Ditto into PC Box 1
 	NewGame   bool       // a new game in the cartridge: the run's Nuzlocke started over (Service.Report)
 	Status    Status
-	Mons      []Mon // the living Pokémon; nil on a Held map (rentals: Service.Report keeps the last ones)
+	Mons      []Mon // the living Pokémon, the HM Ditto left out; nil on a Held map (rentals: Service.Report keeps the last ones)
 	// The catch block in the patched game (gen3.CatchBlockWrite): the areas whose encounter is used,
 	// and the personality of the wild Pokémon that is an area's encounter (its ball is still thrown).
 	Used  []uint8
@@ -341,8 +341,8 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		}
 		if !gen3.IsHMDitto(m) {
 			realLiving++
+			res.Mons = append(res.Mons, living(m, where, snap.TrainerID))
 		}
-		res.Mons = append(res.Mons, living(m, where, snap.TrainerID))
 	}
 	for _, m := range snap.Daycare {
 		if gen3.IsHMDitto(m) {
@@ -351,8 +351,8 @@ func Step(st *State, snap gen3.Snapshot, w World, now time.Time, invaded bool) R
 		if _, gone := st.Gone[m.Key()]; !gone && !m.Egg {
 			if !gen3.IsHMDitto(m) {
 				realLiving++
+				res.Mons = append(res.Mons, living(m, "daycare", snap.TrainerID))
 			}
-			res.Mons = append(res.Mons, living(m, "daycare", snap.TrainerID))
 		}
 	}
 	for _, g := range st.Gone {

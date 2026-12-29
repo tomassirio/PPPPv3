@@ -22,12 +22,6 @@
 		overflow: auto;
 		max-height: min(8rem, 30cqh);
 	}
-	.whatnow.bare :global(.hc) {
-		padding: 0;
-		border: 0;
-		border-radius: 0;
-		background: none;
-	}
 	.whatnow.bare :global(.say) {
 		max-height: none;
 	}

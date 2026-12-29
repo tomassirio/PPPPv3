@@ -834,3 +834,22 @@ button:disabled {
 		-10px 56px 0 -23px currentColor;
 	pointer-events: none;
 }
+
+/* A party Pokémon sent out (Party, /play's strips): out of its ball, white first. */
+@keyframes sent-out {
+	from {
+		scale: 0.2;
+		filter: brightness(4) saturate(0);
+	}
+	55% {
+		filter: brightness(2) saturate(0.4);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.out img {
+		animation: none !important;
+	}
+}
+:root:is([data-effects='calm'], [data-effects='low']) .out img {
+	animation: none !important;
+}

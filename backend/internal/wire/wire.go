@@ -34,6 +34,7 @@ const (
 	LinkUnplug Kind = 'c' // brain → worker → console: detach network link cable (empty payload)
 	LinkMsg    Kind = 'N' // bidirectional: [op u8][sessionID u64 LE][seq u32 LE][w0..w3 u16 LE] (21 B)
 	UTCOffset  Kind = 'U' // worker → console: the player's minutes east of UTC, i16 LE (gen3.WallClock)
+	Switch     Kind = 'j' // worker → console: send this Pokémon out (personality u32 LE) with the battle's own menus (gen3.Switcher); the player's keys wait
 	Reset      Kind = 'O' // brain → worker → console: power-cycle GBA (c->reset), keeping .sav intact
 
 	// Link only (brain ⇄ worker), next to KeyFrame, Video and Audio:

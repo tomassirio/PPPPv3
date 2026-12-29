@@ -94,6 +94,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	go mailer.LogCheck() // the start check: logs, never stops the brain
 	alertsSvc := alerts.New(db, pibsSvc, hub.Send)
 	alertsSvc.Send, alertsSvc.Link, alertsSvc.Every, alertsSvc.Retention = mailer.Send, cfg.PublicURL, cfg.MailEvery, cfg.AlertsRetention
+	if err := alertsSvc.LoadPushKey(ctx); err != nil {
+		return err
+	}
 	go alertsSvc.Loop(ctx)
 	scoreSvc := score.New(db, runsSvc, pibsSvc)
 	scoreSvc.DayStart, scoreSvc.WeekStart, scoreSvc.Online = turf.LastTick, turf.WeekStart, hub.Online // daily caps reset at the tick
@@ -361,7 +364,6 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	consoles.OnProgress = recorder(ctx, glog, runsSvc.ByID, marks(marksSvc, runsSvc.ByID, wipeOf(nuzSvc.Graveyard)), both(whatNow(guideSvc, runsSvc.ByID, hub.Send), linkReady(runsSvc.ByID, linkSvc.Observe)),
 		battle, pushParty, nuzHook, giveAll)
 	go groundSvc.Loop(ctx)
-	consoles.OnWhere = groundSvc.Move // ghosts and prints: the consoles' positions, pushed on /ws/live
 	go chatSvc.Loop(ctx)
 	go marksSvc.Loop(ctx)
 	consoles.OnReplay = replays(marksSvc) // a blackout's last 5 s, on its stain
@@ -393,7 +395,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		slog.Warn("PPPP_DEV_TOOLS is on: /api/v1/dev puts fake Pibs on the map. NEVER IN PRODUCTION")
 	}
 
+	hover := hoverLive(hub.Send)
 	consoles.OnWhere = func(pib int64, w gen3.Where) {
+		hover(pib, w.Hover)
 		groundSvc.Move(pib, w)
 		linkSvc.ObserveWhere(pib, w.OW, w.BattleOutcome)
 	}
@@ -425,9 +429,10 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			r, err := runsSvc.Current(ctx, pib)
 			return r.CartridgeID, err
 		}, consoles.PartyDetails, names, tierOf),
-		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf, Region: picture(cartsSvc, "the region map", gen3.RegionMap), Stone: picture(cartsSvc, "a gravestone", gen3.Gravestone), Scene: scenes(cartsSvc)},
-		score: score.Handlers{S: scoreSvc, PibOf: pibOf},
-		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
+		sendOut: sendOut(pibOf, consoles.Switch),
+		turf:    turf.Handlers{S: turfSvc, PibOf: pibOf, Region: picture(cartsSvc, "the region map", gen3.RegionMap), Stone: picture(cartsSvc, "a gravestone", gen3.Gravestone), Scene: scenes(cartsSvc)},
+		score:   score.Handlers{S: scoreSvc, PibOf: pibOf},
+		dex:     dex.Handlers{S: dexSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
 			me, _ := auth.Current(ctx)
 			cart, run, err := cartOf(ctx, runsSvc, cartsSvc, me.ID, me.Sprite, me.Mode == "nuzlocke")
@@ -645,7 +650,11 @@ func recorder(ctx context.Context, log *gameLog, runOf func(context.Context, int
 					if id, err = log.add(wctx, u.at, r, u.snap, u.events, u.active); err != nil {
 						slog.Error("report not appended to ev:game", "run", u.run, "events", len(u.events), "err", err)
 					}
-					party(u.run, r.PibID, u.snap.Party)
+					shown := u.snap.Party
+					if len(u.snap.Lent) > 0 {
+						shown = u.snap.Lent // Wally's Zigzagoon alone, while he borrows the party
+					}
+					party(u.run, r.PibID, shown)
 				}
 				rules(wctx, u.run, u.snap, id) // before marks: a blackout's stain reads the deaths it stored
 				marks(wctx, u.run, u.snap, u.events, u.active)

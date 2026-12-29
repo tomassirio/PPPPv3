@@ -68,6 +68,7 @@ type Snapshot struct {
 	PlayMinutes uint8
 	PlaySeconds uint8
 	Party       []Mon
+	Lent        []Mon    // what the party holds on screen while Wally borrows it (lent): Party is still the player's own
 	Captures    uint32   // the game's own counter: every catch, not only new species
 	TopLevel    uint8    // highest level in the party, eggs excluded
 	Trainers    []byte   // bit n = trainer n beaten (flag 0x500+n)
@@ -111,6 +112,7 @@ const (
 	save1Len = 0x1AA0 // through the player's own secret base (Emerald 0x1A9C)
 	save2Len = 0xD00  // through Emerald's Battle Tower record streaks (0xCF0 + 16); R/S end earlier
 
+	savedParty   = 0x234 // SaveBlock1.playerPartyCount (u8), then playerParty at +4
 	statCaptures = 11    // GAME_STAT_POKEMON_CAPTURES
 	trainerFlags = 0x500 // TRAINER_FLAGS_START: trainer n is flag 0x500+n
 	symbolFlags  = 0x8C4 // Emerald FLAG_SYS_TOWER_SILVER; gold next, then the other six facilities
@@ -145,6 +147,23 @@ var (
 		keyItems: 0x5D8, keySlots: 30, tmhm: 0x690, trees: 0x169C,
 		ownBase: 0x1A9C, tower: 0xCF0, daycare: 0x3030, daycareStep: 0x8C, storage: 0x03005D94} // DaycareMon: BoxPokemon, mail, steps // frontier.towerRecordWinStreaks[4][2]
 )
+
+// lent says whether the party is Wally's now, and gives the player's own. In his tutorial the Petalburg City script
+// saves the party to SaveBlock1, puts a Lv 7 Zigzagoon over its first Pokémon and loads it all back once he
+// caught the Ralts; VAR_PETALBURG_CITY_STATE is 2 throughout. To any rule that Zigzagoon is a catch out of nowhere.
+func lent(s Snapshot, b1 []byte) ([]Mon, bool) {
+	const petalburgState, zigzagoon, level = 0x57, 263, 7
+	if s.Vars[petalburgState] != 2 || len(s.Party) == 0 || s.Party[0].Dex != zigzagoon || s.Party[0].Level != level {
+		return nil, false
+	}
+	n, own := int(b1[savedParty]), []Mon{}
+	for i := range min(n, 6) {
+		if m, ok := mon(b1[savedParty+4+i*partyLen:][:partyLen]); ok {
+			own = append(own, m)
+		}
+	}
+	return own, len(own) == len(s.Party) && own[0].Key() != s.Party[0].Key()
+}
 
 // Read takes a snapshot through read(addr, n). ok is false when memory does not hold a game in
 // progress (boot, title screen, intro), so callers never diff garbage.
@@ -254,9 +273,14 @@ func Read(g Game, read func(addr, n uint32) []byte) (s Snapshot, ok bool) {
 	for i := range int(n) {
 		if m, ok := mon(p[skip+100*uint32(i) : skip+100*uint32(i+1)]); ok {
 			s.Party = append(s.Party, m)
-			if !m.Egg && m.Level > s.TopLevel {
-				s.TopLevel = m.Level
-			}
+		}
+	}
+	if own, ok := lent(s, b1); ok {
+		s.Party, s.Lent = own, s.Party[:1:1]
+	}
+	for _, m := range s.Party {
+		if !m.Egg && m.Level > s.TopLevel {
+			s.TopLevel = m.Level
 		}
 	}
 

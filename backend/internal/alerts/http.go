@@ -92,6 +92,47 @@ func (h Handlers) AlertsOff(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, p)
 }
 
+// PushKey is {"key": "..."}: the site's public key a browser subscribes with.
+func (h Handlers) PushKey(w http.ResponseWriter, r *http.Request) {
+	web.JSON(w, http.StatusOK, map[string]string{"key": h.S.PushKey()})
+}
+
+// Subscribe takes a browser's PushSubscription: the Pib's alerts go there too.
+func (h Handlers) Subscribe(w http.ResponseWriter, r *http.Request) {
+	var b Sub
+	err := web.Decode(r, &b)
+	if err == nil {
+		err = h.S.Subscribe(r.Context(), h.PibOf(r.Context()), b)
+	} else {
+		err = ErrBadSub
+	}
+	if errors.Is(err, ErrBadSub) {
+		web.Error(w, http.StatusBadRequest, "this browser's push service is not one we know")
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Unsubscribe takes {"endpoint": "..."}: that browser gets no more.
+func (h Handlers) Unsubscribe(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Endpoint string `json:"endpoint"`
+	}
+	if err := web.Decode(r, &b); err != nil {
+		web.Error(w, http.StatusBadRequest, "send {\"endpoint\": url}")
+		return
+	}
+	if err := h.S.Unsubscribe(r.Context(), h.PibOf(r.Context()), b.Endpoint); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func fail(w http.ResponseWriter, err error) {
 	if errors.Is(err, pibs.ErrNotFound) {
 		web.Error(w, http.StatusNotFound, "no such pib")

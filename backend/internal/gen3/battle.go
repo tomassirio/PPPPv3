@@ -8,12 +8,13 @@ import (
 
 // Battle is the battle on screen, for battle advice: who fights and with which moves.
 type Battle struct {
-	On     bool
-	Wild   bool // BATTLE_TYPE_TRAINER clear, and not Birch's first battle (BATTLE_TYPE_FIRST_BATTLE: its Poochyena is not catchable)
-	Static bool // a scripted encounter, not the area's grass: a legendary, Regi, roamer or Kyogre/Groudon flag, or any battle that ends in CB2_EndScriptedWildBattle (Kecleon, the Voltorb/Electrode balls, Sudowoodo)
-	Link   bool // a link battle (Cable Club, invasions): On is false; its faints are not real (the party comes back)
-	Mons   []BattleMon
-	Crit   Crit // the last critical hit since the player's choice (Follow)
+	On       bool
+	Wild     bool // BATTLE_TYPE_TRAINER clear, and not Birch's first battle (BATTLE_TYPE_FIRST_BATTLE: its Poochyena is not catchable)
+	Static   bool // a scripted encounter, not the area's grass: a legendary, Regi, roamer or Kyogre/Groudon flag, or any battle that ends in CB2_EndScriptedWildBattle (Kecleon, the Voltorb/Electrode balls, Sudowoodo)
+	Tutorial bool // Wally's: he fights with a lent Zigzagoon and catches the Ralts, the player only watches
+	Link     bool // a link battle (Cable Club, invasions): On is false; its faints are not real (the party comes back)
+	Mons     []BattleMon
+	Crit     Crit // the last critical hit since the player's choice (Follow)
 
 	was     BattleVitals // Follow's last look
 	counted bool         // the critical hit in was is in Crit already, or older than the choice
@@ -66,7 +67,7 @@ func (b Battle) Bare() Battle {
 
 // Equal says whether two reads show the same battle.
 func (b Battle) Equal(o Battle) bool {
-	return b.On == o.On && b.Wild == o.Wild && b.Static == o.Static && b.Link == o.Link && b.Crit == o.Crit && slices.Equal(b.Mons, o.Mons)
+	return b.On == o.On && b.Wild == o.Wild && b.Static == o.Static && b.Tutorial == o.Tutorial && b.Link == o.Link && b.Crit == o.Crit && slices.Equal(b.Mons, o.Mons)
 }
 
 // Battle RAM from pret's .sym files (every R/S revision agrees): docs/superpowers/specs/
@@ -90,7 +91,8 @@ var (
 const (
 	battleLink    = 0x02
 	battleTrainer = 0x08
-	battleFirst   = 0x10 // BATTLE_TYPE_FIRST_BATTLE: Birch's Poochyena on Route 101
+	battleWally   = 0x200 // BATTLE_TYPE_WALLY_TUTORIAL
+	battleFirst   = 0x10  // BATTLE_TYPE_FIRST_BATTLE: Birch's Poochyena on Route 101
 	// BATTLE_TYPE_ROAMER, KYOGRE_GROUDON, LEGENDARY, REGI: the same bits in pokeruby and pokeemerald.
 	battleStatic = 0x400 | 0x1000 | 0x2000 | 0x4000
 
@@ -142,7 +144,7 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 	if flags&battleLink != 0 {
 		return Battle{Link: true}, true
 	}
-	if flags&a.special != 0 {
+	if flags&a.special&^battleWally != 0 {
 		return Battle{}, true
 	}
 	b = read(a.count, battlersLen)
@@ -158,7 +160,7 @@ func ReadBattle(g Game, read func(addr, n uint32) []byte) (Battle, bool) {
 		return Battle{}, false
 	}
 	was := vitals(b)
-	out := Battle{was: was, counted: was.Crit, On: true, Wild: flags&(battleTrainer|battleFirst) == 0,
+	out := Battle{was: was, counted: was.Crit, On: true, Wild: flags&(battleTrainer|battleFirst|battleWally) == 0, Tutorial: flags&battleWally != 0,
 		Static: flags&battleStatic != 0 || slices.Contains(a.scripted, le.Uint32(saved))}
 	for i := range min(int(b[0]), 4) {
 		m := b[battleMonsAt+i*battleMonSize:][:battleMonSize]

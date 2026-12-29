@@ -38,7 +38,7 @@ type Learn struct {
 
 // AdminAsk is an Admin message's payload, AdminAnswer an Answer's (Err: the error's text).
 type AdminAsk struct {
-	Op           string // list, info, restart, reset, snapshots, restore, end, close, save, sav, recart, gift, mon, vet, dex, party, invade, pvp, nuzlocke, block, dig
+	Op           string // list, info, restart, reset, snapshots, restore, end, close, save, sav, recart, gift, mon, vet, dex, party, invade, pvp, nuzlocke, block, dig, switch
 	Cart         *Cart  // recart
 	Run, Stamp   int64
 	Item, Qty    uint16                    // gift
@@ -54,6 +54,7 @@ type AdminAsk struct {
 	PvPSlot      uint16                    // pvp: 0 = invader/master, 1 = target/slave
 	PvPFoeSprite string                    // pvp: opponent's custom sprite id (empty = default Brendan/May)
 	Vet          *gen3.Foreign             // vet: a veteran's Pokémon
+	PID          uint32                    // switch: the personality of who goes out
 	Seen, Caught []byte                    // dex: a veteran Pokédex, bit n-1 = National Dex n
 }
 type AdminAnswer struct {
@@ -121,6 +122,8 @@ func (f *Fleet) admin(pib int64, a AdminAsk) AdminAnswer {
 		}
 	case "dig":
 		err = f.Dig(pib, a.Kind, a.Sprites)
+	case "switch":
+		err = f.Switch(pib, a.PID)
 	case "pvp":
 		err = f.InjectPvPBattle(pib, a.PvPSlot, a.PvPFoeSprite, a.PvPPlayers)
 	default:

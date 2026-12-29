@@ -36,7 +36,7 @@ export type FoeMon = {
 	friendship?: number;
 	dexBadge?: DexBadge;
 };
-export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; foes?: FoeMon[]; /** The last critical hit since the choice of action, on a foe or your own: n goes up with each. */ crit?: { personality: number; n: number }; /** The personality of each of your own in the battle. */ out?: number[] };
+export type FoeCard = { t: 'foe'; on: boolean; wild?: boolean; /** Wally's tutorial: he fights, you watch. */ wally?: boolean; foes?: FoeMon[]; /** The last critical hit since the choice of action, on a foe or your own: n goes up with each. */ crit?: { personality: number; n: number }; /** The personality of each of your own in the battle. */ out?: number[] };
 /** The move-learning companion card (backend guide.LearnCard): live while teaching a move. */
 export type LearnMove = {
 	id: number;
@@ -662,6 +662,8 @@ export const run = () => api<Run | null>('GET', '/api/v1/run', undefined, [401, 
 /** The Pib's game as last read, or null before the first read. */
 /** Your own party's stat cards, read from the running game (eggs left out). */
 export const partyCards = () => api<FoeMon[]>('GET', '/api/v1/party');
+/** Sends one of your party out in the battle on your screen; 409 when the game would not let you pick now. */
+export const sendOut = (personality: number) => api<void>('POST', '/api/v1/battle/switch', { personality });
 export const progress = () => api<Progress | null>('GET', '/api/v1/progress', undefined, [401, 404]);
 /** The tier-up moment up to grade was shown (only raises): the run after. */
 export const seenTier = (grade: string) => api<Run>('POST', '/api/v1/run/tier-seen', { grade });
@@ -886,6 +888,10 @@ export const alerts = (before?: number) => api<Alerts>('GET', `/api/v1/alerts${b
 export const readAlerts = (upTo: number) => api<void>('POST', '/api/v1/alerts/read', { upTo });
 /** Turns the email digest of unread alerts on or off. */
 export const setEmailAlerts = (on: boolean) => api<void>('PUT', '/api/v1/me/email-alerts', { on });
+/** Push notifications: the site's key, and this browser's subscription kept or forgotten. */
+export const pushKey = () => api<{ key: string }>('GET', '/api/v1/push');
+export const addPush = (sub: PushSubscriptionJSON) => api<void>('POST', '/api/v1/push', sub);
+export const dropPush = (endpoint: string) => api<void>('DELETE', '/api/v1/push', { endpoint });
 /** The alert kinds to turn off; the rest on. */
 export const setAlertsOff = (off: string[]) => api<Pib>('PUT', '/api/v1/me/alerts', { off });
 /** Any species' sprite, seen or not: a player's picture. */

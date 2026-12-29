@@ -4,6 +4,7 @@
 	// /turf/rules; the zone's own page has its history and season points.
 	import * as brain from '#lib/api.ts';
 	import Badge from '#lib/Badge.svelte';
+	import NuzBadge from '#lib/NuzBadge.svelte';
 	import EarnIcon from '#lib/EarnIcon.svelte';
 	import Odometer from '#lib/Odometer.svelte';
 	import CountRing from '#lib/CountRing.svelte';
@@ -15,16 +16,14 @@
 		standing,
 		run,
 		share,
-		nuz = '',
-		nuzKind = '',
+		nuz = null,
 		now
 	}: {
 		turf: brain.Turf | null;
 		standing: { zone: string; off: boolean } | null;
 		run: brain.Run | null;
 		share: brain.Shares | null;
-		nuz?: string;
-		nuzKind?: string;
+		nuz?: brain.AreaStatus | null;
 		now: number;
 	} = $props();
 
@@ -51,7 +50,7 @@
 					{:else}
 						<b class="holder ink" data-side={chip.side} class:contested={chip.text === 'Contested'}>{chip.text}</b>
 						{#if zone.weight > 1}<span class="weight" title="Counts as {zone.weight} zones in the map share when the season closes">Counts ×{zone.weight}</span>{/if}
-						{#if nuz}<span class="nuz" data-kind={nuzKind}>{nuz}</span>{/if}
+						{#if nuz?.kind}<NuzBadge status={nuz} />{/if}
 					{/if}
 				</p>
 			</div>
@@ -200,19 +199,6 @@
 		font-size: 0.74rem;
 		color: var(--text-2);
 		cursor: help;
-	}
-	.nuz {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		font-weight: 600;
-		color: var(--accent-tint);
-	}
-	.nuz:is([data-kind='used'], [data-kind='encounter'], [data-kind='dupe'], [data-kind='noballs']) {
-		color: var(--text-2);
-	}
-	.nuz[data-kind='shiny'] {
-		color: var(--gold);
 	}
 	.blocks {
 		display: grid;

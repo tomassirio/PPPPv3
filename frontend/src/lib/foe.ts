@@ -1,14 +1,14 @@
-import type { DexBadge, FoeMon, FoeMove } from './api.ts';
+import type { DexBadge, FoeMon, FoeMove, Side } from './api.ts';
 
-/** Wild-encounter Pokédex / Nuzlocke badge copy and tooltip. */
-export function dexBadgeMeta(b: DexBadge | undefined): { label: string; title: string; kind: DexBadge } | null {
+/** What catching a wild one would mean, in words that stand alone, and why. side: yours. */
+export function dexBadgeMeta(b: DexBadge | undefined, side?: Side | null): { label: string; title: string; kind: DexBadge } | null {
 	switch (b) {
 		case 'dupe':
-			return { label: 'Dupe', title: 'USOABDNTT dupe clause: you already own this evolution family', kind: 'dupe' };
+			return { label: 'Family owned', title: 'Dupe clause: you already own this evolution family, so it does not use the encounter', kind: 'dupe' };
 		case 'team-new':
-			return { label: 'New for Team!', title: 'Nobody on your side has caught this species yet', kind: 'team-new' };
+			return { label: side ? `First for ${side === 'magma' ? 'Magma' : 'Aqua'}` : 'First for your side', title: 'Nobody on your side has caught this species yet', kind: 'team-new' };
 		case 'new':
-			return { label: 'New', title: 'Not yet caught in your Pokédex', kind: 'new' };
+			return { label: 'New to you', title: 'Not yet caught in your Pokédex', kind: 'new' };
 		case 'caught':
 			return { label: 'Caught', title: 'Already caught in your Pokédex', kind: 'caught' };
 		default:

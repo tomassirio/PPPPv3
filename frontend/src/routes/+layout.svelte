@@ -34,6 +34,7 @@
 	import { music } from '#lib/music.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { belongs } from '#lib/modes.ts';
+	import { pushable, setPush } from '#lib/push.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
 	import Tour from '#lib/Tour.svelte';
 	import HostScene from '#lib/HostScene.svelte';
@@ -535,6 +536,7 @@
 
 	async function signOut() {
 		playSession.disconnect();
+		if (pushable()) await setPush(false).catch(() => {}); // the next Pib on this device gets their own
 		await brain.signOut();
 		clearPendingStart(); // the next Pib on this tab picks their own
 		location.href = '/';
@@ -706,7 +708,7 @@
 								</div>
 								<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
 								<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
-								{#if handheld.play && me.mode !== 'rookie'}
+								{#if handheld.play && me.mode === 'experienced'}
 									<button
 										class="whatnow-item"
 										onclick={() => {
@@ -798,7 +800,7 @@
 				<div class="rows">
 					<button onclick={() => loadReport(false)}>{@render icon(icons.report)}<span>Today's report</span></button>
 					{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}<span>Reset report</span></button>{/if}
-					{#if handheld.play && me.mode !== 'rookie'}
+					{#if handheld.play && me.mode === 'experienced'}
 						<button
 							class="whatnow-item"
 							onclick={() => {
@@ -867,7 +869,7 @@
 				{#if run}<MenuBooth front={moreHost} mix={choirMix} />{/if}
 				<div class="more-play">
 					{#if handheld.play}
-						{#if me.mode !== 'rookie'}
+						{#if me.mode === 'experienced'}
 							<button
 								type="button"
 								class="whatnow-item"
@@ -2821,13 +2823,14 @@
 	@media (max-height: 500px) and (max-width: 960px) {
 		.more-sheet {
 			bottom: 0;
-			width: 428px;
+			width: min(520px, 100vw - 60px);
 		}
 		.more-sheet .rail {
 			display: grid;
 			grid-template-columns: repeat(2, max-content);
+			justify-content: space-between; /* the hosts stand between them */
 			align-content: start;
-			gap: 0 22px;
+			gap: 0 200px;
 			padding-top: 6px;
 		}
 		.more-sheet .rail .p3 {
@@ -2839,7 +2842,7 @@
 		}
 		.more-play {
 			margin-top: auto;
-			max-width: 190px; /* the booth is beside it */
+			max-width: 150px; /* the booth is beside it */
 			box-sizing: border-box;
 		}
 		.more-sheet .rail-foot {

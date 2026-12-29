@@ -2,7 +2,8 @@
 	// Phones (portrait): the one zone card, under the pad. Where you are, what the next count does there,
 	// the time left and the zone's bar.
 	import type { Snippet } from 'svelte';
-	import type { Zone } from './api.ts';
+	import type { AreaStatus, Zone } from './api.ts';
+	import NuzBadge from './NuzBadge.svelte';
 	import CountRing from './CountRing.svelte';
 	import ZoneBar from './ZoneBar.svelte';
 	import { countdown, holderChip, verdict } from './turf.ts';
@@ -13,10 +14,9 @@
 		off = false,
 		tick,
 		now,
-		nuz = '',
-		nuzKind = '',
+		nuz = null,
 		faces
-	}: { zone: Zone | null; label: string; off?: boolean; tick: string | undefined; now: number; nuz?: string; nuzKind?: string; faces?: Snippet } = $props();
+	}: { zone: Zone | null; label: string; off?: boolean; tick: string | undefined; now: number; nuz?: AreaStatus | null; faces?: Snippet } = $props();
 
 	const chip = $derived(zone && !off ? holderChip(zone) : null);
 	const v = $derived(zone ? verdict(zone) : null);
@@ -31,7 +31,7 @@
 			{#if zone && !off && zone.weight > 1}<span class="weight" title="Counts as {zone.weight} zones in the map share">×{zone.weight}</span>{/if}
 			{@render faces?.()}
 			<span class="grow"></span>
-			{#if nuz}<span class="end chip nuz" data-kind={nuzKind}>{nuz}</span>
+			{#if nuz?.kind}<!-- the badge stands at the card's end -->
 			{:else if off}<span class="end muted">Not a turf zone</span>
 			{:else if v}<b class="end ink" data-side={v.side}>{v.short}</b>{/if}
 		</span>
@@ -45,6 +45,7 @@
 			</span>
 		{/if}
 	</span>
+	{#if nuz?.kind}<span class="nuz"><NuzBadge status={nuz} /></span>{/if}
 </svelte:element>
 
 <style>
@@ -105,24 +106,9 @@
 		color: var(--text-2);
 	}
 	.nuz {
-		flex-shrink: 20; /* the place's name stays whole */
-		display: block; /* a flex chip cuts its text without the … */
-		padding: 0.1rem 0.5rem;
-		font-size: 0.7rem;
-	}
-	.nuz[data-kind='free'] {
-		border-color: color-mix(in srgb, var(--ok) 55%, transparent);
-		color: var(--ok);
-	}
-	.nuz[data-kind='used'],
-	.nuz[data-kind='encounter'],
-	.nuz[data-kind='dupe'],
-	.nuz[data-kind='noballs'] {
-		color: var(--muted);
-	}
-	.nuz[data-kind='shiny'] {
-		border-color: color-mix(in srgb, var(--gold) 55%, transparent);
-		color: var(--gold);
+		flex: 0 1 auto;
+		min-width: 0;
+		display: flex;
 	}
 	.weight {
 		padding: 0 5px;

@@ -16,6 +16,7 @@
 	import { applyLook } from '#lib/look.ts';
 	import { modes } from '#lib/modes.ts';
 	import { OVERLAY_KEYS, SHELLS, loadPrefs, savePrefs, type OverlayKey, type Prefs, type VolumeChannel } from '#lib/prefs.ts';
+	import { pushOn, pushable, setPush } from '#lib/push.ts';
 	import { startWelcome } from '#lib/tour.svelte.ts';
 	import { setVoices, voicesOn } from '#lib/voice.ts';
 	import { newsDay, whatsNew } from '#lib/whatsnew.ts';
@@ -29,6 +30,8 @@
 	brain.me().then((p) => (pib = p), (e) => (error = e.message));
 	brain.run().then((r) => (run = r), () => {});
 	brain.status().then((s) => (version = s.version), () => {});
+	let push = $state(false); // this browser gets push notifications
+	pushOn().then((on) => (push = on), () => {});
 	brain.mentor().then((v) => (mentors = v.mentors), () => {});
 
 	const overlayRows: { id: OverlayKey; label: string }[] = [
@@ -171,6 +174,9 @@
 				{#if pib}
 					<div class="groups"><AlertKinds {pib} onerror={(m) => (error = m)} /></div>
 					<div class="mail">
+						{#if pushable()}
+							<Switch label="Notify me on this device" checked={push} onchange={(on, box) => keep(on, box, () => setPush(on).then(() => (push = on)))} />
+						{/if}
 						<Switch
 							label="Email me my unread alerts"
 							checked={pib.emailAlerts}
@@ -402,6 +408,10 @@
 	.groups {
 		display: grid;
 		gap: 1.6rem;
+	}
+	.mail {
+		display: grid;
+		gap: 7px;
 	}
 	.mail > :global(label) {
 		background: var(--cream);

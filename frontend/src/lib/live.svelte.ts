@@ -65,6 +65,8 @@ class Live {
 	battle = $state<Advice | null>(null);
 	/** The foe card: who you are fighting, while a wild or trainer battle is on (every mode). */
 	foe = $state<FoeCard | null>(null);
+	/** The personality of the one under the cursor of the battle's party screen; 0: none. */
+	hover = $state(0);
 	/** The move-learning companion card: active while teaching a Pokémon a new move. */
 	learn = $state<LearnCard | null>(null);
 	/** USOABDNTT: the area panel and the Pokémon still to name (null: not a USOABDNTT run, or cleared). */
@@ -126,6 +128,7 @@ class Live {
 		this.whatNow = null;
 		this.battle = null;
 		this.foe = null;
+		this.hover = 0;
 		this.learn = null;
 		this.nuzlocke = null;
 		this.party = null;
@@ -238,6 +241,8 @@ class Live {
 			} else if (m?.t === 'foe') {
 				const f: FoeCard = m;
 				this.foe = f.on && f.foes?.length ? f : null;
+			} else if (m?.t === 'hover') {
+				this.hover = m.personality ?? 0;
 			} else if (m?.t === 'learn') {
 				const l: LearnCard = m;
 				this.learn = l.on && l.mon && l.newMove ? l : null;
@@ -256,6 +261,7 @@ class Live {
 			} else if (m?.t === 'gameover') {
 				this.nuzlocke = null;
 				this.foe = null;
+				this.hover = 0;
 				this.battle = null;
 				this.learn = null;
 				this.whatNow = null;
@@ -264,6 +270,7 @@ class Live {
 			} else if (m?.t === 'startover') {
 				this.nuzlocke = null;
 				this.foe = null;
+				this.hover = 0;
 				this.battle = null;
 				this.learn = null;
 				this.whatNow = null;

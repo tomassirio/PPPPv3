@@ -1,14 +1,19 @@
-<!-- PIBTENDO ADVANCE, printed on the GBA's screen lens. -->
-<svg viewBox="0 0 218 18" height="13" fill="none" xmlns="http://www.w3.org/2000/svg">
+<script lang="ts">
+	// PIBTENDO ADVANCE, printed on the GBA's screen lens; PPPP ADVANCE on /play's bars.
+	let { word = 'PIBTENDO' }: { word?: 'PIBTENDO' | 'PPPP' } = $props();
+	const id = $props.id(); // each its own foil: a gradient inside a hidden svg paints nobody else's
+</script>
+
+<svg viewBox={word === 'PPPP' ? '46 0 172 18' : '0 0 218 18'} style:--foil="url(#foil-{id})" role="img" aria-label="{word} ADVANCE" height="13" fill="none" xmlns="http://www.w3.org/2000/svg">
 	<defs>
-		<linearGradient id="gba-foil" x1="0" y1="0" x2="0" y2="1">
+		<linearGradient id="foil-{id}" x1="0" y1="0" x2="0" y2="1">
 			<stop offset="0%" stop-color="#f3f6fb" />
 			<stop offset="48%" stop-color="#aeb7c4" />
 			<stop offset="100%" stop-color="#d8dfe9" />
 		</linearGradient>
 	</defs>
-	<text x="100" y="14.4" text-anchor="end" class="gba-word">PIBTENDO</text>
-	<g stroke="url(#gba-foil)" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round">
+	<text x="100" y="14.4" text-anchor="end" class="gba-word">{word}</text>
+	<g style:stroke="var(--foil)" stroke-width="1.75" stroke-linecap="butt" stroke-linejoin="round">
 		<!-- A -->
 		<path d="M107 14.3 L113.5 6.4 L120 14.3 M109.8 11.7 H117.2" />
 		<!-- D -->
@@ -33,7 +38,7 @@
 		width: auto;
 	}
 	.gba-word {
-		fill: url(#gba-foil);
+		fill: var(--foil);
 		font-family: var(--font-display);
 		font-size: 14.2px;
 		font-weight: 900;

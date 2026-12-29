@@ -8,7 +8,7 @@
 	import { page } from '$app/state';
 	import { ask } from '#lib/confirm.ts';
 	import * as brain from '#lib/api.ts';
-	import { today as fetchToday, type Ghost, type Today, type Side } from '#lib/api.ts';
+	import { type Ghost, type Side } from '#lib/api.ts';
 	import { W, H, streamBadge } from '#lib/screen.ts';
 	import { playSession } from '#lib/console.svelte.ts';
 	import { music } from '#lib/music.svelte.ts';
@@ -31,7 +31,7 @@
 	import { ladder, rankOf, tierUp, type TierUp as Climb } from '#lib/tiers.ts';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
-	import { areaLine } from '#lib/nuzlocke.ts';
+	import NuzBadge from '#lib/NuzBadge.svelte';
 	import WhatNow from '#lib/WhatNow.svelte';
 	import ZoneStrip from '#lib/ZoneStrip.svelte';
 	import HelpMarks from '#lib/HelpMarks.svelte';
@@ -43,7 +43,7 @@
 	import { opensItself } from '#lib/whatnow.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { onTile } from '#lib/ground.ts';
-	import { buzz } from '#lib/haptics.ts';
+	import { buzz, tickable } from '#lib/haptics.ts';
 	import { HoldA } from '#lib/hold.ts';
 	import NoteGlows from '#lib/NoteGlows.svelte';
 	import Borders from '#lib/Borders.svelte';
@@ -57,6 +57,9 @@
 	import Chat from '#lib/Chat.svelte';
 	import Bubbles from '#lib/Bubbles.svelte';
 	import Party from '#lib/Party.svelte';
+	import { flip } from 'svelte/animate';
+	import { effects } from '#lib/calm.svelte.ts';
+	import { areaLine } from '#lib/nuzlocke.ts';
 	import MonVitals from '#lib/MonVitals.svelte';
 	import MonStats from '#lib/MonStats.svelte';
 	import { ailment, hpClass, hpPct, monKeys } from '#lib/party.ts';
@@ -126,7 +129,6 @@
 	];
 	const visibleShells = $derived(SHELLS.filter((s) => s.group === shellTab));
 
-	let today = $state<Today | null>(null);
 	let run = $state<brain.Run | null>(playSession.run);
 	// USOABDNTT: the Here card's area line. The brain pushes it on change (live.nuzlocke); the start is read once.
 	let nuzStart = $state<brain.AreaStatus | null>(null);
@@ -134,7 +136,6 @@
 		if (me.mode === 'nuzlocke') brain.nuzlocke().then((v) => (nuzStart = v?.run.active && !v.run.clearedAt ? v.status : null), () => {});
 	});
 	const nuz = $derived(me.mode === 'nuzlocke' ? (live.nuzlocke?.status ?? nuzStart) : null);
-	const nuzText = $derived(nuz ? areaLine(nuz) : '');
 	const shellStyle = $derived(resolveShell(prefs.shell, prefs.plastic, run?.side ?? null));
 	let progress = $state<brain.Progress | null>(null);
 	let turf = $state<brain.Turf | null>(null);
@@ -260,11 +261,6 @@
 	);
 	const heldHere = $derived(hereZone && !standing?.off ? heldBy(hereZone) : null);
 
-	const loadToday = () =>
-		fetchToday().then((t) => {
-			today = t;
-			pulseBrain();
-		}, () => {});
 	const loadNames = () => brain.dex().then((d) => (species = d.species), () => {});
 	// A species the Pokédex hides until a report shows it held (a gift just landed) asks again each poll.
 	// ponytail: the whole list every 30 s while one stays unnamed; a per-species name call if that weighs.
@@ -281,6 +277,8 @@
 		releaseAll(); // a key held down now would never be let go: the window takes the keyboard
 		statsOf = monKeys(party.filter((m) => !m.egg))[party.slice(0, i).filter((m) => !m.egg).length];
 	}
+	const isOut = (m: brain.Progress['party'][number] | null) => m?.personality !== undefined && !!live.foe?.out?.includes(m.personality);
+	const isHover = (m: brain.Progress['party'][number] | null) => !!live.hover && m?.personality === live.hover;
 	// The phone strip's six. Not inline in its #each: Svelte then never updated a row whose key stayed.
 	const slots = $derived(Array.from({ length: 6 }, (_, i) => party[i] ?? null));
 	$effect(() => {
@@ -312,7 +310,7 @@
 		loadAlerts();
 		if (standing) loadShare(standing.zone);
 	};
-	// Earnings ("+1.5 Route 104") pop next to "Turf today", those within one pop added up; any other text
+	// Earnings ("+1.5 Route 104") pop over the bar's logo, those within one pop added up; any other text
 	// from the game or the page is a notice.
 	let turfPulse = $state<{ sum: number; key: number } | null>(null);
 	let pulseKey = 0;
@@ -323,7 +321,6 @@
 		if (gain) turfPulse = { sum: (turfPulse?.sum ?? 0) + Number(gain), key: ++pulseKey };
 		const said = gain ? where.split(' · ')[1] : text; // "+5.0 Route 104 · Invasion victory!"
 		if (said) say(said);
-		loadToday();
 		// points may have landed: the Here card reads its zone again
 		brain.turf().then((t) => (turf = t), () => {});
 		if (standing) loadShare(standing.zone);
@@ -576,7 +573,6 @@
 			playSession.ensureConnected(playSession.run, fast, false);
 		}
 		loadNames();
-		loadToday();
 		loadProgress();
 		loadWorld();
 		brain.chatHistory('log').then((p) => newer(p[0]), () => {});
@@ -698,14 +694,20 @@
 			}
 		}
 	}
+	/** The finger stays the button's wherever it slides. On an iPhone the switch over it (tickable) has the finger, and must keep it to tick. */
+	function take(el: HTMLElement, e: PointerEvent) {
+		if (e.target instanceof HTMLInputElement) return;
+		e.preventDefault();
+		el.setPointerCapture(e.pointerId);
+	}
 	function hold(b: Button) {
 		return (el: HTMLElement) => {
 			let pid: number | null = null;
+			const bare = tickable(el);
 			const down = (e: PointerEvent) => {
-				e.preventDefault();
 				if (pid !== null) return;
 				pid = e.pointerId;
-				el.setPointerCapture(e.pointerId);
+				take(el, e);
 				held[b] = true;
 				buzz();
 				press(b, true);
@@ -722,6 +724,7 @@
 			el.addEventListener('pointercancel', up);
 			el.addEventListener('lostpointercapture', up);
 			return () => {
+				bare();
 				if (pid !== null && held[b]) {
 					held[b] = false;
 					press(b, false);
@@ -736,6 +739,7 @@
 	function dpadTouch(el: HTMLElement) {
 		let active: 'up' | 'down' | 'left' | 'right' | null = null;
 		let pid: number | null = null;
+		const bare = tickable(el);
 		const setDir = (next: typeof active) => {
 			if (next === active) return;
 			if (active) {
@@ -768,10 +772,9 @@
 			return ax > ay ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
 		};
 		const down = (e: PointerEvent) => {
-			e.preventDefault();
 			if (pid !== null) return;
 			pid = e.pointerId;
-			el.setPointerCapture(e.pointerId);
+			take(el, e);
 			setDir(dirAt(e));
 		};
 		const move = (e: PointerEvent) => {
@@ -789,6 +792,7 @@
 		el.addEventListener('pointercancel', up);
 		el.addEventListener('lostpointercapture', up);
 		return () => {
+			bare();
 			setDir(null);
 			el.removeEventListener('pointerdown', down);
 			el.removeEventListener('pointermove', move);
@@ -853,13 +857,23 @@
 
 	// A stuck Rookie gets What now? opened once per step (PPPP_WHATNOW_STUCK of play on it).
 	$effect(() => {
-		if (opensItself(me.mode, live.whatNow, guide.closed)) guide.open = true;
+		if (me.mode === 'nuzlocke') guide.open = false; // not theirs
+		else if (opensItself(me.mode, live.whatNow, guide.closed)) guide.open = true;
 	});
 
 </script>
 
 {#snippet icon(d: string, size = 20)}
 	<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path {d} /></svg>
+{/snippet}
+
+{#snippet gain()}
+	{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>+{turfPulse.sum.toFixed(1)}</span>{/key}{/if}
+{/snippet}
+
+<!-- The bar's name plate; points you just earned pop over it. -->
+{#snippet lens()}
+	<span class="lens" class:hit={!!turfPulse}><LensLogo word="PPPP" />{@render gain()}</span>
 {/snippet}
 
 {#snippet helpButton()}
@@ -888,9 +902,7 @@
 			{#if live.here && live.here.pibs.length > 0}<span class="muted">· {live.here.pibs.length} nearby</span>{/if}
 			{#if badge}<span class="live-dot" role="status"><i></i>{badge}</span>{/if}
 			<span class="grow"></span>
-			{#if today}
-				<span class="today-turf" class:pulsing={!!turfPulse}>{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>+{turfPulse.sum.toFixed(1)}</span>{/key}{/if}Turf today <b class="num">{Math.round(today.used)}</b></span>
-			{/if}
+			{@render lens()}
 			{#if me.mode === 'rookie'}
 				<button type="button" class="m-btn" class:on={guide.open} aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>
 					{@render icon(icons.help, 16)}What now
@@ -951,8 +963,8 @@
 						<BattleFoe mode="chip" />
 					{:else if link.session}
 						<button type="button" class="lh-nuz link-chip" onclick={() => (linkOpen = true)}><span class="nuz-badge">Linked</span><span class="s-text">{linkedWith}</span></button>
-					{:else if nuzText}
-						<a class="lh-nuz" href="/nuzlocke"><span class="nuz-badge">Nuzlocke</span><span class="s-text" data-kind={nuz?.kind}>{nuzText}</span></a>
+					{:else if nuz?.kind}
+						<a class="lh-nuz" href="/nuzlocke" aria-label="Nuzlocke: {areaLine(nuz)}"><NuzBadge status={nuz} small /></a>
 					{:else if hereZone}
 						{@const chip = holderChip(hereZone)}
 						{@const v = verdict(hereZone)}
@@ -966,7 +978,7 @@
 					<ul class="land-party" aria-label="Party">
 						{#each party as mon, i (partyKeys[i])}
 							{@const pct = hpPct(mon)}
-							<li class:fainted={ailment(mon) === 'FNT'} title="{mon.egg ? 'Egg' : `${names[mon.dex - 1] || `No. ${mon.dex}`} Lv ${mon.level} (${pct}% HP)${ailment(mon) && `, ${ailment(mon)}`}`}">
+							<li class:fainted={ailment(mon) === 'FNT'} class:out={isOut(mon)} class:hov={isHover(mon)} animate:flip={{ duration: effects.calm ? 0 : 400 }} title="{mon.egg ? 'Egg' : `${names[mon.dex - 1] || `No. ${mon.dex}`} Lv ${mon.level} (${pct}% HP)${ailment(mon) && `, ${ailment(mon)}`}`}">
 								{#if mon.egg}<span class="egg" aria-hidden="true"></span>
 								{:else}
 									{#key `${names[mon.dex - 1]}-${mon.shiny}`}<img src={brain.dexSprite(mon.dex, mon.shiny)} alt={names[mon.dex - 1] || `No. ${mon.dex}`} width="20" height="20" />{/key}
@@ -1069,12 +1081,7 @@
 					<span class="gba-lens-logo" aria-hidden="true"><LensLogo /></span>
 					{#if war.pct}<WarNum side="aqua" value={war.pct.aqua} pixel />{/if}
 				</a>
-				{#if today}
-					<span class="lh-turf turf-today" class:pulsing={!!turfPulse}>
-						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>+{turfPulse.sum.toFixed(1)}</span>{/key}{/if}
-						<b class="num">{Math.round(today.used)}</b>
-					</span>
-				{/if}
+				{#if turfPulse}<span class="lh-gain">{@render gain()}</span>{/if}
 			</div>
 
 			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} bind:state={link} ontoast={toast} dock={askDock ?? live.noticeDock} />
@@ -1097,12 +1104,7 @@
 					{@render helpButton()}
 				{/if}
 				<span class="grow"></span>
-				{#if today && !badge && !helpOpen}
-					<span class="mb-turf">
-						{#if turfPulse}{#key turfPulse.key}<span class="turf-pulse num" onanimationend={() => (turfPulse = null)}>+{turfPulse.sum.toFixed(1)}</span>{/key}{:else}<span>Turf<i>&nbsp;today</i></span>{/if}
-						<b class="num">{Math.round(today.used)}</b>
-					</span>
-				{/if}
+				{#if !badge && !helpOpen}{@render lens()}{/if}
 				<button
 					type="button"
 					class="mb-ico"
@@ -1126,9 +1128,9 @@
 				{#if helpErr}<p class="help-err" role="status">{helpErr}</p>{/if}
 				<ul class="s-party" aria-label="Party">
 					{#each slots as mon, i (partyKeys[i] ?? i)}
-						{#if mon}
-							{@const tier = mon.egg ? '' : species[mon.dex - 1]?.tier}
-							<li class={tier ? `tier-card tier-${tier}` : ''} class:out={mon.personality !== undefined && live.foe?.out?.includes(mon.personality)}>
+						{@const tier = !mon || mon.egg ? '' : species[mon.dex - 1]?.tier}
+						<li class={mon ? (tier ? `tier-card tier-${tier}` : '') : 's-empty'} class:out={isOut(mon)} class:hov={isHover(mon)} aria-hidden={!mon} animate:flip={{ duration: effects.calm ? 0 : 400 }}>
+							{#if mon}
 								{#if mon.egg}<span class="egg" role="img" aria-label="Egg"></span>
 								{:else}
 									{#if tier === 'S+' || tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
@@ -1138,10 +1140,8 @@
 									<MonVitals {mon} />
 									<button type="button" class="mon-hit" aria-label="{names[mon.dex - 1] || `No. ${mon.dex}`}: stats" onclick={() => showStats(i)}></button>
 								{/if}
-							</li>
-						{:else}
-							<li class="s-empty" aria-hidden="true"><i></i></li>
-						{/if}
+							{:else}<i></i>{/if}
+						</li>
 					{/each}
 				</ul>
 			</div>
@@ -1149,7 +1149,7 @@
 
 		<!-- Desktop: the party, live from your game (phones keep it on the trainer card). -->
 		<section class="party-row" aria-label="Party">
-			<Party {party} {species} row out={live.foe?.out} onpick={showStats} empty={progress || live.party ? 'No Pokémon yet.' : 'Waiting for your game…'} />
+			<Party {party} {species} row out={live.foe?.out} hover={live.hover} onpick={showStats} empty={progress || live.party ? 'No Pokémon yet.' : 'Waiting for your game…'} />
 		</section>
 
 		<!-- Phones: the buttons (desktops play on the keyboard). -->
@@ -1173,7 +1173,7 @@
 									<span class="s-text">{linkedWith}</span>
 								</button>
 							{:else}
-								<ZoneStrip zone={hereZone} label={locationLabel} off={standing?.off} tick={turf?.nextTick} {now} nuz={nuzText} nuzKind={nuz?.kind}>
+								<ZoneStrip zone={hereZone} label={locationLabel} off={standing?.off} tick={turf?.nextTick} {now} {nuz}>
 									{#snippet faces()}
 										{#if live.here && live.here.pibs.length > 0}
 											<span class="faces" aria-hidden="true">
@@ -1230,8 +1230,7 @@
 			{standing}
 			{run}
 			{share}
-			nuz={nuzText}
-			nuzKind={nuz?.kind}
+			{nuz}
 			{now}
 			session={link.session ?? null}
 			{linkedWith}
@@ -1258,7 +1257,7 @@
 	</dialog>
 	<BattleFoe mode="window" /><!-- phones: the chip's card, outside the strip (it clips) -->
 	<MoveLearning mode="window" />
-	<MonStats {party} bind:pick={statsOf} />
+	<MonStats {party} bind:pick={statsOf} linked={!!link.session} />
 	<!-- 1-tap Shell Edition + Solid/Atomic modal (outside .pad so it stays dead-center and never clips) -->
 	{#if shellPicker}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -1793,10 +1792,21 @@
 	.small {
 		font-size: 0.78rem;
 	}
-	.today-turf {
-		font-size: 0.8rem;
-		color: var(--text-2);
-		white-space: nowrap;
+	.lens {
+		position: relative;
+		display: inline-grid;
+		align-items: center;
+		justify-items: center;
+		margin-right: 6px;
+	}
+	.lens > :global(*) {
+		grid-area: 1 / 1;
+	}
+	.lens :global(svg) {
+		transition: opacity 0.2s;
+	}
+	.lens.hit :global(svg) {
+		opacity: 0.15;
 	}
 	.turf-pulse {
 		display: inline-block;
@@ -1825,16 +1835,6 @@
 			opacity: 0;
 			transform: translateY(-6px) scale(0.95);
 		}
-	}
-	.today-turf .turf-pulse {
-		margin-right: 6px;
-	}
-	.today-turf b {
-		color: var(--text);
-		transition: color 0.2s;
-	}
-	.today-turf.pulsing b {
-		color: var(--accent);
 	}
 	.egg {
 		width: 22px;
@@ -2168,23 +2168,7 @@
 			line-height: 16px;
 			text-align: center;
 		}
-		.mb-turf {
-			display: inline-flex;
-			align-items: baseline;
-			gap: 5px;
-			margin-right: 4px;
-			font-size: 0.75rem;
-			color: var(--text-2);
-			white-space: nowrap;
-		}
-		.mb-turf i {
-			font-style: normal;
-		}
-		.mb-turf b {
-			font-size: 0.9rem;
-			color: var(--text);
-		}
-		.rookie :is(.mb-pill span, .mb-turf i) {
+		.rookie :is(.mb-pill span, .lens :global(svg)) {
 			display: none;
 		}
 		.mob-bar .m-btn {
@@ -2196,16 +2180,6 @@
 		.mob-bar .info-mini {
 			width: 26px;
 			padding: 0;
-		}
-		.turf-today {
-			position: relative;
-			display: inline-flex;
-			align-items: center;
-			gap: 5px;
-			transition: color 180ms ease;
-		}
-		.turf-today.pulsing {
-			color: var(--accent-tint);
 		}
 		.info-place {
 			min-width: 0;
@@ -2321,7 +2295,9 @@
 			translate: 0 -2px;
 		}
 		.s-party li {
-			transition: translate 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+			transition:
+				translate 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+				background-color 0.15s;
 			--crit: 0.68rem;
 			--star: 74px;
 			--crit-over: visible;
@@ -2342,6 +2318,15 @@
 			border: 1px solid var(--border);
 			font-size: 0.68rem;
 			color: var(--text-2);
+		}
+		/* Under the game's own cursor, in the battle's party screen. */
+		.s-party li.hov {
+			background: var(--cream);
+			color: var(--black);
+			translate: 0 -5px;
+		}
+		:is(.s-party, .land-party) li.out img {
+			animation: sent-out 0.5s cubic-bezier(0.2, 1.4, 0.4, 1);
 		}
 		/* The tier letter sits on the slot's top edge, centred, above the sprite (the list leaves it room). */
 		.s-party .tier-tag {
@@ -2627,7 +2612,7 @@
 		}
 		.lh-mid :global(.foe-chip) {
 			min-height: 20px;
-			max-width: 240px;
+			max-width: 330px;
 			padding: 1px 8px 1px 2px;
 			gap: 5px;
 			font-size: 0.68rem;
@@ -2649,14 +2634,8 @@
 			font-size: 0.56rem;
 			padding: 0 4px;
 		}
-		.lh-turf {
+		.lh-gain {
 			justify-self: end;
-			flex-shrink: 0;
-			font-size: 0.7rem;
-			color: var(--text-2);
-		}
-		.lh-turf b {
-			color: var(--text);
 		}
 		.land-foot {
 			margin-top: auto; /* on the rim, however tall the lens is */
@@ -2746,7 +2725,6 @@
 		.lh-mid > :global(*),
 		.land-party,
 		.lh-loc,
-		.lh-turf,
 		.lh-war {
 			padding: 1px 7px;
 			border-radius: 6px;
@@ -2786,6 +2764,19 @@
 			flex-direction: column;
 			align-items: center;
 			width: 22px;
+		}
+		.land-party li {
+			border-radius: 4px;
+			transition:
+				translate 0.2s,
+				background-color 0.15s;
+		}
+		.land-party li.out {
+			box-shadow: 0 0 0 1.5px var(--accent);
+		}
+		.land-party li.hov {
+			background: var(--cream);
+			translate: 0 2px;
 		}
 		.land-party img {
 			width: 18px;
@@ -2920,7 +2911,7 @@
 		border-bottom: 0;
 		color: var(--cream);
 	}
-	.mob-bar :is(.mb-ico, .mb-turf, .mb-turf b) {
+	.mob-bar .mb-ico {
 		color: var(--cream);
 	}
 	.mob-bar .mb-pill {

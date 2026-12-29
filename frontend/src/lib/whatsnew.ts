@@ -6,6 +6,16 @@ export type News = { date: string; lines: string[] };
 
 export const whatsNew: News[] = [
 	{
+		date: '2026-12-30',
+		lines: [
+			'Notifications on your phone, with the app closed: Settings, Alerts.',
+			'In a fight, open one of your party and send it out from there. The party follows the game’s own cursor.',
+			'Cinder and Reef go for it in a fight, and the menu says which song they sing.',
+			'Buttons tick under your thumb on an iPhone.',
+			'Clearer labels on wild Pokémon, a new Nuzlocke badge, and Wally borrows your party without a fuss.'
+		]
+	},
+	{
 		date: '2026-12-29',
 		lines: [
 			'Both maps are the game’s own Hoenn now, with grunts, trainers and Pokémon walking on it.',

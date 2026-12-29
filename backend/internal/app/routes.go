@@ -66,6 +66,7 @@ type handlers struct {
 	link         link.Handlers
 	system       system
 	frames       http.HandlerFunc // Settings' window frames, cut from a cartridge
+	sendOut      http.HandlerFunc // a party Pokémon sent out from the page
 	music        http.HandlerFunc // 1x-speed BGM tracks rendered from cartridges for 4x mode
 	cry          http.HandlerFunc // the cry of the legendary on a cartridge's box
 	musicScore   http.HandlerFunc // polyphonic note scores for Cinder & Reef menu singing
@@ -169,6 +170,7 @@ func routes(h handlers) *http.ServeMux {
 
 	// Playing: the Pib's own console (video, audio, input) over a WebSocket
 	signedIn("GET /ws/play", h.play.Play)
+	signedIn("POST /api/v1/battle/switch", h.sendOut) // {"personality": n} → 204; 409 when the battle has no such choice now
 	signedIn("POST /api/v1/console/reset", h.play.Reset)
 	signedIn("GET /api/v1/music/{game}/{song}", h.music) // 1x-speed BGM rendered from the cartridge for 4x mode
 	signedIn("GET /api/v1/cries/{game}/{cry}", h.cry)
@@ -221,6 +223,9 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/alerts/read", h.alerts.Read)           // {"upTo": id}
 	signedIn("PUT /api/v1/me/email-alerts", h.alerts.EmailAlerts) // {"on": true}
 	signedIn("PUT /api/v1/me/alerts", h.alerts.AlertsOff)         // {"off": ["flip"]}: the kinds turned off, the rest on
+	signedIn("GET /api/v1/push", h.alerts.PushKey)                // {"key": the site's}
+	signedIn("POST /api/v1/push", h.alerts.Subscribe)             // a PushSubscription: alerts reach this browser
+	signedIn("DELETE /api/v1/push", h.alerts.Unsubscribe)         // {"endpoint": url}
 
 	// Settings' look and the gags (8e, 8f)
 	signedIn("GET /api/v1/frames/{n}", h.frames)         // window frame n (1–20), a 24x24 PNG from a cartridge

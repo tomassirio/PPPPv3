@@ -96,10 +96,10 @@ func TestReadBattle(t *testing.T) {
 				t.Errorf("%s scripted wild %#x = %+v %v", g, cb, b, ok)
 			}
 		}
-		// Wally's tutorial is off in both families; Palace, Pyramid, partner and recorded only in Emerald.
+		// Wally's tutorial shows, as no wild battle. Palace, Pyramid, partner and recorded only in Emerald.
 		for _, f := range []uint32{0x200, 1 << 17, 1 << 21, 1 << 22, 1 << 24} {
 			b, ok := ReadBattle(g, battleMem(g, true, 0x08|f, 0, mudkip, geodude).read)
-			if want := g != Emerald && f != 0x200; !ok || b.On != want {
+			if want := g != Emerald || f == 0x200; !ok || b.On != want || b.Tutorial != (f == 0x200) || b.Tutorial && b.Wild {
 				t.Errorf("%s flags %#x = %+v %v", g, f, b, ok)
 			}
 		}

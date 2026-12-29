@@ -28,6 +28,7 @@
 	import { whereLine } from '#lib/score.ts';
 	import { inkOf } from '#lib/tones.svelte.ts';
 	import { holderChip, verdict } from '#lib/turf.ts';
+	import { areaLine } from '#lib/nuzlocke.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
 
 	let {
@@ -36,7 +37,6 @@
 		run,
 		share,
 		nuz,
-		nuzKind,
 		now,
 		session,
 		linkedWith,
@@ -57,8 +57,7 @@
 		standing: { zone: string; off: boolean } | null;
 		run: brain.Run | null;
 		share: brain.Shares | null;
-		nuz: string;
-		nuzKind?: string;
+		nuz: brain.AreaStatus | null;
 		now: number;
 		session: brain.LinkSession | null;
 		linkedWith: string;
@@ -117,13 +116,13 @@
 			{#snippet summary()}
 				{#if kind === 'whatnow'}<b>What now?</b><span class="cut">{live.whatNow?.text || 'Play a little and I will tell you where to head next.'}</span>
 				{:else if live.learn?.newMove && live.learn.mon}<b>{learnTitle(live.learn.mon)} wants to learn {live.learn.newMove.name}</b>
-				{:else if foe}<img class="pi" src={brain.dexSprite(foe.dex)} alt="" width="32" height="32" /><b>{live.foe?.wild ? 'Wild ' : ''}{foe.name}, Lv {foe.level}</b><span class="cut num">HP {hpBar(foe).pct}%</span>
+				{:else if foe}<img class="pi" src={brain.dexSprite(foe.dex)} alt="" width="32" height="32" /><b>{live.foe?.wild ? 'Wild ' : live.foe?.wally ? "Wally's " : ''}{foe.name}, Lv {foe.level}</b><span class="cut num">HP {hpBar(foe).pct}%</span>
 				{:else if kind === 'advice'}<b>Battle advice</b>
 				{:else if session}<b>Linked</b><span class="cut">with {linkedWith}</span>
 				{:else if zone}
 					{@const v = verdict(zone)}
 					{#if holder}<img src="/ui/{holder}-emblem.svg" alt="" width="22" height="22" />{/if}
-					<b>{zone.name}</b><span class="cut">{standing?.off ? 'Not a turf zone' : nuz || `${v.short}, ${v.rest}`}</span>
+					<b>{zone.name}</b><span class="cut">{standing?.off ? 'Not a turf zone' : (nuz && areaLine(nuz)) || `${v.short}, ${v.rest}`}</span>
 				{:else}<b>Where you are</b><span class="cut">Waiting for your game…</span>{/if}
 			{/snippet}
 			{#key swap.shown === 'here' ? `here:${zone?.id}` : swap.shown}
@@ -134,7 +133,7 @@
 					{:else if swap.shown === 'advice'}<div class="alone"><BattleAdvice bare /></div>
 					{:else if swap.shown === 'link'}
 						{#if session}<LinkCard {session} me={mePib} {now} onopen={onlink} {onunplug} />{/if}
-					{:else}<HereCard {turf} {standing} {run} {share} {nuz} {nuzKind} {now} />{/if}
+					{:else}<HereCard {turf} {standing} {run} {share} {nuz} {now} />{/if}
 				</div>
 			{/key}
 		</FoldPanel>

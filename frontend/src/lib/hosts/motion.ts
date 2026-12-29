@@ -321,13 +321,13 @@ export class Motion {
 			const s = wave(4);
 			this.aim({ hip: 17 * s, lean: 0.02 * s, tilt: 0.065 * wave(4, 0.35), turn: d + 1.2 * s, nod: 0.9 * wave(2), sq: 0.012 + 0.012 * wave(2, 0.5), arm: 0.07 * wave(4, 0.5), arm2: -0.07 * wave(4, 0.5) });
 		} else if (this.dance === 'bounce') {
-			// down on every beat, head and fist with it, a hop to open the bar
+			// down on every beat, head and fist with it, the weight thrown from foot to foot, a hop every other beat
 			const down = into < 0.38;
-			this.aim({ sq: down ? 0.06 : -0.02, nod: down ? 2.6 : -1.2, lean: 0.022 * d + 0.012 * side, hip: 8 * side, tilt: 0.035 * side, turn: d * (down ? 2 : 0), arm: (down ? 0.16 : -0.1) * d, arm2: down ? -0.1 : 0.16 });
+			this.aim({ sq: down ? 0.07 : -0.03, nod: down ? 3.4 : -1.8, lean: 0.026 * d + 0.024 * side, hip: 13 * side, tilt: 0.06 * side, turn: d * (down ? 2.6 : -0.6), arm: (down ? 0.2 : -0.14) * d, arm2: down ? -0.14 : 0.2 });
 			if (hit) this.v.sq += 0.45;
-			if (hit && n % 4 === 0) {
-				this.vy = -330;
-				this.accent = 1;
+			if (hit && n % 2 === 0) {
+				this.vy = n % 4 ? -330 : -480;
+				if (n % 4 === 0) this.accent = 1;
 			}
 		} else {
 			// the whole body in one wide arc, eight beats there and back, arms up; a leap as each half opens

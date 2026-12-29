@@ -1,10 +1,11 @@
 // Package alerts owns the bell: what happened to a Pib while they looked away (a DM, a mention, a
-// zone their side lost, a reaction to their stain), pushed live, kept in Postgres with a read mark,
-// and mailed as a digest to the Pibs who opted in.
+// zone their side lost, a reaction to their stain), pushed live and to the browsers that asked
+// (push.go), kept in Postgres with a read mark, and mailed as a digest to the Pibs who opted in.
 package alerts
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -61,9 +62,10 @@ var emailsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 }, []string{"result"})
 
 type Service struct {
-	db   *pgxpool.Pool
-	pibs *pibs.Service
-	push func(pib int64, v any)
+	db      *pgxpool.Pool
+	pibs    *pibs.Service
+	push    func(pib int64, v any)
+	pushKey *ecdsa.PrivateKey // push.go; nil pushes nothing
 
 	Now       func() time.Time
 	Send      func(to, subject, body string) error // the mailer; New sets one with mail off (logs)
@@ -93,6 +95,9 @@ func (s *Service) Add(ctx context.Context, pib int64, kind Kind, text, ref strin
 		T string `json:"t"`
 		Alert
 	}{"alert", a})
+	if s.pushKey != nil {
+		go s.notify(context.WithoutCancel(ctx), pib, a)
+	}
 	return a, nil
 }
 

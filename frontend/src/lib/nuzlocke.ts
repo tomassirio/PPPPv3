@@ -1,6 +1,5 @@
-import type { AreaRow, AreaStatus, Mode, Run, Section, Grave } from './api.ts';
-import { zoneIds } from './hoenn.ts';
-import { centreOf } from './marks.ts';
+import type { AreaRow, AreaStatus, Mode, Run, Section } from './api.ts';
+import { CELL, middle, places, zoneIds, type Spot } from './hoenn.ts';
 
 // USOABDNTT (Nuzlocke) words for /play, the Graveyard and the Game over screen, and the rates after
 // the game clear. The brain enforces the rules; this only says them.
@@ -88,37 +87,35 @@ export function areaNames(rows: AreaRow[]): AreaRow[] {
 	});
 }
 
-/** Areas off the grid (caves, woods, the sea floor) as pins at their box's middle, in cells; those sharing a box side by side. */
-export function pins(rows: AreaRow[]): { row: AreaRow; x: number; y: number }[] {
-	const off = rows.filter((r) => !areaZone(r.name) && r.w > 0);
-	return off.map((r) => {
-		const same = off.filter((o) => o.x === r.x && o.y === r.y && o.w === r.w && o.h === r.h);
-		const i = same.indexOf(r);
-		return { row: r, x: Math.round((r.x + r.w / 2 + (i - (same.length - 1) / 2) * 0.6) * 100) / 100, y: r.y + r.h / 2 };
+/** The middle of a region-map section's box (cells), in units. */
+const boxed = (s: Pick<Section, 'x' | 'y' | 'w' | 'h'>): Spot => ({ x: (s.x + s.w / 2) * CELL, y: (s.y + s.h / 2) * CELL });
+
+/** Areas that are no town or route (caves, woods, the sea floor) as pins where the region map has them, in units; those in one spot side by side. */
+export function pins(rows: AreaRow[]): (Spot & { row: AreaRow })[] {
+	const off = rows.filter((r) => !areaZone(r.name) && r.w > 0).map((row) => ({ row, ...boxed(row) }));
+	return off.map((p) => {
+		const same = off.filter((o) => o.x === p.x && o.y === p.y);
+		return { ...p, x: p.x + (same.indexOf(p) - (same.length - 1) / 2) * 17 };
 	});
 }
 
-/** Where the You are here pin goes, in cells: the area's square or dot when here is a row (areaNames'), else its town's or route's square, else its box's middle; undefined for none. */
-export function hereAt(here: Section | undefined, rows: AreaRow[]): { x: number; y: number; name: string } | undefined {
+/** Where an area's mark stands on its zone, in units: the middle, or along the zone away from a cave's pin there. */
+export function markAt(zone: string, caves: Spot[]): Spot {
+	const mid = middle(zone)!;
+	const [, , w, h] = places[zone];
+	const step = w > h ? { x: w / 3, y: 0 } : { x: 0, y: h / 3 };
+	const spots = [0, 1, -1].map((n) => ({ x: mid.x + n * step.x, y: mid.y + n * step.y }));
+	return spots.find((s) => caves.every((c) => Math.hypot(c.x - s.x, c.y - s.y) >= 18)) ?? mid;
+}
+
+/** Where you stand, in units: the middle of the town or route, or the cave's pin; undefined for none. */
+export function hereAt(here: Section | undefined, rows: AreaRow[]): (Spot & { name: string }) | undefined {
 	if (!here) return undefined;
 	const r = rows.find((o) => o.id === here.id);
 	const name = r?.name ?? here.name;
 	const z = areaZone(name);
-	const c = z ? centreOf(z) : undefined;
-	if (c) return { x: c.x + 0.5, y: c.y + 0.5, name };
+	if (z) return { ...middle(z)!, name };
 	const p = r && pins(rows).find((o) => o.row === r);
 	if (p) return { x: p.x, y: p.y, name };
-	return here.w > 0 ? { x: here.x + here.w / 2, y: here.y + here.h / 2, name } : undefined;
-}
-
-/** Where the fallen lie on the map, in cells, a stone a place: a town's or route's square, else its area's pin. A place the map lacks has none. */
-export function stonesAt(graves: Grave[], rows: AreaRow[]): { x: number; y: number; graves: Grave[] }[] {
-	const pin = pins(rows);
-	return [...Map.groupBy(graves, (g) => g.area)].flatMap(([area, graves]) => {
-		const z = areaZone(area);
-		const c = z ? centreOf(z) : undefined;
-		if (c) return [{ x: c.x + 0.5, y: c.y + 0.5, graves }];
-		const p = pin.find((o) => o.row.name === area);
-		return p ? [{ x: p.x, y: p.y, graves }] : [];
-	});
+	return here.w > 0 ? { ...boxed(here), name } : undefined;
 }

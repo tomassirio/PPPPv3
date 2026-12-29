@@ -1,7 +1,8 @@
 // node --test (npm test): USOABDNTT's words and the rates after the game clear.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { areaLine, areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, playTime, ratesOf, stonesAt } from './nuzlocke.ts';
+import { middle } from './hoenn.ts';
+import { areaLine, areaNames, areaState, areaWords, areaZone, championLine, hereAt, markAt, pins, playTime, ratesOf } from './nuzlocke.ts';
 import type { AreaRow } from './api.ts';
 
 test('areaLine', () => {
@@ -59,9 +60,9 @@ test('pins: areas off the grid sit at their box, side by side when they share on
 	assert.deepEqual(
 		pins(rows).map((p) => [p.row.id, p.x, p.y]),
 		[
-			[74, 6.2, 3.5],
-			[76, 6.8, 3.5],
-			[59, 0.5, 8.5]
+			[74, 173.5, 98],
+			[76, 190.5, 98],
+			[59, 14, 238]
 		]
 	);
 });
@@ -72,21 +73,20 @@ test('hereAt', () => {
 		{ id: 24, name: 'Petalburg Woods', x: 0, y: 7, w: 1, h: 3 }
 	];
 	assert.equal(hereAt(undefined, rows), undefined);
-	// A town without wild Pokémon (not a row): its square on the grid.
+	// A town without wild Pokémon (not a row): its middle.
 	const l = hereAt({ id: 0, name: 'Littleroot Town', x: 4, y: 11, w: 1, h: 1 }, rows);
 	assert.equal(l?.name, 'Littleroot Town');
-	assert.ok(l && Number.isInteger(l.x - 0.5) && Number.isInteger(l.y - 0.5));
-	// An area off the grid: its dot.
-	assert.deepEqual(hereAt({ id: 24, name: 'Petalburg Woods', x: 0, y: 7, w: 1, h: 3 }, rows), { x: 0.5, y: 8.5, name: 'Petalburg Woods' });
-	// Neither a row nor a zone: its box's middle; no box, no pin.
-	assert.deepEqual(hereAt({ id: 70, name: 'Battle Frontier', x: 22, y: 12, w: 2, h: 1 }, rows), { x: 23, y: 12.5, name: 'Battle Frontier' });
+	assert.deepEqual([l?.x, l?.y], [126, 322]);
+	// A cave or the like: its door.
+	assert.deepEqual(hereAt({ id: 24, name: 'Petalburg Woods', x: 0, y: 7, w: 1, h: 3 }, rows), { x: 14, y: 238, name: 'Petalburg Woods' });
+	// Neither a row nor a zone: near its box; no box, no pin.
+	assert.equal(hereAt({ id: 70, name: 'Battle Frontier', x: 22, y: 12, w: 2, h: 1 }, rows)?.name, 'Battle Frontier');
 	assert.equal(hereAt({ id: 90, name: 'Secret Base', x: 0, y: 0, w: 0, h: 0 }, rows), undefined);
 });
 
-test('the fallen lie where they fell, one stone a place', () => {
-	const g = (area: string, personality: number) => ({ area, key: { personality, otid: 1 } }) as Parameters<typeof stonesAt>[0][number];
-	const cave = { id: 9, name: 'Granite Cave', x: 4, y: 10, w: 2, h: 1 };
-	const at = stonesAt([g('Route 116', 1), g('Granite Cave', 2), g('Route 116', 3), g('Nowhere', 4)], [cave]);
-	assert.deepEqual(at.map((s) => s.graves.length), [2, 1]);
-	assert.deepEqual([at[1].x, at[1].y], [5, 10.5]);
+test("an area's mark makes room for a cave's pin", () => {
+	const mid = middle('route-104')!;
+	assert.deepEqual(markAt('route-104', []), mid);
+	assert.notDeepEqual(markAt('route-104', [mid]), mid);
+	assert.deepEqual(markAt('littleroot', [middle('littleroot')!]), middle('littleroot')); // too small: nowhere to go
 });

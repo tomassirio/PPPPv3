@@ -710,6 +710,10 @@ export const reportSprite = (n: number) => `/api/v1/report/sprite/${n}.png`;
 /** Gym badge n (1 Stone .. 8 Rain), 16x16, drawn from a cartridge: Badge.svelte shows it. */
 // ?v: bump when the art changes, browsers keep a badge a day.
 export const badgeArt = (n: number) => `/api/v1/badge/${n}.png?v=2`;
+/** One of Mt. Pyre's gravestones, off a cartridge. */
+export const gravestone = '/api/v1/turf/stone.png';
+/** A species' party menu icon: two frames of 32x32 side by side. */
+export const dexIcon = (n: number) => `/api/v1/dex/icon/${n}.png`;
 /** The region map (PNG, 8px a map section of hoenn.ts' grid), drawn from a cartridge by the brain; 404 before one is uploaded. */
 export const regionMap = '/api/v1/turf/region.png';
 /** A screen of the zone as the games draw it (PNG, 240x160), tinted when a side holds it; 404 likewise. */

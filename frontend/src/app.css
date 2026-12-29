@@ -26,6 +26,15 @@
 	--contested: #f2c14e;
 	--contested-deep: #282315;
 	--nobody: #263138;
+	/* The two maps (HoennMap): the same in Dark and Light. */
+	--map-magma: #e2452a;
+	--map-aqua: #2f9fe8;
+	--map-nobody: #eadfca;
+	--map-gold: #f2c14e;
+	--map-land: #f0b429;
+	--map-caught: #b2e866;
+	--map-dead: #3f2c4e;
+	--map-away: #b39d7c;
 	--empty: #151c21;
 	--ok: #3fae4a;
 	--hp-ok: #3fae4a;

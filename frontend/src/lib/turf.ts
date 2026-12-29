@@ -1,6 +1,6 @@
 // Turf page logic, kept out of the components so node --test can reach it.
 import type { Rules, Side, Zone } from './api.ts';
-import { grid } from './hoenn.ts';
+import { grid, places } from './hoenn.ts';
 
 /** Time left until `to`: "1d 2h", "3h 05m", "4m 09s"; "now" once it has passed. */
 export function countdown(to: string, now: number): string {
@@ -221,8 +221,8 @@ export function call(z: Zone, side: Side, band?: [number, number]): { text: stri
 	return i.next === side ? { text: 'Defend it', urgent: false } : { text: 'Take it back', urgent: true };
 }
 
-// The living map (turf-living-map spec): each zone's ink is the count as it would go now, its
-// outline who held it at the last count.
+// The turf map (one-map-language spec): a zone is its holder's, and the count as it would go now is the
+// rival's ink over it.
 
 const name = (s: Side) => (s === 'magma' ? 'Magma' : 'Aqua');
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -241,7 +241,7 @@ export type Ink = {
 	aqua: number;
 	/** Magma's share at the count (0–1); null with no points. */
 	share: number | null;
-	/** Held since the last count: the outline. */
+	/** Held since the last count: the zone's colour. */
 	holder: Side | null;
 	/** Who holds it after the count if it ran now. */
 	next: Side | null;
@@ -386,23 +386,11 @@ export function nightOf(season: { from: string } | null, nextTick: string, ticks
 	return n >= 1 ? `Night ${Math.min(n, ticks)} of ${ticks}` : '';
 }
 
-/** Each zone's cells on the turf map's grid and its outline as an SVG path (one unit a cell): the
- * edges of its cells that face another zone or the sea. */
-export const shapes: Record<string, { cells: { x: number; y: number }[]; x0: number; x1: number; outline: string }> = (() => {
-	const out: Record<string, { cells: { x: number; y: number }[]; x0: number; x1: number; outline: string }> = {};
-	const at = (x: number, y: number) => grid[y]?.[x];
-	grid.forEach((row, y) =>
-		row.forEach((id, x) => {
-			if (!id) return;
-			const s = (out[id] ??= { cells: [], x0: x, x1: x + 1, outline: '' });
-			s.cells.push({ x, y });
-			s.x0 = Math.min(s.x0, x);
-			s.x1 = Math.max(s.x1, x + 1);
-			if (at(x, y - 1) !== id) s.outline += `M${x} ${y}h1`;
-			if (at(x + 1, y) !== id) s.outline += `M${x + 1} ${y}v1`;
-			if (at(x, y + 1) !== id) s.outline += `M${x} ${y + 1}h1`;
-			if (at(x - 1, y) !== id) s.outline += `M${x} ${y}v1`;
-		})
-	);
-	return out;
-})();
+/** The part of a zone a side's share covers, in the map's units: Magma from the west (a tall zone: the north), Aqua
+ * from the east (the south). tall: the zone is. */
+export function part(id: string, side: Side, share: number): { x: number; y: number; w: number; h: number; tall: boolean } {
+	const [x, y, w, h] = places[id];
+	const n = Math.min(1, Math.max(0, share));
+	const tall = h > w;
+	return tall ? { x, y: side === 'aqua' ? y + h * (1 - n) : y, w, h: h * n, tall } : { x: side === 'aqua' ? x + w * (1 - n) : x, y, w: w * n, h, tall };
+}

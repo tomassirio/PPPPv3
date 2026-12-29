@@ -6,6 +6,14 @@ export type News = { date: string; lines: string[] };
 
 export const whatsNew: News[] = [
 	{
+		date: '2026-12-29',
+		lines: [
+			'Both maps are the game’s own Hoenn now, with grunts, trainers and Pokémon walking on it.',
+			'Turf: grunts patrol what their side holds, they face off where it is close, and Maxie or Archie comes for what falls tonight.',
+			'Nuzlocke: your catch walks where you caught it, a gravestone stands where it fell, a shadow where one got away.'
+		]
+	},
+	{
 		date: '2026-12-28',
 		lines: [
 			'Cinder and Reef are redrawn, and they move: six moods, and they sing along with the menu.',

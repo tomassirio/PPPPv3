@@ -6,29 +6,29 @@
 	import RulesButton from '#lib/RulesButton.svelte';
 	import * as brain from '#lib/api.ts';
 	import { effects } from '#lib/calm.svelte.ts';
-	import { grid, W, H } from '#lib/hoenn.ts';
-	import { centreOf } from '#lib/marks.ts';
+	import MapKey from '#lib/MapKey.svelte';
+	import NuzlockeMap from '#lib/NuzlockeMap.svelte';
+	import { middle } from '#lib/hoenn.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { gameName } from '#lib/names.ts';
 	import { icons } from '#lib/icons.ts';
-	import { areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, ratesOf, stonesAt } from '#lib/nuzlocke.ts';
-	import { MapZoom } from '#lib/mapZoom.svelte.ts';
+	import { areaNames, areaState, areaWords, areaZone, championLine, hereAt, pins, ratesOf } from '#lib/nuzlocke.ts';
 
 	// Mt. Pyre at night: the fallen's stones on the ridge, or the living party while nobody has fallen, and
-	// Hoenn right under them with a small stone where each one fell. Beside it (a phone: below) the slab of
-	// what is picked, the counts, which filter the map, the party, and the Areas/Squad lists.
+	// Hoenn right under them (NuzlockeMap). Beside it (a phone: below) the slab of what is picked, the counts,
+	// which filter the map and are its key, the party, and the Areas/Squad lists.
 	let view = $state<brain.NuzlockeView | null>();
 	let progress = $state<brain.Progress | null>(null);
 	let dexNames = $state<string[]>([]);
-	let pic = $state(false);
 	let sel = $state<number | null>(null);
 	let dockTab = $state<'areas' | 'squad'>('areas');
 	let filter = $state<'used' | 'open' | 'lost' | 'all' | null>(null);
 	let mapFocus = $state<'caught' | 'dead' | 'away' | 'open' | null>(null);
 	let expanded = $state<Record<string, boolean>>({});
 	let query = $state('');
-	const zoom = new MapZoom();
+	let self = $state<brain.Pib | null>(null);
+	brain.me().then((p) => (self = p), () => {});
 
 	const load = () => {
 		brain.nuzlocke().then(
@@ -48,16 +48,6 @@
 	});
 
 	const rows = $derived(areaNames(view?.areas ?? []));
-	const byZone = $derived(new Map(rows.flatMap((r) => (areaZone(r.name) ? [[areaZone(r.name)!, r] as const] : []))));
-	const offGrid = $derived(pins(rows));
-	const shinyAt = $derived(
-		rows.flatMap((r) => {
-			if (!r.shinies?.length) return [];
-			const c = areaZone(r.name) ? centreOf(areaZone(r.name)!) : offGrid.find((p) => p.row === r);
-			return c ? [{ r, x: c.x + (areaZone(r.name) ? 0.5 : 0), y: c.y + (areaZone(r.name) ? 0.5 : 0) }] : [];
-		})
-	);
-
 	const here = $derived(live.nuzlocke?.status.here ?? view?.status.here);
 	const youAt = $derived(hereAt(here, rows));
 	const cur = $derived(sel ?? here?.id ?? null);
@@ -67,22 +57,11 @@
 	const graveKey = (g: brain.Grave) => `${g.key.personality}:${g.key.otid}`;
 	const fallen = $derived(view?.graves.find((g) => graveKey(g) === stone));
 	const fallenArea = $derived(fallen ? rows.find((r) => r.name === fallen.area) : undefined);
-	const stones = $derived(stonesAt(view?.graves ?? [], rows));
-	const sameSpot = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) < 0.6;
-	const youOnStone = $derived(!!youAt && stones.some((s) => sameSpot(s, youAt)));
-	let yard: HTMLElement | undefined = $state();
-	function pickStone(g: brain.Grave, onMap = false) {
+	/** Where the picked one fell: the map rings its area, or its town. */
+	const fellAt = $derived(fallen ? areaZone(fallen.area) : undefined);
+	function pickStone(g: brain.Grave) {
 		sel = null; // so that any area tapped next is a change
 		stone = graveKey(g);
-		if (onMap) yard?.children[view!.graves.indexOf(g)]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: effects.calm ? 'auto' : 'smooth' });
-		else {
-			const at = stones.find((p) => p.graves.includes(g));
-			if (at && zoom.zoomed) zoom.centre(at.x / W, at.y / H, true);
-		}
-	}
-	function pickMapStone(graves: brain.Grave[]) {
-		const i = graves.findIndex((g) => graveKey(g) === stone);
-		pickStone(graves[(i + 1) % graves.length], true);
 	}
 	const fellOn = (at: string) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 	$effect(() => {
@@ -177,6 +156,8 @@
 		!view ? '' : view.run.endedAt ? 'Game over: no living Pokémon left' : view.run.clearedAt ? championLine(view.run) : 'Rules active'
 	);
 	const ruled = $derived(!!view?.run.active && !view.run.clearedAt && !view.run.endedAt);
+	/** The area you stand in while its encounter is still open and a ball can take it. */
+	const hot = $derived(ruled && (live.nuzlocke?.status ?? view?.status)?.kind === 'free' ? (here?.id ?? null) : null);
 	const rates = $derived(view ? ratesOf('nuzlocke', view.run.clearedAt ? (view.run.clearedMode ?? 'nuzlocke') : undefined) : { turf: 1.6, points: 1.6 });
 
 	function statusPill(r: brain.AreaRow): { label: string; state: string } {
@@ -195,37 +176,20 @@
 		return 'ok';
 	}
 
-	function areaPoint(r: brain.AreaRow): { x: number; y: number } | null {
-		const z = areaZone(r.name);
-		const c = z ? centreOf(z) : undefined;
-		if (c) return { x: (c.x + 0.5) / W, y: (c.y + 0.5) / H };
-		const p = offGrid.find((o) => o.row.id === r.id);
-		if (p) return { x: p.x / W, y: p.y / H };
-		return r.w > 0 ? { x: (r.x + r.w / 2) / W, y: (r.y + r.h / 2) / H } : null;
-	}
-
-	function focusPoint(): { x: number; y: number } {
-		if (fallen) {
-			const at = stones.find((p) => p.graves.includes(fallen));
-			if (at) return { x: at.x / W, y: at.y / H };
-		}
-		if (picked) {
-			const p = areaPoint(picked);
-			if (p) return p;
-		}
-		if (youAt) return { x: youAt.x / W, y: youAt.y / H };
-		return { x: 0.5, y: 0.5 };
-	}
+	/** What the zoomed map looks at, in units: the fallen one's place, the picked area, else you. */
+	const focus = $derived.by(() => {
+		const z = fallen ? fellAt : picked && areaZone(picked.name);
+		if (z) return middle(z);
+		const area = fallen ? fallenArea : picked;
+		return pins(rows).find((p) => p.row === area) ?? youAt;
+	});
 
 	function jumpHere() {
 		sel = null;
-		if (youAt && zoom.zoomed) zoom.centre(youAt.x / W, youAt.y / H, true);
 	}
 
 	function pickArea(r: brain.AreaRow) {
 		sel = r.id;
-		const pt = areaPoint(r);
-		if (pt && zoom.zoomed) zoom.centre(pt.x, pt.y, true);
 	}
 </script>
 
@@ -252,7 +216,7 @@
 		<div class="body">
 				<section class="grave" aria-label="Your encounters on the map">
 					{#if view.graves.length}
-						<ol class="yard" aria-label="Fallen" bind:this={yard}>
+						<ol class="yard" aria-label="Fallen">
 							{#each view.graves as g (graveKey(g))}
 								<li>
 									<button type="button" aria-pressed={graveKey(g) === stone} onclick={() => pickStone(g)}>
@@ -271,106 +235,18 @@
 						<div class="ridge" aria-hidden="true"></div>
 					{/if}
 					<div class="framed edge map-frame">
-						<div class="map-wrap">
-							<div class="map-fit" class:zoomed={zoom.zoomed} {@attach zoom.pinch}>
-								<div class="map" class:pic class:overview={!zoom.zoomed} style:--w={W} style:--h={H} style:--zoom={zoom.level}>
-									<img class="region" src={brain.regionMap} alt="" onload={() => (pic = true)} onerror={() => (pic = false)} />
-									{#each grid as line, y (y)}
-										{#each line as zone, x (x)}
-											{@const r = zone ? byZone.get(zone) : undefined}
-											{#if r}
-												{@const st = areaState(r)}
-												<button
-													class="cell"
-													data-state={st}
-													class:sel={!fallen && cur === r.id}
-													class:faded={mapFocus !== null && st !== mapFocus}
-													title="{r.name}: {areaWords(r)}"
-													tabindex="-1"
-													onclick={() => (sel = r.id)}
-												></button>
-											{:else}
-												<span class="cell" class:land={!!zone}></span>
-											{/if}
-										{/each}
-									{/each}
-									{#each offGrid as p (p.row.id)}
-										{@const st = areaState(p.row)}
-										<button
-											class="pin"
-											data-state={st}
-											class:sel={!fallen && cur === p.row.id}
-											class:faded={mapFocus !== null && st !== mapFocus}
-											style:left="{(p.x / W) * 100}%"
-											style:top="{(p.y / H) * 100}%"
-											title="{p.row.name}: {areaWords(p.row)}"
-											tabindex="-1"
-											onclick={() => (sel = p.row.id)}
-										></button>
-									{/each}
-									{#each shinyAt as s (s.r.id)}
-										<span class="star on-map" style:left="{(s.x / W) * 100}%" style:top="{(s.y / H) * 100}%">★</span>
-									{/each}
-									{#each stones as p (p.graves[0].area)}
-										<button
-											class="stone"
-											class:sel={p.graves.some((g) => graveKey(g) === stone)}
-											class:at-you={!!youAt && sameSpot(p, youAt)}
-											style:left="{(p.x / W) * 100}%"
-											style:top="{(p.y / H) * 100}%"
-											aria-label="Fallen at {p.graves[0].area}: {p.graves.map((g) => g.nickname).join(', ')}"
-											onclick={() => pickMapStone(p.graves)}>{p.graves.length > 1 ? p.graves.length : ''}</button>
-									{/each}
-									{#if youAt}
-										<span
-											class="you"
-											class:on-stone={youOnStone}
-											class:edge-l={youAt.x <= 2}
-											class:edge-r={youAt.x >= W - 3}
-											class:edge-b={youAt.y >= H - 2}
-											style:left="{(youAt.x / W) * 100}%"
-											style:top="{(youAt.y / H) * 100}%"
-											title="You are here: {youAt.name}"
-										>
-											<i aria-hidden="true"></i><b>YOU</b>
-										</span>
-									{/if}
-								</div>
-							</div>
-							<div class="map-controls">
-								{#if zoom.zoomed && youAt}
-									<button
-										type="button"
-										class="map-ctrl"
-										aria-label="Center on your location"
-										onclick={() => zoom.centre(youAt.x / W, youAt.y / H, true)}
-									>
-										<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-											<circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-										</svg>
-									</button>
-								{/if}
-								<button
-									type="button"
-									class="map-ctrl zoom-btn"
-									aria-pressed={zoom.zoomed}
-									aria-label={zoom.zoomed ? 'Zoom out to full Hoenn map' : 'Zoom in on map'}
-									onclick={() => {
-										const pt = focusPoint();
-										zoom.toggle(pt.x, pt.y);
-									}}
-								>
-									<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-										<circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" />
-										{#if zoom.zoomed}
-											<path d="M8 11h6" />
-										{:else}
-											<path d="M11 8v6M8 11h6" />
-										{/if}
-									</svg>
-									<span>{zoom.zoomed ? '1×' : '2×'}</span>
-								</button>
-							</div>
+						<div class="fit">
+							<NuzlockeMap
+								{rows}
+								selected={fallen ? (fallenArea?.id ?? null) : cur}
+								ring={fallen ? fellAt : here && cur === here.id ? areaZone(here.name) : null}
+								onpick={(id) => ((stone = null), (sel = id))}
+								only={mapFocus}
+								{hot}
+								you={youAt}
+								me={self && view && { pib: self.id, sprite: self.sprite, side: view.run.side, online: true }}
+								{focus}
+							/>
 						</div>
 					</div>
 
@@ -448,7 +324,7 @@
 				<div class="flags" role="group" aria-label="Filter map by encounter status">
 					{#each legendItems as item (item.key)}
 						<button type="button" class="flag" class:dim={mapFocus !== null && mapFocus !== item.key} data-state={item.key} aria-pressed={mapFocus === item.key} onclick={() => toggleLegend(item.key)}>
-							<b class="num">{item.count}</b><span>{item.label}</span>
+							<b class="num">{item.count}</b><span>{item.label}</span><MapKey mark={item.key} />
 						</button>
 					{/each}
 				</div>
@@ -605,216 +481,24 @@
 		margin: 0;
 	}
 
-	/* Area state colours */
+	/* Area state colours: the map's. */
 	[data-state='caught'] {
-		--c: var(--ok);
+		--c: var(--map-caught);
 	}
 	[data-state='dead'] {
-		--c: var(--hp-low);
+		--c: var(--map-dead);
 	}
 	[data-state='away'] {
-		--c: #ff8a1c;
+		--c: var(--map-away);
 	}
 	[data-state='open'] {
-		--c: transparent;
-	}
-	.map {
-		position: relative;
-		display: grid;
-		grid-template-columns: repeat(var(--w), 1fr);
-		gap: 2px;
-		width: 100%;
-		max-height: 100%;
-		aspect-ratio: var(--w) / var(--h);
-		box-shadow: 0 12px 32px -10px rgb(0 0 0 / 0.75);
-	}
-	@supports (container-type: size) {
-		.map {
-			width: min(100cqw, calc(100cqh * var(--w) / var(--h)));
-			height: auto;
-		}
+		--c: var(--map-land);
 	}
 	.areas-pane .cell {
 		width: 10px;
 		height: 10px;
-		aspect-ratio: auto;
 		flex: none;
-	}
-
-	/* Map Cells & Pins */
-	.region {
-		display: none;
-	}
-	.cell {
-		position: relative;
-		display: block;
-		aspect-ratio: 1;
-		min-height: 0;
-		padding: 0;
-		border: 0;
-		border-radius: 3px;
-		background: var(--c, transparent);
-		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--border-strong)) 70%, var(--text) 10%);
-	}
-	.cell[data-state='open'] {
-		background: rgb(255 255 255 / 0.04);
-		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.28);
-	}
-	.cell[data-state='away'],
-	.pin[data-state='away'] {
-		background: linear-gradient(135deg, var(--c) 0 38%, #1a0e04 38% 62%, var(--c) 62%) padding-box;
-	}
-	span.cell {
-		box-shadow: none;
-		background: var(--sunk);
-		opacity: 0.5;
-	}
-	span.cell.land {
-		background: var(--nobody);
-		opacity: 0.6;
-	}
-	button.cell,
-	.pin {
-		cursor: pointer;
-		transition: transform var(--in), filter var(--in), opacity 180ms ease;
-	}
-	button.cell.faded,
-	.pin.faded {
-		opacity: 0.16;
-	}
-	button.cell:hover,
-	.pin:hover {
-		transform: scale(1.15);
-		filter: brightness(1.2);
-		z-index: 2;
-	}
-	.cell.sel,
-	.pin.sel {
-		outline: 2px solid var(--text);
-		outline-offset: 1px;
-		opacity: 1;
-		z-index: 3;
-	}
-	.map.pic {
-		gap: 0;
-		border-radius: 8px;
-		overflow: hidden;
-	}
-	.pic .region {
-		display: block;
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		image-rendering: pixelated;
-		filter: saturate(0.5) brightness(0.6);
-		pointer-events: none;
-	}
-	.pic .cell {
-		border: 1px solid transparent;
-		border-radius: 2px;
-		background-clip: padding-box;
-	}
-	.pic button.cell:not([data-state='open']):not([data-state='away']) {
-		background: color-mix(in srgb, var(--c) 75%, transparent);
-		background-clip: padding-box;
-	}
-	.pic span.cell {
-		background: none;
-	}
-	.pin {
-		position: absolute;
-		width: max(9px, 2.4%);
-		height: auto;
-		min-height: 0;
-		aspect-ratio: 1;
-		padding: 0;
-		translate: -50% -50%;
-		border-radius: 50%;
-		border: 2px solid var(--bg);
 		background: var(--c);
-		box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--c) 60%, var(--text) 40%), 0 1px 4px rgb(0 0 0 / 0.7);
-	}
-	.pin[data-state='open'] {
-		width: max(7px, 1.7%);
-		border-color: transparent;
-		background: rgb(0 0 0 / 0.35);
-		box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.6);
-	}
-	.star {
-		color: var(--gold);
-		font-style: normal;
-		text-shadow: 0 0 3px var(--bg);
-	}
-	.star.on-map {
-		position: absolute;
-		translate: -10% -90%;
-		font-size: clamp(0.6rem, 1.2vw, 0.95rem);
-		line-height: 1;
-		pointer-events: none;
-		z-index: 4;
-	}
-	.you {
-		position: absolute;
-		z-index: 7;
-		translate: -50% -50%;
-		display: grid;
-		place-items: center;
-		pointer-events: none;
-	}
-	.you.on-stone {
-		translate: -14% -32%;
-	}
-	.you i {
-		width: 14px;
-		height: 14px;
-		border-radius: 50%;
-		background: #facc15;
-		box-shadow: 0 0 0 2px var(--bg), 0 2px 6px rgb(0 0 0 / 0.8);
-	}
-	.you i::after {
-		content: '';
-		position: absolute;
-		left: 50%;
-		top: 50%;
-		width: 14px;
-		height: 14px;
-		translate: -50% -50%;
-		border-radius: 50%;
-		border: 2px solid #facc15;
-		animation: you-pulse 1.6s ease-out infinite;
-	}
-	.you b {
-		position: absolute;
-		top: calc(100% + 1px);
-		padding: 0 4px;
-		border-radius: 4px;
-		background: rgb(0 0 0 / 0.75);
-		color: #facc15;
-		font-size: 9px;
-		letter-spacing: 0.06em;
-		line-height: 1.4;
-		white-space: nowrap;
-	}
-	.you.edge-l b {
-		left: -4px;
-	}
-	.you.edge-r b {
-		right: -4px;
-	}
-	.you.edge-b b {
-		top: auto;
-		bottom: calc(100% + 2px);
-	}
-	@keyframes you-pulse {
-		from {
-			opacity: 0.9;
-			scale: 1;
-		}
-		to {
-			opacity: 0;
-			scale: 2.6;
-		}
 	}
 	.mon {
 		display: flex;
@@ -896,14 +580,14 @@
 		background: color-mix(in srgb, var(--ok) 12%, var(--sunk));
 	}
 	.status-pill[data-state='away'] {
-		color: #ff8a1c;
-		border-color: color-mix(in srgb, #ff8a1c 45%, transparent);
-		background: color-mix(in srgb, #ff8a1c 12%, var(--sunk));
+		color: color-mix(in srgb, #a08a7c 55%, var(--text));
+		border-color: color-mix(in srgb, #a08a7c 45%, transparent);
+		background: color-mix(in srgb, #a08a7c 12%, var(--sunk));
 	}
 	.status-pill[data-state='dead'] {
-		color: var(--hp-low);
-		border-color: color-mix(in srgb, var(--hp-low) 45%, transparent);
-		background: color-mix(in srgb, var(--hp-low) 12%, var(--sunk));
+		color: color-mix(in srgb, #8a6aa0 50%, var(--text));
+		border-color: color-mix(in srgb, #8a6aa0 60%, transparent);
+		background: color-mix(in srgb, #8a6aa0 18%, var(--sunk));
 	}
 	.insp-shinies {
 		display: flex;
@@ -1182,10 +866,10 @@
 		color: var(--ok);
 	}
 	.what[data-state='dead'] {
-		color: var(--hp-low);
+		color: color-mix(in srgb, #8a6aa0 50%, var(--text));
 	}
 	.what[data-state='away'] {
-		color: #ff9c40;
+		color: color-mix(in srgb, #a08a7c 55%, var(--text));
 	}
 	.shiny {
 		color: var(--gold);
@@ -1268,20 +952,6 @@
 		background: var(--hp-low);
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.you i::after {
-			animation: none;
-			opacity: 0.5;
-			scale: 1.6;
-		}
-	}
-
-	@media (max-width: 1120px) {
-		.map {
-			width: 100%;
-		}
-	}
-
 	@media (max-width: 640px) {
 		.zone-grid {
 			grid-template-columns: minmax(0, 1fr);
@@ -1290,40 +960,6 @@
 
 	/* Portrait phones: sleek /turf-aligned header, frameless 1×/2× no-stretch map, clean legend & inspector */
 	@media (max-width: 767px) and (min-height: 501px) {
-		.map {
-			min-width: 0;
-			width: calc(100% * var(--zoom, 1));
-			height: auto;
-			max-height: none;
-			border-radius: 0;
-		}
-		.map.overview .you i,
-		.map.overview .you i::after {
-			width: 11px;
-			height: 11px;
-		}
-		.map.overview .you b {
-			font-size: 8px;
-			padding: 0 3px;
-		}
-		.map-ctrl {
-			min-height: 30px;
-			padding: 0 8px;
-			border-radius: 999px;
-			border: 1px solid rgb(255 255 255 / 0.22);
-			background: rgb(11 16 24 / 0.86);
-			backdrop-filter: blur(8px);
-			-webkit-backdrop-filter: blur(8px);
-			color: var(--cream);
-			font-size: 0.72rem;
-			font-weight: 700;
-			gap: 4px;
-			box-shadow: 0 4px 14px rgb(0 0 0 / 0.55);
-		}
-		.map-ctrl.zoom-btn[aria-pressed='true'] {
-			border-color: color-mix(in srgb, var(--accent) 65%, #fff);
-			color: var(--accent-tint);
-		}
 		.mon-well {
 			width: 48px;
 			height: 48px;
@@ -1351,12 +987,6 @@
 
 	/* Landscape phones: sleek 1-row survival header + 2-column Hoenn map & sticky dock */
 	@media (max-height: 500px) and (max-width: 960px) {
-		.map {
-			min-width: 0;
-			width: 100%;
-			max-height: none;
-			border-radius: 0;
-		}
 		.mon {
 			gap: 0.6rem;
 		}
@@ -1403,39 +1033,6 @@
 			font-size: 0.76rem;
 		}
 	}
-	/* The map is the graveyard: a small stone where each one fell, and the yard at its foot has them all. */
-	.stone {
-		position: absolute;
-		z-index: 5;
-		width: max(12px, calc(76% / var(--w)));
-		min-height: 0;
-		aspect-ratio: 5 / 6;
-		padding: 0;
-		border: 2px solid #14090f;
-		border-radius: 50% 50% 0 0 / 42% 42% 0 0;
-		background: #cfc6e8;
-		color: #14090f;
-		font: 800 9px/1 var(--font-body);
-		translate: -50% -66%;
-	}
-	.stone.at-you {
-		translate: -74% -66%;
-	}
-	.stone::after {
-		content: '';
-		position: absolute;
-		inset: -2px;
-	}
-	.map.overview .stone::after {
-		inset: 0;
-	}
-	.stone.sel {
-		z-index: 6;
-		background: var(--cream);
-		outline: 2px solid var(--accent);
-		outline-offset: 1px;
-	}
-
 	/* The page: title, then the graveyard beside its slabs. */
 	.cockpit {
 		position: relative;
@@ -1599,49 +1196,6 @@
 		background: rgb(20 9 15 / 0.5);
 		overflow: hidden;
 	}
-	/* On the map the states wear their flags' colours. */
-	.map,
-	.flags {
-		--c-caught: #8fd06a;
-		--c-dead: #e98b7a;
-		--c-away: #a99fc6;
-		--c-open: #ffd24a;
-	}
-	.map [data-state='caught'],
-	.flag[data-state='caught'] {
-		--c: var(--c-caught);
-	}
-	.map [data-state='dead'],
-	.flag[data-state='dead'] {
-		--c: var(--c-dead);
-	}
-	.map [data-state='away'],
-	.flag[data-state='away'] {
-		--c: var(--c-away);
-	}
-	.flag[data-state='open'] {
-		--c: var(--c-open);
-	}
-	.map .cell[data-state='away'],
-	.map .pin[data-state='away'] {
-		background: color-mix(in srgb, var(--c) 78%, transparent) padding-box;
-	}
-	.map .cell[data-state='open'],
-	.map .pin[data-state='open'] {
-		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c-open) 62%, transparent);
-	}
-	.map-wrap {
-		position: relative;
-		min-width: 0;
-	}
-	.map-fit {
-		aspect-ratio: 28 / 15;
-		overflow: hidden;
-	}
-	.map-controls {
-		display: none;
-	}
-
 	/* What is picked, the counts, the party, the lists. */
 	.side {
 		display: flex;
@@ -1671,6 +1225,7 @@
 		gap: 6px;
 	}
 	.flag {
+		position: relative;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		justify-items: start;
@@ -1683,6 +1238,14 @@
 		background: var(--c);
 		color: var(--black);
 		clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+	}
+	.flag[data-state='dead'] {
+		color: var(--cream);
+	}
+	.flag :global(.key) {
+		position: absolute;
+		right: 8px;
+		top: 6px;
 	}
 	.flag:hover:not(:disabled) {
 		background: color-mix(in srgb, var(--c) 80%, #fff);
@@ -1820,23 +1383,14 @@
 			background: none;
 			overflow: visible;
 		}
-		.map-wrap {
-			height: 100%;
-		}
-		.map-fit {
+		.map-frame {
 			container-type: size;
-			display: grid;
-			place-items: start center;
-			height: 100%;
-			aspect-ratio: auto;
-			overflow: visible;
 			padding-top: 6px;
-			box-sizing: border-box;
 		}
-		.map {
+		.fit {
 			width: min(100cqw, 100cqh * 28 / 15);
+			margin: 0 auto;
 			box-shadow: 0 0 0 4px var(--black);
-			background: rgb(20 9 15 / 0.5);
 		}
 		.zone-grid {
 			grid-template-columns: minmax(0, 1fr);
@@ -1852,19 +1406,6 @@
 		}
 	}
 	@media (max-width: 767px) and (min-height: 501px) {
-		.map-controls {
-			position: absolute;
-			right: 6px;
-			bottom: 6px;
-			z-index: 8;
-			display: flex;
-			align-items: center;
-			gap: 5px;
-		}
-		.map-fit.zoomed {
-			overflow: auto;
-			scrollbar-width: none;
-		}
 		/* Edge to edge, as the board has it. */
 		.grave {
 			margin: 0 -0.75rem;

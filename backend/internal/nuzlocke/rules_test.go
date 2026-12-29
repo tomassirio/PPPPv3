@@ -445,6 +445,18 @@ func TestHMDitto(t *testing.T) {
 		t.Fatalf("expected GiveDitto=false and st.Ditto=true once seen (got %v, %v)", res.GiveDitto, st.Ditto)
 	}
 
+	// HM Ditto is no living Pokémon of the run, wherever it is: the page's alive count leaves it out.
+	for where, sn := range map[string]gen3.Snapshot{
+		"party":   {Party: []gen3.Mon{starter(20), hmDitto(12)}},
+		"pc":      {Party: []gen3.Mon{starter(20)}, Boxes: []gen3.Mon{hmDitto(12)}},
+		"daycare": {Party: []gen3.Mon{starter(20)}, Daycare: []gen3.Mon{hmDitto(12)}},
+	} {
+		sn.OTID, sn.TrainerID = 1, 1
+		if res = Step(st, sn, w, now, false); len(res.Mons) != 1 || res.Mons[0].Nick != "KIP" {
+			t.Fatalf("HM Ditto in the %s counts as living: %+v", where, res.Mons)
+		}
+	}
+
 	// HM Ditto fainting in battle is exempt from death (no grave, no toast, no removal).
 	res = Step(st, gen3.Snapshot{OTID: 1, TrainerID: 1, Party: []gen3.Mon{starter(20), hmDitto(0)}}, w, now, false)
 	if len(res.Graves) != 0 || len(res.Remove) != 0 || len(res.Toasts) != 0 {

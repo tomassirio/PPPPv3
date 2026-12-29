@@ -6,13 +6,17 @@
 	import { effects } from './calm.svelte.ts';
 	import HostFullBody from './HostFullBody.svelte';
 	import MusicButton from './MusicButton.svelte';
+	import { danceMood } from './dance.ts';
+	import { sings } from './hover.svelte.ts';
 	import { music } from './music.svelte.ts';
+	import type { Host } from './report.ts';
 	import { frontLine, stageTown } from './splash.ts';
 
 	/** `crash` is a sign-in link's onclick: both sides hit the seam, then the browser follows it. */
 	let { children }: { children: Snippet<[crash: (e: MouseEvent) => void]> } = $props();
 
 	const still = $derived(effects.calm);
+	const lips = (h: Host) => (music.onAir && music.solo === h ? () => music.mouthOf(h) : undefined);
 	let pulse = $state.raw<brain.Pulse | null>(null);
 	let known = $state(false); // the pulse came, or will not
 	const war = $derived(frontLine(pulse));
@@ -253,12 +257,12 @@
 		{/key}
 	{/snippet}
 	<div class="land magma">{@render land('magma')}</div>
-	<div class="host cinder"><HostFullBody host="cinder" mood={war.cinder} /></div>
+	<div class="host cinder" {@attach sings('cinder')}><HostFullBody host="cinder" mood={lips('cinder') ? danceMood[music.dance] : war.cinder} mouth={lips('cinder')} /></div>
 	<div class="land aqua" bind:this={aqua}>{@render land('aqua')}</div>
 	<canvas bind:this={canvas} aria-hidden="true"></canvas>
 	<div class="mark whole" aria-hidden="true">PPPP<i>v</i><i class="three">3</i></div>
 	<p class="tag">Pibs &amp; Pibettes Play Pokémon</p>
-	<div class="host reef"><HostFullBody host="reef" mood={war.reef} /></div>
+	<div class="host reef" {@attach sings('reef')}><HostFullBody host="reef" mood={lips('reef') ? danceMood[music.dance] : war.reef} mouth={lips('reef')} /></div>
 	{#each ['magma', 'aqua'] as const as side (side)}
 		{@const v = views[side]}
 		{#if v?.pib}

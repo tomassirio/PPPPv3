@@ -18,7 +18,7 @@
 	import { formatWelcome } from './welcome.ts';
 	import { music } from './music.svelte.ts';
 
-	let { side, game, mode, ondone }: { side: Side; game: Game; mode: Mode | ''; ondone: () => void } = $props();
+	let { side, game, mode, ondone }: { side: Side; game: Game; mode: Mode | ''; ondone: (whole: boolean) => void } = $props();
 	const all = $derived(steps(side, game, mode));
 	const s = $derived(all[tour.step] ?? all[0]);
 	const last = $derived(tour.step === all.length - 1);
@@ -126,7 +126,7 @@
 	function go(by: number) {
 		voice.unlock();
 		const n = tour.step + by;
-		if (n >= all.length) finish();
+		if (n >= all.length) finish(true);
 		else if (n >= 0) tour.step = n;
 	}
 
@@ -143,10 +143,11 @@
 		go(1);
 	}
 
-	function finish() {
+	/** whole: to its last stop, not skipped. */
+	function finish(whole = false) {
 		guide.open = false;
 		if (page.url.pathname !== '/play') goto('/play');
-		ondone();
+		ondone(whole);
 	}
 
 	function key(e: KeyboardEvent) {
@@ -243,7 +244,7 @@
 					<path d={muted ? 'm23 9-6 6m0-6 6 6' : 'M15.5 8.5a5 5 0 0 1 0 7m3.5-10.5a10 10 0 0 1 0 14'} />
 				</svg>
 			</button>
-			<button type="button" class="slab" onclick={finish}>Skip</button>
+			<button type="button" class="slab" onclick={() => finish()}>Skip</button>
 			<span></span>
 			{#if tour.step > 0}<button type="button" class="slab" onclick={() => go(-1)}>Back</button>{/if}
 			<button type="button" class="slab next" class:gold={last} bind:this={next} onclick={() => go(1)}>{last ? 'Done' : 'Next'}</button>

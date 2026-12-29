@@ -157,3 +157,15 @@ decides what is said; the component only draws. `facts` goes once nothing reads 
 - (The welcome and the season briefing became shows since: `HostScene` on `HostShow`. The tour's card took the show's look.) (The tier-up became one
   in this build: `HostShow` is the stage it shares with the report.)
 - A sixth mood. Reef has crossed arms in both smug and salty; only the face tells them apart.
+
+## Three dances (2026-12-29)
+
+While they sing, Cinder and Reef dance to the song (`dance.ts` picks, `Motion.groove` moves), on its beat: the score
+now carries `beat`, and the choir says where the song is.
+
+- `sway`: towns, routes, everything calm. Weight from foot to foot, four beats.
+- `bounce`: battles and the trainers who start one. Down on every beat, a hop to open the bar.
+- `anthem`: title, victories, evolutions, waking legends, the Hall of Fame. One wide arc, arms up, a leap every four beats.
+
+By song number; past 456 Emerald's numbers are its own. The theme's follows the mode: Rookie sways, Experienced is the
+anthem, Nuzlocke bounces. Reduced motion does not dance.

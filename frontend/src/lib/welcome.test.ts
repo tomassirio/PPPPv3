@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Game, Mode, Side } from './api.ts';
-import { folds, formatWelcome, welcomeLines, type WelcomeFacts } from './welcome.ts';
+import { scenarios } from './reportScenarios.ts';
+import { byeLines, folds, formatWelcome, welcomeLines, type WelcomeFacts } from './welcome.ts';
 
 const reward = { day: 1, item: 4, name: 'Poké Ball', qty: 5, bonus: null, streak: 1, claimed: false, prize: null };
 const facts = (o: Partial<WelcomeFacts> = {}): WelcomeFacts => ({
@@ -14,6 +15,7 @@ const facts = (o: Partial<WelcomeFacts> = {}): WelcomeFacts => ({
 	turf: { season: { n: 1, from: '2026-12-14T03:00:00Z', to: '2026-12-21T03:00:00Z' }, held: { magma: 0, aqua: 0 }, share: { magma: 0, aqua: 0 } },
 	whatNow: null,
 	reward,
+	closed: null,
 	again: false,
 	...o
 });
@@ -68,13 +70,32 @@ test('what the brain did not send is left out; shown again, a shorter hello', ()
 	assert.ok(again.length <= 5);
 });
 
-test("the welcome takes the place of a report with only a reward: not a claimed one's, a season's end or a pack", () => {
-	const r = { reward, finale: null, pack: null };
-	assert.equal(folds(r), true);
+test('the welcome takes the place of the first report, a season\'s end too; not of a claimed one', () => {
+	assert.equal(folds({ reward }), true);
 	assert.equal(folds(null), false);
-	assert.equal(folds({ ...r, reward: { ...reward, claimed: true } }), false);
-	assert.equal(folds({ ...r, pack: { season: 5, packs: [] } }), false);
-	assert.equal(folds({ ...r, finale: {} as never }), false);
+	assert.equal(folds({ reward: { ...reward, claimed: true } }), false);
+});
+
+const finales = scenarios.filter((s) => s.report.finale).map((s) => s.report);
+
+test("a season's end is told once, then the season that is on, as it stands today", () => {
+	assert.ok(finales.length > 1);
+	for (const closed of finales) {
+		const { n } = closed.finale!.season;
+		const turf = { ...facts().turf!, season: { ...facts().turf!.season!, n: n + 1 }, held: { magma: 5, aqua: 2 } }; // days into it
+		const ls = welcomeLines(facts({ closed, side: closed.side, turf }));
+		const kinds = ls.map((l) => l.view.kind);
+		const count = (k: string) => kinds.filter((x) => x === k).length;
+		assert.equal(count('over'), 1);
+		assert.equal(count('war'), 1);
+		assert.equal(count('open') + count('mvps') + count('packs') + count('phrase'), 0);
+		assert.equal(count('gift'), 1); // the reward, once
+		assert.ok(kinds.indexOf('over') < ls.findIndex((l) => l.text.startsWith(`Season ${n + 1} is on: 5 days left`)));
+		assert.doesNotMatch(ls.map((l) => l.text).join(' '), /map is empty|Empty map/);
+		assert.deepEqual([kinds[0], kinds.indexOf('over')], ['hello', 3]); // hello, the cartridge, the mode, then the season
+		assert.match(ls.at(-1)!.text, /quick look around/);
+		assert.ok(ls.length <= 14, `${ls.length} lines`);
+	}
 });
 
 test('welcome lines chip the cartridges, modes and numbers on top of the report formatting, losing no text', () => {
@@ -92,11 +113,21 @@ test('welcome lines chip the cartridges, modes and numbers on top of the report 
 });
 
 test('every line has its picture and both faces, and the ground tears on from where the line before left it', () => {
-	for (const lines of [...every, facts({ again: true }), facts({ turf: null })].map(welcomeLines)) {
+	for (const lines of [...every, facts({ again: true }), facts({ turf: null }), ...finales.map((closed) => facts({ closed, side: closed.side }))].map(welcomeLines)) {
 		lines.forEach((l, i) => {
 			assert.ok(l.view.kind && l.react, l.text);
 			assert.equal(l.set.seam[0], i ? lines[i - 1].set.seam[1] : 50, l.text);
 			if (l.set.at === 'cinder' || l.set.at === 'reef') assert.equal(l.set.at, l.host, l.text);
 		});
 	}
+});
+
+test('after the tour: a wish from each host, then the catchphrase in two voices', () => {
+	for (const side of ['magma', 'aqua'] as Side[]) {
+		const ls = byeLines(side, 'tuvi', ['Stay scorching,', 'stay surging!']);
+		assert.match(ls[0].text, /tuvi.*great time/);
+		assert.notEqual(ls[0].host, ls[1].host);
+		assert.deepEqual([ls.at(-1)!.both, ls.at(-1)!.text], [true, 'Stay scorching, stay surging!']);
+	}
+	assert.doesNotMatch(byeLines('aqua', '', ['a', 'b'])[0].text, /, !/);
 });

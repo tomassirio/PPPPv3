@@ -19,7 +19,8 @@
 	import Confirm from '#lib/Confirm.svelte';
 	import Seam from '#lib/Seam.svelte';
 	import { ahead } from '#lib/ahead.ts';
-	import { claimError, playsItself, seenKey } from '#lib/report.ts';
+	import { splat } from '#lib/splat.ts';
+	import { claimError, playsItself, seenKey, SIGNOFFS } from '#lib/report.ts';
 	import { parallax } from '#lib/parallax.svelte.ts';
 	import { effects } from '#lib/calm.svelte.ts';
 	import { goes, ground } from '#lib/place.ts';
@@ -37,7 +38,7 @@
 	import Tour from '#lib/Tour.svelte';
 	import HostScene from '#lib/HostScene.svelte';
 	import { startWelcome, tour } from '#lib/tour.svelte.ts';
-	import { folds, welcomeLines, type WelcomeFacts } from '#lib/welcome.ts';
+	import { byeLines, folds, welcomeLines, type WelcomeFacts } from '#lib/welcome.ts';
 	import { steps } from '#lib/tour.ts';
 	import Look from '#lib/Look.svelte';
 	import Konami from '#lib/Konami.svelte';
@@ -207,6 +208,16 @@
 			if (a.pathname === '/play') playSession.wakeAudio();
 		}
 	}
+	/** An option of a side menu: heard and seen as it is picked. The page it opens then comes in without its own sound. */
+	let pickedAt = -Infinity;
+	function onMenuPick(e: MouseEvent) {
+		const item = e.target instanceof Element ? e.target.closest('a, button, summary') : null;
+		const panel = item?.closest<HTMLElement>('.rail-pop, .more-sheet, .drawer');
+		if (!item || !panel) return;
+		pickedAt = performance.now();
+		music.playMenuSound('pick', (panel.dataset.side as brain.Side | undefined) ?? mySide);
+		splat(item, e);
+	}
 	function closeRailOutside(el: HTMLElement) {
 		const off = (e: PointerEvent) => {
 			if (railOpen && !el.contains(e.target as Node)) railOpen = false;
@@ -239,7 +250,7 @@
 	afterNavigate(({ from, to }) => {
 		const prevPath = from?.url.pathname;
 		const nextPath = to?.url.pathname;
-		if (prevPath && nextPath && !bare && !locked) {
+		if (prevPath && nextPath && !bare && !locked && performance.now() - pickedAt > 1500) {
 			if (prevPath !== nextPath) {
 				const list = phone.current ? tabHrefs : allNavHrefs;
 				const prevD = menuDistance(prevPath, allNavHrefs, false, 'left', phone.current ? list : undefined);
@@ -368,9 +379,11 @@
 			turf: t.status === 'fulfilled' ? t.value : null,
 			whatNow: live.whatNow?.text ?? null,
 			reward: daily && folds(daily) ? daily.reward : null,
+			closed: daily && folds(daily) ? daily : null,
 			again: tour.again
 		};
 	}
+	const goodbye = SIGNOFFS[Math.floor(Math.random() * SIGNOFFS.length)];
 	function welcomed(answer: 'tour' | 'skip' | 'done') {
 		if (!tour.again && pib && !pib.toured) {
 			pib.toured = true;
@@ -630,6 +643,7 @@
 	ontouchend={onTouchEnd}
 	ontouchcancel={() => letGo(false)}
 	onpointerdown={onLinkDown}
+	onclickcapture={onMenuPick}
 />
 <svelte:document onmouseleave={onMouseLeaveWindow} />
 
@@ -904,7 +918,9 @@
 		{#if tour.phase === 'welcome' && facts}
 			<HostScene lines={welcomeLines(facts)} side={facts.side} chip="Welcome to Hoenn" onend={welcomed} />
 		{:else if run && tour.phase === 'tour'}
-			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={() => (tour.phase = null)} />
+			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={(whole) => (tour.phase = whole ? 'bye' : null)} />
+		{:else if run && tour.phase === 'bye'}
+			<HostScene lines={byeLines(run.side, pib?.handle ?? '', goodbye)} side={run.side} chip="Enjoy Hoenn" bye onend={() => (tour.phase = null)} />
 		{/if}
 	</div>
 {/if}

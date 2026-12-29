@@ -43,6 +43,7 @@
 	import { opensItself } from '#lib/whatnow.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { onTile } from '#lib/ground.ts';
+	import { buzz } from '#lib/haptics.ts';
 	import { HoldA } from '#lib/hold.ts';
 	import NoteGlows from '#lib/NoteGlows.svelte';
 	import Borders from '#lib/Borders.svelte';
@@ -492,7 +493,7 @@
 		() => !!(live.here?.you.ow && live.here.you.free) && !adjacentEnemy && !invadePrompt,
 		() => {
 			releaseAll(); // release all held buttons so nothing stays stuck behind the composer
-			if (typeof navigator !== 'undefined') navigator.vibrate?.(18);
+			buzz(30); // longer than a button's
 			composing = true;
 		}
 	);
@@ -689,9 +690,6 @@
 	// pointer so several can be held at once, while the D-pad supports sliding your thumb across
 	// directions without lifting (with subtle angular hysteresis so 45° slides don't chatter).
 	let held = $state<Partial<Record<Button, boolean>>>({});
-	function vibrate(ms: number) {
-		if (typeof navigator !== 'undefined') navigator.vibrate?.(ms);
-	}
 	function releaseAll() {
 		for (const b of Object.keys(held) as Button[]) {
 			if (held[b]) {
@@ -709,7 +707,7 @@
 				pid = e.pointerId;
 				el.setPointerCapture(e.pointerId);
 				held[b] = true;
-				vibrate(8);
+				buzz();
 				press(b, true);
 			};
 			const up = (e: PointerEvent) => {
@@ -747,7 +745,7 @@
 			active = next;
 			if (active) {
 				held[active] = true;
-				vibrate(6);
+				buzz();
 				press(active, true);
 			}
 		};

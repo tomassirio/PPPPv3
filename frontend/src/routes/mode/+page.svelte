@@ -5,7 +5,11 @@
 	import type { Mode } from '#lib/api.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { modes } from '#lib/modes.ts';
+	import HostFullBody from '#lib/HostFullBody.svelte';
+	import { danceMood } from '#lib/dance.ts';
+	import { sings } from '#lib/hover.svelte.ts';
 	import { music } from '#lib/music.svelte.ts';
+	import type { Host } from '#lib/report.ts';
 	import { championLine } from '#lib/nuzlocke.ts';
 	import { clearPendingStart, loadPendingStart } from '#lib/sides.ts';
 
@@ -90,6 +94,10 @@
 
 <svelte:head><title>Choose mode · PPPPv3</title></svelte:head>
 
+{#snippet host(h: Host)}
+	<div class="host {h}" {@attach sings(h)}><HostFullBody host={h} mood={music.onAir ? danceMood[music.dance] : 'happy'} mouth={music.onAir ? () => music.mouthOf(h) : undefined} /></div>
+{/snippet}
+
 <main data-mode={picked} {@attach swipeModes}>
 	<h1>How do you want to start?</h1>
 	<div class="panels" role="radiogroup" aria-label="Play mode" {@attach parallax}>
@@ -128,6 +136,7 @@
 			{/each}
 		</div>
 		<div class="act">
+			{@render host('cinder')}
 			{#if canChangeRom}
 				<a class="back" href="/start" aria-label="Change ROM">
 					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
@@ -135,6 +144,7 @@
 				</a>
 			{/if}
 			<button type="button" class="launch" disabled={busy} onclick={go}>{pickedMode.start}</button>
+			{@render host('reef')}
 		</div>
 	</div>
 </main>
@@ -417,6 +427,21 @@
 		line-height: 1.2;
 	}
 
+	/* The hosts sing on, either side of the buttons and under the words: the screen's edge cuts them at the waist. */
+	.host {
+		--tall: 210px;
+		position: relative;
+		width: calc(var(--tall) * 0.75);
+		height: 62px;
+		pointer-events: none;
+	}
+	.host > :global(*) {
+		position: absolute;
+		top: -26px;
+		height: var(--tall);
+		width: 100%;
+	}
+
 	.controls {
 		position: fixed;
 		z-index: 2;
@@ -499,6 +524,9 @@
 
 	/* Upright: one scene at a time. The pictures share a coast, so a pick crossfades the trainer in place. */
 	@media (orientation: portrait) {
+		.host {
+			display: none; /* no room, and no hover */
+		}
 		h1 {
 			position: absolute;
 			width: 1px;
@@ -647,6 +675,12 @@
 	}
 	/* Laptops: lower words, so the trainer keeps their face. */
 	@media (orientation: landscape) and (max-height: 820px) {
+		.host {
+			--tall: 170px;
+		}
+		.host > :global(*) {
+			top: -8px;
+		}
 		.words {
 			padding-bottom: 96px;
 		}

@@ -111,6 +111,22 @@ export function catchphraseBlip(host: Host, ch: string, progress = 0.5): Catchph
 	};
 }
 
+/** A shout's syllables, each with its second: every other letter, a breath between words, the end held as a "!". */
+export function shoutBlips(host: Host, words: string): { at: number; spec: CatchphraseSpec }[] {
+	const text = words.replace(/[^a-z0-9 ]/gi, '');
+	const out: { at: number; spec: CatchphraseSpec }[] = [];
+	let at = 0;
+	for (const word of text.split(' ').filter(Boolean)) {
+		for (let i = 0; i < word.length; i += 2) {
+			out.push({ at, spec: catchphraseBlip(host, word[i], out.length / (text.length / 2))! });
+			at += 0.075;
+		}
+		at += 0.045;
+	}
+	out.push({ at, spec: catchphraseBlip(host, '!', 1)! });
+	return out;
+}
+
 /** Whether Cinder and Reef are heard: on until turned off (Settings, or a mute button beside them), and
  * apart from the game's own mute. This browser's. */
 const VOICES_KEY = 'ppppv3:voices:v1';
@@ -222,6 +238,18 @@ export class VoiceSynth {
 		lastAt = now;
 
 		this.playCatchphraseSpec(ctx, spec, now, 1);
+	}
+
+	/** One host's shout, their half of a catchphrase, by itself: no line is typed with it. From a press. */
+	shout(host: Host, words: string) {
+		if (this.muted || this.volume <= 0) return;
+		const ctx = this.ensure();
+		if (!ctx) return;
+		const play = () => {
+			for (const { at, spec } of shoutBlips(host, words)) this.playCatchphraseSpec(ctx, spec, ctx.currentTime + 0.02 + at, 1);
+		};
+		if (ctx.state === 'running') play();
+		else ctx.resume().then(play, () => {});
 	}
 
 	/** Exuberant Splatoon-style dual-host unison cheer + sparkle chime at the end of the catchphrase! */

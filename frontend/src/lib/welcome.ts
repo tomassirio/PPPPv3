@@ -3,7 +3,7 @@
 // other teases. Pure, so node --test reaches every line.
 import type { Game, Mode, Report, Reward, Side, Turf } from './api.ts';
 import { gameName, sideName } from './names.ts';
-import { ALL, formatLine, grantText, hostName, hostOf, seam, type Host, type Mood, type ShowLine, type Stage, type Token, type TokenKind, type View } from './report.ts';
+import { ALL, formatLine, grantText, hostName, hostOf, lines, moodOf, seam, type Host, type Mood, type ShowLine, type Stage, type Token, type TokenKind, type View } from './report.ts';
 import { shortDate } from './turf.ts';
 
 /** One line of the show (HostShow). react: the other host's face meanwhile. */
@@ -48,12 +48,25 @@ export type WelcomeFacts = {
 	whatNow: string | null;
 	/** Today's reward, when this show pays it. */
 	reward: Reward | null;
+	/** The report that closes a season, when this show takes its place: the season's end is told here. */
+	closed: Report | null;
 	/** Settings' "Show the tour again": a shorter hello for someone who has met them. */
 	again: boolean;
 };
 
-/** A report the welcome takes the place of: only a reward to claim. A season's end or a pack to pick keeps its own show. */
-export const folds = (r: Pick<Report, 'reward' | 'finale' | 'pack'> | null): boolean => !!r && !r.reward.claimed && !r.finale && !r.pack;
+/** A report the welcome takes the place of: its reward is still to claim.
+ * ponytail: a pack to pick waits in Today's report and the next daily one; pick it here if a new game often has one. */
+export const folds = (r: Pick<Report, 'reward'> | null): boolean => !!r && !r.reward.claimed;
+
+/** The views of a season's end: HostScene plays the finale's songs on them. */
+export const closing: View['kind'][] = ['over', 'won', 'drawn', 'grand', 'prize', 'farewell'];
+
+/** The report's own lines for a season's end: who won, your prize. Not its "Season N starts now, the map is empty":
+ * the brain tells a season's end to whoever never claimed a report, days into the next one too. */
+const seasonEnd = (r: Report): Draft[] =>
+	lines(r)
+		.filter((l) => closing.includes(l.view.kind))
+		.map(({ set: { seam, ...set }, ...l }) => ({ ...l, mood: moodOf(l, l.host), react: moodOf(l, l.host === 'cinder' ? 'reef' : 'cinder'), set: { ...set, cut: seam[1] } }));
 
 /** The one show a new Pib gets: hello, the season, today, and last the tour question (Show me around / Skip the tour).
  * One short idea a line. A fact the brain did not send is left out. */
@@ -77,7 +90,8 @@ export function welcomeLines(f: WelcomeFacts): Line[] {
 		}
 	}
 
-	// The season, and who is ahead.
+	// How the last season ended, then the one that is on, and who is ahead.
+	if (f.closed?.finale) out.push(...seasonEnd(f.closed));
 	if (f.turf) {
 		const s = f.turf.season;
 		const open: Draft['set'] = { at: 'both', ground: 'blank' };
@@ -103,6 +117,17 @@ export function welcomeLines(f: WelcomeFacts): Line[] {
 
 	say(lead, 'hyped', `Want a quick look around first? ${f.stops} stops, under a minute!`, 'happy', card('The tour', [{ text: `${f.stops} stops` }]), { at: 'both', ground: 'blank' });
 	return stage(out);
+}
+
+/** After the tour: a wish from each, and the two halves of a catchphrase (report.ts SIGNOFFS). */
+export function byeLines(side: Side, handle: string, duet: [string, string]): Line[] {
+	const lead = hostOf[side];
+	const tease = hostOf[other(side)];
+	return stage([
+		{ host: lead, mood: 'hyped', react: 'happy', text: `That's the tour${handle ? `, ${handle}` : ''}! Hoenn is all yours now. Have a great time out there!`, view: card('Have fun!', handle ? [{ text: handle, side }] : []), set: { at: 'both', confetti: true } },
+		{ host: tease, mood: 'happy', react: 'smug', text: 'Enjoy every step of it. Even the ones against us!', view: card('Enjoy Hoenn'), set: { at: tease } },
+		{ host: lead, mood: 'hyped', text: duet.join(' '), view: { kind: 'phrase', duet }, both: true, duet, set: { at: 'both' } }
+	]);
 }
 
 /** Each host's face on a line: the speaker in the line's mood, the other in its reaction; together, hyped. */

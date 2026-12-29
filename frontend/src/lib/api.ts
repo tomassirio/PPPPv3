@@ -894,7 +894,7 @@ export const frameURL = (n: number) => `/api/v1/frames/${n}?v=2`;
 export const musicURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}?v=5`;
 /** A cry off a cartridge; without cry, the legendary's on its box. */
 export const cryURL = (game: Game, cry?: number) => `/api/v1/cries/${encodeURIComponent(game)}${cry === undefined ? '' : `/${cry}`}?v=1`;
-export const musicScoreURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}/score?v=2`;
+export const musicScoreURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}/score?v=3`;
 /** The Konami code's gift into the PC: once ever (409 after, 404 without a run). */
 export const konami = () => api<{ item: number; name: string; qty: number }>('POST', '/api/v1/konami');
 

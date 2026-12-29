@@ -3,13 +3,20 @@
 	// is the duet's balance; the side's own host stands in front, and rings spread behind whoever sings. Everything is
 	// sized from the height the links leave over.
 	import HostStage from './hosts/HostStage.svelte';
+	import { danceMood } from './dance.ts';
 	import { music } from './music.svelte.ts';
 	import type { HostBalance } from './choir.ts';
-	import { hostName, seam, type Host } from './report.ts';
+	import { hostName, seam, type Host, type Mood } from './report.ts';
 
 	let { front, mix }: { front: Host; mix: HostBalance } = $props();
 
 	const sings = $derived({ cinder: music.cinderSinging, reef: music.reefSinging });
+	// The one in front keeps their hands in, or they would cover the other's face; Reef's anthem arms go past it.
+	const moodOf = (h: Host): Mood => {
+		const mood = music.onAir ? danceMood[music.dance] : 'happy';
+		if (h !== front || (h === 'reef' && mood === 'cheer')) return mood;
+		return h === 'reef' ? 'smug' : 'happy';
+	};
 	const order = $derived<Host[]>(front === 'cinder' ? ['reef', 'cinder'] : ['cinder', 'reef']);
 
 	// The panel's torn edge is drawn by the panel, outside its box: it learns here where the stage and the desk begin,
@@ -34,8 +41,7 @@
 	<div class="room">
 		{#each order as h (h)}
 			<div class="host {h}" class:front={h === front} class:on={sings[h]}>
-				<!-- Reef in front folds his arms: his pointing hand would cover Cinder -->
-				<HostStage host={h} mood={h === 'reef' && front === 'reef' ? 'smug' : 'happy'} mouth={sings[h] ? () => music.mouthOf(h) : undefined} />
+				<HostStage host={h} mood={moodOf(h)} mouth={sings[h] ? () => music.mouthOf(h) : undefined} dancing={music.onAir} />
 			</div>
 		{/each}
 	</div>

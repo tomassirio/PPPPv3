@@ -17,7 +17,11 @@ talked about, and a 74% dim that made the page unreadable.
 - One `HostScene`, at most eight short lines (`welcomeLines`): hello, the other host with the cartridge, the mode,
   the season, who is ahead on the map, the first step, today's reward, and last the tour question. No season
   briefing after it, and no first daily report: either answer claims the reward shown (`folds`). Skip leaves it in
-  Today's report. A report with a season's end or a pack to pick still plays by itself, after the welcome and tour.
+  Today's report.
+- A season that just closed is told in it, once (user, 2026-12-29: "It should be included, not presented twice"): the
+  report's own lines (who won, your prize; not the MVPs), with the finale's songs and curtain, then the season that
+  is on and the map as they stand (a new Pib gets the last season's end days into the next). No report follows. A
+  pack to pick waits in Today's report.
 - The tour keeps the show's song (`music.holdShow`); the game's comes back when the tour ends.
 
 ## Flow
@@ -104,3 +108,15 @@ question, the tour, and the season briefing (kept: it is today's numbers, a usef
 - The canvas's "your buddy" stop: mentors are a Rookie-only feature and already in What now?'s
   Rookie text; no fake buddy.
 - Existing Pibs who toured under 8c do not see the welcome again by themselves; Settings replays it.
+
+## After the tour, and the hosts before the game (2026-12-29)
+
+- The tour's Done opens one more show (`byeLines`): a wish from each host, then a catchphrase in two voices. Skip and
+  Esc end the tour with nothing after it.
+- Sign-in, `/start` and `/mode`: pointing at a host gives them the song (`hover.svelte.ts`, `music.solo`). Signed out
+  nobody else sings: that host alone has the tune, in their own register. Signed in both sing, the one pointed at in
+  front. A tap does it on touch; `/mode` has no hosts upright.
+- `/start`: a new side makes its host shout, and starting the game is that host's half of a catchphrase
+  (`VoiceSynth.shout`).
+- Side menus: a pick has its own sound and an ink splash (`splat.ts`), in place of the page change's sound.
+- Haptics (`haptics.ts`): never a pulse under 18 ms. iOS has no vibration API; a hidden switch ticks there up to 26.4.

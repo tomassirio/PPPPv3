@@ -4,11 +4,12 @@
 
 import { cryURL, musicURL, type Game, type Mode, type Side } from './api.ts';
 import { Speaker } from './audio.ts';
-import { hostBalance, MenuChoir, type MenuSoundKind } from './choir.ts';
+import { hostBalance, MenuChoir, type MenuSoundKind, type SongScore } from './choir.ts';
+import { danceOf, themeDance, type Dance } from './dance.ts';
 import type { Mouth } from './hosts/motion.ts';
 import { defaultPrefs, loadPrefs, savePrefs, volumeOf } from './prefs.ts';
 import type { Host } from './report.ts';
-import { SING, THEME, ThemePlayer } from './theme.ts';
+import { SOLO, THEME, themeBalance, ThemePlayer } from './theme.ts';
 import { voicesOn } from './voice.ts';
 
 /** How long the game or the choir takes to fade when a report opens, and the report's song when it closes. */
@@ -78,6 +79,8 @@ class MusicController {
 	themed = $state(false);
 	/** The mode being looked at on /mode: the theme's arrangement. */
 	mode = $state<Mode>('experienced');
+	/** The host pointed at on those screens (hover.svelte.ts). */
+	solo = $state<Host | null>(null);
 
 	/** True when the menu choir is actively singing over /play (e.g. mobile side menu open), ducking live GBA audio. */
 	duckPlay = $state(false);
@@ -101,6 +104,7 @@ class MusicController {
 	private menuAnchor = 0; // performance.now() while menus are advancing this song
 	private activeKey = ''; // the game's song the choir sings
 	private themeOn = false;
+	private themeSong?: SongScore; // what of the theme the choir sings
 	private choir: MenuChoir;
 	private theme = new ThemePlayer((awake) => (this.awake = awake));
 
@@ -277,6 +281,15 @@ class MusicController {
 		return this.choir.mouthOf(host);
 	}
 
+	/** How the hosts dance to what they sing. */
+	get dance(): Dance {
+		return this.themed ? themeDance[this.mode] : danceOf(this.game, this.song);
+	}
+	/** Where the song is, in beats; null when nobody sings. */
+	beatNow(): number | null {
+		return this.choir.beatNow();
+	}
+
 	/** When the note a host is singing right now began, by the choir's clock; 0 between notes. */
 	noteOf(host: Host): number {
 		return this.choir.noteOf(host);
@@ -312,12 +325,13 @@ class MusicController {
 	}
 
 	/** The theme, in place of a game's song, on the screens before the game. `sung`: by Cinder and Reef, if their
-	 * voices are on, over the orchestra; else it plays the tune itself. */
+	 * voices are on, over the orchestra; else it plays the tune itself, until a host is pointed at: they sing it alone. */
 	syncTheme(sung: boolean) {
 		this.themed = true;
 		this.duckPlay = this.wantOverPlay = false;
 		if (this.muted || this.volume <= 0 || this.hidden) return this.stopTheme();
-		const sing = sung && this.voices;
+		const { solo } = this;
+		const sing = (sung || solo !== null) && this.voices;
 		const from = this.themeOn ? 0 : themeAt();
 		if (!this.themeOn) this.choir.stop(true); // a game's song
 		this.activeKey = '';
@@ -329,8 +343,11 @@ class MusicController {
 		}
 		this.choir.setVolume(this.volume);
 		this.choir.setDucked(false);
-		this.choir.setBalance({ reef: SING[this.mode] * 0.8, cinder: SING[this.mode] });
-		if (!this.choir.isPlaying()) this.choir.sing(THEME, () => this.theme.position());
+		this.choir.setBalance(themeBalance(this.mode, solo));
+		const song = sung || !solo ? THEME : SOLO[solo];
+		if (this.choir.isPlaying() && this.themeSong === song) return;
+		this.themeSong = song;
+		this.choir.sing(song, () => this.theme.position());
 	}
 
 	/** The cartridge pick's sounds, fetched before they are asked for. */

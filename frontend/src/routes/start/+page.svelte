@@ -5,10 +5,14 @@
 	import type { Game, Side } from '#lib/api.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import HostFullBody from '#lib/HostFullBody.svelte';
+	import { sings } from '#lib/hover.svelte.ts';
 	import { music } from '#lib/music.svelte.ts';
+	import { hostOf, SIGNOFFS } from '#lib/report.ts';
+	import { VoiceSynth } from '#lib/voice.ts';
 	import { clearPendingStart, gameOpen, loadPendingStart, savePendingStart, sideOf } from '#lib/sides.ts';
 	import Cartridge from '#lib/Cartridge.svelte';
 
+	const voice = new VoiceSynth();
 	const prev = loadPendingStart();
 	let game = $state<Game | undefined>(prev?.game);
 	let chosen = $state<Side | undefined>(prev?.game === 'emerald' ? prev.side : undefined);
@@ -47,10 +51,12 @@
 	const mood = (s: Side) => (!side ? 'happy' : side === s ? 'hyped' : 'salty');
 
 	function pick(g: Game, open: Record<Side, brain.SideState>, s?: Side) {
+		const was = side;
 		if (!s || game !== g) music.cry(g); // changing Emerald's side is not picking it again
 		game = g;
 		if (s) chosen = s;
 		else if (g === 'emerald' && !(chosen && open[chosen].open)) chosen = teams.find((t) => open[t].open && !open[t === 'magma' ? 'aqua' : 'magma'].open);
+		if (side && side !== was) voice.shout(hostOf[side], side === 'magma' ? 'Oh yeah' : 'All right'); // your team's host is glad
 	}
 
 	// The seam: a jagged line down the screen (across it on an upright phone), --front along it and --o px
@@ -72,6 +78,7 @@
 		if (!game || !side) return;
 		error = '';
 		music.startCart(game);
+		voice.shout(hostOf[side], SIGNOFFS[Math.floor(Math.random() * SIGNOFFS.length)][side === 'magma' ? 0 : 1]);
 		savePendingStart({ game, side });
 		await goto('/mode');
 	}
@@ -86,8 +93,8 @@
 		<div class="cut land aqua" style:--wide={wide} style:--tall={tall}>
 			<img class="leans" src={lands.aqua} alt="" onerror={(e) => (e.currentTarget as HTMLElement).remove()} />
 		</div>
-		<div class="host cinder"><HostFullBody host="cinder" mood={mood('magma')} mouth={music.onAir ? () => music.mouthOf('cinder') : undefined} /></div>
-		<div class="host reef"><HostFullBody host="reef" mood={mood('aqua')} mouth={music.onAir ? () => music.mouthOf('reef') : undefined} /></div>
+		<div class="host cinder" {@attach sings('cinder')}><HostFullBody host="cinder" mood={mood('magma')} mouth={music.onAir ? () => music.mouthOf('cinder') : undefined} /></div>
+		<div class="host reef" {@attach sings('reef')}><HostFullBody host="reef" mood={mood('aqua')} mouth={music.onAir ? () => music.mouthOf('reef') : undefined} /></div>
 	</div>
 
 	{#await choices}

@@ -2,7 +2,8 @@
 // its tune (full) and without (sung): over that one Cinder and Reef sing it (THEME, by the menus' choir). Nuzlocke's
 // drums would bury them, so there the orchestra plays the tune with them. All of it is one loop in step, so picking a mode or signing in only moves levels: the song never restarts.
 import type { Mode } from './api.ts';
-import type { ScoreNote, SongScore } from './choir.ts';
+import type { HostBalance, ScoreNote, SongScore } from './choir.ts';
+import type { Host } from './report.ts';
 
 const EIGHTH = 60 / 152 / 2; // 152 BPM
 const PAD = 0.25; // each file has this much of the loop again at both ends: an encoder's silence never shows
@@ -44,15 +45,27 @@ function compose(): SongScore {
 		}
 	});
 	const track = (part: 'low' | 'high', notes: ScoreNote[]) => ({ part, notes, avgPitch: notes.reduce((sum, n) => sum + n.k, 0) / notes.length });
-	return { loops: true, loopStart: 0, loopEnd: SECONDS, tracks: [track('high', high), track('low', low)] };
+	return { loops: true, loopStart: 0, loopEnd: SECONDS, beat: EIGHTH * 2, tracks: [track('high', high), track('low', low)] };
 }
 /** What Cinder (the tune) and Reef (under it) sing. */
 export const THEME = compose();
+
+/** The tune by one host alone, in their own register: the other has no part in it. */
+const alone = (part: 'low' | 'high'): SongScore => ({ ...THEME, tracks: [{ ...THEME.tracks[0], part }] });
+export const SOLO: Record<Host, SongScore> = { cinder: alone('high'), reef: alone('low') };
 
 const MODES: Mode[] = ['experienced', 'rookie', 'nuzlocke'];
 const UNDER = 0.9; // the orchestra's level while the hosts sing over it
 /** How loud the hosts sing over each arrangement. */
 export const SING: Record<Mode, number> = { rookie: 0.28, experienced: 0.58, nuzlocke: 0.8 };
+
+/** How loud each host sings. `lead`: the one pointed at comes forward, the other falls back under them. */
+export function themeBalance(mode: Mode, lead: Host | null): HostBalance {
+	const { reef, cinder } = { reef: SING[mode] * 0.8, cinder: SING[mode] };
+	if (!lead) return { reef, cinder };
+	const level = (h: Host, own: number) => own * (h === lead ? 1.3 : 0.18);
+	return { reef: level('reef', reef), cinder: level('cinder', cinder) };
+}
 
 export class ThemePlayer {
 	private ctx?: AudioContext;

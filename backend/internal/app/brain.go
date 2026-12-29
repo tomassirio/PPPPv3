@@ -425,7 +425,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 			r, err := runsSvc.Current(ctx, pib)
 			return r.CartridgeID, err
 		}, consoles.PartyDetails, names, tierOf),
-		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf, Region: regionMap(cartsSvc), Scene: scenes(cartsSvc)},
+		turf:  turf.Handlers{S: turfSvc, PibOf: pibOf, Region: picture(cartsSvc, "the region map", gen3.RegionMap), Stone: picture(cartsSvc, "a gravestone", gen3.Gravestone), Scene: scenes(cartsSvc)},
 		score: score.Handlers{S: scoreSvc, PibOf: pibOf},
 		dex:   dex.Handlers{S: dexSvc, PibOf: pibOf},
 		play: fleet.Handlers{F: consoles, CartOf: func(ctx context.Context) (fleet.Cart, error) {
@@ -686,11 +686,11 @@ func baseTotals(cs *carts.Service) func(context.Context) ([387]int, bool) {
 	}
 }
 
-// regionMap is the region map as a PNG from the newest cartridge, Emerald first (all three draw
-// the same one); ok false while none is uploaded. Kept in memory once drawn: never on disk.
-func regionMap(cs *carts.Service) func(context.Context) ([]byte, bool) {
-	art := cartArt(cs, "the region map", func(rom []byte) ([]*image.Paletted, bool) {
-		img, ok := gen3.RegionMap(rom)
+// picture is one of gen3's pictures (the region map, a gravestone) as a PNG from the newest cartridge, Emerald
+// first; ok false while none is uploaded. Kept in memory once drawn: never on disk.
+func picture(cs *carts.Service, what string, draw func(rom []byte) (*image.Paletted, bool)) func(context.Context) ([]byte, bool) {
+	art := cartArt(cs, what, func(rom []byte) ([]*image.Paletted, bool) {
+		img, ok := draw(rom)
 		return []*image.Paletted{img}, ok
 	})
 	return func(ctx context.Context) ([]byte, bool) {

@@ -62,6 +62,11 @@ func (h Handlers) PublicSprite(w http.ResponseWriter, r *http.Request) {
 	h.serveSprite(w, r, h.S.PublicSprite)
 }
 
+// Icon serves /…/dex/icon/{file}: a species' party menu icon, its two frames side by side.
+func (h Handlers) Icon(w http.ResponseWriter, r *http.Request) {
+	h.serveSprite(w, r, h.S.Icon)
+}
+
 // Avatar serves /…/avatars/{file}: a Pib's picture.
 func (h Handlers) Avatar(w http.ResponseWriter, r *http.Request) {
 	h.serveSprite(w, r, h.S.Avatar)

@@ -57,22 +57,23 @@ func FullScene(rom []byte, zone string) (imgs []*image.Paletted, ground image.Po
 	if r.Game == Emerald {
 		outdoors = eZones[0]
 	}
-	return sceneSized(rom, r, slices.Index(outdoors, zone), true)
+	return sceneSized(rom, r, 0, slices.Index(outdoors, zone), true)
 }
 
 // scene draws map group 0, num in every look at 15x10 tiles (240x160).
 func scene(rom []byte, r ROM, num int) ([]*image.Paletted, bool) {
-	imgs, _, ok := sceneSized(rom, r, num, false)
+	imgs, _, ok := sceneSized(rom, r, 0, num, false)
 	return imgs, ok
 }
 
-func sceneSized(rom []byte, r ROM, num int, full bool) (imgs []*image.Paletted, ground image.Point, ok bool) {
+// sceneSized draws map group, num in every look: its liveliest screen, or (full) all of it in its border.
+func sceneSized(rom []byte, r ROM, group, num int, full bool) (imgs []*image.Paletted, ground image.Point, ok bool) {
 	le := binary.LittleEndian
 	if num < 0 {
 		return nil, ground, false
 	}
-	group, ok1 := pointer(rom, r.mapGroups, 0)
-	at, ok2 := pointer(rom, group, num)
+	maps, ok1 := pointer(rom, r.mapGroups, group)
+	at, ok2 := pointer(rom, maps, num)
 	layout, ok3 := pointer(rom, at, 0)
 	l, ok4 := span(rom, layout, 0x18)
 	if !ok1 || !ok2 || !ok3 || !ok4 {

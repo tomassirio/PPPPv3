@@ -79,6 +79,7 @@ type Service struct {
 	books        map[carts.Game]*book // once each game's cartridge is read
 	sprites      map[uint16][]byte    // PNGs, from the first cartridge read
 	shinySprites map[uint16][]byte    // shiny PNGs, from the first cartridge read
+	icons        map[uint16][]byte    // party menu icons as PNGs, from the first cartridge read
 	badges       [][]byte             // the 8 gym badges as PNGs, from the first cartridge read
 }
 
@@ -128,8 +129,9 @@ func (s *Service) read(ctx context.Context) map[carts.Game]*book {
 		}
 		s.books[g] = b
 		if s.sprites == nil {
-			s.sprites = sprites(rom, false)
-			s.shinySprites = sprites(rom, true)
+			s.sprites = sprites(rom, gen3.FrontSprite)
+			s.shinySprites = sprites(rom, gen3.FrontSpriteShiny)
+			s.icons = sprites(rom, gen3.MonIcon)
 			s.badges = badges(rom)
 		}
 	}
@@ -140,18 +142,12 @@ func (s *Service) read(ctx context.Context) map[carts.Game]*book {
 	return out
 }
 
-// sprites draws every species' front sprite as a PNG (a few hundred KB in all). Never written to
+// sprites draws every species' front sprite or icon as a PNG (a few hundred KB in all). Never written to
 // disk: ROM-derived art stays out of files and the repo.
-func sprites(rom []byte, shiny bool) map[uint16][]byte {
+func sprites(rom []byte, of func([]byte, uint16) (*image.Paletted, bool)) map[uint16][]byte {
 	out := map[uint16][]byte{}
 	for dex := uint16(1); dex <= species; dex++ {
-		var img *image.Paletted
-		var ok bool
-		if shiny {
-			img, ok = gen3.FrontSpriteShiny(rom, dex)
-		} else {
-			img, ok = gen3.FrontSprite(rom, dex)
-		}
+		img, ok := of(rom, dex)
 		if !ok {
 			continue
 		}
@@ -218,7 +214,7 @@ func (s *Service) Sprite(ctx context.Context, dex uint16) ([]byte, error) {
 	if !seen {
 		return nil, ErrUnseen
 	}
-	return s.drawSprite(ctx, dex, false)
+	return s.drawSprite(ctx, dex, &s.sprites)
 }
 
 // SpriteShiny is species dex's shiny front sprite as a PNG. Shiny Ditto (Mr. Slave, the Nuzlocke
@@ -242,7 +238,7 @@ func (s *Service) SpriteShiny(ctx context.Context, dex uint16) ([]byte, error) {
 			return nil, ErrUnseen
 		}
 	}
-	return s.drawSprite(ctx, dex, true)
+	return s.drawSprite(ctx, dex, &s.shinySprites)
 }
 
 // Shadow is Sprite for a species some Pib has seen, else its silhouette: every visible pixel one
@@ -252,7 +248,7 @@ func (s *Service) Shadow(ctx context.Context, dex uint16) ([]byte, error) {
 	if !errors.Is(err, ErrUnseen) {
 		return b, err
 	}
-	if b, err = s.drawSprite(ctx, dex, false); err != nil {
+	if b, err = s.drawSprite(ctx, dex, &s.sprites); err != nil {
 		return nil, err
 	}
 	return silhouette(b)
@@ -291,7 +287,7 @@ func (s *Service) PublicSprite(ctx context.Context, dex uint16) ([]byte, error) 
 	if !publicSprites[dex] {
 		return nil, ErrUnseen
 	}
-	return s.drawSprite(ctx, dex, false)
+	return s.drawSprite(ctx, dex, &s.sprites)
 }
 
 // Avatar is any species' front sprite, seen or not: a Pib's picture.
@@ -299,10 +295,19 @@ func (s *Service) Avatar(ctx context.Context, dex uint16) ([]byte, error) {
 	if dex < 1 || dex > species {
 		return nil, ErrNoSpecies
 	}
-	return s.drawSprite(ctx, dex, false)
+	return s.drawSprite(ctx, dex, &s.sprites)
 }
 
-func (s *Service) drawSprite(ctx context.Context, dex uint16, shiny bool) ([]byte, error) {
+// Icon is any species' party menu icon (two frames), seen or not, as its Avatar.
+func (s *Service) Icon(ctx context.Context, dex uint16) ([]byte, error) {
+	if dex < 1 || dex > species {
+		return nil, ErrNoSpecies
+	}
+	return s.drawSprite(ctx, dex, &s.icons)
+}
+
+// drawSprite is dex's picture in one of the maps read fills.
+func (s *Service) drawSprite(ctx context.Context, dex uint16, from *map[uint16][]byte) ([]byte, error) {
 	s.mu.Lock()
 	drawn := s.sprites != nil
 	s.mu.Unlock()
@@ -311,11 +316,7 @@ func (s *Service) drawSprite(ctx context.Context, dex uint16, shiny bool) ([]byt
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m := s.sprites
-	if shiny {
-		m = s.shinySprites
-	}
-	if b, ok := m[dex]; ok {
+	if b, ok := (*from)[dex]; ok {
 		return b, nil
 	}
 	return nil, ErrNoSprite

@@ -6,6 +6,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import * as brain from '#lib/api.ts';
+	import MapKey from '#lib/MapKey.svelte';
 	import RulesButton from '#lib/RulesButton.svelte';
 	import TurfLesson from '#lib/TurfLesson.svelte';
 	import TurfMap from '#lib/TurfMap.svelte';
@@ -184,11 +185,12 @@
 				</div>
 				<div class="under">
 					<ul class="legend" aria-label="Map key">
-						<li><i class="sw m"></i>Magma</li>
-						<li><i class="sw a"></i>Aqua</li>
-						<li><i class="sw dash"></i>Contested</li>
-						<li><b class="bang">!</b>Flips tonight</li>
-						<li><i class="sw dots"></i>No points yet</li>
+						<li><MapKey mark="magma" />Magma holds it</li>
+						<li><MapKey mark="aqua" />Aqua holds it</li>
+						<li><MapKey mark="rival" />Rival's share tonight</li>
+						<li><MapKey mark="close" />Too close to call</li>
+						<li><MapKey mark="flips" />Changes hands tonight</li>
+						<li><MapKey mark="nobody" />Nobody holds it</li>
 						<li><b class="weight">×3</b>Counts as 3 zones</li>
 						{#if mySide}<li><i class="you-dot" data-side={mySide}></i>You</li>{/if}
 					</ul>
@@ -480,25 +482,6 @@
 		align-items: center;
 		gap: 6px;
 	}
-	.sw {
-		width: 14px;
-		height: 14px;
-		border-radius: 4px;
-		box-sizing: border-box;
-	}
-	.sw.m {
-		background: linear-gradient(135deg, #ff7448, #d43222);
-	}
-	.sw.a {
-		background: linear-gradient(135deg, #4fd8ff, #1174c4);
-	}
-	.sw.dash {
-		background: rgb(242 184 75 / 0.25);
-		border: 2px dashed var(--contested);
-	}
-	.sw.dots {
-		background: radial-gradient(circle, rgb(255 255 255 / 0.4) 1px, transparent 1.5px) 0 0 / 5px 5px, var(--nobody);
-	}
 	.bang {
 		display: inline-grid;
 		place-items: center;
@@ -518,8 +501,8 @@
 		border-radius: 50%;
 		background: var(--accent);
 		box-shadow:
-			0 0 0 2px var(--bg),
-			0 0 0 4px var(--gold);
+			0 0 0 2px #fff8ee,
+			0 0 0 3.5px #14090f;
 	}
 
 	aside {
@@ -794,7 +777,8 @@
 		}
 		.fit {
 			position: relative;
-			width: min(100cqw, 100cqh * 28 / 15);
+			width: min(100cqw - 8px, (100cqh - 8px) * 28 / 15);
+			box-shadow: 0 0 0 4px var(--black);
 		}
 		:global(:root[data-frame]) .fit {
 			width: min(100cqw, (100cqh - 32px) * 28 / 15 + 20px); /* the map in the frame keeps its shape */

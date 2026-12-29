@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Zone } from './api.ts';
-import { atCount, call, canSeeEnemies, clock, countdown, gateWait, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, shapes, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
+import { atCount, call, canSeeEnemies, clock, countdown, gateWait, lead, claimed, said, sourceReason, holderChip, heldBy, earnsHere, direction, nearestAtRisk, stoodIn, needs, nearest, mapShare, ink, closest, status, oneMore, holderAt, shareAtCount, nightOf, part, painted, weightMark, weightPill, seasonBanner, verdict } from './turf.ts';
 import type { Rules, Zone } from './api.ts';
 
 const zone = (id: string, magma: number, aqua: number): Zone => ({
@@ -233,10 +233,11 @@ test('nightOf', () => {
 	assert.equal(nightOf(null, '2026-12-17T00:00:00Z', 7), '');
 });
 
-test('shapes: every zone has cells and a closed outline', () => {
-	assert.equal(Object.keys(shapes).length, 50);
-	assert.equal(shapes['littleroot'].outline.match(/M/g)?.length, 4); // one cell: four edges
-	assert.deepEqual([shapes['route-101'].x0, shapes['route-101'].x1], [4, 5]);
+test('part: the share of a zone, from its own end', () => {
+	assert.deepEqual(part('route-102', 'magma', 0.25), { x: 56, y: 252, w: 14, h: 28, tall: false });
+	assert.deepEqual(part('route-102', 'aqua', 0.25), { x: 98, y: 252, w: 14, h: 28, tall: false });
+	assert.deepEqual(part('route-110', 'aqua', 0.5), { x: 224, y: 238, w: 28, h: 42, tall: true }); // tall: from the south
+	assert.equal(part('littleroot', 'magma', 0).w, 0);
 });
 
 test('verdict', () => {

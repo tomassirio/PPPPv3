@@ -139,6 +139,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/turf/rules", h.turf.Rules) // the rules' numbers and a worked example for you
 	signedIn("GET /api/v1/turf/zones/{id}", h.turf.Zone)
 	signedIn("GET /api/v1/turf/region.png", h.turf.RegionPNG)       // the region map, from a cartridge
+	signedIn("GET /api/v1/turf/stone.png", h.turf.StonePNG)         // a gravestone of Mt. Pyre's, likewise
 	signedIn("GET /api/v1/turf/scenes/{zone}", h.turf.ScenePNG)     // a screen of the zone, ?look=magma|aqua, from a cartridge
 	signedIn("GET /api/v1/turf/zones/{id}/today", h.turf.ZoneToday) // {"you", "side"}: since the tick; {"weekYou", "weekSide"}
 	signedIn("GET /api/v1/turf/zones/{id}/feed", h.turf.ZoneFeed)   // ?before=<earning id>: 50 older Live lines
@@ -162,6 +163,7 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("GET /api/v1/dex/{n}", h.dex.Card)                      // one species by National Dex number
 	signedIn("GET /api/v1/dex/sprite/{file}", h.dex.Sprite)          // {file}: 359.png
 	signedIn("GET /api/v1/dex/shadow/{file}", h.dex.Shadow)          // the sprite, or its silhouette while unseen
+	signedIn("GET /api/v1/dex/icon/{file}", h.dex.Icon)              // any species' party menu icon, two frames of 32x32
 	signedIn("GET /api/v1/report/sprite/{file}", h.dex.PublicSprite) // seasonal prize, pack & cover legendaries
 	signedIn("GET /api/v1/badge/{file}", h.dex.Badge)                // {file}: 1.png .. 8.png
 

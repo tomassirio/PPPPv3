@@ -10,9 +10,8 @@
 	import ZoneActs from '#lib/ZoneActs.svelte';
 	import * as brain from '#lib/api.ts';
 	import { parallax } from '#lib/parallax.svelte.ts';
-	import { H, W } from '#lib/hoenn.ts';
-	import { centreOf } from '#lib/marks.ts';
-	import { atCount, clock, earnsHere, ink, oneMore, painted, said, shapes, shortDate, weightMark } from '#lib/turf.ts';
+	import { area, middle, WORLD } from '#lib/hoenn.ts';
+	import { atCount, clock, earnsHere, ink, oneMore, painted, said, shortDate, weightMark } from '#lib/turf.ts';
 
 	let detail = $state<brain.ZoneDetail | null>(null);
 	let rules = $state<brain.Rules | null>(null);
@@ -93,8 +92,7 @@
 <main class="zone">
 	{#if error}<p class="down" role="alert">{error}</p>{/if}
 	{#if detail && z && zi && v}
-		{@const pin = centreOf(z.id)}
-		{@const shape = shapes[z.id]}
+		{@const pin = middle(z.id)}
 		{#key z.id + painted(z)}<div class="bg parallax" style:--scene="url({brain.zoneScene(z.id, painted(z))})" aria-hidden="true" {@attach parallax}></div>{/key}
 		<header class="head">
 			<a class="back" href="/turf">‹ Turf map</a>
@@ -104,12 +102,12 @@
 				<p class="tag">{#if z.holder}{name(z.holder)} holds{#if z.nights}, {z.nights} {z.nights === 1 ? 'night' : 'nights'}{/if}{:else}Nobody holds it{/if}</p>
 			</div>
 			{#if weightMark(z)}<b class="burst" class:jackpot={z.jackpot} aria-label="Counts {weightMark(z)}">{weightMark(z)}</b>{/if}
-			{#if shape}
+			{#if pin}
 				<a class="mini" href="/turf" aria-label="{z.name} on the turf map">
 					<img src={brain.regionMap} alt="" />
-					<svg viewBox="0 0 {W} {H}" aria-hidden="true">
-						<path d={shape.outline} />
-						{#if pin}<circle cx={pin.x + 0.5} cy={pin.y + 0.5} r="1.6" />{/if}
+					<svg viewBox="0 0 {WORLD.w} {WORLD.h}" aria-hidden="true">
+						<path d={area(z.id)} />
+						<circle cx={pin.x} cy={pin.y} r="46" />
 					</svg>
 				</a>
 			{/if}
@@ -325,18 +323,15 @@
 		width: 100%;
 		height: 100%;
 	}
-	.mini img {
-		image-rendering: pixelated;
-	}
 	.mini path {
 		fill: rgb(255 255 255 / 0.55);
 		stroke: #fff;
-		stroke-width: 0.2;
+		stroke-width: 5;
 	}
 	.mini circle {
 		fill: none;
 		stroke: #ffd24a;
-		stroke-width: 0.6;
+		stroke-width: 13;
 	}
 
 	.fight,

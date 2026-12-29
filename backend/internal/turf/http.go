@@ -20,6 +20,8 @@ type Handlers struct {
 	Region func(context.Context) ([]byte, bool)
 	// Scene is a screen of a zone in a look ("" the game's own, "magma", "aqua") as a PNG, likewise.
 	Scene func(ctx context.Context, zone, look string) ([]byte, bool)
+	// Stone is one of Mt. Pyre's gravestones as a PNG, likewise.
+	Stone func(context.Context) ([]byte, bool)
 }
 
 // RegionPNG serves the picture of Hoenn the turf map is drawn on; 404 before any cartridge is.
@@ -31,6 +33,12 @@ func (h Handlers) RegionPNG(w http.ResponseWriter, r *http.Request) {
 // ScenePNG serves a screen of a zone, tinted for ?look; 404 for no such zone or look, or no cartridge.
 func (h Handlers) ScenePNG(w http.ResponseWriter, r *http.Request) {
 	b, ok := h.Scene(r.Context(), r.PathValue("zone"), r.URL.Query().Get("look"))
+	picture(w, b, ok)
+}
+
+// StonePNG serves the gravestone the Nuzlocke map marks the fallen with; 404 before any cartridge is.
+func (h Handlers) StonePNG(w http.ResponseWriter, r *http.Request) {
+	b, ok := h.Stone(r.Context())
 	picture(w, b, ok)
 }
 

@@ -1,8 +1,7 @@
 <script lang="ts">
-	// The daily report's panel, compact (2026-12-15-host-panels-design.md): one host's portrait card,
-	// lit and tilted in their colour, and the speech bubble pointing at it with their name, the topic
-	// chip and the line typed out in their mood as the report's chips (KineticText); a × when
-	// dismissable. What now? and the game over page (notices are Notice). Voiced like the report
+	// The daily report's panel, compact (2026-12-15-host-panels-design.md), as a poster: the host on their own
+	// colour, and their words on a cream slab with their name and the topic pasted over its edge, the
+	// line typed out in their mood (KineticText); a × when dismissable. What now? and the game over page (notices are Notice). Voiced like the report
 	// (voice.ts). Reduced motion: the whole line at once.
 	import type { HostLine } from './hostline.ts';
 	import { formatLine, hostName } from './report.ts';
@@ -48,82 +47,54 @@
 		position: relative;
 		box-sizing: border-box;
 		overflow: hidden;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 12px 12px 14px;
-		border-radius: 16px;
-		background:
-			radial-gradient(ellipse 90% 60% at 20% 0%, color-mix(in srgb, var(--host-c) 16%, transparent), transparent 70%),
-			var(--panel);
-		border: 1px solid color-mix(in srgb, var(--host-c) 45%, var(--border-strong));
-		color: var(--text);
-		--host-c: var(--magma);
-		--host-tint: var(--magma-tint);
-		--line: color-mix(in srgb, var(--magma) 75%, var(--border));
-		/* Chips and primary buttons inside take the host's colour. */
-		--accent: var(--magma);
-		--accent-tint: var(--magma-tint);
-		--accent-ink: #fff6f3;
+		padding: 12px 12px 12px 10px;
+		background: radial-gradient(#14090f38 1.4px, transparent 1.8px) 0 0 / 11px 11px, var(--host-c);
+		color: var(--cream);
+		clip-path: polygon(0 5px, 100% 0, 99.2% 100%, 0.6% calc(100% - 4px));
+		--host-c: #c8412b;
+		/* Chips inside take the host's colour, on cream. */
+		--accent: var(--host-c);
+		--accent-tint: var(--host-c);
+		--accent-ink: var(--cream);
 	}
 	.hc[data-host='reef'] {
-		--host-c: var(--aqua);
-		--host-tint: var(--aqua-tint);
-		--line: color-mix(in srgb, var(--aqua) 75%, var(--border));
-		--accent: var(--aqua);
-		--accent-tint: var(--aqua-tint);
-		--accent-ink: #041620;
+		--host-c: #1673c4;
 	}
 	.row {
 		display: flex;
-		align-items: flex-start;
-		gap: 14px;
+		align-items: center;
+		gap: 12px;
 	}
 	.frame {
 		flex-shrink: 0;
-		width: 60px;
+		width: 68px;
 		aspect-ratio: 1;
-		box-sizing: border-box;
-		padding: 3px;
-		border-radius: 14px;
-		background:
-			radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--host-c) 22%, transparent), transparent 72%),
-			var(--sunk);
-		border: 1.5px solid color-mix(in srgb, var(--host-c) 85%, #ffffff);
-		box-shadow: 3px 4px 0 color-mix(in srgb, var(--host-c) 45%, #0c0d12);
-		transform: rotate(-2deg);
+		rotate: -3deg;
 		display: grid;
 		place-items: center;
 	}
 	.hc[data-host='reef'] .frame {
-		transform: rotate(2deg);
+		rotate: 3deg;
 	}
 	.say {
 		position: relative;
 		flex: 1;
 		min-width: 0;
 		margin: 0;
-		padding: 8px 12px 9px;
-		border-radius: 12px;
-		border: 1.5px solid var(--line);
-		background: var(--sunk);
+		padding: 7px 14px 10px 13px;
+		background: var(--cream);
+		color: var(--black);
+		clip-path: polygon(0 4px, 99% 0, 100% calc(100% - 4px), 1% 100%);
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
+		gap: 4px;
 		font-size: 0.92rem;
-		line-height: 1.45;
+		font-weight: 600;
+		line-height: 1.4;
 		overflow-wrap: anywhere;
 	}
 	.pointer {
-		position: absolute;
-		left: -8px;
-		top: 18px;
-		width: 12px;
-		height: 12px;
-		background: var(--sunk);
-		border-left: 1.5px solid var(--line);
-		border-bottom: 1.5px solid var(--line);
-		transform: rotate(45deg);
+		display: none;
 	}
 	.head {
 		display: flex;
@@ -131,12 +102,22 @@
 		gap: 8px;
 		min-height: 20px;
 	}
-	.who {
-		font-family: var(--font-label);
-		font-size: 0.72rem;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--host-tint);
+	.who,
+	.head :global(.hp-chip) {
+		padding: 1px 9px 3px;
+		border: 0;
+		border-radius: 0;
+		background: var(--host-c);
+		color: var(--cream);
+		font: 400 0.76rem/1.3 var(--poster);
+		letter-spacing: -0.01em;
+		text-transform: none;
+		rotate: -2deg;
+	}
+	.head :global(.hp-chip) {
+		margin-left: auto;
+		background: var(--black);
+		rotate: 1deg;
 	}
 	.eq {
 		display: inline-flex;
@@ -171,14 +152,14 @@
 		}
 	}
 	.text {
-		color: var(--text);
+		color: inherit;
 	}
 	.rest {
 		visibility: hidden;
 	}
 	/* Room for the × beside the bubble's head. */
 	.hc:has(.x) .say {
-		margin-right: 26px;
+		margin-right: 28px;
 	}
 	.x {
 		position: absolute;
@@ -190,7 +171,7 @@
 		border: 0;
 		border-radius: 999px;
 		background: transparent;
-		color: var(--muted);
+		color: var(--cream);
 	}
 	@media (pointer: coarse) {
 		.x {
@@ -208,12 +189,7 @@
 			gap: 12px;
 		}
 		.frame {
-			width: 44px;
-			border-radius: 11px;
-			padding: 2px;
-		}
-		.pointer {
-			top: 12px;
+			width: 52px;
 		}
 		.say {
 			font-size: 0.88rem;

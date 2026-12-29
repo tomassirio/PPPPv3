@@ -19,7 +19,8 @@
 	import Confirm from '#lib/Confirm.svelte';
 	import Seam from '#lib/Seam.svelte';
 	import { ahead } from '#lib/ahead.ts';
-	import { claimError, playsItself, seenKey } from '#lib/report.ts';
+	import { splat } from '#lib/splat.ts';
+	import { claimError, playsItself, seenKey, SIGNOFFS } from '#lib/report.ts';
 	import { parallax } from '#lib/parallax.svelte.ts';
 	import { effects } from '#lib/calm.svelte.ts';
 	import { goes, ground } from '#lib/place.ts';
@@ -33,11 +34,12 @@
 	import { music } from '#lib/music.svelte.ts';
 	import { me } from '#lib/mode.svelte.ts';
 	import { belongs } from '#lib/modes.ts';
+	import { pushable, setPush } from '#lib/push.ts';
 	import { guide } from '#lib/whatnow.svelte.ts';
 	import Tour from '#lib/Tour.svelte';
 	import HostScene from '#lib/HostScene.svelte';
 	import { startWelcome, tour } from '#lib/tour.svelte.ts';
-	import { folds, welcomeLines, type WelcomeFacts } from '#lib/welcome.ts';
+	import { byeLines, folds, welcomeLines, type WelcomeFacts } from '#lib/welcome.ts';
 	import { steps } from '#lib/tour.ts';
 	import Look from '#lib/Look.svelte';
 	import Konami from '#lib/Konami.svelte';
@@ -207,6 +209,16 @@
 			if (a.pathname === '/play') playSession.wakeAudio();
 		}
 	}
+	/** An option of a side menu: heard and seen as it is picked. The page it opens then comes in without its own sound. */
+	let pickedAt = -Infinity;
+	function onMenuPick(e: MouseEvent) {
+		const item = e.target instanceof Element ? e.target.closest('a, button, summary') : null;
+		const panel = item?.closest<HTMLElement>('.rail-pop, .more-sheet, .drawer');
+		if (!item || !panel) return;
+		pickedAt = performance.now();
+		music.playMenuSound('pick', (panel.dataset.side as brain.Side | undefined) ?? mySide);
+		splat(item, e);
+	}
 	function closeRailOutside(el: HTMLElement) {
 		const off = (e: PointerEvent) => {
 			if (railOpen && !el.contains(e.target as Node)) railOpen = false;
@@ -239,7 +251,7 @@
 	afterNavigate(({ from, to }) => {
 		const prevPath = from?.url.pathname;
 		const nextPath = to?.url.pathname;
-		if (prevPath && nextPath && !bare && !locked) {
+		if (prevPath && nextPath && !bare && !locked && performance.now() - pickedAt > 1500) {
 			if (prevPath !== nextPath) {
 				const list = phone.current ? tabHrefs : allNavHrefs;
 				const prevD = menuDistance(prevPath, allNavHrefs, false, 'left', phone.current ? list : undefined);
@@ -368,9 +380,11 @@
 			turf: t.status === 'fulfilled' ? t.value : null,
 			whatNow: live.whatNow?.text ?? null,
 			reward: daily && folds(daily) ? daily.reward : null,
+			closed: daily && folds(daily) ? daily : null,
 			again: tour.again
 		};
 	}
+	const goodbye = SIGNOFFS[Math.floor(Math.random() * SIGNOFFS.length)];
 	function welcomed(answer: 'tour' | 'skip' | 'done') {
 		if (!tour.again && pib && !pib.toured) {
 			pib.toured = true;
@@ -522,6 +536,7 @@
 
 	async function signOut() {
 		playSession.disconnect();
+		if (pushable()) await setPush(false).catch(() => {}); // the next Pib on this device gets their own
 		await brain.signOut();
 		clearPendingStart(); // the next Pib on this tab picks their own
 		location.href = '/';
@@ -630,6 +645,7 @@
 	ontouchend={onTouchEnd}
 	ontouchcancel={() => letGo(false)}
 	onpointerdown={onLinkDown}
+	onclickcapture={onMenuPick}
 />
 <svelte:document onmouseleave={onMouseLeaveWindow} />
 
@@ -692,7 +708,7 @@
 								</div>
 								<a href="/trainer/{pib.id}">{@render icon(icons.scores)}Trainer card</a>
 								<button onclick={() => loadReport(false)}>{@render icon(icons.report)}Today's report</button>
-								{#if handheld.play && me.mode !== 'rookie'}
+								{#if handheld.play && me.mode === 'experienced'}
 									<button
 										class="whatnow-item"
 										onclick={() => {
@@ -784,7 +800,7 @@
 				<div class="rows">
 					<button onclick={() => loadReport(false)}>{@render icon(icons.report)}<span>Today's report</span></button>
 					{#if import.meta.env.DEV}<button onclick={resetReport}>{@render icon(icons.report)}<span>Reset report</span></button>{/if}
-					{#if handheld.play && me.mode !== 'rookie'}
+					{#if handheld.play && me.mode === 'experienced'}
 						<button
 							class="whatnow-item"
 							onclick={() => {
@@ -853,7 +869,7 @@
 				{#if run}<MenuBooth front={moreHost} mix={choirMix} />{/if}
 				<div class="more-play">
 					{#if handheld.play}
-						{#if me.mode !== 'rookie'}
+						{#if me.mode === 'experienced'}
 							<button
 								type="button"
 								class="whatnow-item"
@@ -904,7 +920,9 @@
 		{#if tour.phase === 'welcome' && facts}
 			<HostScene lines={welcomeLines(facts)} side={facts.side} chip="Welcome to Hoenn" onend={welcomed} />
 		{:else if run && tour.phase === 'tour'}
-			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={() => (tour.phase = null)} />
+			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={(whole) => (tour.phase = whole ? 'bye' : null)} />
+		{:else if run && tour.phase === 'bye'}
+			<HostScene lines={byeLines(run.side, pib?.handle ?? '', goodbye)} side={run.side} chip="Enjoy Hoenn" bye onend={() => (tour.phase = null)} />
 		{/if}
 	</div>
 {/if}
@@ -2805,13 +2823,14 @@
 	@media (max-height: 500px) and (max-width: 960px) {
 		.more-sheet {
 			bottom: 0;
-			width: 428px;
+			width: min(520px, 100vw - 60px);
 		}
 		.more-sheet .rail {
 			display: grid;
 			grid-template-columns: repeat(2, max-content);
+			justify-content: space-between; /* the hosts stand between them */
 			align-content: start;
-			gap: 0 22px;
+			gap: 0 200px;
 			padding-top: 6px;
 		}
 		.more-sheet .rail .p3 {
@@ -2823,7 +2842,7 @@
 		}
 		.more-play {
 			margin-top: auto;
-			max-width: 190px; /* the booth is beside it */
+			max-width: 150px; /* the booth is beside it */
 			box-sizing: border-box;
 		}
 		.more-sheet .rail-foot {

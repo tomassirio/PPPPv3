@@ -106,6 +106,8 @@ func Run(conn io.ReadWriteCloser) error {
 	ring, frames := NewRing(), 0
 	gifs := make(chan []byte, 1) // a Replay's GIF, built off the loop
 	building := false            // the ring is frozen while a GIF is built from it
+	var held uint16              // the player's keys
+	var switcher *gen3.Switcher  // has the keys while it runs
 	var cable *Cable
 	var linkSession uint64
 	var linkSeq uint32
@@ -203,7 +205,9 @@ func Run(conn io.ReadWriteCloser) error {
 				if fast && !was {
 					effects.Restart()
 				}
-				core.SetKeys(gba)
+				if held = gba; switcher == nil {
+					core.SetKeys(gba)
+				}
 			}
 		case wire.KeyFrame:
 			key = true
@@ -270,7 +274,13 @@ func Run(conn io.ReadWriteCloser) error {
 					gifs <- b
 				}()
 			}
+		case wire.Switch:
+			if len(m.Payload) == 4 && known && cable == nil && switcher == nil {
+				switcher = gen3.NewSwitcher(binary.LittleEndian.Uint32(m.Payload))
+			}
 		case wire.LinkPlug:
+			switcher = nil
+			core.SetKeys(held)
 			sess, slot, players, err := wire.UnpackLinkPlug(m.Payload)
 			if err == nil {
 				if cable != nil {
@@ -495,6 +505,13 @@ func Run(conn io.ReadWriteCloser) error {
 		for i := 0; i < n; i++ {
 			if i == n-1 { // the frame about to run shows the camera the last one left
 				cam = camera(core, game, known)
+			}
+			if switcher != nil {
+				keys, done := switcher.Step(game.Game, core.Peek)
+				if done {
+					switcher, keys = nil, held
+				}
+				core.SetKeys(keys)
 			}
 			core.RunFrame()
 			tinted()

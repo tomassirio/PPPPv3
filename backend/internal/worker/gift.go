@@ -2,9 +2,12 @@ package worker
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
+	"time"
 
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/wire"
 )
 
 var (
@@ -152,6 +155,28 @@ func (f *Fleet) CatchBlock(pib int64, used []uint8, allow uint32) error {
 	c.block = &w
 	c.mu.Unlock()
 	c.poke([]gen3.Write{w})
+	return nil
+}
+
+// Switch sends the party's Pokémon pid out in the battle of the Pib's running console, by the game's own menus
+// (gen3.Switcher, in the console): ErrNotRunning, or ErrNotNow when the player has no such choice right now.
+func (f *Fleet) Switch(pib int64, pid uint32) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	c.mu.Lock()
+	paused := c.paused
+	if !paused {
+		c.pressed = time.Now() // it is the player's doing: active, and worth a state
+	}
+	c.mu.Unlock()
+	if paused || !gen3.CanSwitch(c.cart.Game, c.peek, pid) {
+		return ErrNotNow
+	}
+	c.send(wire.Switch, binary.LittleEndian.AppendUint32(nil, pid))
 	return nil
 }
 

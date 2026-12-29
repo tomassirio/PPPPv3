@@ -5,6 +5,7 @@
 // their relative volumes based on the user's team and distance from the Play screen.
 
 import { musicScoreURL, type Game, type Side } from './api.ts';
+import { bodyBeat } from './dance.ts';
 import type { Mouth } from './hosts/motion.ts';
 import type { Host } from './report.ts';
 
@@ -25,6 +26,7 @@ export interface SongScore {
 	loops: boolean;
 	loopStart: number;
 	loopEnd: number;
+	beat?: number; // seconds
 	tracks: ScoreTrack[];
 }
 
@@ -167,7 +169,7 @@ interface VocalBus {
 	gain: GainNode;
 }
 
-export type MenuSoundKind = 'next' | 'prev' | 'open' | 'close' | 'sub';
+export type MenuSoundKind = 'next' | 'prev' | 'open' | 'close' | 'sub' | 'pick';
 
 const LOOKAHEAD_SEC = 0.18;
 const TICK_MS = 45;
@@ -414,7 +416,7 @@ export class MenuChoir {
 
 		const vol = this.volume;
 		const isSub = kind === 'sub';
-		const forward = kind === 'next' || kind === 'open' || isSub;
+		const forward = kind === 'next' || kind === 'open' || kind === 'pick' || isSub;
 		// Subtle team tonal colour: Magma splashes slightly brighter, Aqua slightly deeper & rounder.
 		const pitchMul = tintSide === 'magma' ? 1.07 : tintSide === 'aqua' ? 0.93 : 1.0;
 		const gainScale = isSub ? 0.62 : 1.0;
@@ -473,6 +475,8 @@ export class MenuChoir {
 						? [230, 740]
 						: kind === 'sub'
 							? [380, 720]
+							: kind === 'pick'
+								? [440, 1050]
 							: [520, 210];
 		const bDur = isSub ? 0.055 : 0.088;
 		bloop.frequency.setValueAtTime(b0 * pitchMul, now + 0.006);
@@ -921,6 +925,13 @@ export class MenuChoir {
 	noteOf(host: Host): number {
 		const now = this.audibleNow();
 		return this.sung[host].findLast((n) => n.at <= now && n.end > now)?.at ?? 0;
+	}
+
+	/** Where the song being heard is, in beats from its loop's start; null when nothing is sung. */
+	beatNow(): number | null {
+		if (!this.playing || !this.score || !this.scheduledUntilCtx) return null;
+		const at = this.cursor - (this.scheduledUntilCtx - this.audibleNow());
+		return (at - this.score.loopStart) / bodyBeat(this.score.beat);
 	}
 
 	/** The clock of the sound the listener hears: output latency (Bluetooth is late) puts it behind currentTime. */

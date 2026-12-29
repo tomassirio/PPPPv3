@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { middle } from './hoenn.ts';
-import { areaLine, areaNames, areaState, areaWords, areaZone, championLine, hereAt, markAt, pins, playTime, ratesOf } from './nuzlocke.ts';
+import { areaLine, areaNames, areaShort, areaState, areaWords, areaZone, championLine, hereAt, markAt, pins, playTime, ratesOf } from './nuzlocke.ts';
 import type { AreaRow } from './api.ts';
 
 test('areaLine', () => {
@@ -12,6 +12,11 @@ test('areaLine', () => {
 	assert.equal(areaLine({ kind: 'shiny' }), "Shiny: catch it, it's free");
 	assert.equal(areaLine({ kind: 'noballs' }), "No Poké Balls yet: this one doesn't count");
 	assert.equal(areaLine({ kind: '' }), '');
+});
+
+test('areaShort: every kind the line has words for has a badge', () => {
+	for (const kind of ['free', 'encounter', 'used', 'shiny', 'static', 'dupe', 'noballs', ''] as const) assert.equal(!!areaShort({ kind, species: 'Lotad' }), !!areaLine({ kind, species: 'Lotad' }), kind);
+	assert.deepEqual(areaShort({ kind: 'used', species: 'Lotad' }), { head: 'Encounter used', text: 'Lotad', tone: 'spent' });
 });
 
 test('playTime', () => {

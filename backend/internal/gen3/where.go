@@ -54,7 +54,8 @@ type Where struct {
 	OW            bool  // the overworld runs: not a battle, the bag, the party screen, the PC
 	Free          bool  // OW, and no script, text box or start menu holds the player
 	Gait          Gait
-	BattleOutcome uint8 // gBattleOutcome: 0 in progress, 1 won, 2 lost, 3 drew, 4 ran, 9 forfeited
+	BattleOutcome uint8  // gBattleOutcome: 0 in progress, 1 won, 2 lost, 3 drew, 4 ran, 9 forfeited
+	Hover         uint32 // ReadHover: the Pokémon under the cursor of a battle's party screen
 }
 
 // ReadWhere reads where the player stands through read(addr, n): SaveBlock1's first 8 bytes (pos,
@@ -101,6 +102,9 @@ func ReadWhere(r ROM, read func(addr, n uint32) []byte) (Where, bool) {
 	}
 	if b = read(outcomeAddr, 1); len(b) == 1 {
 		w.BattleOutcome = b[0]
+	}
+	if !w.OW {
+		w.Hover = ReadHover(r.Game, read)
 	}
 	if r.Game == Emerald { // the save blocks moved meanwhile (they do on every map load): a torn read
 		if b = read(eSave1, 4); len(b) != 4 || le.Uint32(b) != save1 {

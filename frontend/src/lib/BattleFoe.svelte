@@ -18,6 +18,7 @@
 	import { chipLine, dexBadgeMeta, hpBar, hpLine, lanes, moveFacts, natureLine, statNames, stars } from '#lib/foe.ts';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import MonVitals from '#lib/MonVitals.svelte';
+	import Ball from '#lib/Ball.svelte';
 	import MoveCat from '#lib/MoveCat.svelte';
 	import { nickOf } from '#lib/party.ts';
 	import { live } from '#lib/live.svelte.ts';
@@ -73,6 +74,10 @@
 	<span class="type" style:--t={typeColor(t)}>{t}</span>
 {/snippet}
 
+{#snippet pill(b: NonNullable<ReturnType<typeof dexBadgeMeta>>)}
+	<span class="dex-pill {b.kind}" title={b.title}>{#if b.kind !== 'team-new'}<Ball id={4} />{/if}{b.label}</span>
+{/snippet}
+
 {#snippet sprite(f: brain.FoeMon, size: number)}
 	<span class="sprite {f.tier ? `tier-card tier-${f.tier}` : ''}" style:--s="{size}px">
 		{#if f.tier === 'S+' || f.tier === 'M'}<i class="tier-ring" aria-hidden="true"></i>{/if}
@@ -112,16 +117,18 @@
 {:else if foe && mode === 'chip'}
 	{@const one = alive.length === 1 ? alive[0] : foe}
 	{@const hp = hpBar(one)}
-	{@const badge = card?.wild ? dexBadgeMeta(one.dexBadge) : null}
+	{@const badge = card?.wild ? dexBadgeMeta(one.dexBadge, live.hello?.me.side) : null}
 	<button type="button" class="foe-chip" aria-expanded={view.open} aria-label="{chipLine(one)}: the Pokémon you are fighting" onclick={() => open(one)}>
 		{@render sprite(one, 32)}
-		<span class="chip-name"><b>{one.name}</b> <span class="muted">Lv {one.level}</span>{#if badge && badge.kind !== 'caught'}<span class="dex-pill chip-pill {badge.kind}">{badge.kind === 'team-new' ? 'Team!' : badge.label}</span>{/if}</span>
+		<span class="chip-name"><b>{one.name}</b> <span class="muted">Lv {one.level}</span></span>
+		{#if card?.wally}<span class="dex-pill new">Facing Wally</span>
+		{:else if badge && badge.kind !== 'caught'}{@render pill(badge)}{/if}
 		<span class="hp chip-hp" aria-hidden="true"><span class={hp.kind} style:width="{hp.pct}%"></span></span>
 		<span class="num chip-pct">{hp.pct}%{#if one.status}<span class="status"> {one.status}</span>{/if}</span>
 	</button>
 {:else if foe && (mode === 'card' || mode === 'own' || view.open)}
 	{@const called = own ? nickOf(nick, foe.name) : ''}
-	{@const badge = !own && card?.wild ? dexBadgeMeta(foe.dexBadge) : null}
+	{@const badge = !own && card?.wild ? dexBadgeMeta(foe.dexBadge, live.hello?.me.side) : null}
 	{#if mode === 'window'}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 		<div class="foe-backdrop" onclick={() => (view.open = false)}></div>
@@ -147,8 +154,8 @@
 				{@render sprite(foe, 64)}
 				<div class="who">
 					<span class="muted small who-top">
-						<span>{own ? called && foe.name : card?.wild ? 'Wild' : "Trainer's"}{#if foe.item}{own ? (called ? ' · Holds ' : 'Holds ') : ' · holds '}<b class="item">{foe.item}</b>{/if}</span>
-						{#if badge}<span class="dex-pill {badge.kind}" title={badge.title}>{badge.label}</span>{/if}
+						<span>{own ? called && foe.name : card?.wild ? 'Wild' : card?.wally ? 'Facing Wally' : "Trainer's"}{#if foe.item}{own ? (called ? ' · Holds ' : 'Holds ') : ' · holds '}<b class="item">{foe.item}</b>{/if}</span>
+						{#if badge}{@render pill(badge)}{/if}
 					</span>
 					<h2>{called || foe.name}{#if foe.gender}<span class="gender" data-g={foe.gender}>{foe.gender}</span>{/if} <span class="lv">Lv {foe.level}</span>{#if foe.shiny}<i class="shiny" title="Shiny">★</i>{/if}</h2>
 					<span class="types">
@@ -293,39 +300,32 @@
 		flex-wrap: wrap;
 		gap: 6px;
 	}
+	/* What catching it would mean: a slab that says it whole. */
 	.dex-pill {
+		flex: none;
 		display: inline-flex;
 		align-items: center;
-		padding: 1px 7px;
-		border-radius: 999px;
+		gap: 4px;
+		padding: 2px 9px 3px 8px;
+		background: var(--black);
+		color: var(--cream);
+		clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
 		font-size: 0.68rem;
-		font-weight: 700;
+		font-weight: 800;
 		line-height: 1.3;
-		letter-spacing: 0.01em;
+		white-space: nowrap;
 	}
 	.dex-pill.team-new {
 		background: var(--accent);
-		color: #fff;
+		color: var(--accent-ink);
 	}
 	.dex-pill.new {
-		background: color-mix(in srgb, var(--hp-ok) 22%, transparent);
-		color: var(--hp-ok);
-		border: 1px solid color-mix(in srgb, var(--hp-ok) 50%, transparent);
+		background: var(--cream);
+		color: var(--black);
 	}
-	.dex-pill.dupe {
-		background: color-mix(in srgb, var(--hp-mid) 22%, transparent);
-		color: var(--hp-mid);
-		border: 1px solid color-mix(in srgb, var(--hp-mid) 55%, transparent);
-	}
-	.dex-pill.caught {
-		background: var(--sunk);
-		color: var(--muted);
-		border: 1px solid var(--border);
-	}
-	.chip-pill {
-		margin-left: 5px;
-		font-size: 0.64rem;
-		padding: 0 5px;
+	/* It would not count: the ball is spent. */
+	.dex-pill.dupe :global(.ball) {
+		filter: grayscale(1);
 	}
 	.mv-tags {
 		display: inline-flex;
@@ -556,6 +556,7 @@
 		display: none;
 	}
 	.chip-name {
+		min-width: 0;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

@@ -174,3 +174,39 @@ test('a cheer jumps on by itself, in turns, and never at reduced motion', () => 
 	assert.ok(Math.abs(c[2] - r[2]) > 6, 'not both at once');
 	assert.equal(jumps(host('cinder', true)).length, 0);
 });
+
+test('three dances, each its own: a sway stays on the ground, a bounce hops, an anthem leaps highest', () => {
+	for (const h of ['cinder', 'reef'] as const) {
+		const seen = (['sway', 'bounce', 'anthem'] as const).map((dance) => {
+			const m = host(h);
+			let t = 0;
+			const s = { high: 0, hip: 0, nods: 0 };
+			let was = 0;
+			m.talk(true);
+			run(m, 9, () => {
+				m.groove(dance, (t += 1 / 60) / 0.5);
+				s.high = Math.min(s.high, m.y);
+				s.hip = Math.max(s.hip, Math.abs(m.q.hip));
+				if (was < 0.8 && m.q.nod >= 0.8) s.nods++;
+				was = m.q.nod;
+				for (const a of ['arm', 'arm2'] as const) assert.ok(Math.abs(m.q[a]) < 0.32, `${dance} ${a} ${m.q[a]}`);
+				assert.ok(Math.abs(m.q.tilt) < 0.16 && Math.abs(m.q.sq) < 0.14, `${dance} tilt ${m.q.tilt} sq ${m.q.sq}`);
+			});
+			m.groove(null);
+			run(m, 2);
+			assert.equal(m.y, 0, 'and it stops');
+			return s;
+		});
+		const [sway, bounce, anthem] = seen;
+		assert.equal(sway.high, 0);
+		assert.ok(bounce.high < -5 && anthem.high < bounce.high * 2, JSON.stringify(seen));
+		assert.ok(bounce.nods >= 12, `nods on the beat: ${bounce.nods}`);
+		assert.ok(sway.hip > bounce.hip && anthem.hip > bounce.hip);
+	}
+});
+
+test('reduced motion does not dance', () => {
+	const m = host('cinder', true);
+	run(m, 2, () => m.groove('anthem', 3));
+	assert.deepEqual([m.y, m.q.hip], [0, 0]);
+});

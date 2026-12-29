@@ -658,6 +658,9 @@ func (c *console) watchGame() {
 				s.Battle = s.Battle.Follow(v)
 			}
 		}
+		if have && s.Battle.On {
+			s.Party = gen3.KeepOrder(last.Party, s.Party)
+		}
 		var ev []gen3.Event
 		if have {
 			ev = gen3.Diff(last, s)
@@ -667,12 +670,13 @@ func (c *console) watchGame() {
 		}
 		prevBattle := last.Battle
 		prevParty := last.Party
+		lentBefore := len(last.Lent)
 		hadPrev := have
 		last, have = s, true
 		if c.f.Weather {
 			mine = c.turfWeather(s, c.f.looksNow(), mine)
 		}
-		if now || !hadPrev || len(ev) > 0 || !last.Battle.Equal(prevBattle) || !slices.Equal(last.Party, prevParty) || time.Since(reported) >= progressEvery { // battle or party change: report at once
+		if now || !hadPrev || len(ev) > 0 || !last.Battle.Equal(prevBattle) || !slices.Equal(last.Party, prevParty) || len(last.Lent) != lentBefore || time.Since(reported) >= progressEvery { // battle or party change: report at once
 			c.f.OnProgress(c.cart.RunID, s, ev, c.active())
 			reported = time.Now()
 		}

@@ -115,7 +115,7 @@ func battleLive(runOf func(context.Context, int64) (runs.Run, error), pibOf func
 		}
 		send(r.PibID, card)
 		s := shown{run: run, b: b, sent: []any{card}}
-		if err == nil && p.Mode == "rookie" && p.Advice {
+		if err == nil && p.Mode == "rookie" && p.Advice && !b.Tutorial {
 			a := guide.Advice(b, snap.Owned, n)
 			send(r.PibID, a) // off for a Safari battle with nothing to catch: the panel is down
 			if s.advice = a.On; a.On {

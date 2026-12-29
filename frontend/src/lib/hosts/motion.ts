@@ -3,6 +3,7 @@
 //
 // The body moves as one: every part uses the same field, so clothes never slide apart. Only loose parts (hair,
 // bangs, hems, tails, the pendant) bend on their own, each from its joint. Heads and shoes are rigid.
+import type { Dance } from '../dance.ts';
 import type { Host, Mood } from '../report.ts';
 
 type Point = [number, number];
@@ -157,6 +158,9 @@ export class Motion {
 	private fed = false; // someone sends the letters or the notes
 	private word = 0;
 	private hold = 0;
+	private dance: Dance | null = null;
+	private beatAt = 0; // where the song is, in beats
+	private lastBeat = 0;
 
 	/** still: reduced motion. Poses change at once and only the mouth moves. */
 	constructor(host: Host, still = false, rnd: () => number = Math.random) {
@@ -287,12 +291,57 @@ export class Motion {
 	/** The mouth of the note being sung: each new note lifts the body a little. */
 	sing(m: Mouth) {
 		this.fed = true;
-		if (m !== 'closed' && this.mouth === 'closed' && !this.still) {
+		if (m !== 'closed' && this.mouth === 'closed' && !this.still && !this.dance) {
 			this.v.sq -= 0.16;
 			this.to.tilt = 0.035 * (this.word++ % 2 ? 1 : -1);
 		}
 		this.lips(m);
 	}
+	/** Dances to a song that is `beat` beats in; null stops. Call it every frame. */
+	groove(dance: Dance | null, beat = 0) {
+		if (dance !== this.dance) {
+			this.dance = dance;
+			this.lastBeat = Math.floor(beat);
+			if (!dance) this.rest();
+		}
+		this.beatAt = beat;
+	}
+	/** Where the dance has the body now; the springs carry it there. What falls on a beat is a push. */
+	private steps() {
+		const d = this.d;
+		const b = this.beatAt;
+		const n = Math.floor(b);
+		const into = b - n;
+		const hit = n !== this.lastBeat;
+		this.lastBeat = n;
+		const side = n % 2 ? 1 : -1;
+		const wave = (beats: number, late = 0) => Math.sin(((b - late) / beats) * 2 * Math.PI);
+		if (this.dance === 'sway') {
+			// the weight goes from foot to foot, four beats there and back, the head a little behind
+			const s = wave(4);
+			this.aim({ hip: 17 * s, lean: 0.02 * s, tilt: 0.065 * wave(4, 0.35), turn: d + 1.2 * s, nod: 0.9 * wave(2), sq: 0.012 + 0.012 * wave(2, 0.5), arm: 0.07 * wave(4, 0.5), arm2: -0.07 * wave(4, 0.5) });
+		} else if (this.dance === 'bounce') {
+			// down on every beat, head and fist with it, the weight thrown from foot to foot, a hop every other beat
+			const down = into < 0.38;
+			this.aim({ sq: down ? 0.07 : -0.03, nod: down ? 3.4 : -1.8, lean: 0.026 * d + 0.024 * side, hip: 13 * side, tilt: 0.06 * side, turn: d * (down ? 2.6 : -0.6), arm: (down ? 0.2 : -0.14) * d, arm2: down ? -0.14 : 0.2 });
+			if (hit) this.v.sq += 0.45;
+			if (hit && n % 2 === 0) {
+				this.vy = n % 4 ? -330 : -480;
+				if (n % 4 === 0) this.accent = 1;
+			}
+		} else {
+			// the whole body in one wide arc, eight beats there and back, arms up; a leap as each half opens
+			const s = wave(8);
+			this.aim({ hip: 20 * s, lean: 0.034 * s, tilt: 0.085 * wave(8, 0.5), turn: d + 2 * s, nod: -1.6 + 0.8 * wave(2), sq: -0.012 + 0.014 * wave(2), arm: -0.06 * d + 0.12 * wave(2), arm2: -0.06 + 0.12 * wave(2, 1) });
+			if (hit && n % 4 === 0) {
+				this.leaps++;
+				this.v.sq = -0.7;
+				this.vy = -720;
+				this.accent = 1;
+			}
+		}
+	}
+
 	private beat(loud: boolean) {
 		if (this.still || this.mood === 'cheer') return; // a cheer has its own beat
 		const d = this.d;
@@ -342,6 +391,7 @@ export class Motion {
 			if (++this.word % 4 === 0) this.beat(false);
 		}
 		if (this.still) return;
+		if (this.dance && !this.plan.length) this.steps();
 
 		for (const a of AXES) {
 			const f = a === 'tap' ? 800 : this.k * (a === 'tilt' || a === 'turn' || a === 'nod' ? 1.15 : 1);
@@ -361,7 +411,7 @@ export class Motion {
 					v.nod -= 7;
 				}
 		}
-		if (this.mood === 'cheer' && !this.plan.length && (this.leap -= dt) < 0) {
+		if (this.mood === 'cheer' && !this.dance && !this.plan.length && (this.leap -= dt) < 0) {
 			// on and on while the words last, then now and again
 			this.leap = this.talking || this.leaps < 4 ? 0.5 : 1.5;
 			this.jump();
@@ -377,7 +427,7 @@ export class Motion {
 			}
 		}
 		// idle life: weight shifts and glances, held between moves
-		if (!this.talking && this.mood !== 'cheer' && (this.idle -= dt) < 0) {
+		if (!this.talking && !this.dance && this.mood !== 'cheer' && (this.idle -= dt) < 0) {
 			this.idle = this.host === 'cinder' ? 1.6 + this.rnd() * 2 : 2.6 + this.rnd() * 3;
 			const r = () => this.rnd() * 2 - 1;
 			this.aim({ hip: r() * (sad ? 4 : 9), lean: r() * 0.01, tilt: r() * 0.035, turn: this.d + r() * 0.6, nod: r() * 0.6, arm: r() * 0.035, arm2: r() * 0.04 });

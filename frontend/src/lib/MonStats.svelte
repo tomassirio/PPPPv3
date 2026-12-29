@@ -1,15 +1,19 @@
 <script lang="ts">
 	// Your own Pokémon's stat card on /play: a tap on one in the party opens it, as a window with the
 	// party's sprites on top to switch. The card is the foe's (BattleFoe, mode "own"); the numbers come
-	// from the running game when it opens and again whenever the party changes.
+	// from the running game when it opens and again whenever the party changes. In a battle, "Send out"
+	// has the game's own menus pick it (the brain's gen3.Switcher), when they would let you.
 	import { untrack } from 'svelte';
+	import { fly } from 'svelte/transition';
+	import { effects } from '#lib/calm.svelte.ts';
+	import { live } from '#lib/live.svelte.ts';
 	import * as brain from '#lib/api.ts';
 	import BattleFoe from '#lib/BattleFoe.svelte';
 	import { icons } from '#lib/icons.ts';
 	import { ailment, monKeys } from '#lib/party.ts';
 
 	// pick: the key (monKeys) of the one on show; null: closed.
-	let { party, pick = $bindable() }: { party: brain.Progress['party']; pick: string | null } = $props();
+	let { party, pick = $bindable(), linked = false }: { party: brain.Progress['party']; pick: string | null; linked?: boolean } = $props();
 
 	let el: HTMLDialogElement | undefined = $state();
 	let mons = $state<brain.FoeMon[]>([]);
@@ -37,7 +41,33 @@
 		});
 	});
 
+	// The card comes in from the side of the one picked.
+	let way = $state(1);
+	function show(i: number) {
+		way = i > at ? 1 : -1;
+		err = '';
+		pick = keys[i];
+	}
+
+	const own = $derived(at < 0 ? undefined : hatched[at]);
+	const canSend = $derived(!!live.foe && !live.foe.wally && !linked && !!own?.personality && own.hp > 0 && !live.foe.out?.includes(own.personality));
+	let sending = $state(false);
+	async function send() {
+		if (sending || !own?.personality) return;
+		sending = true;
+		err = '';
+		try {
+			await brain.sendOut(own.personality);
+			el?.close();
+		} catch (e) {
+			err = (e as Error).message;
+		} finally {
+			sending = false;
+		}
+	}
+
 	function closed() {
+		err = '';
 		pick = null;
 		// The browser gives the focus back to the party's button, which would keep the game's keys.
 		(document.activeElement as HTMLElement | null)?.blur();
@@ -51,7 +81,7 @@
 			<div class="top">
 				<div class="tabs" role="group" aria-label="Your party">
 					{#each hatched as m, i (keys[i])}
-						<button type="button" class:fainted={ailment(m) === 'FNT'} aria-pressed={i === at} aria-label={m.nick || `No. ${m.dex}`} onclick={() => (pick = keys[i])}>
+						<button type="button" class:fainted={ailment(m) === 'FNT'} aria-pressed={i === at} aria-label={m.nick || `No. ${m.dex}`} onclick={() => show(i)}>
 							<img class="pi" src={brain.dexSprite(m.dex, m.shiny)} alt="" width="40" height="40" />
 						</button>
 					{/each}
@@ -60,8 +90,15 @@
 					<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d={icons.close} /></svg>
 				</button>
 			</div>
-			{#if mon}<BattleFoe mode="own" own={mon} nick={hatched[at]?.nick} />
+			{#if mon}
+				{#key pick}<div in:fly={{ x: way * 40, duration: effects.calm ? 0 : 260 }}><BattleFoe mode="own" own={mon} nick={own?.nick} /></div>{/key}
 			{:else}<p class="muted" role="status">{err || 'Loading…'}</p>{/if}
+			{#if canSend}
+				<div class="send">
+					{#if err && mon}<span role="alert">{err}</span>{/if}
+					<button type="button" disabled={sending} onclick={send}>Send out</button>
+				</div>
+			{/if}
 		</div>
 	{/if}
 </dialog>
@@ -76,6 +113,37 @@
 	.in {
 		container-type: inline-size;
 		padding: 14px 16px 16px;
+		overflow-x: clip;
+	}
+	.send {
+		position: sticky;
+		bottom: 0;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 12px;
+		padding-top: 12px;
+	}
+	.send span {
+		padding: 4px 10px;
+		background: var(--black);
+		color: var(--cream);
+		font-size: 0.85rem;
+		font-weight: 700;
+	}
+	p::first-letter,
+	.send span::first-letter {
+		text-transform: uppercase;
+	}
+	.send button {
+		min-height: 46px;
+		padding: 0 26px 2px;
+		border: 0;
+		border-radius: 0;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font: 400 1.05rem/1 var(--poster);
+		clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 	}
 	.top {
 		display: flex;
@@ -98,10 +166,14 @@
 		place-items: center;
 		border-radius: 10px;
 		background: var(--sunk);
+		transition:
+			translate 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+			background-color 0.15s;
 	}
 	.tabs button[aria-pressed='true'] {
 		border-color: var(--accent);
 		background: var(--accent-soft);
+		translate: 0 -3px;
 	}
 	.tabs .fainted img {
 		filter: grayscale(1);

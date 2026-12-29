@@ -6,12 +6,13 @@ import "github.com/tomassirio/PPPPv3/backend/internal/gen3"
 // (never a link battle) sees the Pokémon they are fighting. Off ({"t":"foe","on":false}) brings the
 // Here card back.
 type FoeCard struct {
-	T    string    `json:"t"`
-	On   bool      `json:"on"`
-	Wild bool      `json:"wild,omitempty"`
-	Foes []FoeInfo `json:"foes,omitempty"`
-	Crit gen3.Crit `json:"crit,omitzero"` // on a foe or one of the Pib's own
-	Out  []uint32  `json:"out,omitempty"` // the personality of each of the Pib's own in the battle
+	T     string    `json:"t"`
+	On    bool      `json:"on"`
+	Wild  bool      `json:"wild,omitempty"`
+	Wally bool      `json:"wally,omitempty"` // his tutorial: he fights, not the Pib
+	Foes  []FoeInfo `json:"foes,omitempty"`
+	Crit  gen3.Crit `json:"crit,omitzero"` // on a foe or one of the Pib's own
+	Out   []uint32  `json:"out,omitempty"` // the personality of each of the Pib's own in the battle
 }
 
 // FoeInfo is one foe, or one of the player's own (Own), as the card shows it.
@@ -114,7 +115,7 @@ func Foes(b gen3.Battle, n gen3.Names) FoeCard {
 			c.Out = append(c.Out, m.PID)
 		}
 	}
-	c.On, c.Wild = len(c.Foes) > 0, b.Wild
+	c.On, c.Wild, c.Wally = len(c.Foes) > 0, b.Wild, b.Tutorial
 	return c
 }
 

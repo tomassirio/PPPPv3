@@ -814,3 +814,42 @@ button:disabled {
 	border: 1px solid var(--border);
 	background: var(--sunk);
 }
+
+/* A side menu's option was picked (lib/splat.ts): one blob of the side's ink and its drops. */
+.ink-splat {
+	position: fixed;
+	z-index: 1000;
+	width: 58px;
+	height: 50px;
+	margin: -25px 0 0 -29px;
+	border-radius: 58% 42% 47% 53% / 46% 57% 43% 54%;
+	color: color-mix(in srgb, var(--ink) 50%, #fff8ee); /* seen on the menu's own colour */
+	background: currentColor;
+	box-shadow:
+		46px -18px 0 -18px currentColor,
+		-44px 14px 0 -17px currentColor,
+		20px 42px 0 -19px currentColor,
+		-24px -40px 0 -20px currentColor,
+		58px 20px 0 -22px currentColor,
+		-10px 56px 0 -23px currentColor;
+	pointer-events: none;
+}
+
+/* A party Pokémon sent out (Party, /play's strips): out of its ball, white first. */
+@keyframes sent-out {
+	from {
+		scale: 0.2;
+		filter: brightness(4) saturate(0);
+	}
+	55% {
+		filter: brightness(2) saturate(0.4);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.out img {
+		animation: none !important;
+	}
+}
+:root:is([data-effects='calm'], [data-effects='low']) .out img {
+	animation: none !important;
+}

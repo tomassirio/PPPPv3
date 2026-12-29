@@ -5,6 +5,7 @@
 	// ponytail: one host per canvas. The report show wants both on one: draw() takes the second then.
 	import { untrack } from 'svelte';
 	import { effects } from '../calm.svelte.ts';
+	import { music } from '../music.svelte.ts';
 	import type { Host, Mood } from '../report.ts';
 	import { HostGL } from './gl.ts';
 	import { Motion, type Mouth } from './motion.ts';
@@ -15,13 +16,15 @@
 		mood = 'happy',
 		speaking = false,
 		said,
-		mouth
+		mouth,
+		dancing = !!mouth
 	}: {
 		host: Host;
 		mood?: Mood;
 		speaking?: boolean;
 		said?: string; // the line as typed so far: the lips follow its letters; without it they babble
 		mouth?: () => Mouth; // while singing: the mouth of the note in the air
+		dancing?: boolean; // to the song on air, rests included
 	} = $props();
 
 	let canvas: HTMLCanvasElement | undefined = $state();
@@ -77,6 +80,8 @@
 			}
 			size();
 			if (mouth) m.sing(mouth());
+			const beat = dancing ? music.beatNow() : null;
+			m.groove(beat === null ? null : music.dance, beat ?? 0);
 			m.advance(dt);
 			gl?.draw(m);
 			if (tries && (healthy += dt) > 5) tries = 0;

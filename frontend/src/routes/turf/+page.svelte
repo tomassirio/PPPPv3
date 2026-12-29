@@ -91,7 +91,6 @@
 	const shown = $derived(war.pct ?? counted);
 	const night = $derived(turf && rules?.seasons ? nightOf(turf.season, turf.nextTick, rules.seasonTicks) : '');
 	const weekNo = $derived(turf ? turf.weeks.magma + turf.weeks.aqua + turf.weeks.draw + 1 : 0);
-	const when = $derived(turf ? (turf.season ? `Season ${turf.season.n}${night ? ` · ${night}` : ''}` : `Week ${weekNo}`) : '');
 	const tz = $derived(rules ? rules.tz.split('/').at(-1)!.replaceAll('_', ' ') : '');
 	const acts = $derived(z && rules && mySide ? oneMore(z, rules, mySide) : []);
 	const zoneByName = $derived(new Map(zones.map((x) => [x.name, x])));
@@ -147,7 +146,7 @@
 		{/if}
 		<header class="win poster-head" data-kind={war.moment?.kind} data-mine={war.moment?.side}>
 			<div class="title">
-				<span class="muted">{when}</span>
+				{#if turf.season}<b class="season">Season {turf.season.n}{#if night}<i>{night}</i>{/if}</b>{:else}<span class="muted">Week {weekNo}</span>{/if}
 				<h1 class="poster-title">Hoenn</h1>
 			</div>
 			<div class="score">
@@ -356,6 +355,28 @@
 	.title {
 		display: grid;
 		font-size: 0.82rem;
+	}
+	/* The season on its own slab over the title. */
+	.season {
+		justify-self: start;
+		position: relative;
+		z-index: 1;
+		display: inline-flex;
+		align-items: baseline;
+		gap: 8px;
+		margin-bottom: 4px;
+		padding: 3px 14px 5px 11px;
+		rotate: -3deg;
+		background: var(--cream);
+		color: var(--black);
+		clip-path: polygon(0 3px, 100% 0, 98% 100%, 1.5% calc(100% - 2px));
+		font: 400 1.05rem/1.2 var(--poster);
+		letter-spacing: -0.02em;
+		white-space: nowrap;
+	}
+	.season i {
+		font: 800 0.72rem/1.2 var(--font-body);
+		letter-spacing: 0;
 	}
 	h1 {
 		font-size: 1.4rem;

@@ -207,6 +207,9 @@
 			.more-scrim {
 				view-transition-name: more-scrim;
 			}
+			.ink-splat {
+				view-transition-name: ink-splat;
+			}
 		}
 		:root[data-go]::view-transition {
 			pointer-events: none;
@@ -231,6 +234,10 @@
 		}
 		:root[data-go]::view-transition-group(more) {
 			z-index: 4;
+		}
+		/* The splash of the pick that began it (splat.ts), over that menu. */
+		:root[data-go]::view-transition-group(ink-splat) {
+			z-index: 5;
 		}
 		/* What stays put is simply the new one. */
 		:root[data-go]::view-transition-old(*) {

@@ -364,3 +364,15 @@ func (f *Fleet) CatchBlock(pib int64, used []uint8, allow uint32) error {
 	}
 	return c.l.ask(pib, worker.AdminAsk{Op: "block", Used: used, Allow: allow}, nil)
 }
+
+// Switch sends the party's Pokémon with personality pid out in the Pib's battle (worker.Fleet.Switch):
+// ErrNotRunning when it is not placed, ErrNotNow when the player has no such choice right now.
+func (f *Fleet) Switch(pib int64, pid uint32) error {
+	f.mu.Lock()
+	c := f.consoles[pib]
+	f.mu.Unlock()
+	if c == nil {
+		return ErrNotRunning
+	}
+	return c.l.ask(pib, worker.AdminAsk{Op: "switch", PID: pid}, nil)
+}

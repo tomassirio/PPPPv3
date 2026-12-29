@@ -25,6 +25,26 @@ export function areaLine(s: AreaStatus): string {
 	return '';
 }
 
+/** The same for a badge (NuzBadge): a small head, a word or two, and how it looks. */
+export function areaShort(s: AreaStatus): { head: string; text: string; tone: 'open' | 'spent' | 'gold' } | null {
+	switch (s.kind) {
+		case 'free':
+			return { head: 'Encounter', text: 'Open', tone: 'open' };
+		case 'encounter':
+		case 'used':
+			return { head: 'Encounter used', text: s.species ?? '', tone: 'spent' };
+		case 'shiny':
+			return { head: 'Free catch', text: 'Shiny!', tone: 'gold' };
+		case 'static':
+			return { head: 'Free catch', text: 'Special', tone: 'gold' };
+		case 'dupe':
+			return { head: 'Family owned', text: "Doesn't count", tone: 'spent' };
+		case 'noballs':
+			return { head: 'No balls yet', text: "Doesn't count", tone: 'spent' };
+	}
+	return null;
+}
+
 /** Play time as the game shows it: 12:05. */
 export function playTime(seconds: number): string {
 	const h = Math.floor(seconds / 3600);

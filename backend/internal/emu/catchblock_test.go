@@ -140,7 +140,11 @@ func TestCatchBlock(t *testing.T) {
 				k.RunFrame()
 			}
 			k.SetKeys(0)
-			press(KeyB) // in case the last A opened FIGHT
+			for range 6 { // the battle reads as on from its first message: past it and "Go! TREECKO!"
+				press(KeyA)
+				run(90)
+				press(KeyB) // in case the last A opened FIGHT
+			}
 			run(30)
 			battle := k.State()
 			pid := le.Uint32(k.Peek(ct.enemy, 4))

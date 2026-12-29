@@ -21,14 +21,19 @@ const (
 	soundInfoPtr     = 0x03007FF0
 	soundInfoPlayers = 0x24 // SoundInfo.musicPlayerHead
 	mplayStatus      = 0x04
+	mplayPriority    = 0x09
 	mplayClock       = 0x0C // ticks since the song started: smaller than before, it started again
 	mplayTone        = 0x30 // the voices: for a cry, its entry of the cry table
 	mplayNext        = 0x3C
 	mplaySize        = 0x40
 	cryPlayers       = 2
+	cryAmbient       = 1 // the priority of a wild Pokémon's now and then on a route; every other cry has 10
 )
 
 // Effects watches the engine's players between frames: every one but the music's.
+//
+// The wild Pokémon a route lets out every 20 to 60 seconds are left out: the game plays them far off and at half
+// volume, and in fast mode they come four times as often.
 //
 // ponytail: a cry is known by its wave alone, so a fainting or a bent cry sounds as the plain one.
 type Effects struct {
@@ -104,7 +109,7 @@ func (e *Effects) Step(peek func(addr, n uint32) []byte) []SoundEffect {
 			p.what = le.Uint32(b[mplayTone:])
 		}
 		id, ok := e.id(p)
-		if !ok {
+		if !ok || p.cry && b[mplayPriority] == cryAmbient {
 			continue
 		}
 		switch {

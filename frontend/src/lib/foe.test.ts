@@ -26,9 +26,10 @@ test('stars, natures and moves in words', () => {
 });
 
 test('wild encounter dex badge metadata', () => {
-	assert.equal(dexBadgeMeta('dupe')?.label, 'Dupe');
-	assert.equal(dexBadgeMeta('team-new')?.label, 'New for Team!');
-	assert.equal(dexBadgeMeta('new')?.label, 'New');
+	assert.equal(dexBadgeMeta('dupe')?.label, 'Family owned');
+	assert.equal(dexBadgeMeta('team-new', 'aqua')?.label, 'First for Aqua');
+	assert.equal(dexBadgeMeta('team-new')?.label, 'First for your side');
+	assert.equal(dexBadgeMeta('new')?.label, 'New to you');
 	assert.equal(dexBadgeMeta('caught')?.label, 'Caught');
 	assert.equal(dexBadgeMeta(undefined), null);
 });

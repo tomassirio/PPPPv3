@@ -14,6 +14,7 @@ type SongScore struct {
 	Loops     bool         `json:"loops"`
 	LoopStart float64      `json:"loopStart"` // seconds
 	LoopEnd   float64      `json:"loopEnd"`   // seconds (total length if !Loops)
+	Beat      float64      `json:"beat"`      // seconds, at the tempo it keeps longest
 	Tracks    []ScoreTrack `json:"tracks"`
 }
 
@@ -159,6 +160,7 @@ func parseSong(rom []byte, d *SoundDriver, songID uint16, buildPos bool) (*SongS
 
 	tempoD := 150 // default m4a tempo = 150 BPM
 	curTime := 0.0
+	kept := map[int]float64{} // seconds at each tempo
 	seen := make(map[uint64]float64, 4096)
 	var prevHash uint64
 	loops := false
@@ -454,7 +456,9 @@ func parseSong(rom []byte, d *SoundDriver, songID uint16, buildPos bool) (*SongS
 		}
 
 		// Advance clock by 1 tick.
-		curTime += 150.0 / (float64(tempoD) * gbaFrameHz)
+		tick := 150.0 / (float64(tempoD) * gbaFrameHz)
+		curTime += tick
+		kept[tempoD] += tick
 
 		// Detect exact loop repeat across all active tracks.
 		h := hashSimTracks(tracks)
@@ -469,6 +473,13 @@ func parseSong(rom []byte, d *SoundDriver, songID uint16, buildPos bool) (*SongS
 			if _, exists := seen[h]; !exists {
 				seen[h] = curTime
 			}
+		}
+	}
+
+	tempo := 150
+	for t, sec := range kept {
+		if sec > kept[tempo] || sec == kept[tempo] && t < tempo {
+			tempo = t
 		}
 	}
 
@@ -526,6 +537,7 @@ func parseSong(rom []byte, d *SoundDriver, songID uint16, buildPos bool) (*SongS
 		Loops:     loops,
 		LoopStart: roundMs(loopStart),
 		LoopEnd:   roundMs(loopEnd),
+		Beat:      roundMs(60 / float64(tempo)),
 		Tracks:    melodic,
 	}, nil, nil
 }

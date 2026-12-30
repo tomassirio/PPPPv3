@@ -5,6 +5,7 @@
 	// percentages of the 240x160 screen and sized with cqw: nothing is measured in JS.
 	import { onDestroy, untrack } from 'svelte';
 	import BuddySprite from '#lib/BuddySprite.svelte';
+	import { looksAt } from '#lib/buddy.ts';
 	import { effects } from '#lib/calm.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { spriteSheet, type Ghost } from '#lib/api.ts';
@@ -70,7 +71,7 @@
 			{#if s.spot.on}
 				{#if buddies && s.g.buddy}
 					{@const b = s.g.buddy}
-					<div class="buddy" style:z-index={b.y * 2} style:left={left(ME_X - 8 + b.x * TILE)} style:top={top(ME_Y + (b.y - 1) * TILE)}><BuddySprite dex={b.dex} flip={s.g.x > b.x} /></div>
+					<div class="buddy" style:z-index={b.y * 2} style:left={left(ME_X - 24 + b.x * TILE)} style:top={top(ME_Y + (b.y - 3) * TILE)}><BuddySprite dex={b.dex} shiny={b.shiny} face={looksAt(b.x, b.y, s.g.x, s.g.y)} /></div>
 				{/if}
 				<div class="ghost" style:z-index={s.g.y * 2 + 1} data-side={s.g.side} style:left={left(ME_X + s.g.x * TILE)} style:top={top(ME_Y + (s.g.y - 1) * TILE)}>
 					<span
@@ -123,8 +124,8 @@
 	}
 	.buddy {
 		position: absolute;
-		width: calc(32 / 240 * 100%);
-		height: calc(32 / 160 * 100%);
+		width: calc(64 / 240 * 100%);
+		height: calc(64 / 160 * 100%);
 		opacity: 0.75;
 		transition:
 			left 200ms linear,

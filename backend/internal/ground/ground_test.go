@@ -247,10 +247,10 @@ func TestBuddy(t *testing.T) {
 		want   *Buddy
 	}{
 		{0, 0, 16, 258, nil},
-		{1, 0, 16, 258, &Buddy{258, 5, 7}},
-		{0, 2, 16, 258, &Buddy{258, 6, 8}}, // two tiles in a read: right behind
-		{0, 0, 16, 0, nil},                 // on a bike
-		{0, 0, 16, 258, &Buddy{258, 6, 8}},
+		{1, 0, 16, 258, &Buddy{258, false, 5, 7}},
+		{0, 2, 16, 258, &Buddy{258, false, 6, 8}}, // two tiles in a read: right behind
+		{0, 0, 16, 0, nil},                        // on a bike
+		{0, 0, 16, 258, &Buddy{258, false, 6, 8}},
 		{9, 9, 16, 258, nil}, // a warp
 		{0, 1, 17, 258, nil}, // a new map
 	} {

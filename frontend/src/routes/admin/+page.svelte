@@ -7,6 +7,7 @@
 	import type { AccessRequest, AdminOrigin, AdminPlayer, AdminPlayersQuery, Cartridge, Console, Report as ReportData, Side, SideBalance, WorkerInfo } from '#lib/api.ts';
 	import { ask } from '#lib/confirm.ts';
 	import { ago } from '#lib/alerts.ts';
+	import { cut } from '#lib/nds.ts';
 	import { gameName, sideName } from '#lib/names.ts';
 	import Report from '#lib/Report.svelte';
 	import WatchScreen from '#lib/WatchScreen.svelte';
@@ -133,7 +134,12 @@
 		const input = e.currentTarget;
 		const files = [...(input.files ?? [])];
 		await act(`Added ${files.length} cartridge${files.length === 1 ? '' : 's'}.`, async () => {
-			for (const f of files) await brain.uploadCartridge(f);
+			for (const f of files) {
+				const nds = /\.nds$/i.test(f.name);
+				const part = nds ? await cut(f) : f;
+				if (!part) throw new Error(`${f.name} is not HeartGold or SoulSilver.`);
+				await brain.uploadCartridge(nds ? new File([part], 'followers.narc') : f);
+			}
 			carts = await brain.cartridges();
 		});
 		input.value = '';
@@ -270,10 +276,10 @@
 			{:else if worldView === 'cartridges'}
 				<FitList items={carts} rowH={60} empty="No cartridges yet.">
 					{#snippet row(c)}
-						<div class="admin-row"><span class="grow"><b>{gameName[c.game]} {c.revision || '1.0'}</b><small>{c.sha1.slice(0, 12)} · {new Date(c.uploadedAt).toLocaleDateString()}</small></span></div>
+						<div class="admin-row"><span class="grow"><b>{c.game === 'heartgold' ? 'HeartGold and SoulSilver’s walking Pokémon' : `${gameName[c.game]} ${c.revision || '1.0'}`}</b><small>{c.sha1.slice(0, 12)} · {new Date(c.uploadedAt).toLocaleDateString()}</small></span></div>
 					{/snippet}
 				</FitList>
-				<label class="button primary upload" class:busy>Add .gba files<input type="file" accept=".gba" multiple disabled={busy} onchange={upload} /></label>
+				<label class="button primary upload" class:busy>Add .gba or .nds files<input type="file" accept=".gba,.nds" multiple disabled={busy} onchange={upload} /></label>
 			{:else if worldView === 'chat'}
 				<div class="actions">
 					<button

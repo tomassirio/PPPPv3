@@ -10,15 +10,15 @@ import (
 // its head. The game knows nothing of it: /play draws it over the picture.
 
 // ReadBuddy is the party's first Pokémon that can walk (no egg, not fainted): its National Dex number,
-// 0 for none, and its friendship, 0 to 255. ok is false when the core gave nothing back.
-func ReadBuddy(g Game, read func(addr, n uint32) []byte) (dex uint16, friendship uint8, ok bool) {
+// 0 for none, its friendship, 0 to 255, and whether it is shiny. ok is false when the core gave nothing back.
+func ReadBuddy(g Game, read func(addr, n uint32) []byte) (dex uint16, friendship uint8, shiny, ok bool) {
 	at, skip := uint32(rsParty), uint32(rsPartySkip)
 	if g == Emerald {
 		at, skip = eParty, ePartySkip
 	}
 	b := read(at, skip+6*partyLen)
 	if len(b) < int(skip+6*partyLen) {
-		return 0, 0, false
+		return 0, 0, false, false
 	}
 	for i := range min(int(b[0]), 6) {
 		p := b[int(skip)+i*partyLen:][:partyLen]
@@ -28,9 +28,9 @@ func ReadBuddy(g Game, read func(addr, n uint32) []byte) (dex uint16, friendship
 		}
 		// The growth substructure's word at 8: PP bonuses, friendship, two unused.
 		word := binary.LittleEndian.Uint32(p[0x20+12*orders[m.Personality%24][0]+8:]) ^ m.Personality ^ m.OTID
-		return m.Dex, uint8(word >> 8), true
+		return m.Dex, uint8(word >> 8), m.Shiny, true
 	}
-	return 0, 0, true
+	return 0, 0, false, true
 }
 
 // onFoot: a buddy walks behind you; it stays in its ball on a bike, on the water and under it.
@@ -43,8 +43,8 @@ func (w Where) WithBuddy(g Game, last Where, read func(addr, n uint32) []byte) W
 		return w
 	}
 	var ok bool
-	if w.Buddy, w.Friendship, ok = ReadBuddy(g, read); !ok {
-		w.Buddy, w.Friendship = last.Buddy, last.Friendship
+	if w.Buddy, w.Friendship, w.BuddyShiny, ok = ReadBuddy(g, read); !ok {
+		w.Buddy, w.Friendship, w.BuddyShiny = last.Buddy, last.Friendship, last.BuddyShiny
 	}
 	return w
 }

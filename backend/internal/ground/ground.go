@@ -45,9 +45,10 @@ type Ghost struct {
 
 // Buddy is the Pokémon walking behind a ghost, and the tile it is on.
 type Buddy struct {
-	Dex uint16 `json:"dex"`
-	X   int16  `json:"x"`
-	Y   int16  `json:"y"`
+	Dex   uint16 `json:"dex"`
+	Shiny bool   `json:"shiny,omitempty"`
+	X     int16  `json:"x"`
+	Y     int16  `json:"y"`
 }
 
 // You is where you stand, for your own overlay. Group and Num are the map's, to match the camera
@@ -64,6 +65,7 @@ type You struct {
 	Facing     uint8  `json:"facing"`
 	Buddy      uint16 `json:"buddy"`
 	Friendship uint8  `json:"friendship"`
+	Shiny      bool   `json:"shiny"` // it is
 }
 
 // Here is the live socket's "here": who is on your map. Map is "" on a map with no key.
@@ -97,11 +99,11 @@ func (sp *spot) buddy() *Buddy {
 	case ax+ay == 0 || ax+ay > 4: // a warp on the same map
 		return nil
 	case ax+ay == 1:
-		return &Buddy{sp.w.Buddy, sp.prev.X, sp.prev.Y}
+		return &Buddy{sp.w.Buddy, sp.w.BuddyShiny, sp.prev.X, sp.prev.Y}
 	case ax >= ay:
-		return &Buddy{sp.w.Buddy, sp.w.X - dx/ax, sp.w.Y}
+		return &Buddy{sp.w.Buddy, sp.w.BuddyShiny, sp.w.X - dx/ax, sp.w.Y}
 	}
-	return &Buddy{sp.w.Buddy, sp.w.X, sp.w.Y - dy/ay}
+	return &Buddy{sp.w.Buddy, sp.w.BuddyShiny, sp.w.X, sp.w.Y - dy/ay}
 }
 
 type Service struct {
@@ -278,7 +280,7 @@ func (s *Service) RefreshAll() {
 // here builds pib's "here"; s.mu held, pib has a spot.
 func (s *Service) here(pib int64) Here {
 	me := s.at[pib]
-	h := Here{T: "here", Map: me.key, You: You{me.w.X, me.w.Y, me.w.OW, me.w.Free, me.w.Group, me.w.Num, me.w.Facing, me.w.Buddy, me.w.Friendship}, Pibs: []Ghost{}}
+	h := Here{T: "here", Map: me.key, You: You{me.w.X, me.w.Y, me.w.OW, me.w.Free, me.w.Group, me.w.Num, me.w.Facing, me.w.Buddy, me.w.Friendship, me.w.BuddyShiny}, Pibs: []Ghost{}}
 	if me.key == "" {
 		return h
 	}

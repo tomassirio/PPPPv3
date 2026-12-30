@@ -1,7 +1,7 @@
 // node --test (npm test): the Pokémon behind you keeps to your tiles, in step with the picture.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { facing, follow, mood, stands, type Trail } from './buddy.ts';
+import { facing, follow, looksAt, mood, stands, type Trail } from './buddy.ts';
 import type { Cam } from './screen.ts';
 
 const cam = (x: number, y: number, dx = 0, dy = 0, num = 16): Cam => ({ group: 0, num, x, y, dx, dy, pw: 0, ph: 0 });
@@ -14,7 +14,9 @@ test('it comes out from under you on your first step, then takes your tiles', ()
 	const two = follow(one, cam(6, 6, 0, -8)); // round a corner, half way
 	assert.deepEqual(stands(two, cam(6, 6, 0, -8)), { x: 88, y: 80 });
 	assert.deepEqual(stands(two, cam(6, 6)), { x: 96, y: 80 });
-	assert.equal(two.right, true);
+	assert.equal(one.face, 'right'); // out from under you: the way you went
+	assert.equal(two.face, 'right');
+	assert.equal(follow(two, cam(6, 7, 0, -15)).face, 'down');
 	assert.equal(follow(two, cam(6, 6, 0, -3)), two); // the same tile: the same trail
 });
 
@@ -32,6 +34,8 @@ test('a tile missed: right behind you', () => {
 });
 
 test('you talk to it facing it', () => {
+	assert.equal(looksAt(4, 5, 5, 5), 'right');
+	assert.equal(looksAt(5, 6, 5, 5), 'up');
 	const t = walk(cam(5, 5), cam(6, 5));
 	assert.deepEqual([1, 2, 3, 4, undefined].map((w) => facing(t, w)), [false, false, true, false, false]);
 	assert.equal(facing(walk(cam(5, 5)), 3), false);

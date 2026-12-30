@@ -174,7 +174,7 @@ func TestWhere(t *testing.T) {
 				moved = true
 			}
 			lead := slices.IndexFunc(s.Party, func(m gen3.Mon) bool { return !m.Egg && m.HP > 0 })
-			if dex, f, ok := gen3.ReadBuddy(r.Game, read); !ok || lead < 0 || dex != s.Party[lead].Dex {
+			if dex, f, _, ok := gen3.ReadBuddy(r.Game, read); !ok || lead < 0 || dex != s.Party[lead].Dex {
 				t.Fatalf("buddy %d, friendship %d, %v; the party is %+v", dex, f, ok, s.Party)
 			} else {
 				t.Logf("buddy %d, friendship %d", dex, f)

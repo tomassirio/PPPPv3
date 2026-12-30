@@ -53,11 +53,11 @@ func TestReadPartyDetails(t *testing.T) {
 	// Who walks behind the player: the first that is no egg and stands.
 	le.PutUint16(ram[ePartySkip+0x56:], 0) // the lead faints
 	le.PutUint16(ram[ePartySkip+2*partyLen+0x56:], 5)
-	if dex, f, ok := ReadBuddy(Emerald, read); dex != NationalDex(280) || f != 200 || !ok {
+	if dex, f, _, ok := ReadBuddy(Emerald, read); dex != NationalDex(280) || f != 200 || !ok {
 		t.Errorf("buddy = %d, friendship %d, %v", dex, f, ok)
 	}
 	le.PutUint16(ram[ePartySkip+2*partyLen+0x56:], 0)
-	if dex, _, ok := ReadBuddy(Emerald, read); dex != 0 || !ok {
+	if dex, _, _, ok := ReadBuddy(Emerald, read); dex != 0 || !ok {
 		t.Errorf("nobody stands: buddy = %d, %v", dex, ok)
 	}
 	ram[0] = 0

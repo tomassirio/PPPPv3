@@ -182,7 +182,8 @@ export type Snapshot = {
 	reason?: string;
 	tier?: 'recent' | 'hourly' | 'daily' | 'pinned';
 };
-export type Cartridge = { id: number; game: Game; revision: string; sha1: string; uploadedAt: string };
+/** heartgold: not a game to play, the walking Pokémon cut from it. */
+export type Cartridge = { id: number; game: Game | 'heartgold'; revision: string; sha1: string; uploadedAt: string };
 
 /** A zone on the turf map. share is always Magma's share (0–1). */
 export type Zone = {
@@ -414,10 +415,10 @@ export type Ghost = {
 	free?: boolean;
 	cooldownUntil?: string;
 	/** The Pokémon walking behind them, and its tile. */
-	buddy?: { dex: number; x: number; y: number };
+	buddy?: { dex: number; shiny?: boolean; x: number; y: number };
 };
 /** Who is on your map (you.facing: 1 down, 2 up, 3 left, 4 right; buddy: the Pokémon behind you): map is "" on a map with no key (a link room), where nobody shows. */
-export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean; group: number; num: number; facing?: number; buddy?: number; friendship?: number }; pibs: Ghost[] };
+export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean; group: number; num: number; facing?: number; buddy?: number; friendship?: number; shiny?: boolean }; pibs: Ghost[] };
 /** The live socket's first message. Later plans add unread alerts. */
 export type Hello = {
 	t: 'hello';
@@ -908,6 +909,8 @@ export const musicURL = (game: Game, song: number) => `/api/v1/music/${encodeURI
 export const cryURL = (game: Game, cry?: number) => `/api/v1/cries/${encodeURIComponent(game)}${cry === undefined ? '' : `/${cry}`}?v=1`;
 /** A Pokémon's cry, by its number. */
 export const monCryURL = (game: Game, dex: number) => `/api/v1/cries/${encodeURIComponent(game)}/mon/${dex}`;
+/** A Pokémon walking: 64x64 frames, two steps each up, down, left, right; shiny below. */
+export const followerURL = (dex: number) => `/api/v1/followers/${dex}.png`;
 /** The games' emotes, 16x16 each in a row: ?, !, a heart. */
 export const emotesURL = '/api/v1/emotes.png';
 export const musicScoreURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}/score?v=3`;

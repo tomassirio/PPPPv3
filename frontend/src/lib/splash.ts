@@ -1,5 +1,5 @@
 // What the signed-out stage (FrontLine) draws from the public pulse.
-import type { Pulse, PulseZone } from './api.ts';
+import type { Pulse, PulsePlayer, PulseZone, Side } from './api.ts';
 import type { Mood } from './report.ts';
 import { mapShare } from './turf.ts';
 
@@ -11,6 +11,15 @@ export function stageTown(zones: PulseZone[] | undefined, pick: number): string 
 	const contested = LANDMARKS.filter((id) => zones?.some((z) => z.id === id && z.contested));
 	const from = contested.length ? contested : LANDMARKS;
 	return from[Math.floor(pick * from.length) % from.length];
+}
+
+/** Who stands on a side's land while none of its Pibs play: its boss with their legendary, on the volcano's slope or
+ * a rock out at sea. In a game somebody plays, so its cartridge is there. */
+export function boss(side: Side, p: Pulse): PulsePlayer {
+	const game = [...(p.players?.magma ?? []), ...(p.players?.aqua ?? [])][0]?.game ?? 'emerald';
+	return side === 'magma'
+		? { handle: 'Maxie', game, sprite: 'maxie', zone: 'route-112', x: 17, y: 14, party: [383] }
+		: { handle: 'Archie', game, sprite: 'archie', zone: 'route-128', x: 21, y: 21, party: [382] };
 }
 
 export type Front = {

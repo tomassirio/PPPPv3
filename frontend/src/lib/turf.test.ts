@@ -273,3 +273,8 @@ test('call: what a side should do, by the lead and not only the band', () => {
 	assert.equal(call(z(83, 17), 'magma').text, 'Defend it');
 	assert.equal(call(z(83, 17), 'aqua').text, 'Take it back');
 });
+
+test('won: every source that pays a moment has its words', async () => {
+	const { won } = await import('./turf.ts');
+	for (const [source, text] of [['catch', 'Pokémon caught'], ['trainer', 'Trainer beaten'], ['badge', 'Badge won'], ['ghost', 'Ghost beaten'], ['invasion', 'Invasion won']]) assert.equal(won(source).text, text);
+});

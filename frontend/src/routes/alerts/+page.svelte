@@ -8,6 +8,7 @@
 	import { ago, card, group } from '#lib/alerts.ts';
 	import { icons } from '#lib/icons.ts';
 	import Empty from '#lib/Empty.svelte';
+	import { handheld } from '#lib/handheld.svelte.ts';
 
 	type Filter = 'all' | 'chat' | 'turf' | 'team' | 'achievements' | 'gifts';
 	type Tone = 'achievement' | 'gift' | 'chat' | 'mention' | 'turf' | 'help' | 'team' | 'tier';
@@ -229,6 +230,7 @@
 		<div class="head-copy">
 			<h1 class="poster-title">Alerts</h1>
 		</div>
+		<button type="button" class="again" onclick={() => handheld.report()}>Today's report</button>
 		<div class="seg chips" role="group" aria-label="Filter alerts">
 			{#each filters as f (f.id)}
 				<button type="button" aria-pressed={filter === f.id} onclick={() => (filter = f.id)}>{f.label}</button>
@@ -317,6 +319,17 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.35rem;
+	}
+	.again {
+		min-height: 40px;
+		padding: 0 16px 2px;
+		border: 0;
+		border-radius: 0;
+		background: var(--black);
+		color: var(--cream);
+		font: 400 0.85rem/1.2 var(--poster);
+		letter-spacing: -0.02em;
+		clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
 	}
 	.chips button {
 		min-height: 32px;

@@ -1,5 +1,5 @@
-// The welcome (2026-12-15-welcome-design.md): Cinder (Magma) and Reef (Aqua) greet a new Pib, tell the season
-// and today from the brain's numbers, and ask about the tour, in one short show. The Pib's side's host leads, the
+// The welcome (2026-12-15-welcome-design.md): Cinder (Magma) and Reef (Aqua) greet a new Pib and ask about the
+// tour; after it (or at once, without it) they tell the season and today from the brain's numbers. The Pib's side's host leads, the
 // other teases. Pure, so node --test reaches every line.
 import type { Game, Mode, Report, Reward, Side, Turf } from './api.ts';
 import { gameName, sideName } from './names.ts';
@@ -8,6 +8,8 @@ import { shortDate } from './turf.ts';
 
 /** One line of the show (HostShow). react: the other host's face meanwhile. */
 export type Line = Omit<ShowLine, 'view'> & { mood: Mood; react?: Mood; view: View };
+/** How a show ended: its last button, the other one, or skipped before that. */
+export type Answer = 'end' | 'other' | 'skip';
 /** A line before the ground is known: cut is where the seam ends up; by itself, all the ground is the lone speaker's. */
 type Draft = Omit<Line, 'set'> & { set: Omit<Stage, 'seam'> & { cut?: number } };
 
@@ -68,15 +70,20 @@ const seasonEnd = (r: Report): Draft[] =>
 		.filter((l) => closing.includes(l.view.kind))
 		.map(({ set: { seam, ...set }, ...l }) => ({ ...l, mood: moodOf(l, l.host), react: moodOf(l, l.host === 'cinder' ? 'reef' : 'cinder'), set: { ...set, cut: seam[1] } }));
 
-/** The one show a new Pib gets: hello, the season, today, and last the tour question (Show me around / Skip the tour).
- * One short idea a line. A fact the brain did not send is left out. */
+const sayer =
+	(out: Draft[]) =>
+	(host: Host, mood: Mood, text: string, react: Mood, view: View, set: Draft['set'] = { at: host }) =>
+		out.push({ host, mood, react, text, view, set });
+
+/** What a new Pib gets first: hello, and the tour question (Show me around / Skip the tour). One short idea a line.
+ * byeLines has the rest. */
 export function welcomeLines(f: WelcomeFacts): Line[] {
 	const { side } = f;
 	const them = other(side);
 	const lead = hostOf[side];
 	const tease = hostOf[them];
 	const out: Draft[] = [];
-	const say = (host: Host, mood: Mood, text: string, react: Mood, view: View, set: Draft['set'] = { at: host }) => out.push({ host, mood, react, text, view, set });
+	const say = sayer(out);
 	const name = f.handle ? `, ${f.handle}` : '';
 
 	// Hello.
@@ -89,6 +96,23 @@ export function welcomeLines(f: WelcomeFacts): Line[] {
 			say(lead, m.mood, m.text, 'happy', card(m.name, [{ text: m.tag }], `/modes/${f.mode}.webp`));
 		}
 	}
+
+	say(lead, 'hyped', `Want a quick look around first? ${f.stops} stops, under a minute!`, 'happy', card('The tour', [{ text: `${f.stops} stops` }]), { at: 'both', ground: 'blank' });
+	return stage(out);
+}
+
+/** After the tour, or in its place when they would rather not: how the season stands, today, and goodbye with the two
+ * halves of a catchphrase (report.ts SIGNOFFS). A fact the brain did not send is left out. */
+export function byeLines(f: WelcomeFacts, toured: boolean, duet: [string, string]): Line[] {
+	const { side } = f;
+	const them = other(side);
+	const lead = hostOf[side];
+	const tease = hostOf[them];
+	const out: Draft[] = [];
+	const say = sayer(out);
+	const name = f.handle ? `, ${f.handle}` : '';
+
+	if (toured) say(lead, 'hyped', `That's the tour${name}! One last thing before you go.`, 'happy', card("That's the tour", f.handle ? [{ text: f.handle, side }] : []), { at: 'both', confetti: true });
 
 	// How the last season ended, then the one that is on, and who is ahead.
 	if (f.closed?.finale) out.push(...seasonEnd(f.closed));
@@ -115,19 +139,9 @@ export function welcomeLines(f: WelcomeFacts): Line[] {
 	say(lead, 'happy', `First up: ${f.whatNow ?? 'play! Every catch and every trainer you beat counts.'}`, 'happy', card('Today', [{ text: 'First up' }]));
 	if (f.reward) say(lead, 'happy', `And today's reward is yours: ${grantText(f.reward)}! There's one every day.`, 'happy', { kind: 'gift', items: f.reward.bonus ? [f.reward, f.reward.bonus] : [f.reward], day: f.reward.day });
 
-	say(lead, 'hyped', `Want a quick look around first? ${f.stops} stops, under a minute!`, 'happy', card('The tour', [{ text: `${f.stops} stops` }]), { at: 'both', ground: 'blank' });
+	say(tease, 'happy', `Have a great time out there${name}! Enjoy every step, even the ones against us.`, 'smug', card('Enjoy Hoenn'));
+	out.push({ host: lead, mood: 'hyped', text: duet.join(' '), view: { kind: 'phrase', duet }, both: true, duet, set: { at: 'both' } });
 	return stage(out);
-}
-
-/** After the tour: a wish from each, and the two halves of a catchphrase (report.ts SIGNOFFS). */
-export function byeLines(side: Side, handle: string, duet: [string, string]): Line[] {
-	const lead = hostOf[side];
-	const tease = hostOf[other(side)];
-	return stage([
-		{ host: lead, mood: 'hyped', react: 'happy', text: `That's the tour${handle ? `, ${handle}` : ''}! Hoenn is all yours now. Have a great time out there!`, view: card('Have fun!', handle ? [{ text: handle, side }] : []), set: { at: 'both', confetti: true } },
-		{ host: tease, mood: 'happy', react: 'smug', text: 'Enjoy every step of it. Even the ones against us!', view: card('Enjoy Hoenn'), set: { at: tease } },
-		{ host: lead, mood: 'hyped', text: duet.join(' '), view: { kind: 'phrase', duet }, both: true, duet, set: { at: 'both' } }
-	]);
 }
 
 /** Each host's face on a line: the speaker in the line's mood, the other in its reaction; together, hyped. */

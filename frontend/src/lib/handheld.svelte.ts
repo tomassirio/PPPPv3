@@ -10,6 +10,8 @@ export const LANDSCAPE = '(max-height: 500px) and (max-width: 960px)';
 // Restart live there, and the landscape pad has its own Menu button.
 export const handheld = $state<{
 	openMenu: () => void;
+	/** Today's report again, from Alerts. */
+	report: () => void;
 	play: {
 		muted: boolean;
 		toggleMute: () => void;
@@ -17,4 +19,4 @@ export const handheld = $state<{
 		reset: () => void;
 		canReset: () => boolean;
 	} | null;
-}>({ openMenu: () => {}, play: null });
+}>({ openMenu: () => {}, report: () => {}, play: null });

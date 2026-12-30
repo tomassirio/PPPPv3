@@ -38,6 +38,9 @@
 	const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
 </script>
 
+{#if turf && !standing && run}
+	<TeamCard {run} {fresh} poster />
+{:else}
 <section class="here" class:off={standing?.off} aria-label="Where you are">
 	{#if zone && run}
 		{@const chip = holderChip(zone)}
@@ -109,8 +112,6 @@
 				</ul>
 			</div>
 		</div>
-	{:else if turf && !standing && run}
-		<div class="team"><TeamCard {run} {fresh} /></div>
 	{:else if standing?.off === true || (turf && !standing)}
 		<p class="muted">{standing ? 'Not a turf zone' : 'Waiting for your game…'}</p>
 	{:else}
@@ -136,11 +137,9 @@
 		</a>
 	</div>
 </section>
+{/if}
 
 <style>
-	.team {
-		padding-right: 30px; /* the panel's fold button */
-	}
 	.here {
 		flex: 1;
 		display: flex;

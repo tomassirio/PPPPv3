@@ -21,34 +21,28 @@
 	// Which badges: the trainer card's flags; until it loads, the first N lit.
 	const badges = $derived(card ? badgeList(card.badgeFlags) : Array.from({ length: 8 }, (_, i) => i < (progress?.badges ?? 0)));
 	const won = $derived(badges.filter(Boolean).length);
-	const next = $derived(row ? ladder[rankOf(row.grade) + 1] : undefined);
-	const lock = $derived(row ? locked(row.score, row.grade) : null);
-	const goal = $derived(lock ? `${lock.name} needs the ${lock.needs}` : next && row ? `${next.name} at ${next.at}, ${next.at - row.score} to go` : 'Top of the ladder');
+	// No score yet: the foot of the ladder.
+	const at = $derived(row ?? { score: 0, week: 0, grade: ladder[0].grade, title: ladder[0].name });
+	const next = $derived(ladder[rankOf(at.grade) + 1]);
+	const lock = $derived(locked(at.score, at.grade));
+	const goal = $derived(lock ? `${lock.name} needs the ${lock.needs}` : next ? `${next.name} at ${next.at}, ${next.at - at.score} to go` : 'Top of the ladder');
 </script>
 
 <div class="run">
-	{#if row}
-		<button type="button" class="gem" aria-label="Your tiers: {row.title}, grade {row.grade}" title="Your tiers" onclick={() => (tiers = !!run)}><TierGem grade={row.grade} size={50} /></button>
-		<div class="score">
-			<b class="big num"><Odometer value={row.score} /></b>
-			{#if row.week > 0}<small class="num">+{row.week} this week</small>{/if}
-			<b class="title">{row.title}</b>
-		</div>
-		{#if run}<YourTiers bind:open={tiers} grade={row.grade} score={row.score} side={run.side} dates={card?.tiers} />{/if}
-	{/if}
-	{#if progress}
-		<ul class="badges" aria-label="Badges: {won} of 8 won">
-			{#each badges as got, i (i)}<li><Badge n={i + 1} earned={got} size={32} /></li>{/each}
-		</ul>
-	{:else}
-		<p class="wait muted">Badges and your Pokédex show up here once your game is past the title screen.</p>
-	{/if}
-	{#if row}
-		<span class="track" role="img" aria-label={goal}><span style:transform="scaleX({within(row.score, row.grade) / 100})"></span></span>
-	{/if}
+	<button type="button" class="gem" aria-label="Your tiers: {at.title}, grade {at.grade}" title="Your tiers" onclick={() => (tiers = !!run)}><TierGem grade={at.grade} size={50} /></button>
+	<div class="score">
+		<b class="big num"><Odometer value={at.score} /></b>
+		{#if at.week > 0}<small class="num">+{at.week} this week</small>{/if}
+		<b class="title">{at.title}</b>
+	</div>
+	{#if run}<YourTiers bind:open={tiers} grade={at.grade} score={at.score} side={run.side} dates={card?.tiers} />{/if}
+	<ul class="badges" aria-label="Badges: {won} of 8 won">
+		{#each badges as got, i (i)}<li><Badge n={i + 1} earned={got} size={32} /></li>{/each}
+	</ul>
+	<span class="track" role="img" aria-label={goal}><span style:transform="scaleX({within(at.score, at.grade) / 100})"></span></span>
 	<p class="facts muted">
-		{#if row}<span>{goal}</span>{/if}
-		{#if progress}<span class="num">Pokédex <b>{progress.dexOwned}</b>, {progress.dexSeen} seen</span><span class="num">Played <b>{playTime(progress.playSeconds)}</b></span>{/if}
+		<span>{goal}</span>
+		{#if progress || !row}<span class="num">Pokédex <b>{progress?.dexOwned ?? 0}</b>, {progress?.dexSeen ?? 0} seen</span><span class="num">Played <b>{playTime(progress?.playSeconds ?? 0)}</b></span>{/if}
 	</p>
 </div>
 
@@ -120,8 +114,7 @@
 		transform-origin: left;
 		transition: transform 0.8s ease-out;
 	}
-	.facts,
-	.wait {
+	.facts {
 		margin: 0;
 		font-size: 0.78rem;
 	}

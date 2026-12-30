@@ -418,7 +418,7 @@ export type Ghost = {
 	buddy?: { dex: number; shiny?: boolean; x: number; y: number };
 };
 /** Who is on your map (you.facing: 1 down, 2 up, 3 left, 4 right; buddy: the Pokémon behind you): map is "" on a map with no key (a link room), where nobody shows. */
-export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean; group: number; num: number; facing?: number; buddy?: number; friendship?: number; shiny?: boolean }; pibs: Ghost[] };
+export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean; group: number; num: number; facing?: number; buddy?: number; friendship?: number; shiny?: boolean; game?: Game; sprite?: string }; pibs: Ghost[] };
 /** The live socket's first message. Later plans add unread alerts. */
 export type Hello = {
 	t: 'hello';

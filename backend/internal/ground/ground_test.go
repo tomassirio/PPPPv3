@@ -53,7 +53,7 @@ func TestGhosts(t *testing.T) {
 	s.Playing(3, Who{Handle: "LU", Side: "aqua", Game: gen3.Sapphire})
 
 	s.move(1, route101, now)
-	if h := o.last(t, 1); h.T != "here" || h.Map != "MAP_ROUTE101" || len(h.Pibs) != 0 || h.You != (You{X: 5, Y: 7, OW: true, Free: true, Group: 0, Num: 16}) {
+	if h := o.last(t, 1); h.T != "here" || h.Map != "MAP_ROUTE101" || len(h.Pibs) != 0 || h.You != (You{X: 5, Y: 7, OW: true, Free: true, Group: 0, Num: 16, Game: gen3.Ruby, Sprite: "brendan"}) {
 		t.Fatalf("alone: %+v", h)
 	}
 	jo := route101

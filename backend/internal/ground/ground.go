@@ -66,6 +66,9 @@ type You struct {
 	Buddy      uint16 `json:"buddy"`
 	Friendship uint8  `json:"friendship"`
 	Shiny      bool   `json:"shiny"` // it is
+	// Your own sprite sheet, as a Ghost's: it walks behind your outline.
+	Game   gen3.Game `json:"game"`
+	Sprite string    `json:"sprite"`
 }
 
 // Here is the live socket's "here": who is on your map. Map is "" on a map with no key.
@@ -280,7 +283,14 @@ func (s *Service) RefreshAll() {
 // here builds pib's "here"; s.mu held, pib has a spot.
 func (s *Service) here(pib int64) Here {
 	me := s.at[pib]
-	h := Here{T: "here", Map: me.key, You: You{me.w.X, me.w.Y, me.w.OW, me.w.Free, me.w.Group, me.w.Num, me.w.Facing, me.w.Buddy, me.w.Friendship, me.w.BuddyShiny}, Pibs: []Ghost{}}
+	sheet := s.who[pib].Sprite
+	if sheet == "" {
+		sheet = "brendan"
+		if me.w.Gender == 1 {
+			sheet = "may"
+		}
+	}
+	h := Here{T: "here", Map: me.key, You: You{me.w.X, me.w.Y, me.w.OW, me.w.Free, me.w.Group, me.w.Num, me.w.Facing, me.w.Buddy, me.w.Friendship, me.w.BuddyShiny, s.who[pib].Game, sheet}, Pibs: []Ghost{}}
 	if me.key == "" {
 		return h
 	}

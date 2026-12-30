@@ -125,6 +125,7 @@
 					{@const v = verdict(zone)}
 					{#if holder}<img src="/ui/{holder}-emblem.svg" alt="" width="22" height="22" />{/if}
 					<b>{zone.name}</b><span class="cut">{standing?.off ? 'Not a turf zone' : (nuz && areaLine(nuz)) || `${v.short}, ${v.rest}`}</span>
+				{:else if run}<img src="/ui/{run.side}-emblem.svg" alt="" width="22" height="22" /><b>Team {run.side === 'magma' ? 'Magma' : 'Aqua'}</b>
 				{:else}<b>Where you are</b><span class="cut">Waiting for your game…</span>{/if}
 			{/snippet}
 			{#key swap.shown === 'here' ? `here:${zone?.id}` : swap.shown}

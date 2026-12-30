@@ -12,6 +12,7 @@
 	import Prints from '#lib/Prints.svelte';
 	import StainMarks from '#lib/StainMarks.svelte';
 	import NoteGlows from '#lib/NoteGlows.svelte';
+	import Buddy from '#lib/Buddy.svelte';
 	import Ghosts from '#lib/Ghosts.svelte';
 
 	// place: where they last stood (the scoreboard's), when; its game screen stands in for a last frame.
@@ -100,7 +101,8 @@
 		{#if overlays.prints}<Prints {scene} />{/if}
 		{#if overlays.stains}<StainMarks {scene} />{/if}
 		{#if overlays.notes}<NoteGlows {scene} />{/if}
-		{#if overlays.ghosts}<Ghosts {scene} />{/if}
+		{#if overlays.buddy}<Buddy {scene} />{/if}
+		{#if overlays.ghosts}<Ghosts {scene} buddies={overlays.buddy} />{/if}
 	{/if}
 	{#if !live}
 		<div class="still">

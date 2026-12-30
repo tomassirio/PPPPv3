@@ -29,6 +29,7 @@
 	import { heldBy, holderChip, mapShare, stoodIn, verdict } from '#lib/turf.ts';
 	import TierUp from '#lib/TierUp.svelte';
 	import { ladder, rankOf, tierUp, type TierUp as Climb } from '#lib/tiers.ts';
+	import Buddy from '#lib/Buddy.svelte';
 	import Ghosts from '#lib/Ghosts.svelte';
 	import { live } from '#lib/live.svelte.ts';
 	import NuzBadge from '#lib/NuzBadge.svelte';
@@ -511,6 +512,7 @@
 		}
 	}
 
+	let buddy = $state<ReturnType<typeof Buddy>>();
 	const holdA = new HoldA(
 		() => !!(live.here?.you.ow && live.here.you.free) && !adjacentEnemy && !invadePrompt,
 		() => {
@@ -546,6 +548,7 @@
 			invadePrompt = adjacentEnemy;
 			return;
 		}
+		if (b === 'a') buddy?.talk(); // facing it; the game gets its A too: that tile has nothing else to say
 		if (b === 'r' && boxOpen) return void (boxFocus = true); // R does nothing in Hoenn's overworld
 		holdA.press(b, true);
 		send(b, true);
@@ -1016,7 +1019,7 @@
 					</ul>
 				{/if}
 			</div>
-			<!-- Stacking inside .screen bottom up: canvas, the ground (turf borders, prints, stains, note glows), ghosts, chat bubbles,
+			<!-- Stacking inside .screen bottom up: canvas, the ground (turf borders, prints, stains, note glows), your Pokémon, ghosts, chat bubbles,
 			     the box, the composer, fast badge, what the page said, overlay, today. Keep it. -->
 			<div class="screen" class:dying bind:this={screenEl}>
 				<canvas bind:this={canvas} width={W} height={H}></canvas>
@@ -1024,7 +1027,8 @@
 				{#if prefs.overlays.prints}<Prints />{/if}
 				{#if prefs.overlays.stains}<StainMarks />{/if}
 				{#if prefs.overlays.notes}<NoteGlows />{/if}
-				{#if prefs.overlays.ghosts}<Ghosts oninvade={promptInvadeGhost} />{/if}
+				{#if prefs.overlays.buddy}<Buddy bind:this={buddy} game={run?.game} party={live.party ?? progress?.party} />{/if}
+				{#if prefs.overlays.ghosts}<Ghosts oninvade={promptInvadeGhost} buddies={prefs.overlays.buddy} />{/if}
 				<HelpMarks marks={live.marks.filter(live.fresh)} done={(k) => live.unmark(k)} />
 				{#if prefs.overlays.ghosts && prefs.overlays.bubbles}<Bubbles />{/if}
 				{#if dying}<GameOver ondone={() => ((me.mode = ''), (me.ended = true))} />{/if}

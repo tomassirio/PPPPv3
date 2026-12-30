@@ -413,9 +413,11 @@ export type Ghost = {
 	y: number;
 	free?: boolean;
 	cooldownUntil?: string;
+	/** The Pokémon walking behind them, and its tile. */
+	buddy?: { dex: number; x: number; y: number };
 };
-/** Who is on your map: map is "" on a map with no key (a link room), where nobody shows. */
-export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean; group: number; num: number }; pibs: Ghost[] };
+/** Who is on your map (you.facing: 1 down, 2 up, 3 left, 4 right; buddy: the Pokémon behind you): map is "" on a map with no key (a link room), where nobody shows. */
+export type Here = { t: 'here'; map: string; you: { x: number; y: number; ow: boolean; free: boolean; group: number; num: number; facing?: number; buddy?: number; friendship?: number }; pibs: Ghost[] };
 /** The live socket's first message. Later plans add unread alerts. */
 export type Hello = {
 	t: 'hello';
@@ -904,6 +906,10 @@ export const frameURL = (n: number) => `/api/v1/frames/${n}?v=2`;
 export const musicURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}?v=5`;
 /** A cry off a cartridge; without cry, the legendary's on its box. */
 export const cryURL = (game: Game, cry?: number) => `/api/v1/cries/${encodeURIComponent(game)}${cry === undefined ? '' : `/${cry}`}?v=1`;
+/** A Pokémon's cry, by its number. */
+export const monCryURL = (game: Game, dex: number) => `/api/v1/cries/${encodeURIComponent(game)}/mon/${dex}`;
+/** The games' emotes, 16x16 each in a row: ?, !, a heart. */
+export const emotesURL = '/api/v1/emotes.png';
 export const musicScoreURL = (game: Game, song: number) => `/api/v1/music/${encodeURIComponent(game)}/${song}/score?v=3`;
 /** The Konami code's gift into the PC: once ever (409 after, 404 without a run). */
 export const konami = () => api<{ item: number; name: string; qty: number }>('POST', '/api/v1/konami');

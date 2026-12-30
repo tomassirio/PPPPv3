@@ -97,6 +97,7 @@ func (c *console) reportWhere(r gen3.ROM, st *whereState) {
 		return
 	}
 	st.seen = st.seen || w.OW
+	w = w.WithBuddy(r.Game, st.last, c.peek)
 	if !st.seen || (w == st.last && time.Since(st.at) < whereBeat) {
 		return
 	}

@@ -36,6 +36,7 @@
 
 	const overlayRows: { id: OverlayKey; label: string }[] = [
 		{ id: 'ghosts', label: 'Players' },
+		{ id: 'buddy', label: 'Walking Pokémon' },
 		{ id: 'prints', label: 'Footprints' },
 		{ id: 'stains', label: 'Bloodstains' },
 		{ id: 'notes', label: 'Notes' },

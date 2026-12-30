@@ -14,13 +14,7 @@ func MonIcon(rom []byte, dex uint16) (*image.Paletted, bool) {
 	if !ok || dex < 1 {
 		return nil, false
 	}
-	internal := uint32(0)
-	for s := uint16(1); s < species; s++ {
-		if NationalDex(s) == dex {
-			internal = uint32(s)
-			break
-		}
-	}
+	internal := uint32(speciesOf(dex))
 	if internal == 0 {
 		return nil, false
 	}

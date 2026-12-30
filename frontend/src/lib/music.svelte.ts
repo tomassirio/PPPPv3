@@ -2,7 +2,7 @@
 // Tracks the current Gen 3 song and exact playback clock so moving into any menu continues seamlessly
 // without restarting, respects mute/volume/voice settings live, and exposes singing state for host animations.
 
-import { cryURL, musicURL, type Game, type Mode, type Side } from './api.ts';
+import { cryURL, monCryURL, musicURL, type Game, type Mode, type Side } from './api.ts';
 import { Speaker } from './audio.ts';
 import { hostBalance, MenuChoir, type MenuSoundKind, type SongScore } from './choir.ts';
 import { danceOf, themeDance, type Dance } from './dance.ts';
@@ -354,9 +354,9 @@ class MusicController {
 	readyCarts(games: Game[]) {
 		this.theme.ready(games.flatMap((g) => [cryURL(g), musicURL(g, LEVEL_UP)]));
 	}
-	/** A cartridge is picked: the legendary on its box cries. */
-	cry(game: Game) {
-		if (!this.muted && this.volume > 0) void this.theme.once(cryURL(game), this.volume * 0.5);
+	/** A cartridge is picked: the legendary on its box cries. Or a Pokémon does, by its number. */
+	cry(game: Game, dex?: number) {
+		if (!this.muted && this.volume > 0) void this.theme.once(dex ? monCryURL(game, dex) : cryURL(game), this.volume * 0.5);
 	}
 	/** And started: its game's level-up fanfare. */
 	startCart(game: Game) {

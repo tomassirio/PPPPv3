@@ -40,6 +40,14 @@ type Ghost struct {
 	Y             int16     `json:"y"`
 	Free          bool      `json:"free"`
 	CooldownUntil string    `json:"cooldownUntil,omitempty"`
+	Buddy         *Buddy    `json:"buddy,omitempty"`
+}
+
+// Buddy is the Pokémon walking behind a ghost, and the tile it is on.
+type Buddy struct {
+	Dex uint16 `json:"dex"`
+	X   int16  `json:"x"`
+	Y   int16  `json:"y"`
 }
 
 // You is where you stand, for your own overlay. Group and Num are the map's, to match the camera
@@ -51,6 +59,11 @@ type You struct {
 	Free  bool  `json:"free"`
 	Group int8  `json:"group"`
 	Num   int8  `json:"num"`
+	// Which way you face (gen3.Where.Facing), the Pokémon walking behind you (0: none) and its friendship:
+	// the browser puts it on its tile, in step with the picture.
+	Facing     uint8  `json:"facing"`
+	Buddy      uint16 `json:"buddy"`
+	Friendship uint8  `json:"friendship"`
 }
 
 // Here is the live socket's "here": who is on your map. Map is "" on a map with no key.
@@ -70,6 +83,25 @@ type spot struct {
 	// footprints (social plan 5) take a step's direction and its new tile from them.
 	prevKey string
 	prev    gen3.Where
+}
+
+// buddy is the Pokémon behind sp's Pib: on the tile they stepped off, or right behind them when a read
+// saw several tiles go by. Nil until they take a step on this map: it comes out from under them.
+func (sp *spot) buddy() *Buddy {
+	if sp.w.Buddy == 0 || sp.prevKey != sp.key {
+		return nil
+	}
+	dx, dy := sp.w.X-sp.prev.X, sp.w.Y-sp.prev.Y
+	ax, ay := max(dx, -dx), max(dy, -dy)
+	switch {
+	case ax+ay == 0 || ax+ay > 4: // a warp on the same map
+		return nil
+	case ax+ay == 1:
+		return &Buddy{sp.w.Buddy, sp.prev.X, sp.prev.Y}
+	case ax >= ay:
+		return &Buddy{sp.w.Buddy, sp.w.X - dx/ax, sp.w.Y}
+	}
+	return &Buddy{sp.w.Buddy, sp.w.X, sp.w.Y - dy/ay}
 }
 
 type Service struct {
@@ -246,7 +278,7 @@ func (s *Service) RefreshAll() {
 // here builds pib's "here"; s.mu held, pib has a spot.
 func (s *Service) here(pib int64) Here {
 	me := s.at[pib]
-	h := Here{T: "here", Map: me.key, You: You{me.w.X, me.w.Y, me.w.OW, me.w.Free, me.w.Group, me.w.Num}, Pibs: []Ghost{}}
+	h := Here{T: "here", Map: me.key, You: You{me.w.X, me.w.Y, me.w.OW, me.w.Free, me.w.Group, me.w.Num, me.w.Facing, me.w.Buddy, me.w.Friendship}, Pibs: []Ghost{}}
 	if me.key == "" {
 		return h
 	}
@@ -266,7 +298,7 @@ func (s *Service) here(pib int64) Here {
 				cd = until.UTC().Format(time.RFC3339)
 			}
 		}
-		h.Pibs = append(h.Pibs, Ghost{p, who.Handle, who.Side, who.Game, gender, who.Sprite, sp.w.X, sp.w.Y, sp.w.Free, cd})
+		h.Pibs = append(h.Pibs, Ghost{p, who.Handle, who.Side, who.Game, gender, who.Sprite, sp.w.X, sp.w.Y, sp.w.Free, cd, sp.buddy()})
 	}
 	slices.SortFunc(h.Pibs, func(a, b Ghost) int { return cmp.Compare(a.Pib, b.Pib) })
 	return h

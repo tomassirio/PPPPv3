@@ -2,6 +2,7 @@ package gen3
 
 import (
 	"encoding/binary"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -56,6 +57,27 @@ func TestCryWAVROMs(t *testing.T) {
 			wav, ok := CryWAV(rom, cry)
 			if !ok || len(wav) < 20000 || len(wav) > 60000 { // between one and three seconds
 				t.Errorf("%s cry %d: %d bytes, %v", filepath.Base(path), cry, len(wav), ok)
+			}
+		}
+		for dex, want := range map[uint16]int{25: 24, 252: 273, 382: CryKyogre, 383: CryGroudon, 384: CryRayquaza} {
+			if cry, ok := CryOf(rom, dex); !ok || cry != want {
+				t.Errorf("%s dex %d: cry %d %v, want %d", filepath.Base(path), dex, cry, ok, want)
+			}
+		}
+		for dex := uint16(1); dex <= 386; dex++ {
+			cry, ok := CryOf(rom, dex)
+			if _, cut := CryWAV(rom, cry); !ok || !cut {
+				t.Fatalf("%s dex %d: cry %d, %v", filepath.Base(path), dex, cry, ok)
+			}
+			if dex%50 != 0 { // cutting is slow: finding the table once in a while is enough
+				dex += 48
+			}
+		}
+		if img, ok := Emotes(rom); ok {
+			if shots := os.Getenv("PPPP_SIGN_SHOTS"); shots != "" {
+				f, _ := os.Create(filepath.Join(shots, "emotes.png"))
+				_ = png.Encode(f, img)
+				_ = f.Close()
 			}
 		}
 	}

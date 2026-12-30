@@ -69,6 +69,7 @@ type handlers struct {
 	sendOut      http.HandlerFunc // a party Pokémon sent out from the page
 	music        http.HandlerFunc // 1x-speed BGM tracks rendered from cartridges for 4x mode
 	cry          http.HandlerFunc // the cry of the legendary on a cartridge's box
+	emotes       http.HandlerFunc // the emotes over a character's head, for the Pokémon walking behind you
 	musicScore   http.HandlerFunc // polyphonic note scores for Cinder & Reef menu singing
 	gate         gate
 	balance      balance
@@ -97,6 +98,9 @@ func routes(h handlers) *http.ServeMux {
 	}
 	if h.cry == nil {
 		h.cry = http.NotFound
+	}
+	if h.emotes == nil {
+		h.emotes = http.NotFound
 	}
 	if h.musicScore == nil {
 		h.musicScore = http.NotFound
@@ -174,6 +178,8 @@ func routes(h handlers) *http.ServeMux {
 	signedIn("POST /api/v1/console/reset", h.play.Reset)
 	signedIn("GET /api/v1/music/{game}/{song}", h.music) // 1x-speed BGM rendered from the cartridge for 4x mode
 	signedIn("GET /api/v1/cries/{game}/{cry}", h.cry)
+	signedIn("GET /api/v1/cries/{game}/mon/{dex}", h.cry) // a Pokémon's
+	signedIn("GET /api/v1/emotes.png", h.emotes)
 	signedIn("GET /api/v1/cries/{game}", h.cry)                     // the box legendary's, for the cartridge pick
 	signedIn("GET /api/v1/music/{game}/{song}/score", h.musicScore) // polyphonic note score for Cinder & Reef menu singing
 

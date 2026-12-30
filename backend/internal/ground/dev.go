@@ -22,8 +22,9 @@ type Bot struct {
 	Num    int8      `json:"num"`
 	X      int16     `json:"x"`
 	Y      int16     `json:"y"`
-	Gait   gen3.Gait `json:"gait"` // walk (the default), run, bike, mach, jump, surf, dive
-	Walk   bool      `json:"walk"` // around the square right, down, left, up from x, y
+	Gait   gen3.Gait `json:"gait"`  // walk (the default), run, bike, mach, jump, surf, dive
+	Buddy  uint16    `json:"buddy"` // the Pokémon behind it, by National Dex number
+	Walk   bool      `json:"walk"`  // around the square right, down, left, up from x, y
 }
 
 var square = [4][2]int16{{0, 0}, {1, 0}, {1, 1}, {0, 1}}
@@ -60,7 +61,7 @@ func (s *Service) AddBot(b Bot) (int64, error) {
 	s.who[id] = Who{Handle: fmt.Sprintf("%s %s", b.Game, b.Gait), Side: b.Side, Game: b.Game}
 	s.mu.Unlock()
 
-	w := gen3.Where{Group: b.Group, Num: b.Num, X: b.X, Y: b.Y, OW: true, Free: true, Gait: b.Gait}
+	w := gen3.Where{Group: b.Group, Num: b.Num, X: b.X, Y: b.Y, OW: true, Free: true, Gait: b.Gait, Buddy: b.Buddy}
 	if b.Gender == "may" {
 		w.Gender = 1
 	}

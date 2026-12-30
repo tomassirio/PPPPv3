@@ -18,7 +18,7 @@
 	const keys = $derived(monKeys(party));
 </script>
 
-<ul class="party" class:full class:row>
+<ul class="party" class:full class:row aria-label={row && !party.length ? empty : undefined}>
 	{#each party as mon, i (keys[i])}
 		{@const sp = mon.egg ? undefined : species[mon.dex - 1]}
 		{@const nick = mon.egg ? '' : nickOf(mon.nick, sp?.name)}
@@ -39,10 +39,10 @@
 			{/if}
 		</li>
 	{:else}
-		{#if !full}<li class="muted none">{empty}</li>{/if}
+		{#if !full && !row}<li class="muted none">{empty}</li>{/if}
 	{/each}
-	{#if full || (row && party.length)}
-		{#each { length: Math.max(0, 6 - party.length) }, i (i)}<li class="slot" aria-hidden="true"></li>{/each}
+	{#if full || row}
+		{#each { length: Math.max(0, 6 - party.length) }, i (i)}<li class="slot" aria-hidden="true">{#if row}<i></i>{/if}</li>{/each}
 	{/if}
 </ul>
 {#if full && party.length === 0}<p class="muted sr-empty">{empty}</p>{/if}
@@ -154,6 +154,13 @@
 		opacity: 0.5;
 		border-style: dashed;
 		background: none;
+		justify-content: center;
+	}
+	.slot i {
+		width: 18px;
+		height: 18px;
+		border: 1.5px solid var(--border-strong);
+		border-radius: 50%;
 	}
 	@container (min-width: 620px) {
 		.row {

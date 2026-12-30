@@ -7,6 +7,7 @@ const (
 	rsMain, eMain                   = 0x03001770, 0x030022C0 // gMain; callback2 at +4
 	rsLock, eLock                   = 0x030006A4, 0x03000F2C // sLockFieldControls: a script, a text box or the start menu
 	rsAvatar, eAvatar               = 0x0202E858, 0x02037590 // gPlayerAvatar (struct PlayerAvatar, same layout in both)
+	rsObjects, eObjects             = 0x030048A0, 0x02037350 // gObjectEvents, 0x24 bytes each; facingDirection is the low half of +0x18
 	rsBattleOutcome, eBattleOutcome = 0x02024D26, 0x0202433A // gBattleOutcome (include/constants/battle.h)
 )
 
@@ -56,6 +57,9 @@ type Where struct {
 	Gait          Gait
 	BattleOutcome uint8  // gBattleOutcome: 0 in progress, 1 won, 2 lost, 3 drew, 4 ran, 9 forfeited
 	Hover         uint32 // ReadHover: the Pokémon under the cursor of a battle's party screen
+	Facing        uint8  // 1 down, 2 up, 3 left, 4 right (DIR_*); 0 unknown
+	Buddy         uint16 // WithBuddy: the Pokémon walking behind the player, by National Dex number; 0 for none
+	Friendship    uint8  // and how it feels about them
 }
 
 // ReadWhere reads where the player stands through read(addr, n): SaveBlock1's first 8 bytes (pos,
@@ -88,6 +92,15 @@ func ReadWhere(r ROM, read func(addr, n uint32) []byte) (Where, bool) {
 	}
 	w.Gender = b[7] & 1
 	w.Gait = gaitOf(b[0], b[8], b[11])
+	objects := uint32(rsObjects)
+	if r.Game == Emerald {
+		objects = eObjects
+	}
+	if id := uint32(b[5]); id < 16 { // the player's own of the map's 16 objects
+		if o := read(objects+0x24*id+0x18, 1); len(o) == 1 && o[0]&15 <= 4 {
+			w.Facing = o[0] & 15
+		}
+	}
 	if b = read(main+4, 4); len(b) != 4 {
 		return Where{}, false
 	}

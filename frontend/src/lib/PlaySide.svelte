@@ -46,6 +46,7 @@
 		row,
 		card,
 		progress,
+		fresh,
 		scores,
 		chatLink,
 		events,
@@ -67,6 +68,7 @@
 		row: brain.ScoreRow | null;
 		card: brain.TrainerCard | null;
 		progress: brain.Progress | null;
+		fresh: boolean;
 		scores: brain.ScoreRow[];
 		chatLink: ChatAt | null;
 		events: ChatEvent[];
@@ -133,7 +135,7 @@
 					{:else if swap.shown === 'advice'}<div class="alone"><BattleAdvice bare /></div>
 					{:else if swap.shown === 'link'}
 						{#if session}<LinkCard {session} me={mePib} {now} onopen={onlink} {onunplug} />{/if}
-					{:else}<HereCard {turf} {standing} {run} {share} {nuz} {now} />{/if}
+					{:else}<HereCard {turf} {standing} {run} {share} {nuz} {now} {fresh} />{/if}
 				</div>
 			{/key}
 		</FoldPanel>

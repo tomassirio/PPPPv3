@@ -79,6 +79,15 @@ export const said = (source: string) =>
 		ghost: 'beat a ghost',
 	})[source] ?? source;
 
+/** What just won you points, for the moment they land (Earned). */
+export const won = (source: string): { icon: 'catch' | 'trainer' | 'ghost' | 'badge'; text: string } =>
+	({
+		catch: { icon: 'catch', text: 'Pokémon caught' } as const,
+		badge: { icon: 'badge', text: 'Badge won' } as const,
+		ghost: { icon: 'ghost', text: 'Ghost beaten' } as const,
+		invasion: { icon: 'trainer', text: 'Invasion won' } as const
+	})[source] ?? { icon: 'trainer', text: 'Trainer beaten' };
+
 /** Concise label for a per-source zone breakdown row. */
 export function sourceReason(source: string, count: number): string {
 	switch (source) {

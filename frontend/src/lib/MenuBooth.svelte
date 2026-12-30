@@ -29,9 +29,9 @@
 		const seen = new ResizeObserver(() => {
 			const h = el.offsetHeight;
 			const desk = el.offsetTop + h - 30;
-			const apart = getComputedStyle(el).position === 'absolute';
-			panel.style.setProperty('--stage-at', apart ? '100%' : `${h > 78 ? el.offsetTop + h * 0.17 : desk}px`);
-			panel.style.setProperty('--desk-at', apart ? '100%' : `${desk}px`);
+			const top = panel.classList.contains('right') ? 0.235 : 0.17; // .ground's own height at that end
+			panel.style.setProperty('--stage-at', `${h > 78 ? el.offsetTop + h * top : desk}px`);
+			panel.style.setProperty('--desk-at', `${desk}px`);
 		});
 		seen.observe(el);
 		seen.observe(panel);
@@ -51,7 +51,7 @@
 	<div class="desk">
 		<b class="cinder">{hostName.cinder}</b>
 		<span class="air" class:on={!!song}>
-			{#key song}<span class="run" style:--sec="{4 + song.length * 0.28}s">{#each [0, 1] as i (i)}<span>{#each [0, 1] as j (j)}<i>♪</i>{song || 'Off air'}{/each}</span>{/each}</span>{/key}
+			{#key song}<span class="run" style:--sec="{8 + song.length * 0.56}s">{#each [0, 1] as i (i)}<span>{#each [0, 1, 2, 3] as j (j)}<i>♪</i>{song || 'Off air'}{/each}</span>{/each}</span>{/key}
 		</span>
 		<b class="reef">{hostName.reef}</b>
 	</div>
@@ -200,42 +200,29 @@
 			margin: 0;
 		}
 	}
-	/* A phone on its side: between the two columns of links (the layout leaves the room). */
+	/* A phone on its side: right across the panel, under the links. */
 	@media (max-height: 500px) and (max-width: 960px) {
-		.booth {
-			position: absolute;
-			left: 50%;
-			bottom: 80px;
-			translate: -50% 0;
-			width: 206px;
-			height: 176px;
-			clip-path: polygon(0 -40px, 100% -40px, 100% 22%, 96% 100%, 4% 100%, 0 26%);
-		}
 		.host {
-			top: 20cqh;
-			width: 104cqh;
-		}
-		.host.front {
-			top: 10cqh;
-			width: 122cqh;
-		}
-		.host.cinder.front {
-			left: 29%;
-		}
-		.host.reef.front {
-			left: 72%;
-		}
-		.host.reef:not(.front) {
-			left: 79%;
+			top: 6cqh;
+			width: 165cqh;
 		}
 		.host.cinder:not(.front) {
-			left: 22%;
+			left: 32%;
+		}
+		.host.reef:not(.front) {
+			left: 69%;
+		}
+		.host.cinder.front {
+			left: 36%;
+		}
+		.host.reef.front {
+			left: 65%;
 		}
 		.desk {
-			padding: 0;
+			height: 26px;
 		}
-		.desk b {
-			display: none;
+		.desk .cinder {
+			margin-left: env(safe-area-inset-left);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

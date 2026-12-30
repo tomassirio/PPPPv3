@@ -19,11 +19,12 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/runs"
 )
 
-// Earning is points a Pib earned for their own side, for a toast.
+// Earning is points a Pib earned for their own side, as their screen shows them.
 type Earning struct {
 	Pib      int64
 	Zone     string
 	ZoneName string
+	Source   string // turf_points.source
 	Points   float64
 }
 
@@ -203,7 +204,7 @@ func (s *Service) Apply(ctx context.Context, tx pgx.Tx, now time.Time, r runs.Ru
 				usedPresence[p.zone] += b
 			}
 			if p.side == r.Side {
-				out = append(out, Earning{Pib: r.PibID, Zone: p.zone, ZoneName: z.Name, Points: pts})
+				out = append(out, Earning{Pib: r.PibID, Zone: p.zone, ZoneName: z.Name, Source: p.source, Points: pts})
 			}
 		}
 		return nil
@@ -253,7 +254,7 @@ func (s *Service) ApplyInvasion(ctx context.Context, tx pgx.Tx, at time.Time, r 
 		r.PibID, r.ID, r.Side, zoneID, base, mult, pts, at); err != nil {
 		return Earning{}, fmt.Errorf("award invasion: %w", err)
 	}
-	return Earning{Pib: r.PibID, Zone: zoneID, ZoneName: z.Name, Points: pts}, nil
+	return Earning{Pib: r.PibID, Zone: zoneID, ZoneName: z.Name, Source: "invasion", Points: pts}, nil
 }
 
 // present adds a report's active time to its run (turf_presence, in tx) and says whether that

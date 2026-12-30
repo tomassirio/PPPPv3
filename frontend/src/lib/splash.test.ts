@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { frontLine, LANDMARKS, stageTown } from './splash.ts';
+import { boss, frontLine, LANDMARKS, stageTown } from './splash.ts';
 
 test('stageTown prefers contested landmarks and always finds a town', () => {
 	const zones = [
@@ -30,4 +30,11 @@ test('frontLine: the seam and the moods follow the lead', () => {
 	const a = frontLine({ magma: 0.05, aqua: 0.9 });
 	assert.deepEqual([a.lean, a.cinder, a.reef], [-1, 'salty', 'hyped']);
 	assert.equal(frontLine({ magma: 0.49, aqua: 0.48 }).reef, 'happy');
+});
+
+test('boss: an empty side is its boss, in a game somebody plays', () => {
+	const ana = { handle: 'ANA', game: 'ruby' as const, sprite: 'may', zone: 'route-101', x: 1, y: 1 };
+	const b = boss('magma', { magma: 0, aqua: 1, players: { magma: [], aqua: [ana] } });
+	assert.deepEqual([b.sprite, b.game], ['maxie', 'ruby']);
+	assert.equal(boss('aqua', { magma: 0, aqua: 0 }).game, 'emerald');
 });

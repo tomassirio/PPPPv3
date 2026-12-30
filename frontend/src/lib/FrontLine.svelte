@@ -10,7 +10,7 @@
 	import { sings } from './hover.svelte.ts';
 	import { music } from './music.svelte.ts';
 	import type { Host } from './report.ts';
-	import { frontLine, stageTown } from './splash.ts';
+	import { boss, frontLine, stageTown } from './splash.ts';
 
 	/** `crash` is a sign-in link's onclick: both sides hit the seam, then the browser follows it. */
 	let { children }: { children: Snippet<[crash: (e: MouseEvent) => void]> } = $props();
@@ -24,13 +24,14 @@
 	// Each land is where one of its Pibs is right now, them in the middle. The sides take turns: one land
 	// flashes and is another Pib's, a beat later the other's.
 	const BEAT_MS = 4000;
-	type View = { src: string; width: number; x: number; y: number; pib?: brain.PulsePlayer };
+	type View = { src: string; width: number; x: number; y: number; pib?: brain.PulsePlayer; empty: boolean };
 	const views = $state<Record<brain.Side, View | null>>({ magma: null, aqua: null });
 	const turns = { magma: 0, aqua: 0 };
 
 	async function show(side: brain.Side) {
 		const pibs = pulse?.players?.[side] ?? [];
-		const pib = pibs[turns[side]++ % Math.max(1, pibs.length)];
+		const empty = !!pulse && !pibs.length;
+		let pib: brain.PulsePlayer | undefined = empty ? boss(side, pulse!) : pibs[turns[side]++ % Math.max(1, pibs.length)];
 		const was = views[side];
 		if (was && (!pib || pib.handle === was.pib?.handle)) return;
 		const zone = pib?.zone ?? stageTown(pulse?.zones, Math.random());
@@ -39,14 +40,15 @@
 		const sheet = new Image();
 		if (pib) sheet.src = brain.publicSheet(pib);
 		try {
-			await Promise.all([img.decode(), pib && sheet.decode()]);
+			await img.decode();
+			if (pib) await sheet.decode().catch(() => (pib = undefined)); // the land without them
 			await Promise.allSettled((pib?.party ?? []).map((dex) => Object.assign(new Image(), { src: brain.publicMon(dex) }).decode()));
 		} catch {
 			return; // no cartridge to draw it from: the land stays as it is
 		}
 		const width = img.naturalWidth / 16;
 		const middle = { x: width / 2 - brain.SCENE_MARGIN, y: img.naturalHeight / 32 - brain.SCENE_MARGIN };
-		views[side] = { src: img.src, width, x: pib?.x ?? middle.x, y: pib?.y ?? middle.y, pib };
+		views[side] = { src: img.src, width, x: pib?.x ?? middle.x, y: pib?.y ?? middle.y, pib, empty };
 	}
 	$effect(() => {
 		if (!known) return;
@@ -242,14 +244,14 @@
 	});
 </script>
 
-<main class="stage" class:arrived class:crashing bind:this={stage}>
+<main class="stage" class:drifts={!still} class:arrived class:crashing bind:this={stage}>
 	<h1 class="sr">PPPPv3</h1>
 	{#snippet land(side: brain.Side)}
 		{@const v = views[side]}
 		<div class="map">
-			{#if v}
-				<img src={v.src} alt="" style:--w={v.width} style:--x={v.x + brain.SCENE_MARGIN} style:--y={v.y + brain.SCENE_MARGIN} />
-			{/if}
+			{#key v}
+				{#if v}<img src={v.src} alt="" style:--w={v.width} style:--x={v.x + brain.SCENE_MARGIN} style:--y={v.y + brain.SCENE_MARGIN} />{/if}
+			{/key}
 		</div>
 		<div class="mark" aria-hidden="true">PPPP<i>v3</i></div>
 		{#key v}
@@ -267,7 +269,7 @@
 		{@const v = views[side]}
 		{#if v?.pib}
 			{#key v}
-				<div class="pib {side}">
+				<div class="pib {side}" class:boss={v.empty}>
 					{#each v.pib.party ?? [] as dex, i (i)}
 						<img class="mon" src={brain.publicMon(dex)} alt="" style:--i={i} onerror={(e) => (e.currentTarget as HTMLElement).remove()} />
 					{/each}
@@ -360,6 +362,21 @@
 		max-width: none;
 		image-rendering: pixelated;
 	}
+	/* The camera drifts over the land, its Pib with it: both are keyed on the view, so they start together. */
+	.drifts :is(.map img, .pib) {
+		animation: drift 8s ease-in-out infinite alternate;
+	}
+	.drifts :is(.aqua .map img, .pib.aqua) {
+		--way: -1;
+	}
+	@keyframes drift {
+		from {
+			translate: calc(var(--way, 1) * var(--tile)) calc(var(--tile) * 0.35);
+		}
+		to {
+			translate: calc(var(--way, 1) * var(--tile) * -1) calc(var(--tile) * -0.35);
+		}
+	}
 	.swap {
 		position: absolute;
 		inset: 0;
@@ -435,6 +452,19 @@
 	.mon:nth-of-type(6) {
 		--dx: 2.2;
 		--dy: 0.7;
+	}
+	/* An empty side: its boss, the legendary towering beside them, clear of the seam and the wordmark. */
+	.boss .mon {
+		--size: calc(3.8 * var(--tile));
+		--dx: -2;
+		--dy: -0.3;
+		z-index: 0;
+	}
+	.boss.aqua .mon {
+		--dx: 2;
+	}
+	.boss span {
+		z-index: 1;
 	}
 	@keyframes bob {
 		to {
@@ -723,6 +753,16 @@
 		}
 		.score p {
 			margin: 0 0 0 calc(var(--h) * -0.42);
+		}
+		.boss.magma .mon {
+			--size: calc(4.4 * var(--tile));
+			--dx: 0;
+			--dy: 0.7;
+		}
+		.boss.aqua .mon {
+			--size: calc(3.4 * var(--tile));
+			--dx: 0.5;
+			--dy: 0.1;
 		}
 		/* A status panel takes Aqua's spot. */
 		.stage:has(.act :global(:is(.sent, .soon))) .pib.aqua {

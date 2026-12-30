@@ -5,6 +5,7 @@
 	import * as brain from '#lib/api.ts';
 	import Badge from '#lib/Badge.svelte';
 	import NuzBadge from '#lib/NuzBadge.svelte';
+	import TeamCard from '#lib/TeamCard.svelte';
 	import EarnIcon from '#lib/EarnIcon.svelte';
 	import Odometer from '#lib/Odometer.svelte';
 	import CountRing from '#lib/CountRing.svelte';
@@ -17,7 +18,8 @@
 		run,
 		share,
 		nuz = null,
-		now
+		now,
+		fresh = false
 	}: {
 		turf: brain.Turf | null;
 		standing: { zone: string; off: boolean } | null;
@@ -25,6 +27,7 @@
 		share: brain.Shares | null;
 		nuz?: brain.AreaStatus | null;
 		now: number;
+		fresh?: boolean;
 	} = $props();
 
 	const zone = $derived(turf && standing ? (turf.zones.find((z) => z.id === standing!.zone) ?? null) : null);
@@ -106,6 +109,8 @@
 				</ul>
 			</div>
 		</div>
+	{:else if turf && !standing && run}
+		<div class="team"><TeamCard {run} {fresh} /></div>
 	{:else if standing?.off === true || (turf && !standing)}
 		<p class="muted">{standing ? 'Not a turf zone' : 'Waiting for your game…'}</p>
 	{:else}
@@ -133,6 +138,9 @@
 </section>
 
 <style>
+	.team {
+		padding-right: 30px; /* the panel's fold button */
+	}
 	.here {
 		flex: 1;
 		display: flex;

@@ -39,7 +39,7 @@
 	import Tour from '#lib/Tour.svelte';
 	import HostScene from '#lib/HostScene.svelte';
 	import { startWelcome, tour } from '#lib/tour.svelte.ts';
-	import { byeLines, folds, welcomeLines, type WelcomeFacts } from '#lib/welcome.ts';
+	import { byeLines, folds, welcomeLines, type Answer, type WelcomeFacts } from '#lib/welcome.ts';
 	import { steps } from '#lib/tour.ts';
 	import Look from '#lib/Look.svelte';
 	import Konami from '#lib/Konami.svelte';
@@ -62,12 +62,13 @@
 	let moreFrom = 0;
 	const phone = new MediaQuery(HANDHELD);
 	/** How far the menu goes to be out of sight: its panel and the torn edge (two columns on a phone on its side). */
-	const moreW = () => (innerHeight <= 500 ? 450 : 290);
+	const moreW = () => (innerHeight <= 500 ? 600 : 290);
 	/** The menu, its host and its scrim come and go from the menu's side; from under a finger, from where it let go. */
 	function slide(el: HTMLElement, what: 'sheet' | 'scrim', { direction }: { direction?: 'in' | 'out' | 'both' } = {}) {
 		const w = moreW();
 		const end = moreSide === 'right' ? w : -w;
-		const from = direction === 'out' ? moreFrom : 0;
+		// Held to the menu's width: a finger further than that would make the duration negative, and the menu stay for good.
+		const from = direction === 'out' ? Math.max(-w, Math.min(w, moreFrom)) : 0;
 		const held = direction === 'in' && moreX !== null;
 		const quiet = held || effects.calm;
 		return {
@@ -344,6 +345,7 @@
 			() => {}
 		);
 	}
+	handheld.report = () => loadReport(false);
 	async function resetReport() {
 		await brain.resetReport().catch(() => {});
 		localStorage.removeItem('report-seen'); // a reset report plays by itself again
@@ -354,8 +356,9 @@
 		reportChecked = run.id;
 		untrack(() => loadReport(true));
 	});
-	// The welcome: once per Pib (any device), on /play with a run and a mode. One show for hello, the season and
-	// today, its reward included, in place of the first daily report; its last line asks about the tour.
+	// The welcome: once per Pib (any device), on /play with a run and a mode. It takes in the season and today,
+	// the reward included, in place of the first daily report: hello and the tour
+	// question, the tour if they want it, then (either way) the season, today and goodbye.
 	$effect(() => {
 		if (pib && !pib.toured && run && me.mode && !showReport && !tour.started && page.url.pathname === '/play') startWelcome();
 	});
@@ -363,7 +366,7 @@
 	let facts = $state<WelcomeFacts | null>(null);
 	$effect(() => {
 		if (tour.phase === 'welcome') untrack(greet);
-		else facts = null;
+		else if (!tour.phase) facts = null;
 	});
 	async function greet() {
 		const [t, rep] = await Promise.allSettled([brain.turf(), tour.again ? null : brain.report()]);
@@ -385,18 +388,23 @@
 		};
 	}
 	const goodbye = SIGNOFFS[Math.floor(Math.random() * SIGNOFFS.length)];
-	function welcomed(answer: 'tour' | 'skip' | 'done') {
+	let toured = $state(false); // this time, to its last stop
+	function welcomed(answer: Answer) {
 		if (!tour.again && pib && !pib.toured) {
 			pib.toured = true;
 			brain.toured().catch(() => {}); // seen on this device anyway: tour.started holds it for the tab
 		}
+		toured = false;
+		music.holdShow();
+		tour.phase = answer === 'end' ? 'tour' : 'bye';
+	}
+	function goodbyed(answer: Answer) {
 		if (facts?.reward && run && daily) {
 			reportChecked = run.id; // told already
-			if (answer === 'done') localStorage.setItem('report-seen', seenKey(run.id, daily.tick)); // skipped: the reward waits in Today's report
+			if (answer === 'skip') localStorage.setItem('report-seen', seenKey(run.id, daily.tick)); // skipped: the reward waits in Today's report
 			else claimFirst();
 		}
-		if (answer === 'tour') music.holdShow();
-		tour.phase = answer === 'tour' ? 'tour' : null;
+		tour.phase = null;
 	}
 	async function claimFirst() {
 		try {
@@ -867,30 +875,6 @@
 					{/each}
 				</nav>
 				{#if run}<MenuBooth front={moreHost} mix={choirMix} />{/if}
-				<div class="more-play">
-					{#if handheld.play}
-						{#if me.mode === 'experienced'}
-							<button
-								type="button"
-								class="whatnow-item"
-								onclick={() => {
-									guide.open = true;
-									moreOpen = false;
-								}}>What now?</button
-							>
-						{/if}
-						<button
-							type="button"
-							disabled={!handheld.play.canReset()}
-							onclick={() => {
-								moreOpen = false;
-								handheld.play?.reset();
-							}}>Restart</button
-						>
-					{/if}
-					<button type="button" onclick={() => loadReport(false)}>Report</button>
-					{#if import.meta.env.DEV}<button type="button" onclick={resetReport}>Reset report</button>{/if}
-				</div>
 				{#if pib}
 					<div class="rail-foot">
 						<a class="avatar" href="/trainer/{pib.id}" aria-label="Your trainer card" onclick={() => (moreOpen = false)}><Avatar name={pib.name} picture={live.picture || pib.picture} /></a>
@@ -920,9 +904,9 @@
 		{#if tour.phase === 'welcome' && facts}
 			<HostScene lines={welcomeLines(facts)} side={facts.side} chip="Welcome to Hoenn" onend={welcomed} />
 		{:else if run && tour.phase === 'tour'}
-			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={(whole) => (tour.phase = whole ? 'bye' : null)} />
-		{:else if run && tour.phase === 'bye'}
-			<HostScene lines={byeLines(run.side, pib?.handle ?? '', goodbye)} side={run.side} chip="Enjoy Hoenn" bye onend={() => (tour.phase = null)} />
+			<Tour side={run.side} game={run.game} mode={me.mode ?? ''} ondone={(whole) => { toured = whole; tour.phase = 'bye'; }} />
+		{:else if tour.phase === 'bye' && facts}
+			<HostScene lines={byeLines(facts, toured, goodbye)} side={facts.side} chip="Hoenn today" bye onend={goodbyed} />
 		{/if}
 	</div>
 {/if}
@@ -1110,14 +1094,15 @@
 	/* Hoverable poster sidebar: adapts to the game's Dark/Light + Magma/Aqua theme with a two-layer torn edge. */
 	.rail-pop,
 	.more-sheet {
-		--sb-bg: color-mix(in srgb, var(--accent-deep) 78%, var(--accent) 14%);
+		--sb-bg: color-mix(in srgb, var(--accent-deep) 85%, var(--accent));
 		--sb-ink: var(--cream);
 		--sb-hover: color-mix(in srgb, var(--accent) 26%, transparent);
 		--sb-on-bg: var(--cream);
 		--sb-on-ink: var(--black);
+		/* The torn edge is plain --sb-bg: opaque, and every gradient over it ends before the edge, or a line shows. */
 		background:
-			radial-gradient(ellipse 150% 42% at 0% 0%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 74%),
-			linear-gradient(160deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 58%, color-mix(in srgb, var(--accent-shade) 26%, transparent)),
+			radial-gradient(ellipse 130% 42% at 0% 0%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 74%),
+			linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
 			var(--sb-bg);
 		filter: drop-shadow(6px 0 22px rgb(0 0 0 / 0.38));
 		display: flex;
@@ -1125,8 +1110,8 @@
 	}
 	.more-sheet.right {
 		background:
-			radial-gradient(ellipse 150% 42% at 100% 0%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 74%),
-			linear-gradient(200deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 58%, color-mix(in srgb, var(--accent-shade) 26%, transparent)),
+			radial-gradient(ellipse 130% 42% at 100% 0%, color-mix(in srgb, var(--accent) 34%, transparent), transparent 74%),
+			linear-gradient(270deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
 			var(--sb-bg);
 	}
 	.rail-pop {
@@ -1142,7 +1127,7 @@
 		transition: translate var(--go), visibility 0s linear 440ms;
 	}
 	:global(:root[data-theme='light']) :is(.rail-pop, .more-sheet) {
-		--sb-bg: color-mix(in srgb, var(--accent-deep) 80%, var(--accent) 12%);
+		--sb-bg: color-mix(in srgb, var(--accent-deep) 87%, var(--accent));
 		--sb-ink: var(--black);
 		--sb-hover: color-mix(in srgb, var(--accent) 22%, transparent);
 		--sb-on-bg: var(--black);
@@ -1165,20 +1150,20 @@
 		background-size: 11px 11px;
 		opacity: 0.24;
 		mask-image: radial-gradient(ellipse 95% 40% at 15% 4%, #000 0%, transparent 72%),
-			radial-gradient(ellipse 95% 42% at 88% 96%, #000 0%, transparent 74%);
+			radial-gradient(ellipse 60% 42% at 40% 96%, #000 0%, transparent 74%);
 		-webkit-mask-image: radial-gradient(ellipse 95% 40% at 15% 4%, #000 0%, transparent 72%),
-			radial-gradient(ellipse 95% 42% at 88% 96%, #000 0%, transparent 74%);
+			radial-gradient(ellipse 60% 42% at 40% 96%, #000 0%, transparent 74%);
 	}
 	.more-sheet.right .sb-art::before {
 		mask-image: radial-gradient(ellipse 95% 40% at 85% 4%, #000 0%, transparent 72%),
-			radial-gradient(ellipse 95% 42% at 12% 96%, #000 0%, transparent 74%);
+			radial-gradient(ellipse 60% 42% at 60% 96%, #000 0%, transparent 74%);
 		-webkit-mask-image: radial-gradient(ellipse 95% 40% at 85% 4%, #000 0%, transparent 72%),
-			radial-gradient(ellipse 95% 42% at 12% 96%, #000 0%, transparent 74%);
+			radial-gradient(ellipse 60% 42% at 60% 96%, #000 0%, transparent 74%);
 	}
 	.sb-art::after {
 		content: '';
 		position: absolute;
-		right: -54px;
+		right: 6px;
 		bottom: 42px;
 		width: 228px;
 		height: 228px;
@@ -1190,7 +1175,7 @@
 	}
 	.more-sheet.right .sb-art::after {
 		right: auto;
-		left: -54px;
+		left: 6px;
 		rotate: 12deg;
 	}
 	:is(.rail-pop, .more-sheet)[data-side='magma'] {
@@ -1266,7 +1251,7 @@
 		content: '';
 		position: absolute;
 		inset: 0 -18px 0 auto;
-		width: 19px;
+		width: 18px;
 		background: var(--accent);
 		clip-path: polygon(0 0, 45% 0, 10% 12%, 90% 25%, 5% 41%, 70% 54%, 0 69%, 60% 83%, 15% 100%, 0 100%);
 		pointer-events: none;
@@ -1286,7 +1271,7 @@
 	}
 	:is(.rail-pop, .more-sheet)::after {
 		inset: 0 -14px 0 auto;
-		width: 15px;
+		width: 17px; /* further in than the colour under it, or that shows as a line down the panel */
 		/* the hosts' stage and desk go on into the tear (MenuBooth) */
 		background: linear-gradient(var(--sb-bg) var(--stage-at, 100%), var(--stage-edge, #0f3f73) 0 var(--desk-at, 100%), var(--black) 0);
 	}
@@ -1901,6 +1886,18 @@
 			grid-auto-columns: minmax(0, 1fr);
 			padding: 4px max(2px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
 			background: var(--black);
+		}
+		/* On a screen of part pixels the browser cuts the bar off a row early, and the page shows: black there too. */
+		:global(body:has(.mob-tabs))::after {
+			content: '';
+			display: block;
+			margin-top: -8px;
+			position: sticky;
+			bottom: -4px;
+			z-index: 22;
+			height: 8px;
+			background: var(--black);
+			pointer-events: none;
 		}
 		/* The bar's torn edge: the side's colour, then the bar's black over it. */
 		.mob-tabs::before,
@@ -2720,16 +2717,15 @@
 	.rail-foot {
 		position: relative;
 		z-index: 1;
+		margin-top: -1px; /* over the desk's last row: no hairline between them */
 	}
 	/* Under the hosts, the desk goes on to the end of the panel. */
-	@media (min-height: 501px), (min-width: 961px) {
-		:is(.rail-pop, .more-sheet):has(> :global(.booth)) :is(.more-play, .rail-foot) {
-			--sb-ink: var(--cream);
-			--sb-on-bg: var(--cream);
-			--sb-on-ink: var(--black);
-			background: var(--black);
-			color: var(--cream);
-		}
+	:is(.rail-pop, .more-sheet):has(> :global(.booth)) .rail-foot {
+		--sb-ink: var(--cream);
+		--sb-on-bg: var(--cream);
+		--sb-on-ink: var(--black);
+		background: var(--black);
+		color: var(--cream);
 	}
 	/* The phone's menu is the sidebar: the same panel, dragged in from either side. */
 	.more-scrim,
@@ -2767,7 +2763,9 @@
 		}
 		.shell.playing .more-sheet {
 			bottom: 0;
-			padding-bottom: env(safe-area-inset-bottom);
+		}
+		.shell.playing .more-sheet .rail-foot {
+			padding-bottom: calc(14px + env(safe-area-inset-bottom));
 		}
 		.more-sheet .rail {
 			padding-block: 8px 2px;
@@ -2799,38 +2797,18 @@
 		.more-sheet.right .rail {
 			padding-left: 20px;
 		}
-		.more-play {
-			position: relative;
-			z-index: 1;
-			display: flex;
-			flex-wrap: wrap;
-			gap: 6px;
-			padding: 4px 12px 4px 17px;
-		}
-		.more-play button {
-			min-height: 36px;
-			padding: 0 12px;
-			border: 0;
-			border-radius: 0;
-			background: color-mix(in srgb, var(--sb-ink) 14%, transparent);
-			color: var(--sb-ink);
-			font-size: 0.8rem;
-			font-style: italic;
-			font-weight: 800;
-			clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
-		}
 	}
 	@media (max-height: 500px) and (max-width: 960px) {
 		.more-sheet {
 			bottom: 0;
-			width: min(520px, 100vw - 60px);
+			width: min(500px + env(safe-area-inset-left), 100vw - 60px);
 		}
 		.more-sheet .rail {
 			display: grid;
-			grid-template-columns: repeat(2, max-content);
-			justify-content: space-between; /* the hosts stand between them */
+			grid-template-columns: repeat(3, max-content);
+			justify-content: space-between;
 			align-content: start;
-			gap: 0 200px;
+			gap: 0;
 			padding-top: 6px;
 		}
 		.more-sheet .rail .p3 {
@@ -2840,13 +2818,8 @@
 		.more-sheet .p3 .wordmark {
 			font-size: 1.7rem;
 		}
-		.more-play {
-			margin-top: auto;
-			max-width: 150px; /* the booth is beside it */
-			box-sizing: border-box;
-		}
-		.more-sheet .rail-foot {
-			padding: 2px 14px max(6px, env(safe-area-inset-bottom)) 17px;
+		.shell .more-sheet .rail-foot.rail-foot {
+			padding: 2px 14px max(6px, env(safe-area-inset-bottom)) max(17px, env(safe-area-inset-left));
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

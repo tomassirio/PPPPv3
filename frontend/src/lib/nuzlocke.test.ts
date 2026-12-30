@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { middle } from './hoenn.ts';
-import { areaLine, areaNames, areaShort, areaState, areaWords, areaZone, championLine, hereAt, markAt, pins, playTime, ratesOf } from './nuzlocke.ts';
+import { areaLine, areaNames, areaRow, areaShort, areaState, areaWords, areaZone, championLine, hereAt, markAt, pins, playTime, ratesOf } from './nuzlocke.ts';
 import type { AreaRow } from './api.ts';
 
 test('areaLine', () => {
@@ -94,4 +94,12 @@ test("an area's mark makes room for a cave's pin", () => {
 	assert.deepEqual(markAt('route-104', []), mid);
 	assert.notDeepEqual(markAt('route-104', [mid]), mid);
 	assert.deepEqual(markAt('littleroot', [middle('littleroot')!]), middle('littleroot')); // too small: nowhere to go
+});
+
+test('areaRow: one row keeps the word that matters', () => {
+	const row = (s: object) => areaRow(s as Parameters<typeof areaRow>[0]);
+	assert.deepEqual(row({ kind: 'used', species: 'Shroomish' }), { head: 'Used', text: 'Shroomish', tone: 'spent' });
+	assert.deepEqual(row({ kind: 'used' }), { head: '', text: 'Encounter used', tone: 'spent' });
+	assert.deepEqual(row({ kind: 'dupe' }), { head: '', text: 'Family owned', tone: 'spent' });
+	assert.deepEqual(row({ kind: 'free' }), { head: 'Encounter', text: 'Open', tone: 'open' });
 });

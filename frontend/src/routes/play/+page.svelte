@@ -34,6 +34,8 @@
 	import NuzBadge from '#lib/NuzBadge.svelte';
 	import WhatNow from '#lib/WhatNow.svelte';
 	import ZoneStrip from '#lib/ZoneStrip.svelte';
+	import Earned from '#lib/Earned.svelte';
+	import TeamCard from '#lib/TeamCard.svelte';
 	import HelpMarks from '#lib/HelpMarks.svelte';
 	import BattleAdvice from '#lib/BattleAdvice.svelte';
 	import BattleFoe from '#lib/BattleFoe.svelte';
@@ -247,8 +249,10 @@
 	// scoreboard's where (polled) only when the Pib stands on no zone.
 	let zoneName = $state(playSession.zoneName);
 	const locationLabel = $derived(
-		(standing && !standing.off && zoneName) || myRow?.where.zone || (live.here?.map ? live.here.map.replace(/_/g, ' ') : 'Hoenn')
+		(standing && !standing.off && zoneName) || myRow?.where.zone || (live.here?.map ? live.here.map.replace(/_/g, ' ') : run ? `Team ${run.side === 'magma' ? 'Magma' : 'Aqua'}` : 'Hoenn')
 	);
+	// Nowhere yet: the title screen, or the professor still asking who you are.
+	const nowhere = $derived(!standing && !myRow?.where.zone && !live.here?.map);
 	// After the name, as the zone sign in the game: who holds where the Pib stands.
 	// Phones: the strip under the pad changes kind under a wave of ink, as the dynamic panel does.
 	// foe2: a double's two living foes (the chip splits), its own kind so the change gets a wave.
@@ -267,11 +271,14 @@
 	const loadProgress = () =>
 		brain.progress().then((p) => {
 			progress = p;
+			asked = true;
 			pulseBrain();
 			if (names.length && p?.party.some((m) => !m.egg && !names[m.dex - 1])) loadNames();
 		}, () => {});
 	const party = $derived(live.party ?? progress?.party ?? []);
 	const partyKeys = $derived(monKeys(party));
+	let asked = $state(false); // progress was read, if there is any
+	const fresh = $derived(asked && party.length === 0);
 	let statsOf = $state<string | null>(null); // the Pokémon whose stats are open (MonStats)
 	function showStats(i: number) {
 		releaseAll(); // a key held down now would never be let go: the window takes the keyboard
@@ -310,20 +317,38 @@
 		loadAlerts();
 		if (standing) loadShare(standing.zone);
 	};
-	// Earnings ("+1.5 Route 104") pop over the bar's logo, those within one pop added up; any other text
-	// from the game or the page is a notice.
+	// Points you win: Earned crosses the strip (the title bar on a desktop, a sum on a phone's side), those within one
+	// moment added up. Time spent in a zone pays a little every few minutes: that only pops over the bar's logo.
+	let earned = $state<{ points: number; source: string; zone: string; key: number } | null>(null);
 	let turfPulse = $state<{ sum: number; key: number } | null>(null);
-	let pulseKey = 0;
+	let earnedOff: ReturnType<typeof setTimeout> | undefined;
+	let lastEarned = live.earned?.n; // before this page: not news
+	$effect(() => {
+		const e = live.earned;
+		if (!e || e.n === lastEarned) return;
+		lastEarned = e.n;
+		untrack(() => {
+			turfPulse = { sum: (turfPulse?.sum ?? 0) + e.points, key: e.n };
+			if (e.source !== 'presence') {
+				earned = { points: (earned?.points ?? 0) + e.points, source: e.source, zone: e.zone, key: earned?.key ?? e.n };
+				clearTimeout(earnedOff);
+				earnedOff = setTimeout(() => (earned = null), 3000);
+				buzz(40);
+			}
+			pointsLanded();
+		});
+	});
+	onMount(() => () => clearTimeout(earnedOff));
 	// untracked: effects say things too, and must not run again when the stack moves
 	const say = (title: string) => untrack(() => live.bubble({ kind: 'note', title, line: '', action: '', href: null }));
-	function toast(text: string) {
-		const [, gain, where] = /^\+([\d.]+) (.*)$/.exec(text) ?? [];
-		if (gain) turfPulse = { sum: (turfPulse?.sum ?? 0) + Number(gain), key: ++pulseKey };
-		const said = gain ? where.split(' · ')[1] : text; // "+5.0 Route 104 · Invasion victory!"
-		if (said) say(said);
-		// points may have landed: the Here card reads its zone again
+	// The Here card reads its zone again.
+	function pointsLanded() {
 		brain.turf().then((t) => (turf = t), () => {});
 		if (standing) loadShare(standing.zone);
+	}
+	function toast(text: string) {
+		say(text);
+		pointsLanded();
 	}
 
 	function send(b: Button, down: boolean) {
@@ -873,7 +898,7 @@
 
 <!-- The bar's name plate; points you just earned pop over it. -->
 {#snippet lens()}
-	<span class="lens" class:hit={!!turfPulse}><LensLogo word="PPPP" />{@render gain()}</span>
+	<span class="lens" class:hit={turfPulse && !earned}><LensLogo word="PPPP" />{#if !earned}{@render gain()}{/if}</span>
 {/snippet}
 
 {#snippet helpButton()}
@@ -892,6 +917,7 @@
 	>
 		{#if land.current}<Casing shell={shellStyle} live={status === 'playing' && !badge} ping={brainPing} />{/if}
 		<header class="loc-bar">
+			{#if earned && run && !phone.current}{#key earned.key}<Earned {...earned} side={run.side} small />{/key}{/if}
 			<span class="loc-pin" aria-hidden="true">
 				<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
 					<path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" />
@@ -1087,7 +1113,7 @@
 			<LinkPanel bind:this={linkPanel} bind:open={linkOpen} bind:state={link} ontoast={toast} dock={askDock ?? live.noticeDock} />
 
 			<!-- Phones (portrait): slim toolbar right under the GBA screen (LIVE & brain ping live on the SP LEDs). -->
-			<div class="mob-bar" class:rookie={me.mode === 'rookie'}>
+			<div class="mob-bar" class:rookie={me.mode === 'rookie'} class:guided={me.mode === 'experienced'}>
 				{#if badge}<span class="mob-warn" role="status"><i></i>{badge}</span>{/if}
 				<button
 					type="button"
@@ -1099,12 +1125,18 @@
 					aria-label={inInvasionBattle ? '2× PvP speed' : 'Fast forward 4×'}
 					onclick={() => setFast(!fast)}
 				>{@render icon(icons.fast, 14)}<span>Fast</span></button>
+				{#if !helpOpen}
+					<button type="button" class="mb-ico" aria-label="Restart Game Boy" disabled={resetting || status !== 'playing'} onclick={resetGameboy}>{@render icon(icons.restart, 16)}</button>
+				{/if}
+				{#if me.mode === 'experienced'}
+					<button type="button" class="m-btn info-mini" class:on={guide.open} aria-label="What now?" aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>?</button>
+				{/if}
 				{#if me.mode === 'rookie'}
 					{#if !helpOpen}<button type="button" class="m-btn info-mini" class:on={guide.open} aria-label="What now?" aria-pressed={guide.open} onclick={() => toggleGuide(live.whatNow?.step)}>?</button>{/if}
 					{@render helpButton()}
 				{/if}
 				<span class="grow"></span>
-				{#if !badge && !helpOpen}{@render lens()}{/if}
+				{#if !badge && !helpOpen}{@render lens()}<span class="grow"></span>{/if}
 				<button
 					type="button"
 					class="mb-ico"
@@ -1172,6 +1204,8 @@
 									<span class="nuz-badge">Linked</span>
 									<span class="s-text">{linkedWith}</span>
 								</button>
+							{:else if nowhere && run}
+								<TeamCard {run} {fresh} />
 							{:else}
 								<ZoneStrip zone={hereZone} label={locationLabel} off={standing?.off} tick={turf?.nextTick} {now} {nuz}>
 									{#snippet faces()}
@@ -1188,6 +1222,7 @@
 					<Ink sweep={strip.sweep} back={stripKind === 'here'}>
 						{#snippet mark()}<DynMark kind={stripKind === 'foe2' ? 'foe' : stripKind} holder={stripHolder} small />{/snippet}
 					</Ink>
+					{#if earned && run && !land.current}{#key earned.key}<Earned {...earned} side={run.side} />{/key}{/if}
 				</div>
 			</div>
 		{/if}
@@ -1208,6 +1243,7 @@
 			>
 				{@render icon(icons.fast, 15)}
 			</button>
+			<button type="button" class="x-restart" aria-label="Restart Game Boy" disabled={resetting || status !== 'playing'} onclick={resetGameboy}>{@render icon(icons.restart, 15)}</button>
 			<button
 				type="button"
 				class="x-shell"
@@ -1230,6 +1266,7 @@
 			{standing}
 			{run}
 			{share}
+			{fresh}
 			{nuz}
 			{now}
 			session={link.session ?? null}
@@ -1348,6 +1385,7 @@
 		flex-shrink: 0;
 	}
 	.loc-bar {
+		position: relative;
 		width: 100%;
 		display: flex;
 		align-items: center;
@@ -2168,6 +2206,18 @@
 			line-height: 16px;
 			text-align: center;
 		}
+		/* In the middle of what the buttons leave. */
+		.mob-bar .lens {
+			margin: 0;
+		}
+		.mob-bar.guided .mb-pill span {
+			display: none;
+		}
+		@media (max-width: 345px) {
+			.mob-bar .lens {
+				display: none;
+			}
+		}
 		.rookie :is(.mb-pill span, .lens :global(svg)) {
 			display: none;
 		}
@@ -2820,7 +2870,7 @@
 		.s-party {
 			display: none;
 		}
-		/* Bottom-left: clean recessed 4-button micro-dock (Menu, Chat, Fast 4×, Shell/Atomic) */
+		/* Bottom-left: clean recessed micro-dock (Menu, Chat, Fast 4×, Restart, Shell/Atomic) */
 		.extras {
 			grid-area: bl;
 			position: relative;
@@ -2828,8 +2878,8 @@
 			display: inline-flex;
 			justify-self: center;
 			align-items: center;
-			gap: 5px;
-			padding: 4px 6px;
+			gap: 3px;
+			padding: 4px;
 			border-radius: 999px;
 			transform: translateY(-21px);
 			background: rgb(0 0 0 / 0.18);

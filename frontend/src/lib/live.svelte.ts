@@ -14,6 +14,8 @@ import type { Cam } from './screen.ts';
 
 class Live {
 	hello = $state<Hello | null>(null);
+	/** The turf points you won last; n counts them, so an equal one still shows. */
+	earned = $state<{ points: number; source: string; zone: string; n: number } | null>(null);
 	here = $state<Here | null>(null);
 	/** Your picture as just picked on your card, for the rail and the menus; '' until then. */
 	picture = $state('');
@@ -241,6 +243,8 @@ class Live {
 			} else if (m?.t === 'foe') {
 				const f: FoeCard = m;
 				this.foe = f.on && f.foes?.length ? f : null;
+			} else if (m?.t === 'earned') {
+				this.earned = { points: m.points, source: m.source, zone: m.zone, n: (this.earned?.n ?? 0) + 1 };
 			} else if (m?.t === 'hover') {
 				this.hover = m.personality ?? 0;
 			} else if (m?.t === 'learn') {

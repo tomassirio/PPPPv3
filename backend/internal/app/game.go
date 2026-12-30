@@ -411,7 +411,7 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		earned, err := t.Apply(ctx, tx, e.At, who.Run, who.Mode, snap, d.Events, d.Active)
 		if live {
 			for _, x := range earned {
-				turfLater.add(func() { fx.toast(x.Pib, fmt.Sprintf("+%.1f %s", x.Points, x.ZoneName)) })
+				turfLater.add(func() { fx.send(x.Pib, earnedLive(x)) })
 			}
 			if len(earned) > 0 && fx.inked != nil {
 				turfLater.add(func() { fx.inked(who.Run.Side) })
@@ -438,7 +438,7 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		}
 		won, err := t.ApplyInvasion(ctx, tx, e.At, d.Who.Run, d.Who.Mode, d.Game, d.Group, d.Num, d.Mode)
 		if live && err == nil && won.Points > 0 {
-			turfLater.add(func() { fx.toast(won.Pib, fmt.Sprintf("+%.1f %s · Invasion victory!", won.Points, won.ZoneName)) })
+			turfLater.add(func() { fx.send(won.Pib, earnedLive(won)) })
 			if fx.inked != nil {
 				turfLater.add(func() { fx.inked(d.Who.Run.Side) })
 			}
@@ -601,4 +601,9 @@ func projections(rdb *redis.Client, f *feed.Service, t *turf.Service, sc *score.
 		deferred(&vr, vetLater)
 	}
 	return []events.Reader{fr, tr, sr, dr, vr, wr, nr}
+}
+
+// earnedLive tells a Pib on the live socket what they just won for their side.
+func earnedLive(e turf.Earning) map[string]any {
+	return map[string]any{"t": "earned", "points": e.Points, "source": e.Source, "zone": e.ZoneName}
 }

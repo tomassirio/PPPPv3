@@ -1,10 +1,11 @@
-// A short buzz under the finger. Android's browsers have navigator.vibrate; iOS has none, but a switch checkbox
+// A short buzz under the finger. Android's browsers have navigator.vibrate, but Chrome drops it, and still says true,
+// while the phone is on silent (its VibrationManagerAndroid.java): a page cannot get round that. iOS has none, but a switch checkbox
 // ticks there when it is flipped (17.4 on). From 26.5
 // only a finger's own tap on a real one ticks: tickable lays one over a button.
 let flip: HTMLLabelElement | undefined;
 
 /** Many phones' motors do not even start on a pulse shorter than this. */
-export const TICK_MS = 18;
+export const TICK_MS = 25;
 
 export function buzz(ms = TICK_MS) {
 	if (typeof navigator === 'undefined') return;

@@ -60,6 +60,7 @@ type Where struct {
 	Facing        uint8  // 1 down, 2 up, 3 left, 4 right (DIR_*); 0 unknown
 	Buddy         uint16 // WithBuddy: the Pokémon walking behind the player, by National Dex number; 0 for none
 	Friendship    uint8  // and how it feels about them
+	BuddyShiny    bool
 }
 
 // ReadWhere reads where the player stands through read(addr, n): SaveBlock1's first 8 bytes (pos,

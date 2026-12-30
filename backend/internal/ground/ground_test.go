@@ -53,7 +53,7 @@ func TestGhosts(t *testing.T) {
 	s.Playing(3, Who{Handle: "LU", Side: "aqua", Game: gen3.Sapphire})
 
 	s.move(1, route101, now)
-	if h := o.last(t, 1); h.T != "here" || h.Map != "MAP_ROUTE101" || len(h.Pibs) != 0 || h.You != (You{X: 5, Y: 7, OW: true, Free: true, Group: 0, Num: 16}) {
+	if h := o.last(t, 1); h.T != "here" || h.Map != "MAP_ROUTE101" || len(h.Pibs) != 0 || h.You != (You{X: 5, Y: 7, OW: true, Free: true, Group: 0, Num: 16, Game: gen3.Ruby, Sprite: "brendan"}) {
 		t.Fatalf("alone: %+v", h)
 	}
 	jo := route101
@@ -247,10 +247,10 @@ func TestBuddy(t *testing.T) {
 		want   *Buddy
 	}{
 		{0, 0, 16, 258, nil},
-		{1, 0, 16, 258, &Buddy{258, 5, 7}},
-		{0, 2, 16, 258, &Buddy{258, 6, 8}}, // two tiles in a read: right behind
-		{0, 0, 16, 0, nil},                 // on a bike
-		{0, 0, 16, 258, &Buddy{258, 6, 8}},
+		{1, 0, 16, 258, &Buddy{258, false, 5, 7}},
+		{0, 2, 16, 258, &Buddy{258, false, 6, 8}}, // two tiles in a read: right behind
+		{0, 0, 16, 0, nil},                        // on a bike
+		{0, 0, 16, 258, &Buddy{258, false, 6, 8}},
 		{9, 9, 16, 258, nil}, // a warp
 		{0, 1, 17, 258, nil}, // a new map
 	} {

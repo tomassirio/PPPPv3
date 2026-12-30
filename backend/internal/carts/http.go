@@ -28,7 +28,7 @@ func (h Handlers) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	c, err := h.S.Upload(r.Context(), rom)
 	if errors.Is(err, ErrUnsupported) {
-		web.Error(w, http.StatusUnprocessableEntity, err.Error()+": only US Ruby, Sapphire and Emerald are supported")
+		web.Error(w, http.StatusUnprocessableEntity, err.Error()+": only US Ruby, Sapphire and Emerald are supported, and US HeartGold or SoulSilver for the walking Pokémon")
 		return
 	}
 	if err != nil {
@@ -43,6 +43,9 @@ func (h Handlers) List(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if c, ok := h.S.followersCart(); ok {
+		cs = append(cs, c)
 	}
 	web.JSON(w, http.StatusOK, cs)
 }

@@ -3,14 +3,14 @@
 	// frame's camera, so it steps as you do. On /play (game set) it answers A or a tap by its friendship.
 	//
 	// ponytail: it is over the picture, so a treetop or a roof you walk under does not cover it; and you cover
-	// it by a cut in the shape of your sprite's box, not its outline.
+	// it by your standing outline, a pixel or two off mid-step.
 	import { onDestroy } from 'svelte';
 	import BuddySprite from './BuddySprite.svelte';
-	import { emotesURL, type Game, type Progress } from './api.ts';
-	import { facing, follow, mood, stands, type Mood, type Trail } from './buddy.ts';
+	import { emotesURL, spriteSheet, type Game, type Progress } from './api.ts';
+	import { BEHIND, BIG, faces, facing, follow, looksAt, mood, stands, steps, type Mood, type Trail } from './buddy.ts';
 	import { effects } from './calm.svelte.ts';
 	import { camShift, popupClip, type Scene } from './ground.ts';
-	import { ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from './ghosts.ts';
+	import { frameOf, ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from './ghosts.ts';
 	import { live } from './live.svelte.ts';
 	import { music } from './music.svelte.ts';
 
@@ -19,22 +19,49 @@
 	let last: Trail | null = null; // follow() of the same camera is the same trail, so a derived may keep it
 	const trail = $derived(scene.cam ? (last = follow(last, scene.cam)) : null);
 	const dex = $derived(scene.here?.you.buddy ?? 0);
-	/** Its 32x32 box on the screen, feet on its tile, in GBA pixels. */
+	/** Its 64x64 box on the screen, feet on its tile, in GBA pixels. */
 	const box = $derived.by(() => {
 		const cam = scene.cam;
 		const at = cam && trail && dex && scene.here?.you.free ? stands(trail, cam) : null;
 		if (!cam || !at) return null;
 		const s = camShift(cam);
-		return { x: ME_X + at.x - s.x - TILE / 2, y: ME_Y + at.y - s.y - TILE };
+		return { x: ME_X + at.x - s.x - 24, y: ME_Y + at.y - s.y - 48 };
 	});
-	// Behind you unless it is further down: the box less where you stand.
-	const cut = $derived.by(() => {
-		if (!box || box.y > ME_Y - TILE) return undefined;
-		const px = (n: number) => `${(Math.min(32, Math.max(0, n)) / 32) * 100}%`;
-		const [l, r, t] = [ME_X + 1 - box.x, ME_X + 15 - box.x, ME_Y - 13 - box.y];
-		return `polygon(0 0, 100% 0, 100% 100%, ${px(r)} 100%, ${px(r)} ${px(t + 3)}, ${px(r - 3)} ${px(t)}, ${px(l + 3)} ${px(t)}, ${px(l)} ${px(t + 3)}, ${px(l)} 100%, 0 100%)`;
+	// Behind you unless it is further down: your outline, standing, is cut out of it.
+	const you = $derived.by(() => {
+		const y = scene.here?.you;
+		const way = (['down', 'up', 'left', 'right'] as const)[(y?.facing || 1) - 1];
+		return y?.game && y.sprite ? { sheet: spriteSheet(y.game, y.sprite), ...frameOf(way, false, 0) } : null;
 	});
+	const sheet = $derived(you?.sheet);
+	let art = $state.raw<HTMLImageElement | null>(null);
+	$effect(() => {
+		if (!sheet) return;
+		const img = new Image();
+		img.onload = () => (art = img);
+		img.src = sheet;
+	});
+	const frame = $derived(you?.frame ?? 0);
+	const flip = $derived(you?.flip ?? false);
+	const outline = $derived.by(() => {
+		if (!art) return '';
+		const c = document.createElement('canvas');
+		[c.width, c.height] = [16 * 8, 32 * 8]; // eight times up: a mask is drawn smooth
+		const g = c.getContext('2d')!;
+		g.imageSmoothingEnabled = false;
+		if (flip) g.setTransform(-1, 0, 0, 1, c.width, 0);
+		g.drawImage(art, frame * 16, 0, 16, 32, 0, 0, c.width, c.height);
+		return `url(${c.toDataURL()})`;
+	});
+	const behind = $derived(!!box && !!outline && box.y <= ME_Y - 48);
 
+	// Talked to, it turns to you, or its back on you.
+	const face = $derived.by(() => {
+		if (!trail) return 'down';
+		if (!said) return scene.cam ? faces(trail, scene.cam) : 'down';
+		const at = looksAt(trail.tx, trail.ty, trail.x, trail.y);
+		return said.does === 'sulks' ? BEHIND[at] : at;
+	});
 	const mon = $derived(party?.find((m) => m.dex === dex && !m.egg && m.hp > 0));
 	let said = $state<(Mood & { n: number }) | null>(null);
 	let times = 0;
@@ -61,13 +88,15 @@
 <div class="layer" style:clip-path={popupClip(scene.cam)}>
 	{#if box}
 		<div class="buddy" style:left="{(box.x / SCREEN_W) * 100}%" style:top="{(box.y / SCREEN_H) * 100}%">
-			{#key said?.n}
-				<div class="mon {effects.calm ? '' : (said?.does ?? '')}" style:clip-path={cut}><BuddySprite {dex} flip={trail!.right !== (said?.does === 'sulks')} /></div>
-			{/key}
+			<div class="stands" class:behind style:--you={outline} style:--x={ME_X - box.x} style:--y={ME_Y - TILE - box.y}>
+				{#key said?.n}
+					<div class="mon {effects.calm ? '' : (said?.does ?? '')}"><BuddySprite {dex} shiny={scene.here?.you.shiny} {face} step={!effects.calm && !!trail && !!scene.cam && steps(trail, scene.cam)} /></div>
+				{/key}
+			</div>
 			{#if game}<button type="button" aria-label={mon?.nick || 'Your Pokémon'} onmousedown={(e) => e.preventDefault()} onclick={answer}></button>{/if}
 			{#if said}
 				{#key said.n}
-					<div class="says" role="status">
+					<div class="says" class:big={BIG.has(dex) && box.y >= ME_Y - 48} role="status">
 						{#if said.emote !== null}
 							<span class="emotes" aria-hidden="true">{#each { length: said.many }, i (i)}<i style:background-image="url({emotesURL})" style:background-position="{said.emote * 50}% 0" style:--i={i}></i>{/each}</span>
 						{/if}
@@ -90,16 +119,23 @@
 	}
 	.buddy {
 		position: absolute;
-		width: calc(32 / 240 * 100%);
-		height: calc(32 / 160 * 100%);
+		width: calc(64 / 240 * 100%);
+		height: calc(64 / 160 * 100%);
 	}
+	.stands,
 	.mon {
 		height: 100%;
+	}
+	.behind {
+		mask:
+			var(--you) calc(var(--x) * var(--px)) calc(var(--y) * var(--px)) / calc(16 * var(--px)) calc(32 * var(--px)) no-repeat,
+			linear-gradient(#000 0 0);
+		mask-composite: exclude;
 	}
 	.buddy button,
 	.buddy button:is(:hover, :active, :focus) {
 		position: absolute;
-		inset: 0;
+		inset: 45% 22% 0;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -110,7 +146,7 @@
 	}
 	.says {
 		position: absolute;
-		bottom: 100%;
+		bottom: 50%;
 		left: 50%;
 		display: grid;
 		justify-items: center;
@@ -118,6 +154,9 @@
 		width: max-content;
 		max-width: calc(120 * var(--px));
 		translate: -50% 0;
+	}
+	.says.big {
+		bottom: 85%;
 	}
 	.emotes {
 		display: flex;
@@ -148,7 +187,7 @@
 	}
 	@keyframes hop {
 		50% {
-			translate: 0 -22%;
+			translate: 0 -11%;
 		}
 	}
 	@keyframes pop {

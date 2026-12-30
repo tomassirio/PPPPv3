@@ -1,40 +1,27 @@
 <script lang="ts">
-	// A Pokémon walking on /play's map: its party icon, two frames of 32x32, filling its box. The icons look left.
-	import { dexIcon } from './api.ts';
-	import { effects } from './calm.svelte.ts';
-	let { dex, flip = false }: { dex: number; flip?: boolean } = $props();
+	// A Pokémon walking on /play's map, from HeartGold's sprites: a 64x64 frame, filling its box, its feet at the
+	// bottom middle. Two frames a side: step is the second.
+	import { followerURL } from './api.ts';
+	import type { Facing } from './ghosts.ts';
+	let { dex, shiny = false, face, step = false }: { dex: number; shiny?: boolean; face: Facing; step?: boolean } = $props();
+	const side = $derived(['up', 'down', 'left', 'right'].indexOf(face));
 </script>
 
-<i class:flip class:still={effects.calm}><b style:background-image="url({dexIcon(dex)})"></b></i>
+<i><b style:background-image="url({followerURL(dex)})" style:left="{side * -200 - (step ? 100 : 0)}%" style:top={shiny ? '-100%' : '0'}></b></i>
 
 <style>
 	i {
+		position: relative;
 		display: block;
 		height: 100%;
 		overflow: hidden;
 	}
-	.flip {
-		scale: -1 1;
-	}
+	/* The whole sheet behind a window a frame wide. */
 	b {
-		display: block;
-		width: 200%;
-		height: 100%;
+		position: absolute;
+		width: 800%;
+		height: 200%;
 		background-size: 100% 100%;
 		image-rendering: pixelated;
-		animation: bob 0.5s steps(1) infinite;
-	}
-	.still b {
-		animation: none;
-	}
-	@keyframes bob {
-		50% {
-			translate: -50% 0;
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		b {
-			animation: none;
-		}
 	}
 </style>

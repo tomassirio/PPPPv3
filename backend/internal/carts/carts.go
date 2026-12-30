@@ -10,10 +10,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tomassirio/PPPPv3/backend/internal/gen4"
 )
 
 type Game string
@@ -56,6 +59,9 @@ var (
 type Service struct {
 	db   *pgxpool.Pool
 	roms string
+
+	fmu       sync.Mutex
+	followers []byte // Followers: read once
 }
 
 // New keeps ROMs in <dataDir>/roms and refuses to start if it cannot write there.
@@ -73,6 +79,34 @@ func New(db *pgxpool.Pool, dataDir string) (*Service, error) {
 	f.Close()
 	os.Remove(f.Name())
 	return &Service{db: db, roms: roms}, nil
+}
+
+// GameHeartGold is no game to play: the walking Pokémon cut from it (gen4), one file next to the ROMs.
+const GameHeartGold Game = "heartgold"
+
+func (s *Service) followersPath() string { return filepath.Join(s.roms, "followers.narc") }
+
+// Followers is the sprite archive gen4.Follower reads; ok is false until an admin adds it.
+func (s *Service) Followers() (narc []byte, ok bool) {
+	s.fmu.Lock()
+	defer s.fmu.Unlock()
+	if s.followers == nil {
+		b, err := os.ReadFile(s.followersPath())
+		if err != nil || sum(b) != gen4.FollowersSHA1 {
+			return nil, false
+		}
+		s.followers = b
+	}
+	return s.followers, true
+}
+
+// followersCart is the archive as the admin's list shows it.
+func (s *Service) followersCart() (Cartridge, bool) {
+	f, err := os.Stat(s.followersPath())
+	if err != nil {
+		return Cartridge{}, false
+	}
+	return Cartridge{Game: GameHeartGold, SHA1: gen4.FollowersSHA1, UploadedAt: f.ModTime()}, true
 }
 
 func (s *Service) path(sha string) string { return filepath.Join(s.roms, sha+".gba") }
@@ -96,27 +130,39 @@ func scan(row pgx.Row) (Cartridge, error) {
 // Upload stores a supported ROM; uploading the same one again returns the existing cartridge.
 func (s *Service) Upload(ctx context.Context, rom []byte) (Cartridge, error) {
 	sha := sum(rom)
+	if sha == gen4.FollowersSHA1 {
+		if err := s.write(s.followersPath(), rom); err != nil {
+			return Cartridge{}, err
+		}
+		c, _ := s.followersCart()
+		return c, nil
+	}
 	rev, ok := Known[sha]
 	if !ok {
 		return Cartridge{}, fmt.Errorf("%w (sha1 %s)", ErrUnsupported, sha)
 	}
-	tmp, err := os.CreateTemp(s.roms, ".upload-*")
-	if err != nil {
-		return Cartridge{}, err
-	}
-	defer os.Remove(tmp.Name()) // a no-op once renamed
-	_, err = tmp.Write(rom)
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), s.path(sha))
-	}
-	if err != nil {
+	if err := s.write(s.path(sha), rom); err != nil {
 		return Cartridge{}, err
 	}
 	return scan(s.db.QueryRow(ctx, `INSERT INTO cartridges (game, revision, sha1) VALUES ($1, $2, $3)
 		ON CONFLICT (sha1) DO UPDATE SET sha1 = EXCLUDED.sha1 RETURNING `+cols, rev.Game, rev.Name, sha))
+}
+
+// write puts b at path whole or not at all.
+func (s *Service) write(path string, b []byte) error {
+	tmp, err := os.CreateTemp(s.roms, ".upload-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // a no-op once renamed
+	_, err = tmp.Write(b)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	return err
 }
 
 // List returns every cartridge, newest first.

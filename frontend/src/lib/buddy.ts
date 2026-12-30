@@ -1,17 +1,17 @@
 // The Pokémon walking behind you on /play: which tile it is on, how far between two it is on the frame
 // shown, and what it does when you talk to it. Pure, so node --test checks it.
-import { TILE } from './ghosts.ts';
+import { facingOf, TILE, type Facing } from './ghosts.ts';
 import type { Cam } from './screen.ts';
 
 /** You on map group.num's tile x, y; it walks from (fx, fy) to (tx, ty), the tile you stepped off. On
- * your own tile it is not out yet. right: it last went that way. */
-export type Trail = { group: number; num: number; x: number; y: number; fx: number; fy: number; tx: number; ty: number; right: boolean };
+ * your own tile it is not out yet. */
+export type Trail = { group: number; num: number; x: number; y: number; fx: number; fy: number; tx: number; ty: number };
 
 /** The trail once the picture's camera is at cam: the same one while you stay on your tile. The camera
  * is on your new tile from a step's first frame, with the picture still up to 15 px behind (cam.dx, dy). */
 export function follow(t: Trail | null, cam: Cam): Trail {
 	const { group, num, x, y } = cam;
-	const fresh = { group, num, x, y, fx: x, fy: y, tx: x, ty: y, right: t?.right ?? false };
+	const fresh = { group, num, x, y, fx: x, fy: y, tx: x, ty: y };
 	if (!t) return fresh;
 	if (t.group !== group || t.num !== num) {
 		// Mid-step on a new map: you walked over its edge, so count its tiles on the last one. A warp stands still.
@@ -29,8 +29,20 @@ export function follow(t: Trail | null, cam: Cam): Trail {
 	const across = Math.abs(dx) >= Math.abs(dy);
 	const tx = across ? x - Math.sign(dx) : x;
 	const ty = across ? y : y - Math.sign(dy);
-	return { group, num, x, y, fx: t.tx, fy: t.ty, tx, ty, right: tx === t.tx ? t.right : tx > t.tx };
+	return { group, num, x, y, fx: t.tx, fy: t.ty, tx, ty };
 }
+
+/** The way something on (x, y) faces to look at (tx, ty). */
+export const looksAt = (x: number, y: number, tx: number, ty: number): Facing => facingOf(Math.sign(tx - x), Math.sign(ty - y), 'down');
+const walking = (t: Trail, cam: Cam) => (cam.dx !== 0 || cam.dy !== 0) && (t.fx !== t.tx || t.fy !== t.ty);
+/** Whether its other foot is out on cam's frame: for the first half of a tile. It stands still when you do. */
+export const steps = (t: Trail, cam: Cam): boolean => walking(t, cam) && Math.max(Math.abs(cam.dx), Math.abs(cam.dy)) > TILE / 2;
+/** The way it faces on cam's frame: where it is walking, then at you. */
+export const faces = (t: Trail, cam: Cam): Facing =>
+	walking(t, cam) ? looksAt(t.fx, t.fy, t.tx, t.ty) : looksAt(t.tx, t.ty, t.x, t.y);
+export const BEHIND: Record<Facing, Facing> = { up: 'down', down: 'up', left: 'right', right: 'left' };
+/** The ones drawn 64 pixels tall; the rest are 32: Steelix, Lugia, Ho-Oh, Wailord, the weather trio. */
+export const BIG = new Set([208, 249, 250, 321, 382, 383, 384]);
 
 /** Where it is on cam's frame, in map pixels (its tile's top-left); null while it is not out. */
 export function stands(t: Trail, cam: Cam): { x: number; y: number } | null {

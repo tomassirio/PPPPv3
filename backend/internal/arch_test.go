@@ -18,6 +18,7 @@ var rules = []struct {
 	{"internal/platform/", []string{"internal/platform/"}},
 	// Leaves: pure, testable with nothing else around.
 	{"internal/gen3", nil},
+	{"internal/gen4", nil},
 	{"internal/gen12", []string{"internal/gen3"}},
 	{"internal/emu", []string{"internal/wire", "internal/gen3"}},
 	{"internal/wire", nil},
@@ -31,6 +32,7 @@ var rules = []struct {
 	{"internal/chat", []string{"internal/platform/", "internal/pibs", "internal/runs"}},
 	{"internal/alerts", []string{"internal/platform/", "internal/pibs"}},
 	{"internal/report", []string{"internal/platform/", "internal/runs", "internal/pibs"}},
+	{"internal/carts", []string{"internal/platform/", "internal/gen3", "internal/gen4"}},
 	{"internal/watch", []string{"internal/platform/", "internal/runs", "internal/pibs", "internal/carts"}},
 	{"internal/guide", []string{"internal/platform/", "internal/gen3"}},
 	{"internal/help", []string{"internal/platform/", "internal/pibs", "internal/runs"}},

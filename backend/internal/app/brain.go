@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,7 @@ import (
 	"github.com/tomassirio/PPPPv3/backend/internal/feed"
 	"github.com/tomassirio/PPPPv3/backend/internal/fleet"
 	"github.com/tomassirio/PPPPv3/backend/internal/gen3"
+	"github.com/tomassirio/PPPPv3/backend/internal/gen4"
 	"github.com/tomassirio/PPPPv3/backend/internal/ground"
 	"github.com/tomassirio/PPPPv3/backend/internal/guide"
 	"github.com/tomassirio/PPPPv3/backend/internal/help"
@@ -398,6 +400,9 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 	hover := hoverLive(hub.Send)
 	consoles.OnWhere = func(pib int64, w gen3.Where) {
 		hover(pib, w.Hover)
+		if _, ok := cartsSvc.Followers(); !ok {
+			w.Buddy = 0 // nothing to draw it with: nobody walks behind anyone
+		}
 		groundSvc.Move(pib, w)
 		linkSvc.ObserveWhere(pib, w.OW, w.BattleOutcome)
 	}
@@ -546,6 +551,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		musicScore: musicScoreHandler(cartsSvc),
 		cry:        cryHandler(cartsSvc),
 		emotes:     emotes(cartsSvc),
+		follower:   follower(cartsSvc),
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)
@@ -709,6 +715,22 @@ func picture(cs *carts.Service, what string, draw func(rom []byte) (*image.Palet
 			return nil, false
 		}
 		return pngs[0], true
+	}
+}
+
+// follower serves GET /api/v1/followers/{file}: a Pokémon walking (gen4.Follower), <National Dex number>.png.
+func follower(cs *carts.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		n, _ := strconv.Atoi(strings.TrimSuffix(r.PathValue("file"), ".png"))
+		narc, _ := cs.Followers()
+		img, ok := gen4.Follower(narc, n)
+		if !ok {
+			web.Error(w, http.StatusNotFound, "no such walking Pokémon")
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		_ = png.Encode(w, img)
 	}
 }
 

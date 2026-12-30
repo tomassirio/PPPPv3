@@ -34,9 +34,12 @@ export function follow(t: Trail | null, cam: Cam): Trail {
 
 /** The way something on (x, y) faces to look at (tx, ty). */
 export const looksAt = (x: number, y: number, tx: number, ty: number): Facing => facingOf(Math.sign(tx - x), Math.sign(ty - y), 'down');
+const walking = (t: Trail, cam: Cam) => (cam.dx !== 0 || cam.dy !== 0) && (t.fx !== t.tx || t.fy !== t.ty);
+/** Whether its other foot is out on cam's frame: for the first half of a tile. It stands still when you do. */
+export const steps = (t: Trail, cam: Cam): boolean => walking(t, cam) && Math.max(Math.abs(cam.dx), Math.abs(cam.dy)) > TILE / 2;
 /** The way it faces on cam's frame: where it is walking, then at you. */
 export const faces = (t: Trail, cam: Cam): Facing =>
-	(cam.dx || cam.dy) && (t.fx !== t.tx || t.fy !== t.ty) ? looksAt(t.fx, t.fy, t.tx, t.ty) : looksAt(t.tx, t.ty, t.x, t.y);
+	walking(t, cam) ? looksAt(t.fx, t.fy, t.tx, t.ty) : looksAt(t.tx, t.ty, t.x, t.y);
 export const BEHIND: Record<Facing, Facing> = { up: 'down', down: 'up', left: 'right', right: 'left' };
 /** The ones drawn 64 pixels tall; the rest are 32: Steelix, Lugia, Ho-Oh, Wailord, the weather trio. */
 export const BIG = new Set([208, 249, 250, 321, 382, 383, 384]);

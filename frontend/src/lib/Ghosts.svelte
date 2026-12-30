@@ -71,7 +71,7 @@
 			{#if s.spot.on}
 				{#if buddies && s.g.buddy}
 					{@const b = s.g.buddy}
-					<div class="buddy" style:z-index={b.y * 2} style:left={left(ME_X - 24 + b.x * TILE)} style:top={top(ME_Y + (b.y - 3) * TILE)}><BuddySprite dex={b.dex} shiny={b.shiny} face={looksAt(b.x, b.y, s.g.x, s.g.y)} /></div>
+					<div class="buddy" style:z-index={b.y * 2} style:left={left(ME_X - 24 + b.x * TILE)} style:top={top(ME_Y + (b.y - 3) * TILE)}><BuddySprite dex={b.dex} shiny={b.shiny} face={looksAt(b.x, b.y, s.g.x, s.g.y)} step={!effects.calm && walks[s.g.pib]?.walking} /></div>
 				{/if}
 				<div class="ghost" style:z-index={s.g.y * 2 + 1} data-side={s.g.side} style:left={left(ME_X + s.g.x * TILE)} style:top={top(ME_Y + (s.g.y - 1) * TILE)}>
 					<span

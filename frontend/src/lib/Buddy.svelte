@@ -7,7 +7,7 @@
 	import { onDestroy } from 'svelte';
 	import BuddySprite from './BuddySprite.svelte';
 	import { emotesURL, spriteSheet, type Game, type Progress } from './api.ts';
-	import { BEHIND, BIG, faces, facing, follow, looksAt, mood, stands, type Mood, type Trail } from './buddy.ts';
+	import { BEHIND, BIG, faces, facing, follow, looksAt, mood, stands, steps, type Mood, type Trail } from './buddy.ts';
 	import { effects } from './calm.svelte.ts';
 	import { camShift, popupClip, type Scene } from './ground.ts';
 	import { frameOf, ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from './ghosts.ts';
@@ -90,7 +90,7 @@
 		<div class="buddy" style:left="{(box.x / SCREEN_W) * 100}%" style:top="{(box.y / SCREEN_H) * 100}%">
 			<div class="stands" class:behind style:--you={outline} style:--x={ME_X - box.x} style:--y={ME_Y - TILE - box.y}>
 				{#key said?.n}
-					<div class="mon {effects.calm ? '' : (said?.does ?? '')}"><BuddySprite {dex} shiny={scene.here?.you.shiny} {face} /></div>
+					<div class="mon {effects.calm ? '' : (said?.does ?? '')}"><BuddySprite {dex} shiny={scene.here?.you.shiny} {face} step={!effects.calm && !!trail && !!scene.cam && steps(trail, scene.cam)} /></div>
 				{/key}
 			</div>
 			{#if game}<button type="button" aria-label={mon?.nick || 'Your Pokémon'} onmousedown={(e) => e.preventDefault()} onclick={answer}></button>{/if}

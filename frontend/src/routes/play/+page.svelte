@@ -2093,6 +2093,7 @@
 			border-radius: 0;
 		}
 		.mob-bar {
+			position: relative;
 			width: 100%;
 			height: 40px;
 			flex-shrink: 0;
@@ -2167,6 +2168,18 @@
 			font-size: 10px;
 			line-height: 16px;
 			text-align: center;
+		}
+		/* In the middle of the bar, whatever stands on either side. */
+		.mob-bar .lens {
+			position: absolute;
+			left: 50%;
+			translate: -50% 0;
+			margin: 0;
+		}
+		@media (max-width: 345px) {
+			.mob-bar .lens {
+				display: none;
+			}
 		}
 		.rookie :is(.mb-pill span, .lens :global(svg)) {
 			display: none;

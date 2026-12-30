@@ -45,6 +45,14 @@ export function areaShort(s: AreaStatus): { head: string; text: string; tone: 'o
 	return null;
 }
 
+/** areaShort in the few words one row has room for. */
+export function areaRow(s: AreaStatus): ReturnType<typeof areaShort> {
+	const a = areaShort(s);
+	if (a?.tone !== 'spent') return a;
+	const used = s.kind !== 'dupe' && s.kind !== 'noballs' && a.text;
+	return used ? { ...a, head: 'Used' } : { ...a, head: '', text: a.head };
+}
+
 /** Play time as the game shows it: 12:05. */
 export function playTime(seconds: number): string {
 	const h = Math.floor(seconds / 3600);

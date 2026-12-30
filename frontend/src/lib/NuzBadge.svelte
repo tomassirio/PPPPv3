@@ -1,18 +1,19 @@
 <script lang="ts">
 	// Nuzlocke: what the area you stand in allows, as a slab with its Poké Ball: lit while the encounter is open,
 	// spent (grey, the Pokémon it went to) once it is used. small: the landscape bezel's.
+	// line: all in one row, over the turf's own row in the strip.
 	import type { AreaStatus } from './api.ts';
 	import Ball from './Ball.svelte';
-	import { areaLine, areaShort } from './nuzlocke.ts';
+	import { areaLine, areaRow, areaShort } from './nuzlocke.ts';
 
-	let { status, small = false }: { status: AreaStatus; small?: boolean } = $props();
-	const s = $derived(areaShort(status));
+	let { status, small = false, line = false }: { status: AreaStatus; small?: boolean; line?: boolean } = $props();
+	const s = $derived(line ? areaRow(status) : areaShort(status));
 </script>
 
 {#if s}
-	<span class="nz {s.tone}" class:small title={areaLine(status)}>
-		<span class="ball" aria-hidden="true"><Ball id={4} size={small ? 12 : 18} /></span>
-		<span class="words"><small>{s.head}</small><b>{s.text}</b></span>
+	<span class="nz {s.tone}" class:small class:line title={areaLine(status)}>
+		<span class="ball" aria-hidden="true"><Ball id={4} size={small ? 12 : line ? 14 : 18} /></span>
+		<span class="words">{#if s.head}<small>{s.head}</small>{/if}<b>{s.text}</b></span>
 	</span>
 {/if}
 
@@ -93,6 +94,28 @@
 	}
 	.small b {
 		font-size: 0.68rem;
+	}
+	.line {
+		gap: 6px;
+		padding: 2px 13px 3px 8px;
+	}
+	.line .words {
+		display: flex;
+		align-items: baseline;
+		gap: 5px;
+	}
+	.line small {
+		flex: 0 9 auto;
+		min-width: 0;
+	}
+	.line b {
+		flex: 0 1 auto;
+		min-width: 0;
+	}
+	@media (max-width: 375px) {
+		.line small {
+			display: none;
+		}
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.open .ball {

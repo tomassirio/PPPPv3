@@ -62,7 +62,7 @@
 	let moreFrom = 0;
 	const phone = new MediaQuery(HANDHELD);
 	/** How far the menu goes to be out of sight: its panel and the torn edge (two columns on a phone on its side). */
-	const moreW = () => (innerHeight <= 500 ? 450 : 290);
+	const moreW = () => (innerHeight <= 500 ? 600 : 290);
 	/** The menu, its host and its scrim come and go from the menu's side; from under a finger, from where it let go. */
 	function slide(el: HTMLElement, what: 'sheet' | 'scrim', { direction }: { direction?: 'in' | 'out' | 'both' } = {}) {
 		const w = moreW();
@@ -889,7 +889,7 @@
 						>
 					{/if}
 					<button type="button" onclick={() => loadReport(false)}>Report</button>
-					{#if import.meta.env.DEV}<button type="button" onclick={resetReport}>Reset report</button>{/if}
+					{#if import.meta.env.DEV}<button type="button" class="dev" onclick={resetReport}>Reset report</button>{/if}
 				</div>
 				{#if pib}
 					<div class="rail-foot">
@@ -2722,14 +2722,12 @@
 		z-index: 1;
 	}
 	/* Under the hosts, the desk goes on to the end of the panel. */
-	@media (min-height: 501px), (min-width: 961px) {
-		:is(.rail-pop, .more-sheet):has(> :global(.booth)) :is(.more-play, .rail-foot) {
-			--sb-ink: var(--cream);
-			--sb-on-bg: var(--cream);
-			--sb-on-ink: var(--black);
-			background: var(--black);
-			color: var(--cream);
-		}
+	:is(.rail-pop, .more-sheet):has(> :global(.booth)) :is(.more-play, .rail-foot) {
+		--sb-ink: var(--cream);
+		--sb-on-bg: var(--cream);
+		--sb-on-ink: var(--black);
+		background: var(--black);
+		color: var(--cream);
 	}
 	/* The phone's menu is the sidebar: the same panel, dragged in from either side. */
 	.more-scrim,
@@ -2821,16 +2819,17 @@
 		}
 	}
 	@media (max-height: 500px) and (max-width: 960px) {
-		.more-sheet {
+		.shell .more-sheet.more-sheet {
 			bottom: 0;
-			width: min(520px, 100vw - 60px);
+			padding-bottom: 0; /* the foot has it */
+			width: min(500px + env(safe-area-inset-left), 100vw - 60px);
 		}
 		.more-sheet .rail {
 			display: grid;
-			grid-template-columns: repeat(2, max-content);
-			justify-content: space-between; /* the hosts stand between them */
+			grid-template-columns: repeat(3, max-content);
+			justify-content: space-between;
 			align-content: start;
-			gap: 0 200px;
+			gap: 0;
 			padding-top: 6px;
 		}
 		.more-sheet .rail .p3 {
@@ -2841,12 +2840,21 @@
 			font-size: 1.7rem;
 		}
 		.more-play {
-			margin-top: auto;
-			max-width: 150px; /* the booth is beside it */
-			box-sizing: border-box;
+			position: absolute; /* in the foot's row, before the way out */
+			z-index: 2;
+			right: 66px;
+			bottom: calc(max(6px, env(safe-area-inset-bottom)) + 4px);
+			flex-wrap: nowrap;
+			padding: 0;
+		}
+		.more-play button {
+			padding: 0 11px;
+		}
+		.more-play .dev {
+			display: none;
 		}
 		.more-sheet .rail-foot {
-			padding: 2px 14px max(6px, env(safe-area-inset-bottom)) 17px;
+			padding: 2px 14px max(6px, env(safe-area-inset-bottom)) max(17px, env(safe-area-inset-left));
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

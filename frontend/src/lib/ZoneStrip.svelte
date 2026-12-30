@@ -19,6 +19,7 @@
 	}: { zone: Zone | null; label: string; off?: boolean; tick: string | undefined; now: number; nuz?: AreaStatus | null; faces?: Snippet } = $props();
 
 	const chip = $derived(zone && !off ? holderChip(zone) : null);
+	const counts = $derived(!!zone && !off);
 	const v = $derived(zone ? verdict(zone) : null);
 	const pct = $derived(zone ? Math.round(zone.share * 100) : 0);
 </script>
@@ -31,11 +32,12 @@
 			{#if zone && !off && zone.weight > 1}<span class="weight" title="Counts as {zone.weight} zones in the map share">×{zone.weight}</span>{/if}
 			{@render faces?.()}
 			<span class="grow"></span>
-			{#if nuz?.kind}<!-- the badge stands at the card's end -->
+			{#if nuz?.kind && counts}<span class="nuz"><NuzBadge status={nuz} line /></span>
+			{:else if nuz?.kind}<!-- the badge stands at the card's end -->
 			{:else if off}<span class="end muted">Not a turf zone</span>
 			{:else if v}<b class="end ink" data-side={v.side}>{v.short}</b>{/if}
 		</span>
-		{#if zone && !off}
+		{#if zone && counts}
 			<span class="row">
 				<CountRing {tick} {now} size={18} />
 				<span class="num left">{tick ? countdown(tick, now) : '…'}</span>
@@ -45,7 +47,7 @@
 			</span>
 		{/if}
 	</span>
-	{#if nuz?.kind}<span class="nuz"><NuzBadge status={nuz} /></span>{/if}
+	{#if nuz?.kind && !counts}<span class="nuz"><NuzBadge status={nuz} /></span>{/if}
 </svelte:element>
 
 <style>
@@ -92,7 +94,7 @@
 		flex: 0 1 auto;
 	}
 	.name {
-		flex: 0 2 auto;
+		flex: 0 1 auto;
 	}
 	.grow,
 	.bar {

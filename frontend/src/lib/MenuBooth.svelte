@@ -29,7 +29,8 @@
 		const seen = new ResizeObserver(() => {
 			const h = el.offsetHeight;
 			const desk = el.offsetTop + h - 30;
-			panel.style.setProperty('--stage-at', `${h > 78 ? el.offsetTop + h * 0.17 : desk}px`);
+			const top = panel.classList.contains('right') ? 0.235 : 0.17; // .ground's own height at that end
+			panel.style.setProperty('--stage-at', `${h > 78 ? el.offsetTop + h * top : desk}px`);
 			panel.style.setProperty('--desk-at', `${desk}px`);
 		});
 		seen.observe(el);

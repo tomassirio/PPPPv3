@@ -67,7 +67,8 @@
 	function slide(el: HTMLElement, what: 'sheet' | 'scrim', { direction }: { direction?: 'in' | 'out' | 'both' } = {}) {
 		const w = moreW();
 		const end = moreSide === 'right' ? w : -w;
-		const from = direction === 'out' ? moreFrom : 0;
+		// Held to the menu's width: a finger further than that would make the duration negative, and the menu stay for good.
+		const from = direction === 'out' ? Math.max(-w, Math.min(w, moreFrom)) : 0;
 		const held = direction === 'in' && moreX !== null;
 		const quiet = held || effects.calm;
 		return {
@@ -1885,7 +1886,18 @@
 			grid-auto-columns: minmax(0, 1fr);
 			padding: 4px max(2px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
 			background: var(--black);
-			box-shadow: 0 4px 0 var(--black); /* a screen of part pixels shows the page under the bar */
+		}
+		/* On a screen of part pixels the browser cuts the bar off a row early, and the page shows: black there too. */
+		:global(body:has(.mob-tabs))::after {
+			content: '';
+			display: block;
+			margin-top: -8px;
+			position: sticky;
+			bottom: -4px;
+			z-index: 22;
+			height: 8px;
+			background: var(--black);
+			pointer-events: none;
 		}
 		/* The bar's torn edge: the side's colour, then the bar's black over it. */
 		.mob-tabs::before,

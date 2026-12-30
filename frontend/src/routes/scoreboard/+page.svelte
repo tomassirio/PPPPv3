@@ -222,14 +222,27 @@
 							{@const i = rows.indexOf(r)}
 							<li class="s{i + 1}" data-side={r.side} style:--len={r.name.length} style:--at="{stepAt(i)}ms">
 								<a href="/trainer/{r.pib}">
-									<span class="burst"><span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span></span>
+									<span class="top">
+										{#if i === 0}
+											<i class="rays" aria-hidden="true"></i>
+											{#each r.party.slice(0, 2) as m, n (n)}<img class="guard" src={brain.dexSprite(m.dex)} alt="" width="64" height="64" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
+										{/if}
+										<span class="burst"><span class="avatar" aria-hidden="true"><Avatar name={r.name} picture={r.picture} /></span></span>
+										{#if i === 0}
+											<svg class="crown" viewBox="0 0 64 46" aria-hidden="true"><path d="M7 40 3 12l15 11L32 4l14 19 15-11-4 28z" /><path class="gems" d="m32 25 5 6-5 6-5-6zM17 28l4 4-4 4-4-4zM47 28l4 4-4 4-4-4z" /></svg>
+										{:else}<span class="s-gem"><TierGem grade={r.grade} size={i === 1 ? 32 : 28} /></span>{/if}
+									</span>
 									<b class="s-name" class:mine={r.pib === me?.id}>{r.name}</b>
 									<span class="block">
 										<b class="s-place">{i + 1}</b>
 										<b class="s-score num" {@attach countUp(r.score, stepAt(i) + 200)}>{r.score}</b>
 										<small class="s-gap num">{apart(rows, i)}</small>
 									</span>
+									{#if i === 0}<b class="s-title"><TierGem grade={r.grade} size={26} />{r.title}</b>{/if}
 								</a>
+								{#if i === 0}
+									<span class="confetti" class:mine={r.pib === me?.id} aria-hidden="true">{#each { length: 26 }, c (c)}<i style:--x="{(c * 37) % 100}%" style:--d="{((c * 7) % 13) / 5}s" style:--w="{5 + ((c * 5) % 6)}px"></i>{/each}</span>
+								{/if}
 								<span class="s-party" role="img" aria-label="Party of {r.party.length}">
 									{#each r.party as m, n (n)}<img style:--n={n} src={brain.dexSprite(m.dex)} alt="" width="48" height="48" loading="lazy" title="Lv {m.level} · {m.tier}" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/each}
 								</span>
@@ -283,6 +296,8 @@
 		gap: 0.9rem;
 	}
 	.scores-head {
+		position: relative;
+		z-index: 2; /* over the winner's sun and confetti */
 		flex-shrink: 0;
 		display: flex;
 		flex-wrap: wrap;
@@ -373,6 +388,94 @@
 		height: 62%;
 		font-size: calc(var(--burst) * 0.2);
 	}
+	/* The winner: a sun behind them, their first two Pokémon at their sides, a crown, their step with a gold lip. */
+	.top {
+		position: relative;
+		display: grid;
+		justify-items: center;
+		width: 100%;
+	}
+	.s1 {
+		--sun: #ffd166;
+	}
+	.steps :is(.s2, .s3) {
+		z-index: 1; /* in front of the winner's sun */
+	}
+	.rays {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: calc(var(--burst) * 4);
+		aspect-ratio: 1;
+		margin: calc(var(--burst) * -2) 0 0 calc(var(--burst) * -2);
+		background: repeating-conic-gradient(rgb(255 209 102 / 0.75) 0 9deg, transparent 9deg 22.5deg);
+		mask-image: radial-gradient(closest-side, #000 35%, transparent);
+		pointer-events: none;
+	}
+	.rays::after {
+		content: '';
+		position: absolute;
+		inset: 12%;
+		background: radial-gradient(closest-side, rgb(255 209 102 / 0.7), transparent);
+	}
+	.s1 .burst {
+		background: var(--sun);
+	}
+	.guard {
+		position: absolute;
+		bottom: -6%;
+		right: calc(50% + var(--burst) * 0.32);
+		width: calc(var(--burst) * 0.95);
+		height: auto;
+		image-rendering: pixelated;
+		filter: drop-shadow(0 4px 0 #0006);
+	}
+	.guard ~ .guard {
+		right: auto;
+		left: calc(50% + var(--burst) * 0.32);
+	}
+	.crown {
+		position: absolute;
+		bottom: 84%;
+		width: calc(var(--burst) * 0.56);
+		overflow: visible;
+		rotate: -7deg;
+		fill: var(--sun);
+		stroke: var(--black);
+		stroke-width: 5;
+		stroke-linejoin: round;
+		paint-order: stroke;
+	}
+	.crown .gems {
+		fill: var(--accent);
+		stroke-width: 0;
+	}
+	.s-gem {
+		position: absolute;
+		left: calc(50% + var(--burst) * 0.2);
+		top: 0;
+	}
+	.confetti {
+		position: absolute;
+		inset: calc(var(--burst) * -0.5) -60% 0;
+		overflow: hidden;
+		pointer-events: none;
+	}
+	.confetti i {
+		position: absolute;
+		top: -14px;
+		left: var(--x);
+		width: var(--w);
+		height: calc(var(--w) * 1.7);
+		background: var(--accent);
+		opacity: 0;
+	}
+	.confetti i:nth-child(3n) {
+		background: var(--sun);
+	}
+	.confetti i:nth-child(3n + 1) {
+		background: var(--cream);
+	}
 	.s-name {
 		position: relative;
 		box-sizing: border-box;
@@ -397,11 +500,39 @@
 		width: 100%;
 		height: 5.8rem;
 		border: 3px solid var(--black);
-		background: var(--accent);
+		background: radial-gradient(#14090f2e 1.4px, transparent 1.8px) 0 0 / 11px 11px, linear-gradient(var(--accent), var(--accent-shade));
 		color: var(--black);
 	}
 	.s1 .block {
-		height: 8.2rem;
+		height: 9.4rem;
+		box-shadow: inset 0 9px 0 var(--sun), inset 0 12px 0 var(--black);
+	}
+	/* Their number, lettered as the wordmark is. */
+	.s1 :is(.s-place, .s-score) {
+		color: var(--cream);
+		paint-order: stroke fill;
+		-webkit-text-stroke: 0.16em var(--black);
+	}
+	.s1 .s-place {
+		color: var(--sun);
+	}
+	.s1 .s-score {
+		font: 400 1.35rem/1.1 var(--poster);
+	}
+	.s1 .s-gap {
+		display: block;
+		font-weight: 800;
+	}
+	.s-title {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 5px;
+		box-sizing: border-box;
+		width: 100%;
+		padding: 4px 6px;
+		background: var(--black);
+		font: 400 min(0.8rem, 8cqw) / 1.1 var(--poster);
 	}
 	.s3 .block {
 		height: 4.9rem;
@@ -679,6 +810,12 @@
 		}
 		.s1 .block {
 			height: 25dvh;
+			box-shadow: inset 0 14px 0 var(--sun), inset 0 19px 0 var(--black);
+			padding-top: calc(2dvh + 14px);
+		}
+		.s-title {
+			font-size: min(1.1rem, 7cqw);
+			padding-top: 8px;
 		}
 		.s3 .block {
 			height: 12.5dvh;
@@ -702,6 +839,15 @@
 		}
 		.s1 .s-score {
 			font-size: 17.5cqw;
+			line-height: 1;
+		}
+		/* The other two are up beside them. */
+		.s1 .s-party {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			height: calc(15dvh - 34px);
+		}
+		.s1 .s-party img:nth-child(-n + 2) {
+			display: none;
 		}
 		.s-gap {
 			display: block;
@@ -809,8 +955,11 @@
 		.steps {
 			margin: 0 0.4rem 9px;
 		}
-		.s1 {
-			--burst: 96px;
+		.steps .s1 {
+			--burst: 104px;
+		}
+		.steps {
+			padding-top: 46px; /* the crown's */
 		}
 	}
 	@media (max-width: 380px) {
@@ -846,8 +995,26 @@
 			top: 52px;
 			--burst: 62px;
 		}
-		.s1 {
-			--burst: 78px;
+		.steps .s1 {
+			--burst: 70px;
+		}
+		.steps {
+			padding-top: 28px;
+		}
+		.block {
+			height: 4.4rem;
+		}
+		.s1 .block {
+			height: 6.6rem;
+		}
+		.s3 .block {
+			height: 3.7rem;
+		}
+		.s-place {
+			font-size: 1.7rem;
+		}
+		.s1 .s-place {
+			font-size: 2.1rem;
 		}
 		.pinned {
 			bottom: 0;
@@ -868,6 +1035,25 @@
 		}
 		.s1 {
 			--turn: 24s;
+		}
+		.rays {
+			animation: turn 36s linear infinite reverse, lit 0.6s ease-out calc(var(--at) + 0.45s) backwards;
+		}
+		.guard {
+			animation: guard 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) calc(var(--at) + 0.7s) backwards, hop 5.4s ease-in-out 2.4s infinite;
+		}
+		.guard ~ .guard {
+			animation-delay: calc(var(--at) + 0.82s), 4.2s;
+		}
+		.crown {
+			animation: crown 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) calc(var(--at) + 0.95s) backwards;
+		}
+		/* Once as they are crowned; for as long as they look when it is you. */
+		.confetti i {
+			animation: fall 2.6s linear calc(var(--at) + 0.9s + var(--d)) 1;
+		}
+		.confetti.mine i {
+			animation-iteration-count: infinite;
 		}
 		/* The face stays upright in its turning burst. */
 		.burst .avatar {
@@ -915,6 +1101,37 @@
 		from {
 			opacity: 0;
 			transform: translateY(-40%) scale(1.5);
+		}
+	}
+	@keyframes lit {
+		from {
+			opacity: 0;
+			scale: 0.3;
+		}
+	}
+	@keyframes guard {
+		from {
+			opacity: 0;
+			translate: 0 60%;
+		}
+	}
+	@keyframes crown {
+		from {
+			opacity: 0;
+			transform: translateY(-160%) rotate(24deg);
+		}
+	}
+	@keyframes fall {
+		from {
+			opacity: 1;
+			transform: none;
+		}
+		80% {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+			transform: translateY(340px) rotate(620deg);
 		}
 	}
 	@keyframes turn {

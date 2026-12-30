@@ -73,6 +73,8 @@ export interface Overlays {
 	notes: boolean;
 	borders: boolean;
 	bubbles: boolean;
+	/** The Pokémon walking behind you, and behind the others. */
+	buddy: boolean;
 }
 export type OverlayKey = keyof Overlays;
 /** Per-channel volume multipliers (0..1), multiplied by the master volume. */
@@ -229,7 +231,7 @@ export const padName = (i: number) => PAD_NAMES[i] ?? `Button ${i}`;
 export const FRAMES = 20;
 export const THEMES: Theme[] = ['auto', 'light', 'dark'];
 export const EFFECTS_MODES: EffectsMode[] = ['auto', 'calm', 'low'];
-export const OVERLAY_KEYS: OverlayKey[] = ['ghosts', 'prints', 'stains', 'notes', 'borders', 'bubbles'];
+export const OVERLAY_KEYS: OverlayKey[] = ['ghosts', 'prints', 'stains', 'notes', 'borders', 'bubbles', 'buddy'];
 export const VOLUME_CHANNELS: VolumeChannel[] = ['game', 'menus', 'voices'];
 
 export const BUTTON_LABELS: Record<BindableButton, string> = {
@@ -261,7 +263,7 @@ export function defaultPrefs(): Prefs {
 		frame: 0,
 		theme: 'dark',
 		effects: 'auto',
-		overlays: { ghosts: true, prints: true, stains: true, notes: true, borders: true, bubbles: true },
+		overlays: { ghosts: true, prints: true, stains: true, notes: true, borders: true, bubbles: true, buddy: true },
 		volumes: { game: 1, menus: 1, voices: 1 },
 		padmap: { ...DEFAULT_PADMAP }
 	};

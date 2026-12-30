@@ -71,7 +71,7 @@ test('loadPrefs defaults old prefs and sanitizes broken effects, overlays and vo
 		store.set('ppppv3:prefs:v1', JSON.stringify({ shell: 'indigo', volume: 0.7, theme: 'dark' }));
 		const old = loadPrefs();
 		assert.equal(old.effects, 'auto');
-		assert.deepEqual(old.overlays, { ghosts: true, prints: true, stains: true, notes: true, borders: true, bubbles: true });
+		assert.deepEqual(old.overlays, { ghosts: true, prints: true, stains: true, notes: true, borders: true, bubbles: true, buddy: true });
 		assert.deepEqual(old.volumes, { game: 1, menus: 1, voices: 1 });
 
 		// Broken values fall back and numbers clamp to 0..1
@@ -85,7 +85,7 @@ test('loadPrefs defaults old prefs and sanitizes broken effects, overlays and vo
 		);
 		const broken = loadPrefs();
 		assert.equal(broken.effects, 'auto');
-		assert.deepEqual(broken.overlays, { ghosts: false, prints: true, stains: true, notes: true, borders: false, bubbles: true });
+		assert.deepEqual(broken.overlays, { ghosts: false, prints: true, stains: true, notes: true, borders: false, bubbles: true, buddy: true });
 		assert.deepEqual(broken.volumes, { game: 1, menus: 0, voices: 1 });
 
 		// Valid new fields round-trip cleanly
@@ -93,13 +93,13 @@ test('loadPrefs defaults old prefs and sanitizes broken effects, overlays and vo
 			'ppppv3:prefs:v1',
 			JSON.stringify({
 				effects: 'low',
-				overlays: { ghosts: true, prints: false, stains: true, notes: false, borders: true, bubbles: false },
+				overlays: { ghosts: true, prints: false, stains: true, notes: false, borders: true, bubbles: false, buddy: false },
 				volumes: { game: 0.5, menus: 0.25, voices: 0 }
 			})
 		);
 		const valid = loadPrefs();
 		assert.equal(valid.effects, 'low');
-		assert.deepEqual(valid.overlays, { ghosts: true, prints: false, stains: true, notes: false, borders: true, bubbles: false });
+		assert.deepEqual(valid.overlays, { ghosts: true, prints: false, stains: true, notes: false, borders: true, bubbles: false, buddy: false });
 		assert.deepEqual(valid.volumes, { game: 0.5, menus: 0.25, voices: 0 });
 	} finally {
 		delete (globalThis as { localStorage?: unknown }).localStorage;

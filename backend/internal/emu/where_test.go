@@ -168,7 +168,16 @@ func TestWhere(t *testing.T) {
 				if (dx == 0) != (d.dx == 0) || (dy == 0) != (d.dy == 0) || dx*d.dx < 0 || dy*d.dy < 0 {
 					t.Fatalf("held (%d, %d): pos moved (%d, %d)", d.dx, d.dy, dx, dy)
 				}
+				if want := map[[2]int16]uint8{{0, 1}: 1, {0, -1}: 2, {-1, 0}: 3, {1, 0}: 4}[[2]int16{d.dx, d.dy}]; after.Facing != want {
+					t.Fatalf("held (%d, %d): faces %d, want %d", d.dx, d.dy, after.Facing, want)
+				}
 				moved = true
+			}
+			lead := slices.IndexFunc(s.Party, func(m gen3.Mon) bool { return !m.Egg && m.HP > 0 })
+			if dex, f, ok := gen3.ReadBuddy(r.Game, read); !ok || lead < 0 || dex != s.Party[lead].Dex {
+				t.Fatalf("buddy %d, friendship %d, %v; the party is %+v", dex, f, ok, s.Party)
+			} else {
+				t.Logf("buddy %d, friendship %d", dex, f)
 			}
 			if !moved {
 				t.Fatal("no direction moved the player: saved somewhere walled in?")

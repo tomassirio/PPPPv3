@@ -545,6 +545,7 @@ func RunBrain(ctx context.Context, cfg config.Config, version string) error {
 		music:      musicHandler(ctx, cartsSvc, cfg.DataDir),
 		musicScore: musicScoreHandler(cartsSvc),
 		cry:        cryHandler(cartsSvc),
+		emotes:     emotes(cartsSvc),
 		fleet: fleet.AdminHandlers{F: consoles,
 			RunOf: func(ctx context.Context, pib int64) (int64, error) {
 				r, err := runsSvc.Current(ctx, pib)
@@ -708,6 +709,21 @@ func picture(cs *carts.Service, what string, draw func(rom []byte) (*image.Palet
 			return nil, false
 		}
 		return pngs[0], true
+	}
+}
+
+// emotes serves GET /api/v1/emotes.png (gen3.Emotes).
+func emotes(cs *carts.Service) http.HandlerFunc {
+	draw := picture(cs, "the emotes", gen3.Emotes)
+	return func(w http.ResponseWriter, r *http.Request) {
+		b, ok := draw(r.Context())
+		if !ok {
+			web.Error(w, http.StatusNotFound, "no cartridge to draw it from yet")
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		_, _ = w.Write(b)
 	}
 }
 

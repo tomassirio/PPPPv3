@@ -53,7 +53,7 @@ func TestGhosts(t *testing.T) {
 	s.Playing(3, Who{Handle: "LU", Side: "aqua", Game: gen3.Sapphire})
 
 	s.move(1, route101, now)
-	if h := o.last(t, 1); h.T != "here" || h.Map != "MAP_ROUTE101" || len(h.Pibs) != 0 || h.You != (You{5, 7, true, true, 0, 16}) {
+	if h := o.last(t, 1); h.T != "here" || h.Map != "MAP_ROUTE101" || len(h.Pibs) != 0 || h.You != (You{X: 5, Y: 7, OW: true, Free: true, Group: 0, Num: 16}) {
 		t.Fatalf("alone: %+v", h)
 	}
 	jo := route101
@@ -227,5 +227,44 @@ func TestStanding(t *testing.T) {
 	}
 	if on := s.On(""); len(on) != 0 {
 		t.Fatalf("on no map: %v", on)
+	}
+}
+
+// A ghost's Pokémon is on the tile they stepped off; not out before a step, after a warp or on a new map.
+func TestBuddy(t *testing.T) {
+	o := newOutbox()
+	s := New(o.send, nil)
+	now := time.Now()
+	s.Playing(1, Who{Handle: "ANA", Side: "magma", Game: gen3.Ruby})
+	s.Playing(2, Who{Handle: "JO", Side: "aqua", Game: gen3.Ruby})
+	s.move(1, route101, now)
+	jo := route101
+	jo.Buddy, jo.Friendship, jo.Facing = 258, 90, 4
+	for i, c := range []struct {
+		dx, dy int16
+		num    int8
+		buddy  uint16
+		want   *Buddy
+	}{
+		{0, 0, 16, 258, nil},
+		{1, 0, 16, 258, &Buddy{258, 5, 7}},
+		{0, 2, 16, 258, &Buddy{258, 6, 8}}, // two tiles in a read: right behind
+		{0, 0, 16, 0, nil},                 // on a bike
+		{0, 0, 16, 258, &Buddy{258, 6, 8}},
+		{9, 9, 16, 258, nil}, // a warp
+		{0, 1, 17, 258, nil}, // a new map
+	} {
+		jo.X, jo.Y, jo.Num, jo.Buddy = jo.X+c.dx, jo.Y+c.dy, c.num, c.buddy
+		here := route101
+		here.Num = c.num
+		s.move(1, here, now)
+		s.move(2, jo, now)
+		got := o.last(t, 1).Pibs[0].Buddy
+		if (got == nil) != (c.want == nil) || got != nil && *got != *c.want {
+			t.Fatalf("step %d: %+v, want %+v", i, got, c.want)
+		}
+	}
+	if you := o.last(t, 2).You; you.Buddy != 258 || you.Friendship != 90 || you.Facing != 4 {
+		t.Fatalf("you: %+v", you)
 	}
 }

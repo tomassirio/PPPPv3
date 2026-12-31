@@ -28,6 +28,13 @@
 				}
 			} catch {}
 		</script>
+		<script>
+			// Chrome offers the install once, often before the app has loaded: kept for InstallButton.
+			addEventListener('beforeinstallprompt', (e) => {
+				e.preventDefault();
+				window.installOffer = e;
+			});
+		</script>
 		%sveltekit.head%
 	</head>
 	<body>

@@ -45,6 +45,11 @@
 			inset: max(16px, env(safe-area-inset-top)) auto auto max(16px, env(safe-area-inset-left));
 		}
 	}
+	/* Over the app's own hover: the poster keeps its colours. */
+	button:hover:not(:disabled) {
+		border-color: var(--black);
+		background: var(--cream);
+	}
 	button:focus-visible {
 		outline: 3px solid var(--cream);
 		outline-offset: 3px;

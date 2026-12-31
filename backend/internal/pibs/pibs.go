@@ -43,16 +43,20 @@ type Pib struct {
 	Sprite      string     `json:"sprite,omitempty"`  // custom character sprite id ("" = default Brendan/May)
 	Role        Role       `json:"role"`
 	Origin      Origin     `json:"origin"`
-	DefectedAt  *time.Time `json:"defectedAt,omitempty"` // last side switch: the Defector tag
-	Handle      string     `json:"handle"`               // for @mentions and name tags; unique, case-blind
-	MutedUntil  *time.Time `json:"mutedUntil,omitempty"` // an admin's mute: no chat lines, no notes
-	EmailAlerts bool       `json:"emailAlerts"`          // a digest of unread alerts by email (Settings)
-	Mode        string     `json:"mode"`                 // "rookie", "experienced" or "nuzlocke"; "" until picked on /mode
-	Advice      bool       `json:"advice"`               // battle advice for a Rookie (Settings); on by default
-	Toured      bool       `json:"toured"`               // saw or skipped the first day tour (ev:player's toured)
-	Avatar      string     `json:"avatar"`               // what they picked: see avatar.go
-	AlertsOff   []string   `json:"alertsOff"`            // alert kinds the Pib turned off (Settings): never stored nor pushed
+	DefectedAt  *time.Time `json:"defectedAt,omitempty"`  // last side switch: the Defector tag
+	Handle      string     `json:"handle"`                // for @mentions and name tags; unique, case-blind
+	MutedUntil  *time.Time `json:"mutedUntil,omitempty"`  // an admin's mute: no chat lines, no notes
+	EmailAlerts bool       `json:"emailAlerts"`           // a digest of unread alerts by email (Settings)
+	Mode        string     `json:"mode"`                  // "rookie", "experienced" or "nuzlocke"; "" until picked on /mode
+	Advice      bool       `json:"advice"`                // battle advice for a Rookie (Settings); on by default
+	Toured      bool       `json:"toured"`                // saw or skipped the first day tour (ev:player's toured)
+	Avatar      string     `json:"avatar"`                // what they picked: see avatar.go
+	AlertsOff   []string   `json:"alertsOff"`             // alert kinds the Pib turned off (Settings): never stored nor pushed
+	EarlyAccess bool       `json:"earlyAccess,omitempty"` // invited alpha tester: may pass the Coming Soon launch gate
 }
+
+// CanPassGate says whether the Pib may sign in and play while the Coming Soon launch gate is closed.
+func (p Pib) CanPassGate() bool { return p.Role == RoleAdmin || p.EarlyAccess }
 
 // Muted says whether the Pib may not send lines or leave notes at now.
 func (p Pib) Muted(now time.Time) bool { return p.MutedUntil != nil && now.Before(*p.MutedUntil) }
@@ -88,11 +92,11 @@ func New(db *pgxpool.Pool) *Service { return &Service{db: db} }
 func norm(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
 var cols = `id, email, name, ` + pictureCol + `, picture,
-	sprite, role, origin, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, toured_at IS NOT NULL, avatar, alerts_off`
+	sprite, role, origin, defected_at, handle, muted_until, email_alerts, coalesce(mode, ''), advice, toured_at IS NOT NULL, avatar, alerts_off, early_access`
 
 func scan(row pgx.Row) (Pib, error) {
 	var p Pib
-	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Photo, &p.Sprite, &p.Role, &p.Origin, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.Toured, &p.Avatar, &p.AlertsOff)
+	err := row.Scan(&p.ID, &p.Email, &p.Name, &p.Picture, &p.Photo, &p.Sprite, &p.Role, &p.Origin, &p.DefectedAt, &p.Handle, &p.MutedUntil, &p.EmailAlerts, &p.Mode, &p.Advice, &p.Toured, &p.Avatar, &p.AlertsOff, &p.EarlyAccess)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
 	}
@@ -166,6 +170,49 @@ func (s *Service) Mute(ctx context.Context, by, id int64, d time.Duration) (Pib,
 		return Pib{}, err
 	}
 	return s.ByID(ctx, id)
+}
+
+// SetEarlyAccess grants or revokes alpha access past the Coming Soon launch gate (ev:admin).
+func (s *Service) SetEarlyAccess(ctx context.Context, by, id int64, on bool) (Pib, error) {
+	if _, err := s.ByID(ctx, id); err != nil {
+		return Pib{}, err
+	}
+	if err := events.Do(ctx, s.db, s.Admin, Apply, events.Event{Kind: "early_access", Pib: id,
+		Data: events.Data(map[string]any{"on": on, "by": by})}); err != nil {
+		return Pib{}, err
+	}
+	return s.ByID(ctx, id)
+}
+
+// Invite pre-creates a Google-origin Pib for email (or finds an existing one) and optionally grants
+// alpha access past the Coming Soon launch gate.
+func (s *Service) Invite(ctx context.Context, by int64, email string, earlyAccess bool) (Pib, error) {
+	e := norm(email)
+	if !strings.Contains(e, "@") {
+		return Pib{}, errors.New("enter an email address")
+	}
+	p, err := s.ByEmail(ctx, e)
+	if errors.Is(err, ErrNotFound) {
+		name, _, _ := strings.Cut(e, "@")
+		id, uuid, err := s.nextID(ctx)
+		if err != nil {
+			return Pib{}, err
+		}
+		if err := s.do(ctx, events.Event{Kind: "joined", Pib: id, UUID: uuid,
+			Data: events.Data(joined{ID: id, UUID: uuid, Email: e, Name: name, Origin: OriginGoogle})}); err != nil {
+			return Pib{}, err
+		}
+		p, err = s.ByEmail(ctx, e)
+		if err != nil {
+			return Pib{}, err
+		}
+	} else if err != nil {
+		return Pib{}, err
+	}
+	if earlyAccess && !p.EarlyAccess {
+		return s.SetEarlyAccess(ctx, by, p.ID, true)
+	}
+	return p, nil
 }
 
 // Ensure returns the Pib with this email, creating it if missing (ev:player's joined). Only the dev

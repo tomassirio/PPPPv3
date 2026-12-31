@@ -94,6 +94,8 @@ export type Pib = {
 	avatar: string;
 	/** Alert kinds turned off in Settings: never stored nor pushed. */
 	alertsOff: string[];
+	/** Invited alpha tester: may pass the Coming Soon launch gate without admin rights. */
+	earlyAccess?: boolean;
 };
 export type Status = { version: string; postgres: string; redis: string };
 export type AccessRequest = { email: string; name: string; picture?: string; createdAt: string };
@@ -846,6 +848,7 @@ export type AdminPlayer = {
 	email: string;
 	role: 'pib' | 'admin';
 	origin: AdminOrigin;
+	earlyAccess?: boolean;
 	side?: Side;
 	game?: Game;
 	mode?: Mode;
@@ -870,7 +873,7 @@ export type AdminPlayersPage = {
 export type AdminPlayersQuery = {
 	q?: string;
 	origin?: '' | AdminOrigin;
-	filter?: '' | 'online' | 'magma' | 'aqua' | 'muted';
+	filter?: '' | 'online' | 'magma' | 'aqua' | 'muted' | 'alpha';
 	sort?: 'default' | 'score' | 'points' | 'turf' | 'handle' | 'lastSeen';
 	dir?: 'asc' | 'desc';
 	page?: number;
@@ -879,6 +882,10 @@ export type AdminPlayersQuery = {
 export const adminMeta = () => api<{ devTools: boolean }>('GET', '/api/v1/admin/meta');
 export const adminPibs = (f: AdminPlayersQuery = {}) => api<AdminPlayersPage>('GET', `/api/v1/admin/pibs${query(f)}`);
 export const adminPib = (pib: number) => api<Pib>('GET', `/api/v1/admin/pibs/${pib}`);
+/** Pre-creates a Pib by email and optionally grants alpha access past the Coming Soon gate. */
+export const invitePib = (email: string, earlyAccess = true) => api<Pib>('POST', '/api/v1/admin/pibs/invite', { email, earlyAccess });
+/** Grants or revokes alpha access past the Coming Soon launch gate. */
+export const setEarlyAccess = (pib: number, on: boolean) => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/early-access`, { on });
 /** 409 into USOABDNTT: only a new run may be one. */
 export const setPibMode = (pib: number, mode: Mode) => api<Pib>('POST', `/api/v1/admin/pibs/${pib}/mode`, { mode });
 

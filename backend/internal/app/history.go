@@ -336,6 +336,11 @@ func summary(e events.Event) string {
 		if u, ok := d["until"].(string); ok {
 			return "Muted until " + u
 		}
+	case "early_access":
+		if on, _ := d["on"].(bool); on {
+			return "Granted alpha access"
+		}
+		return "Revoked alpha access"
 	case "mode":
 		if m, ok := d["mode"].(string); ok {
 			return "Mode set to " + m

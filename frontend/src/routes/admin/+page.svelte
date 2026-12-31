@@ -48,7 +48,7 @@
 	}
 
 	// Players: the brain searches, sorts and pages.
-	type Show = '' | 'online' | 'magma' | 'aqua' | 'muted' | AdminOrigin;
+	type Show = '' | 'online' | 'magma' | 'aqua' | 'muted' | 'alpha' | AdminOrigin;
 	let q = $state('');
 	let show = $state<Show>('');
 	let sort = $state<NonNullable<AdminPlayersQuery['sort']>>('default');
@@ -79,16 +79,38 @@
 		typing = setTimeout(() => loadPlayers(1), 180);
 	}
 
+	let gateClosed = $state(false);
 	let requests = $state<AccessRequest[]>([]);
 	let nth = $state(0);
 	const request = $derived(requests[Math.min(nth, requests.length - 1)]);
 	const loadRequests = () => brain.accessRequests().then((r) => (requests = r), fail);
 	const decide = (r: AccessRequest, verdict: 'approve' | 'deny') =>
-		act(`${r.name} is ${verdict === 'approve' ? 'in' : 'refused'}.`, async () => {
-			await brain.decideAccess(r.email, verdict);
+		act(`${r.name} is ${verdict === 'approve' ? (gateClosed ? 'in (alpha)' : 'in') : 'refused'}.`, async () => {
+			if (verdict === 'approve' && gateClosed) {
+				await brain.decideAccess(r.email, 'approve');
+				await brain.invitePib(r.email, true);
+			} else {
+				await brain.decideAccess(r.email, verdict);
+			}
 			requests = requests.filter((x) => x.email !== r.email);
 			if (verdict === 'approve') loadPlayers();
 		});
+
+	let inviting = $state(false);
+	let inviteEmail = $state('');
+	let inviteAlpha = $state(true);
+	async function sendInvite(e: Event) {
+		e.preventDefault();
+		const email = inviteEmail.trim();
+		if (!email) return;
+		await act(`${email} is ${inviteAlpha ? 'in (alpha)' : 'invited'}.`, async () => {
+			await brain.invitePib(email, inviteAlpha);
+			inviteEmail = '';
+			inviting = false;
+			loadPlayers();
+			loadRequests();
+		});
+	}
 
 	let consoles = $state<Console[]>([]);
 	let servers = $state<WorkerInfo[]>([]);
@@ -113,6 +135,7 @@
 		brain.cartridges().then((c) => (carts = c), fail);
 		brain.balance().then((b) => (sides = b), fail);
 		brain.adminMeta().then((m) => (devTools = m.devTools), () => {});
+		brain.gate().then((g) => (gateClosed = g.closed), () => {});
 		brain.dex().then((d) => (names = d.species.map((e) => e.name)), () => {});
 		const poll = setInterval(loadLive, 15_000);
 		return () => (clearInterval(poll), clearTimeout(quiet), clearTimeout(typing));
@@ -151,6 +174,7 @@
 	<header class="head">
 		<h1>Admin</h1>
 		<span class="grow"></span>
+		<button type="button" class="primary" onclick={() => (inviting = true)}>Invite</button>
 		<button type="button" onclick={() => (gifting = true)}>Gift to everyone</button>
 		<button type="button" onclick={refresh}>Refresh</button>
 	</header>
@@ -181,6 +205,7 @@
 				<select aria-label="Show" bind:value={show} onchange={() => loadPlayers(1)}>
 					<option value="">Everyone</option>
 					<option value="online">Online</option>
+					<option value="alpha">Alpha access</option>
 					<option value="muted">Muted</option>
 					<option value="magma">Magma</option>
 					<option value="aqua">Aqua</option>
@@ -201,6 +226,7 @@
 					<a class="admin-row" href="/admin/pibs/{p.pib}">
 						<span class="dot" class:on={p.online}></span>
 						<span class="grow"><b>@{p.handle}</b><small>{p.name}{p.origin === 'seed' ? ' · Bot' : p.origin === 'dev' ? ' · Dev' : ''}{p.role === 'admin' ? ' · Admin' : ''}</small></span>
+						{#if p.earlyAccess && p.role !== 'admin'}<span class="tag ok">Alpha</span>{/if}
 						{#if p.mutedUntil}<span class="tag bad">Muted</span>{/if}
 						{#if p.side}<span class="tag" data-side={p.side}>{p.game ? gameName[p.game] : sideName[p.side]}</span>{/if}
 						<span class="score">{p.grade ?? ''} {p.score}</span>
@@ -315,6 +341,15 @@
 	{#if said}<button type="button" class={['said', said.bad && 'bad']} role={said.bad ? 'alert' : 'status'} onclick={() => (said = null)}>{said.text}</button>{/if}
 </main>
 
+{#if inviting}
+	<Sheet title="Invite player" onclose={() => (inviting = false)}>
+		<form class="fields" onsubmit={sendInvite}>
+			<input type="email" required placeholder="player@gmail.com" aria-label="Email address" bind:value={inviteEmail} />
+			<label class="check"><input type="checkbox" bind:checked={inviteAlpha} /> Alpha access (can sign in before launch)</label>
+			<button type="submit" class="primary" disabled={busy || !inviteEmail.trim()}>Invite</button>
+		</form>
+	</Sheet>
+{/if}
 {#if gifting}
 	<Sheet title="Gift to everyone" onclose={() => (gifting = false)}>
 		<MysteryGift pib={null} who="everyone" {names} ondone={(m) => (say(m), (gifting = false))} onerror={(e) => (fail(e), (gifting = false))} />
@@ -345,6 +380,13 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 0.9rem;
+		cursor: pointer;
 	}
 	.dot {
 		flex: none;

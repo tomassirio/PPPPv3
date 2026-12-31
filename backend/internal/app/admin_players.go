@@ -28,23 +28,24 @@ type adminPlayers struct {
 
 // adminPlayer is one row in GET /api/v1/admin/pibs.
 type adminPlayer struct {
-	Pib        int64       `json:"pib"`
-	Handle     string      `json:"handle"`
-	Name       string      `json:"name"`
-	Email      string      `json:"email"`
-	Role       pibs.Role   `json:"role"`
-	Origin     pibs.Origin `json:"origin"`
-	Side       string      `json:"side,omitempty"`
-	Game       string      `json:"game,omitempty"`
-	Mode       string      `json:"mode,omitempty"`
-	Online     bool        `json:"online"`
-	MutedUntil *time.Time  `json:"mutedUntil,omitempty"`
-	LastSeenAt *time.Time  `json:"lastSeenAt,omitempty"`
-	Score      int         `json:"score"`
-	Grade      string      `json:"grade,omitempty"`
-	Points     int         `json:"points"`
-	Turf       float64     `json:"turf"`
-	Badges     int         `json:"badges"`
+	Pib         int64       `json:"pib"`
+	Handle      string      `json:"handle"`
+	Name        string      `json:"name"`
+	Email       string      `json:"email"`
+	Role        pibs.Role   `json:"role"`
+	Origin      pibs.Origin `json:"origin"`
+	EarlyAccess bool        `json:"earlyAccess,omitempty"`
+	Side        string      `json:"side,omitempty"`
+	Game        string      `json:"game,omitempty"`
+	Mode        string      `json:"mode,omitempty"`
+	Online      bool        `json:"online"`
+	MutedUntil  *time.Time  `json:"mutedUntil,omitempty"`
+	LastSeenAt  *time.Time  `json:"lastSeenAt,omitempty"`
+	Score       int         `json:"score"`
+	Grade       string      `json:"grade,omitempty"`
+	Points      int         `json:"points"`
+	Turf        float64     `json:"turf"`
+	Badges      int         `json:"badges"`
 }
 
 type adminPlayerCounts struct {
@@ -116,6 +117,10 @@ func (a adminPlayers) List(w http.ResponseWriter, r *http.Request) {
 			if p.MutedUntil == nil || !now.Before(*p.MutedUntil) {
 				continue
 			}
+		case "alpha":
+			if !p.EarlyAccess {
+				continue
+			}
 		}
 		if search != "" &&
 			!strings.Contains(strings.ToLower(p.Handle), search) &&
@@ -170,6 +175,7 @@ func (a adminPlayers) loadAll(ctx context.Context) ([]adminPlayer, error) {
 			p.email,
 			p.role,
 			p.origin,
+			p.early_access,
 			coalesce(r.side, ''),
 			coalesce(r.game, ''),
 			coalesce(p.mode, ''),
@@ -201,7 +207,7 @@ func (a adminPlayers) loadAll(ctx context.Context) ([]adminPlayer, error) {
 		var p adminPlayer
 		var badgesMask int
 		if err := rows.Scan(
-			&p.Pib, &p.Handle, &p.Name, &p.Email, &p.Role, &p.Origin,
+			&p.Pib, &p.Handle, &p.Name, &p.Email, &p.Role, &p.Origin, &p.EarlyAccess,
 			&p.Side, &p.Game, &p.Mode, &p.MutedUntil, &p.LastSeenAt,
 			&p.Score, &p.Grade, &badgesMask, &p.Points, &p.Turf,
 		); err != nil {

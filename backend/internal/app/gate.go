@@ -39,10 +39,10 @@ func (g gate) Status(w http.ResponseWriter, _ *http.Request) {
 	web.JSON(w, http.StatusOK, map[string]any{"closed": g.isClosed(), "launch_at": g.launchAt()})
 }
 
-// guard answers 403 "coming soon" to anyone but an admin while the gate is closed.
+// guard answers 403 "coming soon" to anyone without admin or alpha access while the gate is closed.
 func (g gate) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if g.isClosed() && !isAdmin(r.Context()) {
+		if g.isClosed() && !canPassGate(r.Context()) {
 			web.JSON(w, http.StatusForbidden, map[string]any{"error": "coming soon", "launch_at": g.launchAt()})
 			return
 		}

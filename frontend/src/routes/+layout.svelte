@@ -241,7 +241,9 @@
 	// refuses the rest anyway; unknown (brain down) counts as open.
 	let gate = $state<brain.Gate>();
 	brain.gate().then((g) => (gate = g), () => (gate = { closed: false, launch_at: null }));
-	const gated = $derived(!!gate?.closed && pib !== undefined && pib?.role !== 'admin');
+	const gated = $derived(
+		!!gate?.closed && page.url.pathname !== '/pending' && pib !== undefined && pib?.role !== 'admin' && !pib?.earlyAccess
+	);
 	brain.status().then((s) => (version = s.version), () => {});
 	// The run changes on /start: read it again on every page. An effect, not afterNavigate, which stays
 	// silent when a hot reload mounts this layout again: the side's emblem was gone until the next page.

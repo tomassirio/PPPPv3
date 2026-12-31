@@ -87,17 +87,187 @@ export function facing(t: Trail, way: number | undefined): boolean {
 
 /** does: turns its back, looks, hops or hops about. emote: of the games' three (emotesURL), and how many. */
 export type Mood = { does: 'sulks' | 'looks' | 'hops' | 'dances'; emote: 0 | 1 | 2 | null; many: number; line: string };
-// The games' own steps of friendship (the Verdanturf and Pacifidlog raters'), most of them.
-const MOODS: { to: number; does: Mood['does']; emote: Mood['emote']; many: number; lines: [string, string] }[] = [
-	{ to: 50, does: 'sulks', emote: null, many: 0, lines: ['won’t look at you.', 'turns its back on you.'] },
-	{ to: 100, does: 'looks', emote: 0, many: 1, lines: ['is still sizing you up.', 'tilts its head at you.'] },
-	{ to: 150, does: 'hops', emote: 1, many: 1, lines: ['perks up!', 'is getting used to you.'] },
-	{ to: 220, does: 'hops', emote: 2, many: 1, lines: ['leans against your leg.', 'is happy to walk with you.'] },
-	{ to: 255, does: 'dances', emote: 2, many: 2, lines: ['can’t stop hopping around you!', 'wants to be picked up!'] },
-	{ to: 256, does: 'dances', emote: 2, many: 3, lines: ['would follow you anywhere.', 'adores you!'] }
+
+/** Extra context for richer, situation-aware follower dialogue. */
+export type MoodContext = { cue?: BuddyCue; shiny?: boolean; map?: string };
+
+// The games' own steps of friendship (the Verdanturf and Pacifidlog raters'), with rich HGSS-style lines.
+const MOODS: { to: number; does: Mood['does']; emote: Mood['emote']; many: number; lines: readonly string[] }[] = [
+	{
+		to: 50,
+		does: 'sulks',
+		emote: null,
+		many: 0,
+		lines: [
+			'won’t look at you.',
+			'turns its back on you.',
+			'pretends it didn’t hear you.',
+			'stares off at the horizon instead.',
+			'takes a tiny step back when you reach out.',
+			'huffs quietly and crosses its arms.'
+		]
+	},
+	{
+		to: 100,
+		does: 'looks',
+		emote: 0,
+		many: 1,
+		lines: [
+			'is still sizing you up.',
+			'tilts its head at you.',
+			'sniffs the air around your shoes.',
+			'watches your every step with bright eyes.',
+			'is poking at a pebble on the ground.',
+			'looks up, wondering where you’re headed next.'
+		]
+	},
+	{
+		to: 150,
+		does: 'hops',
+		emote: 1,
+		many: 1,
+		lines: [
+			'perks up!',
+			'is getting used to you.',
+			'gives a happy little hop at the sound of your voice!',
+			'seems excited to be walking around Hoenn!',
+			'is looking around eagerly for wild Pokémon!',
+			'bounces on its toes, ready to go!',
+			'trots up close and grins at you!'
+		]
+	},
+	{
+		to: 220,
+		does: 'hops',
+		emote: 2,
+		many: 1,
+		lines: [
+			'leans against your leg.',
+			'is happy to walk with you.',
+			'hums cheerfully as it trots beside you!',
+			'looks up at you with trusting eyes.',
+			'twirls around once, full of energy!',
+			'seems proud to be leading your team!',
+			'nudges your hand gently, asking for a pat.'
+		]
+	},
+	{
+		to: 255,
+		does: 'dances',
+		emote: 2,
+		many: 2,
+		lines: [
+			'can’t stop hopping around you!',
+			'wants to be picked up!',
+			'is beaming from ear to ear!',
+			'rubs its cheek against your knee happily!',
+			'looks ready to take on the whole Hoenn League with you!',
+			'does a little victory spin just for you!',
+			'is bursting with joy!'
+		]
+	},
+	{
+		to: 256,
+		does: 'dances',
+		emote: 2,
+		many: 3,
+		lines: [
+			'would follow you anywhere.',
+			'adores you!',
+			'is so happy it started dancing!',
+			'looks at you like you’re the best Trainer in Hoenn!',
+			'refuses to leave your side for even a second!',
+			'glows with pure happiness just being near you!',
+			'is hugging your leg and won’t let go!'
+		]
+	}
 ];
+
+const CUE_LINES: Record<Exclude<BuddyCue, null>, { does: Mood['does']; emote: Mood['emote']; lines: readonly string[] }> = {
+	slp: {
+		does: 'looks',
+		emote: null,
+		lines: [
+			'is fast asleep… it’s snoring softly.',
+			'yawns and curls up by your feet.',
+			'is dreaming about Pokéblocks.'
+		]
+	},
+	psn: {
+		does: 'looks',
+		emote: 0,
+		lines: [
+			'shivers and looks pale… it needs an Antidote.',
+			'is trying to stay strong despite the poison.',
+			'winces and leans weakly against your shoe.'
+		]
+	},
+	brn: {
+		does: 'looks',
+		emote: 1,
+		lines: [
+			'is wincing from its burn!',
+			'blows on its burn and looks up at you.',
+			'looks uncomfortable from the heat…'
+		]
+	},
+	par: {
+		does: 'looks',
+		emote: 1,
+		lines: [
+			'is tingling with static and can barely move!',
+			'gives you a tiny shock when you reach out!',
+			'tries to hop, but its legs are stiff.'
+		]
+	},
+	frz: {
+		does: 'looks',
+		emote: 0,
+		lines: [
+			'is shivering! It’s freezing cold!',
+			'looks at you from behind a sheen of frost.'
+		]
+	},
+	low: {
+		does: 'looks',
+		emote: 0,
+		lines: [
+			'looks worn out… maybe a Pokémon Center soon?',
+			'is breathing hard, yet refuses to fall behind.',
+			'nudges your bag, hoping for a Potion.',
+			'is swaying a little, but stays right at your side.'
+		]
+	}
+};
+
+const SHINY_LINES = [
+	'catches the sunlight and sparkles proudly!',
+	'shows off its rare colours with a smug little hop!'
+] as const;
+
+function placeLines(map: string): readonly string[] | null {
+	const u = map.toUpperCase();
+	if (!u) return null;
+	if (u.includes('WOODS') || u.includes('FOREST')) return ['is sniffing the fresh forest breeze!', 'listens to the leaves rustling overhead.'];
+	if (u.includes('CAVE') || u.includes('TUNNEL') || u.includes('CAVERN') || u.includes('MT_')) return ['listens closely to the echoes in the dark…', 'stays a little closer to you in the shadows.'];
+	if (u.includes('CITY') || u.includes('TOWN')) return ['is taking in all the sights of town!', 'watches the townspeople passing by with curiosity.'];
+	if (u.includes('ROUTE')) return ['seems eager to explore the road ahead!', 'is scanning the tall grass nearby!'];
+	return null;
+}
+
 /** What it does the nth time you talk to it. */
-export function mood(friendship: number, name: string, n: number): Mood {
+export function mood(friendship: number, name: string, n: number, ctx?: MoodContext): Mood {
+	if (ctx?.cue && n % 2 === 0) {
+		const c = CUE_LINES[ctx.cue];
+		return { does: c.does, emote: c.emote, many: c.emote === null ? 0 : 1, line: `${name} ${c.lines[Math.floor(n / 2) % c.lines.length]}` };
+	}
 	const m = MOODS.find((m) => friendship < m.to) ?? MOODS[MOODS.length - 1];
-	return { does: m.does, emote: m.emote, many: m.many, line: `${name} ${m.lines[n % 2]}` };
+	if (ctx?.shiny && friendship >= 100 && n % 5 === 2) {
+		return { does: m.does, emote: m.emote, many: m.many, line: `${name} ${SHINY_LINES[Math.floor(n / 5) % SHINY_LINES.length]}` };
+	}
+	const where = ctx?.map && friendship >= 100 && n % 4 === 3 ? placeLines(ctx.map) : null;
+	if (where) {
+		return { does: m.does, emote: m.emote, many: m.many, line: `${name} ${where[Math.floor(n / 4) % where.length]}` };
+	}
+	return { does: m.does, emote: m.emote, many: m.many, line: `${name} ${m.lines[n % m.lines.length]}` };
 }

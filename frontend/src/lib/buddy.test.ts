@@ -50,6 +50,13 @@ test('you talk to it facing it', () => {
 test('the better friends, the warmer', () => {
 	assert.deepEqual([0, 49, 50, 99, 100, 150, 220, 254, 255].map((f) => mood(f, 'A', 0).many), [0, 0, 1, 1, 1, 1, 2, 2, 3]);
 	assert.equal(mood(70, 'MUDKIP', 1).line, 'MUDKIP tilts its head at you.');
+	// Varied lines per tier, plus status, low-HP, shiny, and location context.
+	const lines = new Set(Array.from({ length: 6 }, (_, i) => mood(120, 'LEL', i).line));
+	assert.equal(lines.size, 6);
+	assert.match(mood(200, 'LEL', 0, { cue: 'slp' }).line, /asleep|snoring/);
+	assert.match(mood(200, 'LEL', 0, { cue: 'low' }).line, /worn out|Pokémon Center/);
+	assert.match(mood(150, 'LEL', 2, { shiny: true }).line, /sparkles|colours/);
+	assert.match(mood(150, 'LEL', 3, { map: 'PETALBURG_WOODS' }).line, /forest|leaves/);
 });
 
 test('all 386 species map into 5 height categories and render scales', () => {

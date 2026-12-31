@@ -149,6 +149,7 @@
 	});
 
 	let said = $state<(Mood & { n: number }) | null>(null);
+	let typed = $state(0);
 	let times = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	onDestroy(() => {
@@ -156,15 +157,44 @@
 		clearTimeout(popTimer);
 	});
 
+	// Typewriter reveal for the GBA dialogue box (instant under reduced motion).
+	$effect(() => {
+		const s = said;
+		if (!s) {
+			typed = 0;
+			return;
+		}
+		if (effects.calm) {
+			typed = s.line.length;
+			return;
+		}
+		typed = 0;
+		const t = setInterval(() => {
+			if (typed >= s.line.length) {
+				clearInterval(t);
+				return;
+			}
+			typed++;
+		}, 22);
+		return () => clearInterval(t);
+	});
+
 	function answer() {
 		if (!box || !game) return;
 		idleGlance = null;
 		idleHop = false;
 		idleEmote = null;
-		said = { ...mood(scene.here?.you.friendship ?? 0, mon?.nick || 'It', times), n: ++times };
+		said = {
+			...mood(scene.here?.you.friendship ?? 0, mon?.nick || 'It', times, {
+				cue,
+				shiny: scene.here?.you.shiny,
+				map: scene.here?.map
+			}),
+			n: ++times
+		};
 		if (said.does !== 'sulks') music.cry(game, dex);
 		clearTimeout(timer);
-		timer = setTimeout(() => (said = null), 3000);
+		timer = setTimeout(() => (said = null), 4200);
 	}
 	/** A was pressed: it answers if you face it. */
 	export function talk() {
@@ -190,14 +220,13 @@
 				</div>
 				{#if game}<button type="button" aria-label={mon?.nick || 'Your Pokémon'} onmousedown={(e) => e.preventDefault()} onclick={answer}></button>{/if}
 				{#if said}
-					{#key said.n}
-						<div class="says" style:bottom="{saysBottom}%" role="status">
-							{#if said.emote !== null}
-								<span class="emotes" aria-hidden="true">{#each { length: said.many }, i (i)}<i style:background-image="url({emotesURL})" style:background-position="{said.emote * 50}% 0" style:--i={i}></i>{/each}</span>
-							{/if}
-							<p>{said.line}</p>
-						</div>
-					{/key}
+					{#if said.emote !== null}
+						{#key said.n}
+							<div class="says" style:bottom="{saysBottom}%" aria-hidden="true">
+								<span class="emotes">{#each { length: said.many }, i (i)}<i style:background-image="url({emotesURL})" style:background-position="{said.emote * 50}% 0" style:--i={i}></i>{/each}</span>
+							</div>
+						{/key}
+					{/if}
 				{:else if idleEmote !== null}
 					<div class="says" style:bottom="{saysBottom}%" aria-hidden="true">
 						<span class="emotes"><i style:background-image="url({emotesURL})" style:background-position="{idleEmote * 50}% 0" style:--i={0}></i></span>
@@ -211,6 +240,14 @@
 				{/if}
 			</div>
 		</div>
+		{#if said}
+			{#key said.n}
+				<button type="button" class="dialog" onmousedown={(e) => e.preventDefault()} onclick={() => (said = null)}>
+					<span class="dialog-text" role="status">{said.line.slice(0, typed)}</span>
+					{#if typed >= said.line.length}<i class="caret" aria-hidden="true"></i>{/if}
+				</button>
+			{/key}
+		{/if}
 	{/if}
 </div>
 
@@ -304,15 +341,49 @@
 		image-rendering: pixelated;
 		animation: pop 0.25s cubic-bezier(0.2, 1.8, 0.4, 1) calc(var(--i) * 0.15s) backwards;
 	}
-	p {
-		margin: 0;
-		padding: calc(2 * var(--px)) calc(4 * var(--px));
+	/* Authentic GBA Hoenn dialogue box anchored at the bottom of the screen. */
+	.dialog,
+	.dialog:is(:hover, :active, :focus) {
+		position: absolute;
+		left: calc(6 * var(--px));
+		right: calc(6 * var(--px));
+		bottom: calc(5 * var(--px));
+		min-height: calc(34 * var(--px));
+		padding: calc(5 * var(--px)) calc(14 * var(--px)) calc(5 * var(--px)) calc(8 * var(--px));
+		box-sizing: border-box;
+		display: flex;
+		align-items: center;
+		border: calc(1.5 * var(--px)) solid #384050;
 		border-radius: calc(4 * var(--px));
-		background: rgb(13 14 23 / 0.9);
-		color: #fff;
-		font-size: calc(7 * var(--px));
-		line-height: 1.3;
-		text-align: center;
+		background: #f8f8f0;
+		box-shadow:
+			inset 0 0 0 calc(2 * var(--px)) #5ea698,
+			inset 0 0 0 calc(3 * var(--px)) #d8e8e2,
+			0 calc(2 * var(--px)) calc(6 * var(--px)) rgb(0 0 0 / 0.45);
+		color: #2e3440;
+		font-family: var(--font-body);
+		font-size: calc(8.2 * var(--px));
+		font-weight: 700;
+		line-height: 1.32;
+		text-align: left;
+		text-shadow: 0 calc(0.8 * var(--px)) 0 #d0d4dc;
+		cursor: pointer;
+		pointer-events: auto;
+		transform: none;
+		animation: dialog-in 0.14s ease-out backwards;
+	}
+	.dialog-text {
+		display: block;
+	}
+	.caret {
+		position: absolute;
+		right: calc(6 * var(--px));
+		bottom: calc(5 * var(--px));
+		width: calc(6 * var(--px));
+		height: calc(4.5 * var(--px));
+		background: #d94136;
+		clip-path: polygon(0 0, 100% 0, 50% 100%);
+		animation: caret-bob 0.65s steps(2) infinite;
 	}
 	/* Subtle status & low-HP cues floating above the Pokémon. */
 	.cue {
@@ -435,6 +506,21 @@
 			translate: 0 40%;
 		}
 	}
+	@keyframes dialog-in {
+		from {
+			opacity: 0;
+			translate: 0 calc(4 * var(--px));
+		}
+	}
+	@keyframes caret-bob {
+		0%,
+		100% {
+			translate: 0 0;
+		}
+		50% {
+			translate: 0 calc(1.5 * var(--px));
+		}
+	}
 	@keyframes drift {
 		0% {
 			opacity: 0;
@@ -476,7 +562,9 @@
 		.mon,
 		.emotes i,
 		.flash,
-		.cue i {
+		.cue i,
+		.dialog,
+		.caret {
 			animation: none;
 		}
 	}

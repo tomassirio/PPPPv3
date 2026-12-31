@@ -87,7 +87,7 @@ func (rt Handlers) signInEmail(w http.ResponseWriter, r *http.Request, email, na
 			slog.Warn("origin upgrade not saved", "pib", p.ID, "err", err)
 		}
 	}
-	if err == nil && rt.gated(p.Role == pibs.RoleAdmin) {
+	if err == nil && rt.gated(p.CanPassGate()) {
 		http.Redirect(w, r, "/", http.StatusFound) // signed straight out: the Coming soon page
 		return
 	}
@@ -125,7 +125,7 @@ func (rt Handlers) Dev(w http.ResponseWriter, r *http.Request) {
 	if err == nil && admin {
 		err = rt.Pibs.SeedAdmins(r.Context(), []string{email})
 	}
-	if err == nil && rt.gated(admin || p.Role == pibs.RoleAdmin) {
+	if err == nil && rt.gated(admin || p.CanPassGate()) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}

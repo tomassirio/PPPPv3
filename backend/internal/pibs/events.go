@@ -74,6 +74,7 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		Avatar string     `json:"avatar"`
 		Off    []string   `json:"off"`
 		Until  *time.Time `json:"until"`
+		On     bool       `json:"on"`
 		Scores []v2Score  `json:"scores"`
 	}
 	if err := json.Unmarshal(e.Data, &d); err != nil {
@@ -126,6 +127,8 @@ func Apply(ctx context.Context, tx pgx.Tx, e events.Event) error {
 		_, err = tx.Exec(ctx, "UPDATE pibs SET mode = NULL, toured_at = NULL WHERE id = $1", e.Pib)
 	case "muted": // ev:admin: until nil unmutes
 		_, err = tx.Exec(ctx, "UPDATE pibs SET muted_until = $2 WHERE id = $1", e.Pib, d.Until)
+	case "early_access": // ev:admin: alpha access past the Coming Soon launch gate
+		_, err = tx.Exec(ctx, "UPDATE pibs SET early_access = $2 WHERE id = $1", e.Pib, d.On)
 	case "v2_scores": // ev:admin: PPPPv2's Trainer Scores, by email
 		for _, v := range d.Scores {
 			if _, err = tx.Exec(ctx, "UPDATE pibs SET v2_trainer_score = $2 WHERE email = $1", v.Email, v.Score); err != nil {
@@ -150,10 +153,10 @@ func Reset(ctx context.Context, tx pgx.Tx) error {
 	}
 	for _, q := range []string{
 		"UPDATE pibs SET handle = '__' || id",
-		`UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT, muted_until = NULL, v2_trainer_score = NULL, toured_at = NULL, avatar = DEFAULT, alerts_off = DEFAULT
+		`UPDATE pibs SET sprite = DEFAULT, mode = DEFAULT, muted_until = NULL, v2_trainer_score = NULL, toured_at = NULL, avatar = DEFAULT, alerts_off = DEFAULT, early_access = false
 			WHERE id NOT IN (SELECT id FROM genesis_pibs)`,
 		`UPDATE pibs p SET handle = g.handle, sprite = g.sprite, mode = g.mode, muted_until = g.muted_until, v2_trainer_score = g.v2_trainer_score,
-			toured_at = g.toured_at, avatar = g.avatar, alerts_off = g.alerts_off FROM genesis_pibs g WHERE p.id = g.id`,
+			toured_at = g.toured_at, avatar = g.avatar, alerts_off = g.alerts_off, early_access = g.early_access FROM genesis_pibs g WHERE p.id = g.id`,
 	} {
 		if _, err := tx.Exec(ctx, q); err != nil {
 			return fmt.Errorf("pibs: reset: %w", err)

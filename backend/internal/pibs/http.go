@@ -86,6 +86,61 @@ func (h AdminHandlers) Mute(w http.ResponseWriter, r *http.Request) {
 	web.JSON(w, http.StatusOK, p)
 }
 
+// SetEarlyAccess toggles alpha access past the Coming Soon launch gate: {"on": true|false}.
+func (h AdminHandlers) SetEarlyAccess(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		On bool `json:"on"`
+	}
+	id, err := strconv.ParseInt(r.PathValue("pib"), 10, 64)
+	if err == nil {
+		err = web.Decode(r, &in)
+	}
+	if err != nil {
+		web.Error(w, http.StatusBadRequest, `send {"on": true} or {"on": false}`)
+		return
+	}
+	var by int64
+	if h.PibOf != nil {
+		by = h.PibOf(r.Context())
+	}
+	p, err := h.S.SetEarlyAccess(r.Context(), by, id, in.On)
+	if errors.Is(err, ErrNotFound) {
+		web.Error(w, http.StatusNotFound, "no such Pib")
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, p)
+}
+
+// Invite pre-creates a Pib by email and optionally grants alpha access: {"email": "...", "earlyAccess": true}.
+func (h AdminHandlers) Invite(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email       string `json:"email"`
+		EarlyAccess bool   `json:"earlyAccess"`
+	}
+	if err := web.Decode(r, &in); err != nil {
+		web.Error(w, http.StatusBadRequest, "enter an email address")
+		return
+	}
+	var by int64
+	if h.PibOf != nil {
+		by = h.PibOf(r.Context())
+	}
+	p, err := h.S.Invite(r.Context(), by, in.Email, in.EarlyAccess)
+	if err != nil {
+		if err.Error() == "enter an email address" {
+			web.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		fail(w, err)
+		return
+	}
+	web.JSON(w, http.StatusOK, p)
+}
+
 // Get serves the Pib in the path value "pib" (admin): mode, role, mute.
 func (h AdminHandlers) Get(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("pib"), 10, 64)

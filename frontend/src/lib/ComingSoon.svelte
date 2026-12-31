@@ -33,7 +33,7 @@
 			{/if}
 		</div>
 		<details>
-			<summary>Admin</summary>
+			<summary>Sign in</summary>
 			<SignIn onclick={crash} />
 		</details>
 	{/snippet}

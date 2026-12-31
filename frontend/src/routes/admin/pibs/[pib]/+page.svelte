@@ -101,6 +101,11 @@
 	}
 	const mute = (length: '10m' | '1h' | '24h' | '0') =>
 		act(length === '0' ? `${who} can chat again.` : `${who} is muted for ${length}.`, async () => (pib = await brain.mutePib(id, length)));
+	const toggleAlpha = () => {
+		if (!pib) return;
+		const next = !pib.earlyAccess;
+		return act(next ? `${who} has alpha access.` : `Revoked ${who}'s alpha access.`, async () => (pib = await brain.setEarlyAccess(id, next)));
+	};
 
 	async function stop() {
 		if (await ask({ title: `Stop ${who}'s game?`, body: 'It is saved first. They leave the game and can come back to it.', ok: 'Stop it', danger: true }))
@@ -133,6 +138,7 @@
 		<a class="button" href="/admin" aria-label="Back to the players">‹</a>
 		<h1>{who}</h1>
 		{#if card}<span class="tag" data-side={card.side}>{sideName[card.side]} · {gameName[card.game]}</span>{/if}
+		{#if pib?.earlyAccess && pib.role !== 'admin'}<span class="tag ok">Alpha</span>{/if}
 		{#if muted}<span class="tag bad">Muted</span>{/if}
 		<span class="grow"></span>
 		<span class="tag" class:ok={playing}>{playing ? 'Playing' : lastSeen ? `Seen ${ago(lastSeen, now) === 'now' ? 'just now' : `${ago(lastSeen, now)} ago`}` : 'Not playing'}</span>
@@ -161,6 +167,9 @@
 					<button type="button" disabled={busy || !pib?.mode} onclick={() => (sheet = 'mode')}>{@render icon(icons.mode)}Change mode</button>
 					<button type="button" disabled={busy} onclick={() => act(`${who} can invade again.`, () => brain.resetInvasionCooldown(id))}>{@render icon(icons.wait)}Clear invasion wait</button>
 					<button type="button" disabled={busy || !pib} onclick={() => (muted ? mute('0') : (sheet = 'mute'))}>{@render icon(muted ? icons.sound : icons.soundOff)}{muted ? 'Unmute' : 'Mute'}</button>
+					{#if pib && pib.role !== 'admin'}
+						<button type="button" disabled={busy} onclick={toggleAlpha}>{@render icon(icons.user)}{pib.earlyAccess ? 'Revoke alpha' : 'Grant alpha'}</button>
+					{/if}
 				</div>
 				<button type="button" class="danger over" disabled={busy || !pib} onclick={startOver}>Start over</button>
 			{:else if tab === 'player'}

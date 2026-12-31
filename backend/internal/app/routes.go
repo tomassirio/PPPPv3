@@ -307,8 +307,10 @@ func routes(h handlers) *http.ServeMux {
 	admin("DELETE /api/v1/admin/chat/system", h.chat.ClearSystem)                                  // every system line → {cleared}
 	admin("GET /api/v1/admin/meta", h.adminPlayers.Meta)                                           // {devTools}
 	admin("GET /api/v1/admin/pibs", h.adminPlayers.List)                                           // enriched, sortable, filterable, paginated player directory
-	admin("GET /api/v1/admin/pibs/{pib}", h.pibs.Get)                                              // the Pib's row: mode, role, mute
+	admin("POST /api/v1/admin/pibs/invite", h.pibs.Invite)                                         // {"email", "earlyAccess"}: pre-create a Pib and optionally grant alpha access
+	admin("GET /api/v1/admin/pibs/{pib}", h.pibs.Get)                                              // the Pib's row: mode, role, mute, earlyAccess
 	admin("POST /api/v1/admin/pibs/{pib}/mode", h.pibs.SetMode)                                    // {"mode"}: 409 into USOABDNTT
+	admin("POST /api/v1/admin/pibs/{pib}/early-access", h.pibs.SetEarlyAccess)                     // {"on": true|false}: alpha access past Coming Soon
 	admin("POST /api/v1/admin/pibs/{pib}/start-over", h.startOver)                                 // their progress deleted (startover.go); 404 without a run
 	admin("POST /api/v1/admin/pibs/{pib}/mute", h.pibs.Mute)                                       // {"for": "10m" | "1h" | "24h" | "0"}
 	admin("DELETE /api/v1/admin/link/cooldowns", h.audit("cooldown_reset", h.link.ResetCooldowns)) // optional ?pib=<id>

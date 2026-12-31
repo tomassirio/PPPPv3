@@ -971,3 +971,8 @@ func isAdmin(ctx context.Context) bool {
 	p, _ := auth.Current(ctx)
 	return p.Role == pibs.RoleAdmin
 }
+
+func canPassGate(ctx context.Context) bool {
+	p, _ := auth.Current(ctx)
+	return p.CanPassGate()
+}

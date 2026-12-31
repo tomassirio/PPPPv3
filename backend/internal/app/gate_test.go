@@ -83,6 +83,27 @@ func TestGateRoutes(t *testing.T) {
 	if rec := do("/api/v1/me", boss); rec.Code != http.StatusOK {
 		t.Errorf("admin /me: %d", rec.Code)
 	}
+	alphaPib, err := ps.Invite(ctx, 0, "alpha@x.io", true)
+	if err != nil || !alphaPib.EarlyAccess {
+		t.Fatalf("invite alpha: %+v %v", alphaPib, err)
+	}
+	alphaRec := httptest.NewRecorder()
+	if err := a.SignIn(alphaRec, httptest.NewRequest("GET", "/", nil), alphaPib.ID); err != nil {
+		t.Fatal(err)
+	}
+	alpha := alphaRec.Result().Cookies()[0]
+	if rec := do("/api/v1/me", alpha); rec.Code != http.StatusOK {
+		t.Errorf("alpha /me: %d", rec.Code)
+	}
+	if rec := do("/api/v1/admin/meta", alpha); rec.Code != http.StatusForbidden {
+		t.Errorf("alpha /admin/meta: %d, want 403", rec.Code)
+	}
+	if _, err := ps.SetEarlyAccess(ctx, 0, alphaPib.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if rec := do("/api/v1/me", alpha); rec.Code != http.StatusForbidden {
+		t.Errorf("revoked alpha /me: %d, want 403", rec.Code)
+	}
 	if rec := do("/api/v1/auth/options", nil); rec.Code != http.StatusOK {
 		t.Errorf("options: %d", rec.Code)
 	}

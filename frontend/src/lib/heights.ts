@@ -55,8 +55,11 @@ export type HeightTier = 0 | 1 | 2 | 3 | 4;
 /** Upper bound in decimetres for tiers 0..3; anything taller is tier 4. */
 const CUTS = [5, 9, 14, 21] as const;
 
-/** Render scale for each height tier on 32x32 follower sprites (anchored at bottom-center). */
-export const TIER_SCALES: readonly [number, number, number, number, number] = [0.72, 0.86, 1, 1.18, 1.38];
+/** Render scale for each height tier on 32x32 follower sprites (anchored at bottom-center, tuned to keep 1px outlines crisp). */
+export const TIER_SCALES: readonly [number, number, number, number, number] = [0.82, 0.91, 1, 1.12, 1.26];
+
+/** Ground shadow width in GBA pixels (out of a 64px cell) for each height tier. */
+const SHADOW_PX: readonly [number, number, number, number, number] = [12, 14, 16, 19, 23];
 
 /** The ones drawn 64 pixels tall in HeartGold's sheet; the rest are 32: Steelix, Lugia, Ho-Oh, Wailord, the weather trio. */
 export const BIG = new Set([208, 249, 250, 321, 382, 383, 384]);
@@ -75,4 +78,10 @@ export function heightTier(dex: number): HeightTier {
 /** CSS render scale for National Dex species dex. BIG sprites are already 64x64 (2x normal), so they stay at 1. */
 export function buddyScale(dex: number): number {
 	return BIG.has(dex) ? 1 : TIER_SCALES[heightTier(dex)];
+}
+
+/** Ground shadow width as a percentage of the 64x64 follower cell. */
+export function shadowWidth(dex: number): number {
+	const px = BIG.has(dex) ? 34 : SHADOW_PX[heightTier(dex)];
+	return (px / 64) * 100;
 }

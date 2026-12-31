@@ -1,5 +1,6 @@
 // The Pokémon walking behind you on /play: which tile it is on, how far between two it is on the frame
 // shown, and what it does when you talk to it. Pure, so node --test checks it.
+import type { PartyStatus } from './api.ts';
 import { facingOf, TILE, type Facing } from './ghosts.ts';
 import type { Cam } from './screen.ts';
 
@@ -41,7 +42,34 @@ export const steps = (t: Trail, cam: Cam): boolean => walking(t, cam) && Math.ma
 export const faces = (t: Trail, cam: Cam): Facing =>
 	walking(t, cam) ? looksAt(t.fx, t.fy, t.tx, t.ty) : looksAt(t.tx, t.ty, t.x, t.y);
 export const BEHIND: Record<Facing, Facing> = { up: 'down', down: 'up', left: 'right', right: 'left' };
-export { BIG, buddyScale, heightTier, TIER_SCALES, type HeightTier } from './heights.ts';
+export { BIG, buddyScale, heightTier, shadowWidth, TIER_SCALES, type HeightTier } from './heights.ts';
+
+/** Visual cue for a follower's ailment or critical HP; null when healthy. */
+export type BuddyCue = 'slp' | 'psn' | 'brn' | 'par' | 'frz' | 'low' | null;
+
+/** Status or low-HP cue for the lead Pokémon. */
+export function statusCue(mon: { status?: PartyStatus; hp: number; maxHp: number } | undefined): BuddyCue {
+	if (!mon) return null;
+	if (mon.status) return mon.status.toLowerCase() as Exclude<BuddyCue, 'low' | null>;
+	if (mon.maxHp > 0 && mon.hp / mon.maxHp <= 0.25) return 'low';
+	return null;
+}
+
+/** Idle animation interval in ms (0 when frozen). Healthy followers bob gently in place like HGSS. */
+export function idleInterval(cue: BuddyCue): number {
+	if (cue === 'frz') return 0;
+	if (cue === 'slp' || cue === 'low') return 780;
+	return 420;
+}
+
+const SIDEWAYS: Record<Facing, [Facing, Facing]> = {
+	up: ['left', 'right'],
+	down: ['right', 'left'],
+	left: ['up', 'down'],
+	right: ['down', 'up']
+};
+/** A curious sideways glance away from base facing (n alternates left/right). */
+export const glance = (base: Facing, n: number): Facing => SIDEWAYS[base][n % 2];
 
 /** Where it is on cam's frame, in map pixels (its tile's top-left); null while it is not out. */
 export function stands(t: Trail, cam: Cam): { x: number; y: number } | null {

@@ -1,7 +1,7 @@
 // node --test (npm test): the Pokémon behind you keeps to your tiles, in step with the picture.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BIG, buddyScale, faces, facing, follow, heightTier, looksAt, mood, stands, steps, TIER_SCALES, type Trail } from './buddy.ts';
+import { BIG, buddyScale, faces, facing, follow, glance, heightTier, idleInterval, looksAt, mood, shadowWidth, stands, statusCue, steps, TIER_SCALES, type Trail } from './buddy.ts';
 import { HEIGHTS } from './heights.ts';
 import type { Cam } from './screen.ts';
 
@@ -72,5 +72,21 @@ test('all 386 species map into 5 height categories and render scales', () => {
 	for (const dex of BIG) {
 		assert.equal(heightTier(dex), 4);
 		assert.equal(buddyScale(dex), 1);
+		assert.ok(shadowWidth(dex) > shadowWidth(130));
 	}
+	assert.ok(shadowWidth(25) < shadowWidth(6));
+});
+
+test('status cues, idle tempo, and glances', () => {
+	assert.equal(statusCue(undefined), null);
+	assert.equal(statusCue({ hp: 20, maxHp: 40 }), null);
+	assert.equal(statusCue({ hp: 10, maxHp: 40 }), 'low');
+	assert.equal(statusCue({ hp: 10, maxHp: 40, status: 'SLP' }), 'slp');
+	assert.equal(statusCue({ hp: 40, maxHp: 40, status: 'FRZ' }), 'frz');
+	assert.equal(idleInterval(null), 420);
+	assert.equal(idleInterval('slp'), 780);
+	assert.equal(idleInterval('low'), 780);
+	assert.equal(idleInterval('frz'), 0);
+	assert.equal(glance('down', 0), 'right');
+	assert.equal(glance('down', 1), 'left');
 });

@@ -5,6 +5,7 @@
 	import * as brain from './api.ts';
 	import { effects } from './calm.svelte.ts';
 	import HostFullBody from './HostFullBody.svelte';
+	import InstallButton from './InstallButton.svelte';
 	import MusicButton from './MusicButton.svelte';
 	import { danceMood } from './dance.ts';
 	import { sings } from './hover.svelte.ts';
@@ -289,6 +290,7 @@
 	{/if}
 	<div class="act">{@render children(crash)}</div>
 	{#if music.themed}<MusicButton />{/if}
+	<InstallButton />
 	<div class="flash" aria-hidden="true"></div>
 </main>
 

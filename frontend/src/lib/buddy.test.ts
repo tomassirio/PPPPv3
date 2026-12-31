@@ -1,7 +1,8 @@
 // node --test (npm test): the Pokémon behind you keeps to your tiles, in step with the picture.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { faces, facing, follow, looksAt, mood, stands, steps, type Trail } from './buddy.ts';
+import { BIG, buddyScale, faces, facing, follow, heightTier, looksAt, mood, stands, steps, TIER_SCALES, type Trail } from './buddy.ts';
+import { HEIGHTS } from './heights.ts';
 import type { Cam } from './screen.ts';
 
 const cam = (x: number, y: number, dx = 0, dy = 0, num = 16): Cam => ({ group: 0, num, x, y, dx, dy, pw: 0, ph: 0 });
@@ -49,4 +50,27 @@ test('you talk to it facing it', () => {
 test('the better friends, the warmer', () => {
 	assert.deepEqual([0, 49, 50, 99, 100, 150, 220, 254, 255].map((f) => mood(f, 'A', 0).many), [0, 0, 1, 1, 1, 1, 2, 2, 3]);
 	assert.equal(mood(70, 'MUDKIP', 1).line, 'MUDKIP tilts its head at you.');
+});
+
+test('all 386 species map into 5 height categories and render scales', () => {
+	assert.equal(HEIGHTS.length, 386);
+	assert.ok(HEIGHTS.every((h) => Number.isInteger(h) && h > 0));
+	// Representative Pokémon across all 5 categories: tiny, small, medium, large, huge.
+	assert.deepEqual(
+		[50, 25, 255, 1, 4, 259, 5, 359, 6, 257, 306, 130, 149, 321].map(heightTier),
+		[0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4]
+	);
+	assert.equal(heightTier(0), 2);
+	assert.equal(heightTier(999), 2);
+	// Scales increase across tiers for normal sprites; BIG (64x64) sprites stay at 1.
+	for (let i = 1; i < TIER_SCALES.length; i++) assert.ok(TIER_SCALES[i] > TIER_SCALES[i - 1]);
+	assert.equal(buddyScale(25), TIER_SCALES[0]); // Pikachu (tiny)
+	assert.equal(buddyScale(1), TIER_SCALES[1]); // Bulbasaur (small)
+	assert.equal(buddyScale(5), TIER_SCALES[2]); // Charmeleon (medium)
+	assert.equal(buddyScale(6), TIER_SCALES[3]); // Charizard (large)
+	assert.equal(buddyScale(130), TIER_SCALES[4]); // Gyarados (huge, 32x32 sheet)
+	for (const dex of BIG) {
+		assert.equal(heightTier(dex), 4);
+		assert.equal(buddyScale(dex), 1);
+	}
 });

@@ -7,7 +7,7 @@
 	import { onDestroy } from 'svelte';
 	import BuddySprite from './BuddySprite.svelte';
 	import { emotesURL, spriteSheet, type Game, type Progress } from './api.ts';
-	import { BEHIND, BIG, faces, facing, follow, looksAt, mood, stands, steps, type Mood, type Trail } from './buddy.ts';
+	import { BEHIND, BIG, buddyScale, faces, facing, follow, looksAt, mood, stands, steps, type Mood, type Trail } from './buddy.ts';
 	import { effects } from './calm.svelte.ts';
 	import { camShift, popupClip, type Scene } from './ground.ts';
 	import { frameOf, ME_X, ME_Y, SCREEN_H, SCREEN_W, TILE } from './ghosts.ts';
@@ -45,15 +45,24 @@
 	const flip = $derived(you?.flip ?? false);
 	const outline = $derived.by(() => {
 		if (!art) return '';
+		const s = 2;
 		const c = document.createElement('canvas');
-		[c.width, c.height] = [16 * 8, 32 * 8]; // eight times up: a mask is drawn smooth
+		[c.width, c.height] = [SCREEN_W * s, SCREEN_H * s];
 		const g = c.getContext('2d')!;
 		g.imageSmoothingEnabled = false;
-		if (flip) g.setTransform(-1, 0, 0, 1, c.width, 0);
-		g.drawImage(art, frame * 16, 0, 16, 32, 0, 0, c.width, c.height);
+		g.fillStyle = '#000';
+		g.fillRect(0, 0, c.width, c.height);
+		g.globalCompositeOperation = 'destination-out';
+		if (flip) g.setTransform(-1, 0, 0, 1, (ME_X + 16) * s, (ME_Y - TILE) * s);
+		else g.setTransform(1, 0, 0, 1, ME_X * s, (ME_Y - TILE) * s);
+		g.drawImage(art, frame * 16, 0, 16, 32, 0, 0, 16 * s, 32 * s);
 		return `url(${c.toDataURL()})`;
 	});
 	const behind = $derived(!!box && !!outline && box.y <= ME_Y - 48);
+	const saysBottom = $derived.by(() => {
+		const top = BIG.has(dex) ? 85 : Math.round(50 * buddyScale(dex));
+		return box && box.y < ME_Y - 48 ? Math.min(50, top) : top;
+	});
 
 	// Talked to, it turns to you, or its back on you.
 	const face = $derived.by(() => {
@@ -87,23 +96,25 @@
 
 <div class="layer" style:clip-path={popupClip(scene.cam)}>
 	{#if box}
-		<div class="buddy" style:left="{(box.x / SCREEN_W) * 100}%" style:top="{(box.y / SCREEN_H) * 100}%">
-			<div class="stands" class:behind style:--you={outline} style:--x={ME_X - box.x} style:--y={ME_Y - TILE - box.y}>
-				{#key said?.n}
-					<div class="mon {effects.calm ? '' : (said?.does ?? '')}"><BuddySprite {dex} shiny={scene.here?.you.shiny} {face} step={!effects.calm && !!trail && !!scene.cam && steps(trail, scene.cam)} /></div>
-				{/key}
+		<div class="mask" class:behind style:--you={behind ? outline : undefined}>
+			<div class="buddy" style:left="{(box.x / SCREEN_W) * 100}%" style:top="{(box.y / SCREEN_H) * 100}%">
+				<div class="stands">
+					{#key said?.n}
+						<div class="mon {effects.calm ? '' : (said?.does ?? '')}"><BuddySprite {dex} shiny={scene.here?.you.shiny} {face} step={!effects.calm && !!trail && !!scene.cam && steps(trail, scene.cam)} /></div>
+					{/key}
+				</div>
+				{#if game}<button type="button" aria-label={mon?.nick || 'Your Pokémon'} onmousedown={(e) => e.preventDefault()} onclick={answer}></button>{/if}
+				{#if said}
+					{#key said.n}
+						<div class="says" style:bottom="{saysBottom}%" role="status">
+							{#if said.emote !== null}
+								<span class="emotes" aria-hidden="true">{#each { length: said.many }, i (i)}<i style:background-image="url({emotesURL})" style:background-position="{said.emote * 50}% 0" style:--i={i}></i>{/each}</span>
+							{/if}
+							<p>{said.line}</p>
+						</div>
+					{/key}
+				{/if}
 			</div>
-			{#if game}<button type="button" aria-label={mon?.nick || 'Your Pokémon'} onmousedown={(e) => e.preventDefault()} onclick={answer}></button>{/if}
-			{#if said}
-				{#key said.n}
-					<div class="says" class:big={BIG.has(dex) && box.y >= ME_Y - 48} role="status">
-						{#if said.emote !== null}
-							<span class="emotes" aria-hidden="true">{#each { length: said.many }, i (i)}<i style:background-image="url({emotesURL})" style:background-position="{said.emote * 50}% 0" style:--i={i}></i>{/each}</span>
-						{/if}
-						<p>{said.line}</p>
-					</div>
-				{/key}
-			{/if}
 		</div>
 	{/if}
 </div>
@@ -113,9 +124,14 @@
 		--px: calc(100cqw / 240);
 		position: absolute;
 		inset: 0;
+		container-type: size;
 		overflow: hidden;
 		border-radius: 4px;
 		pointer-events: none;
+	}
+	.mask {
+		position: absolute;
+		inset: 0;
 	}
 	.buddy {
 		position: absolute;
@@ -124,13 +140,16 @@
 	}
 	.stands,
 	.mon {
+		width: 100%;
 		height: 100%;
 	}
 	.behind {
-		mask:
-			var(--you) calc(var(--x) * var(--px)) calc(var(--y) * var(--px)) / calc(16 * var(--px)) calc(32 * var(--px)) no-repeat,
-			linear-gradient(#000 0 0);
-		mask-composite: exclude;
+		mask-image: var(--you);
+		-webkit-mask-image: var(--you);
+		mask-size: 100% 100%;
+		-webkit-mask-size: 100% 100%;
+		mask-repeat: no-repeat;
+		-webkit-mask-repeat: no-repeat;
 	}
 	.buddy button,
 	.buddy button:is(:hover, :active, :focus) {
@@ -146,7 +165,6 @@
 	}
 	.says {
 		position: absolute;
-		bottom: 50%;
 		left: 50%;
 		display: grid;
 		justify-items: center;
@@ -154,9 +172,6 @@
 		width: max-content;
 		max-width: calc(120 * var(--px));
 		translate: -50% 0;
-	}
-	.says.big {
-		bottom: 85%;
 	}
 	.emotes {
 		display: flex;

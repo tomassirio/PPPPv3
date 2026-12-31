@@ -41,8 +41,7 @@ export const steps = (t: Trail, cam: Cam): boolean => walking(t, cam) && Math.ma
 export const faces = (t: Trail, cam: Cam): Facing =>
 	walking(t, cam) ? looksAt(t.fx, t.fy, t.tx, t.ty) : looksAt(t.tx, t.ty, t.x, t.y);
 export const BEHIND: Record<Facing, Facing> = { up: 'down', down: 'up', left: 'right', right: 'left' };
-/** The ones drawn 64 pixels tall; the rest are 32: Steelix, Lugia, Ho-Oh, Wailord, the weather trio. */
-export const BIG = new Set([208, 249, 250, 321, 382, 383, 384]);
+export { BIG, buddyScale, heightTier, TIER_SCALES, type HeightTier } from './heights.ts';
 
 /** Where it is on cam's frame, in map pixels (its tile's top-left); null while it is not out. */
 export function stands(t: Trail, cam: Cam): { x: number; y: number } | null {
